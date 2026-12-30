@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
-use c6_state::ProductionItem;
+use crate::state::ProductionItem;
 
 // BuildImprovement checks the unit owner's triggers. DoCultureBombAt
 // awards land to the owning city, which may belong to a city-state.
@@ -39,7 +39,7 @@ pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pl
     ctx.plot.id = Some(plot);
     let capture = s
         .congress()
-        .outcome(c6_state::congress::Target::Borders(c.owner))
+        .outcome(crate::state::congress::Target::Borders(c.owner))
         == Some(true)
         || modifiers::has_flag(r, s, RuleFlag::DistrictCultureBombOwned, &ctx)
         || (role == Some(c6_rules::DistrictRole::HolySite)
@@ -50,7 +50,7 @@ pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pl
     let vacant = role == Some(c6_rules::DistrictRole::Preserve)
         && s.players()
             .get(c.owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major);
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Major);
     if capture || vacant {
         annex(r, w, city, plot, capture);
     }

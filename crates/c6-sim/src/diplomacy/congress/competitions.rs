@@ -4,7 +4,7 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
-use c6_state::{
+use crate::state::{
     GameState,
     congress::{Competition, Entrant, Issue, Stage, Vote},
 };
@@ -91,8 +91,8 @@ pub(super) fn decide(
     w.edit_congress(|c| {
         c.record_decision(
             turn,
-            c6_state::congress::Resolution {
-                target: c6_state::congress::Target::Competition(kind),
+            crate::state::congress::Resolution {
+                target: crate::state::congress::Target::Competition(kind),
                 support: passed,
             },
             ballots,

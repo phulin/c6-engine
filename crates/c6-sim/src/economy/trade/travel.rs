@@ -4,7 +4,7 @@ use super::path::Search;
 use crate::WorldMut;
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
 use c6_rules::{CompiledRules, Era};
-use c6_state::{StandingOrder, TradeRoute};
+use crate::state::{StandingOrder, TradeRoute};
 
 fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
     // XP2 adjusts the base and the era extension separately. On Quick,
@@ -146,7 +146,7 @@ pub(crate) fn apply_establish_route(
             world,
             actor,
             minor,
-            c6_state::quests::Quest::SendTradeRoute,
+            crate::state::quests::Quest::SendTradeRoute,
         );
     }
     crate::progression::boosts::on_route_started(rules, ids, world, actor);
@@ -355,7 +355,7 @@ pub(crate) fn complete_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id
             rules,
             world,
             route.owner,
-            c6_state::EraQuest::TradeRoute,
+            crate::state::EraQuest::TradeRoute,
         );
     }
 }

@@ -8,7 +8,7 @@ use c6_sim::diplomacy::{
     deals::Order::{Accept, Offer},
 };
 use c6_sim::{CityOrder, DiplomacyOrder, MovementOrder};
-use c6_state::diplomacy::{
+use c6_sim::state::diplomacy::{
     Payment, Terms, WarAgreement,
     WarCause::{self, *},
 };

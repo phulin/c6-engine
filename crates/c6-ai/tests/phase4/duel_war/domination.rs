@@ -2,7 +2,7 @@
 use super::*;
 use c6_rules::{GovernorKind, WorkKind};
 use c6_sim::MatchConfig;
-use c6_state::{
+use c6_sim::state::{
     Phase, VictoryKind,
     espionage::{Spy, Station},
     works::{Slot, Venue, Work},
@@ -97,7 +97,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                 }),
                 Command::City(CityOrder::SetProduction {
                     city,
-                    item: c6_state::ProductionItem::Unit(ids.warrior),
+                    item: c6_sim::state::ProductionItem::Unit(ids.warrior),
                 }),
             ] {
                 sim.execute(owner, order).unwrap();
@@ -254,7 +254,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         palace(w, capital);
         w.edit_spies(B, |agents| agents.push(Some(agent(B, capital))));
         let trader = spawn(w, B, ids.trader, 10);
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(c6_sim::state::TradeRoute {
             origin: capital,
             destination: successor,
             owner: B,
@@ -327,7 +327,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
 
 #[test]
 fn only_off_map_agents_resume_after_liberation() {
-    use c6_state::espionage::{Assignment, Mission};
+    use c6_sim::state::espionage::{Assignment, Mission};
     let (rules, ids) = stock_rules();
     let (mut sim, (capital, home, attacker)) = scenario(&[Major; 3], |w| {
         let home = found(w, A, 2);

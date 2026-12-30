@@ -1,6 +1,6 @@
 //! Follow tax, construction and fuel across actual round boundaries.
 use super::*;
-use c6_state::UnitInstance;
+use crate::state::UnitInstance;
 use economy::treasury::gold_budget;
 
 fn check(sim: &mut Simulator) -> PowerForecast {
@@ -164,7 +164,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
 
 #[test]
 fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive() {
-    use c6_state::diplomacy::{Deal, Payment, Terms};
+    use crate::state::diplomacy::{Deal, Payment, Terms};
     let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
@@ -256,7 +256,7 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     p.change_government(
         c6_core::GovernmentKind::NONE,
         turn,
-        Some(c6_state::Anarchy {
+        Some(crate::state::Anarchy {
             government: i.chiefdom,
             ends: turn,
             previous: vec![(c6_rules::PolicySlotKind::Economic, i.god_king)],
@@ -329,7 +329,7 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
     // The AI yield bonus rounds one faith to 276 Q8 ticks.
     assert_eq!(
         activate(i.god_king),
-        (gold, faith + 276 * c6_state::income::TICK)
+        (gold, faith + 276 * crate::state::income::TICK)
     );
 }
 
@@ -363,7 +363,7 @@ fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
     };
     assert_eq!(
         activate(i.god_king) - activate(i.urban_planning),
-        276 * c6_state::income::TICK
+        276 * crate::state::income::TICK
     );
 }
 

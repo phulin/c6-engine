@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{District, Expedition, ExpeditionProgress};
+use c6_sim::state::{District, Expedition, ExpeditionProgress};
 
 fn report(city: CityId) -> ScoutReport {
     ScoutReport {
@@ -664,7 +664,7 @@ fn first_turn_exposure_checks_refill_edge_and_leaves_normal_routes_intact() {
 
 #[test]
 fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
-    use c6_state::entities::{FreeCity, Retaliation};
+    use c6_sim::state::entities::{FreeCity, Retaliation};
     use c6_view::DeploymentRegion;
     let (sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::FreeCities],

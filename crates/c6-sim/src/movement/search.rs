@@ -9,7 +9,7 @@ use super::{
 use crate::SimRuntime;
 use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 mod ordered;
 mod projection;
@@ -574,7 +574,7 @@ pub(super) fn run<const SINGLE: bool>(
     };
     let automated = policy.is_some_and(MovementPolicy::exploring)
         || matches!(target, Target::ExplorationReach(_))
-        || u.standing_order == c6_state::StandingOrder::AutomateExploration;
+        || u.standing_order == crate::state::StandingOrder::AutomateExploration;
     let mut avoid = None;
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));

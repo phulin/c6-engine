@@ -1,6 +1,6 @@
 //! Congress review and activation boundaries on the stock two-major map.
 use super::*;
-use c6_state::congress::{Competition, Entrant, Tier};
+use c6_sim::state::congress::{Competition, Entrant, Tier};
 
 #[test]
 fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {

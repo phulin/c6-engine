@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::UnitClass;
 use c6_sim::{CombatOrder, MovementOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn kind() -> UnitKind {
     stock_rules()
@@ -50,7 +50,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
             intel.record(
                 B,
                 A,
-                c6_state::intelligence::Contact {
+                c6_sim::state::intelligence::Contact {
                     since: 0,
                     level: 3,
                     source: None,
@@ -72,7 +72,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for p in r.techs.iter().filter_map(|t| t.grants_promotion) {
-        let signal = c6_state::intelligence::Gossip::LandPromotion(kind(), p);
+        let signal = c6_sim::state::intelligence::Gossip::LandPromotion(kind(), p);
         assert_eq!(
             sim.state()
                 .intelligence()

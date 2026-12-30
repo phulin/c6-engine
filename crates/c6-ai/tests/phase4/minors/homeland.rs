@@ -200,7 +200,7 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
             found(w, B, 22);
             let home = found(w, C, 13);
             w.set_active_player(C);
-            let mut free = c6_state::entities::FreeCity::default();
+            let mut free = c6_sim::state::entities::FreeCity::default();
             for i in 0..n {
                 free.roster.push(spawn(
                     w,
@@ -277,7 +277,7 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             let home = found(w, C, 9);
             w.set_active_player(C);
             w.player_mut(A).unwrap().set_highest_melee_strength(75);
-            let mut free = c6_state::entities::FreeCity::default();
+            let mut free = c6_sim::state::entities::FreeCity::default();
             let scout = spawn(w, C, ids.scout, 9);
             free.roster.push(scout);
             for x in [7, 8, 10, 11, 12, 15, if visible { 5 } else { 14 }] {
@@ -472,7 +472,7 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
             found(w, C, 18);
             found(w, PlayerId::new(3), 22);
             let roster = (0..idle).map(|i| spawn(w, B, ids.warrior, 6 + i)).collect();
-            let f = c6_state::entities::FreeCity {
+            let f = c6_sim::state::entities::FreeCity {
                 roster,
                 turns_since_unit: elapsed,
                 recruits: [
@@ -783,7 +783,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
 
 #[test]
 fn competing_free_cities_share_available_fighters_and_end_a_transferred_objective() {
-    use c6_state::entities::FreeCity;
+    use c6_sim::state::entities::FreeCity;
     let i = stock_rules().1;
     let (mut sim, (a, first, second, units)) = scenario(&[Major, Major, FreeCities], |w| {
         let a = found(w, A, 1);

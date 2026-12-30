@@ -2,7 +2,7 @@
 use super::duel_shipments::{change, check, pending, view};
 use super::*;
 use c6_rules::{Alliance::Research, Leader};
-use c6_state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
+use c6_sim::state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
 
 pub(super) fn duel() -> Simulator {
     let sim = Simulator::new_stock_with_leaders(
@@ -23,7 +23,7 @@ pub(super) fn duel() -> Simulator {
             let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
             lifecycle::apply_found_city(r, i, w, id, settler, plot, String::new());
             let mut p = w.player_mut(id).unwrap();
-            p.set_gold_precise(11 * 6400 - c6_state::income::TICK);
+            p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
             p.set_diplomatic_favor(31);
             p.insert_civic(i.c_early_empire);
             p.insert_civic(i.c_civil_service);
@@ -87,7 +87,7 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
     assert_eq!(view(&s, A).player().gold, 1099);
     assert_eq!(
         view(&s, B).player().gold_precise(),
-        10 * 6400 - c6_state::income::TICK
+        10 * 6400 - c6_sim::state::income::TICK
     );
     assert_eq!(view(&s, B).player().diplomatic_favor, 62);
     assert_eq!(view(&s, A).deal_assets(B, A).unwrap().gold_per_turn, 1);

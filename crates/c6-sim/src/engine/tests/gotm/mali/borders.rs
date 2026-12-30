@@ -1,7 +1,7 @@
 //! The T239 Border Control ballot and a controlled capture on the Babylon frontier.
 use super::*;
 use crate::diplomacy::congress;
-use c6_state::congress::{Issue, Resolution, Target, Vote};
+use crate::state::congress::{Issue, Resolution, Target, Vote};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

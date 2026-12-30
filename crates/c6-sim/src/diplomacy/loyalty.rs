@@ -9,7 +9,7 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
-use c6_state::{City, GameState, PlayerKind};
+use crate::state::{City, GameState, PlayerKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 
@@ -271,7 +271,7 @@ fn pressure_for_owner(
             )
         };
         let project = match source.active_order().map(|order| order.item) {
-            Some(c6_state::ProductionItem::Project(kind)) => {
+            Some(crate::state::ProductionItem::Project(kind)) => {
                 i32::from(rules.project(kind).citizen_pressure_q8)
             }
             _ => 0,
@@ -342,7 +342,7 @@ fn local(
         );
     points += match state
         .congress()
-        .outcome(c6_state::congress::Target::Migration(owner))
+        .outcome(crate::state::congress::Target::Migration(owner))
     {
         Some(true) => -5,
         Some(false) => 5,
@@ -451,7 +451,7 @@ pub fn loyalty_per_turn_q8(
         )
 }
 
-pub use c6_state::entities::LoyaltyTrend;
+pub use crate::state::entities::LoyaltyTrend;
 
 /// Whole points for display. Settlement retains the fractional balance.
 pub fn loyalty_per_turn(
@@ -651,7 +651,7 @@ pub(crate) fn settle(
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
-        pressure.delta() + local(rules, state, Some(world.systems()), city, opening)
+        pressure.delta() + local(rules, state, Some(world.runtime()), city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
     let trend = if floor == 100 {

@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use c6_core::BitMask128;
 use c6_rules::{CompiledRules, Era};
-use c6_state::research::{Node, Research};
+use crate::state::research::{Node, Research};
 
 struct Entry {
     index: usize,

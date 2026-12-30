@@ -4,7 +4,7 @@ use super::*;
 use crate::{traits, world};
 use c6_core::Direction;
 use c6_rules::{Leader, MilitaryFormation::*, Terrain, stock_rules};
-use c6_state::{Board, Player};
+use crate::state::{Board, Player};
 
 fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let (r, ids) = stock_rules();

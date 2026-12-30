@@ -179,7 +179,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
                     r,
                     w,
                     city,
-                    c6_state::ProductionItem::District {
+                    c6_sim::state::ProductionItem::District {
                         kind,
                         plot: plot(x),
                     },

@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::BuildingKind;
 use c6_sim::progression::works::{self, MoveStatus, MuseumProgress};
-use c6_state::works::{Slot, Work};
+use c6_sim::state::works::{Slot, Work};
 
 impl PlayerView<'_> {
     /// Progress shown in an owned Art or Archaeological Museum.

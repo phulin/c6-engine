@@ -1,6 +1,6 @@
 use super::*;
 use crate::WorldMut;
-use c6_state::{ProductionItem as Item, ProductionOrder};
+use crate::state::{ProductionItem as Item, ProductionOrder};
 
 #[test]
 #[ignore = "requires the submitted capital production accounts from opening_218.py"]

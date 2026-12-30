@@ -1,7 +1,7 @@
 use super::*;
 use c6_sim::CombatOrder;
 use c6_sim::combat::strikes::Site;
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn city_and_encampment_have_independent_origins_and_cooldowns() {

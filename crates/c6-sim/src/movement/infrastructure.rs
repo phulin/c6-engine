@@ -3,7 +3,7 @@ use super::{MoveError, StepPlan};
 use crate::SimRuntime;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Terrain};
-use c6_state::GameState;
+use crate::state::GameState;
 
 /// Coastal centers include one-tile lakes. Completing a Canal or Panama
 /// also marks every adjacent city navigable, regardless of ownership.

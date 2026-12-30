@@ -3,7 +3,7 @@
 use super::*;
 use crate::progression::experience::{change, multiplier_q8};
 use c6_rules::{CityState, GreatPersonClass};
-use c6_state::PlayerKind;
+use crate::state::PlayerKind;
 
 pub(super) use crate::progression::experience::eligible;
 
@@ -239,7 +239,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
     if heal > 0 && victor.hp > 0 {
         w.edit_unit(winner, |u| {
-            u.hp = u.hp.saturating_add(heal as i16).min(c6_state::Unit::MAX_HP)
+            u.hp = u.hp.saturating_add(heal as i16).min(crate::state::Unit::MAX_HP)
         });
     }
     if points > 0 && great_people::can_earn_class(r, w.state(), owner, GreatPersonClass::General) {

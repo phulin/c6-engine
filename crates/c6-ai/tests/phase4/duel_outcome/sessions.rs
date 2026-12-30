@@ -13,7 +13,7 @@ use c6_sim::{
     DiplomacyOrder, ReligionOrder,
     combat::weapons::{Launcher, Strike},
 };
-use c6_state::{
+use c6_sim::state::{
     ProductionItem,
     congress::{EmergencyKey, EmergencyKind, Stage},
 };
@@ -255,7 +255,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
             })
         } else {
             for (founder, holy_city) in [(A, home), (B, city)] {
-                w.insert_religion(c6_state::Religion {
+                w.insert_religion(c6_sim::state::Religion {
                     id: c6_core::ReligionId::NONE,
                     founder,
                     holy_city,

@@ -296,8 +296,8 @@ fn attach_expedition(
         w.edit_unit(id, |u| u.tribe = Some(tribe));
     }
     w.edit_tribe(tribe, |t| {
-        t.expedition = Some(c6_state::Expedition {
-            target: c6_state::ScoutReport {
+        t.expedition = Some(c6_sim::state::Expedition {
+            target: c6_sim::state::ScoutReport {
                 city,
                 plot: target,
                 owner,
@@ -305,7 +305,7 @@ fn attach_expedition(
             },
             assault,
             members: units,
-            progress: c6_state::ExpeditionProgress::AtTarget { since: 1 },
+            progress: c6_sim::state::ExpeditionProgress::AtTarget { since: 1 },
         })
     });
     *sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -551,7 +551,7 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
 
 #[test]
 fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let ids = stock_rules().1;
     for (founder, previous) in [(A, B), (B, A), (C, B), (B, C)] {
         let (mut sim, (city, unit)) = scenario(

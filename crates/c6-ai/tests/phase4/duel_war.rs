@@ -2,8 +2,8 @@ use super::pacts::reload;
 use super::*;
 use c6_rules::{Era, Leader};
 use c6_sim::{DiplomacyOrder::*, diplomacy};
-use c6_state::PlayerKind::{CityState, Major};
-use c6_state::diplomacy::WarCause::{Protectorate, Reconquest, Surprise, Suzerain};
+use c6_sim::state::PlayerKind::{CityState, Major};
+use c6_sim::state::diplomacy::WarCause::{Protectorate, Reconquest, Surprise, Suzerain};
 
 const D: PlayerId = PlayerId::new(3);
 

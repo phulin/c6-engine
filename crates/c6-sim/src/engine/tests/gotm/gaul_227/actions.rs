@@ -1,7 +1,7 @@
 //! Private signals are distinct from delivered reports and the complete deck.
 use super::*;
 use crate::{Command, ProgressionOrder, Simulator, diplomacy::intelligence, progression};
-use c6_state::{
+use crate::state::{
     PolicyPlacement, PolicyPosition,
     intelligence::{Contact, Gossip, Occurrence},
 };

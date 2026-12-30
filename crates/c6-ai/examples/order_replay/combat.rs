@@ -2,7 +2,7 @@
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::AttackMode;
 use c6_sim::{CombatOrder, Command, GameEvent, Simulator, combat};
-use c6_state::{PlayerKind, UnitInstance};
+use c6_sim::state::{PlayerKind, UnitInstance};
 use serde_json::{Value, json};
 
 fn participant(sim: &Simulator, id: UnitId, strength: i32, mode: AttackMode) -> Value {

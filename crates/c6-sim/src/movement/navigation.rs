@@ -10,7 +10,7 @@ use super::{
 use crate::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::GameState;
+use crate::state::GameState;
 
 mod live;
 pub(crate) use live::LiveMap;
@@ -438,7 +438,7 @@ impl Layer {
         let g = s.board().geometry();
         // Detection depends on the observer, while hostility and stacking
         // depend on the moving player.
-        let mut project = |u: &c6_state::Unit| {
+        let mut project = |u: &crate::state::Unit| {
             let i = u.plot.index();
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
@@ -815,7 +815,7 @@ impl<'a> Nav<'a> {
 pub(super) fn observed_tile(
     r: &CompiledRules,
     s: &GameState,
-    viewer: &c6_state::Player,
+    viewer: &crate::state::Player,
     p: PlotId,
 ) -> TileNav {
     if viewer.discovered.contains(p.index()) {
@@ -830,7 +830,7 @@ pub(super) fn observed_tile(
 pub(super) fn attack_edge(
     r: &CompiledRules,
     s: &GameState,
-    viewer: &c6_state::Player,
+    viewer: &crate::state::Player,
     owner: PlayerId,
     from: TileNav,
     target: PlotId,

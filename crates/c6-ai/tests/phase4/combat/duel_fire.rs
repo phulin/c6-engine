@@ -193,7 +193,7 @@ fn general(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> UnitId {
         .unwrap()
         .0;
     w.edit_great_people(|g| {
-        g.past.push(c6_state::great_people::Past {
+        g.past.push(c6_sim::state::great_people::Past {
             cost: 0,
             person,
             turn: 1,

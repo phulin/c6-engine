@@ -10,7 +10,7 @@ use crate::WorldMut;
 use Relief::*;
 use c6_core::{EntityId, PlotId, StockRng};
 use c6_rules::Terrain;
-use c6_state::Board;
+use crate::state::Board;
 use fractal::{Edge, Fractal};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

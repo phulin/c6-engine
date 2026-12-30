@@ -1,8 +1,8 @@
 //! Production, purchase eligibility and currency-specific costs.
 use super::*;
 use c6_rules::MilitaryFormation;
-use c6_state::congress::UnitCost;
-fn discount(r: &CompiledRules, s: &GameState, city: &c6_state::City, k: UnitKind) -> i32 {
+use crate::state::congress::UnitCost;
+fn discount(r: &CompiledRules, s: &GameState, city: &crate::state::City, k: UnitKind) -> i32 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     ctx.unit.target = Some(k);
     modifiers::sum_i32(r, s, TargetKind::City, Channel::FormationDiscount, &ctx)
@@ -12,7 +12,7 @@ fn discount(r: &CompiledRules, s: &GameState, city: &c6_state::City, k: UnitKind
 pub fn training_ranks(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
 ) -> [Option<MilitaryFormation>; 2] {
     let Some(p) = s.players().get(city.owner) else {
         return [None; 2];
@@ -43,7 +43,7 @@ pub fn training_ranks(
 pub(super) fn can_train_formation(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     k: UnitKind,
     rank: MilitaryFormation,
 ) -> bool {
@@ -63,7 +63,7 @@ pub(super) fn can_train_formation(
 pub(crate) fn formation_price(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     item: ProductionItem,
     base: i32,
 ) -> i32 {
@@ -168,7 +168,7 @@ fn production_cost(
     rules: &CompiledRules,
     state: &GameState,
     player_id: PlayerId,
-    city: Option<&c6_state::City>,
+    city: Option<&crate::state::City>,
     item: ProductionItem,
 ) -> i32 {
     let speed = state.game_speed();
@@ -262,7 +262,7 @@ fn production_cost(
 pub fn city_production_cost_hundredths(
     rules: &CompiledRules,
     state: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     item: ProductionItem,
 ) -> i32 {
     if let ProductionItem::Project(k) = item
@@ -275,7 +275,7 @@ pub fn city_production_cost_hundredths(
 
 /// The barracks and stable requirement is a single OR, regardless of
 /// how many copies of these buildings or their replacements are present.
-pub(crate) fn military_tiers(r: &CompiledRules, c: &c6_state::City) -> i32 {
+pub(crate) fn military_tiers(r: &CompiledRules, c: &crate::state::City) -> i32 {
     use c6_rules::EncampmentBuilding::*;
     let mut bits = 0u8;
     for i in c.buildings.iter_ones() {
@@ -292,7 +292,7 @@ pub(crate) fn military_tiers(r: &CompiledRules, c: &c6_state::City) -> i32 {
     bits.count_ones() as i32
 }
 
-fn military_discount(r: &CompiledRules, s: &GameState, c: &c6_state::City, k: UnitKind) -> i32 {
+fn military_discount(r: &CompiledRules, s: &GameState, c: &crate::state::City, k: UnitKind) -> i32 {
     let u = r.unit(k);
     if u.domain != Domain::Land
         || u.formation == c6_rules::FormationClass::Civilian

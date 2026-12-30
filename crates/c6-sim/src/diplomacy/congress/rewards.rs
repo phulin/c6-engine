@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use crate::progression::{self, great_people};
 use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
-use c6_state::congress::{Competition, Standing, standings};
+use crate::state::congress::{Competition, Standing, standings};
 
 /// AddFavor checks the modifier owner. All rewards owned by an
 /// emergency use the member bonus, even when the recipient is its target.
@@ -25,7 +25,7 @@ pub(super) fn favor(r: &CompiledRules, w: &mut WorldMut<'_>, actor: c6_core::Pla
 pub(super) fn aid(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    entrants: &[c6_state::congress::Entrant],
+    entrants: &[crate::state::congress::Entrant],
 ) {
     for place in standings(entrants) {
         if place.first {

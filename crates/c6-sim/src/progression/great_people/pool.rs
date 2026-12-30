@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{BeliefKind, Era, great_people::recruitment_pool};
-use c6_state::{climate::MapSize, great_people::Past};
+use crate::state::{climate::MapSize, great_people::Past};
 
 fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32 {
     let mut points = [30, 60, 120, 240, 420, 660, 960, 1320, 1320][era as usize];
@@ -178,7 +178,7 @@ mod tests {
                 babylon,
                 ..Default::default()
             });
-            let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
+            let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn duel_rolls_in_collection_order_until_only_unavailable_prophets_remain() {
         let rules = c6_rules::stock_rules().0;
-        let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
+        let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
         let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

@@ -5,7 +5,7 @@ use crate::modifiers::{self, EvalContext, PlotSources};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use c6_state::GameState;
+use crate::state::GameState;
 
 pub(super) mod buildings;
 mod districts;
@@ -387,8 +387,8 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
 
 pub(crate) fn center_arrival<'a>(
     s: &'a GameState,
-    c: &c6_state::City,
-) -> Option<&'a c6_state::Unit> {
+    c: &crate::state::City,
+) -> Option<&'a crate::state::Unit> {
     let id = s.players().get(c.owner)?.center_arrival;
     s.units()
         .get(id)
@@ -401,9 +401,9 @@ pub(crate) fn center_arrival<'a>(
 pub(crate) fn garrisons<'a>(
     rules: &'a CompiledRules,
     state: &'a GameState,
-    city: &'a c6_state::City,
+    city: &'a crate::state::City,
     runtime: Option<&'a crate::SimRuntime>,
-) -> impl Iterator<Item = &'a c6_state::Unit> {
+) -> impl Iterator<Item = &'a crate::state::Unit> {
     city.districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
@@ -436,7 +436,7 @@ pub use amenities::{CityAmenities, city_amenities, city_net_amenities};
 
 /// Happiness grants change non-food rates only. The growth modifier
 /// still uses the original tier value.
-fn happiness_yield(city: &c6_state::City, net: i32) -> i32 {
+fn happiness_yield(city: &crate::state::City, net: i32) -> i32 {
     let percent = amenity_modifiers(net).1;
     if city.engineers.happiness_yields && percent > 0 {
         percent + percent / 5
@@ -536,7 +536,7 @@ pub fn production_yield(
     rules: &CompiledRules,
     state: &GameState,
     city: CityId,
-    item: c6_state::ProductionItem,
+    item: crate::state::ProductionItem,
 ) -> i32 {
     forecast_output(rules, state, city, item).yields.production
 }
@@ -545,11 +545,11 @@ pub(super) fn forecast_output(
     rules: &CompiledRules,
     state: &GameState,
     city: CityId,
-    item: c6_state::ProductionItem,
+    item: crate::state::ProductionItem,
 ) -> OpeningYields {
     // GetTurnsLeft(project) uses the unqualified GetYield, including
     // the active order's production kind. Other previews supply a kind.
-    let candidate = (!matches!(item, c6_state::ProductionItem::Project(_))).then_some(item);
+    let candidate = (!matches!(item, crate::state::ProductionItem::Project(_))).then_some(item);
     opening_for_item(
         &mut modifiers::YieldBatch::new(rules, state),
         city,
@@ -561,13 +561,13 @@ fn production_kind_percent(
     rules: &CompiledRules,
     state: &GameState,
     ctx: &EvalContext,
-    order: Option<c6_state::ProductionItem>,
+    order: Option<crate::state::ProductionItem>,
     kilwa_q8: i32,
 ) -> i32 {
     // AddProductionSpecificYield rounds the combined city-wide factor
     // once. DoBuilds omits these modifiers for the overflow cap.
     let mut bonus = kilwa_q8;
-    if order.and_then(c6_state::ProductionItem::unit).is_some() {
+    if order.and_then(crate::state::ProductionItem::unit).is_some() {
         bonus +=
             modifiers::production_bonus_q8(rules, state, Channel::CityUnitProductionPercent, ctx);
     }
@@ -577,7 +577,7 @@ fn production_kind_percent(
 fn opening_for_item(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
-    item: Option<c6_state::ProductionItem>,
+    item: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
     let (rules, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
@@ -589,9 +589,9 @@ fn opening_for_item(
 
 pub(super) fn opening_for_workers(
     batch: &mut modifiers::YieldBatch<'_>,
-    city: &c6_state::City,
+    city: &crate::state::City,
     workers: &[PlotId],
-    item: Option<c6_state::ProductionItem>,
+    item: Option<crate::state::ProductionItem>,
     sources: Option<&PlotSources>,
 ) -> OpeningYields {
     let city_id = city.id;

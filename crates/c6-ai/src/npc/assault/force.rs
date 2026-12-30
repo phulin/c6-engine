@@ -4,7 +4,7 @@ use super::*;
 use crate::npc::{MinorSeat, NpcOperation, production::Military};
 use c6_core::{UnitId, UnitKind};
 use c6_rules::{AttackMode, Domain, UnitClass};
-use c6_state::Unit;
+use c6_sim::state::Unit;
 
 mod assembly;
 

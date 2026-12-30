@@ -5,7 +5,7 @@ use c6_rules::{
     CityState, Era,
     barbarians::{TribeKind, TribeName},
 };
-use c6_state::{Clan, income::TICK};
+use crate::state::{Clan, income::TICK};
 
 fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
     let (r, i) = stock_rules();
@@ -248,7 +248,7 @@ fn gotm_222_hunza() {
 }
 
 fn begin_archive(w: &mut WorldMut<'_>) {
-    use c6_state::intelligence::Contact;
+    use crate::state::intelligence::Contact;
     let [a, b] = [0, 1].map(PlayerId::new);
     w.set_met(a, b);
     w.edit_intelligence(|intel| {
@@ -266,7 +266,7 @@ fn begin_archive(w: &mut WorldMut<'_>) {
 }
 
 fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {
-    use c6_state::intelligence::Occurrence;
+    use crate::state::intelligence::Occurrence;
     s.intelligence()
         .occurrences()
         .iter()

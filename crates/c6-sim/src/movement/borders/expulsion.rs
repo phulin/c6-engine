@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::{combat::air, diplomacy::war, movement::orders};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, PlayerKind, Unit};
+use crate::state::{GameState, PlayerKind, Unit};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cause {
@@ -122,7 +122,7 @@ pub(super) fn visit(
         .next_unit_instance(cursor)
     {
         cursor = slot + 1;
-        let c6_state::UnitInstance::Unit(id) = member else {
+        let crate::state::UnitInstance::Unit(id) = member else {
             continue;
         };
         let s = w.state();

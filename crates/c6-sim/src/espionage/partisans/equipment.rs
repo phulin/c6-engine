@@ -3,7 +3,7 @@
 use crate::{combat::efficiency, economy::stockpile};
 use c6_core::UnitKind;
 use c6_rules::{CompiledRules, UnitDef, barbarians::RecruitTag};
-use c6_state::{GameState, Player};
+use crate::state::{GameState, Player};
 
 const ONE: i64 = 256;
 
@@ -126,7 +126,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     use crate::{economy, lifecycle, world};
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_state::{Board, PlayerKind};
+    use crate::state::{Board, PlayerKind};
     let (r, i) = stock_rules();
     let board = Board::new(12, 10, true, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());

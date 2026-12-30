@@ -7,7 +7,7 @@ mod travel;
 use crate::WorldMut;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, TradeRoute};
+use crate::state::{GameState, TradeRoute};
 #[cfg(test)]
 pub(crate) use travel::settle_route;
 pub use travel::settle_routes;
@@ -49,7 +49,7 @@ pub(crate) fn route_post(
     let Some(plot) = establish_post(r, w, player, city) else {
         return;
     };
-    w.report_trading_post(c6_state::reports::TradingPostReport {
+    w.report_trading_post(crate::state::reports::TradingPostReport {
         player,
         city,
         plot,
@@ -123,7 +123,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
         + usize::from(
             state
                 .congress()
-                .outcome(c6_state::congress::Target::Trade(actor))
+                .outcome(crate::state::congress::Target::Trade(actor))
                 == Some(true),
         )
         + crate::modifiers::sum_i32(
@@ -169,7 +169,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
 pub(crate) use income::city_income;
 pub use income::{RouteYieldsQ8, city_trade_route_yields, route_yields};
 
-fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> bool {
+fn active_post(state: &GameState, city: &crate::state::City, actor: PlayerId) -> bool {
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
 }
 
@@ -178,7 +178,7 @@ fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> boo
 fn remembered_post(
     rules: &CompiledRules,
     state: &GameState,
-    player: &c6_state::Player,
+    player: &crate::state::Player,
     plot: PlotId,
 ) -> Option<CityId> {
     let m = *player.remembered.get(plot.index())?;
@@ -252,7 +252,7 @@ pub fn legal_destinations(
     state
         .players()
         .iter()
-        .filter(|(_, p)| p.alive && p.kind != c6_state::PlayerKind::Barbarian)
+        .filter(|(_, p)| p.alive && p.kind != crate::state::PlayerKind::Barbarian)
         .flat_map(|(_, p)| p.cities_in_slot_order())
         .filter(|&dest| search.find(dest).is_ok())
         .collect()
@@ -301,8 +301,8 @@ pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId)
 pub(crate) fn protected(
     rules: &CompiledRules,
     state: &GameState,
-    trader: &c6_state::Unit,
-    known: impl Fn(&c6_state::Unit) -> bool,
+    trader: &crate::state::Unit,
+    known: impl Fn(&crate::state::Unit) -> bool,
 ) -> bool {
     if crate::modifiers::has_ability(
         rules,
@@ -336,7 +336,7 @@ pub(crate) fn protected(
 pub(crate) fn plunder(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    unit: &c6_state::Unit,
+    unit: &crate::state::Unit,
     trader: UnitId,
 ) -> i32 {
     let mut gold = 50;
@@ -372,11 +372,11 @@ pub(crate) fn plunder(
 pub(super) fn can_train(
     rules: &CompiledRules,
     state: &GameState,
-    p: &c6_state::Player,
+    p: &crate::state::Player,
     city: CityId,
     kind: c6_core::UnitKind,
 ) -> bool {
-    if p.kind == c6_state::PlayerKind::FreeCities {
+    if p.kind == crate::state::PlayerKind::FreeCities {
         return false;
     }
     let existing = p
@@ -410,9 +410,9 @@ pub use planning::{
 };
 
 /// Dual-domain improvements in the player's last survey of this tile.
-fn crossing(rules: &CompiledRules, m: c6_state::RememberedPlot) -> bool {
+fn crossing(rules: &CompiledRules, m: crate::state::RememberedPlot) -> bool {
     (m.district_kind.is_some()
-        && (m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE) != 0
+        && (m.navigation & crate::state::RememberedPlot::DISTRICT_ACTIVE) != 0
         && rules.district(m.district_kind).role == c6_rules::DistrictRole::Canal)
         || (m.wonder.is_some() && {
             let w = rules.wonder(m.wonder);

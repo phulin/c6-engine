@@ -15,7 +15,7 @@ pub(super) fn followers(d: &Value, w: &mut crate::WorldMut<'_>) {
     ]
     .map(|(seat, kind)| {
         w.register_religion_with_identity(
-            c6_state::Religion {
+            crate::state::Religion {
                 id: ReligionId::NONE,
                 founder: PlayerId::new(seat),
                 holy_city: c6_core::CityId::NONE,
@@ -171,7 +171,7 @@ fn closing_accounts(
 ) {
     use crate::progression::great_people as gp;
     use c6_rules::{GreatPersonClass as Class, great_people::individuals};
-    use c6_state::great_people::Offer;
+    use crate::state::great_people::Offer;
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();

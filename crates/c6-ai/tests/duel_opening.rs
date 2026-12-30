@@ -48,7 +48,7 @@ fn duel_first_two_camps_follow_the_opening_draws() {
 fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
     use c6_ai::NpcDriver;
     use c6_sim::Command;
-    use c6_state::{PlayerKind, ProductionItem};
+    use c6_sim::state::{PlayerKind, ProductionItem};
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],

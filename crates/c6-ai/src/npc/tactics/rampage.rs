@@ -191,12 +191,12 @@ fn district(v: &PlayerView<'_>, owner: PlayerId, p: PlotId) -> Option<Objective>
     let m = v.remembered_plot(p)?;
     if m.owner() != Some(owner)
         || m.district_kind.is_none()
-        || m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE == 0
+        || m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE == 0
     {
         return None;
     }
     let d = v.rules().district(m.district_kind);
-    if d.defensible && m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0 {
+    if d.defensible && m.navigation & c6_sim::state::RememberedPlot::NO_GARRISON == 0 {
         return Some(Objective::Attack);
     }
     d.specialty.then_some(Objective::PassiveDistrict)

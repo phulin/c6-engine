@@ -6,7 +6,7 @@ use c6_core::EntityId;
 use c6_rules::Alliance;
 use c6_sim::WorldMut;
 use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
-use c6_state::{
+use c6_sim::state::{
     diplomacy::{Deal, Terms},
     intelligence::Source,
 };
@@ -156,7 +156,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
                 .players()
                 .iter()
                 // The hidden Free Cities seat already has the full survey.
-                .filter(|(_, v)| v.kind != c6_state::PlayerKind::FreeCities)
+                .filter(|(_, v)| v.kind != c6_sim::state::PlayerKind::FreeCities)
                 .any(|(_, v)| v.discovered.contains(p.index()))
                 && w.state().board().owner(*p).is_none()
         })

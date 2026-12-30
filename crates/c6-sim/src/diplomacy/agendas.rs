@@ -8,7 +8,7 @@ use c6_rules::{
     CompiledRules, RandomAgenda,
     modifier::opinion::Opinion::{self, *},
 };
-use c6_state::{GameState, PlayerKind, diplomacy::OpinionScore};
+use crate::state::{GameState, PlayerKind, diplomacy::OpinionScore};
 
 /// PlayerYieldLead and PlayerHappinessLead take AsInt *before* abs.
 /// The two signed ratios floor independently when parsed as Q8.

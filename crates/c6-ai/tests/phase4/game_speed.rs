@@ -239,7 +239,7 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
 
 #[test]
 fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units() {
-    use c6_state::ProductionItem::{Building, Project, Unit as Train};
+    use c6_sim::state::ProductionItem::{Building, Project, Unit as Train};
     let (r, i) = stock_rules();
     for (speed, build, gold, faith, train, unit_gold, project) in [
         (GameSpeed::Online, 32, 130, 65, 20, 80, 450),
@@ -319,7 +319,7 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             p.set_gold(7000);
             (city, unit)
         });
-    let item = c6_state::ProductionItem::Unit(i.swordsman);
+    let item = c6_sim::state::ProductionItem::Unit(i.swordsman);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -386,7 +386,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
         sim.execute(A, Command::EndTurn).unwrap();
         assert_eq!(
             sim.state().victory().unwrap().kind,
-            c6_state::VictoryKind::Science
+            c6_sim::state::VictoryKind::Science
         );
     }
 }

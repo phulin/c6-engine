@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::progression::government::Layout;
 use c6_rules::CompiledRules;
-use c6_state::congress::{Resolution, Target};
+use crate::state::congress::{Resolution, Target};
 
 // Removing the old wildcard and adding a new one are separate BuildSlots
 // calls, even if exactly the same government wins both sessions.
@@ -57,7 +57,7 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, winner: Resolution)
                 .players()
                 .iter()
                 .filter_map(|(other, p)| {
-                    (other != id && p.kind == c6_state::PlayerKind::Major).then_some(other)
+                    (other != id && p.kind == crate::state::PlayerKind::Major).then_some(other)
                 })
                 .collect();
             w.cancel_trade_pairs(id, &others);

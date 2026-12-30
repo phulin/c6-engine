@@ -4,7 +4,7 @@ use super::*;
 use c6_core::DistrictId;
 use c6_rules::Leader;
 use c6_sim::combat::{self, strikes::Site};
-use c6_state::ProductionItem::{self, Building, District, RepairBuilding, RepairDistrict};
+use c6_sim::state::ProductionItem::{self, Building, District, RepairBuilding, RepairDistrict};
 
 struct Front {
     city: CityId,

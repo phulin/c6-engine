@@ -13,7 +13,7 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
             let away = found(w, B, 21);
             let target = spawn(w, A, kind, 9);
             if kind == ids.trader {
-                w.add_trade_route(c6_state::TradeRoute {
+                w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
                     destination: away,
@@ -71,7 +71,7 @@ fn plunder_follows_civilian_capture_and_requires_an_active_route() {
             let away = found(w, B, 21);
             let trader = spawn(w, A, ids.trader, 9);
             if active {
-                w.add_trade_route(c6_state::TradeRoute {
+                w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
                     destination: away,
@@ -571,7 +571,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
             let away = found(w, B, 21);
             let target = spawn(w, A, kind, 10);
             if kind == ids.trader {
-                w.add_trade_route(c6_state::TradeRoute {
+                w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
                     destination: away,

@@ -1,6 +1,6 @@
 //! Resolve all contests against the same favor balances, before refunds.
 use c6_core::PlayerId;
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     congress::{Issue, Resolution, Target, Vote},
 };
@@ -126,8 +126,8 @@ pub(super) fn tally(
 pub(super) fn discussion(
     issue: Issue,
     ballots: &[(PlayerId, Vote)],
-    invitees: &[c6_state::congress::Entrant],
-) -> Option<Vec<c6_state::congress::Entrant>> {
+    invitees: &[crate::state::congress::Entrant],
+) -> Option<Vec<crate::state::congress::Entrant>> {
     let votes = ballots
         .iter()
         .filter(|(_, v)| v.choice.target.issue() == issue);

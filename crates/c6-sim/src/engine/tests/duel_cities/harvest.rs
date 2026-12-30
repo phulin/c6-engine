@@ -115,7 +115,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
                 _ => None,
             })
             .collect();
-        use c6_state::reports::BuilderChange::{self, Charges};
+        use crate::state::reports::BuilderChange::{self, Charges};
         assert_eq!(
             changes,
             [
@@ -338,7 +338,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
             }),
         )
         .unwrap();
-    use c6_state::reports::{BuilderChange, BuilderReport};
+    use crate::state::reports::{BuilderChange, BuilderReport};
     let event = |change| {
         GameEvent::Builder(BuilderReport {
             player: ROME,

@@ -1,7 +1,7 @@
 //! Information shown to the operative's owner before committing an order.
 use super::*;
 use c6_core::DistrictId;
-use c6_state::{City, intelligence::CitizenId};
+use crate::state::{City, intelligence::CitizenId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TravelTime {
@@ -106,7 +106,7 @@ pub enum MissionDetail {
         first: c6_core::TechKind,
         count: i32,
     },
-    Work(c6_state::espionage::WorkName),
+    Work(crate::state::espionage::WorkName),
     Envoys(u8),
     Loyalty(i32),
     GovernorTurns(u8),
@@ -196,7 +196,7 @@ pub fn mission_briefing(
             turns as i32,
         ))),
         Mission::GreatWorkHeist => heist::target(rules, state, actor, agent.station?)
-            .and_then(|(work, _)| c6_state::espionage::WorkName::of(work))
+            .and_then(|(work, _)| crate::state::espionage::WorkName::of(work))
             .map(MissionDetail::Work),
         Mission::StealTechBoost => Some(MissionDetail::Technology {
             first: best_boost(rules, state, actor, city.owner)?,

@@ -5,7 +5,7 @@ use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct UpgradePlan {
@@ -109,14 +109,14 @@ pub fn upgrade_terms(
             || (state
                 .players()
                 .get(host)
-                .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
                 && state.suzerain(host) == Some(actor))
     }) {
         return Err("unit must be inside friendly territory to upgrade");
     }
     let old_def = rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
-    if player.kind == c6_state::PlayerKind::Barbarian {
+    if player.kind == crate::state::PlayerKind::Barbarian {
         return Err("barbarians cannot upgrade units");
     }
     let next_kind = super::successors::available_upgrade(rules, player, unit.kind)
@@ -135,7 +135,7 @@ pub fn upgrade_terms(
         return Err("insufficient gold to upgrade");
     }
     let resource = if let Some(rk) = new_def.prereq_resource
-        && player.kind != c6_state::PlayerKind::CityState
+        && player.kind != crate::state::PlayerKind::CityState
     {
         // Unit::Upgrade truncates the discounted levy amount first.
         // A levy can reduce it to zero. Only positive amounts are then
@@ -164,7 +164,7 @@ pub fn upgrade_terms(
         if super::stockpile::available(player, rk) < need {
             return Err("insufficient strategic resource to upgrade");
         }
-        (need > 0 && player.kind == c6_state::PlayerKind::Major).then_some((rk, need))
+        (need > 0 && player.kind == crate::state::PlayerKind::Major).then_some((rk, need))
     } else {
         None
     };
@@ -224,7 +224,7 @@ pub fn apply_upgrade(
         u.xp = old.xp;
         u.level = old.level;
         u.promotion_choices = old.promotion_choices;
-        use c6_state::StandingOrder as Order;
+        use crate::state::StandingOrder as Order;
         u.standing_order = match old.standing_order {
             Order::AlertSentry | Order::Sentry => Order::Sentry,
             Order::Fortify if old.is_waiting() => Order::Sentry,
@@ -256,7 +256,7 @@ pub fn apply_upgrade(
     // the same strategic resource calls ChangeResourceAmount, which
     // redistributes luxuries. The quote only reports positive costs.
     if let Some(resource) = new_def.prereq_resource
-        && world.state().players().get(actor).unwrap().kind == c6_state::PlayerKind::Major
+        && world.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major
     {
         let amount = plan.resource.map_or(0, |(_, amount)| amount);
         if amount > 0 {
@@ -292,8 +292,8 @@ pub struct PillagePlan {
 /// building first. The first in definition order wins a tie.
 pub(crate) fn pillageable_building(
     rules: &CompiledRules,
-    city: &c6_state::City,
-    d: &c6_state::District,
+    city: &crate::state::City,
+    d: &crate::state::District,
 ) -> Option<c6_core::BuildingKind> {
     let def = rules.district(d.kind);
     if d.max_hp > 0 || def.role == c6_rules::DistrictRole::Center {
@@ -477,7 +477,7 @@ pub(crate) fn unit_pillage(
     plot: PlotId,
     target: PillageTarget,
 ) {
-    use c6_state::intelligence::Pillaged;
+    use crate::state::intelligence::Pillaged;
     let s = world.state();
     let unit = s.units().get(unit).unwrap();
     let (actor, kind) = (unit.owner, unit.kind);
@@ -495,7 +495,7 @@ pub(crate) fn unit_pillage(
             .state()
             .players()
             .get(actor)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
     {
         world.edit_tribe(id, |t| t.raid_score += 5);
     }
@@ -654,7 +654,7 @@ pub fn harvest_at(
         return Err("resource harvest prohibited");
     }
     let chop = crate::diplomacy::congress::major_effects(state, actor)
-        .and_then(|c| c.outcome(c6_state::congress::Target::Feature(b.feature(plot))));
+        .and_then(|c| c.outcome(crate::state::congress::Target::Feature(b.feature(plot))));
     let harvest = if action == BuilderAction::RemoveFeature {
         if chop == Some(true) {
             return Err("feature removal prohibited by Congress");
@@ -678,7 +678,7 @@ pub fn harvest_at(
     Ok(harvest)
 }
 
-pub(crate) fn can_plant_woods(rules: &c6_rules::CompiledRules, player: &c6_state::Player) -> bool {
+pub(crate) fn can_plant_woods(rules: &c6_rules::CompiledRules, player: &crate::state::Player) -> bool {
     rules.forest_planting.is_some_and(|c| player.has_civic(c))
         || rules
             .leader(player.leader)
@@ -784,7 +784,7 @@ pub fn prepare_builder_action(
     }
     let harvest = harvest_at(rules, state, actor, plot, action)?;
     let chop = crate::diplomacy::congress::major_effects(state, actor)
-        .and_then(|c| c.outcome(c6_state::congress::Target::Feature(b.feature(plot))));
+        .and_then(|c| c.outcome(crate::state::congress::Target::Feature(b.feature(plot))));
     if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
         return Ok(plan);
     }
@@ -852,7 +852,7 @@ pub fn apply_builder_action(
 
     actor: PlayerId,
     mut plan: BuilderPlan,
-) -> Option<c6_state::ProductionItem> {
+) -> Option<crate::state::ProductionItem> {
     use super::construction::{LastCharge, spend_charge};
     let feature = world.state().board().feature(plan.plot);
     match plan.action {
@@ -923,7 +923,7 @@ pub fn apply_builder_action(
         plan.yields.food =
             harvest_amount(rules, world.state(), actor, plan.city, harvest.yields.food);
         let extra_gold = crate::diplomacy::congress::major_effects(world.state(), actor)
-            .and_then(|c| c.outcome(c6_state::congress::Target::Feature(feature)))
+            .and_then(|c| c.outcome(crate::state::congress::Target::Feature(feature)))
             == Some(false);
         plan.yields.gold = 0;
         harvest_rewards(rules, world.state(), actor, extra_gold, &mut plan.yields);

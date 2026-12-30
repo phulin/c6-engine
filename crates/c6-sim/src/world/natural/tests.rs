@@ -5,7 +5,7 @@ use c6_rules::{
     natural::{Landmark, SITES},
     stock_rules,
 };
-use c6_state::{Board, GameState};
+use crate::state::{Board, GameState};
 
 fn site(name: &str) -> &'static Landmark {
     &SITES.iter().find(|(n, _)| *n == name).unwrap().1

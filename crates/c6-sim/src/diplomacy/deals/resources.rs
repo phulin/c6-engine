@@ -3,7 +3,7 @@
 use crate::economy::{luxuries, stockpile};
 use c6_core::{BitMask64, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass, ResourceDef};
-use c6_state::{
+use crate::state::{
     GameState, Player,
     diplomacy::{Attachment, Payment, Terms},
 };

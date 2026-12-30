@@ -2,7 +2,7 @@
 use super::*;
 use crate::{progression::archaeology, world::barbarians};
 use c6_rules::Era;
-use c6_state::archaeology::Source;
+use crate::state::archaeology::Source;
 
 #[test]
 #[ignore = "requires the GOTM 222 pair and moments"]
@@ -366,7 +366,7 @@ fn gotm_222_clan_bribe() {
         p.discovered.insert(camp.index());
         p.visible.insert(camp.index());
     });
-    use c6_state::income::TICK;
+    use crate::state::income::TICK;
     let ticks = |n: usize| (pair["graphs"]["TOTALGOLD"][n][1].as_f64().unwrap() * 256.) as i64;
     let balance = ticks(turn as usize - 1);
     let next = ticks(turn as usize);
@@ -392,7 +392,7 @@ fn gotm_222_clan_bribe() {
 #[ignore = "requires GOTM 222 pair, clan ledgers and moments"]
 fn gotm_222_clan_bribes_after_retirement() {
     use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind, TribeName};
-    use c6_state::income::TICK;
+    use crate::state::income::TICK;
     let read = |key| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
     };
@@ -600,7 +600,7 @@ fn gotm_222_clan_replacement_sight() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let guard = crate::world::spawn_unit(
         r,
-        &mut sim.state.world_mut(&mut sim.runtime),
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
         barb,
         i.warrior,
         camp,
@@ -622,7 +622,7 @@ fn gotm_222_clan_replacement_sight() {
     // this camp. Entering an adjacent plot credits only the old record.
     let trader = crate::world::spawn_unit(
         r,
-        &mut sim.state.world_mut(&mut sim.runtime),
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
         other,
         i.trader,
         target,
@@ -633,8 +633,7 @@ fn gotm_222_clan_replacement_sight() {
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 1)]
     );
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .move_unit(trader, PlotId::new(1463));
 
     assert_eq!(
@@ -644,7 +643,7 @@ fn gotm_222_clan_replacement_sight() {
     // The camp hill cuts off the Trader as well as the more distant
     // Scout. Returning to the hill reacquires both in one batch.
     assert!(sim.state().board().is_hills(camp));
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.move_unit(guard, PlotId::new(1461));
     w.move_unit(guard, camp);
 
@@ -658,7 +657,7 @@ fn gotm_222_clan_replacement_sight() {
     use crate::movement::ownership::{self, Source as Transfer};
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.move_unit(guard, PlotId::new(1461));
         w.move_unit(guard, camp);
         // The foreign arrival precedes removal. The Trader leaves sight

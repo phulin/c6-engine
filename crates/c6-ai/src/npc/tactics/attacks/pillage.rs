@@ -2,7 +2,7 @@
 //! city-scoped pillage operation. Targets enter in map-index order.
 use super::*;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
-use c6_state::RememberedPlot;
+use c6_sim::state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct FieldOrders {
@@ -334,7 +334,7 @@ impl MinorSeat {
         let mut waiting: Vec<Option<Capture>> = (0..unguarded.len()).map(|_| None).collect();
         let mut best = None;
         for (id, u) in v.units_in_slot_order() {
-            if v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u) {
+            if v.player().kind == c6_sim::state::PlayerKind::CityState && !refuge::tactical(v, u) {
                 continue;
             }
             if u.movement.is_zero() || !self.activation.available(id) {

@@ -2,7 +2,7 @@
 use crate::PlayerView;
 use c6_core::{CityId, DistrictId, DistrictKind, PlayerId, PromotionKind};
 use c6_sim::espionage::{self, MissionBriefing, TravelTime};
-use c6_state::{City, PlayerKind, intelligence::CitizenId};
+use c6_sim::state::{City, PlayerKind, intelligence::CitizenId};
 
 /// A row of the travel chooser. The icons do not expose district
 /// identifiers, tile positions, damage, or works in a foreign city.
@@ -15,7 +15,7 @@ pub struct SpyDestination<'a> {
     pub districts: Vec<DistrictKind>,
 }
 use c6_sim::{Command, espionage::Order};
-use c6_state::{Phase, espionage::Mission};
+use c6_sim::state::{Phase, espionage::Mission};
 
 impl PlayerView<'_> {
     pub(crate) fn district_icons(&self, city: &City) -> Vec<DistrictKind> {
@@ -157,7 +157,7 @@ pub struct SpyDistrictActivity {
 }
 
 impl<'a> PlayerView<'a> {
-    pub fn spy_notices(&self) -> &'a [c6_state::espionage::SpyNotice] {
+    pub fn spy_notices(&self) -> &'a [c6_sim::state::espionage::SpyNotice] {
         self.player.espionage.notices()
     }
 

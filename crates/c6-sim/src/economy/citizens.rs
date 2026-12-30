@@ -5,7 +5,7 @@ use crate::modifiers::{PlotSources, YieldBatch};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{City, GameState, YieldMask};
+use crate::state::{City, GameState, YieldMask};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Jobs {
@@ -246,7 +246,7 @@ pub(super) fn ordinary(c: &City, plot: PlotId) -> u8 {
 }
 
 fn report_workers(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, before: u8, after: u8) {
-    use c6_state::reports::CityPlotChange;
+    use crate::state::reports::CityPlotChange;
     if before == after {
         return;
     }
@@ -473,7 +473,7 @@ fn assign(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::CitizenFocus;
+    use crate::state::CitizenFocus;
 
     #[test]
     fn assignment_prefers_the_first_bundle_that_meets_food_then_compares_yield_scores() {

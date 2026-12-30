@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_rules::{DistrictRole, Era, GreatPersonClass as Class, UnitDef};
-use c6_state::Player;
+use crate::state::Player;
 use std::mem::discriminant;
 
 fn prereq(r: &CompiledRules, tech: Option<TechKind>, civic: Option<CivicKind>) -> Option<Era> {

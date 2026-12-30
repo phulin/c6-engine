@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::Feature;
 use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 
 fn permit(w: &mut WorldMut<'_>) {
     let tech = stock_rules()

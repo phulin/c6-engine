@@ -4,8 +4,8 @@ use super::*;
 use crate::npc::RaidPhase;
 use c6_core::{MovementPoints, TribeId};
 use c6_sim::RaidOrder;
-use c6_state::RememberedPlot;
-use c6_state::{Expedition, Tribe};
+use c6_sim::state::RememberedPlot;
+use c6_sim::state::{Expedition, Tribe};
 
 impl MinorSeat {
     // Assault defense is concurrent with the entire operation. Raid
@@ -16,7 +16,7 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         danger: &mut Influence,
     ) -> Option<Command> {
-        if v.player().kind != c6_state::PlayerKind::Barbarian {
+        if v.player().kind != c6_sim::state::PlayerKind::Barbarian {
             return None;
         }
         let id = self.activation.active?.army()?;

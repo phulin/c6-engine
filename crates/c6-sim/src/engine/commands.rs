@@ -7,13 +7,13 @@ use crate::CaptureDisposition;
 use crate::combat::CombatError;
 use crate::movement::MoveError;
 use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
-use c6_state::ProductionItem;
+use crate::state::ProductionItem;
 use serde::{Deserialize, Serialize};
 
 impl Command {
     /// ActivateGreatPerson and FoundReligion report the individual before
     /// applying any effects. Both publication commands use that same path.
-    pub(super) fn activation_report(&self, state: &c6_state::GameState) -> Option<GameEvent> {
+    pub(super) fn activation_report(&self, state: &crate::state::GameState) -> Option<GameEvent> {
         let unit = match *self {
             Self::Unit(UnitOrder::ActivateGreatPerson { unit })
             | Self::GreatWork(crate::progression::works::Order::Create { creator: unit, .. })
@@ -125,7 +125,7 @@ pub enum Command {
     Espionage(crate::espionage::Order),
     GreatWork(crate::progression::works::Order),
     /// Convenience action that submits and ends the segment on the last issue.
-    Vote(c6_state::congress::Vote),
+    Vote(crate::state::congress::Vote),
     Congress(crate::CongressOrder),
     Deal(crate::diplomacy::deals::Order),
     EndTurn,
@@ -141,7 +141,7 @@ pub enum Command {
 pub enum Obligation {
     AnswerFirstMeeting(PlayerId),
     EscapeSpy(u16),
-    Vote(c6_state::congress::Issue),
+    Vote(crate::state::congress::Issue),
     SubmitCongress,
     ClaimGreatPerson(c6_rules::great_people::IndividualId),
     ChooseDedication,
@@ -193,11 +193,11 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
-    Disaster(c6_state::disasters::Occurrence),
+    Disaster(crate::state::disasters::Occurrence),
     DisasterNotice(crate::DisasterNotice),
     FloodNotice {
         recipient: PlayerId,
-        event: c6_state::disasters::Occurrence,
+        event: crate::state::disasters::Occurrence,
         prevention: Option<PlotId>,
     },
     FloodAvoided {
@@ -211,7 +211,7 @@ pub enum GameEvent {
     WeatherNotice {
         recipient: PlayerId,
         history: usize,
-        event: c6_state::disasters::Occurrence,
+        event: crate::state::disasters::Occurrence,
     },
     /// Ordered steps during one turn, including returns to earlier centers.
     StormMoved {
@@ -225,7 +225,7 @@ pub enum GameEvent {
         player: PlayerId,
         city: CityId,
         center: PlotId,
-        lowland: c6_state::climate::Lowland,
+        lowland: crate::state::climate::Lowland,
         era_score: u32,
     },
     ClimatePhaseChanged {
@@ -317,7 +317,7 @@ pub enum GameEvent {
     EnterpriseOpportunity {
         player: PlayerId,
         resource: c6_core::ResourceKind,
-        opportunity: c6_state::reports::EnterpriseOpportunity,
+        opportunity: crate::state::reports::EnterpriseOpportunity,
     },
     /// XP2's advisor compares activation extraction to unit and power demand.
     NegativeResourceRate {
@@ -367,28 +367,28 @@ pub enum GameEvent {
         player: PlayerId,
         spy: u16,
         city: CityId,
-        mission: c6_state::espionage::Mission,
+        mission: crate::state::espionage::Mission,
         success: bool,
     },
     SpyMissionResolved {
         player: PlayerId,
         spy: u16,
         city: CityId,
-        mission: c6_state::espionage::Mission,
+        mission: crate::state::espionage::Mission,
         outcome: crate::espionage::Outcome,
     },
     CongressOpened,
     EmergencyProposed {
         proposer: PlayerId,
-        key: c6_state::congress::EmergencyKey,
+        key: crate::state::congress::EmergencyKey,
     },
     EmergencyVote {
-        key: c6_state::congress::EmergencyKey,
+        key: crate::state::congress::EmergencyKey,
         passed: bool,
     },
-    EmergencyStarted(c6_state::congress::EmergencyKey),
-    EmergencyCompleted(c6_state::congress::EmergencyKey),
-    ResolutionPassed(c6_state::congress::Resolution),
+    EmergencyStarted(crate::state::congress::EmergencyKey),
+    EmergencyCompleted(crate::state::congress::EmergencyKey),
+    ResolutionPassed(crate::state::congress::Resolution),
     CompetitionVote {
         kind: c6_rules::CompetitionKind,
         passed: bool,
@@ -403,12 +403,12 @@ pub enum GameEvent {
     MissionOffered {
         sender: PlayerId,
         host: PlayerId,
-        mission: c6_state::diplomacy::DiplomaticMission,
+        mission: crate::state::diplomacy::DiplomaticMission,
     },
     MissionResolved {
         sender: PlayerId,
         host: PlayerId,
-        mission: c6_state::diplomacy::DiplomaticMission,
+        mission: crate::state::diplomacy::DiplomaticMission,
         established: bool,
     },
     Denounced {
@@ -431,35 +431,35 @@ pub enum GameEvent {
     PromiseRequested {
         requester: PlayerId,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
     },
     PromiseAnswered {
         requester: PlayerId,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
         accepted: bool,
     },
     PromiseBroken {
         requester: PlayerId,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
     },
     PromiseKept {
         requester: PlayerId,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
     },
     PromiseRepeated {
         requester: PlayerId,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
     },
     WarDeclared {
         aggressor: PlayerId,
         target: PlayerId,
     },
     CitySettled {
-        term: c6_state::diplomacy::CityTerm,
+        term: crate::state::diplomacy::CityTerm,
         former_owner: PlayerId,
     },
     PeaceMade {
@@ -479,11 +479,11 @@ pub enum GameEvent {
         plot: PlotId,
     },
     /// Only published to the command issuer for their own village.
-    VillageReward(c6_state::reports::VillageReward),
-    CityPlot(c6_state::reports::CityPlotReport),
-    CityPopulation(c6_state::reports::CityPopulationReport),
-    CityReligion(c6_state::reports::CityReligionReport),
-    CityGrowth(c6_state::reports::GrowthReport),
+    VillageReward(crate::state::reports::VillageReward),
+    CityPlot(crate::state::reports::CityPlotReport),
+    CityPopulation(crate::state::reports::CityPopulationReport),
+    CityReligion(crate::state::reports::CityReligionReport),
+    CityGrowth(crate::state::reports::GrowthReport),
     /// Private warning on entering loss or crossing the quarter mark.
     CityLosingLoyalty {
         player: PlayerId,
@@ -493,12 +493,12 @@ pub enum GameEvent {
     TradeRouteAvailable {
         player: PlayerId,
     },
-    TradingPostCreated(c6_state::reports::TradingPostReport),
-    WonderNotice(c6_state::reports::WonderReport),
-    Builder(c6_state::reports::BuilderReport),
+    TradingPostCreated(crate::state::reports::TradingPostReport),
+    WonderNotice(crate::state::reports::WonderReport),
+    Builder(crate::state::reports::BuilderReport),
     Government {
         player: PlayerId,
-        event: c6_state::reports::GovernmentEvent,
+        event: crate::state::reports::GovernmentEvent,
     },
     VillageClaimed {
         player: PlayerId,
@@ -506,7 +506,7 @@ pub enum GameEvent {
     },
     VictoryAchieved {
         winner: PlayerId,
-        kind: c6_state::VictoryKind,
+        kind: crate::state::VictoryKind,
         turn: u32,
     },
     /// Owner notification. The next attribution uses the current unit slots,
@@ -516,19 +516,19 @@ pub enum GameEvent {
     },
     ArtifactExtracted {
         unit: UnitId,
-        artifact: c6_state::archaeology::Artifact,
+        artifact: crate::state::archaeology::Artifact,
     },
     /// The creator may retire immediately after this placement.
     GreatWorkCreated {
-        work: c6_state::works::Work,
+        work: crate::state::works::Work,
     },
     /// The work carries its new slot. A swap reports the displaced work first.
     GreatWorkMoved {
-        from: c6_state::works::Slot,
-        work: c6_state::works::Work,
+        from: crate::state::works::Slot,
+        work: crate::state::works::Work,
     },
     ArtifactPlaced {
-        work: c6_state::works::Work,
+        work: crate::state::works::Work,
     },
     UnitUpgraded {
         previous: UnitId,
@@ -582,7 +582,7 @@ pub enum GameEvent {
     },
     GovernorChanged {
         player: PlayerId,
-        event: c6_state::governors::GovernorEvent,
+        event: crate::state::governors::GovernorEvent,
     },
     /// Activation credit including carried production and item multipliers.
     /// Both amounts are in 1/6400 production. Progress includes this
@@ -603,7 +603,7 @@ pub enum GameEvent {
         recipient: PlayerId,
         /// The first revealed rim can differ from the historical origin.
         anchor: PlotId,
-        event: c6_state::disasters::Occurrence,
+        event: crate::state::disasters::Occurrence,
     },
     /// Sent to both players on gaining dominance over a rival.
     CulturalDominanceNotice {

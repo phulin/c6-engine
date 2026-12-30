@@ -1,7 +1,7 @@
 //! Recorded founding and award dates. Jobs, production orders and amenities
 //! remain conditional. Keep the third city's unexplained T128 Science visible.
 use super::*;
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 use progression::ages::{self, Moment};
 
 fn moment<'a>(pair: &'a Value, t: u32, key: &str) -> &'a Value {

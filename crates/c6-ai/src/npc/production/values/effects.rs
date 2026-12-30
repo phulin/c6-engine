@@ -280,7 +280,7 @@ pub(super) mod tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, GameState, Player};
+    use c6_sim::state::{Board, GameState, Player};
 
     fn fixture(test: impl FnOnce(&Evaluation<'_>)) {
         with_city(|_, _, _| {}, test);

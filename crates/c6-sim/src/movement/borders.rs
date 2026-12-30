@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::modifiers::{EvalContext, has_flag};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag, UnitDef};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 pub(crate) use expulsion::{annexed, center, submerging, transferred};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -97,10 +97,10 @@ impl MinorSeat {
         rng: &mut c6_sim::DecisionDraws,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
-        if p.cities.is_empty() && p.kind != c6_state::PlayerKind::FreeCities {
+        if p.cities.is_empty() && p.kind != c6_sim::state::PlayerKind::FreeCities {
             return None;
         }
-        use c6_state::reports::ResearchCompletion;
+        use c6_sim::state::reports::ResearchCompletion;
         // Both callbacks fire even when an off-queue boost finishes an
         // item. A chained grant may put either track first.
         while let Some(&report) = p
@@ -306,7 +306,7 @@ mod tests {
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{Command, Simulator, lifecycle};
-    use c6_state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, Player, PlayerKind};
 
     mod barbarian_opening;
     mod chains;
@@ -434,7 +434,7 @@ mod tests {
         let (research, cities) = Research::forecasts(&v);
         let archer = r.unit(ids.archer);
         let tech = archer.prereq_tech.unwrap();
-        let item = c6_state::ProductionItem::Unit(ids.archer);
+        let item = c6_sim::state::ProductionItem::Unit(ids.archer);
         let city = cities[0].city();
         let switch = city
             .active_order()

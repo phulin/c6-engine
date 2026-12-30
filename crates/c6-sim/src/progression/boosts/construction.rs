@@ -107,7 +107,7 @@ impl DistrictCounts {
             r,
             w,
             owner,
-            c6_state::quests::Quest::ZoneDistrict(kind),
+            crate::state::quests::Quest::ZoneDistrict(kind),
         );
         let Some(b) = &r.boosts else { return };
         let leader = r.leader(w.state().players().get(owner).unwrap().leader);
@@ -137,7 +137,7 @@ impl DistrictCounts {
 /// XP2 recreates districts one at a time, then copies all surviving
 /// buildings before dispatching their signals in definition order.
 pub(crate) fn restored(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    use c6_state::works::Venue;
+    use crate::state::works::Venue;
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;

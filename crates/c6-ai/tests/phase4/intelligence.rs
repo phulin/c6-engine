@@ -4,7 +4,7 @@ use crate::pacts::reload;
 use crate::*;
 use c6_rules::Leader;
 use c6_sim::DiplomacyOrder as Order;
-use c6_state::{
+use c6_sim::state::{
     diplomacy::{DiplomaticMission as Mission, Representation},
     intelligence::{Gossip, Source},
 };
@@ -121,8 +121,8 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
         }),
     )
     .unwrap();
-    let terms = c6_state::diplomacy::Terms {
-        give: c6_state::diplomacy::Payment {
+    let terms = c6_sim::state::diplomacy::Terms {
+        give: c6_sim::state::diplomacy::Payment {
             gold: 10,
             ..Default::default()
         },
@@ -155,7 +155,7 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
 
 #[test]
 fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
-    use c6_state::espionage::{Assignment, Mission as Operation, Station};
+    use c6_sim::state::espionage::{Assignment, Mission as Operation, Station};
     let (mut sim, city) = crate::espionage::training();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -198,8 +198,8 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
-        c.queue.push(c6_state::ProductionOrder {
-            item: c6_state::ProductionItem::Unit(stock_rules().1.warrior),
+        c.queue.push(c6_sim::state::ProductionOrder {
+            item: c6_sim::state::ProductionItem::Unit(stock_rules().1.warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
@@ -222,7 +222,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
 #[test]
 fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     use c6_sim::espionage::{Order as SpyOrder, Outcome};
-    use c6_state::{
+    use c6_sim::state::{
         ProductionItem,
         espionage::{Assignment, Mission as Operation, Spy, Station},
     };

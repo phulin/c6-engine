@@ -1,7 +1,7 @@
 //! Dated opening events. These supply completions, not the missing research orders.
 use super::*;
 use crate::progression::{self, government, religion};
-use c6_state::income::TICK;
+use crate::state::income::TICK;
 
 pub(super) fn advance(pair: &Value, w: &mut WorldMut<'_>, turn: u32, faith: i64) {
     let (r, i) = stock_rules();
@@ -242,7 +242,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         let completions: Vec<_> = w
             .take_research_completions()
             .filter_map(|d| match d {
-                c6_state::reports::ResearchCompletion::Technology { tech, .. } => Some(tech),
+                crate::state::reports::ResearchCompletion::Technology { tech, .. } => Some(tech),
                 _ => None,
             })
             .collect();
@@ -260,8 +260,8 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             .as_slice()
             .iter()
             .filter_map(|d| match d {
-                c6_state::Report::ResourceDiscovered { plot, .. } => Some(*plot),
-                c6_state::Report::ResearchBoosted {
+                crate::state::Report::ResourceDiscovered { plot, .. } => Some(*plot),
+                crate::state::Report::ResearchBoosted {
                     reward: c6_rules::boosts::Reward::Eureka(k),
                     ..
                 } if *k == i.iron_working => Some(PlotId::NONE),
@@ -322,7 +322,7 @@ fn gotm_227_pantheon_and_civilian_prices() {
         r,
         &mut w,
         city,
-        c6_state::ProductionOrder {
+        crate::state::ProductionOrder {
             item,
             cost,
             progress: 0,

@@ -52,7 +52,7 @@ impl SpatialQueries<'_> {
         let u = self.own(unit)?;
         let def = self.rules.unit(u.kind);
         let tribe = self.state.tribes().get(u.tribe?.index())?;
-        if self.state.players().get(self.actor)?.kind != c6_state::PlayerKind::Barbarian
+        if self.state.players().get(self.actor)?.kind != crate::state::PlayerKind::Barbarian
             || self.actor != self.state.active_player()
             || self.next_activation
             || def.domain != Domain::Sea
@@ -285,7 +285,7 @@ impl SpatialQueries<'_> {
             return;
         };
         let def = self.rules.unit(u.kind);
-        if player.kind != c6_state::PlayerKind::Barbarian
+        if player.kind != crate::state::PlayerKind::Barbarian
             || self.actor != self.state.active_player()
             || self.next_activation
             || def.domain != Domain::Sea

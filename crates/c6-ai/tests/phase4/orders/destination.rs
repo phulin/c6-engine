@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
-use c6_state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
+use c6_sim::state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
 
 #[test]
 fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_transit() {

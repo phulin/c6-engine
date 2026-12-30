@@ -3,7 +3,7 @@
 use super::{construction::OrderCheck, placement, sites, wonder_sites};
 use c6_core::CityId;
 use c6_rules::CompiledRules;
-use c6_state::{ConstructionRequest, GameState, ProductionItem};
+use crate::state::{ConstructionRequest, GameState, ProductionItem};
 
 /// Resolve against today's map. A waiting order repeats this at activation.
 pub fn construction_target(

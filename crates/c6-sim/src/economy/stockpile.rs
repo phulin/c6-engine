@@ -6,7 +6,7 @@ use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
-use c6_state::{City, GameState, Player, PlayerKind, ProductionItem};
+use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 
 pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) -> i32 {
     let base = i32::from(unit.resource_cost);
@@ -427,7 +427,7 @@ pub struct StrategicBalance {
     /// Unreserved stock capped for display. Purchases can use the excess.
     pub displayed: i32,
     pub reserved: i32,
-    pub rate: c6_state::entities::ResourceRate,
+    pub rate: crate::state::entities::ResourceRate,
     pub bonus: i32,
     pub city_states: i32,
 }

@@ -53,7 +53,7 @@ pub fn predicate_matches(
         PlayerEraAtLeast(era) => player().is_some_and(|p| p.era >= *era),
         AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
             p.alive
-                && p.kind == c6_state::PlayerKind::Major
+                && p.kind == crate::state::PlayerKind::Major
                 && id != ctx.player
                 && state.is_at_war(ctx.player, id)
         }),
@@ -82,14 +82,14 @@ pub fn predicate_matches(
         GpClass(k) => ctx.great_person == Some(*k),
         MilitaryAdvisory(support) => state.congress().resolutions.iter().any(|r| {
             r.support == *support
-                && matches!(r.target,c6_state::congress::Target::Units(class)
+                && matches!(r.target,crate::state::congress::Target::Units(class)
                 if ctx.unit.target.is_some_and(|k| rules.unit(k).promotion_class == class))
         }),
         Patronage(support) => crate::diplomacy::congress::major_effects(state, ctx.player)
             .is_some_and(|c| {
                 c.resolutions.iter().any(|r| {
                     r.support == *support
-                        && matches!(r.target,c6_state::congress::Target::GreatPeople(class)
+                        && matches!(r.target,crate::state::congress::Target::GreatPeople(class)
                 if ctx.great_person == Some(class))
                 })
             }),
@@ -100,7 +100,7 @@ pub fn predicate_matches(
                     .is_some_and(|ally| {
                         state.players().iter().any(|(other, p)| {
                             p.alive
-                                && p.kind == c6_state::PlayerKind::Major
+                                && p.kind == crate::state::PlayerKind::Major
                                 && (state.is_at_war(ctx.player, other)
                                     || state.is_at_war(ally, other))
                         })
@@ -155,7 +155,7 @@ pub fn predicate_matches(
         // of economic alliance sharing for a minor's regular bonus.
         SuzerainOf(city) => state.players().iter().any(|(id, p)| {
             p.alive
-                && p.kind == c6_state::PlayerKind::CityState
+                && p.kind == crate::state::PlayerKind::CityState
                 && p.city_state == Some(*city)
                 && state.suzerain(id) == Some(ctx.player)
         }),
@@ -320,7 +320,7 @@ pub fn predicate_matches(
         }),
         DistrictRole(role) => plot.is_some_and(|plot| {
             let kind = match ctx.city.production {
-                Some(c6_state::ProductionItem::District { kind, plot: site }) if site == plot => {
+                Some(crate::state::ProductionItem::District { kind, plot: site }) if site == plot => {
                     Some(kind)
                 }
                 _ => state
@@ -372,7 +372,7 @@ pub fn predicate_matches(
                                 .living_allies(ctx.player)
                                 .any(|(ally, _)| ally == u.owner)
                             || (state.players().get(u.owner).is_some_and(|other| {
-                                other.kind == c6_state::PlayerKind::CityState
+                                other.kind == crate::state::PlayerKind::CityState
                             }) && state.suzerain(u.owner) == Some(ctx.player)))
                 })
             })
@@ -758,7 +758,7 @@ impl TradeContext {
 
 impl CityContext {
     fn producing(&self, rules: &CompiledRules, state: &GameState, pred: &Predicate) -> bool {
-        use c6_state::ProductionItem as Item;
+        use crate::state::ProductionItem as Item;
         self.production
             .or_else(|| {
                 self.get(state)
@@ -845,8 +845,8 @@ fn combat_district(
         return m.district_kind.is_some()
             && matches_district(
                 m.district_kind,
-                m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0,
-                m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0,
+                m.navigation & crate::state::RememberedPlot::DISTRICT_ACTIVE != 0,
+                m.navigation & crate::state::RememberedPlot::NO_GARRISON == 0,
             );
     }
     plot.and_then(|p| state.board().district(p))

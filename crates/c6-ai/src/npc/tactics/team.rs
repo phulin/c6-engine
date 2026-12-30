@@ -90,7 +90,7 @@ impl MinorSeat {
         lines.quiet.clear();
         lines.endangered.clear();
         lines.districts.clear();
-        let released = v.player().kind != c6_state::PlayerKind::Barbarian || v.turn() >= 1;
+        let released = v.player().kind != c6_sim::state::PlayerKind::Barbarian || v.turn() >= 1;
         lines.targets.extend(targets.enemies.iter().filter_map(|e| {
             if !released
                 && v.remembered_plot(e.plot)?
@@ -277,8 +277,8 @@ fn contacts(
             return false;
         }
         let d = v.rules().district(m.district_kind);
-        (d.defensible && m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0
-            || d.specialty && m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0)
+        (d.defensible && m.navigation & c6_sim::state::RememberedPlot::NO_GARRISON == 0
+            || d.specialty && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0)
             && visit(p, None)
     })
 }

@@ -7,7 +7,7 @@ use crate::npc::NpcOperation;
 pub(super) struct Formation {
     kind: c6_core::UnitKind,
     strength: c6_rules::MilitaryFormation,
-    group: c6_state::world_mut::escorts::EscortGroup,
+    group: c6_sim::state::world_mut::escorts::EscortGroup,
 }
 
 impl Formation {

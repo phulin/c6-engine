@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::RouteTier;
 use c6_sim::UnitOrder;
-use c6_state::{
+use c6_sim::state::{
     District, ProductionOrder,
     diplomacy::{Deal, Terms},
     espionage::{Assignment, Mission, Spy, Station},

@@ -4,7 +4,7 @@ use super::*;
 use crate::{Command, DiplomacyOrder, world::spawn_unit};
 use c6_core::{PlotId, ReligionId};
 use c6_rules::{Era, Terrain};
-use c6_state::{
+use crate::state::{
     ProductionItem,
     quests::{Assignment, Quest},
 };
@@ -307,7 +307,7 @@ fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_e
 
 fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
     let (r, ids) = stock_rules();
-    w.insert_religion(c6_state::Religion {
+    w.insert_religion(crate::state::Religion {
         id: ReligionId::NONE,
         founder: ROME,
         holy_city: capital(w, ROME),

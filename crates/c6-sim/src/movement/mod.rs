@@ -43,7 +43,7 @@ use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
-use c6_state::{GameState, StandingOrder};
+use crate::state::{GameState, StandingOrder};
 
 /// Effective permission for a single unit, independent of the remaining
 /// movement balance and the destination's ocean restriction.
@@ -95,7 +95,7 @@ pub(crate) fn initial_movement(
 pub fn individual_movement(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
 ) -> MovementPoints {
     allowance(rules, state, u, u.plot, u.embarked)
 }
@@ -127,7 +127,7 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
 pub fn observed_max_movement(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     observer: PlayerId,
 ) -> MovementPoints {
     formation_allowance(rules, state, u, u.embarked, NavView::Observed(observer))
@@ -136,7 +136,7 @@ pub fn observed_max_movement(
 fn formation_allowance(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     embarked: bool,
     view: NavView,
 ) -> MovementPoints {
@@ -148,10 +148,10 @@ fn formation_allowance(
     formation_moves(rules, state, u, water, false, view)
 }
 
-fn naval_lead(r: &CompiledRules, u: &c6_state::Unit) -> bool {
+fn naval_lead(r: &CompiledRules, u: &crate::state::Unit) -> bool {
     u.escort.is_some() && r.unit(u.kind).domain == Domain::Sea
 }
-fn shares_mobility(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> bool {
+fn shares_mobility(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> bool {
     modifiers::has_ability(r, s, u, c6_rules::RuleFlag::EscortMobility)
 }
 /// Apply the same surface to each member. A ship remains a naval unit
@@ -159,12 +159,12 @@ fn shares_mobility(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> bool
 fn formation_moves(
     r: &CompiledRules,
     s: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     water: bool,
     parked: bool,
     view: NavView,
 ) -> MovementPoints {
-    let moves = |v: &c6_state::Unit| {
+    let moves = |v: &crate::state::Unit| {
         allowance_in(
             r,
             s,
@@ -187,7 +187,7 @@ fn formation_moves(
     budget.get()
 }
 
-fn embarked_base(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> u32 {
+fn embarked_base(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
     let bonus = modifiers::sum_i32(
         r,
@@ -201,7 +201,7 @@ fn embarked_base(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> u32 {
 }
 
 /// Current domain's base moves before individual bonuses and escort limits.
-pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit) -> u32 {
+pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &crate::state::Unit) -> u32 {
     let def = rules.unit(u.kind);
     if u.embarked && !def.flags.fights_embarked {
         embarked_base(rules, state, u)
@@ -213,7 +213,7 @@ pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit) 
 pub(crate) fn allowance(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     plot: PlotId,
     embarked: bool,
 ) -> MovementPoints {
@@ -223,7 +223,7 @@ pub(crate) fn allowance(
 pub(crate) fn allowance_in(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     plot: PlotId,
     embarked: bool,
     view: NavView,
@@ -437,7 +437,7 @@ pub fn evaluate_step(
 fn movement_edge(
     rules: &CompiledRules,
     state: &GameState,
-    unit: &c6_state::Unit,
+    unit: &crate::state::Unit,
     from: PlotId,
     to: PlotId,
     dir: usize,
@@ -702,7 +702,7 @@ pub(crate) fn resolve_step(
     plan.triggers_zoc = is_in_enemy_zoc(
         rules,
         world.state(),
-        world.systems(),
+        world.runtime(),
         plan.unit,
         plan.to,
         plan.next_embarked,
@@ -774,7 +774,7 @@ fn spend_move(
 ) {
     let group = world.state().escort_group(plan.unit);
     let turns = placement::fortification(rules, world.state(), plan.to);
-    let spend = |u: &mut c6_state::Unit| {
+    let spend = |u: &mut crate::state::Unit| {
         // Combat formations pay the ordinary step cost even when control
         // prevents another step. Noncombat formations pay the known zone's
         // hard minimum. A newly detected source cannot change the price.
@@ -813,7 +813,7 @@ pub(crate) fn activating_unit<'a>(
     rules: &CompiledRules,
     state: &'a GameState,
     id: UnitId,
-) -> Option<&'a c6_state::Unit> {
+) -> Option<&'a crate::state::Unit> {
     let u = state.units().get(id)?;
     state
         .escort_group(id)
@@ -846,7 +846,7 @@ pub(crate) fn projected_embarked(
     r: &CompiledRules,
     s: &GameState,
     viewer: PlayerId,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     to: PlotId,
 ) -> bool {
     if u.plot == to {
@@ -878,8 +878,8 @@ pub(crate) fn projected_mooring(
 pub(crate) fn melee_approach(
     r: &CompiledRules,
     s: &GameState,
-    viewer: &c6_state::Player,
-    u: &c6_state::Unit,
+    viewer: &crate::state::Player,
+    u: &crate::state::Unit,
     target: PlotId,
     parked: bool,
 ) -> bool {
@@ -909,7 +909,7 @@ pub(crate) fn melee_approach(
 pub(crate) fn religious_approach(
     r: &CompiledRules,
     s: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     target: PlotId,
 ) -> Option<StepCost> {
     let dir = s.board().geometry().direction_between(u.plot, target)?;

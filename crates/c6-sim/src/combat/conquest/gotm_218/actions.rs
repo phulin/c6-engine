@@ -2,7 +2,7 @@
 use super::*;
 use crate::{Command, GameEvent, ProgressionOrder, Simulator};
 use c6_rules::{Era, PolicySlotKind::Wildcard};
-use c6_state::{
+use crate::state::{
     PolicyPlacement, PolicyPosition,
     intelligence::{Contact, Gossip, Source},
     reports::GovernmentEvent::*,

@@ -7,7 +7,7 @@ use c6_sim::{
     Command, DiplomacyOrder, MovementOrder, ProgressionOrder, Simulator, UnitOrder, economy,
     progression::great_people::{Currency, Order},
 };
-use c6_state::{
+use c6_sim::state::{
     GameState, PlayerKind,
     income::{CENT, TICK},
     quests::Quest,

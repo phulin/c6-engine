@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BuildingKind, CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, ModifierSource, TargetKind};
-use c6_state::GameState;
+use crate::state::GameState;
 
 fn remainder(row: &ModifierDef) -> i32 {
     let ModifierOp::AddPercent(percent) = row.op else {
@@ -72,7 +72,7 @@ pub(crate) fn retract(
     rows: &[ModifierDef],
 ) {
     use c6_rules::Predicate;
-    use c6_state::entities::ConstructionRounding;
+    use crate::state::entities::ConstructionRounding;
     for row in rows {
         let ticks = remainder(row);
         if ticks == 0 {

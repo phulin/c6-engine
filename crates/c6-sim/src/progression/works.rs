@@ -10,7 +10,7 @@ use c6_rules::{
     CompiledRules, WorkKind,
     works::{Artwork, Collection, Object, WorkId},
 };
-use c6_state::{
+use crate::state::{
     City, GameState,
     works::{Authorship, Slot, Venue, Work},
 };
@@ -240,15 +240,15 @@ pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
     }
 }
 
-fn heritage(congress: Option<&c6_state::congress::Congress>, work: &Work) -> Option<bool> {
-    congress?.outcome(c6_state::congress::Target::Heritage(object_type(work)?))
+fn heritage(congress: Option<&crate::state::congress::Congress>, work: &Work) -> Option<bool> {
+    congress?.outcome(crate::state::congress::Target::Heritage(object_type(work)?))
 }
 
 fn duplicate_artist(
     rules: &CompiledRules,
     city: &City,
     work: &Work,
-    congress: Option<&c6_state::congress::Congress>,
+    congress: Option<&crate::state::congress::Congress>,
 ) -> bool {
     let Some(artist) = work.authorship.map(|a| a.id.person) else {
         return false;
@@ -308,8 +308,8 @@ pub(super) fn automatic_theme(
         )
 }
 
-fn object_type(work: &Work) -> Option<c6_state::congress::WorkObject> {
-    use c6_state::congress::WorkObject as O;
+fn object_type(work: &Work) -> Option<crate::state::congress::WorkObject> {
+    use crate::state::congress::WorkObject as O;
     Some(match work.kind {
         WorkKind::Writing => O::Writing,
         WorkKind::Music => O::Music,
@@ -336,7 +336,7 @@ fn output_with_theme(
     rules: &CompiledRules,
     city: &City,
     relic: RelicBonus,
-    congress: Option<&c6_state::congress::Congress>,
+    congress: Option<&crate::state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
     bonus: impl Fn(WorkKind) -> (Yields, i32),
     mut record: impl FnMut(Venue, i32),
@@ -784,12 +784,12 @@ pub(crate) fn relic(
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     creator: UnitId,
-    source: c6_state::works::RelicSource,
+    source: crate::state::works::RelicSource,
 ) {
     let state = world.state();
     // Combat uses the martyr's position. GrantRelic targets the player
     // and searches from the capital even for a remote activating unit.
-    let origin = if source == c6_state::works::RelicSource::ReligiousUnit {
+    let origin = if source == crate::state::works::RelicSource::ReligiousUnit {
         let Some(unit) = state.units().get(creator) else {
             return;
         };

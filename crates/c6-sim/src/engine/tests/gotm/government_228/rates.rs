@@ -55,12 +55,12 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
             "RESEARCH" => c6_rules::Alliance::Research,
             _ => unreachable!(),
         };
-        w.add_deal(c6_state::diplomacy::Deal {
+        w.add_deal(crate::state::diplomacy::Deal {
             from: actor,
             to: partner,
             active: true,
             expires: num(&row["turn"]) + 30,
-            terms: c6_state::diplomacy::Terms {
+            terms: crate::state::diplomacy::Terms {
                 alliance: Some(kind),
                 ..Default::default()
             },
@@ -131,7 +131,7 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
             r,
             w.state(),
             w.state().cities().get(city).unwrap(),
-            c6_state::ProductionItem::RepairBuilding(chancery.kind)
+            crate::state::ProductionItem::RepairBuilding(chancery.kind)
         ),
         (chancery.cost - credit as i32) * 100
     );

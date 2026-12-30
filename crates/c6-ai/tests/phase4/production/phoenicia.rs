@@ -4,7 +4,7 @@ use c6_sim::{
     modifiers::{self, EvalContext},
     movement,
 };
-use c6_state::works::{Slot, Venue, Work};
+use c6_sim::state::works::{Slot, Venue, Work};
 
 fn dido(w: &mut WorldMut<'_>) {
     let (r, i) = stock_rules();
@@ -214,7 +214,7 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
             w.edit_city(city, |c| {
-                c.queue.push(c6_state::ProductionOrder {
+                c.queue.push(c6_sim::state::ProductionOrder {
                     item: Train(i.warrior),
                     cost: 4000,
                     progress: 0,

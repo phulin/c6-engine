@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::WonderKind;
 use c6_rules::DistrictRole;
-use c6_state::{ProductionOrder, WonderSite, income::TICK};
+use c6_sim::state::{ProductionOrder, WonderSite, income::TICK};
 
 fn activation(unit: UnitId, name: &str) -> GameEvent {
     let (person, def) = individuals().find(|(_, d)| d.key == name).unwrap();
@@ -17,11 +17,11 @@ const POINT: i64 = 256 * TICK;
 
 // The two free border claims precede the wonder-specific rewards.
 fn acquired(city: CityId, id: u32) -> GameEvent {
-    GameEvent::CityPlot(c6_state::reports::CityPlotReport {
+    GameEvent::CityPlot(c6_sim::state::reports::CityPlotReport {
         player: A,
         city,
         plot: PlotId::new(id),
-        change: c6_state::reports::CityPlotChange::Acquired,
+        change: c6_sim::state::reports::CityPlotChange::Acquired,
     })
 }
 

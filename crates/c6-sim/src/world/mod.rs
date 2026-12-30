@@ -47,7 +47,7 @@ pub struct MapOptions {
 
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
-use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.

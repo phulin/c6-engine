@@ -2,7 +2,7 @@
 //! of working range. Neither the city total nor the ledger is a sum of these.
 use super::*;
 use c6_core::PlotId;
-use c6_state::{City, works::Venue};
+use crate::state::{City, works::Venue};
 
 pub fn tourism_at(r: &CompiledRules, s: &GameState, plot: PlotId) -> i32 {
     let b = s.board();

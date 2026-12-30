@@ -2,7 +2,7 @@
 use super::*;
 use crate::progression::culture;
 use c6_rules::Era;
-use c6_state::ProductionOrder;
+use crate::state::ProductionOrder;
 
 #[test]
 #[ignore = "requires GOTM 228 wonder moments and city reports"]

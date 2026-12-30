@@ -280,7 +280,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
 
 #[test]
 fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
-    use c6_state::air::Base;
+    use c6_sim::state::air::Base;
     let (r, i) = stock_rules();
     for loaded in [false, true] {
         let (mut sim, (carrier, plane, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -297,7 +297,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
                 w.player_mut(A).unwrap().strategic_stock_mut()[k.index()] +=
                     i32::from(def.resource_cost);
             }
-            economy::complete_item(r, w, home, c6_state::ProductionItem::Unit(i.fighter));
+            economy::complete_item(r, w, home, c6_sim::state::ProductionItem::Unit(i.fighter));
             let plane = w.state().flights().last().unwrap().unit;
             w.set_war(A, B, true);
             (carrier, plane, attacker)

@@ -3,14 +3,14 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
-use c6_state::reports::GovernmentEvent;
-use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
+use crate::state::reports::GovernmentEvent;
+use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
 
 pub fn policy_available(
-    p: &c6_state::Player,
+    p: &crate::state::Player,
     era: c6_rules::Era,
     def: &c6_rules::PolicyDef,
 ) -> bool {
@@ -132,7 +132,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
 }
 
 pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
-    p.kind == c6_state::PlayerKind::Major
+    p.kind == crate::state::PlayerKind::Major
         && !p.cities.is_empty()
         && p.policy_unlocked_this_turn
         && p.government_review != GovernmentReview::Considered
@@ -142,7 +142,7 @@ pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
                 && s.elapsed_turns() <= 1)
 }
 
-pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
+pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &crate::state::Player) -> [u8; 4] {
     SlotPlan::new(rules, state, p).counts()
 }
 
@@ -151,7 +151,7 @@ pub fn policy_positions(
     r: &CompiledRules,
     s: &GameState,
     p: &Player,
-) -> Vec<c6_state::PolicyPosition> {
+) -> Vec<crate::state::PolicyPosition> {
     let plan = SlotPlan::new(r, s, p);
     plan.positions(&plan.grants(p.additional_policy_slots()))
 }
@@ -486,7 +486,7 @@ pub(crate) fn city_slots(r: &CompiledRules, s: &GameState, city: c6_core::CityId
 /// tier. A player who skipped that tier uses the current government.
 pub(crate) fn unlock_legacy(
     r: &CompiledRules,
-    p: &mut c6_state::world_mut::PlayerEdit<'_>,
+    p: &mut crate::state::world_mut::PlayerEdit<'_>,
     tier: u8,
 ) {
     let last = p.last_governments[usize::from(tier - 1)];

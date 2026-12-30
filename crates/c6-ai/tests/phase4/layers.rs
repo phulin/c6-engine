@@ -4,7 +4,7 @@ use c6_sim::{CombatOrder, MovementOrder};
 
 pub(super) fn religion(w: &mut WorldMut<'_>, owner: PlayerId, holy_city: CityId) -> ReligionId {
     let ids = stock_rules().1;
-    w.insert_religion(c6_state::Religion {
+    w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder: owner,
         holy_city,
@@ -202,7 +202,7 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
 
 #[test]
 fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
-    use c6_state::congress::{Resolution, Target, Vote};
+    use c6_sim::state::congress::{Resolution, Target, Vote};
     let ids = stock_rules().1;
     let (mut sim, (unit, own, foreign, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
@@ -214,7 +214,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.edit_unit(own, |u| u.religion = Some(mine));
         w.edit_unit(foreign, |u| u.religion = Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
-        w.edit_congress(|c| c.agenda.push(c6_state::congress::Issue::WorldReligion));
+        w.edit_congress(|c| c.agenda.push(c6_sim::state::congress::Issue::WorldReligion));
         (spawn(w, A, ids.warrior, 9), own, foreign, faith)
     });
     let cmd = Command::Combat(CombatOrder::CondemnHeretic { unit });
@@ -281,7 +281,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
                 .push(r.policies.iter().find(|d| d.key == card).unwrap().kind);
             w.set_war(A, B, true);
             let trader = spawn(w, B, ids.trader, 10);
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: B,
                 origin,
                 destination,
@@ -346,7 +346,7 @@ fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() 
 #[test]
 fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
     use c6_sim::diplomacy::congress::advance;
-    use c6_state::congress::{Resolution, Target, Vote};
+    use c6_sim::state::congress::{Resolution, Target, Vote};
     let ids = stock_rules().1;
     let (mut sim, (attacker, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
@@ -358,7 +358,7 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         w.edit_unit(attacker, |u| u.religion = Some(second));
         w.edit_unit(defender, |u| u.religion = Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
-        w.edit_congress(|c| c.agenda.push(c6_state::congress::Issue::WorldReligion));
+        w.edit_congress(|c| c.agenda.push(c6_sim::state::congress::Issue::WorldReligion));
         (attacker, second)
     });
     let forecast = |sim: &Simulator| {
@@ -415,7 +415,7 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
         }
         let trader = spawn(w, B, ids.trader, 10);
         w.edit_unit(trader, |u| u.embarked = true);
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(c6_sim::state::TradeRoute {
             owner: B,
             origin,
             destination,

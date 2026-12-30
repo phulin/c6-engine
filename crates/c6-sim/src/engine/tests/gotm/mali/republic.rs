@@ -34,7 +34,7 @@ fn envoy(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
 }
 
 pub(super) fn import(w: &mut WorldMut<'_>, source: PlotId) {
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let mut terms = Terms::default();
     terms
         .request

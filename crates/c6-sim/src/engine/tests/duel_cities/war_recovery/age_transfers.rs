@@ -2,7 +2,7 @@
 use super::*;
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
 use c6_rules::{Age, Dedication, Dedication::*};
-use c6_state::{MomentKey::*, Report};
+use crate::state::{MomentKey::*, Report};
 
 fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
     context
@@ -234,7 +234,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
 #[test]
 fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_founder() {
     use c6_core::{BeliefId, ReligionId};
-    use c6_state::{CityFaith, Religion};
+    use crate::state::{CityFaith, Religion};
     let (_, i) = stock_rules();
     let (sim, city) = declare();
     for initiated in [false, true] {

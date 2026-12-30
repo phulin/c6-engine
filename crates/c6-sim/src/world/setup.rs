@@ -1,7 +1,7 @@
 //! Stock Maps and setup MapSizes agree on player counts. The script
 //! selects generation rules independently from the size and seat count.
 use super::MatchConfig;
-pub use c6_state::climate::MapSize;
+pub use crate::state::climate::MapSize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MapScript {

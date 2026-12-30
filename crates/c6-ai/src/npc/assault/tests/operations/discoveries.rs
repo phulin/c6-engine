@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::{CityOrder, GameEvent, ProgressionOrder, UnitOrder, progression};
-use c6_state::{
+use c6_sim::state::{
     income::CENT,
     quests::{Assignment, Quest},
     reports::ResearchCompletion,

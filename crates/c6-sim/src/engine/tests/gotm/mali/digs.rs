@@ -6,7 +6,7 @@ use crate::{
 };
 use c6_core::{MovementPoints, StockRng};
 use c6_rules::Era;
-use c6_state::archaeology::{Record, Source};
+use crate::state::archaeology::{Record, Source};
 
 const MALI: PlayerId = PlayerId::new(0);
 
@@ -132,8 +132,8 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_museum_exchange_keeps_both_excavators() {
     use Era::{Ancient, Classical, Industrial, Medieval, Renaissance};
-    use c6_state::intelligence::CitizenId;
-    use c6_state::works::{Slot, Venue};
+    use crate::state::intelligence::CitizenId;
+    use crate::state::works::{Slot, Venue};
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )

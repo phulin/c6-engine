@@ -6,7 +6,7 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{AttackMode, CityState, Leader, stock_rules};
-use c6_state::{CitizenFocus, GameState, ProductionItem, ProductionOrder};
+use crate::state::{CitizenFocus, GameState, ProductionItem, ProductionOrder};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);

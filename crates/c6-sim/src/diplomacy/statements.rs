@@ -4,7 +4,7 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::{CityId, EntityId, PlayerId, ReligionId};
 use c6_rules::modifier::opinion::Opinion;
-use c6_state::{
+use crate::state::{
     City, GameState, PlayerKind,
     diplomacy::{GrievanceReason, Promise},
 };
@@ -46,7 +46,7 @@ pub(crate) fn denounce(
     events.push(GameEvent::Denounced { actor, target });
 }
 
-use c6_state::diplomacy::{PromiseKind, PromiseStatus};
+use crate::state::diplomacy::{PromiseKind, PromiseStatus};
 const FAVOR: i32 = 30;
 pub fn can_request(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     can_request_kind(s, a, b, PromiseKind::Conversion)

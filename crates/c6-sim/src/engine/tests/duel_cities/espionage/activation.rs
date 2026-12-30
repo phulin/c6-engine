@@ -1,7 +1,7 @@
 //! Replay the previous seat's EndTurn, including the round wrap into Rome.
 use super::*;
 use c6_rules::GovernorKind::{self, Amani, Pingala, Victor};
-use c6_state::income::{CENT, TICK};
+use crate::state::income::{CENT, TICK};
 
 fn assign(governor: GovernorKind, city: CityId) -> Command {
     Command::Progression(ProgressionOrder::AssignGovernor { governor, city })
@@ -12,7 +12,7 @@ fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>
         state
             .players()
             .iter()
-            .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+            .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
             .unwrap()
             .0
     } else {
@@ -392,7 +392,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let (mut sim, events) = activate(state, actor);
         assert!(events.contains(&GameEvent::GovernorChanged {
             player: actor,
-            event: c6_state::governors::GovernorEvent::Recovered(Victor),
+            event: crate::state::governors::GovernorEvent::Recovered(Victor),
         }));
         sim.execute(actor, order).unwrap();
         let mut state = sim.snapshot();
@@ -496,7 +496,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
 
 #[test]
 fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
-    use c6_state::UnitInstance;
+    use crate::state::UnitInstance;
     let (r, ids) = stock_rules();
     for (actor, other) in [(ROME, CHINA), (CHINA, ROME)] {
         let mut state = duel();
@@ -556,7 +556,7 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
 #[test]
 fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     use crate::MovementOrder;
-    use c6_state::StandingOrder;
+    use crate::state::StandingOrder;
     let (r, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
@@ -601,7 +601,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     use crate::climate::coast;
     use c6_core::PlotId;
     use c6_rules::disasters::{Severity, Source};
-    use c6_state::{
+    use crate::state::{
         StandingOrder,
         disasters::{Occurrence, Storm},
     };
@@ -688,7 +688,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
 #[test]
 fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     use c6_rules::GovernorPromotion::DefenseLogistics;
-    use c6_state::governors::GovernorEvent::*;
+    use crate::state::governors::GovernorEvent::*;
     let (r, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);

@@ -2,7 +2,7 @@
 //! a yield batch. A founder without an active bonus incurs no city scan.
 use c6_core::{PlayerId, ReligionId};
 use c6_rules::{CompiledRules, DistrictRole, ReligionMetric};
-use c6_state::GameState;
+use crate::state::GameState;
 
 const ROLES: usize = DistrictRole::Spaceport as usize + 1;
 #[derive(Default)]

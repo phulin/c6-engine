@@ -30,7 +30,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
                 r,
                 w,
                 city,
-                c6_state::ProductionOrder {
+                crate::state::ProductionOrder {
                     item: scout,
                     cost,
                     progress: 0,
@@ -222,7 +222,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         w.edit_city(id, |c| {
             c.food_stored = (stored * 25 / 64) as i32;
             c.food_fraction = (stored * 25 % 64) as u8;
-            c.growth_notices = c6_state::entities::GrowthNotices {
+            c.growth_notices = crate::state::entities::GrowthNotices {
                 starvation: date(0),
                 food_focus: date(1),
                 housing: date(2),
@@ -371,8 +371,8 @@ fn training_population_retries_idle_workers_before_food() {
         .iter()
         .rev()
         .filter_map(|d| match d {
-            c6_state::Report::CityPlot(row) => Some((row.city, None)),
-            c6_state::Report::CityPopulation(row) => Some((row.city, Some(row.population))),
+            crate::state::Report::CityPlot(row) => Some((row.city, None)),
+            crate::state::Report::CityPopulation(row) => Some((row.city, Some(row.population))),
             _ => None,
         })
         .take(3)
@@ -557,7 +557,7 @@ pub(super) fn second_city(
             assert_eq!(
                 w.state().players().get(actor).unwrap().gold_precise(),
                 (d["graphs"]["TOTALGOLD"][turn as usize][1].as_f64().unwrap() * 256.) as i64
-                    * c6_state::income::TICK
+                    * crate::state::income::TICK
             );
         }
         for id in w.state().players().get(actor).unwrap().cities.clone() {
@@ -626,12 +626,12 @@ pub(super) fn second_city(
             assert!(w.state().units().get(builder).is_none());
             // A loss of Cocoa access would explain the second city's
             // fall back to Displeased. The partner and price are unknown.
-            let mut terms = c6_state::diplomacy::Terms::default();
+            let mut terms = crate::state::diplomacy::Terms::default();
             terms
                 .give
                 .resources
                 .push((w.state().board().resource(PlotId::new(2828)).unwrap(), 1));
-            w.add_deal(c6_state::diplomacy::Deal {
+            w.add_deal(crate::state::diplomacy::Deal {
                 from: actor,
                 to: PlayerId::new(1),
                 active: true,
@@ -710,7 +710,7 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     // achievement and the cumulative score before the transition.
     let score = num(&d["turns"][turn as usize - 1]["era"]);
     w.edit_age(actor, |a| a.era_score = score);
-    w.remember_moment(rival, c6_state::MomentKey::GovernmentTier(1));
+    w.remember_moment(rival, crate::state::MomentKey::GovernmentTier(1));
     w.player_mut(rival)
         .unwrap()
         .insert_civic(i.c_political_philosophy);
@@ -737,7 +737,7 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     // a move to a wildcard as a possible enactment for the T49 comparison.
     assert!(!p.has_policy_effects(i.urban_planning));
     let mut cards = government::placements(r, w.state(), p);
-    cards[0].position = c6_state::PolicyPosition {
+    cards[0].position = crate::state::PolicyPosition {
         slot: PolicySlotKind::Wildcard,
         index: 0,
     };
@@ -838,7 +838,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
 
 #[test]
 fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
-    use c6_state::reports::{BuilderChange, CityPlotChange, Report};
+    use crate::state::reports::{BuilderChange, CityPlotChange, Report};
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -880,7 +880,7 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
 
 #[test]
 fn policy_expiry_reports_each_condition_in_physical_order() {
-    use c6_state::reports::GovernmentEvent::PolicyObsoleted;
+    use crate::state::reports::GovernmentEvent::PolicyObsoleted;
     let (r, i) = stock_rules();
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -901,7 +901,7 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
-            c6_state::Report::Government { event, .. } => Some(event),
+            crate::state::Report::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();
@@ -917,7 +917,7 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
 
 #[test]
 fn potala_loss_retracts_retained_builder_policy_once() {
-    use c6_state::reports::GovernmentEvent::*;
+    use crate::state::reports::GovernmentEvent::*;
     let (r, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -944,7 +944,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
-            c6_state::Report::Government { event, .. } => Some(event),
+            crate::state::Report::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();

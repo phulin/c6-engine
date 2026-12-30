@@ -3,7 +3,7 @@ use c6_sim::diplomacy::deals::{
     self,
     Order::{AcceptOffer, Counter},
 };
-use c6_state::diplomacy::{Attachment, Deal, Exchange::*};
+use c6_sim::state::diplomacy::{Attachment, Deal, Exchange::*};
 
 fn incoming(s: &Simulator, actor: PlayerId) -> Box<Deal> {
     Box::new(
@@ -277,7 +277,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
 
 #[test]
 fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
-    use c6_state::diplomacy::CitySettlement;
+    use c6_sim::state::diplomacy::CitySettlement;
     let (sim, city) = setup(|w, _, _, _| {
         let city = found(w, B, 9);
         w.set_war(A, B, true);

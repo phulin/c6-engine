@@ -76,7 +76,7 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
     let mut context = c6_sim::SimRuntime::setup();
     state
         .world_mut(&mut context)
-        .set_pending_capture(Some(c6_state::PendingCapture {
+        .set_pending_capture(Some(c6_sim::state::PendingCapture {
             city,
             previous_owner: A,
         }));

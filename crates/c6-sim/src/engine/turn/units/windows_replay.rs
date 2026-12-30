@@ -7,7 +7,7 @@ use c6_rules::{
     Age, Dedication, Feature, GreatPersonClass, Terrain, great_people::individuals, stock_rules,
     training::Training,
 };
-use c6_state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, Player, PlayerKind};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
@@ -149,7 +149,7 @@ fn predict(
         w.add_envoys(actor, other, 3);
     }
     if has("allied_land") {
-        use c6_state::diplomacy::{Deal, Terms};
+        use crate::state::diplomacy::{Deal, Terms};
         w.set_met(actor, other);
         w.add_deal(Deal {
             from: actor,
@@ -178,7 +178,7 @@ fn predict(
         };
         let id = world::spawn_unit(r, &mut w, actor, source, PlotId::new(25), None);
         w.edit_great_people(|g| {
-            g.past.push(c6_state::great_people::Past {
+            g.past.push(crate::state::great_people::Past {
                 person,
                 turn: 1,
                 cost: 0,
@@ -287,7 +287,7 @@ fn predict(
     match case {
         Case::RestoreMoves | Case::RestoreAttacks | Case::Upkeep => sim.restore_unit(unit),
         Case::FinishMoves => {
-            movement::finish_unit_moves(&mut sim.state.world_mut(&mut sim.runtime), unit)
+            movement::finish_unit_moves(&mut sim.state.live_world(&sim.rules, &mut sim.runtime), unit)
         }
         Case::TacticalFinish => {
             sim.execute(

@@ -3,7 +3,7 @@ use super::*;
 use crate::progression::{ages, government};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Age, Dedication, Era, stock_rules};
-use c6_state::{Board, Player, PlayerKind, ProductionItem::*};
+use crate::state::{Board, Player, PlayerKind, ProductionItem::*};
 
 fn withdraw(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
     let card = r.policies.iter().find(|p| p.key == key).unwrap().kind;

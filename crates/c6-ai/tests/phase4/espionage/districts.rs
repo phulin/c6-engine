@@ -289,7 +289,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     w.player_mut(B).unwrap().set_gold(10000);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
-        c.queue.push(c6_state::ProductionOrder {
+        c.queue.push(c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(ids.warrior),
             cost: 100000,
             progress: 0,
@@ -408,7 +408,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         caught
             .state()
             .diplomacy()
-            .promise(B, A, c6_state::diplomacy::PromiseKind::Espionage)
+            .promise(B, A, c6_sim::state::diplomacy::PromiseKind::Espionage)
             .incursion,
         Some(16)
     );
@@ -440,7 +440,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     assert!(
         sim.state()
             .diplomacy()
-            .promise(B, A, c6_state::diplomacy::PromiseKind::Espionage)
+            .promise(B, A, c6_sim::state::diplomacy::PromiseKind::Espionage)
             .incursion
             .is_none()
     );
@@ -584,7 +584,7 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
 
 #[test]
 fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
-    use c6_state::espionage::{Spy, Station};
+    use c6_sim::state::espionage::{Spy, Station};
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -635,7 +635,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
 
 #[test]
 fn displacement_cancels_pending_escape_and_restores_the_home_post() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
@@ -689,7 +689,7 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
 
 #[test]
 fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_continues() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();

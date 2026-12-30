@@ -3,7 +3,7 @@
 use super::{NpcDriver, Sighting, homeland};
 use c6_core::{BitMask64, CityId, DistrictId, PlayerId, PlotId, ResourceKind, Rng};
 use c6_sim::{Command, Simulator, combat, economy};
-use c6_state::{GameState, PlayerKind, works::Work};
+use c6_sim::state::{GameState, PlayerKind, works::Work};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

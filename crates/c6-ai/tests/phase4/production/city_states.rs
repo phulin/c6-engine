@@ -4,7 +4,7 @@ use c6_sim::{
     UnitOrder,
     modifiers::{self, EvalContext},
 };
-use c6_state::PlayerKind::{CityState, FreeCities, Major};
+use c6_sim::state::PlayerKind::{CityState, FreeCities, Major};
 
 fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
     let owner = w.state().cities().get(id).unwrap().owner;

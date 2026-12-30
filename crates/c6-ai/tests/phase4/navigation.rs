@@ -98,7 +98,7 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
         (spawn(w, A, ids.warrior, 3), spawn(w, B, ids.warrior, 5))
     });
     let mut s = sim.snapshot();
-    let mut log = SimRuntime::live(&s, r.clone());
+    let mut log = SimRuntime::live(&s, r);
     let check = |s: &GameState, rt: &mut c6_sim::SimRuntime, expected: Mp| {
         rt.verify_matches_rebuild(s).unwrap();
         let p = movement::prepare_step(r, s, &rt, A, u, plot(4)).unwrap();

@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::economy;
 use c6_core::{CityId, PlotId, ResourceKind, RouteTier};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use c6_state::{City, GameState, ProductionItem};
+use crate::state::{City, GameState, ProductionItem};
 
 pub(crate) fn multiplier(s: &GameState, city: &City) -> i32 {
     // XP2 counts submerged tiles for pricing, even though they cannot
@@ -115,7 +115,7 @@ pub(super) fn apply_with_events(
             r,
             w,
             player,
-            crate::progression::ages::Moment::First(c6_state::MomentKey::CoastalFloodPrevented),
+            crate::progression::ages::Moment::First(crate::state::MomentKey::CoastalFloodPrevented),
         );
         events.push(crate::GameEvent::CoastalFloodMitigated {
             player,

@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, MomentKey, PlayerKind};
+use crate::state::{GameState, MomentKey, PlayerKind};
 
 fn major(s: &GameState, id: PlayerId) -> bool {
     s.players()
@@ -108,7 +108,7 @@ impl Discovery {
             crate::world::geography::discover(r, w, actor, plot);
         }
         let quest = |w: &mut WorldMut<'_>| {
-            super::quests::award(r, w, actor, c6_state::EraQuest::MapDiscovery)
+            super::quests::award(r, w, actor, crate::state::EraQuest::MapDiscovery)
         };
         if let Some(id) = self.continent {
             let key = MomentKey::DiscoveredContinent(id);
@@ -165,7 +165,7 @@ impl Discovery {
                     w,
                     actor,
                     UnitId::NONE,
-                    c6_state::works::RelicSource::NaturalWonder,
+                    crate::state::works::RelicSource::NaturalWonder,
                 );
             }
             // Unit sight checks the feature transition after visibility
@@ -208,7 +208,7 @@ impl Discoveries {
     pub(crate) fn observe(
         &mut self,
         known: impl Fn(usize) -> bool,
-        b: &c6_state::Board,
+        b: &crate::state::Board,
         i: usize,
         visible: bool,
         witness: Option<UnitId>,
@@ -263,7 +263,7 @@ impl Discoveries {
     pub(crate) fn visit(
         &mut self,
         discovered: &c6_core::BitSet,
-        b: &c6_state::Board,
+        b: &crate::state::Board,
         i: usize,
         visible: bool,
     ) {

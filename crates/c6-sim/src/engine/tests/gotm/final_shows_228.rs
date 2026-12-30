@@ -4,7 +4,7 @@ use super::*;
 use crate::progression::concerts;
 use c6_core::UnitKind;
 use c6_rules::ConcertResult;
-use c6_state::works::Band;
+use crate::state::works::Band;
 
 const USA: PlayerId = PlayerId::new(0);
 

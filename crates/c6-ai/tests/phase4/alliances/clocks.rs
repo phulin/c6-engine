@@ -6,7 +6,7 @@ use c6_sim::{
     DiplomacyOrder,
     combat::{CombatTarget, evaluate_unit_strength},
 };
-use c6_state::{
+use c6_sim::state::{
     diplomacy::{DiplomaticMission::Embassy, Payment},
     intelligence::Source,
 };
@@ -262,7 +262,7 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
 #[test]
 fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route() {
     use c6_core::Yields;
-    use c6_state::TradeRoute;
+    use c6_sim::state::TradeRoute;
     let mut base = super::duel_consideration::duel();
     agree(&mut base, friendship());
     let a = view(&base, A).player().capital;
@@ -340,7 +340,7 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
             let a = found(w, A, 3);
             let b = found(w, B, 8);
             let faiths = [(A, a), (B, b)].map(|(founder, holy_city)| {
-                w.insert_religion(c6_state::Religion {
+                w.insert_religion(c6_sim::state::Religion {
                     id: ReligionId::NONE,
                     founder,
                     holy_city,

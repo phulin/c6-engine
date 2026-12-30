@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::NaturalWonderKind;
 use c6_sim::espionage::Order;
-use c6_state::{
+use c6_sim::state::{
     diplomacy::{Deal, Terms},
     espionage::{Assignment, Mission, Spy, Station},
 };
@@ -210,7 +210,7 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             r,
             w,
             home,
-            c6_state::ProductionItem::Wonder {
+            c6_sim::state::ProductionItem::Wonder {
                 kind,
                 plot: plot(3),
             },

@@ -3,7 +3,7 @@ use c6_rules::{
     Leader,
     MilitaryFormation::{self, Army, Corps, Single},
 };
-use c6_state::ProductionItem::Formation;
+use c6_sim::state::ProductionItem::Formation;
 
 fn civic(w: &mut WorldMut<'_>, key: &str) {
     let k = stock_rules()

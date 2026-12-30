@@ -146,7 +146,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
     use c6_core::{BeliefId, ReligionId};
     let belief = |key: &str| r.beliefs.iter().find(|v| v.key == key).unwrap().id;
     let orthodox = w.register_religion_with_identity(
-        c6_state::Religion {
+        crate::state::Religion {
             id: ReligionId::NONE,
             founder: b,
             holy_city: target,
@@ -298,8 +298,7 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
         (guard, 2529, -2),
         (guard, 2530, 0),
     ] {
-        sim.state
-            .world_mut(&mut sim.runtime)
+        sim.state.live_world(&sim.rules, &mut sim.runtime)
             .move_unit(unit, PlotId::new(q));
 
         sim.runtime.verify_matches_rebuild(sim.state()).unwrap();

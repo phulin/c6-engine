@@ -10,7 +10,7 @@ use c6_sim::{
     Decision, MatchConfig,
     progression::great_people::{self, Order::Recruit},
 };
-use c6_state::{Phase, ProductionItem};
+use c6_sim::state::{Phase, ProductionItem};
 
 fn setup() -> (Simulator, CityId, PlotId) {
     let (r, i) = stock_rules();

@@ -16,7 +16,7 @@ fn position<T>(
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut establish = |founder, holy_city, founder_belief, follower_belief| {
-        w.insert_religion(c6_state::Religion {
+        w.insert_religion(c6_sim::state::Religion {
             id: ReligionId::NONE,
             founder,
             holy_city,

@@ -10,7 +10,7 @@ use crate::{
 use c6_core::Q8;
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
 use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
-use c6_state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
+use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CityPower {
@@ -36,7 +36,7 @@ impl CityPower {
     fn read(
         r: &CompiledRules,
         s: &GameState,
-        c: &c6_state::City,
+        c: &crate::state::City,
         free: u16,
         output: economy::OpeningYields,
     ) -> Self {
@@ -114,7 +114,7 @@ pub struct CityActivation {
     /// Q8 production before overflow and order-specific bonuses.
     pub production_q8: i64,
     pub completed: Option<ProductionItem>,
-    pub previous_production: Option<c6_state::PreviousProduction>,
+    pub previous_production: Option<crate::state::PreviousProduction>,
     /// Remaining front, including fractional investment after this turn.
     pub front: Option<ProductionOrder>,
     /// Growth credit after production, before threshold and starvation handling.
@@ -124,7 +124,7 @@ pub struct CityActivation {
     pub food_stored: i32,
     pub food_fraction: u8,
     /// Owner warning history after growth and before any transfer.
-    pub growth_notices: c6_state::entities::GrowthNotices,
+    pub growth_notices: crate::state::entities::GrowthNotices,
     /// Jobs at the end of this city's activation, including repeated specialists.
     pub worked_plots: Vec<PlotId>,
 }
@@ -145,7 +145,7 @@ pub struct OpeningSettlement {
     pub gold_precise: i64,
     pub faith_precise: i64,
     pub bankruptcy_amenities: u16,
-    pub disbanded: Vec<c6_state::UnitInstance>,
+    pub disbanded: Vec<crate::state::UnitInstance>,
     pub technologies: Vec<c6_core::TechKind>,
     pub civics: Vec<c6_core::CivicKind>,
     pub active_policies: Vec<c6_core::PolicyKind>,
@@ -176,9 +176,9 @@ pub struct Patronage {
 fn person_accounts(
     r: &CompiledRules,
     state: &GameState,
-    p: &c6_state::Player,
+    p: &crate::state::Player,
 ) -> [PersonAccount; GreatPersonClass::COUNT] {
-    use c6_state::income::CENT;
+    use crate::state::income::CENT;
     let mut accounts = GreatPersonClass::ALL.map(|class| {
         let i = class as usize;
         PersonAccount {
@@ -438,10 +438,10 @@ fn project(
                 opening.civics.push(civic)
             }
             GameEvent::UnitDisbanded { player, unit } if player == actor => {
-                opening.disbanded.push(c6_state::UnitInstance::Unit(unit))
+                opening.disbanded.push(crate::state::UnitInstance::Unit(unit))
             }
             GameEvent::SpyDisbanded { player, spy } if player == actor => {
-                opening.disbanded.push(c6_state::UnitInstance::Spy(spy))
+                opening.disbanded.push(crate::state::UnitInstance::Spy(spy))
             }
             _ => {}
         }
@@ -499,7 +499,7 @@ fn project(
         }
         // Include a newly trained garrison even for the last city.
         check_projection(r, state, &w, actor)?;
-        if !loyalty::can_project(r, state, w.state(), city, w.systems(), step.output) {
+        if !loyalty::can_project(r, state, w.state(), city, w.runtime(), step.output) {
             return None;
         }
         let transfer = economy::finish_city(r, &mut w, city, step.output);
@@ -606,7 +606,7 @@ fn check_projection(
     w: &crate::WorldMut<'_>,
     actor: PlayerId,
 ) -> Option<()> {
-    let guard = &w.systems().output;
+    let guard = &w.runtime().output;
     if guard.random_access {
         return None;
     }

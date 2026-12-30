@@ -3,7 +3,7 @@
 use crate::{SimRuntime, economy, lifecycle, world};
 use c6_core::{Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, Player, PlayerKind};
 use serde_json::Value;
 mod actions;
 mod admirals;

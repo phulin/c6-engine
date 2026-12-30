@@ -2,7 +2,7 @@ use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{CityState, UnitClass};
 use c6_sim::CityOrder;
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn kind() -> UnitKind {
     stock_rules()

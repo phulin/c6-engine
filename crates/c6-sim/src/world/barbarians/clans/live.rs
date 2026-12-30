@@ -4,7 +4,7 @@ use c6_rules::{
     CompiledRules, Feature, StockIds, Terrain,
     barbarians::{ClanKind, RecruitTag, TribeKind, TribeName},
 };
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 7] {
     let b = s.board();

@@ -24,7 +24,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
             i.belief_choral_music,
         ),
     ] {
-        w.insert_religion(c6_state::Religion {
+        w.insert_religion(crate::state::Religion {
             id: c6_core::ReligionId::NONE,
             founder,
             holy_city,
@@ -102,7 +102,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     let victory = sim.state().victory().unwrap();
     assert_eq!(
         (victory.winner, victory.kind),
-        (CHINA, c6_state::VictoryKind::Culture)
+        (CHINA, crate::state::VictoryKind::Culture)
     );
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

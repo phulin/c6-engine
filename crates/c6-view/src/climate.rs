@@ -1,7 +1,7 @@
 //! Public climate trends and local effects under the viewer's current sight.
 use super::{CityId, PlayerKind, PlayerView, PlotId, ProductionItem};
 use c6_core::{BuildingKind, PlayerId, ResourceKind};
-use c6_state::climate::{Deforestation, HazardChances, ICE_LOSS_PERCENT};
+use c6_sim::state::climate::{Deforestation, HazardChances, ICE_LOSS_PERCENT};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateForecast {
@@ -94,7 +94,7 @@ impl PlayerView<'_> {
     /// See PowerForecast for which other turn components are held fixed.
     pub fn power_forecast(
         &self,
-        order: Option<(CityId, c6_state::ProductionItem)>,
+        order: Option<(CityId, c6_sim::state::ProductionItem)>,
     ) -> Option<c6_sim::economy::power::PowerForecast> {
         c6_sim::economy::power::forecast(
             self.rules,
@@ -112,7 +112,7 @@ impl PlayerView<'_> {
     pub fn activation_order_forecast(
         &self,
         city: CityId,
-        item: c6_state::ProductionItem,
+        item: c6_sim::state::ProductionItem,
     ) -> Option<c6_sim::economy::power::OrderForecast> {
         c6_sim::economy::power::forecast_order(
             self.rules,
@@ -138,7 +138,7 @@ impl PlayerView<'_> {
             .find(|e| e.plot == plot)
             .map(|e| e.turn)
     }
-    pub fn lowland(&self, plot: PlotId) -> Option<c6_state::climate::Lowland> {
+    pub fn lowland(&self, plot: PlotId) -> Option<c6_sim::state::climate::Lowland> {
         self.is_discovered(plot)
             .then(|| self.state.board().lowland(plot))
             .flatten()
@@ -161,7 +161,7 @@ impl PlayerView<'_> {
             .filter(move |_| self.is_discovered(plot))
             .map(|event| (event.source, event.severity, event.direction))
     }
-    pub fn reactor(&self, city: CityId) -> Option<&c6_state::disasters::Reactor> {
+    pub fn reactor(&self, city: CityId) -> Option<&c6_sim::state::disasters::Reactor> {
         if self.state.cities().get(city)?.owner != self.actor {
             return None;
         }

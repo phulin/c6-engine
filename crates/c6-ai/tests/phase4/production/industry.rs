@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{Era, Leader, MilitaryFormation};
-use c6_state::air::Base;
+use c6_sim::state::air::Base;
 
 fn resume(s: &GameState) -> Simulator {
     let checkpoint = bincode::serialize(s).unwrap();

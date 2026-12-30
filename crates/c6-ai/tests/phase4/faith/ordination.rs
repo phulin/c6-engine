@@ -297,7 +297,7 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                 w.player_mut(C).unwrap().set_city_state(Some(minor));
                 w.set_met(A, C);
                 w.add_envoys(A, C, 2);
-                let faith = w.insert_religion(c6_state::Religion {
+                let faith = w.insert_religion(c6_sim::state::Religion {
                     id: ReligionId::NONE,
                     founder: A,
                     holy_city: home,

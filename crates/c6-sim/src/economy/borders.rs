@@ -8,7 +8,7 @@ use c6_core::{
     fixed::{CENT, TICK},
 };
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;
@@ -123,7 +123,7 @@ fn pick(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId>
 /// within a ring. The former city acts after the new one. Territory transfer
 /// drops the old plot from the worker indexes, so keep its previous count.
 pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
-    use c6_state::reports::CityPlotChange;
+    use crate::state::reports::CityPlotChange;
     let s = w.state();
     let former = s
         .board()
@@ -307,7 +307,7 @@ fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, most: i32) {
     }
 }
 
-fn remaining(s: &GameState, c: &c6_state::City) -> i64 {
+fn remaining(s: &GameState, c: &crate::state::City) -> i64 {
     let cost = super::border_culture_cost_at_speed(c.culture_border_count, s.game_speed());
     (i64::from(cost) - i64::from(c.culture_stored)) * CENT - i64::from(c.culture_fraction)
 }
@@ -334,7 +334,7 @@ pub(super) fn activate(
     let forecast = matches!(turn, super::production::CityTurn::Forecast { .. });
     let s = w.state();
     if s.congress()
-        .outcome(c6_state::congress::Target::Borders(owner))
+        .outcome(crate::state::congress::Target::Borders(owner))
         == Some(false)
     {
         return Some(());

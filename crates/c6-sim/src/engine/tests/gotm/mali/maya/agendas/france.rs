@@ -1,6 +1,6 @@
 use super::*;
 use agendas::strength::start;
-use c6_state::espionage::Spy;
+use crate::state::espionage::Spy;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -122,7 +122,7 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
 
 #[test]
 fn black_queen_excludes_spies_in_transit_until_they_arrive() {
-    use c6_state::espionage::{Assignment, Mission, Station};
+    use crate::state::espionage::{Assignment, Mission, Station};
     let r = stock_rules().0;
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();

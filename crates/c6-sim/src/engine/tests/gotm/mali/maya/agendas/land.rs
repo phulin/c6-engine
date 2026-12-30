@@ -139,7 +139,7 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     for tile in plots {
         w.claim_plot_for_city(city, tile);
     }
-    w.create_park(c6_state::works::Park {
+    w.create_park(crate::state::works::Park {
         founder: m,
         city,
         plots,

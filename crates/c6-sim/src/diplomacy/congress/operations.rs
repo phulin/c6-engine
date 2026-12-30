@@ -5,7 +5,7 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::CompiledRules;
-use c6_state::{
+use crate::state::{
     GameState,
     congress::{EmergencyKey, Issue, Resolution, Target, Vote},
 };

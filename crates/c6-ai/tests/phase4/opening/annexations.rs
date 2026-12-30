@@ -161,7 +161,7 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
                     r,
                     w,
                     city,
-                    c6_state::ProductionItem::District {
+                    c6_sim::state::ProductionItem::District {
                         kind,
                         plot: plot(9),
                     },

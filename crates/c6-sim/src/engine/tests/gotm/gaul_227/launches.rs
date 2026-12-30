@@ -2,7 +2,7 @@
 //! launch cities, order costs and power dispatch. Gossip dates each launch.
 use super::*;
 use crate::progression::space;
-use c6_state::{
+use crate::state::{
     ProductionItem::Project,
     intelligence::{Gossip, Occurrence},
 };
@@ -46,7 +46,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             _ => unreachable!(),
         };
         let wonder = w.state().board().natural_wonder(PlotId::new(site)).unwrap();
-        let key = c6_state::MomentKey::DiscoveredWonder(wonder);
+        let key = crate::state::MomentKey::DiscoveredWonder(wonder);
         w.remember_moment(PlayerId::new(num(&first[0]) as _), key);
         let own = discoveries
             .iter()
@@ -149,7 +149,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             p.set_current_civic(Some(race));
             p.set_civic_progress_precise(
                 race.index(),
-                i64::from(price - 100) * c6_state::income::CENT,
+                i64::from(price - 100) * crate::state::income::CENT,
             );
         }
         let row = signals.next().unwrap();
@@ -536,7 +536,7 @@ fn fair(
     grants: c6_core::ProjectKind,
 ) {
     use c6_rules::{CompetitionKind::WorldsFair, GreatPersonClass as G};
-    use c6_state::congress::{Competition, Entrant, Stage};
+    use crate::state::congress::{Competition, Entrant, Stage};
     let (r, _) = stock_rules();
     let earned = &pair["gaul_gp"][1];
     let last: i32 = G::TIMELINE

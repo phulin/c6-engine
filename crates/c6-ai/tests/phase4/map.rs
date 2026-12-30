@@ -369,7 +369,7 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
         .unwrap()
     };
     let baseline = make(Rainfall::Standard);
-    let cover = |sim: &c6_state::GameState| {
+    let cover = |sim: &c6_sim::state::GameState| {
         let b = sim.board();
         (0..b.plot_count())
             .map(PlotId::from_index)

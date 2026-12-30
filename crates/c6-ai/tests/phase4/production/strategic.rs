@@ -157,7 +157,7 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         assert!(
             sim.state()
                 .history()
-                .contains(&(A, c6_state::MomentKey::StrategicUnit(ids.iron)))
+                .contains(&(A, c6_sim::state::MomentKey::StrategicUnit(ids.iron)))
         );
     }
 }

@@ -5,7 +5,7 @@ use super::{MapScript, MapSize, landscape};
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Terrain, TerritoryClass as Class};
-use c6_state::Board;
+use crate::state::Board;
 
 #[derive(Default)]
 struct Labels {
@@ -343,7 +343,7 @@ pub(crate) fn discover(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::GameState;
+    use crate::state::GameState;
 
     #[test]
     fn geography_wraps_land_and_distinguishes_lakes_from_narrow_seas() {

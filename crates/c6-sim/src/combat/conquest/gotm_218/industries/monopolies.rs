@@ -1,6 +1,6 @@
 use super::*;
 use crate::WorldMut;
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 use economy::luxuries::monopolies::{bonus, record};
 
 fn player(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
@@ -177,7 +177,7 @@ fn gotm_218_monopoly_control_and_moments() {
     assert_eq!(rates(&r, w.state(), a), (10, 9));
     w.set_improvement(other, ids.plantation);
     assert_eq!(rates(&r, w.state(), a), (10, 0));
-    let mut route = c6_state::TradeRoute {
+    let mut route = crate::state::TradeRoute {
         owner: b,
         origin: abroad,
         destination: home,
@@ -264,7 +264,7 @@ fn gotm_218_cocoa_handoffs() {
 #[test]
 fn currency_and_new_deposits_report_enterprise_opportunities() {
     use crate::progression::{constructed_improvement, grant_technology};
-    use c6_state::reports::EnterpriseOpportunity::{Corporation, Industry};
+    use crate::state::reports::EnterpriseOpportunity::{Corporation, Industry};
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -285,7 +285,7 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
     let notices = |w: &mut WorldMut<'_>| {
         w.take_progress()
             .filter_map(|d| match d {
-                c6_state::Report::EnterpriseOpportunity {
+                crate::state::Report::EnterpriseOpportunity {
                     player,
                     resource,
                     opportunity,

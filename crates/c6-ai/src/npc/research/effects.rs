@@ -8,7 +8,7 @@ use c6_core::Yields;
 use c6_rules::{
     Channel, DistrictRole, GovernmentDef, ModifierDef, ModifierOp, Predicate, UnitClass,
 };
-use c6_state::City;
+use c6_sim::state::City;
 use c6_view::PlayerView;
 
 const ONE: i32 = 256;
@@ -346,7 +346,7 @@ impl<'a> Effects<'a> {
         let Ok(bonus) = u8::try_from(pct) else {
             return 0;
         };
-        let item = c6_state::ProductionItem::Unit(unit);
+        let item = c6_sim::state::ProductionItem::Unit(unit);
         self.cities
             .iter()
             .filter_map(|o| {

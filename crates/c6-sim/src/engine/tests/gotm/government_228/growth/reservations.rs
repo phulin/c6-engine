@@ -123,7 +123,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     );
     prime_math(&mut trial, actor);
     let before = trial.state().cities().get(second).unwrap();
-    let bar = |c: &c6_state::City| i64::from(c.food_stored) * 64 + i64::from(c.food_fraction);
+    let bar = |c: &crate::state::City| i64::from(c.food_stored) * 64 + i64::from(c.food_fraction);
     let expected = bar(before) + 2800 * 64;
     let cost = i64::from(economy::food_threshold_hundredths(before.population)) * 64;
     finish_by_chop(&mut trial, actor, second, plot, 2700);
@@ -214,7 +214,7 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
     assert_eq!((done.production_overflow, done.overflow_fraction), (125, 0));
     assert_eq!(
         done.previous_production,
-        Some(c6_state::PreviousProduction::District(i.campus))
+        Some(crate::state::PreviousProduction::District(i.campus))
     );
     assert_eq!(s.board().route_tier(site), c6_core::RouteTier::Ancient);
 }
@@ -226,7 +226,7 @@ fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
     let mut p = w.player_mut(actor).unwrap();
     p.set_tech_progress_precise(
         i.mathematics.index(),
-        i64::from(cost) * c6_state::income::CENT - c6_state::income::TICK,
+        i64::from(cost) * crate::state::income::CENT - crate::state::income::TICK,
     );
 }
 
@@ -503,7 +503,7 @@ fn boston(d: &Value, w: &mut WorldMut<'_>, city: CityId) {
     assert!(
         w.state()
             .history()
-            .contains(&(actor, c6_state::MomentKey::HighAdjacency(kind)))
+            .contains(&(actor, crate::state::MomentKey::HighAdjacency(kind)))
     );
     let total = w.state().players().get(actor).unwrap().ages.era_score;
     assert_eq!(total, score + num(&moment[2]));

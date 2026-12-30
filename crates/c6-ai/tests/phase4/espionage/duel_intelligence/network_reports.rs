@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::espionage::MissionDetail;
-use c6_state::espionage::{NoticeKind, SpyNotice};
+use c6_sim::state::espionage::{NoticeKind, SpyNotice};
 
 fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
     let (rules, ids) = stock_rules();

@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{BuildingKind, PlayerId};
 use c6_rules::{CompiledRules, FormationClass, UnitDef};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind, ProductionItem,
     congress::{Resolution, Target, UnitCost},
 };
@@ -124,7 +124,7 @@ pub(crate) fn revoke_projects(
     player: PlayerId,
     competition: Option<c6_rules::CompetitionKind>,
 ) {
-    let lost = |order: &c6_state::ProductionOrder| {
+    let lost = |order: &crate::state::ProductionOrder| {
         let ProductionItem::Project(kind) = order.item else {
             return false;
         };

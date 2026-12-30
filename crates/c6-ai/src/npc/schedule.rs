@@ -2,7 +2,7 @@
 //! tree returns its slot to the head of the free list. The roster and phase
 //! stay in the player view, so a saved slot never grants control of a unit.
 use c6_core::{CityId, TribeId, UnitId};
-use c6_state::game::BarbarianCapture;
+use c6_sim::state::game::BarbarianCapture;
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

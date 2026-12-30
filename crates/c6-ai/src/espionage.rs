@@ -1,6 +1,6 @@
 //! Select assignments through the same private projection as human players.
 use c6_sim::{Command, espionage::Order};
-use c6_state::espionage::Mission::*;
+use c6_sim::state::espionage::Mission::*;
 use c6_view::PlayerView;
 
 pub fn choose(view: &PlayerView<'_>) -> Option<Command> {

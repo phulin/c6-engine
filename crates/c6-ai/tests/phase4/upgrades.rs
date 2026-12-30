@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::UnitOrder;
-use c6_state::{
+use c6_sim::state::{
     air::Base,
     diplomacy::{Deal, Terms},
     game::Waypoint,

@@ -2,7 +2,7 @@ use super::*;
 use c6_core::RouteTier;
 use c6_rules::Feature;
 use c6_sim::UnitOrder;
-use c6_state::{
+use c6_sim::state::{
     ProductionOrder,
     climate::{Consumption, Fuel, Lowland, MapSize},
 };
@@ -274,7 +274,7 @@ fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_lay
 
 #[test]
 fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() {
-    use c6_state::espionage::{Assignment, Mission, Spy, Station};
+    use c6_sim::state::espionage::{Assignment, Mission, Spy, Station};
     let (r, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 3);
@@ -331,7 +331,7 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
 
 #[test]
 fn a_flooded_airstrip_rebases_aircraft_at_activation_while_an_unaffected_patrol_stays() {
-    use c6_state::air::Base;
+    use c6_sim::state::air::Base;
     let (_, ids) = stock_rules();
     let (mut sim, (city, plane, patrol)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);

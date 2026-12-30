@@ -19,7 +19,6 @@ dependencies = [
  "c6-core",
  "c6-rules",
  "c6-sim",
- "c6-state",
  "c6-view",
  "serde",
  "serde_json",
@@ -46,18 +45,8 @@ version = "0.1.0"
 dependencies = [
  "c6-core",
  "c6-rules",
- "c6-state",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "c6-state"
-version = "0.1.0"
-dependencies = [
- "c6-core",
- "c6-rules",
- "serde",
 ]
 
 [[package]]
@@ -67,7 +56,6 @@ dependencies = [
  "c6-core",
  "c6-rules",
  "c6-sim",
- "c6-state",
  "serde",
 ]
 

@@ -384,7 +384,7 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
 #[test]
 fn gotm_222_neighborhood_over_antiquity() {
     use c6_rules::Era;
-    use c6_state::archaeology::{Record, Source};
+    use crate::state::archaeology::{Record, Source};
     let (r, i) = stock_rules();
     let a = r.archaeology.unwrap();
     let plot = PlotId::new(58 + 21 * 74);

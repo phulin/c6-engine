@@ -4,7 +4,7 @@ use c6_rules::{
     Difficulty,
     modifier::opinion::Opinion::{self, *},
 };
-use c6_state::diplomacy::{FirstMeeting, FirstMeetingStage, PromiseKind::Troops, WarCause};
+use crate::state::diplomacy::{FirstMeeting, FirstMeetingStage, PromiseKind::Troops, WarCause};
 use diplomacy::{borders, opinion, statements};
 
 fn reload(w: &WorldMut<'_>) -> GameState {
@@ -318,7 +318,7 @@ fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
 
 #[test]
 fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediately() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -383,7 +383,7 @@ fn different_governments_do_not_reapply_until_the_equality_requirement_changes()
 
 #[test]
 fn border_signal_follows_first_contact_and_respects_an_open_offer() {
-    use c6_state::diplomacy::{DiplomaticMission::Delegation, Representation};
+    use crate::state::diplomacy::{DiplomaticMission::Delegation, Representation};
     for meeting in [true, false] {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();

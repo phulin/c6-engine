@@ -6,7 +6,7 @@ use crate::{
     lifecycle,
 };
 use c6_core::{CityId, PlayerId, PlotId, UnitKind};
-use c6_state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
+use crate::state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

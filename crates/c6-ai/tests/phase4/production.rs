@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::CityOrder;
-use c6_state::ProductionItem::{self, Building, District, Project, Unit as Train};
+use c6_sim::state::ProductionItem::{self, Building, District, Project, Unit as Train};
 
 fn setup(configure: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
     scenario(&[PlayerKind::Major; 2], |w| {

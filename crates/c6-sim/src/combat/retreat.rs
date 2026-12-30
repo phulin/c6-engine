@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::movement::{capture, placement};
 use c6_core::{EntityId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules};
-use c6_state::Unit;
+use crate::state::Unit;
 
 pub(super) fn prepare(
     r: &CompiledRules,
@@ -36,7 +36,7 @@ pub(super) fn prepare(
     if let Some(to) = placement::retreat(
         r,
         s,
-        w.systems(),
+        w.runtime(),
         d,
         [ring[away], ring[(away + 1) % 6], ring[(away + 5) % 6]],
     ) {

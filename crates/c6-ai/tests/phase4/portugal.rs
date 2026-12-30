@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{DistrictRole, Leader, Unlock};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn unique(leader: Leader) -> UnitKind {
     stock_rules()

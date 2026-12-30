@@ -11,7 +11,7 @@ pub mod npc;
 
 use c6_core::{PlotId, Rng, UnitId};
 use c6_sim::{Command, CommandError, Simulator};
-use c6_state::{GameState, Phase, PlayerKind, Victory};
+use c6_sim::state::{GameState, Phase, PlayerKind, Victory};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

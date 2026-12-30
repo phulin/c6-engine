@@ -4,7 +4,7 @@ use super::{CompiledRules, GameState, Player, PlayerKind, PlotId, ResourceClass,
 use crate::WorldMut;
 use crate::progression::ages;
 use c6_core::{BitMask64, EntityId, PlayerId};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 pub(crate) mod opportunities;
 

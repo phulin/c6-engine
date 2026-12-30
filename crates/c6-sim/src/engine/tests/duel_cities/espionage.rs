@@ -6,7 +6,7 @@ use crate::{
     espionage::{self as spies, Order, Outcome},
 };
 use c6_core::StockRng;
-use c6_state::espionage::{Mission, Spy};
+use crate::state::espionage::{Mission, Spy};
 
 fn loaded(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
@@ -545,8 +545,8 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
         };
         let base = preview(w.state());
         w.edit_congress(|c| {
-            c.resolutions.push(c6_state::congress::Resolution {
-                target: c6_state::congress::Target::Operation(Mission::FabricateScandal),
+            c.resolutions.push(crate::state::congress::Resolution {
+                target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
                 support: true,
             })
         });

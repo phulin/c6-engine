@@ -1,7 +1,7 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
 use c6_sim::{CityOrder, MovementOrder, UnitOrder};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem, ProductionOrder,
     congress::{Target, UnitCost, WorkObject},
 };
@@ -303,7 +303,7 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
 
 #[test]
 fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
-    use c6_state::works::{Slot, Venue, Work};
+    use c6_sim::state::works::{Slot, Venue, Work};
     let (r, ids) = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.edit_works(home, |works| {
@@ -635,7 +635,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
 #[test]
 fn disabled_diplomatic_victory_skips_injection_while_regular_congress_continues() {
     let (sim, ()) = pair(|w, _, _| {
-        w.set_victory_options(c6_state::VictoryOptions {
+        w.set_victory_options(c6_sim::state::VictoryOptions {
             diplomacy: false,
             ..Default::default()
         });

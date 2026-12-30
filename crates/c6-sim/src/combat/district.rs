@@ -2,7 +2,7 @@
 //! outer defense capacity follows the city, even when walls are added later.
 use super::*;
 use c6_core::DistrictId;
-use c6_state::{District, PlayerKind};
+use crate::state::{District, PlayerKind};
 
 pub(super) struct Defenses {
     pub owner: PlayerId,

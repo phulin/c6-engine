@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Leader, MilitaryFormation, training::Training};
 use c6_sim::{combat::air::Order, diplomacy};
-use c6_state::{air::Base, game::Waypoint};
+use c6_sim::state::{air::Base, game::Waypoint};
 
 fn borrow() -> Command {
     Command::Diplomacy(DiplomacyOrder::Levy { city_state: C })

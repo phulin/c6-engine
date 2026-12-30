@@ -157,7 +157,7 @@ pub(super) fn place(world: &mut WorldMut<'_>, bases: &[Terrain], age: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::{Board, GameState};
+    use crate::state::{Board, GameState};
     #[test]
     fn continent_tables_visit_dense_then_scattered_keys_in_hks_order() {
         assert_eq!(order(vec![0, 8, 10, 13, 15, 19]), [0, 10, 19, 13, 8, 15]);

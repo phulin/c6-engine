@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use c6_state::{GameState, works::Park};
+use crate::state::{GameState, works::Park};
 
 /// Forestry Management rewards the featured tile and supplies appeal
 /// to all its neighbors. A lake is a water-body tag, not an XP2 feature.
@@ -274,7 +274,7 @@ pub(crate) fn apply(
         .state()
         .players()
         .get(actor)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
     {
         gossip::plot_created(world, Gossip::Park, actor, park.plots[3]);
     }

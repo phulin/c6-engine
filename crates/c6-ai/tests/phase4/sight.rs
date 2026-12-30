@@ -275,7 +275,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             if blocked {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
             }
-            w.insert_district(c6_state::District {
+            w.insert_district(c6_sim::state::District {
                 construction_cost: 0,
                 suspended_progress: 0,
                 suspended_fraction: 0,
@@ -414,7 +414,7 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
 
 #[test]
 fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
-    use c6_state::quests::{Assignment, Quest};
+    use c6_sim::state::quests::{Assignment, Quest};
     let (_, ids) = stock_rules();
     let (mut sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],

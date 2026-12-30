@@ -55,7 +55,7 @@ impl Dispatch<'_> {
                 if !(s
                     .players()
                     .get(actor)
-                    .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+                    .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
                     && [captor, civilian]
                         .iter()
                         .all(|&id| s.units().get(id).is_some_and(|u| u.owner == actor))
@@ -138,7 +138,7 @@ impl Dispatch<'_> {
                         let camp = s.tribes()[id.index()].camp;
                         let distance = s.board().geometry().distance(u.plot, camp);
                         queries.blocked_scout_report(scout).is_none()
-                            && (!c6_state::Tribe::protect_reporter(u, distance)
+                            && (!crate::state::Tribe::protect_reporter(u, distance)
                                 || queries.observed_influence()[u.plot.index()] == 0)
                     })
                     .ok_or("scout cannot report here")?;

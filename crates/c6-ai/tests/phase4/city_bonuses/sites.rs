@@ -2,7 +2,7 @@ use super::super::trade::setup;
 use super::*;
 use c6_core::{Direction, ImprovementKind, Yields};
 use c6_rules::{CityState::*, Feature};
-use c6_state::{NalandaReward, ProductionItem};
+use c6_sim::state::{NalandaReward, ProductionItem};
 
 fn site(minor: CityState) -> ImprovementKind {
     stock_rules()

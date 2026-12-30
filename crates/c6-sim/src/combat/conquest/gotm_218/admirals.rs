@@ -2,7 +2,7 @@
 use super::*;
 use crate::progression::ages::military::Victory;
 use c6_rules::great_people::individuals;
-use c6_state::{MomentKey, great_people::Past};
+use crate::state::{MomentKey, great_people::Past};
 
 #[test]
 fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
@@ -85,7 +85,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     };
     use c6_core::MovementPoints as Mp;
     use c6_rules::AttackMode;
-    use c6_state::{
+    use crate::state::{
         espionage::{Mission, Spy, Station},
         intelligence::{CitizenId, Source},
     };

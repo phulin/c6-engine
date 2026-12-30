@@ -8,7 +8,7 @@ use c6_rules::{
     CompiledRules, DistrictRole, Feature, Terrain,
     disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
 };
-use c6_state::{GameState, disasters::Occurrence};
+use crate::state::{GameState, disasters::Occurrence};
 
 pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
@@ -85,7 +85,7 @@ struct Candidate {
 
 pub(super) fn floodplains<'a>(
     s: &'a GameState,
-    river: &'a c6_state::disasters::River,
+    river: &'a crate::state::disasters::River,
 ) -> impl Iterator<Item = PlotId> + 'a {
     river.banks.iter().copied().filter(move |&p| {
         s.board()
@@ -139,7 +139,7 @@ fn hazard_chances(
     weather: &[(c6_rules::weather::Weather, u32)],
     one_off: &[(Source, u32)],
     total: u32,
-) -> c6_state::climate::HazardChances {
+) -> crate::state::climate::HazardChances {
     // All events share a denominator, including reactors, fires, meteors and
     // the no-event weight. Truncate only after summing each category.
     let percent = |weight: u32| (weight * 100 / total.max(1)) as u8;
@@ -174,7 +174,7 @@ fn hazard_chances(
             other += weight;
         }
     }
-    c6_state::climate::HazardChances {
+    crate::state::climate::HazardChances {
         fire: percent(fire),
         fire_from_warming: percent(fire_extra),
         one_off: percent(other),
@@ -292,7 +292,7 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurren
     apply_at(r, w, choice.event, choice.site)
 }
 
-pub(super) fn other_rims(b: &c6_state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
+pub(super) fn other_rims(b: &crate::state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
     b.natural_wonder(p).into_iter().flat_map(move |k| {
         b.geometry()
             .neighbors_raw(p)
@@ -302,7 +302,7 @@ pub(super) fn other_rims(b: &c6_state::Board, p: PlotId) -> impl Iterator<Item =
     })
 }
 
-fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
+fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
     let ring = |center| {
         b.geometry()
             .neighbors_raw(center)
@@ -384,7 +384,7 @@ pub(crate) fn resolve_at(
                 let s = w.state();
                 if let Some(owner) = s.board().owner(bank).and_then(|id| s.players().get(id))
                     && owner.alive
-                    && owner.kind == c6_state::PlayerKind::Major
+                    && owner.kind == crate::state::PlayerKind::Major
                     && r.leader(owner.leader).is_some_and(|l| l.avoids_floods)
                 {
                     if !notified {
@@ -424,7 +424,7 @@ pub(crate) fn resolve_at(
             r,
             w,
             owner,
-            crate::progression::ages::Moment::First(c6_state::MomentKey::RiverFloodPrevented),
+            crate::progression::ages::Moment::First(crate::state::MomentKey::RiverFloodPrevented),
         );
     }
     w.edit_climate(|climate| climate.disasters.history.push(record));
@@ -501,7 +501,7 @@ fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
                 1,
                 2,
                 limit,
-                c6_state::Board::new(8, 8, true, Terrain::Plains),
+                crate::state::Board::new(8, 8, true, Terrain::Plains),
                 0,
                 speed,
             );
@@ -518,7 +518,7 @@ fn disaster_expected_turns_count_only_rounds_after_the_opening() {
             1,
             2,
             limit,
-            c6_state::Board::new(8, 8, true, Terrain::Plains),
+            crate::state::Board::new(8, 8, true, Terrain::Plains),
             0,
             GameSpeed::Standard,
             Era::Industrial,

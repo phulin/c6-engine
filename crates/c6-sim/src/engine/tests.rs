@@ -6,7 +6,7 @@ use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
-use c6_state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
+use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use std::sync::Arc;
 
 #[test]
@@ -102,13 +102,13 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         7,
         7,
         100,
-        c6_state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
+        crate::state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
         rules.wonders.len(),
     );
     let mut context = crate::SimRuntime::setup();
     let (p0, p1, u0, u1, p_atk, p_def) = {
         let mut w = state.world_mut(&mut context);
-        let p0 = w.add_player(c6_state::Player::new(
+        let p0 = w.add_player(crate::state::Player::new(
             PlayerId::NONE,
             "A".into(),
             PlayerKind::Major,
@@ -119,7 +119,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             rules.resources.len(),
             ids.chiefdom,
         ));
-        let p1 = w.add_player(c6_state::Player::new(
+        let p1 = w.add_player(crate::state::Player::new(
             PlayerId::NONE,
             "B".into(),
             PlayerKind::Major,
@@ -238,7 +238,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     );
     let memory = p.remembered[hidden.index()];
     let before = sim.runtime.sight_paths.clone();
-    let mut world = sim.state.world_mut(&mut sim.runtime);
+    let mut world = sim.state.live_world(&sim.rules, &mut sim.runtime);
     world.set_route(seen, RouteTier::Railroad);
     world.set_route(hidden, RouteTier::Modern);
 
@@ -247,13 +247,11 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
     assert_eq!(p.remembered[hidden.index()], memory);
     sim.runtime.output.clear();
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .set_feature(hidden, c6_rules::Feature::Woods);
 
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-    cold.state
-        .world_mut(&mut cold.runtime)
+    cold.state.live_world(&cold.rules, &mut cold.runtime)
         .set_route(seen, RouteTier::Ancient);
 
     assert_eq!(
@@ -288,7 +286,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
         .unwrap();
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
-        sim.state.world_mut(&mut sim.runtime).move_unit(uid, to);
+        sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(uid, to);
         assert!(sim.world().units_at(to).any(|v| v == uid));
         sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     }
@@ -311,12 +309,11 @@ fn roads_during_shared_movement_update_both_memories() {
         .into_iter()
         .find(|p| p.is_some())
         .unwrap();
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .add_envoys(major, minor, 3);
-    visibility::refresh_all(&sim.rules, &mut sim.state.world_mut(&mut sim.runtime));
+    visibility::refresh_all(&sim.rules, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
     sim.runtime.output.clear();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.move_unit(id, next);
     w.set_route(plot, RouteTier::Railroad);
     for player in [major, minor] {
@@ -326,7 +323,7 @@ fn roads_during_shared_movement_update_both_memories() {
         );
     }
     sim.runtime.output.clear();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.move_unit(id, plot);
     w.set_feature(next, c6_rules::Feature::Woods);
 }

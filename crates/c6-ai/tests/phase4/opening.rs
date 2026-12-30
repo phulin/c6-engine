@@ -485,7 +485,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         let mut p = w.player_mut(A).unwrap();
         p.set_era(Future);
         for wonder in &r.wonders {
-            let item = c6_state::ProductionItem::Wonder {
+            let item = c6_sim::state::ProductionItem::Wonder {
                 kind: wonder.kind,
                 plot: plot(11),
             };

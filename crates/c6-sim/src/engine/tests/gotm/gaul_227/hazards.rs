@@ -2,7 +2,7 @@ use super::*;
 use crate::{GameEvent, climate, disasters};
 use c6_core::{StockRng, Yields};
 use c6_rules::disasters::{EVENTS, Severity, Source};
-use c6_state::{
+use crate::state::{
     climate::{Deforestation, MapSize},
     disasters::Occurrence,
 };

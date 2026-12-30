@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
-use c6_state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport};
+use crate::state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport};
 
 /// A unit may reveal several improvements in a single step. Keep the first
 /// eligible report in sight traversal order, then commit the cooldowns once.
@@ -95,7 +95,7 @@ fn launch(w: &mut WorldMut<'_>, id: TribeId, target: ScoutReport, assault: bool)
         if !assault {
             t.raid_score = 0;
         }
-        t.muster = Some(c6_state::Muster {
+        t.muster = Some(crate::state::Muster {
             target,
             started,
             assault,
@@ -216,9 +216,9 @@ pub(crate) fn muster(
             s.units().get(uid).is_some_and(|u| {
                 matches!(
                     u.standing_order,
-                    c6_state::StandingOrder::MoveTo { .. }
-                        | c6_state::StandingOrder::HeldMoveTo { .. }
-                        | c6_state::StandingOrder::QueuedMoveTo { .. }
+                    crate::state::StandingOrder::MoveTo { .. }
+                        | crate::state::StandingOrder::HeldMoveTo { .. }
+                        | crate::state::StandingOrder::QueuedMoveTo { .. }
                 )
             })
         };
@@ -286,7 +286,7 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
         }
         t.last_recruit = Some(turn);
         if needed == [0; 4] && !members.is_empty() {
-            t.expedition = Some(c6_state::Expedition {
+            t.expedition = Some(crate::state::Expedition {
                 target: m.target,
                 assault: m.assault,
                 members,

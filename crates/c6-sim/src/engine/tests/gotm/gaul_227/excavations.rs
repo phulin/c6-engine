@@ -6,7 +6,7 @@ use crate::{
     world::spawn_unit,
 };
 use c6_core::StockRng;
-use c6_state::{
+use crate::state::{
     archaeology::{Record, Source},
     intelligence::{CitizenId, Gossip, Occurrence},
 };
@@ -325,7 +325,7 @@ pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::C
         great_people::individuals,
         works::{Artwork, Object, WorkId},
     };
-    use c6_state::{
+    use crate::state::{
         archaeology::Artifact,
         works::{Authorship, Slot, Venue, Work},
     };

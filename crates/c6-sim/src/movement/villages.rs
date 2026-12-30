@@ -10,7 +10,7 @@ use c6_rules::{
     CompiledRules,
     villages::{Category, Choice, Reward, Villages},
 };
-use c6_state::{GameState, Player, PlayerKind, Unit};
+use crate::state::{GameState, Player, PlayerKind, Unit};
 
 fn strategic(
     r: &CompiledRules,
@@ -170,10 +170,10 @@ fn activate(
             w,
             owner,
             unit.as_ref().map_or(plot, |u| u.plot),
-            c6_state::archaeology::Source::Village,
+            crate::state::archaeology::Source::Village,
             None,
         );
-        use c6_state::reports::{VillageReward, VillageTrigger};
+        use crate::state::reports::{VillageReward, VillageTrigger};
         let trigger = match unit {
             Some(u) => Some(VillageTrigger::Unit(u.id)),
             None => w.state().board().city_owner(plot).map(VillageTrigger::City),
@@ -297,7 +297,7 @@ fn apply(
             w,
             owner,
             UnitId::NONE,
-            c6_state::works::RelicSource::TribalVillage,
+            crate::state::works::RelicSource::TribalVillage,
         ),
         Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),
         Reward::Eurekas(n) => eurekas(r, w, owner, n),

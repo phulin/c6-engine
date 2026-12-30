@@ -1,7 +1,7 @@
 //! Allocation callbacks, regional entertainment and Growth on seed one's Duel.
 use super::*;
 use crate::progression::parks;
-use c6_state::{
+use crate::state::{
     congress::{Resolution, Target},
     diplomacy::{Deal, Payment, Terms},
     works::Park,

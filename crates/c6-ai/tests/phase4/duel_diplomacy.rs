@@ -2,7 +2,7 @@ use super::*;
 use c6_ai::{HeuristicPolicy, MatchRunner, Policy};
 use c6_rules::{Alliance::Research, Leader};
 use c6_sim::{DiplomacyOrder::*, MatchConfig, diplomacy::deals::Order::*};
-use c6_state::diplomacy::{DiplomaticMission::Delegation, Representation, Terms, WarCause::Formal};
+use c6_sim::state::diplomacy::{DiplomaticMission::Delegation, Representation, Terms, WarCause::Formal};
 
 fn view(sim: &Simulator, player: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, player).unwrap()
@@ -196,7 +196,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     r = restore(&r);
     through(&mut r, notice + 15);
     let v = view(&r.sim, A);
-    use c6_state::diplomacy::GrievanceReason::*;
+    use c6_sim::state::diplomacy::GrievanceReason::*;
     let log = v
         .grievance_log(B)
         .unwrap()
@@ -217,7 +217,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
 
 #[test]
 fn reciprocal_requests_keep_private_incursions_and_a_single_signed_balance() {
-    use c6_state::diplomacy::{PromiseKind::Settlement, PromiseStatus};
+    use c6_sim::state::diplomacy::{PromiseKind::Settlement, PromiseStatus};
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 13);

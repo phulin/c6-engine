@@ -2,7 +2,7 @@
 use super::*;
 use crate::{GameEvent, progression};
 use c6_rules::boosts::Reward::{Eureka, Inspiration};
-use c6_state::{
+use crate::state::{
     GovernmentReview,
     income::{CENT, TICK},
     intelligence::{Gossip, Occurrence},
@@ -247,7 +247,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
 
 #[test]
 fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
-    use c6_state::reports::ResearchCompletion::{Civic, Technology};
+    use crate::state::reports::ResearchCompletion::{Civic, Technology};
     let (r, _) = stock_rules();
     let mut s = GameState::new(
         1,

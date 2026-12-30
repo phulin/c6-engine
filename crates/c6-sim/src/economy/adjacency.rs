@@ -5,7 +5,7 @@ use c6_core::{DistrictKind, EntityId, PlotId, Yields};
 use c6_rules::{
     Channel, CompiledRules, DistrictRole::*, Feature, ResourceClass, TargetKind, Terrain, Venue,
 };
-use c6_state::GameState;
+use crate::state::GameState;
 
 pub fn district_adjacency_yields(
     rules: &CompiledRules,
@@ -40,7 +40,7 @@ pub(super) fn at_event(
         ctx.plot.id = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
-        ctx.city.production = Some(c6_state::ProductionItem::District {
+        ctx.city.production = Some(crate::state::ProductionItem::District {
             kind: district_kind,
             plot,
         });

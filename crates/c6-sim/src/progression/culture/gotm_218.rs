@@ -76,7 +76,7 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
             PlotId::new(to),
             String::new(),
         );
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(crate::state::TradeRoute {
             owner: actor,
             origin,
             destination,
@@ -187,8 +187,8 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
 // surviving recurring items, without reconstructing earlier exchanges.
 fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     use crate::{economy::treasury, engine};
-    use c6_state::diplomacy::{Deal, Terms};
-    use c6_state::income::TICK;
+    use crate::state::diplomacy::{Deal, Terms};
+    use crate::state::income::TICK;
     let ids = c6_rules::stock_rules().1;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

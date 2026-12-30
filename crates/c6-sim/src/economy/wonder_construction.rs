@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, EntityId, PlotId, WonderKind};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, Player, ProductionItem, WonderSite};
+use crate::state::{GameState, Player, ProductionItem, WonderSite};
 
 pub(super) fn started<'a>(
     state: &'a GameState,
@@ -26,7 +26,7 @@ pub(crate) fn contributor_site(
     state: &GameState,
     actor: c6_core::PlayerId,
     plot: PlotId,
-) -> Option<&c6_state::WonderSite> {
+) -> Option<&crate::state::WonderSite> {
     let b = state.board();
     let site = b.wonder_site(plot)?;
     let city = state.cities().get(site.city)?;
@@ -129,7 +129,7 @@ pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: Pl
     }
 }
 
-fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<c6_state::District> {
+fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<crate::state::District> {
     let d = *s.districts().get(s.board().district(n)?)?;
     (!d.completed && r.district(d.kind).role == c6_rules::DistrictRole::Canal).then_some(d)
 }
@@ -215,7 +215,7 @@ pub(super) fn finish(
     }
     if rules.wonder(kind).work_slots > 0 {
         w.edit_city(city, |c| {
-            c.venues.push(c6_state::works::Venue::Wonder(kind))
+            c.venues.push(crate::state::works::Venue::Wonder(kind))
         });
     }
     if let Some(layout) = old {

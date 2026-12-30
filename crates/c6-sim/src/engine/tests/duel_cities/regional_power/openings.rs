@@ -2,7 +2,7 @@
 //! credit on each front and activate the player from a JSON checkpoint.
 use super::*;
 use crate::{CityOrder, Command, GameEvent};
-use c6_state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
+use crate::state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
 
 fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     let mut context = crate::SimRuntime::setup();

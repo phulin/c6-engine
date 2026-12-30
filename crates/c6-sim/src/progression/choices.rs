@@ -22,7 +22,7 @@ pub(crate) fn eligible(
 
 pub(crate) fn unlimited(
     r: &CompiledRules,
-    s: &c6_state::GameState,
+    s: &crate::state::GameState,
     owner: PlayerId,
     kind: UnitKind,
 ) -> bool {
@@ -140,7 +140,7 @@ pub(crate) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: Prom
 
 pub(crate) fn wonder_promotions<'a>(
     r: &'a CompiledRules,
-    s: &'a c6_state::GameState,
+    s: &'a crate::state::GameState,
     owner: PlayerId,
 ) -> impl Iterator<Item = PromotionKind> + 'a {
     r.wonders.iter().filter_map(move |wonder| {

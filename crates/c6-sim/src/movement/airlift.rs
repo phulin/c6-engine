@@ -2,7 +2,7 @@
 //! paradrop moves only the issuing unit, including from an airstrip.
 use super::*;
 use c6_rules::{DistrictRole, training::Training};
-use c6_state::air::Base;
+use crate::state::air::Base;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flight {

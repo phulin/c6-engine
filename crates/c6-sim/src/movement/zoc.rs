@@ -2,7 +2,7 @@
 use crate::{SimRuntime, modifiers};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {
@@ -193,7 +193,7 @@ pub(crate) fn release_after_removal(
         if p.is_none() {
             continue;
         }
-        for other in w.systems().units_at(p).collect::<Vec<_>>() {
+        for other in w.runtime().units_at(p).collect::<Vec<_>>() {
             let s = w.state();
             let Some(u) = s.units().get(other) else {
                 continue;
@@ -201,7 +201,7 @@ pub(crate) fn release_after_removal(
             if u.moved_into_zoc
                 && u.plot == p
                 && r.unit(u.kind).layer_mask() == layer
-                && !super::is_in_enemy_zoc(r, s, w.systems(), other, p, u.embarked)
+                && !super::is_in_enemy_zoc(r, s, w.runtime(), other, p, u.embarked)
             {
                 w.edit_unit(other, |u| u.moved_into_zoc = false);
             }

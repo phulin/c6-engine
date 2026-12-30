@@ -1,7 +1,7 @@
 //! Operation handlers send private notifications independently of Gossip.
 //! The police identify a civilization only after a capture or kill.
 use super::*;
-use c6_state::espionage::{NoticeKind, WorkName};
+use crate::state::espionage::{NoticeKind, WorkName};
 
 pub(super) fn intercepted(
     world: &mut WorldMut<'_>,

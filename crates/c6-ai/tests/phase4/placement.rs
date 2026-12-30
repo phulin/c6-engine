@@ -2,11 +2,11 @@ use super::*;
 use c6_core::{Direction, DistrictKind};
 use c6_rules::{Feature, Leader};
 use c6_sim::{CityOrder, CombatOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn district_reservation_requires_completion_before_pillage_and_repair() {
-    use c6_state::ProductionItem::*;
+    use c6_sim::state::ProductionItem::*;
     let ids = stock_rules().1;
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);

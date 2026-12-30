@@ -234,7 +234,7 @@ fn unit_preview_adds_to_production_rate_without_changing_the_queue() {
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let base = view
-        .production_turns(city, c6_state::ProductionItem::Unit(ids.builder))
+        .production_turns(city, c6_sim::state::ProductionItem::Unit(ids.builder))
         .unwrap();
     assert_eq!(view.unit_turns_with_bonus(city, ids.builder, 0), Some(base));
     assert!(view.unit_turns_with_bonus(city, ids.builder, 30).unwrap() < base);

@@ -10,7 +10,7 @@ use std::time::Instant;
 #[cfg(feature = "command-census")]
 #[derive(Clone, Default)]
 struct Census {
-    kind: Option<c6_state::PlayerKind>,
+    kind: Option<c6_sim::state::PlayerKind>,
     commands: u64,
     assignments: u64,
     cap_hits: u64,

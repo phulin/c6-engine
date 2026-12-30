@@ -3,7 +3,7 @@ mod victory;
 use super::*;
 use c6_core::{ReligionId, TeamId};
 use c6_sim::{DiplomacyOrder, MatchConfig, TeamMatchError, progression};
-use c6_state::{TeamSetupError, VictoryKind};
+use c6_sim::state::{TeamSetupError, VictoryKind};
 
 const MAJOR: PlayerKind = PlayerKind::Major;
 const RED: TeamId = TeamId::new(7);
@@ -35,7 +35,7 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     assert!(s.same_team(A, B));
     assert_eq!(s.team_of(C), None);
     assert!(lifecycle::evaluate_victory(s).is_none());
-    let winner = c6_state::Victory {
+    let winner = c6_sim::state::Victory {
         winner: A,
         kind: VictoryKind::Domination,
         turn: s.turn(),
@@ -135,7 +135,7 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
     assert!(!b.civic_boosts.contains(ids.c_craftsmanship.index()));
 }
 
-fn team_result(setup: impl FnOnce(&mut WorldMut<'_>, [CityId; 3])) -> Option<c6_state::Victory> {
+fn team_result(setup: impl FnOnce(&mut WorldMut<'_>, [CityId; 3])) -> Option<c6_sim::state::Victory> {
     let (sim, ()) = scenario(&[MAJOR; 3], |w| {
         w.initialize_teams(&TEAMS).unwrap();
         let cities = [found(w, A, 2), found(w, B, 10), found(w, C, 18)];
@@ -196,7 +196,7 @@ fn score_sums_alive_members_and_breaks_ties_by_team_id() {
 fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_teammates() {
     let ids = stock_rules().1;
     let v = team_result(|w, [_, b, c]| {
-        let religion = w.insert_religion(c6_state::Religion {
+        let religion = w.insert_religion(c6_sim::state::Religion {
             id: ReligionId::NONE,
             founder: C,
             holy_city: c,
@@ -222,7 +222,7 @@ fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_team
 mod wars {
     use super::*;
     use crate::pacts::{agreement, reload};
-    use c6_state::diplomacy::WarCause;
+    use c6_sim::state::diplomacy::WarCause;
     const D: PlayerId = PlayerId::new(3);
     const E: PlayerId = PlayerId::new(4);
     const F: PlayerId = PlayerId::new(5);
@@ -267,7 +267,7 @@ mod wars {
             }
         });
         let mut sim = reload(&sim, B, 1);
-        let terms = c6_state::diplomacy::Terms {
+        let terms = c6_sim::state::diplomacy::Terms {
             alliance: Some(c6_rules::Alliance::Military),
             ..Default::default()
         };
@@ -521,7 +521,7 @@ mod wars {
     #[test]
     fn joint_war_with_a_teammate_applies_once_and_skips_eliminated_participants() {
         use c6_sim::diplomacy::{agreements::Kind, deals::Order};
-        use c6_state::diplomacy::{Terms, WarAgreement};
+        use c6_sim::state::diplomacy::{Terms, WarAgreement};
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
             w.set_met(C, B);
@@ -612,10 +612,10 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         w.player_mut(A)
             .unwrap()
             .insert_civic(ids.c_diplomatic_service);
-        economy::complete_item(r, w, home, c6_state::ProductionItem::Unit(ids.spy));
+        economy::complete_item(r, w, home, c6_sim::state::ProductionItem::Unit(ids.spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);
-            let religion = w.insert_religion(c6_state::Religion {
+            let religion = w.insert_religion(c6_sim::state::Religion {
                 id: ReligionId::NONE,
                 founder: owner,
                 holy_city,

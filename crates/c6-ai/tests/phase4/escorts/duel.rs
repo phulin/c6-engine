@@ -186,7 +186,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
                     r,
                     w,
                     city,
-                    c6_state::ProductionItem::District {
+                    c6_sim::state::ProductionItem::District {
                         kind,
                         plot: p.beach,
                     },
@@ -322,7 +322,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
             r,
             w,
             city,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind: i.harbor,
                 plot: p.sea,
             },

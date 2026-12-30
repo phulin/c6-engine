@@ -137,7 +137,7 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
     let (mut sim, (unit, city, district)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 10);
-        let district = w.insert_district(c6_state::District {
+        let district = w.insert_district(c6_sim::state::District {
             id: c6_core::DistrictId::NONE,
             city,
             kind: ids.campus,

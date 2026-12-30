@@ -17,8 +17,8 @@ impl<'a> PlayerView<'a> {
         let access = self.diplomatic_visibility(other)?;
         let owner = self.state.players().get(other)?;
         if self.actor == other
-            || self.player.kind != c6_state::PlayerKind::Major
-            || owner.kind != c6_state::PlayerKind::Major
+            || self.player.kind != c6_sim::state::PlayerKind::Major
+            || owner.kind != c6_sim::state::PlayerKind::Major
         {
             return None;
         }
@@ -56,10 +56,10 @@ impl<'a> PlayerView<'a> {
             None
         }
     }
-    pub fn victory_options(&self) -> c6_state::VictoryOptions {
+    pub fn victory_options(&self) -> c6_sim::state::VictoryOptions {
         self.state.victory_options()
     }
-    pub fn victory(&self) -> Option<c6_state::Victory> {
+    pub fn victory(&self) -> Option<c6_sim::state::Victory> {
         self.state.victory()
     }
     pub fn can_extend_game(&self) -> bool {
@@ -92,20 +92,20 @@ impl<'a> PlayerView<'a> {
 
     /// Negotiated peace starts with cession of every occupied city. Either
     /// side may propose returning specific cities instead.
-    pub fn peace_terms(&self, other: PlayerId) -> Option<c6_state::diplomacy::Terms> {
+    pub fn peace_terms(&self, other: PlayerId) -> Option<c6_sim::state::diplomacy::Terms> {
         diplomacy::conquest::peace_terms(self.state, self.actor, other)
     }
 
     /// Current negotiations and enacted agreements. War cancels access
     /// immediately. Unswept payments are listed separately.
-    pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
+    pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_sim::state::diplomacy::Deal> + '_ {
         self.state.diplomacy().deals().iter().filter(|d| {
             d.partner(self.actor).is_some() && !(d.active && self.state.is_at_war(d.from, d.to))
         })
     }
 
     /// War-expired items still registered for the next treasury sweep.
-    pub fn cancelled_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
+    pub fn cancelled_deals(&self) -> impl Iterator<Item = &'a c6_sim::state::diplomacy::Deal> + '_ {
         self.state.diplomacy().deals().iter().filter(|d| {
             d.active && d.partner(self.actor).is_some() && self.state.is_at_war(d.from, d.to)
         })
@@ -116,7 +116,7 @@ impl<'a> PlayerView<'a> {
     pub fn preview_deal(
         &self,
         order: diplomacy::deals::Order,
-    ) -> Option<c6_state::diplomacy::Deal> {
+    ) -> Option<c6_sim::state::diplomacy::Deal> {
         diplomacy::deals::proposal(self.rules, self.stock_ids, self.state, self.actor, order)
     }
 
@@ -187,17 +187,17 @@ impl<'a> PlayerView<'a> {
     pub fn grievance_log(
         &self,
         other: PlayerId,
-    ) -> Option<impl DoubleEndedIterator<Item = &c6_state::diplomacy::GrievanceEntry>> {
+    ) -> Option<impl DoubleEndedIterator<Item = &c6_sim::state::diplomacy::GrievanceEntry>> {
         self.relation(other)?;
         Some(self.state.diplomacy().grievance_log(self.actor, other))
     }
 
-    pub fn tension(&self, other: PlayerId) -> Option<c6_state::diplomacy::Tension> {
+    pub fn tension(&self, other: PlayerId) -> Option<c6_sim::state::diplomacy::Tension> {
         self.relation(other)?;
         Some(self.state.diplomacy().tension(self.actor, other))
     }
 
-    pub fn war_cause(&self, other: PlayerId) -> Option<c6_state::diplomacy::WarCause> {
+    pub fn war_cause(&self, other: PlayerId) -> Option<c6_sim::state::diplomacy::WarCause> {
         self.relation(other)?;
         self.state.diplomacy().war_cause(self.actor, other)
     }
@@ -229,7 +229,7 @@ impl<'a> PlayerView<'a> {
     pub fn demand_opinion_of_me(
         &self,
         other: PlayerId,
-    ) -> Option<c6_state::diplomacy::DemandOpinion> {
+    ) -> Option<c6_sim::state::diplomacy::DemandOpinion> {
         self.has_met(other).then(|| {
             self.state
                 .diplomacy()
@@ -242,12 +242,12 @@ impl<'a> PlayerView<'a> {
     pub fn available_mission(
         &self,
         host: PlayerId,
-    ) -> Option<c6_state::diplomacy::DiplomaticMission> {
+    ) -> Option<c6_sim::state::diplomacy::DiplomaticMission> {
         diplomacy::missions::available(self.stock_ids, self.state, self.actor, host)
     }
 
     fn can_reply(&self) -> bool {
-        self.state.phase() != c6_state::Phase::Finished
+        self.state.phase() != c6_sim::state::Phase::Finished
             && self.state.pending_capture().is_none()
             && self.state.congress().agenda.is_empty()
     }
@@ -263,7 +263,7 @@ impl<'a> PlayerView<'a> {
                     .into_iter()
                     .filter(move |&positive| {
                         !positive
-                            || stage != c6_state::diplomacy::FirstMeetingStage::HospitalityThanks
+                            || stage != c6_sim::state::diplomacy::FirstMeetingStage::HospitalityThanks
                     })
                     .map(move |positive| c6_sim::DiplomacyOrder::AnswerFirstMeeting {
                         sender,
@@ -276,7 +276,7 @@ impl<'a> PlayerView<'a> {
     pub fn incoming_mission(
         &self,
         sender: PlayerId,
-    ) -> Option<c6_state::diplomacy::DiplomaticMission> {
+    ) -> Option<c6_sim::state::diplomacy::DiplomaticMission> {
         diplomacy::missions::pending(self.state, self.actor, sender)
     }
 
@@ -286,13 +286,13 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
-        self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Surprise)
-            || self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Formal)
+        self.can_declare_war_with_cause(target, c6_sim::state::diplomacy::WarCause::Surprise)
+            || self.can_declare_war_with_cause(target, c6_sim::state::diplomacy::WarCause::Formal)
     }
     pub fn can_declare_war_with_cause(
         &self,
         target: PlayerId,
-        cause: c6_state::diplomacy::WarCause,
+        cause: c6_sim::state::diplomacy::WarCause,
     ) -> bool {
         diplomacy::can_declare_war_with_cause(
             self.rules,
@@ -306,8 +306,8 @@ impl<'a> PlayerView<'a> {
     pub fn war_choices(
         &self,
         target: PlayerId,
-    ) -> impl Iterator<Item = c6_state::diplomacy::WarCause> + '_ {
-        c6_state::diplomacy::WarCause::DECLARATIONS
+    ) -> impl Iterator<Item = c6_sim::state::diplomacy::WarCause> + '_ {
+        c6_sim::state::diplomacy::WarCause::DECLARATIONS
             .into_iter()
             .filter(move |&cause| self.can_declare_war_with_cause(target, cause))
     }
@@ -318,11 +318,11 @@ impl<'a> PlayerView<'a> {
     pub fn promise_status(
         &self,
         other: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
-    ) -> Option<c6_state::diplomacy::PromiseStatus> {
+        kind: c6_sim::state::diplomacy::PromiseKind,
+    ) -> Option<c6_sim::state::diplomacy::PromiseStatus> {
         self.relation(other)?;
         let mut status = self.state.diplomacy().promise(self.actor, other, kind);
-        if kind == c6_state::diplomacy::PromiseKind::Troops
+        if kind == c6_sim::state::diplomacy::PromiseKind::Troops
             && let Some(p) = &mut status.promise
         {
             p.broken = p.reported;
@@ -334,15 +334,15 @@ impl<'a> PlayerView<'a> {
     pub fn promise_made_to(
         &self,
         other: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
-    ) -> Option<c6_state::diplomacy::Promise> {
+        kind: c6_sim::state::diplomacy::PromiseKind,
+    ) -> Option<c6_sim::state::diplomacy::Promise> {
         self.relation(other)?;
         let mut p = self
             .state
             .diplomacy()
             .promise(other, self.actor, kind)
             .promise?;
-        if kind == c6_state::diplomacy::PromiseKind::Troops {
+        if kind == c6_sim::state::diplomacy::PromiseKind::Troops {
             p.broken = p.reported;
         }
         Some(p)
@@ -355,7 +355,7 @@ impl<'a> PlayerView<'a> {
         requester: PlayerId,
     ) -> impl Iterator<Item = c6_sim::DiplomacyOrder> {
         use c6_sim::DiplomacyOrder::{AnswerPromise, DeclareWarWithCause};
-        use c6_state::diplomacy::{PromiseKind::Troops, WarCause::Surprise};
+        use c6_sim::state::diplomacy::{PromiseKind::Troops, WarCause::Surprise};
         let pending = self.can_answer_promise(requester, Troops);
         let answer = |accept| AnswerPromise {
             requester,
@@ -380,14 +380,14 @@ impl<'a> PlayerView<'a> {
     pub fn can_request_promise(
         &self,
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: c6_sim::state::diplomacy::PromiseKind,
     ) -> bool {
         diplomacy::statements::can_request_kind(self.state, self.actor, target, kind)
     }
     pub fn can_answer_promise(
         &self,
         requester: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: c6_sim::state::diplomacy::PromiseKind,
     ) -> bool {
         self.can_reply()
             && diplomacy::statements::can_answer_kind(self.state, self.actor, requester, kind)
@@ -412,7 +412,7 @@ pub struct DealAssets {
     /// Maximum amounts for direct shipments before adding cities.
     pub resources: Vec<(c6_core::ResourceKind, u16)>,
     pub cities: Vec<c6_core::CityId>,
-    pub works: Vec<c6_state::works::WorkIdentity>,
+    pub works: Vec<c6_sim::state::works::WorkIdentity>,
     pub captives: Vec<u16>,
 }
 
@@ -439,7 +439,7 @@ impl PlayerView<'_> {
             || ![from, to].contains(&self.actor)
             || [payer, recipient]
                 .iter()
-                .any(|p| !p.alive || p.kind != c6_state::PlayerKind::Major)
+                .any(|p| !p.alive || p.kind != c6_sim::state::PlayerKind::Major)
             || !self.state.diplomacy().has_met(from, to)
         {
             return None;
@@ -483,8 +483,8 @@ impl PlayerView<'_> {
         to: PlayerId,
         target: PlayerId,
         kind: diplomacy::agreements::Kind,
-    ) -> impl Iterator<Item = c6_state::diplomacy::WarAgreement> + '_ {
-        use c6_state::diplomacy::{WarAgreement, WarCause};
+    ) -> impl Iterator<Item = c6_sim::state::diplomacy::WarAgreement> + '_ {
+        use c6_sim::state::diplomacy::{WarAgreement, WarCause};
         WarCause::DECLARATIONS
             .into_iter()
             .chain([WarCause::DefensivePact, WarCause::Emergency])

@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::UnitId;
-use c6_state::espionage::{Assignment, Mission, Spy, Station};
+use crate::state::espionage::{Assignment, Mission, Spy, Station};
 
 fn exposed(sim: &Simulator, id: UnitId) -> bool {
     let s = sim.state();
@@ -31,7 +31,7 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_met(ROME, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
     w.set_war(ROME, CHINA, true);
@@ -58,8 +58,7 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
     let mut cold = replay(&sim);
     for detector in [true, false, true] {
         for game in [&mut sim, &mut cold] {
-            game.state
-                .world_mut(&mut game.runtime)
+            game.state.live_world(&game.rules, &mut game.runtime)
                 .edit_unit(donor, |u| {
                     u.kind = if detector { ids.scout } else { ids.warrior }
                 });
@@ -107,7 +106,7 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
                 && sim.state.board().landmark(p).is_none()
         })
         .unwrap();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     let guard = spawn_unit(r, &mut w, CHINA, ids.scout, target, None);
     let camo = r
         .promotions
@@ -121,8 +120,7 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
     for travel in [true, false, true] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            game.state
-                .world_mut(&mut game.runtime)
+            game.state.live_world(&game.rules, &mut game.runtime)
                 .edit_spies(ROME, |spies| {
                     let assignment = travel.then_some(Assignment {
                         mission: Mission::Travel,
@@ -151,7 +149,7 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
     for upgrade in [false, true] {
         let (mut sim, at) = field();
         let target = shift(at, 2);
-        let mut w = sim.state.world_mut(&mut sim.runtime);
+        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
         w.set_terrain(target, Terrain::Coast, false);
         spawn_unit(r, &mut w, ROME, ids.archer, at, None);
         let ship = spawn_unit(
@@ -166,7 +164,7 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
         assert!(exposed(&sim, ship));
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            let mut w = game.state.world_mut(&mut game.runtime);
+            let mut w = game.state.live_world(&game.rules, &mut game.runtime);
             let next = if upgrade {
                 economy::actions::apply_upgrade(
                     r,
@@ -214,7 +212,7 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
             .then_some([a, b2])
         })
         .unwrap();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_terrain(blocker, Terrain::Mountain, false);
     w.set_terrain(target, Terrain::Grassland, false);
     w.set_feature(blocker, Feature::None);
@@ -239,7 +237,7 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
     );
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.set_terrain(blocker, Terrain::Grassland, false);
         assert!(
             !game
@@ -253,7 +251,7 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
         oracle(game);
         let mut restored = replay(game);
         for game in [game, &mut restored] {
-            let mut w = game.state.world_mut(&mut game.runtime);
+            let mut w = game.state.live_world(&game.rules, &mut game.runtime);
             w.edit_spies(ROME, |spies| spies[0].as_mut().unwrap().station = None);
             w.edit_spies(ROME, |spies| {
                 spies[0].as_mut().unwrap().station = Some(Station {
@@ -288,7 +286,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_met(ROME, BOLOGNA);
     w.set_met(CHINA, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
@@ -297,17 +295,17 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     assert!(exposed(&sim, guard));
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         // Closing the ray does not replace the detector's stored sight.
         w.set_feature(shift(at, 1), Feature::Woods);
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         crate::lifecycle::delete_unit(r, &mut w, scout);
         assert!(!exposed(game, guard));
         let paths = &game.runtime.sight_paths[ROME.index()];
         assert_eq!(paths[at.index()].detected, 0);
         assert_eq!(paths[target.index()].detected, 1);
         assert_eq!(paths[target.index()].visible, 0);
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.set_feature(shift(at, 1), Feature::None);
         let second = spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
         w.delay_unit_death(second);
@@ -325,7 +323,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
         for (viewer, amount, active) in [(CHINA, 3, false), (ROME, 1, true)] {
             diplomacy::influence::grant(
                 r,
-                &mut game.state.world_mut(&mut game.runtime),
+                &mut game.state.live_world(&game.rules, &mut game.runtime),
                 viewer,
                 BOLOGNA,
                 amount,
@@ -346,7 +344,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
 fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_emergency_access(ROME, CHINA, true);
     let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
     let sees = |game: &Simulator, plot: PlotId| {
@@ -358,7 +356,7 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
             .contains(plot.index())
     };
     assert!(sees(&sim, at));
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_war(ROME, CHINA, true);
     let next = shift(at, 4);
     w.move_unit(scout, next);
@@ -377,15 +375,14 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
     oracle(&sim);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.end_war(CHINA, ROME, true);
         // Opposite caller removed only one of China's two suspensions.
         w.set_emergency_access(ROME, CHINA, false);
         w.set_emergency_access(ROME, CHINA, true);
         assert!(!sees(game, next));
         oracle(game);
-        game.state
-            .world_mut(&mut game.runtime)
+        game.state.live_world(&game.rules, &mut game.runtime)
             .end_war(ROME, CHINA, true);
         assert!(sees(game, next));
         assert!(detects(game, at));
@@ -393,13 +390,12 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
         oracle(game);
         // Removing a missing count saturates. A fresh placement then
         // contributes normally, including after a cold runtime rebuild.
-        game.state.world_mut(&mut game.runtime).move_unit(scout, at);
+        game.state.live_world(&game.rules, &mut game.runtime).move_unit(scout, at);
         assert_eq!(
             game.runtime.sight_paths[ROME.index()][at.index()].detected,
             2
         );
-        game.state
-            .world_mut(&mut game.runtime)
+        game.state.live_world(&game.rules, &mut game.runtime)
             .move_unit(scout, next);
         assert_eq!(
             game.runtime.sight_paths[ROME.index()][at.index()].detected,
@@ -416,12 +412,12 @@ fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_ba
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
     let far = shift(at, 2);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_emergency_access(ROME, CHINA, true);
     let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         crate::lifecycle::delete_unit(r, &mut w, scout);
         w.set_war(ROME, CHINA, true);
         let paths = &game.runtime.sight_paths[ROME.index()];
@@ -431,7 +427,7 @@ fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_ba
             (0, 1)
         );
         oracle(game);
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.end_war(ROME, CHINA, true);
         w.set_emergency_access(ROME, CHINA, false);
         assert_eq!(
@@ -447,16 +443,15 @@ fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_ba
 fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_war(ROME, CHINA, true);
     w.set_emergency_access(ROME, CHINA, true);
     let unit = spawn_unit(r, &mut w, CHINA, i.warrior, at, None);
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .end_war(ROME, CHINA, true);
     let layer = |game: &Simulator| game.runtime.sight_paths[ROME.index()][at.index()];
     assert_eq!((layer(&sim).visible, layer(&sim).detected), (1, 0));
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.mark_defeated(CHINA);
     w.delay_unit_death(unit);
     w.reset_wars_on_defeat(CHINA);
@@ -470,7 +465,7 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
     );
     spawn_unit(
         r,
-        &mut sim.state.world_mut(&mut sim.runtime),
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
         ROME,
         i.warrior,
         at,
@@ -482,10 +477,10 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
 
 #[test]
 fn inherited_peace_precedes_the_new_patrons_only_sight_grant() {
-    use c6_state::diplomacy::WarCause::Suzerain;
+    use crate::state::diplomacy::WarCause::Suzerain;
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_met(ROME, BOLOGNA);
     w.set_met(CHINA, BOLOGNA);
     w.add_envoys(CHINA, BOLOGNA, 4);
@@ -495,7 +490,7 @@ fn inherited_peace_precedes_the_new_patrons_only_sight_grant() {
     let departing = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, 4), None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 5);
         crate::lifecycle::delete_unit(r, &mut w, departing);
         assert_eq!(w.state().suzerain(BOLOGNA), Some(ROME));

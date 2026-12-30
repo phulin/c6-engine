@@ -1,6 +1,6 @@
 use super::*;
 use crate::pacts::reload;
-use c6_state::diplomacy::DemandOpinion;
+use c6_sim::state::diplomacy::DemandOpinion;
 
 fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(s, actor).unwrap()
@@ -127,7 +127,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         A,
         Command::City(CityOrder::SetProduction {
             city,
-            item: c6_state::ProductionItem::Unit(stock_rules().1.warrior),
+            item: c6_sim::state::ProductionItem::Unit(stock_rules().1.warrior),
         }),
     )
     .unwrap();

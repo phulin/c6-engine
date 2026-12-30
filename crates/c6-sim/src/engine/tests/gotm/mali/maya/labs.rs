@@ -196,7 +196,7 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
 // Stage only the foreign districts and routes contributing Science.
 // The edge vectors survive, the alliance agreement date does not.
 fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, third]: [CityId; 3]) {
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let (r, i) = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -245,7 +245,7 @@ fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, thir
         );
         let trader_unit =
             crate::world::spawn_unit(r, &mut w, owner, i.trader, PlotId::new(path[0]), None);
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(crate::state::TradeRoute {
             owner,
             origin,
             destination,
@@ -325,7 +325,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
     ]
     .map(PlotId::new);
     let trader_unit = crate::world::spawn_unit(r, w, mali, i.trader, path[0], None);
-    let route = w.add_trade_route(c6_state::TradeRoute {
+    let route = w.add_trade_route(crate::state::TradeRoute {
         owner: mali,
         origin: home,
         destination: receiver,
@@ -443,7 +443,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         .find(|v| v["plot"] == 2780)
         .unwrap();
     use c6_rules::{great_people::individuals, works::WorkId};
-    use c6_state::works::{Authorship, Slot, Venue, Work};
+    use crate::state::works::{Authorship, Slot, Venue, Work};
     for (key, index, creator, ordinal, turn) in [
         ("amphitheater", 0, "beatrix_potter", 0, 216),
         ("museum_art", 2, "jang_seung_eop", 1, 218),

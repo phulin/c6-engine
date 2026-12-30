@@ -72,7 +72,7 @@ impl Links {
     pub(crate) fn build(
         &mut self,
         r: &c6_rules::CompiledRules,
-        b: &c6_state::Board,
+        b: &crate::state::Board,
         sources: impl Iterator<Item = PlotId>,
         visible: Option<&BitSet>,
         inspect: impl Fn(PlotId) -> Terrain,

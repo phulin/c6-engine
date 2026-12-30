@@ -4,7 +4,7 @@ use c6_sim::{
     modifiers::{EvalContext, sum_yields},
     progression::{culture, religion},
 };
-use c6_state::{
+use c6_sim::state::{
     Religion,
     diplomacy::{Deal, Terms},
 };

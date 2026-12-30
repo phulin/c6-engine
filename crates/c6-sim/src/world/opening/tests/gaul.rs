@@ -4,7 +4,7 @@ use super::*;
 use crate::SimRuntime;
 use crate::combat::{CombatTarget, evaluate_unit_strength};
 use c6_rules::AttackMode;
-use c6_state::ProductionItem;
+use crate::state::ProductionItem;
 
 fn opening() -> GameState {
     opening_at(GameSpeed::Standard)
@@ -248,7 +248,7 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
 fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     let (r, ids) = stock_rules();
     let guard = r.leader(Some(Leader::Ambiorix)).unwrap().unit(ids.warrior);
-    let key = c6_state::MomentKey::UniqueUnit(guard);
+    let key = crate::state::MomentKey::UniqueUnit(guard);
     let mut state = field(GameSpeed::Standard);
     let mut context = crate::SimRuntime::setup();
     // The Deity computer gets five guards. The second seat's ordinary
@@ -299,7 +299,7 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
         crate::economy::purchase(r, &mut w, city, item);
     } else {
         let cost = construction::production_cost_hundredths(r, w.state(), A, item);
-        let order = c6_state::ProductionOrder {
+        let order = crate::state::ProductionOrder {
             item,
             progress: 0,
             fraction: 0,
@@ -342,7 +342,7 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
                 .get(A)
                 .unwrap()
                 .civic_progress_precise(i.c_code_of_laws.index()),
-            ticks * c6_state::income::TICK,
+            ticks * crate::state::income::TICK,
             "{kind:?} purchase={buy}"
         );
     }
@@ -354,7 +354,7 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
             .get(A)
             .unwrap()
             .civic_progress_precise(i.c_code_of_laws.index()),
-        870 * c6_state::income::TICK
+        870 * crate::state::income::TICK
     );
 }
 

@@ -79,7 +79,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     // A checkpoint already includes current sight, including Builder 58.
     // Initialize that layer explicitly for this partial reconstruction.
-    visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+    visibility::refresh_all(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
 
     assert!(
         sim.state()
@@ -217,7 +217,7 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
         let units = kinds.map(|kind| crate::world::spawn_unit(r, &mut w, actor, kind, p(39), None));
         let mover = units[usize::from(trader_first)];
         let trader = units[usize::from(!trader_first)];
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(crate::state::TradeRoute {
             owner: actor,
             origin,
             destination,
@@ -234,7 +234,7 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
             };
         });
         let mut sim = Simulator::from_snapshot(state);
-        visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+        visibility::refresh_all(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
 
         sim.execute(actor, Command::ForceEndTurn).unwrap();
         assert_eq!(sim.state().units().get(trader).unwrap().plot, p(40));

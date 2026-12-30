@@ -4,7 +4,7 @@ use crate::WorldMut;
 pub use crate::engine::healing::recovery;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, StandingOrder, Unit};
 
 fn interruptible(s: &GameState, actor: PlayerId, id: UnitId) -> Option<&Unit> {
     s.units().get(id).filter(|u| {
@@ -98,7 +98,7 @@ pub fn can_finish_moves(r: &CompiledRules, s: &GameState, actor: PlayerId, id: U
     // China's warrior after entering a village (Online, turn 4).
     s.players().get(actor).is_some_and(|p| {
         p.human_difficulty.is_none()
-            && (p.kind != c6_state::PlayerKind::Major || p.computer_difficulty().is_some())
+            && (p.kind != crate::state::PlayerKind::Major || p.computer_difficulty().is_some())
     }) && interruptible(s, actor, id).is_some_and(|u| {
         let d = r.unit(u.kind);
         // An idle trader can spend the turn replacing a dispatch

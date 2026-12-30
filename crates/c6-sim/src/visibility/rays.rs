@@ -3,7 +3,7 @@
 //! is selected by comparing 2*k with r. At the midpoint both rays matter.
 use c6_core::PlotId;
 use c6_rules::Terrain;
-use c6_state::Board;
+use crate::state::Board;
 
 #[derive(Clone, Copy, Default)]
 struct Ray {
@@ -249,7 +249,7 @@ pub(super) fn scan<const ORDERED: bool>(
 mod tests {
     use super::*;
     use c6_core::{BitSet, EntityId};
-    use c6_state::GameState;
+    use crate::state::GameState;
     #[test]
     fn open_rings_match_disks_on_edges_and_seams() {
         for (w, wrap) in [(13, false), (13, true), (6, true)] {

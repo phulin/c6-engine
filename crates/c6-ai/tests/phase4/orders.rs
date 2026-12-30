@@ -1,6 +1,6 @@
 use super::*;
 use MovementOrder::*;
-use c6_state::game::Waypoint;
+use c6_sim::state::game::Waypoint;
 
 fn fresh() -> (Simulator, UnitId) {
     let ids = stock_rules().1;

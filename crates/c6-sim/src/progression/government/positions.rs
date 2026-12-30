@@ -1,7 +1,7 @@
 //! A card can occupy its own class or a wildcard. Rebuilding a government
 //! consults the occupied class, so a wildcard assignment must survive expiry.
 use super::*;
-use c6_state::{PolicyPlacement, PolicyPosition};
+use crate::state::{PolicyPlacement, PolicyPosition};
 
 fn automatic(
     r: &CompiledRules,

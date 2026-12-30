@@ -16,6 +16,7 @@ pub mod modifiers;
 pub mod movement;
 pub mod progression;
 pub mod runtime;
+pub mod state;
 mod traits;
 pub mod visibility;
 pub mod world;
@@ -37,5 +38,5 @@ pub use world::{
     StartPosition, StockSetup, Temperature, WorldAge,
 };
 
-pub type WorldMut<'a> = c6_state::WorldMut<'a, SimRuntime>;
+pub use state::WorldMut;
 pub use runtime::World;

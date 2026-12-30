@@ -3,9 +3,9 @@ use super::*;
 use crate::diplomacy::intelligence::gossip;
 use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
-use c6_state::ProductionItem;
+use crate::state::ProductionItem;
 
-pub(crate) fn protected_religion(s: &GameState, city: &c6_state::City) -> Option<ReligionId> {
+pub(crate) fn protected_religion(s: &GameState, city: &crate::state::City) -> Option<ReligionId> {
     s.players()
         .get(city.owner)
         .filter(|p| {
@@ -17,7 +17,7 @@ pub(crate) fn protected_religion(s: &GameState, city: &c6_state::City) -> Option
 
 pub(crate) fn combat_pressure_allowed(
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     faith: ReligionId,
 ) -> bool {
     protected_religion(s, city).is_none_or(|own| own == faith)
@@ -123,7 +123,7 @@ pub(crate) fn attributed_change(
     w: &mut WorldMut<'_>,
     city: CityId,
     actor: PlayerId,
-    edit: impl FnOnce(&mut c6_state::City),
+    edit: impl FnOnce(&mut crate::state::City),
 ) -> Option<ReligionId> {
     let previous = crate::diplomacy::statements::majority(w.state().cities().get(city)?);
     let converted = change(rules, w, city, edit);
@@ -158,7 +158,7 @@ pub(crate) fn change(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
-    edit: impl FnOnce(&mut c6_state::City),
+    edit: impl FnOnce(&mut crate::state::City),
 ) -> Option<ReligionId> {
     let previous = w.state().cities().get(city)?;
     let old_population = previous.population;
@@ -207,7 +207,7 @@ fn population_signals(
 pub(crate) struct Majority(Option<ReligionId>, u16);
 
 impl Majority {
-    pub(crate) fn of(city: &c6_state::City) -> Self {
+    pub(crate) fn of(city: &crate::state::City) -> Self {
         let faith = city.majority_religion();
         Self(faith, city.followers(faith.unwrap_or(ReligionId::NONE)))
     }
@@ -220,7 +220,7 @@ impl Majority {
     ) -> Option<ReligionId> {
         let Self(before, old_followers) = self;
         use crate::progression::ages::{Moment, record_with_rules};
-        use c6_state::MomentKey;
+        use crate::state::MomentKey;
         let c = w.state().cities().get(city)?;
         let after = c.majority_religion();
         if before == after && old_followers == c.followers(after.unwrap_or(ReligionId::NONE)) {
@@ -291,7 +291,7 @@ impl Majority {
                 w,
                 actor,
                 owner,
-                c6_state::quests::Quest::ConvertCapital(religion),
+                crate::state::quests::Quest::ConvertCapital(religion),
             );
         }
         if let Some(b) = &rules.boosts
@@ -312,7 +312,7 @@ impl Majority {
 /// Finish RecomputeFollowers after the city-change subscribers. Even
 /// NO_RELIGION has an initiation bit and sends both cache updates.
 pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Option<ReligionId>) {
-    use c6_state::reports::CityReligionChange;
+    use crate::state::reports::CityReligionChange;
     let Some(c) = w.state().cities().get(city) else {
         return;
     };

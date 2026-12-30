@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal() {

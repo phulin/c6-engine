@@ -3,7 +3,7 @@ use super::*;
 use crate::WorldMut;
 use c6_core::CityId;
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 const A: PlayerId = PlayerId::new(0);
 
 pub(super) fn evidence(pair: &Value) {
@@ -87,7 +87,7 @@ pub(super) fn pause(
             r,
             w,
             city,
-            c6_state::ProductionOrder {
+            crate::state::ProductionOrder {
                 item,
                 cost,
                 progress: 0,
@@ -143,7 +143,7 @@ pub(super) fn buy(
 // Only the dates and counterparty survive. These conditional receipts
 // isolate the two observed balance changes without inventing exports.
 pub(super) fn receipt(w: &mut WorldMut<'_>) {
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let mut terms = Terms::default();
     terms.request.gold_per_turn = 11;
     w.add_deal(Deal {
@@ -236,7 +236,7 @@ pub(super) fn currency(
     pair: &Value,
     fourth: CityId,
 ) {
-    use c6_state::reports::EnterpriseOpportunity::Industry;
+    use crate::state::reports::EnterpriseOpportunity::Industry;
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let site = PlotId::new(3234);

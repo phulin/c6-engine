@@ -3,7 +3,7 @@ use super::*;
 use crate::lifecycle::apply_found_city;
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, Player};
+use crate::state::{Board, Player};
 use serde_json::Value;
 
 fn number(v: &Value) -> u32 {

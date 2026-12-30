@@ -2,7 +2,7 @@
 use super::*;
 use crate::ProgressionOrder::{AppointGovernor, AssignGovernor};
 use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
-use c6_state::governors::GovernorEvent::{Established, Recovered};
+use crate::state::governors::GovernorEvent::{Established, Recovered};
 
 fn activate(s: &GameState) -> (Simulator, Vec<GameEvent>) {
     let run = |state| {
@@ -428,8 +428,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     let base = net(w.state());
     let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, site, None);
     let mut sim = Simulator::from_snapshot(s);
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .move_unit(apostle, center);
 
     assert_eq!(net(sim.state()), base + 1);
@@ -437,11 +436,10 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
         diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
     };
     let before = rate(sim.state());
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .edit_city(town, |c| c.occupied = true);
     assert_eq!(rate(sim.state()), before);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
 
     assert_eq!(net(sim.state()), base);

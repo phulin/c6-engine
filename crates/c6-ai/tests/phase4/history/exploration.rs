@@ -146,7 +146,7 @@ fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
 
 #[test]
 fn circumnavigation_first_goes_to_the_direct_observer_before_an_earlier_seat() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);

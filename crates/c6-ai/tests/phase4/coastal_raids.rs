@@ -286,7 +286,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
         found(w, A, 2);
         let city = found(w, B, 10);
         w.set_war(A, B, true);
-        let district = w.insert_district(c6_state::District {
+        let district = w.insert_district(c6_sim::state::District {
             id: c6_core::DistrictId::NONE,
             city,
             kind: ids.campus,

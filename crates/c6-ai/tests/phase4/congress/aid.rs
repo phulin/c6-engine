@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::{DiplomacyOrder, diplomacy::deals::Order};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem,
     congress::{EmergencyKey, EmergencyKind, Stage},
     diplomacy::{Payment, Terms},
@@ -382,7 +382,7 @@ fn disaster_aid_penalizes_only_excess_emissions_and_hostilities_with_the_target(
     let sim = branch(&sim, A, |w| {
         w.edit_congress(|c| c.emergencies[0].key = key);
         w.edit_climate(|c| {
-            c.map_size = Some(c6_state::climate::MapSize::Duel);
+            c.map_size = Some(c6_sim::state::climate::MapSize::Duel);
             c.account_mut(A).current = -100;
         });
     });
@@ -464,7 +464,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
             );
         }
         w.edit_congress(|c| {
-            c.emergencies[0].entrants.push(c6_state::congress::Entrant {
+            c.emergencies[0].entrants.push(c6_sim::state::congress::Entrant {
                 player: A,
                 score: 200,
             })
@@ -661,7 +661,7 @@ fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regul
 
 #[test]
 fn only_the_first_surviving_item_signals_reneging_after_restore() {
-    use c6_state::diplomacy::Exchange::{GiveGold, GiveGoldPerTurn, GiveResource};
+    use c6_sim::state::diplomacy::Exchange::{GiveGold, GiveGoldPerTurn, GiveResource};
     let base = step(&passed(), 32);
     let silk = stock_rules().1.silk;
     for (order, penalty) in [

@@ -16,13 +16,13 @@ pub enum CultureOrder {
 impl Simulator {
     pub(super) fn name_unit(&mut self, actor: PlayerId, unit: UnitId, name: String) {
         let kind = self.state.units().get(unit).unwrap().kind;
-        let mut w = self.state.world_mut(&mut self.runtime);
+        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
         if self.rules.unit(kind).promotion_class == c6_rules::UnitClass::RockBand {
             w.player_mut(actor)
                 .unwrap()
                 .tourism_mut()
                 .bands
-                .push(c6_state::works::Band {
+                .push(crate::state::works::Band {
                     unit,
                     name,
                     level: 1,

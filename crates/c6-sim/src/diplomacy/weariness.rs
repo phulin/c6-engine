@@ -7,7 +7,7 @@ use crate::combat::{
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 /// Combat members retain their original players. The combat plot, on the
 /// other hand, is queried after combat and can already belong to the victor.
@@ -141,7 +141,7 @@ impl Battle {
                     .iter()
                     .filter(|e| {
                         !e.success
-                            && e.key.kind == c6_state::congress::EmergencyKind::Betrayal
+                            && e.key.kind == crate::state::congress::EmergencyKind::Betrayal
                             && e.key.target == player
                             && e.members
                                 .iter()

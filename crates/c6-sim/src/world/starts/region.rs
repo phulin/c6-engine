@@ -1,5 +1,5 @@
 use c6_core::{EntityId, HexCoord, PlotId};
-use c6_state::Board;
+use crate::state::Board;
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Region {
@@ -229,7 +229,7 @@ impl Regions {
 
     pub fn minors(
         &mut self,
-        s: &c6_state::GameState,
+        s: &crate::state::GameState,
         scores: &[u32],
         starts: &[PlotId],
         minors: usize,

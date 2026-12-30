@@ -224,7 +224,7 @@ fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_l
             let city = found(w, B, 6);
             w.transfer_city(city, A);
             w.set_war(A, B, true);
-            w.set_pending_capture(Some(c6_state::PendingCapture {
+            w.set_pending_capture(Some(c6_sim::state::PendingCapture {
                 city,
                 previous_owner: B,
             }));
@@ -306,7 +306,7 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             assert_eq!(rewards[0].player, owner);
             assert_eq!(
                 rewards[0].trigger,
-                c6_state::reports::VillageTrigger::Unit(guard)
+                c6_sim::state::reports::VillageTrigger::Unit(guard)
             );
         } else {
             // A declaration can expel the other player's escort. Their

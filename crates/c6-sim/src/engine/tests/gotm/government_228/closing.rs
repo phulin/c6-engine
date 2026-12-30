@@ -1,7 +1,7 @@
 //! Opening scores and the four enacted tiers in 791528.
 use super::*;
 use crate::lifecycle::{ScoreBreakdown, live_score, victory_score};
-use c6_state::{MomentKey, Report, reports::GovernmentEvent};
+use crate::state::{MomentKey, Report, reports::GovernmentEvent};
 
 const US: PlayerId = PlayerId::new(0);
 
@@ -114,7 +114,7 @@ fn gotm_228_government_moments_and_closing_score() {
         }
     }
     let recruits = d["recruitment"].as_array().unwrap();
-    let past = |row: &Value| c6_state::great_people::Past {
+    let past = |row: &Value| crate::state::great_people::Past {
         turn: num(&row["turn"]),
         cost: num(&row["cost"]) as i32,
         person: individuals()
@@ -133,7 +133,7 @@ fn gotm_228_government_moments_and_closing_score() {
     // the previous overflow nor the opening civic progress is available.
     let mut p = w.player_mut(US).unwrap();
     p.insert_civic(digital);
-    p.set_culture_overflow_precise(i64::from(num(&d["culture_overflow"])) * c6_state::income::TICK);
+    p.set_culture_overflow_precise(i64::from(num(&d["culture_overflow"])) * crate::state::income::TICK);
     p.set_policy_unlocked_this_turn(true);
     for (id, kind) in late {
         w.add_city_building(id, kind);
@@ -159,7 +159,7 @@ fn gotm_228_government_moments_and_closing_score() {
     p.tourism_mut().departed = departed as i32;
     p.tourism_mut().last_domestic = num(&end["last_domestic"]) as i32;
     p.set_lifetime_culture_precise(
-        i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"])) * c6_state::income::TICK,
+        i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"])) * crate::state::income::TICK,
     );
     assert_eq!(
         crate::progression::culture::domestic_tourists(w.state(), US),
@@ -180,15 +180,15 @@ fn gotm_228_government_moments_and_closing_score() {
     let p = w.state().players().get(US).unwrap();
     assert_eq!(
         p.civic_progress_precise(future.index()),
-        i64::from(num(&d["future_progress"])) * c6_state::income::TICK
+        i64::from(num(&d["future_progress"])) * crate::state::income::TICK
     );
     assert_eq!(
         p.culture_overflow_precise(),
-        290031 * c6_state::income::TICK
+        290031 * crate::state::income::TICK
     );
     assert_eq!(
         p.lifetime_culture_precise(),
-        i64::from(num(&end["lifetime_q8"])) * c6_state::income::TICK
+        i64::from(num(&end["lifetime_q8"])) * crate::state::income::TICK
     );
     assert_eq!(p.tourism.last_domestic, 513);
     assert_eq!(

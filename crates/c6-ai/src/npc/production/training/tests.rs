@@ -1,7 +1,7 @@
 use super::*;
 use crate::npc::homeland::Controllers;
 use c6_rules::stock_rules;
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 use values::with_city;
 
 fn request(slot: usize) -> Request {

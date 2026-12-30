@@ -2,7 +2,7 @@
 use super::*;
 use crate::{CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent};
 use c6_rules::Era;
-use c6_state::diplomacy::{CitySettlement, WarCause};
+use crate::state::diplomacy::{CitySettlement, WarCause};
 
 fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
@@ -453,7 +453,7 @@ mod age_transfers;
 
 #[test]
 fn repeated_duel_recapture_replaces_the_ledger_before_negotiated_cession() {
-    use c6_state::diplomacy::GrievanceReason::*;
+    use crate::state::diplomacy::GrievanceReason::*;
     use diplomacy::deals::Order;
     let (mut sim, city) = declare();
     assault(&mut sim, CHINA, city, 1);

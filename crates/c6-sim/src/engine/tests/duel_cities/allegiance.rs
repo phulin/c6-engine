@@ -107,7 +107,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     assert!(!w.state().players().get(BOLOGNA).unwrap().alive);
     w.assign_governor(CHINA, Amani, city);
     ownership::transfer(r, &mut w, city, ROME, 50);
-    w.set_pending_capture(Some(c6_state::PendingCapture {
+    w.set_pending_capture(Some(crate::state::PendingCapture {
         city,
         previous_owner: CHINA,
     }));
@@ -158,7 +158,7 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
     let plot = w.state().cities().get(city).unwrap().plot;
     let before = rate(w.state(), city);
     let fighter = spawn_unit(r, &mut w, CHINA, ids.fighter, plot, None);
-    w.base_aircraft(fighter, c6_state::air::Base::Center(city));
+    w.base_aircraft(fighter, crate::state::air::Base::Center(city));
     assert_eq!(rate(w.state(), city), before + 8 * 256);
     let patrol = w.state().board().geometry().neighbors_raw(plot)[0];
     w.patrol(fighter, Some(patrol));
@@ -349,7 +349,7 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         // A combat decision still blocks the forced request.
         let mut w = state.world_mut(&mut context);
         w.edit_city(first, |c| c.identity.rebelled_from = None);
-        w.set_pending_capture(Some(c6_state::PendingCapture {
+        w.set_pending_capture(Some(crate::state::PendingCapture {
             city: first,
             previous_owner: CHINA,
         }));

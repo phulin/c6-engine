@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::StockRng;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
-use c6_state::{
+use c6_sim::state::{
     UnitInstance,
     diplomacy::Payment,
     espionage::{Assignment, Escape, Station},
@@ -445,7 +445,7 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
 
 #[test]
 fn deal_binds_the_citizen_and_returns_only_the_first_matching_prison_record() {
-    use c6_state::intelligence::CitizenId;
+    use c6_sim::state::intelligence::CitizenId;
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

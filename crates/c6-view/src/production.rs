@@ -186,7 +186,7 @@ impl<'a> PlayerView<'a> {
     pub fn construction_target(
         &self,
         city: CityId,
-        request: c6_state::ConstructionRequest,
+        request: c6_sim::state::ConstructionRequest,
     ) -> Option<ProductionItem> {
         self.state
             .cities()
@@ -247,7 +247,7 @@ impl<'a> PlayerView<'a> {
     /// Unlocked successor before the treasury, location and movement checks.
     pub fn upgrade_target(&self, unit: UnitId) -> Option<c6_core::UnitKind> {
         let u = self.own_unit(unit)?;
-        if self.player().kind == c6_state::PlayerKind::Barbarian {
+        if self.player().kind == c6_sim::state::PlayerKind::Barbarian {
             return None;
         }
         economy::available_upgrade(self.rules, self.player(), u.kind)
@@ -552,14 +552,14 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Includes suspended sites and pillaged districts owned by this seat.
-    pub fn own_district_at(&self, plot: PlotId) -> Option<c6_state::District> {
+    pub fn own_district_at(&self, plot: PlotId) -> Option<c6_sim::state::District> {
         if plot.index() >= self.plot_count() {
             return None;
         }
         self.own_district(self.state.board().district(plot)?)
     }
 
-    pub fn own_district(&self, id: c6_core::DistrictId) -> Option<c6_state::District> {
+    pub fn own_district(&self, id: c6_core::DistrictId) -> Option<c6_sim::state::District> {
         let d = self.state.district_snapshot(id)?;
         self.state
             .cities()

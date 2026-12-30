@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::Yields;
-use c6_state::diplomacy::{Deal, Terms};
+use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn policies(w: &mut WorldMut<'_>, owner: PlayerId, keys: &[&str]) {
     let rules = stock_rules().0;

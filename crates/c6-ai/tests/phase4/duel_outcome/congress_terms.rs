@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{CompetitionKind, Mission, PolicySlotKind};
-use c6_state::{PolicyPlacement, PolicyPosition, ProductionItem, congress::UnitCost};
+use c6_sim::state::{PolicyPlacement, PolicyPosition, ProductionItem, congress::UnitCost};
 
 fn choice(target: Target, support: bool, votes: u16) -> Command {
     Command::Vote(Vote {

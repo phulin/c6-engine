@@ -7,7 +7,7 @@ use super::{
 use crate::WorldMut;
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::Unit;
+use crate::state::Unit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {

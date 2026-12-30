@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::{EntityId, ResourceKind, Yields};
 use c6_rules::Leader;
-use c6_state::ProductionItem::Unit as Train;
+use c6_sim::state::ProductionItem::Unit as Train;
 
 const ROME: PlayerId = A;
 const QIN: PlayerId = B;
@@ -646,7 +646,7 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     assert_eq!(view.production_turns(china, item), Some(1));
     let events = replay(&mut sim, Command::EndTurn);
     let s = sim.state();
-    use c6_state::reports::{WonderNotice, WonderReport};
+    use c6_sim::state::reports::{WonderNotice, WonderReport};
     let notices: Vec<_> = events
         .iter()
         .filter_map(|e| match e {

@@ -7,7 +7,7 @@ use crate::{
 };
 use c6_core::{BitSet, CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Era, StockIds};
-use c6_state::{GameState, MomentKey};
+use crate::state::{GameState, MomentKey};
 
 pub fn repair(r: &CompiledRules, s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
     let builder = super::actions::available_builder(r, s, actor, unit)?;
@@ -164,7 +164,7 @@ impl BuildRoute {
         // is deleted immediately, leaving the issuer's HOLD activity.
         if w.state().units().get(self.unit).unwrap().movement.is_zero() {
             w.edit_unit(self.unit, |u| {
-                u.standing_order = c6_state::StandingOrder::Skip
+                u.standing_order = crate::state::StandingOrder::Skip
             });
         }
         install(r, w, actor, self.plot, self.tier);

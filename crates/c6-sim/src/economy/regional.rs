@@ -7,7 +7,7 @@ use c6_rules::{
     BuildingDef, Channel, CompiledRules, GovernorPromotion as Promotion, RegionalBuilding,
     RegionalGroup as Group, TargetKind, great_people::actions::Legacy,
 };
-use c6_state::{City, District, GameState};
+use crate::state::{City, District, GameState};
 
 /// XP2's range grant attaches to the Industrial Zone, Entertainment Complex
 /// and Water Park families, the sources of all regional buildings and plants.

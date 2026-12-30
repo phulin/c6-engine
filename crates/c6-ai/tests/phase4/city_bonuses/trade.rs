@@ -18,7 +18,7 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
                 r,
                 w,
                 if x == 9 { town } else { home },
-                c6_state::ProductionItem::District {
+                c6_sim::state::ProductionItem::District {
                     kind,
                     plot: plot(x),
                 },
@@ -129,7 +129,7 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
         let initial = output(w);
         for (dest, count) in [(local, 0), (minor, 0), (first, 1), (second, 1), (other, 2)] {
             let trader = spawn(w, A, ids.trader, 2);
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin: home,
                 destination: dest,
@@ -192,7 +192,7 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
         w.set_alliance_points(A, B, 959);
         let income = |w: &WorldMut<'_>| route_yields(r, w.state(), from, to).gold;
         let detour = PlotId::new(4 * 24 + 3);
-        let id = w.add_trade_route(c6_state::TradeRoute {
+        let id = w.add_trade_route(c6_sim::state::TradeRoute {
             owner: A,
             origin: from,
             destination: to,

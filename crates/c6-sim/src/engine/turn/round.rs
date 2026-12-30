@@ -4,7 +4,7 @@ use super::{GameEvent, Simulator, diplomacy, income, progression, report_expirin
 impl Simulator {
     /// One world turn, before Congress ballots or any player activation.
     pub(super) fn begin_world_turn(&mut self, events: &mut Vec<GameEvent>) {
-        let mut w = self.state.world_mut(&mut self.runtime);
+        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
 
         diplomacy::sessions::close_all(&mut w);
         w.begin_world_turn();
@@ -41,7 +41,7 @@ impl Simulator {
 
     /// Round boundary for the world era and Congress.
     pub(super) fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
-        let mut w = self.state.world_mut(&mut self.runtime);
+        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
         diplomacy::decay_grievances(&self.rules, &mut w);
 
         // Report the last outgoing awards before expiring dedications.

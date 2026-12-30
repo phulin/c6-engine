@@ -76,7 +76,7 @@ impl<'a> PlayerView<'a> {
 
     /// The last city religion estimate, including a pending refresh.
     /// The foreign sources that contributed to the total remain private.
-    pub fn next_religion(&self, city: c6_core::CityId) -> Option<c6_state::NextReligion> {
+    pub fn next_religion(&self, city: c6_core::CityId) -> Option<c6_sim::state::NextReligion> {
         Some(self.own_city(city)?.next_religion)
     }
 

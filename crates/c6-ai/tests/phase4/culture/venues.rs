@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Age, Dedication, Era, Feature, WorkKind};
 use c6_sim::progression::{culture::settle_tourism, parks};
-use c6_state::works::{Park, Venue, Work};
+use c6_sim::state::works::{Park, Venue, Work};
 
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()

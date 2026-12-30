@@ -4,8 +4,8 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::diplomacy::{Deal, Payment, Terms};
-use c6_state::{GameState, PlayerKind};
+use crate::state::diplomacy::{Deal, Payment, Terms};
+use crate::state::{GameState, PlayerKind};
 pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 
@@ -108,11 +108,11 @@ pub fn can_trade_borders(ids: StockIds, state: &GameState, from: PlayerId, to: P
 
 /// Whole units available before enacting any item of a working deal.
 /// Pending offers do not reserve balances. Promise requests already debit favor.
-pub fn tradable_gold(player: &c6_state::Player) -> u32 {
+pub fn tradable_gold(player: &crate::state::Player) -> u32 {
     (player.gold / 100).clamp(0, i64::from(u32::MAX)) as u32
 }
 
-pub fn tradable_favor(player: &c6_state::Player) -> u16 {
+pub fn tradable_favor(player: &crate::state::Player) -> u16 {
     player.diplomatic_favor.clamp(0, i32::from(u16::MAX)) as u16
 }
 
@@ -180,7 +180,7 @@ fn checked_order(
     order: Order,
 ) -> Option<Plan> {
     ((s.active_player() == actor || order.is_reply())
-        && s.phase() != c6_state::Phase::Finished
+        && s.phase() != crate::state::Phase::Finished
         && s.players().get(actor).is_some_and(|p| p.alive)
         && s.pending_capture().is_none()
         && s.congress().pending(actor).next().is_none())
@@ -555,7 +555,7 @@ enum Sweep {
 // removal by the global manager destroys the items without this signal.
 fn reneged(world: &mut WorldMut<'_>, index: usize) {
     use super::intelligence::gossip::{Gossip, notify};
-    use c6_state::diplomacy::Exchange;
+    use crate::state::diplomacy::Exchange;
     let s = world.state();
     let d = &s.diplomacy().deals()[index];
     let (a, b) = if s.diplomacy().get(d.from, d.to).initiated_war.is_some() {
@@ -587,7 +587,7 @@ fn reneged(world: &mut WorldMut<'_>, index: usize) {
 // Only items sent by the activating player run DoTurn. A global sweep
 // destroys the rest without unregistering them from the two treasuries.
 fn expire_payment(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
-    use c6_state::diplomacy::Exchange::*;
+    use crate::state::diplomacy::Exchange::*;
     let actor = world.state().active_player();
     let deal = &world.state().diplomacy().deals()[index];
     let Some(other) = deal.partner(actor) else {

@@ -3,7 +3,7 @@ use super::{MapScript, MapSize, StartPosition, rank};
 use crate::WorldMut;
 use c6_core::{EntityId, PlotId, ResourceKind, StockRng};
 use c6_rules::{CompiledRules, Feature, ResourceClass, Terrain, resources::Distribution};
-use c6_state::{Board, GameState};
+use crate::state::{Board, GameState};
 
 #[derive(Clone, Copy)]
 struct Site {

@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{Direction, Yields};
 use c6_rules::Feature;
 use c6_sim::economy::citizens::ManagedPlot;
-use c6_state::{CitizenFocus as Focus, ProductionItem, YieldMask};
+use c6_sim::state::{CitizenFocus as Focus, ProductionItem, YieldMask};
 
 fn manage(city: CityId, plot: PlotId) -> Command {
     Command::City(CityOrder::ManageCitizen { city, plot })
@@ -359,7 +359,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
     assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
-    use c6_state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
+    use c6_sim::state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
     let changes = |events: Vec<GameEvent>| {
         events
             .into_iter()
@@ -482,7 +482,7 @@ fn park_host_follows_the_southern_base_tile() {
         for tile in plots {
             w.claim_plot_for_city(a, tile);
         }
-        w.create_park(c6_state::works::Park {
+        w.create_park(c6_sim::state::works::Park {
             founder: A,
             city: a,
             plots,

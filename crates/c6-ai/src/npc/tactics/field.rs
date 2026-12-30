@@ -2,7 +2,7 @@
 use super::*;
 use c6_rules::MilitaryFormation;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 
 impl MinorSeat {
     pub(super) fn shelter(

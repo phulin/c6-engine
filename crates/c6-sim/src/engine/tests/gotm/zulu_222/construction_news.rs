@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::Era;
-use c6_state::intelligence::{Contact, Gossip, Occurrence};
+use crate::state::intelligence::{Contact, Gossip, Occurrence};
 
 #[test]
 #[ignore = "requires GOTM 222 pair, ratings with global construction and district serials"]
@@ -138,7 +138,7 @@ fn gotm_222_capital_construction_news() {
             Gossip::District(_, kind) => {
                 structures.push(serde_json::json!([item.turn, r.district(kind).key]))
             }
-            Gossip::Building(_, c6_state::works::Venue::Building(kind)) => {
+            Gossip::Building(_, crate::state::works::Venue::Building(kind)) => {
                 structures.push(serde_json::json!([item.turn, r.building(kind).key]))
             }
             _ => {}

@@ -1,7 +1,7 @@
 //! XP2 quantizes positions, distances and radii at each fixed-point
 //! operation. The resulting equal-radius ties affect region boundaries.
 use super::{Point, mesh::Triangle};
-use c6_state::Board;
+use crate::state::Board;
 
 pub(super) fn mul(a: i32, b: i32) -> i32 {
     ((i64::from(a) * i64::from(b)) >> 8) as i32

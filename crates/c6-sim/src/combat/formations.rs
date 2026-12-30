@@ -3,7 +3,7 @@ use crate::SimRuntime;
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, MilitaryFormation, UnitClass};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Merge {
@@ -14,7 +14,7 @@ pub struct Merge {
 
 pub fn unlocked(
     rules: &CompiledRules,
-    player: &c6_state::Player,
+    player: &crate::state::Player,
     domain: c6_rules::Domain,
     rank: MilitaryFormation,
 ) -> bool {
@@ -195,7 +195,7 @@ impl SiegeSupport {
     pub(super) fn for_city(
         rules: &CompiledRules,
         state: &GameState,
-        city: &c6_state::City,
+        city: &crate::state::City,
     ) -> Self {
         let open = crate::economy::defenses::urban(rules, state, city) == 0;
         let mut support = Self {

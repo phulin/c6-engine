@@ -1,7 +1,7 @@
 //! XP2 distinguishes a scalar selection from a path, even a one-element path.
 use super::{CommandError, Simulator};
 use c6_core::{BitMask128, CivicKind, TechKind};
-use c6_state::Player;
+use crate::state::Player;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,7 +137,7 @@ impl Simulator {
             };
             if !matches!(
                 signal.completion,
-                c6_state::reports::ResearchCompletion::Civic { .. }
+                crate::state::reports::ResearchCompletion::Civic { .. }
             ) || player.current_civic.is_none()
                 || !self.rules.civics.get(item.index()).is_some_and(|d| {
                     self.state

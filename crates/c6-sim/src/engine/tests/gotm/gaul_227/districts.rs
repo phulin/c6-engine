@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::CityId;
 use c6_rules::Alliance;
-use c6_state::diplomacy::{Deal, Terms};
+use crate::state::diplomacy::{Deal, Terms};
 
 pub(super) fn complete(
     w: &mut WorldMut<'_>,

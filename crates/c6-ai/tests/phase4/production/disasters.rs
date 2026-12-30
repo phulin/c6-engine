@@ -4,7 +4,7 @@ use c6_rules::{
     DistrictRole, Feature, Leader,
     disasters::{EVENTS, Intensity, Severity, Source},
 };
-use c6_state::{ProductionOrder, disasters::Occurrence};
+use c6_sim::state::{ProductionOrder, disasters::Occurrence};
 
 fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simulator, T) {
     let (r, ids) = stock_rules();
@@ -136,7 +136,7 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
     assert!(
         sim.state()
             .history()
-            .contains(&(A, c6_state::MomentKey::RiverFloodPrevented))
+            .contains(&(A, c6_sim::state::MomentKey::RiverFloodPrevented))
     );
     assert_eq!(d.fertility_added, 1);
     assert!(!sim.state().board().is_improvement_pillaged(plot(3)));
@@ -185,7 +185,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
         assert_eq!(
             sim.state()
                 .history()
-                .contains(&(A, c6_state::MomentKey::RiverFloodPrevented)),
+                .contains(&(A, c6_sim::state::MomentKey::RiverFloodPrevented)),
             !breached
         );
         assert_eq!(d.fertility_added, 0);
@@ -317,7 +317,7 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
 
 #[test]
 fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
-    use c6_state::climate::{Consumption, Fuel, MapSize};
+    use c6_sim::state::climate::{Consumption, Fuel, MapSize};
     let (r, ids) = stock_rules();
     let (mut sim, _) = prepared(|w, _| {
         let k = r

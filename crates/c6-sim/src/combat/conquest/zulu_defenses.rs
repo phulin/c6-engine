@@ -4,7 +4,7 @@ use crate::{
 };
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, GameState, Player, PlayerKind, ProductionItem};
+use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem};
 use serde_json::Value;
 
 #[test]
@@ -127,7 +127,7 @@ fn capture(breached_camp: bool) {
         .kind;
     let item = ProductionItem::Project(repair);
     let cost = 4000; // 400 damage at ten HP per Production.
-    let order = c6_state::ProductionOrder {
+    let order = crate::state::ProductionOrder {
         item,
         cost,
         progress: 0,

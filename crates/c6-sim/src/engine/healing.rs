@@ -5,7 +5,7 @@ use crate::movement::borders::{Territory, territory};
 use crate::{SimRuntime, economy};
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 /// Formation::ChangeMovesRemaining and combat sample the ability as
 /// the action resolves. A promotion later in the turn cannot undo it.
@@ -21,7 +21,7 @@ pub fn recovery(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> 
         || u.hp >= Unit::MAX_HP
         || s.players()
             .get(u.owner)
-            .is_none_or(|p| p.kind == c6_state::PlayerKind::Barbarian)
+            .is_none_or(|p| p.kind == crate::state::PlayerKind::Barbarian)
         || (s.has_fallout() && s.fallout(u.plot) > 0)
         || !resource_available(r, s, u)
     {
@@ -44,8 +44,8 @@ fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
 pub(crate) fn holy_site_faith(
     r: &CompiledRules,
     s: &GameState,
-    district: &c6_state::District,
-    city: &c6_state::City,
+    district: &crate::state::District,
+    city: &crate::state::City,
 ) -> i32 {
     let plot = district.plot;
     // GetYieldIncludingBuildings starts with the operating district's
@@ -103,7 +103,7 @@ pub(crate) fn resource_available(r: &CompiledRules, s: &GameState, u: &Unit) -> 
     s.players().get(u.owner).is_some_and(|player| {
         !matches!(
             player.kind,
-            c6_state::PlayerKind::Major | c6_state::PlayerKind::FreeCities
+            crate::state::PlayerKind::Major | crate::state::PlayerKind::FreeCities
         ) || economy::stockpile::available(player, resource) >= 1
     })
 }

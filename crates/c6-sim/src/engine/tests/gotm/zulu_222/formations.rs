@@ -3,7 +3,7 @@
 use super::*;
 use crate::diplomacy::levy;
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 #[test]
 fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
@@ -59,8 +59,8 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
                 crate::world::spawn_unit(r, &mut w, minor, i.spearman, PlotId::new(plot), None);
             w.edit_unit(unit, |u| u.formation = rank);
         }
-        let mut live = SimRuntime::live(&s, r.clone());
-        let mut w = s.world_mut(&mut live);
+        let mut live = SimRuntime::live(&s, r);
+        let mut w = s.live_world(r, &mut live);
         crate::visibility::refresh_all(r, &mut w);
         let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
         let before = score(w.state());
@@ -424,7 +424,7 @@ fn gotm_222_opening_military_snapshot() {
 #[ignore = "requires GOTM 222 pair and ratings with the v28 sight tables"]
 fn gotm_222_submission_battery_sight_and_escort_allowances() {
     use crate::{MovementOrder, movement};
-    use c6_state::{PolicyPlacement, PolicyPosition};
+    use crate::state::{PolicyPlacement, PolicyPosition};
     let read = |key| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
     };
@@ -505,7 +505,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         .unwrap()
         .0;
     w.edit_great_people(|g| {
-        g.past.push(c6_state::great_people::Past {
+        g.past.push(crate::state::great_people::Past {
             cost: 855,
             person,
             turn: 199,

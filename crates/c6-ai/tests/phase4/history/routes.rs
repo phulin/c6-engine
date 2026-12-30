@@ -4,7 +4,7 @@ use c6_core::RouteTier::{
     Modern as ModernRoad, Railroad,
 };
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn build(engineer: UnitId) -> Command {
     Command::Unit(UnitOrder::BuildRoute { engineer })

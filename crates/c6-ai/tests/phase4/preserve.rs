@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{BuildingKind, DistrictKind, Yields};
 use c6_rules::{DistrictCost, DistrictRole, Feature, GovernorKind, GovernorPromotion};
 use c6_sim::progression::{culture, parks};
-use c6_state::ProductionItem::{self, Building, District};
+use c6_sim::state::ProductionItem::{self, Building, District};
 
 fn kind(key: &str) -> DistrictKind {
     stock_rules()
@@ -227,7 +227,7 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let p = park[0];
         w.set_feature(p, Feature::Woods);
         w.edit_city(city, |c| c.engineers.appeal = 2);
-        w.create_park(c6_state::works::Park {
+        w.create_park(c6_sim::state::works::Park {
             founder: A,
             city,
             plots: park,

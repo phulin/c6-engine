@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{BuildingKind, DistrictId, DistrictKind};
 use c6_rules::{Leader, WorkKind};
-use c6_state::works::{Slot, Work};
+use c6_sim::state::works::{Slot, Work};
 
 fn district(key: &str) -> DistrictKind {
     stock_rules()
@@ -62,7 +62,7 @@ fn insert(
     completed: bool,
 ) -> DistrictId {
     let defensible = stock_rules().0.district(kind).defensible;
-    w.insert_district(c6_state::District {
+    w.insert_district(c6_sim::state::District {
         id: DistrictId::NONE,
         city,
         kind,
@@ -181,7 +181,7 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
                 sim.rules(),
                 state,
                 A,
-                c6_state::ProductionItem::RepairDistrict(id)
+                c6_sim::state::ProductionItem::RepairDistrict(id)
             ),
             2900
         );
@@ -224,7 +224,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
                 creator: UnitId::new(51),
                 slot: Slot {
                     city: id,
-                    venue: c6_state::works::Venue::Building(ids.amphitheater),
+                    venue: c6_sim::state::works::Venue::Building(ids.amphitheater),
                     index: 1,
                 },
                 movable_on: 15,
@@ -242,7 +242,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         work.slot,
         Slot {
             city: capital,
-            venue: c6_state::works::Venue::Building(ids.palace),
+            venue: c6_sim::state::works::Venue::Building(ids.palace),
             index: 0
         }
     );
@@ -269,7 +269,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
                 creator: UnitId::new(42),
                 slot: Slot {
                     city: id,
-                    venue: c6_state::works::Venue::Building(ids.palace),
+                    venue: c6_sim::state::works::Venue::Building(ids.palace),
                     index: 0,
                 },
                 movable_on: 8,
@@ -288,7 +288,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
     assert!(
         !former
             .venues
-            .contains(&c6_state::works::Venue::Building(ids.palace))
+            .contains(&c6_sim::state::works::Venue::Building(ids.palace))
     );
 }
 

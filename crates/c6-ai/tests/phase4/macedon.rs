@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{GreatPersonClass, Leader};
 use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn army() -> (UnitKind, UnitKind, c6_core::BuildingKind) {
     let (r, i) = stock_rules();

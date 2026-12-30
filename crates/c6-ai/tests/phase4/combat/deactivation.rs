@@ -2,8 +2,8 @@
 use super::duel_promotions::duel;
 use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
-use c6_state::PlayerKind::{Barbarian, CityState, FreeCities, Major};
-use c6_state::air::Base;
+use c6_sim::state::PlayerKind::{Barbarian, CityState, FreeCities, Major};
+use c6_sim::state::air::Base;
 
 fn disperse() -> Command {
     Command::Movement(MovementOrder::DisperseStacks)

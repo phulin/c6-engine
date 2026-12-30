@@ -2,7 +2,7 @@
 use super::*;
 use crate::progression::works;
 use c6_rules::{Era, WorkKind, great_people::individuals, works::WorkId};
-use c6_state::{
+use crate::state::{
     archaeology::{Artifact, Record, Source},
     works::{Authorship, Slot, Venue, Work},
 };
@@ -408,7 +408,7 @@ fn gotm_228_tourists_and_concert_history() {
             u.movement = c6_core::MovementPoints::ZERO;
         });
         let mut p = w.player_mut(actor).unwrap();
-        p.tourism_mut().bands.push(c6_state::works::Band {
+        p.tourism_mut().bands.push(crate::state::works::Band {
             unit,
             name: row["name"].as_str().unwrap().to_owned(),
             level: num(&row["level"]) as i32,
@@ -529,7 +529,7 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
                 .unwrap()
                 .tourism_mut()
                 .bands
-                .push(c6_state::works::Band {
+                .push(crate::state::works::Band {
                     unit,
                     name: name.into(),
                     level: 1,
@@ -634,7 +634,7 @@ fn find(row: &Value) -> Artifact {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_excavation_targets_and_classical_museum() {
     use crate::{progression::archaeology, world::spawn_unit};
-    use c6_state::{archaeology::Excavation, intelligence::CitizenId};
+    use crate::state::{archaeology::Excavation, intelligence::CitizenId};
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();

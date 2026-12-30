@@ -2,7 +2,7 @@
 //! context differs from the predicates evaluated during an actual battle.
 use super::*;
 use c6_rules::{Channel, ModifierOp, Predicate, RuleFlag, UnitDef};
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 use c6_view::ReconPriority;
 
 impl MinorSeat {

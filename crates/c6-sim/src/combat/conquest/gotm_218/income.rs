@@ -231,7 +231,7 @@ pub(super) fn pyramids(s: &GameState) {
 // Vary the return date independently of that observation.
 #[test]
 fn gotm_218_returning_spy_changes_the_closing_bill_only() {
-    use c6_state::espionage::{Assignment, Mission, Spy, Station};
+    use crate::state::espionage::{Assignment, Mission, Spy, Station};
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -315,7 +315,7 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
 #[test]
 fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing() {
     use c6_rules::GreatPersonClass::Scientist;
-    use c6_state::{ProductionItem, ProductionOrder, great_people::Offer};
+    use crate::state::{ProductionItem, ProductionOrder, great_people::Offer};
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = world_for_pair();
@@ -426,7 +426,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
 #[test]
 fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     use crate::espionage::{self, Order};
-    use c6_state::espionage::{Mission, Spy, Station};
+    use crate::state::espionage::{Mission, Spy, Station};
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();

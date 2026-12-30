@@ -7,7 +7,7 @@ use crate::modifiers::{self, EvalContext};
 use c6_core::Q8;
 use c6_core::{BitMask64, PlayerId, ReligionId};
 use c6_rules::{Channel, CompiledRules, RuleFlag, TargetKind};
-use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind};
+use crate::state::{GameState, Player, PlayerKind, Victory, VictoryKind};
 pub use lens::tourism_at;
 
 #[derive(Default)]
@@ -40,7 +40,7 @@ fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i3
 pub(super) fn religious_tourism_bonus(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
 ) -> i32 {
     modifiers::sum_i32(
         r,
@@ -169,7 +169,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         for &(_, kind, value) in wonders.iter().filter(|(host, _, _)| *host == id) {
             total
                 .records
-                .collection(s, city, c6_state::works::Venue::Wonder(kind), value);
+                .collection(s, city, crate::state::works::Venue::Wonder(kind), value);
         }
         let green = modifiers::sum_i32(
             r,
@@ -265,7 +265,7 @@ fn tile_tourism(
     r: &CompiledRules,
     s: &GameState,
     player: &Player,
-    city: &c6_state::City,
+    city: &crate::state::City,
     records: &mut locations::Records,
 ) -> i32 {
     let b = s.board();
@@ -843,7 +843,7 @@ fn projected_flow(
     p: &Player,
     other: &Player,
     gain: i64,
-) -> (i64, c6_state::entities::TourismFlow, i32) {
+) -> (i64, crate::state::entities::TourismFlow, i32) {
     let i = other.id.index();
     let prev = p.tourism.from.get(i).copied().unwrap_or_default();
     let raw = gain + i64::from(prev.fraction_q8);
@@ -855,7 +855,7 @@ fn projected_flow(
     let visitors = allocated(s, other, p.id, desired);
     (
         whole,
-        c6_state::entities::TourismFlow {
+        crate::state::entities::TourismFlow {
             fraction_q8: raw as u8,
             visitors,
             ..prev

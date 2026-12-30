@@ -1,7 +1,7 @@
 //! Reciprocal traffic in the seed-one Duel. The ballot must distinguish
 //! the routes it recalls from the fresh orders it prohibits.
 use super::*;
-use c6_state::congress::{Issue, Resolution, Target, Vote};
+use crate::state::congress::{Issue, Resolution, Target, Vote};
 
 fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
     let (r, ids) = stock_rules();

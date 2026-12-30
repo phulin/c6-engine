@@ -2,7 +2,7 @@
 //! Its safety pass plans against a single influence map before moving anyone.
 use super::*;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 
 pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
     let d = v.rules().unit(u.kind);

@@ -4,7 +4,7 @@ use crate::npc::homeland::Reviews;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
 use c6_sim::{SimRuntime, lifecycle, visibility};
-use c6_state::{Board, GameState, Player};
+use c6_sim::state::{Board, GameState, Player};
 
 fn independent(
     saved: Option<&serde_json::Value>,
@@ -52,7 +52,7 @@ fn independent(
     w.edit_city(second, |c| c.population = 4);
     let center = w.state().cities().get(first).unwrap().districts[0];
     let template = *w.state().districts().get(center).unwrap();
-    w.insert_district(c6_state::District {
+    w.insert_district(c6_sim::state::District {
         plot: PlotId::new(105),
         kind: ids.theater_square,
         ..template
@@ -67,7 +67,7 @@ fn independent(
     w.player_mut(actor).unwrap().set_era(Era::Modern);
     w.player_mut(actor).unwrap().insert_tech(ids.castles);
     if let Some(saved) = saved {
-        use c6_state::congress::{Resolution, Target};
+        use c6_sim::state::congress::{Resolution, Target};
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
                 target: Target::District(ids.city_center),
@@ -80,7 +80,7 @@ fn independent(
         {
             let ticks = saved[index]["progress"].as_i64().unwrap() as i32 * 25;
             w.edit_city(id, |c| {
-                c.queue.push(c6_state::ProductionOrder {
+                c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Building(kind),
                     cost: r.building(kind).cost * 100,
                     progress: ticks / 64,
@@ -215,7 +215,7 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                 let center = w.state().cities().get(city).unwrap().districts[0];
                 let template = *w.state().districts().get(center).unwrap();
                 for (kind, plot) in [(i.theater_square, 54), (i.campus, 56)] {
-                    w.insert_district(c6_state::District {
+                    w.insert_district(c6_sim::state::District {
                         plot: PlotId::new(plot),
                         kind,
                         completed: complete,

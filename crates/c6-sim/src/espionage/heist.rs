@@ -2,7 +2,7 @@
 //! order. The victim's works vector can be in any order after swaps.
 use super::{CompiledRules, GameState, Mission, PlayerId, PlayerKind, Station, WorldMut, district};
 use crate::progression::works::{inspire_if_themed, slots, vacancy};
-use c6_state::works::{Slot, Work};
+use crate::state::works::{Slot, Work};
 
 pub(super) fn target(
     rules: &CompiledRules,
@@ -37,7 +37,7 @@ pub(super) fn target(
         }
         for index in 0..slots(rules, city, building.kind) {
             let Some(&work) = city.works.iter().find(|w| {
-                w.slot.venue == c6_state::works::Venue::Building(building.kind)
+                w.slot.venue == crate::state::works::Venue::Building(building.kind)
                     && w.slot.index == index
             }) else {
                 continue;

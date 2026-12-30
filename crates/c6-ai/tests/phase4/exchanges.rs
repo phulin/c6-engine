@@ -3,7 +3,7 @@ use c6_core::BuildingKind;
 use c6_rules::{WorkKind, great_people::individuals, works::WorkId};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
-use c6_state::{
+use c6_sim::state::{
     diplomacy::{Payment, Terms},
     espionage::Spy,
     works::{Authorship, Slot, Venue, Work, WorkIdentity},
@@ -318,7 +318,7 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
 #[test]
 fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded() {
     use c6_rules::Era;
-    use c6_state::archaeology::{Artifact, Record, Source};
+    use c6_sim::state::archaeology::{Artifact, Record, Source};
     let (mut sim, (b, item, artifact)) = setup(|w, a, b, _| {
         let museum = venue(w, a, 4, "museum_artifact");
         venue(w, b, 16, "museum_artifact");
@@ -345,10 +345,10 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
         };
         w.edit_works(a, |v| v.push(work));
         w.edit_archaeology(|data| {
-            data.excavations.push(c6_state::archaeology::Excavation {
+            data.excavations.push(c6_sim::state::archaeology::Excavation {
                 artifact,
                 excavator: A,
-                citizen: c6_state::intelligence::CitizenId(24),
+                citizen: c6_sim::state::intelligence::CitizenId(24),
             })
         });
         (b, work.identity().unwrap(), artifact)
@@ -365,7 +365,7 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
         PlayerView::from_simulator(&sim, B)
             .unwrap()
             .artifact_excavator(work.slot),
-        Some((A, c6_state::intelligence::CitizenId(24)))
+        Some((A, c6_sim::state::intelligence::CitizenId(24)))
     );
     assert_eq!(
         PlayerView::from_simulator(&sim, A)

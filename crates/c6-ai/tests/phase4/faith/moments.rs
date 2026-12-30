@@ -3,7 +3,7 @@ use c6_core::ReligionId;
 use c6_rules::{Age, Dedication, Era};
 use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
-use c6_state::Religion;
+use c6_sim::state::Religion;
 
 fn establish(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) -> ReligionId {
     let ids = stock_rules().1;

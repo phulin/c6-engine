@@ -361,7 +361,7 @@ fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionIte
         r,
         w,
         city,
-        c6_state::ProductionOrder {
+        crate::state::ProductionOrder {
             item,
             cost,
             progress: 0,

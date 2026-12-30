@@ -6,7 +6,7 @@ use c6_core::{DistrictId, DistrictKind, PlotId, UnitId, UnitKind};
 use c6_rules::{
     DistrictRole, Feature, GovernorKind, GovernorPromotion, Terrain, UnitClass, training::Training,
 };
-use c6_state::{ProductionItem::Unit, air::Base};
+use crate::state::{ProductionItem::Unit, air::Base};
 
 fn checkpoint(mut s: GameState) -> Simulator {
     visibility::refresh_all(
@@ -61,7 +61,7 @@ fn last(s: &GameState, who: PlayerId) -> UnitId {
     *s.players().get(who).unwrap().units.last().unwrap()
 }
 fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     let result = economy::credit_production(stock_rules().0, &mut w, city, n);
     *sim = checkpoint(sim.snapshot());
     result
@@ -621,7 +621,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
 
 #[test]
 fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
-    use c6_state::StandingOrder;
+    use crate::state::StandingOrder;
 
     let (r, i) = stock_rules();
     for turns in [1, 2] {

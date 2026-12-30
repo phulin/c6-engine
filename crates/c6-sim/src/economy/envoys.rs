@@ -3,7 +3,7 @@
 use Category::*;
 use c6_core::{CityId, PlayerId, Yields};
 use c6_rules::{CityStateCategory as Category, CompiledRules, EnvoyBuilding};
-use c6_state::{City, GameState, PlayerKind, ProductionItem};
+use crate::state::{City, GameState, PlayerKind, ProductionItem};
 
 #[derive(Default)]
 pub(crate) struct Schedule {

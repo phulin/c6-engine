@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{BitMask64, DistrictKind, PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictCost};
-use c6_state::{GameState, Player};
+use crate::state::{GameState, Player};
 
 fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 {
     // Stats::GetAverageNumConstructableDistricts only counts specialties.
@@ -121,7 +121,7 @@ pub(super) fn price(
 pub(super) fn city_price(
     rules: &CompiledRules,
     state: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     kind: DistrictKind,
 ) -> i32 {
     city.districts

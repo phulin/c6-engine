@@ -6,7 +6,7 @@ use crate::{
 };
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, Era};
-use c6_state::{
+use crate::state::{
     City, GameState, PlayerKind,
     diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
 };

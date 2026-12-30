@@ -111,7 +111,7 @@ impl MinorSeat {
         // An independent player's queues persist between rebellions. The
         // research controllers can select both fronts even at zero income.
         if track == Track::Complete
-            || (p.cities.is_empty() && p.kind != c6_state::PlayerKind::FreeCities)
+            || (p.cities.is_empty() && p.kind != c6_sim::state::PlayerKind::FreeCities)
         {
             return None;
         }

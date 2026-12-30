@@ -2,7 +2,7 @@ use super::*;
 use c6_core::DistrictKind;
 use c6_sim::CityOrder;
 use c6_sim::progression;
-use c6_state::ProductionItem::{self, District, RepairBuilding, RepairDistrict};
+use c6_sim::state::ProductionItem::{self, District, RepairBuilding, RepairDistrict};
 
 fn site(kind: DistrictKind, x: u32) -> ProductionItem {
     District {

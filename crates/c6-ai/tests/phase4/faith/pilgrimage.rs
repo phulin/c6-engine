@@ -9,7 +9,7 @@ use c6_sim::{
     MatchConfig,
     progression::great_people::{Currency, Order},
 };
-use c6_state::{Phase, VictoryKind};
+use c6_sim::state::{Phase, VictoryKind};
 
 fn start() -> (Simulator, CityId, CityId, CityId) {
     let (r, ids) = stock_rules();

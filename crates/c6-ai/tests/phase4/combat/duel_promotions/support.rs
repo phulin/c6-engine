@@ -105,7 +105,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
             .unwrap()
             .0;
         w.edit_great_people(|g| {
-            g.past.push(c6_state::great_people::Past {
+            g.past.push(c6_sim::state::great_people::Past {
                 cost: 0,
                 person,
                 turn: 1,

@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
+use crate::state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
 
 /// BuildQueue::PreCreateDistrict runs on promotion to the front and
 /// on an immediate purchase, even for a previously reserved site. Refresh

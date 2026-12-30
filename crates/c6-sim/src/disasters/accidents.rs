@@ -4,7 +4,7 @@ use c6_rules::{
     CompiledRules,
     disasters::{Effect, Severity, Source, accident_damage, accident_weight},
 };
-use c6_state::{GameState, disasters::Occurrence};
+use crate::state::{GameState, disasters::Occurrence};
 
 pub(super) struct Candidate {
     pub weight: u32,

@@ -342,7 +342,7 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                     i.record(
                         B,
                         A,
-                        c6_state::intelligence::Contact {
+                        c6_sim::state::intelligence::Contact {
                             since: 1,
                             level: 1,
                             source: None,
@@ -366,7 +366,7 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
         );
         sim.execute(A, cmd).unwrap();
         assert!(sim.state().intelligence().has_contacts());
-        use c6_state::intelligence::{Gossip, Occurrence};
+        use c6_sim::state::intelligence::{Gossip, Occurrence};
         assert!(!sim.state().intelligence().occurrences().iter().any(|o| {
             matches!(o, Occurrence::Incident(i) if matches!(i.kind, Gossip::CampCleared(_)))
         }));

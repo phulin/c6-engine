@@ -1,7 +1,7 @@
 use super::*;
 use c6_ai::NpcDriver;
 use c6_rules::{CityState, CityStateCategory};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
     scenario(
@@ -131,7 +131,7 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
         spawn(w, A, i.knight, 12);
         w.edit_city(city, |c| {
             c.hp -= 20;
-            c.queue.push(c6_state::ProductionOrder {
+            c.queue.push(c6_sim::state::ProductionOrder {
                 item: ProductionItem::Building(i.monument),
                 cost: 6000,
                 progress: 200,
@@ -273,7 +273,7 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
         w.edit_city(city, |c| {
             c.hp -= 20;
             for k in [i.builder, i.warrior] {
-                c.queue.push(c6_state::ProductionOrder {
+                c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Unit(k),
                     cost: 5000,
                     progress: 0,
@@ -403,7 +403,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
                 for k in [i.builder, i.warrior] {
-                    c.queue.push(c6_state::ProductionOrder {
+                    c.queue.push(c6_sim::state::ProductionOrder {
                         item: ProductionItem::Unit(k),
                         cost: 5000,
                         progress: 0,
@@ -734,7 +734,7 @@ fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
             let prophet = spawn(w, A, i.great_prophet, 7);
             let foreign = spawn(w, B, i.scout, 19);
             let levy = spawn(w, A, i.scout, 12);
-            w.add_levy(c6_state::diplomacy::Levy {
+            w.add_levy(c6_sim::state::diplomacy::Levy {
                 counter_active: true,
                 commander: A,
                 city_state: C,
@@ -866,7 +866,7 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
         w.edit_city(city, |c| {
             c.hp -= 20;
             for k in [i.builder, i.warrior] {
-                c.queue.push(c6_state::ProductionOrder {
+                c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Unit(k),
                     cost: 5000,
                     progress: 0,
@@ -939,7 +939,7 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
 
 #[test]
 fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
-    use c6_state::income::{CENT, TICK};
+    use c6_sim::state::income::{CENT, TICK};
     let (_, i) = stock_rules();
     let (sim, city) = minor(|w, _| {
         w.set_resource(plot(12), i.wheat);

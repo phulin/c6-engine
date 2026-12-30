@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 
 fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityId {
     let (r, i) = stock_rules();
@@ -184,7 +184,7 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
 #[test]
 fn transferred_traders_return_in_recycled_unit_order_to_the_first_tied_city() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
-    use c6_state::diplomacy::{Payment, Terms};
+    use c6_sim::state::diplomacy::{Payment, Terms};
     let i = stock_rules().1;
     let (mut sim, (gift, first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);

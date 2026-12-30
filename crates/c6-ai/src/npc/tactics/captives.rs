@@ -1,7 +1,7 @@
 //! Escort Worker To Camp. The trigger binds a specific pair. A guard
 //! standing near a captured worker is never a replacement for its captor.
 use super::*;
-use c6_state::game::BarbarianCapture;
+use c6_sim::state::game::BarbarianCapture;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Captive {

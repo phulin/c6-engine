@@ -5,7 +5,7 @@ use super::super::portal_area::{Links, Terrain as Part};
 use super::super::{profile::TileNav, zoc::Site};
 use c6_core::{EntityId, MovementPoints as Mp, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::GameState;
+use crate::state::GameState;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Equal stamps imply equal contents, including across forked runtimes.
@@ -198,7 +198,7 @@ mod tests {
     use crate::{SimRuntime, world::spawn_unit};
     use c6_core::{PlayerId, RouteTier};
     use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
-    use c6_state::{Board, Player, PlayerKind};
+    use crate::state::{Board, Player, PlayerKind};
 
     fn board() -> GameState {
         let (r, ids) = stock_rules();
@@ -230,7 +230,7 @@ mod tests {
         let (r, ids) = stock_rules();
         let mut s = board();
 
-        let mut rt = SimRuntime::live(&s, r.clone());
+        let mut rt = SimRuntime::live(&s, r);
         rt.live_map(r, &s);
         let p = PlotId::new;
         // Each edit, and whether it changes where a unit could ever go.
@@ -250,7 +250,7 @@ mod tests {
                 let map = rt.live_map(r, &s);
                 (map.version(), map.topology())
             };
-            edit(&mut s.world_mut(&mut rt), p(plot));
+            edit(&mut s.live_world(r, &mut rt), p(plot));
 
             let map = rt.live_map(r, &s);
             map.verify(r, &s).unwrap();
@@ -258,7 +258,7 @@ mod tests {
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
         }
         let settler = {
-            let mut w = s.world_mut(&mut rt);
+            let mut w = s.live_world(r, &mut rt);
             let actor = PlayerId::new(0);
             let u = spawn_unit(r, &mut w, actor, ids.settler, p(30), None);
             crate::lifecycle::apply_found_city(r, ids, &mut w, actor, u, p(30), String::new())
@@ -274,12 +274,12 @@ mod tests {
         let (r, _) = stock_rules();
         let mut s = board();
 
-        let mut rt = SimRuntime::live(&s, r.clone());
+        let mut rt = SimRuntime::live(&s, r);
         rt.live_map(r, &s);
         let (before, fork) = (s.clone(), rt.clone());
         assert!(std::ptr::eq(rt.live_map(r, &s), fork.live_map(r, &before)));
         let plot = PlotId::new(40);
-        s.world_mut(&mut rt)
+        s.live_world(r, &mut rt)
             .set_terrain(plot, Terrain::Mountain, false);
 
         rt.live_map(r, &s).verify(r, &s).unwrap();

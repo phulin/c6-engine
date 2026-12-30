@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{Direction, StockRng};
 use c6_rules::stock_rules;
-use c6_state::GameState;
+use crate::state::GameState;
 
 fn field() -> GameState {
     let mut s = GameState::new(3, 17, 100, Board::new(24, 16, true, Terrain::Grassland), 0);

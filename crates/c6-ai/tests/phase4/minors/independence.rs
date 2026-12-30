@@ -66,7 +66,7 @@ fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new
         let city = found(w, C, 10);
         let builder = spawn(w, C, ids.builder, 10);
         w.edit_city(city, |c| {
-            c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+            c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![builder],
                 ..Default::default()
             }))
@@ -220,7 +220,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         // Keep sight of the Free City without offering its marching
         // swordsmen a nearby capture before the city attack node.
         spawn(w, A, ids.builder, 9);
-        let force = c6_state::entities::FreeCity {
+        let force = c6_sim::state::entities::FreeCity {
             roster: vec![spawn(w, C, ids.swordsman, 4), spawn(w, C, ids.swordsman, 5)],
             walls: vec![ids.ancient_walls],
             ..Default::default()
@@ -257,7 +257,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
                 cmd,
                 Command::City(CityOrder::SetProduction {
                     city: home,
-                    item: c6_state::ProductionItem::Building(ids.ancient_walls)
+                    item: c6_sim::state::ProductionItem::Building(ids.ancient_walls)
                 })
             ),
             1 => assert!(matches!(
@@ -280,7 +280,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         ) {
             mobilized = true;
         }
-        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_state::ProductionItem::Building(k),..}) if k==ids.ancient_walls)
+        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_sim::state::ProductionItem::Building(k),..}) if k==ids.ancient_walls)
         {
             walls = true;
         }
@@ -316,7 +316,7 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
         let other = spawn(w, B, ids.warrior, 18);
         for (city, unit) in [(home, guard), (neighbor, other)] {
             w.edit_city(city, |c| {
-                c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+                c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
                     roster: vec![unit],
                     ..Default::default()
                 }))
@@ -432,7 +432,7 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
         let home = found(w, C, 10);
         let unit = spawn(w, C, ids.warrior, 10);
         w.edit_city(home, |c| {
-            c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+            c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![unit],
                 ..Default::default()
             }))
@@ -555,7 +555,7 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
 
 #[test]
 fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_research() {
-    use c6_state::{ProductionItem::Building, entities::FreeCity};
+    use c6_sim::state::{ProductionItem::Building, entities::FreeCity};
     let ids = stock_rules().1;
     let (mut sim, (old, new)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 1);
@@ -573,8 +573,8 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         player.set_highest_ranged_strength(40);
         drop(player);
         w.edit_congress(|c| {
-            c.resolutions.push(c6_state::congress::Resolution {
-                target: c6_state::congress::Target::District(ids.city_center),
+            c.resolutions.push(c6_sim::state::congress::Resolution {
+                target: c6_sim::state::congress::Target::District(ids.city_center),
                 support: true,
             })
         });

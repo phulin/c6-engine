@@ -1,6 +1,6 @@
 use super::*;
 use c6_ai::{MatchRunner, MatchSnapshot};
-use c6_state::congress::{Competition, Entrant, Standing, standings};
+use c6_sim::state::congress::{Competition, Entrant, Standing, standings};
 
 fn resume(sim: Simulator) -> Simulator {
     let runner = MatchRunner::new(sim, vec![]);

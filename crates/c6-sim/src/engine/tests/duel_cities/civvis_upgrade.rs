@@ -135,7 +135,7 @@ fn replay(mut s: GameState, case: Case) {
     }
     let unit = spawn_unit(r, &mut w, CHINA, def.kind, plot, None);
     if def.domain == Domain::Air {
-        w.base_aircraft(unit, c6_state::air::Base::Center(city));
+        w.base_aircraft(unit, crate::state::air::Base::Center(city));
     }
     w.edit_unit(unit, |u| {
         u.hp = old.hp;

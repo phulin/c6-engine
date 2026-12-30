@@ -3,7 +3,7 @@
 use super::*;
 use crate::diplomacy::loyalty;
 use c6_rules::GovernorKind::Victor;
-use c6_state::PlayerKind;
+use crate::state::PlayerKind;
 
 fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let (r, i) = stock_rules();
@@ -240,7 +240,7 @@ fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId
 
 #[test]
 fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
-    use c6_state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
+    use crate::state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
     let (sim, city, _, _) = occupation();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();

@@ -160,7 +160,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         &mut w,
         CHINA,
         prophet,
-        c6_state::works::RelicSource::ReligiousUnit,
+        crate::state::works::RelicSource::ReligiousUnit,
     );
     let relic = w.state().cities().get(city).unwrap().works[0];
     let trader = spawn_unit(r, &mut w, CHINA, i.trader, plot, None);

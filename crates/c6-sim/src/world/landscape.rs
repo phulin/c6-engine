@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{Direction, EntityId, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use c6_state::Board;
+use crate::state::Board;
 
 pub(super) fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
@@ -298,7 +298,7 @@ pub fn starts(
 mod tests {
     use super::*;
     use c6_core::Direction;
-    use c6_state::GameState;
+    use crate::state::GameState;
 
     #[test]
     fn mouth_first_run_skips_short_stretches_and_caps_at_ten_banks() {

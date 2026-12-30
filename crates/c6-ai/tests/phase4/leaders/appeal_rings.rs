@@ -10,7 +10,7 @@ use super::super::*;
 use c6_core::{Direction, EntityId, HexGeometry};
 use c6_rules::Feature;
 use c6_sim::{economy::construction::complete_item, progression::parks::appeal};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

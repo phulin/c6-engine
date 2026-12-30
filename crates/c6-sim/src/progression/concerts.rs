@@ -4,7 +4,7 @@ use crate::diplomacy::intelligence::gossip;
 use crate::{GameEvent, modifiers};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
-use c6_state::{GameState, PlayerKind, Unit};
+use crate::state::{GameState, PlayerKind, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Concert {
@@ -147,7 +147,7 @@ fn quote(
     r: &CompiledRules,
     s: &GameState,
     u: &Unit,
-    band: &c6_state::works::Band,
+    band: &crate::state::works::Band,
     plot: PlotId,
 ) -> Option<Concert> {
     let actor = u.owner;
@@ -180,7 +180,7 @@ fn named_band<'s>(
     s: &'s GameState,
     actor: PlayerId,
     id: UnitId,
-) -> Option<(&'s Unit, &'s c6_state::works::Band)> {
+) -> Option<(&'s Unit, &'s crate::state::works::Band)> {
     let u = s.units().get(id)?;
     if u.owner != actor || r.unit(u.kind).promotion_class != UnitClass::RockBand {
         return None;
@@ -240,7 +240,7 @@ fn venue(
     r: &CompiledRules,
     s: &GameState,
     u: &Unit,
-    band: &c6_state::works::Band,
+    band: &crate::state::works::Band,
     plot: PlotId,
 ) -> Option<(CityId, PlayerId, i32, i32)> {
     let target = requirement(s, u, Some(band), plot).ok()?;
@@ -257,7 +257,7 @@ fn venue(
 fn requirement(
     s: &GameState,
     u: &Unit,
-    band: Option<&c6_state::works::Band>,
+    band: Option<&crate::state::works::Band>,
     plot: PlotId,
 ) -> Result<PlayerId, ConcertRequirement> {
     let band = band.ok_or(ConcertRequirement::Name)?;
@@ -457,7 +457,7 @@ pub(crate) fn resolve(
     }
     gossip::concert(
         w,
-        c6_state::intelligence::ConcertRecord {
+        crate::state::intelligence::ConcertRecord {
             turn: w.state().turn(),
             host: target,
             performer: owner,

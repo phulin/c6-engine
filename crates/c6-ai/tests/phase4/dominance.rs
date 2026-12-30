@@ -209,7 +209,7 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
             (A, a, ids.belief_work_ethic),
             (B, b, ids.belief_choral_music),
         ] {
-            w.insert_religion(c6_state::Religion {
+            w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder: owner,
                 holy_city: city,

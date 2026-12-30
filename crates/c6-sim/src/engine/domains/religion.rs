@@ -114,7 +114,7 @@ impl Dispatch<'_> {
                         r,
                         w,
                         actor,
-                        crate::progression::ages::Moment::First(c6_state::MomentKey::Inquisition),
+                        crate::progression::ages::Moment::First(crate::state::MomentKey::Inquisition),
                     );
                     religion::spend_charges(w, apostle, cost);
                 })

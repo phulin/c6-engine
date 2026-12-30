@@ -68,7 +68,7 @@ pub fn research_turns(cost: i32, accumulated: i64, rate_q8: i64) -> i32 {
     if rate_q8 <= 0 {
         return -1;
     }
-    let due = (i64::from(cost) * c6_state::income::CENT - accumulated).max(0);
-    let rate = rate_q8 * c6_state::income::TICK;
+    let due = (i64::from(cost) * crate::state::income::CENT - accumulated).max(0);
+    let rate = rate_q8 * crate::state::income::TICK;
     ((due + rate - 1) / rate).max(1) as i32
 }

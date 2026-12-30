@@ -3,7 +3,7 @@ use super::rank;
 use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use c6_state::{
+use crate::state::{
     Board,
     climate::{ICE_LOSS_PERCENT, Lowland},
 };
@@ -133,7 +133,7 @@ pub(super) fn mark_lowlands(w: &mut WorldMut<'_>) {
 mod tests {
     use super::*;
     use crate::{MapProfile, MatchConfig, world::generate_game};
-    use c6_state::GameState;
+    use crate::state::GameState;
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
         let mut state = GameState::new(1, 1, 500, Board::new(5, 5, false, Terrain::Grassland), 0);

@@ -11,7 +11,7 @@ use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
     TargetKind, UnitClass,
 };
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 pub(crate) use plots::PlotSources;
 use resources::LocalResources;
 pub(crate) use resources::{TradeDestination, improved_types};
@@ -58,10 +58,10 @@ pub struct CityContext {
     pub adjacency: i32,
     pub work: Option<c6_rules::WorkKind>,
     /// Forecasts can replace the current queue item.
-    pub production: Option<c6_state::ProductionItem>,
+    pub production: Option<crate::state::ProductionItem>,
 }
 impl CityContext {
-    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::City> {
+    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a crate::state::City> {
         self.id.and_then(|id| state.cities().get(id))
     }
 }
@@ -75,7 +75,7 @@ pub struct UnitContext {
     pub aura_observer: Option<PlayerId>,
 }
 impl UnitContext {
-    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::Unit> {
+    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a crate::state::Unit> {
         self.id.and_then(|id| state.units().get(id))
     }
     fn kind(&self, state: &GameState) -> Option<c6_core::UnitKind> {
@@ -103,7 +103,7 @@ impl PlotContext {
 }
 
 impl EvalContext {
-    fn player_in<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::Player> {
+    fn player_in<'a>(&self, state: &'a GameState) -> Option<&'a crate::state::Player> {
         state.players().get(self.player)
     }
 
@@ -141,7 +141,7 @@ impl EvalContext {
             ..Self::for_player(player)
         }
     }
-    pub fn for_trade(origin: &c6_state::City, partner: PlayerId) -> Self {
+    pub fn for_trade(origin: &crate::state::City, partner: PlayerId) -> Self {
         let mut ctx = Self::for_city(origin.owner, origin.id);
         ctx.foreign_player = Some(partner);
         ctx.plot.friendly = Some(partner == origin.owner);
@@ -242,7 +242,7 @@ pub(crate) fn matching_modifiers<'r>(
 pub fn unit_bonus(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     channel: Channel,
 ) -> i32 {
     let training = match channel {
@@ -285,7 +285,7 @@ pub fn unit_bonus(
 pub fn has_ability(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
     if flag == c6_rules::RuleFlag::IgnoreHills && state.unit_grants(u.id).training.ignores_hills() {
@@ -348,7 +348,7 @@ fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
 
 pub(crate) fn coastal_wonders<'a>(
     state: &'a GameState,
-    city: &'a c6_state::City,
+    city: &'a crate::state::City,
 ) -> impl Iterator<Item = (usize, PlotId)> + 'a {
     city.wonder_districts
         .iter()
@@ -505,8 +505,8 @@ impl<'a> YieldBatch<'a> {
 
     pub(crate) fn envoy_yields(
         &mut self,
-        c: &c6_state::City,
-        order: Option<c6_state::ProductionItem>,
+        c: &crate::state::City,
+        order: Option<crate::state::ProductionItem>,
     ) -> (c6_core::Yields, c6_core::Yields, i32) {
         if self
             .envoys
@@ -557,7 +557,7 @@ impl<'a> YieldBatch<'a> {
                                 && dest.owner != ctx.player
                                 && !partners.contains(dest.owner.index())
                                 && state.players().get(dest.owner).is_some_and(|p| {
-                                    p.alive && p.kind == c6_state::PlayerKind::Major
+                                    p.alive && p.kind == crate::state::PlayerKind::Major
                                 })
                             {
                                 partners.insert(dest.owner.index());

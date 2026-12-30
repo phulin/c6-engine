@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Command, MovementOrder};
 use c6_core::{MovementPoints, UnitId};
-use c6_state::StandingOrder;
+use crate::state::StandingOrder;
 
 fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
     let mut restored = replay(sim);
@@ -25,7 +25,7 @@ fn moving_target_contact_matches_one_publication_per_placement() {
     let (r, ids) = stock_rules();
     for depart_first in [false, true] {
         let (mut sim, at) = field();
-        let mut w = sim.state.world_mut(&mut sim.runtime);
+        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
         let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, -3), None);
         let rival = spawn_unit(r, &mut w, CHINA, ids.warrior, shift(at, 2), None);
         let mut cold = replay(&sim);
@@ -37,7 +37,7 @@ fn moving_target_contact_matches_one_publication_per_placement() {
         };
         for (unit, to) in steps {
             for game in [&mut sim, &mut cold, &mut reference] {
-                game.state.world_mut(&mut game.runtime).move_unit(unit, to);
+                game.state.live_world(&game.rules, &mut game.runtime).move_unit(unit, to);
             }
         }
         for game in [&mut sim, &mut cold] {
@@ -52,13 +52,13 @@ fn moving_target_contact_matches_one_publication_per_placement() {
 fn first_envoy_survives_loss_of_the_moving_source() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     spawn_unit(r, &mut w, BOLOGNA, ids.warrior, at, None);
     let first = spawn_unit(r, &mut w, CHINA, ids.scout, shift(at, 4), None);
     let second = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -4), None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.runtime);
+        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.move_unit(first, shift(at, 2));
         w.remove_unit(first);
         w.move_unit(second, shift(at, -2));
@@ -78,14 +78,14 @@ fn first_envoy_survives_loss_of_the_moving_source() {
 fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     human(&mut w, CHINA);
     spawn_unit(r, &mut w, CHINA, ids.warrior, shift(at, -3), None);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     let first = spawn_unit(r, &mut w, ROME, ids.settler, at, None);
     let second = spawn_unit(r, &mut w, ROME, ids.settler, shift(at, 1), None);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
-    visibility::reveal_capital(r, &mut sim.state.world_mut(&mut sim.runtime), CHINA, at);
+    visibility::reveal_capital(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), CHINA, at);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     execute(
         &mut sim,
@@ -120,7 +120,7 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
             .into_iter()
             .find(|&p| g.distance(p, at) == 2 && g.distance(p, target) == 4)
             .unwrap();
-        let mut w = sim.state.world_mut(&mut sim.runtime);
+        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
         human(&mut w, ROME);
         if hostile {
             w.set_war(ROME, CHINA, true);
@@ -161,8 +161,7 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
             .find(|(_, p)| p.kind == PlayerKind::Barbarian)
             .unwrap()
             .0;
-        sim.state
-            .world_mut(&mut sim.runtime)
+        sim.state.live_world(&sim.rules, &mut sim.runtime)
             .set_active_player(previous);
         execute(&mut sim, previous, Command::EndTurn);
         let waiting = sim.state.units().get(unit).unwrap();
@@ -188,7 +187,7 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
         .geometry()
         .neighborhood(at, 2)
         .collect::<Vec<_>>();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     human(&mut w, ROME);
     // The east hex is the only reachable, surveyed land destination.
     let next = shift(at, 1);
@@ -218,8 +217,7 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .set_active_player(previous);
     execute(&mut sim, previous, Command::EndTurn);
     let scout = sim.state.units().get(unit).unwrap();
@@ -233,7 +231,7 @@ fn escort_witness_is_the_first_member_to_place_even_when_roster_order_differs() 
     let (r, ids) = stock_rules();
     for guard_first in [true, false] {
         let (mut sim, at) = field();
-        let mut w = sim.state.world_mut(&mut sim.runtime);
+        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
         let wonder = c6_core::NaturalWonderKind::new(0);
         w.set_natural_wonder(shift(at, 3), wonder);
         let charge = spawn_unit(r, &mut w, ROME, ids.builder, at, None);
@@ -280,7 +278,7 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
     let near = flanks.next().unwrap();
     let far = flanks.next().unwrap();
     let start = shift(at, -1);
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.set_war(ROME, CHINA, true);
     for p in [at, target, start, shift(at, 1)] {
         w.set_terrain(p, Terrain::Coast, false);
@@ -313,8 +311,7 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.state
-        .world_mut(&mut sim.runtime)
+    sim.state.live_world(&sim.rules, &mut sim.runtime)
         .set_active_player(previous);
     execute(&mut sim, previous, Command::EndTurn);
     assert!(visible(&sim, enemy));
@@ -331,7 +328,7 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
 fn city_state_contact_precedes_naming_the_revealed_tile() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     let mover = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -1), None);
     let frontier = shift(at, 2);
     spawn_unit(r, &mut w, BOLOGNA, ids.warrior, frontier, None);
@@ -342,7 +339,7 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
     assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
     // The first draw selects SendTradeRoute. The second would select
     // a quest requiring another draw to choose a target.
-    *sim.state.world_mut(&mut sim.runtime).gameplay_rng() = c6_core::StockRng::from_seed(0);
+    *sim.state.live_world(&sim.rules, &mut sim.runtime).gameplay_rng() = c6_core::StockRng::from_seed(0);
     execute(
         &mut sim,
         ROME,
@@ -353,7 +350,7 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
     );
     assert_eq!(
         sim.state.quest(ROME, BOLOGNA),
-        Some(c6_state::quests::Quest::SendTradeRoute)
+        Some(crate::state::quests::Quest::SendTradeRoute)
     );
     assert_eq!(
         sim.state
@@ -372,7 +369,7 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
 fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     let mover = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -1), None);
     let frontier = shift(at, 2);
     spawn_unit(r, &mut w, BOLOGNA, ids.warrior, frontier, None);
@@ -394,7 +391,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
     }
     w.set_continent(frontier, home + 1);
     assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
-    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     // With six valid families seed 3 selects Inspiration. Foreign Trade
     // is the only remaining Ancient target, including on the cold path.
     for c in &r.civics {

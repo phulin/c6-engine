@@ -9,7 +9,7 @@ use c6_rules::{
     ModifierOp, Predicate,
     TargetKind::City,
 };
-use c6_state::GameState;
+use crate::state::GameState;
 
 /// CityHasHighAdjacencyDistrict uses the district's yield without multipliers.
 pub(super) fn policy_percent(
@@ -44,7 +44,7 @@ pub(in crate::economy) fn adjacency_value(role: DistrictRole, raw: Yields) -> i3
 pub(in crate::economy) fn feature_yields(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
     let Some(leader) = s
@@ -72,7 +72,7 @@ pub(in crate::economy) fn feature_yields(
 pub(in crate::economy) fn local_changes(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
     let mut y = Yields::ZERO;
@@ -118,7 +118,7 @@ pub(in crate::economy) fn local_changes(
 pub(super) fn intrinsic(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
     let mut y = b.yields + feature_yields(r, s, city, b) + local_changes(r, s, city, b);

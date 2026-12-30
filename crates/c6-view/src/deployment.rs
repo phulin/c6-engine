@@ -1,6 +1,6 @@
 use super::{AttackMode, PlayerKind, PlayerView};
 use c6_sim::movement::ObservedStop;
-use c6_state::ExpeditionProgress;
+use c6_sim::state::ExpeditionProgress;
 
 /// Relation between a known stop and this member's current operational point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

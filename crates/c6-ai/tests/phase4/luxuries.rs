@@ -4,7 +4,7 @@ use c6_core::ResourceKind;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::economy::luxuries::Supply;
 use c6_sim::{CombatOrder, DiplomacyOrder};
-use c6_state::diplomacy::{Payment, Terms};
+use c6_sim::state::diplomacy::{Payment, Terms};
 const D: PlayerId = PlayerId::new(3);
 
 fn setup<T>(add: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
@@ -230,7 +230,7 @@ fn only_operating_districts_and_valid_improvements_connect_luxuries() {
                 w.set_resource(plot(x), ids.wine);
             }
             w.set_improvement(plot(2), ids.mine);
-            w.insert_district(c6_state::District {
+            w.insert_district(c6_sim::state::District {
                 id: c6_core::DistrictId::NONE,
                 city,
                 kind: ids.campus,

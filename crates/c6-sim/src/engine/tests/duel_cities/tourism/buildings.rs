@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::congress::{Resolution, Target, WorkObject};
+use crate::state::congress::{Resolution, Target, WorkObject};
 
 #[test]
 fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind() {
@@ -112,7 +112,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
 #[test]
 fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer() {
     use c6_rules::Terrain;
-    use c6_state::WonderSite;
+    use crate::state::WonderSite;
 
     let (r, i) = stock_rules();
     let mut s = duel();

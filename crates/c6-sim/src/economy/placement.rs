@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use c6_core::{DistrictKind, EntityId, PlayerId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Feature, Terrain};
-use c6_state::{City, District, GameState, Player};
+use crate::state::{City, District, GameState, Player};
 
 #[derive(Clone, Copy)]
 pub(super) struct Clearing {
@@ -39,7 +39,7 @@ fn clearable<const FORECAST: bool>(
             Feature::None | Feature::VolcanicSoil | Feature::Floodplains => false,
             Feature::Lake if b.terrain(plot).is_water() => false,
             _ if crate::diplomacy::congress::major_effects(state, player.id)
-                .and_then(|c| c.outcome(c6_state::congress::Target::Feature(feature)))
+                .and_then(|c| c.outcome(crate::state::congress::Target::Feature(feature)))
                 == Some(true) =>
             {
                 return Err("feature removal prohibited by Congress");
@@ -327,8 +327,8 @@ fn district_site<const FORECAST: bool>(
 /// shipwreck is an artifact and cannot satisfy this adjacency.
 pub(super) fn require_adjacent_sea_resource(
     r: &c6_rules::CompiledRules,
-    s: &c6_state::GameState,
-    player: &c6_state::Player,
+    s: &crate::state::GameState,
+    player: &crate::state::Player,
     p: c6_core::PlotId,
 ) -> Result<(), &'static str> {
     let board = s.board();
@@ -367,7 +367,7 @@ pub(super) fn require_adjacent_sea_resource(
 
 /// CityPlots checks a water body of size one, so even a lake permits
 /// production. A complete naval district also qualifies an inland city.
-pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> bool {
+pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &crate::state::City) -> bool {
     s.board().center_sea_access(c.plot)
         || c.districts
             .iter()

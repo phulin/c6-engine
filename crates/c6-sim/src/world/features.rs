@@ -4,7 +4,7 @@ use super::landscape::neighbors;
 use crate::WorldMut;
 use c6_core::{EntityId, PlotId, StockRng};
 use c6_rules::{Feature, Terrain};
-use c6_state::Board;
+use crate::state::Board;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum Rainfall {
@@ -202,7 +202,7 @@ pub(super) fn fissures(w: &mut WorldMut<'_>, land: Land) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::GameState;
+    use crate::state::GameState;
 
     #[test]
     fn stock_lua_rainfall_counts_plot_checksum_and_final_stream() {

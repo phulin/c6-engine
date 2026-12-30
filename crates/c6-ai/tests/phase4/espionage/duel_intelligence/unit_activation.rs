@@ -1,7 +1,7 @@
 //! Command replay across the owner's unit pass, including the round wrap.
 use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
-use c6_state::UnitInstance;
+use c6_sim::state::UnitInstance;
 
 fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) {
     let previous = if actor == A {

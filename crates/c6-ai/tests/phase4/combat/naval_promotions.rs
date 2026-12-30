@@ -1,7 +1,7 @@
 use super::land_promotions::{learn, strength};
 use super::*;
 use c6_sim::combat;
-use c6_state::air::Base;
+use c6_sim::state::air::Base;
 
 fn kind(name: &str) -> UnitKind {
     stock_rules()
@@ -227,7 +227,7 @@ fn disciples_spreads_the_founders_religion_around_the_victor_before_advancing() 
             let near = found(w, B, 5);
             let far = found(w, B, 18);
             w.set_war(A, B, true);
-            let faith = w.insert_religion(c6_state::Religion {
+            let faith = w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder: A,
                 holy_city: home,

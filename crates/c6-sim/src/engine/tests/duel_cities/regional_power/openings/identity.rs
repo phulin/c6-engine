@@ -56,7 +56,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         .iter()
         .find(|b| b.worship_building.is_some())
         .unwrap();
-    let faith = w.insert_religion(c6_state::Religion {
+    let faith = w.insert_religion(crate::state::Religion {
         id: ReligionId::NONE,
         founder: CHINA,
         holy_city: home,
@@ -66,7 +66,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         enhancer: None,
     });
     let trader = spawn_unit(r, &mut w, CHINA, i.trader, center, None);
-    w.add_trade_route(c6_state::TradeRoute {
+    w.add_trade_route(crate::state::TradeRoute {
         origin: home,
         destination: relay,
         path: vec![center, destination],
@@ -218,7 +218,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     let has_free_cities = |s: &GameState| {
         s.players()
             .iter()
-            .any(|(_, p)| p.kind == c6_state::PlayerKind::FreeCities && !p.cities.is_empty())
+            .any(|(_, p)| p.kind == crate::state::PlayerKind::FreeCities && !p.cities.is_empty())
     };
     assert!(!has_free_cities(&s));
     let known = visible(&s);

@@ -314,7 +314,7 @@ fn hildegard_copies_only_the_chosen_holy_site_and_grants_faith() {
 
 #[test]
 fn leakey_requires_local_artifacts_then_boosts_tourism() {
-    use c6_state::works::{Slot, Work};
+    use c6_sim::state::works::{Slot, Work};
     let (r, _) = stock_rules();
     let (sim, _, unit) = setup("mary_leakey", Some(DistrictRole::TheaterSquare), |_, _| {});
     assert!(
@@ -332,12 +332,12 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
                     c.works.push(Work {
                         relic: None,
                         authorship: None,
-                        artifact: Some(c6_state::archaeology::Artifact {
+                        artifact: Some(c6_sim::state::archaeology::Artifact {
                             kind: index,
                             origin: A,
                             turn: 0,
-                            site: c6_state::archaeology::Record {
-                                source: c6_state::archaeology::Source::Battle,
+                            site: c6_sim::state::archaeology::Record {
+                                source: c6_sim::state::archaeology::Source::Battle,
                                 plot: plot(10 + u32::from(index)),
                                 actor: A,
                                 opponent: None,
@@ -348,7 +348,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
                         creator: UnitId::NONE,
                         slot: Slot {
                             city,
-                            venue: c6_state::works::Venue::Building(building),
+                            venue: c6_sim::state::works::Venue::Building(building),
                             index,
                         },
                         movable_on: 0,
@@ -382,7 +382,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| {
-            c.queue = vec![c6_state::ProductionOrder {
+            c.queue = vec![c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(ids.earth_satellite),
                 progress: 0,
                 fraction: 0,
@@ -694,7 +694,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(creator, plot(3));
     let work = works::creation(r, &state, A, creator).unwrap();
-    use c6_state::works::{Slot, Venue};
+    use c6_sim::state::works::{Slot, Venue};
     assert_eq!(work.slot.venue, Venue::Building(ids.bank));
     assert_eq!(work.kind, WorkKind::Writing);
     let stage = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;

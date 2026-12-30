@@ -22,7 +22,7 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
-    let pay = player.kind == c6_state::PlayerKind::Major;
+    let pay = player.kind == crate::state::PlayerKind::Major;
     let held = super::stockpile::reserved(player);
     let count = player.units.len();
     let mut needs_update = false;
@@ -166,7 +166,7 @@ impl Load {
 
 /// Green energy tourism counts all free power, including surplus from
 /// cities without consumers. Regional fuel and project power are temporary.
-pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_state::City) -> i32 {
+pub fn free_power(rules: &CompiledRules, state: &crate::state::GameState, c: &crate::state::City) -> i32 {
     let city = c.id;
     let actor = c.owner;
     let Some(player) = state.players().get(actor) else {
@@ -203,7 +203,7 @@ pub(crate) fn posting_change<T>(
     use c6_rules::{
         Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,
     };
-    let host = |s: &c6_state::GameState| {
+    let host = |s: &crate::state::GameState| {
         let p = s.players().get(actor)?;
         let city = p.governor_assignments[RenewableEnergy.governor() as usize];
         if !p.has_established_promotion(city, RenewableEnergy) {
@@ -245,16 +245,16 @@ pub(crate) fn posting_change<T>(
     result
 }
 
-fn eligible_sources(board: &c6_state::Board, c: &c6_state::City, q: c6_core::PlotId) -> i32 {
+fn eligible_sources(board: &crate::state::Board, c: &crate::state::City, q: c6_core::PlotId) -> i32 {
     let pending = c
         .pending_renewables
         .iter()
-        .filter(|&&s| s == c6_state::governors::RenewableSource::Improvement(q))
+        .filter(|&&s| s == crate::state::governors::RenewableSource::Improvement(q))
         .count();
     board.improvement_power_sources(q) - pending as i32
 }
 
-fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
+fn renewable_bonus(player: &crate::state::Player, city: CityId) -> i32 {
     // Renewable Energy adds two units per producing improvement,
     // including a four-power Geothermal Plant.
 
@@ -267,8 +267,8 @@ fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
 
 fn renewable_at(
     rules: &CompiledRules,
-    state: &c6_state::GameState,
-    city: &c6_state::City,
+    state: &crate::state::GameState,
+    city: &crate::state::City,
     plot: c6_core::PlotId,
     bonus: i32,
 ) -> i32 {
@@ -288,7 +288,7 @@ fn renewable_at(
     }
 }
 
-fn free_power_bonus(r: &CompiledRules, s: &c6_state::GameState, c: &c6_state::City) -> i32 {
+fn free_power_bonus(r: &CompiledRules, s: &crate::state::GameState, c: &crate::state::City) -> i32 {
     crate::modifiers::sum_i32(
         r,
         s,
@@ -304,7 +304,7 @@ fn free_power_bonus(r: &CompiledRules, s: &c6_state::GameState, c: &c6_state::Ci
 /// building's district, while improvements keep their own coordinates.
 pub fn free_power_at_plot(
     r: &CompiledRules,
-    s: &c6_state::GameState,
+    s: &crate::state::GameState,
     plot: c6_core::PlotId,
 ) -> i32 {
     use crate::modifiers::{self, EvalContext};
@@ -375,7 +375,7 @@ fn first_power(w: &mut WorldMut<'_>, city: c6_core::CityId) {
 // signal. Only cities with pending consumers need a before/after check.
 pub(crate) fn pending_supply(
     r: &CompiledRules,
-    s: &c6_state::GameState,
+    s: &crate::state::GameState,
     actor: PlayerId,
 ) -> Vec<(CityId, i32)> {
     s.players()
@@ -411,22 +411,22 @@ pub(crate) fn government_changed(
 /// and project power respond immediately to changes in the city.
 pub(super) fn covers(
     r: &CompiledRules,
-    s: &c6_state::GameState,
-    c: &c6_state::City,
+    s: &crate::state::GameState,
+    c: &crate::state::City,
     demand: u16,
 ) -> bool {
     c.powered_by_project(r)
         || c.temporary_power() >= demand
         || s.players()
             .get(c.owner)
-            .is_some_and(|p| p.kind != c6_state::PlayerKind::Major)
+            .is_some_and(|p| p.kind != crate::state::PlayerKind::Major)
         || free_power(r, s, c) >= i32::from(demand - c.temporary_power())
 }
 
 pub(crate) fn fully_powered(
     r: &CompiledRules,
-    s: &c6_state::GameState,
-    c: &c6_state::City,
+    s: &crate::state::GameState,
+    c: &crate::state::City,
 ) -> bool {
     covers(r, s, c, c.required_power(r))
 }
@@ -456,8 +456,8 @@ struct Dispatch {
 
 fn evaluate(
     rules: &CompiledRules,
-    state: &c6_state::GameState,
-    player: &c6_state::Player,
+    state: &crate::state::GameState,
+    player: &crate::state::Player,
     mut extraction: Option<[i32; 64]>,
 ) -> Dispatch {
     let actor = player.id;
@@ -581,7 +581,7 @@ fn evaluate(
 }
 
 impl Load {
-    fn apply(&self, c: &mut c6_state::City) {
+    fn apply(&self, c: &mut crate::state::City) {
         c.power_demand = self.demand;
         c.power_supplied = self.supplied;
         c.free_power_at_dispatch = self.free;
@@ -627,7 +627,7 @@ pub(crate) fn dispatch_with_notices(
     let Some(player) = world.state().players().get(actor) else {
         return Vec::new();
     };
-    if player.kind != c6_state::PlayerKind::Major {
+    if player.kind != crate::state::PlayerKind::Major {
         return Vec::new();
     }
     let Dispatch {
@@ -685,7 +685,7 @@ pub(crate) fn dispatch_with_notices(
                 rules,
                 world,
                 actor,
-                crate::progression::ages::Moment::First(c6_state::MomentKey::ResourcePower),
+                crate::progression::ages::Moment::First(crate::state::MomentKey::ResourcePower),
             );
         }
     }

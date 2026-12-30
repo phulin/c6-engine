@@ -152,7 +152,7 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
         for x in [1, 12, 14] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.insert_district(c6_state::District {
+        w.insert_district(c6_sim::state::District {
             id: c6_core::DistrictId::NONE,
             city: coast,
             plot: plot(12),

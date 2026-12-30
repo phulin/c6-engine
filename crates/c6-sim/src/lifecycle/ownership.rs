@@ -8,7 +8,7 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, Player, PlayerKind};
+use crate::state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,7 +22,7 @@ pub enum CaptureDisposition {
 }
 
 // Older saves only tracked the immediate predecessor in PendingCapture.
-fn predecessor(s: &GameState, city: &c6_state::City) -> PlayerId {
+fn predecessor(s: &GameState, city: &crate::state::City) -> PlayerId {
     city.owner_before_occupation
         .or_else(|| {
             s.pending_capture()
@@ -35,7 +35,7 @@ fn predecessor(s: &GameState, city: &c6_state::City) -> PlayerId {
 /// Standard XP2 Rules::Players::CanRaze. During damage resolution the
 /// alliances belong to the defending owner. After conquest they belong to
 /// the new owner. The occupation predecessor can differ from the founder.
-pub(crate) fn can_raze(s: &GameState, city: &c6_state::City, conqueror: PlayerId) -> bool {
+pub(crate) fn can_raze(s: &GameState, city: &crate::state::City, conqueror: PlayerId) -> bool {
     let previous = predecessor(s, city);
     let original = city.original_owner;
     let allied = |id| s.diplomacy().get(city.owner, id).alliance;
@@ -220,7 +220,7 @@ fn transfer_with_identity(
         c.engineers = Default::default();
         c.first_city_at_founding = first;
         c.population = initial;
-        c.citizen_focus = c6_state::CitizenFocus::Balanced;
+        c.citizen_focus = crate::state::CitizenFocus::Balanced;
         c.locked_plots.clear();
         c.worked_plots.clear();
     });
@@ -577,7 +577,7 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     let pending = p.cities_in_slot_order().find_map(|city| {
         let identity = &state.cities().get(city)?.identity;
         let previous_owner = identity.rebelled_from.or(identity.gifted_from)?;
-        Some(c6_state::PendingCapture {
+        Some(crate::state::PendingCapture {
             city,
             previous_owner,
         })
@@ -626,7 +626,7 @@ pub(crate) fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Op
             .is_some_and(|p| p.kind == PlayerKind::Major)
         {
             world.set_met(free, other);
-            world.begin_war(free, other, c6_state::diplomacy::WarCause::Surprise);
+            world.begin_war(free, other, crate::state::diplomacy::WarCause::Surprise);
         }
     }
     Some(free)

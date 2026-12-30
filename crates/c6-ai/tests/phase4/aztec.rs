@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::Yields;
 use c6_rules::{GreatPersonClass, Leader};
-use c6_state::ProductionItem::{self, Building, District};
+use c6_sim::state::ProductionItem::{self, Building, District};
 
 fn eagle() -> UnitKind {
     let (r, ids) = stock_rules();
@@ -364,7 +364,7 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
 
 #[test]
 fn exported_and_imported_luxuries_do_not_count_as_owned() {
-    use c6_state::diplomacy::{Deal, Payment, Terms};
+    use c6_sim::state::diplomacy::{Deal, Payment, Terms};
     let (r, ids) = stock_rules();
     let (sim, attacker) = scenario(&[PlayerKind::Major; 3], |w| {
         aztec(w);
@@ -413,7 +413,7 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
 
 #[test]
 fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
-    use c6_state::congress::{Resolution, Target};
+    use c6_sim::state::congress::{Resolution, Target};
     let (r, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         aztec(w);

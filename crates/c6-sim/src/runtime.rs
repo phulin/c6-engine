@@ -1,8 +1,8 @@
 //! Simulator-owned indexes and reusable search storage.
 use crate::movement::navigation::LiveMap;
+use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::GameState;
 use std::sync::{Arc, OnceLock};
 
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
@@ -47,12 +47,11 @@ impl SearchScratch {
 pub struct SimRuntime {
     /// Reusable scenario contexts can be rebound to different snapshots.
     scenario: bool,
-    pub(crate) output: c6_state::world_mut::Output,
-    pub(crate) rules: Option<Arc<CompiledRules>>,
+    pub(crate) output: crate::state::world_mut::Output,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
     /// Built by the first movement query, then updated on each plot edit.
-    map: OnceLock<Arc<LiveMap>>,
+    pub(crate) map: OnceLock<Arc<LiveMap>>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Last sight source for each unit, used to remove its old contribution.
@@ -73,7 +72,7 @@ pub struct SimRuntime {
 }
 
 impl SimRuntime {
-    pub fn reports(&self) -> &c6_state::Reports {
+    pub fn reports(&self) -> &crate::state::Reports {
         &self.output.reports
     }
     pub fn clear_reports(&mut self) {
@@ -101,11 +100,10 @@ impl SimRuntime {
             ..Self::default()
         }
     }
-    /// Attach the rules and reconstruct sight without running gameplay callbacks.
-    pub fn live(state: &GameState, rules: Arc<CompiledRules>) -> Self {
+    /// Reconstruct sight without running gameplay callbacks.
+    pub fn live(state: &GameState, rules: &CompiledRules) -> Self {
         let mut rt = Self::rebuild(state);
-        crate::visibility::hydrate(&rules, state, &mut rt);
-        rt.rules = Some(rules);
+        crate::visibility::hydrate(rules, state, &mut rt);
         rt
     }
     /// Build occupancy for queries on a single snapshot.
@@ -115,7 +113,6 @@ impl SimRuntime {
         let mut rt = Self {
             scenario: false,
             output: Default::default(),
-            rules: None,
             camp_map: None,
             map: OnceLock::new(),
             nav: Default::default(),
@@ -156,7 +153,7 @@ impl SimRuntime {
     }
 
     #[inline]
-    fn link_unit(&mut self, id: UnitId, plot: PlotId) {
+    pub(crate) fn link_unit(&mut self, id: UnitId, plot: PlotId) {
         self.ensure_unit_slot(id);
         self.insert_after(id, plot, self.plot_unit_tail[plot.index()]);
     }
@@ -180,7 +177,7 @@ impl SimRuntime {
     }
 
     #[inline]
-    fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
+    pub(crate) fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
         let prev = self.unit_prev[id.index()];
         let next = self.unit_next[id.index()];
         if prev.is_some() {
@@ -294,11 +291,8 @@ impl std::ops::Deref for World<'_> {
     }
 }
 
-use crate::{WorldMut, visibility};
-use c6_state::reports::{AllianceSight, SightDistrict, SightTerrain};
-
-impl c6_state::WorldSystems for SimRuntime {
-    fn attach(&mut self, state: &GameState) {
+impl SimRuntime {
+    pub(crate) fn attach(&mut self, state: &GameState) {
         if self.scenario || self.plot_count == 0 {
             // Detached scenario builders can be reused between snapshots.
             let output = std::mem::take(&mut self.output);
@@ -306,114 +300,5 @@ impl c6_state::WorldSystems for SimRuntime {
             self.output = output;
             self.scenario = true;
         }
-    }
-    fn invalidate_navigation(&mut self) {
-        self.nav.reset();
-    }
-    fn output(&mut self) -> &mut c6_state::world_mut::Output {
-        &mut self.output
-    }
-    fn placed(w: &mut WorldMut, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
-        let rt = w.systems_mut();
-        rt.nav.reset();
-        if let Some(old) = from.filter(|p| p.is_some()) {
-            rt.unlink_unit(id, old);
-        }
-        rt.link_unit(id, to);
-        let Some(r) = rt.rules.clone() else { return };
-        let u = *w.unit(id);
-        crate::engine::arrivals::arrive(&r, w, Some((id, u.owner)), from, to);
-        visibility::units::unit(&r, w, u, from.is_some_and(|p| p.is_some()), true, scout);
-    }
-    fn removed(w: &mut WorldMut, u: c6_state::Unit) {
-        let rt = w.systems_mut();
-        rt.nav.reset();
-        if u.plot.is_none() {
-            return;
-        }
-        rt.unlink_unit(u.id, u.plot);
-        let Some(r) = rt.rules.clone() else { return };
-        crate::movement::zoc::release_after_removal(&r, w, u.kind, u.plot);
-        visibility::units::unit(&r, w, u, true, false, false);
-    }
-    fn spy(
-        w: &mut WorldMut,
-        owner: PlayerId,
-        index: u16,
-        from: Option<PlotId>,
-        to: Option<PlotId>,
-    ) {
-        let Some(r) = w.systems().rules.clone() else {
-            return;
-        };
-        if let Some(plot) = to {
-            crate::engine::arrivals::arrive(&r, w, None, from, plot);
-        }
-        visibility::units::spy(&r, w, owner, index, from, to);
-    }
-    fn terrain(w: &mut WorldMut, plot: PlotId, before: SightTerrain) {
-        if let Some(r) = w.systems().rules.clone() {
-            visibility::units::geometry::preserve(&r, w, plot, Some(before), None);
-        }
-    }
-    fn district(w: &mut WorldMut, plot: PlotId, before: Option<SightDistrict>) {
-        if let Some(r) = w.systems().rules.clone() {
-            visibility::units::geometry::preserve(&r, w, plot, None, before);
-        }
-    }
-    fn share(w: &mut WorldMut, donor: PlayerId, viewer: PlayerId, added: bool, blocker: bool) {
-        if let Some(r) = w.systems().rules.clone() {
-            visibility::units::share(&r, w, donor, viewer, added, blocker);
-        }
-    }
-    fn alliance(
-        w: &mut WorldMut,
-        donor: PlayerId,
-        viewer: PlayerId,
-        before: AllianceSight,
-        after: AllianceSight,
-        blocker: bool,
-    ) {
-        let Some(r) = w.systems().rules.clone() else {
-            return;
-        };
-        let enabled = || visibility::alliance_trait(&r, w.state(), donor, viewer);
-        let added = after.resolve(enabled);
-        if added != before.resolve(enabled) {
-            Self::share(w, donor, viewer, added, blocker);
-        }
-    }
-    fn ring(w: &mut WorldMut, plot: PlotId, owner: PlayerId, added: bool) {
-        if let Some(r) = w.systems().rules.clone() {
-            visibility::units::ring(&r, w, plot, owner, added);
-        }
-    }
-    fn roster(w: &mut WorldMut) {
-        if let Some(r) = w.systems().rules.clone() {
-            visibility::refresh_all(&r, w);
-        }
-    }
-    fn sight(w: &mut WorldMut, owner: PlayerId) {
-        if let Some(r) = w.systems().rules.clone() {
-            let mask = visibility::recipients(&r, w.state(), BitMask64::bit(owner.index()));
-            visibility::refresh_changed(&r, w, mask, BitMask64::EMPTY);
-        }
-    }
-    fn plot(w: &mut WorldMut, plot: PlotId) {
-        let (s, rt) = w.split();
-        rt.nav.reset();
-        let Some(r) = rt.rules.clone() else { return };
-        if let Some(map) = rt.map.get_mut()
-            && map.stale(&r, s, plot)
-        {
-            Arc::make_mut(map).refresh(&r, s, &[plot]);
-        }
-        let mut viewers = BitMask64::EMPTY;
-        for (pid, p) in s.players().iter() {
-            if p.alive && p.visible.contains(plot.index()) {
-                viewers.insert(pid.index());
-            }
-        }
-        visibility::refresh_memory(&r, w, viewers, &[plot]);
     }
 }

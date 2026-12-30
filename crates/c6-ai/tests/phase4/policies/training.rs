@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Channel, Era, GameSpeed, MilitaryFormation, TargetKind, UnitClass};
 use c6_sim::modifiers::{self, EvalContext};
-use c6_state::ProductionItem::{self, Unit as Train};
+use c6_sim::state::ProductionItem::{self, Unit as Train};
 
 fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
     let mut ctx = EvalContext::for_city(A, city);

@@ -4,7 +4,7 @@ use super::{MoveError, StepCost, infrastructure};
 use crate::modifiers::{self, MovementSite};
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 const WATER: u8 = 1;
 const OCEAN: u8 = 2;
@@ -387,8 +387,8 @@ impl Member {
         let p = s.players().get(u.owner).ok_or(MoveError::UnknownUnit)?;
         // Embarkation alone consults both owners. Ocean access and embarked
         // movement bonuses still belong to the current controller.
-        let embark = |p: &c6_state::Player| {
-            p.kind != c6_state::PlayerKind::Barbarian
+        let embark = |p: &crate::state::Player| {
+            p.kind != crate::state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
                     || def.early_embark.is_some_and(|t| p.has_tech(t))
                     || (f.is_trader
@@ -603,7 +603,7 @@ pub(super) struct Edge {
     pub occupants: Occupants,
 }
 
-pub(super) use c6_state::world_mut::escorts::CAPACITY;
+pub(super) use crate::state::world_mut::escorts::CAPACITY;
 pub(super) type Escorts = [Option<Member>; CAPACITY - 1];
 
 /// Resolve rule lookups once for every member of a formation.

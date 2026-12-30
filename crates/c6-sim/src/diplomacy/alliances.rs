@@ -8,7 +8,7 @@ use crate::{
 };
 use c6_core::PlayerId;
 use c6_rules::{Alliance, Channel, CompiledRules, StockIds, TargetKind};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     s.trade_routes().iter().any(|(_, route)| {

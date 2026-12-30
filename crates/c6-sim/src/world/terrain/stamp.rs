@@ -4,7 +4,7 @@ use super::super::{MapSettings, landscape::neighbors};
 use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::Terrain;
-use c6_state::Board;
+use crate::state::Board;
 
 const CONTINENTS: usize = 43;
 const EMPTY: u8 = 254;
@@ -251,7 +251,7 @@ pub(super) fn assign(world: &mut WorldMut<'_>, settings: MapSettings) {
 mod tests {
     use super::super::super::MapSize;
     use super::*;
-    use c6_state::GameState;
+    use crate::state::GameState;
     #[test]
     fn single_continent_claims_islands_lakes_and_impassable_peaks_but_not_ocean() {
         let mut state = GameState::new(1, 17, 100, Board::new(20, 12, true, Terrain::Ocean), 0);

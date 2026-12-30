@@ -272,7 +272,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
             climate
                 .disasters
                 .droughts
-                .push(c6_state::disasters::Drought {
+                .push(c6_sim::state::disasters::Drought {
                     history: 0,
                     active: true,
                     plots,
@@ -314,7 +314,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
         w.edit_city(home, |c| {
             c.population = 15;
             c.luxury_amenities = 6;
-            c.queue = vec![c6_state::ProductionOrder {
+            c.queue = vec![c6_sim::state::ProductionOrder {
                 item: Building(i.monument),
                 cost: 6000,
                 progress: 0,
@@ -350,7 +350,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
 
 #[test]
 fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_damage() {
-    use c6_state::income::TICK;
+    use c6_sim::state::income::TICK;
     let (r, i) = stock_rules();
     let mut state = Simulator::new_stock_with_leaders(
         Default::default(),
@@ -414,7 +414,7 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
         .unwrap()
         .set_current_civic(Some(i.c_code_of_laws));
     w.edit_city(home, |c| {
-        c.queue = vec![c6_state::ProductionOrder {
+        c.queue = vec![c6_sim::state::ProductionOrder {
             item: Unit(i.builder),
             cost: 5000,
             progress: 0,

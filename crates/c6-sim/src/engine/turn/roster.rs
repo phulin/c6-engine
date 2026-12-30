@@ -1,7 +1,7 @@
 //! Sequential activation in XP2 Game::Processor turn order.
 use super::{GameEvent, Simulator, diplomacy};
 use c6_core::{EntityId, PlayerId};
-use c6_state::{GameState, Phase, PlayerKind};
+use crate::state::{GameState, Phase, PlayerKind};
 
 /// Stock setup appends the hidden players in allocation order. XP2
 /// processes them in slot order, Free Cities before Barbarians, after
@@ -69,7 +69,7 @@ impl Simulator {
     }
 
     pub(in crate::engine) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
-        let mut world = self.state.world_mut(&mut self.runtime);
+        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
         if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
             world.set_active_player(voter);
             return;
@@ -91,7 +91,7 @@ impl Simulator {
 
     fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
         {
-            let mut world = self.state.world_mut(&mut self.runtime);
+            let mut world = self.state.live_world(&self.rules, &mut self.runtime);
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);

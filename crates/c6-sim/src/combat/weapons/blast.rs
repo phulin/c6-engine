@@ -2,7 +2,7 @@ use super::*;
 use crate::{combat::strength, economy};
 use c6_core::{BitMask64, CityId, DistrictId};
 use c6_rules::DistrictRole;
-use c6_state::{
+use crate::state::{
     ProductionItem,
     espionage::{Assignment, Mission, Station},
 };
@@ -253,7 +253,7 @@ pub(super) fn detonate(
             w.state(),
             actor,
             owner,
-            c6_state::diplomacy::WarCause::Surprise,
+            crate::state::diplomacy::WarCause::Surprise,
         ) {
             diplomacy::war::declare_with_cause(
                 rules,
@@ -261,7 +261,7 @@ pub(super) fn detonate(
                 w,
                 actor,
                 owner,
-                c6_state::diplomacy::WarCause::Surprise,
+                crate::state::diplomacy::WarCause::Surprise,
                 events,
             );
         }

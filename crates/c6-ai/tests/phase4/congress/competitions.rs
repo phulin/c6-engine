@@ -1,13 +1,13 @@
 use super::*;
 use c6_rules::{CompetitionKind as Kind, GreatPersonClass as Class, Leader};
 use c6_sim::CityOrder;
-use c6_state::{
+use c6_sim::state::{
     ProductionItem,
     congress::{Entrant, Stage},
 };
 
-fn record(kind: Kind, stage: Stage, scores: &[(PlayerId, i32)]) -> c6_state::congress::Competition {
-    c6_state::congress::Competition {
+fn record(kind: Kind, stage: Stage, scores: &[(PlayerId, i32)]) -> c6_sim::state::congress::Competition {
+    c6_sim::state::congress::Competition {
         kind,
         stage,
         start: 30,
@@ -317,7 +317,7 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
             ));
         });
         w.edit_climate(|c| {
-            c.map_size = Some(c6_state::climate::MapSize::Duel);
+            c.map_size = Some(c6_sim::state::climate::MapSize::Duel);
             c.account_mut(A).captured = 50_000;
             c.account_mut(B).current = -4;
         });
@@ -355,7 +355,7 @@ fn nobel_prizes_recruit_from_the_timeline_and_apply_era_filtered_boosts() {
     let sim = scores(Kind::NobelPhysics, 10, 5);
     let a = sim.state().players().get(A).unwrap();
     let b = sim.state().players().get(B).unwrap();
-    let techs = |p: &c6_state::Player| {
+    let techs = |p: &c6_sim::state::Player| {
         sim.rules()
             .techs
             .iter()

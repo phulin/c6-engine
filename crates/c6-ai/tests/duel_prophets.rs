@@ -14,7 +14,7 @@ use c6_sim::{
     ProgressionOrder as PolicyOrder, ReligionOrder, Simulator, UnitOrder,
     progression::great_people::Order,
 };
-use c6_state::{
+use c6_sim::state::{
     PlayerKind,
     ProductionItem::*,
     income::{CENT, TICK},
@@ -593,7 +593,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
 // campaign, the destination can be in fog. MoveTo discovers the actual path.
 fn mission(
     v: &PlayerView<'_>,
-    target: &c6_state::City,
+    target: &c6_sim::state::City,
     tried: &mut Vec<c6_core::PlotId>,
 ) -> Option<Command> {
     let p = v.player();
@@ -678,7 +678,7 @@ fn mission(
 }
 
 fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool {
-    use c6_state::{MomentKey, VictoryKind};
+    use c6_sim::state::{MomentKey, VictoryKind};
     let s = sim.state();
     let v = PlayerView::from_simulator(sim, QIN).unwrap();
     let forecast = v.forecast_spread(unit).unwrap();
@@ -697,7 +697,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     assert!(!s.diplomacy().has_open_borders(ROME, QIN));
     let turn = v.turn();
     let pressure =
-        target.pressure_q8(faith) + (200 - i32::from(c6_state::Unit::MAX_HP - u.hp)) * 256;
+        target.pressure_q8(faith) + (200 - i32::from(c6_sim::state::Unit::MAX_HP - u.hp)) * 256;
     let retained = target.pressure_q8(roman) * 90 / 100;
     let atheist = target.pressure_q8(c6_core::ReligionId::NONE);
     let won = forecast.majority == Some(faith);

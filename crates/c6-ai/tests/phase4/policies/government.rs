@@ -2,12 +2,12 @@ use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
 use c6_core::{GovernmentKind, PolicyKind};
 use c6_rules::GameSpeed;
-use c6_state::{
+use c6_sim::state::{
     ProductionItem, ProductionOrder,
     intelligence::{Contact, Gossip, Source},
 };
 
-use c6_state::reports::GovernmentEvent::{self, *};
+use c6_sim::state::reports::GovernmentEvent::{self, *};
 
 fn government_events(events: &[c6_sim::GameEvent]) -> Vec<GovernmentEvent> {
     events
@@ -261,7 +261,7 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
 }
 
 use c6_rules::PolicySlotKind::{Diplomatic, Economic, GreatPerson, Military, Wildcard};
-use c6_state::{PolicyPlacement, PolicyPosition};
+use c6_sim::state::{PolicyPlacement, PolicyPosition};
 
 fn placed(slot: PolicySlotKind, index: u8, policy: PolicyKind) -> PolicyPlacement {
     PolicyPlacement {

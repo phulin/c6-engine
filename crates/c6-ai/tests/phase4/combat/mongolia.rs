@@ -172,7 +172,7 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
         let ordu = r.buildings.iter().find(|b| b.key == "ordu").unwrap().kind;
         w.add_city_building(city, ordu);
         w.player_mut(A).unwrap().strategic_stock_mut()[i.horses.index()] = 10;
-        economy::complete_item(r, w, city, c6_state::ProductionItem::Unit(k));
+        economy::complete_item(r, w, city, c6_sim::state::ProductionItem::Unit(k));
         let guard = w
             .state()
             .units()

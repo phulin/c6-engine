@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::CityId;
 use c6_rules::{GovernorKind::*, GovernorPromotion::*};
-use c6_state::governors::GovernorEvent::*;
+use crate::state::governors::GovernorEvent::*;
 
 pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let roster = pair["governors"].as_array().unwrap();
@@ -87,7 +87,7 @@ pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let events = w
         .take_progress()
         .filter_map(|delta| match delta {
-            c6_state::Report::GovernorChanged { player: A, event }
+            crate::state::Report::GovernorChanged { player: A, event }
                 if !matches!(event, TitlesGranted(_)) =>
             {
                 Some(event)

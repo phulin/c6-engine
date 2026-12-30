@@ -11,7 +11,7 @@ use c6_core::{
     fixed::{CENT, TICK},
 };
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, ProductionItem};
+use crate::state::{GameState, ProductionItem};
 
 /// Standard Civ VI growth threshold from population `pop` to `pop + 1` (in hundredths).
 /// `15 + 8*n + floor(n^1.5)` where `n = pop - 1`.
@@ -218,7 +218,7 @@ fn production_and_growth(
     } else {
         housing
     };
-    use c6_state::reports::GrowthWarning;
+    use crate::state::reports::GrowthWarning;
     let previous = c.growth_notices;
     let suggest_food = !c.citizen_focus.masks().0.food;
     let mut notices = previous;
@@ -298,7 +298,7 @@ pub(crate) fn site_supply_changed(r: &CompiledRules, w: &mut WorldMut<'_>, plot:
     {
         if s.players()
             .get(owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         {
             reconcile_resource_changes(r, w);
         } else {
@@ -361,7 +361,7 @@ pub(crate) fn allocate_with_bonus(
         .iter()
         .map(|&k| (rules.resource(k), available[k.index()]))
         .filter(|(_, s)| *s != super::luxuries::Supply::default())
-        .map(|(res, s)| c6_state::entities::AllocationResource {
+        .map(|(res, s)| crate::state::entities::AllocationResource {
             kind: res.kind,
             owned: s.domestic - s.exported,
             exported: s.exported,
@@ -385,7 +385,7 @@ pub(crate) fn allocate_with_bonus(
             let resolution = world
                 .state()
                 .congress()
-                .outcome(c6_state::congress::Target::Luxury(b.kind));
+                .outcome(crate::state::congress::Target::Luxury(b.kind));
             if (b.owned <= 0 && b.imported <= 0) || resolution == Some(false) {
                 return None;
             }
@@ -686,7 +686,7 @@ pub(super) fn credit_food_with_rules(
 fn turn_food_q8(
     rules: &CompiledRules,
     state: &GameState,
-    c: &c6_state::City,
+    c: &crate::state::City,
     opening: super::OpeningYields,
     housing: i32,
 ) -> i64 {
@@ -739,7 +739,7 @@ pub fn growth_forecast(
 fn growth_q8(
     rules: &CompiledRules,
     state: &GameState,
-    c: &c6_state::City,
+    c: &crate::state::City,
     net: i32,
     housing: i32,
 ) -> i32 {
@@ -760,11 +760,11 @@ fn growth_q8(
 
 /// Each AdjustCityGrowth effect contributes its own signed Q8 fraction.
 /// Housing and loyalty multiply the result after happiness is included.
-pub(crate) fn other_growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City) -> i32 {
+pub(crate) fn other_growth_q8(rules: &CompiledRules, state: &GameState, c: &crate::state::City) -> i32 {
     let ctx = EvalContext::for_city(c.owner, c.id);
     let migration: i32 = match state
         .congress()
-        .outcome(c6_state::congress::Target::Migration(c.owner))
+        .outcome(crate::state::congress::Target::Migration(c.owner))
     {
         Some(true) => 20,
         Some(false) => -20,
@@ -856,7 +856,7 @@ pub(crate) fn purchase_plot(
     let owner = world.state().cities().get(city).unwrap().owner;
     world.player_mut(owner).unwrap().change_gold(-cost);
     super::borders::annex(rules, world, city, plot);
-    world.report_city_plot(city, plot, c6_state::reports::CityPlotChange::Purchased);
+    world.report_city_plot(city, plot, crate::state::reports::CityPlotChange::Purchased);
     crate::progression::boosts::improvement(rules, world, plot, false);
 }
 
@@ -870,7 +870,7 @@ pub fn plot_purchase_cost(
     plot: PlotId,
 ) -> Option<i64> {
     // Only the full civilization level can annex plots using gold.
-    if state.players().get(actor)?.kind != c6_state::PlayerKind::Major {
+    if state.players().get(actor)?.kind != crate::state::PlayerKind::Major {
         return None;
     }
     let c = state.cities().get(city)?;

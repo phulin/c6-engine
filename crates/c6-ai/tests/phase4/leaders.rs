@@ -119,7 +119,7 @@ fn every_leader_has_a_legal_start_and_typed_unlocks() {
 
 #[test]
 fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload() {
-    use c6_state::ProductionItem::Unit;
+    use c6_sim::state::ProductionItem::Unit;
     let (sim, city) = open(Leader::Trajan);
     let (rules, ids) = stock_rules();
     let legion = rules

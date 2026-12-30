@@ -4,8 +4,8 @@ use super::{
 };
 use c6_core::{CityId, DistrictId, PlotId};
 
-use c6_state::espionage::target_role;
-pub(crate) use c6_state::espionage::{mission_site, post_plot};
+use crate::state::espionage::target_role;
+pub(crate) use crate::state::espionage::{mission_site, post_plot};
 pub(super) fn guard_plot(state: &GameState, city: CityId, mission: Mission) -> Option<PlotId> {
     match mission {
         Mission::Counterspy => Some(state.cities().get(city)?.plot),
@@ -51,7 +51,7 @@ pub(super) fn mission_allowed(
     };
     if state
         .congress()
-        .outcome(c6_state::congress::Target::Operation(mission))
+        .outcome(crate::state::congress::Target::Operation(mission))
         == Some(false)
     {
         return false;

@@ -1,7 +1,7 @@
 //! The save gives closing balances and placement. Supply construction
 //! orders and one additional charge to test the two operation exits.
 use super::*;
-use c6_state::{PolicyPlacement, PolicyPosition, reports::BuilderChange};
+use crate::state::{PolicyPlacement, PolicyPosition, reports::BuilderChange};
 
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with the Builder balances"]

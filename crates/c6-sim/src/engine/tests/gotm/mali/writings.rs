@@ -9,7 +9,7 @@ use crate::{
     world::spawn_unit,
 };
 use c6_rules::{great_people::individuals, works::WorkId};
-use c6_state::{
+use crate::state::{
     congress::{Resolution, Target, WorkObject},
     great_people::{Offer, Past},
     works::{Authorship, Slot, Venue, Work},
@@ -679,7 +679,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_joan_grants_a_relic_from_the_capital() {
-    use c6_state::works::{Relic, RelicSource};
+    use crate::state::works::{Relic, RelicSource};
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )

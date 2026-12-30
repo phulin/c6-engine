@@ -11,7 +11,7 @@ use c6_rules::{
     CompiledRules, WorkKind,
     archaeology::{ARTIFACTS_PER_ERA, artifact_era},
 };
-use c6_state::{
+use crate::state::{
     City, GameState, StandingOrder,
     archaeology::{Artifact, Assignment, Excavation, Record},
     works::{Slot, Work},
@@ -42,7 +42,7 @@ fn available(r: &CompiledRules, c: &City, museum: BuildingKind) -> Option<Slot> 
     if !c.has_building(museum) {
         return None;
     }
-    let venue = c6_state::works::Venue::Building(museum);
+    let venue = crate::state::works::Venue::Building(museum);
     let size = r.building(museum).work_slots;
     let rows = c.venues.iter().filter(|&&v| v == venue).count().max(1);
     // GetFreeSlot scans every row but returns the within-row offset.
@@ -220,13 +220,13 @@ pub(crate) fn extract(
             w,
             owner,
             actor,
-            c6_state::diplomacy::PromiseKind::Excavation,
+            crate::state::diplomacy::PromiseKind::Excavation,
         );
     }
     events.push(GameEvent::ArtifactExtracted { unit, artifact });
     // XP2 registers the gossip handler before the boost manager. A
     // completing Eureka can itself publish technology gossip.
-    if w.state().players().get(actor).unwrap().kind == c6_state::PlayerKind::Major {
+    if w.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major {
         gossip::notify(w, Gossip::Artifact(kind), actor, None);
     }
     super::ages::quests::artifact_extracted(r, w, actor);
@@ -362,7 +362,7 @@ pub(crate) fn themed(city: &City, museum: BuildingKind) -> bool {
     for work in city
         .works
         .iter()
-        .filter(|w| w.slot.venue == c6_state::works::Venue::Building(museum))
+        .filter(|w| w.slot.venue == crate::state::works::Venue::Building(museum))
     {
         let Some(artifact) = work.artifact else {
             return false;

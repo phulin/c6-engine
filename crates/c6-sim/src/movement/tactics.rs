@@ -18,7 +18,7 @@ use super::{
 use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 pub use planning::{NavalContact, PlannedPosition};
 
 /// The occupant must vacate the firing position or participate in a legal
@@ -242,7 +242,7 @@ impl<'a> SpatialQueries<'a> {
     pub fn expedition_advance(
         &mut self,
         id: c6_core::TribeId,
-    ) -> Option<c6_state::ExpeditionProgress> {
+    ) -> Option<crate::state::ExpeditionProgress> {
         crate::world::barbarians::raids::advance(self.rules, self.state, self.actor, id, Some(self))
     }
 

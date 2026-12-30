@@ -19,7 +19,7 @@ impl PlayerView<'_> {
     pub fn iter_rebase_targets(
         &self,
         unit: UnitId,
-    ) -> impl Iterator<Item = c6_state::air::Base> + '_ {
+    ) -> impl Iterator<Item = c6_sim::state::air::Base> + '_ {
         combat::air::rebase_targets(self.rules, self.state, self.actor, unit)
     }
 

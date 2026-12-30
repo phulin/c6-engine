@@ -2,7 +2,7 @@ use super::*;
 use c6_core::ReligionId;
 use c6_rules::{Alliance, GovernorKind, GovernorPromotion, Leader};
 use c6_sim::progression::religion::settle_passive_pressure as spread;
-use c6_state::{
+use c6_sim::state::{
     Religion, TradeRoute,
     diplomacy::{Deal, Terms},
 };

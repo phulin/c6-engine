@@ -7,8 +7,8 @@ use c6_sim::GameEvent;
 use c6_sim::{
     CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder,
 };
-use c6_state::ProductionItem::*;
-use c6_state::{Phase, VictoryKind};
+use c6_sim::state::ProductionItem::*;
+use c6_sim::state::{Phase, VictoryKind};
 use c6_view::PlayerView;
 
 #[path = "campaign/finish.rs"]
@@ -264,7 +264,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                     .find(valid)
             }
             Obligation::Vote(issue) => {
-                use c6_state::congress::*;
+                use c6_sim::state::congress::*;
                 let targets = v.congress_targets(issue);
                 // Cast opposing votes on ordinary proposals and reduce the diplomatic leader’s points.
                 let leader = [ROME, QIN].into_iter().max_by_key(|&id| {
@@ -326,7 +326,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
     // Let new cities grow before switching their farms to specialist jobs.
     if rome {
         for (city, c) in v.owned_cities() {
-            let focus = c6_state::CitizenFocus::Science;
+            let focus = c6_sim::state::CitizenFocus::Science;
             if city != capital
                 && (c.population >= 7 || c.has_building(i.university) && c.population >= 4)
                 && c.citizen_focus != focus
@@ -523,7 +523,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let needs_power = rome
         && town.terrestrial_lasers > 0
         && v.city_power(city).is_some_and(|power| power.missing > 0);
-    let score = |&item: &c6_state::ProductionItem| match item {
+    let score = |&item: &c6_sim::state::ProductionItem| match item {
         Project(k)
             if needs_power
                 && r.project(k)
@@ -746,7 +746,7 @@ fn units(
                 }));
             }
             if v.owned_units().next().is_some_and(|(id, _)| id == unit)
-                && u.standing_order == c6_state::StandingOrder::None
+                && u.standing_order == c6_sim::state::StandingOrder::None
             {
                 let cmd = Command::Movement(MovementOrder::AutomateExplore { unit });
                 if valid(&cmd) {

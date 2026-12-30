@@ -6,7 +6,7 @@ use c6_sim::progression::{
     works::{self, Order},
 };
 use c6_sim::{CultureOrder, UnitOrder};
-use c6_state::works::Slot;
+use c6_sim::state::works::Slot;
 
 #[test]
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
@@ -28,7 +28,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let from = Slot {
         city,
-        venue: c6_state::works::Venue::Building(ids.palace),
+        venue: c6_sim::state::works::Venue::Building(ids.palace),
         index: 0,
     };
     assert_eq!(
@@ -37,7 +37,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     );
     let to = Slot {
         city: venue,
-        venue: c6_state::works::Venue::Building(ids.amphitheater),
+        venue: c6_sim::state::works::Venue::Building(ids.amphitheater),
         index: 1,
     };
     let tourism = player_tourism_per_turn(r, sim.state(), A);
@@ -103,7 +103,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
             i.record(
                 B,
                 A,
-                c6_state::intelligence::Contact {
+                c6_sim::state::intelligence::Contact {
                     since: 1,
                     level: 0,
                     source: None,
@@ -143,7 +143,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     assert!(sim.state().units().get(naturalist).is_none());
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 4);
     let south = parks::site(sim.state(), north).unwrap()[3];
-    use c6_state::intelligence::{Gossip, Occurrence};
+    use c6_sim::state::intelligence::{Gossip, Occurrence};
     assert!(sim.state().intelligence().occurrences().iter().any(|o| {
         matches!(o, Occurrence::Incident(i) if i.kind == Gossip::Park && i.plot == Some(south))
     }));

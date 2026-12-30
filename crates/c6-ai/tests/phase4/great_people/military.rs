@@ -220,7 +220,7 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
         let item = sim.state().unit_moments(A).last().unwrap();
         assert_eq!(
             item.key,
-            c6_state::MomentKey::Formation {
+            c6_sim::state::MomentKey::Formation {
                 naval: k == ids.galley,
                 rank
             }
@@ -345,7 +345,7 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
 }
 #[test]
 fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
-    use c6_state::air::Base;
+    use c6_sim::state::air::Base;
     let (r, ids) = stock_rules();
     for (name, amount) in [
         ("aethelflaed", 2),
@@ -608,7 +608,7 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         .unwrap()
         .0;
     w.edit_great_people(|g| {
-        g.past.push(c6_state::great_people::Past {
+        g.past.push(c6_sim::state::great_people::Past {
             cost: 0,
             person,
             turn: 1,

@@ -2,7 +2,7 @@ use super::*;
 use crate::WorldMut;
 use crate::progression::works;
 use c6_rules::{StockIds, works::Product};
-use c6_state::{MomentKey, ProductionItem};
+use crate::state::{MomentKey, ProductionItem};
 
 fn merchant(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId {
     let owner = PlayerId::new(0);
@@ -19,7 +19,7 @@ fn merchant(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, key: &str, tu
         None,
     );
     w.edit_great_people(|g| {
-        g.past.push(c6_state::great_people::Past {
+        g.past.push(crate::state::great_people::Past {
             person,
             turn,
             cost: 120,
@@ -200,7 +200,7 @@ fn corporation_takeover_and_transfer() {
     assert!(can(w.state()).is_err());
     let construction = |w: &mut WorldMut<'_>| {
         crate::progression::constructed_improvement(&r, w, PlotId::new(2058));
-        w.take_progress().filter(|d|matches!(d,c6_state::Report::EnterpriseOpportunity { player, resource, opportunity:c6_state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
+        w.take_progress().filter(|d|matches!(d,crate::state::Report::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
     w.damage_improvement_with_rules(&r, PlotId::new(2481));

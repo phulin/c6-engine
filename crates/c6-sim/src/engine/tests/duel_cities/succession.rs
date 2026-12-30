@@ -7,7 +7,7 @@ use crate::{
     progression::{culture, religion},
 };
 use c6_core::ReligionId;
-use c6_state::{PendingCapture, VictoryKind};
+use crate::state::{PendingCapture, VictoryKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
@@ -20,7 +20,7 @@ fn checkpoint(s: &GameState) -> Simulator {
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId) -> ReligionId {
     let ids = stock_rules().1;
-    w.insert_religion(c6_state::Religion {
+    w.insert_religion(crate::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city: capital(w.state(), founder),

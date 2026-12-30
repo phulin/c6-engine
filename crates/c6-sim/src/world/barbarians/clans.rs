@@ -7,7 +7,7 @@ use crate::{
 };
 use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{Player, PlayerKind};
+use crate::state::{Player, PlayerKind};
 
 // XP2 refreshes all records on tribe creation, city founding and post-load.
 // Retirement alone does not stop a later payment contributing to conversion.
@@ -178,7 +178,7 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use c6_state::Clan;
+    use crate::state::Clan;
 
     #[test]
     fn progress_roll_boundary_invalid_sites_and_last_slot() {

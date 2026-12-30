@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::UnitClass;
-use c6_state::congress::{Resolution, Target};
+use c6_sim::state::congress::{Resolution, Target};
 
 fn replay(sim: &mut Simulator, cmd: Command) {
     let mut copy = restore(sim.state());

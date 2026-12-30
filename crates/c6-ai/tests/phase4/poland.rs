@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{Direction, ReligionId, Yields};
 use c6_rules::{GreatPersonClass, Leader, WorkKind};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem::{self, Building, District},
     Religion,
     works::{Slot, Venue, Work},

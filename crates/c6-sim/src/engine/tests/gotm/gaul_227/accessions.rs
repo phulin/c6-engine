@@ -389,7 +389,7 @@ fn gotm_227_independent_treasury_and_defenders() {
         combat,
         economy::{power, stockpile, treasury},
     };
-    use c6_state::income::TICK;
+    use crate::state::income::TICK;
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = capitals(&pair);

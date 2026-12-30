@@ -121,7 +121,7 @@ fn jenne(with_grants: bool) {
                     r,
                     &mut w,
                     city,
-                    c6_state::ProductionOrder {
+                    crate::state::ProductionOrder {
                         item: grants,
                         cost,
                         progress: 0,

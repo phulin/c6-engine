@@ -4,7 +4,7 @@ use super::{events, weather};
 use crate::GameEvent;
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{disasters::Source, weather::STORMS};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     disasters::{EventLocation, Occurrence},
 };
@@ -242,7 +242,7 @@ impl Notices {
 mod tests {
     use super::*;
     use c6_rules::{Terrain, disasters::Severity, stock_rules};
-    use c6_state::{Board, Player};
+    use crate::state::{Board, Player};
 
     #[test]
     fn compiled_fire_reports_use_last_anchor_revealed_to_each_major() {

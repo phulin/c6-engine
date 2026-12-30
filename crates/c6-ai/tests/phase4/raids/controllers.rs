@@ -1,6 +1,6 @@
 use super::*;
 use c6_ai::npc::TacticalOrder;
-use c6_state::{Expedition, ExpeditionProgress};
+use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn target(city: CityId) -> ScoutReport {
     ScoutReport {
@@ -418,7 +418,7 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(leader, |u| {
-                u.standing_order = c6_state::StandingOrder::MoveTo {
+                u.standing_order = c6_sim::state::StandingOrder::MoveTo {
                     destination: plot(12),
                     allow_attack: false,
                 };
@@ -480,7 +480,7 @@ fn an_assault_cannot_recapture_a_newly_assigned_guard() {
         }
         w.edit_tribe(tribe, |t| {
             t.name.kind = TribeKind::Melee;
-            t.muster = Some(c6_state::Muster {
+            t.muster = Some(c6_sim::state::Muster {
                 target: target(city),
                 started: 1,
                 assault: true,

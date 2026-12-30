@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{StockRng, Yields};
 use c6_rules::{disasters::Intensity, stock_rules};
-use c6_state::Board;
+use crate::state::Board;
 
 fn board() -> GameState {
     GameState::new(

@@ -1,7 +1,7 @@
 //! Update one sight source at a time, while its surroundings are live.
 use super::*;
 pub(crate) mod geometry;
-use c6_state::UnitInstance;
+use crate::state::UnitInstance;
 pub(super) mod detection;
 mod shared;
 mod tribes;
@@ -19,7 +19,7 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    pub(crate) fn resolve(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> Self {
+    pub(crate) fn resolve(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> Self {
         Self {
             owner: u.owner,
             plot: u.plot,
@@ -32,7 +32,7 @@ impl Source {
         self,
         r: &CompiledRules,
         b: &Board,
-        districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+        districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
         add: impl FnMut(usize, bool),
     ) {
         self.visit_at(r, b, districts, None, add);
@@ -41,7 +41,7 @@ impl Source {
         self,
         r: &CompiledRules,
         b: &Board,
-        districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+        districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
         previous: Option<geometry::Previous>,
         mut add: impl FnMut(usize, bool),
     ) {
@@ -106,7 +106,7 @@ fn viewers(r: &CompiledRules, w: &WorldMut, owner: PlayerId) -> BitMask64 {
     let mut targets = recipients(r, w.state(), BitMask64::bit(owner.index()));
     if w.players()
         .get(owner)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
     {
         if let Some(next) = w.state().suzerain(owner) {
             targets.remove(next.index());
@@ -122,14 +122,14 @@ fn viewers(r: &CompiledRules, w: &WorldMut, owner: PlayerId) -> BitMask64 {
 pub(crate) fn unit(
     r: &CompiledRules,
     w: &mut WorldMut,
-    u: c6_state::Unit,
+    u: crate::state::Unit,
     depart: bool,
     arrive: bool,
     scout: bool,
 ) {
     let id = u.id;
     let before = depart.then(|| {
-        w.systems()
+        w.runtime()
             .unit_sight
             .get(id.index())
             .copied()
@@ -139,8 +139,8 @@ pub(crate) fn unit(
     let after = arrive.then(|| Source::resolve(r, w.state(), &u));
     let projection = geometry::take(w, UnitInstance::Unit(id), before);
     let n = w.units().slot_count();
-    w.systems_mut().unit_sight.resize(n, None);
-    w.systems_mut().unit_sight[id.index()] = after;
+    w.runtime_mut().unit_sight.resize(n, None);
+    w.runtime_mut().unit_sight[id.index()] = after;
     if let Some(src) = before
         && !arrive
         && r.unit(src.kind).flags.detects_concealed
@@ -259,8 +259,8 @@ pub(crate) fn share(
 }
 
 fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
-    let cold = BitMask64(viewers.0 & world.systems().cold.0);
-    let mut introductions = std::mem::take(&mut world.systems_mut().scratch.introductions);
+    let cold = BitMask64(viewers.0 & world.runtime().cold.0);
+    let mut introductions = std::mem::take(&mut world.runtime_mut().scratch.introductions);
     for i in viewers.iter_ones() {
         let pid = PlayerId::from_index(i);
         if !world.players().get(pid).is_some_and(|p| p.alive) {
@@ -268,7 +268,7 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
         }
         let n = world.board().plot_count();
         let seats = world.players().slot_count();
-        let rt = world.systems_mut();
+        let rt = world.runtime_mut();
         rt.sight_paths.resize_with(seats, Vec::new);
         let mut row = std::mem::take(&mut rt.sight_paths[i]);
         row.resize(n, SightCount::default());
@@ -277,7 +277,7 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
         // Recover a scenario's stale fog from those counts before changing
         // this source. The live roster can be mid-transfer at this point.
         if cold.contains(i) {
-            world.systems_mut().cold.remove(i);
+            world.runtime_mut().cold.remove(i);
             world.update_player_sight(pid, |p, b, districts| {
                 p.detection.clear();
                 for (j, path) in paths.iter().enumerate() {
@@ -395,7 +395,7 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
                 });
             }
         });
-        world.systems_mut().sight_paths[i] = row;
+        world.runtime_mut().sight_paths[i] = row;
         if ch.id.is_some()
             && let Some(src) = ch.after
             && src.owner.index() == i
@@ -418,11 +418,11 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
         #[cfg(feature = "native-replay")]
         if ch.id.is_some() && ch.before.is_none() {
             let count = world.state().rng().gameplay.call_count();
-            world.systems_mut().scratch.spawn_draws.push((ch.id, count));
+            world.runtime_mut().scratch.spawn_draws.push((ch.id, count));
         }
     }
     if ch.after.is_none() && !cold.is_empty() {
         introductions.finish_step(rules, world);
     }
-    world.systems_mut().scratch.introductions = introductions;
+    world.runtime_mut().scratch.introductions = introductions;
 }

@@ -2,7 +2,7 @@ use super::*;
 use crate::economy::{construction::improvement_site, district_adjacency_yields};
 use c6_core::{PlayerId, ResourceKind, UnitId};
 use c6_rules::{Leader, disasters::Severity, stock_rules};
-use c6_state::{Board, Player, PlayerKind};
+use crate::state::{Board, Player, PlayerKind};
 
 fn add_player(w: &mut WorldMut<'_>) -> PlayerId {
     let (r, ids) = stock_rules();
@@ -129,7 +129,7 @@ fn gotm_218_crabs_lost_under_fog() {
     improvement_site(r, w.state(), actor, shore, ids.kampung).unwrap();
     let gold = district_adjacency_yields(r, w.state(), ids.harbor, shore).gold;
     w.edit_climate(|c| {
-        c.disasters.volcanoes.push(c6_state::disasters::Volcano {
+        c.disasters.volcanoes.push(crate::state::disasters::Volcano {
             plot: vent,
             named: true,
             active_since: Some(1),
@@ -169,7 +169,7 @@ fn gotm_218_crabs_lost_under_fog() {
 #[test]
 #[ignore = "requires the prepared Game of the Month 218 opening and disaster records"]
 fn gotm_218_opening_hurricane_exploration() {
-    use c6_state::disasters::Storm;
+    use crate::state::disasters::Storm;
     let d: serde_json::Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
@@ -261,7 +261,7 @@ fn gotm_218_opening_hurricane_exploration() {
 
 #[test]
 fn active_storm_membership_agrees_with_damage_footprints() {
-    use c6_state::disasters::Storm;
+    use crate::state::disasters::Storm;
     for wrap in [true, false] {
         let mut s = GameState::new(
             1,

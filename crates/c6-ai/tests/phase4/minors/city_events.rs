@@ -1,7 +1,7 @@
 use super::*;
 use PlayerKind::{CityState, FreeCities, Major};
 use c6_ai::NpcDriver;
-use c6_state::entities::FreeCity;
+use c6_sim::state::entities::FreeCity;
 
 fn restore(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
@@ -180,7 +180,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
         let city = found(w, C, 10);
         let center = w.state().board().district(plot(10)).unwrap();
         let template = *w.state().districts().get(center).unwrap();
-        let fort = w.insert_district(c6_state::District {
+        let fort = w.insert_district(c6_sim::state::District {
             city,
             kind: ids.encampment,
             plot: plot(9),

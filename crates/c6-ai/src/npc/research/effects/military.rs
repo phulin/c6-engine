@@ -5,7 +5,7 @@
 use super::*;
 use c6_core::{BitSet, PlotId};
 use c6_rules::AttackMode;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 
 pub(super) fn analyzed_grant(p: &Predicate) -> bool {
     match p {

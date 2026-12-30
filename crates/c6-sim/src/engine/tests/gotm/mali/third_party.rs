@@ -3,7 +3,7 @@ use super::*;
 use crate::WorldMut;
 use crate::diplomacy::{opinion, statements};
 use c6_rules::{Alliance, modifier::opinion::Opinion::*};
-use c6_state::diplomacy::{Deal, Terms, WarCause};
+use crate::state::diplomacy::{Deal, Terms, WarCause};
 
 fn agreement(w: &mut WorldMut<'_>, turn: u32, a: u32, b: u32, alliance: Option<Alliance>) {
     w.set_turn(turn);
@@ -382,7 +382,7 @@ fn gotm_226_friendly_meeting_samples() {
 }
 
 fn income(w: &mut WorldMut<'_>, id: PlayerId, ticks: i64) {
-    use c6_state::income::{TICK, TreasuryIncome};
+    use crate::state::income::{TICK, TreasuryIncome};
     w.player_mut(id)
         .unwrap()
         .set_treasury_income(TreasuryIncome {

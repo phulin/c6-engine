@@ -2,7 +2,7 @@
 //! interrupted player, including when it changes the terms or ends a war.
 use super::*;
 use c6_rules::Difficulty;
-use c6_state::diplomacy::{
+use c6_sim::state::diplomacy::{
     Payment,
     PromiseKind::{Conversion, Settlement, Troops},
     PromiseStatus,
@@ -257,7 +257,7 @@ fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture
         });
         let mut s = sim.snapshot();
         s.world_mut(&mut context)
-            .set_pending_capture(Some(c6_state::PendingCapture {
+            .set_pending_capture(Some(c6_sim::state::PendingCapture {
                 city: CityId::new(0),
                 previous_owner: b,
             }));

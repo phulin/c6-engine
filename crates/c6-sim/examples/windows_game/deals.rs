@@ -1,7 +1,7 @@
 //! Convert recorded working deals to ordinary proposal and reply commands.
 use super::{Check, Command, Game, PlayerId, Value, num, seat};
 use c6_sim::diplomacy::deals::{DURATION, Order};
-use c6_state::diplomacy::{Exchange, Terms};
+use c6_sim::state::diplomacy::{Exchange, Terms};
 
 fn amount<T: TryFrom<u64>>(item: &Value) -> Check<T> {
     item["amount"]

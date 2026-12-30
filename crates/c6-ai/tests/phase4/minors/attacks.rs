@@ -1,6 +1,6 @@
 use super::*;
 use c6_ai::NpcDriver;
-use c6_state::District;
+use c6_sim::state::District;
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
 

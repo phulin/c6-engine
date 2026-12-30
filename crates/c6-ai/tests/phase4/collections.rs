@@ -6,7 +6,7 @@ use c6_rules::{
 };
 use c6_sim::MovementOrder;
 use c6_sim::progression::works::{self, Order};
-use c6_state::{
+use c6_sim::state::{
     great_people::Past,
     works::{Slot, Work},
 };
@@ -14,7 +14,7 @@ use c6_state::{
 pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> BuildingKind {
     let r = stock_rules().0;
     let b = r.buildings.iter().find(|b| b.key == key).unwrap();
-    w.insert_district(c6_state::District {
+    w.insert_district(c6_sim::state::District {
         id: DistrictId::NONE,
         city,
         kind: b.district,
@@ -119,7 +119,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     assert_eq!(info.origin, A);
     assert_eq!(
         first.slot.venue,
-        c6_state::works::Venue::Building(cathedral)
+        c6_sim::state::works::Venue::Building(cathedral)
     );
     assert_eq!(info.id.ordinal, 2);
     assert_eq!(info.id.object(), Some(Object::Art(Religious)));
@@ -160,7 +160,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     .unwrap();
     let invalid = Slot {
         city,
-        venue: c6_state::works::Venue::Building(museum),
+        venue: c6_sim::state::works::Venue::Building(museum),
         index: 2,
     };
     assert!(
@@ -241,7 +241,7 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
         to: sculpture.slot,
     });
     s = advance(&s, turn + 11, |_| {});
-    let c6_state::works::Venue::Building(museum) = sculpture.slot.venue else {
+    let c6_sim::state::works::Venue::Building(museum) = sculpture.slot.venue else {
         unreachable!()
     };
     let view = PlayerView::from_simulator(&s, A).unwrap();
@@ -392,14 +392,14 @@ fn bibliotheque_has_separate_writing_art_and_music_pairs() {
             work.slot,
             Slot {
                 city,
-                venue: c6_state::works::Venue::Building(building),
+                venue: c6_sim::state::works::Venue::Building(building),
                 index
             }
         );
         if index != 2 {
             let to = Slot {
                 city,
-                venue: c6_state::works::Venue::Building(building),
+                venue: c6_sim::state::works::Venue::Building(building),
                 index: index + 1,
             };
             s.execute(
@@ -434,7 +434,7 @@ fn wonder(key: &str) -> c6_core::WonderKind {
 
 #[test]
 fn mixed_wonder_slots_enforce_object_and_city_in_commands_and_view() {
-    use c6_state::works::Venue::Wonder;
+    use c6_sim::state::works::Venue::Wonder;
     let broadway = wonder("broadway");
     let bolshoi = wonder("bolshoi_theatre");
     let (mut s, (home, other, musician, writer)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -611,7 +611,7 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
     assert!(works::themed(
         stock_rules().0,
         c,
-        c6_state::works::Venue::Building(museum)
+        c6_sim::state::works::Venue::Building(museum)
     ));
     let (y, t) = works::output(c);
     assert_eq!((y.culture, t), (1800, 24));
@@ -620,7 +620,7 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
 #[test]
 fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
     use c6_rules::{WorkKind, works::WorkId};
-    use c6_state::works::{Authorship, Venue};
+    use c6_sim::state::works::{Authorship, Venue};
     // Start with a full collection and no prior placement signal.
     let (mut sim, (from, to)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);

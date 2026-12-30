@@ -182,7 +182,7 @@ fn independent_cities_mobilize_separate_rosters_against_their_own_attackers() {
                 spawn(w, C, stock_rules().1.warrior, x - 1),
                 spawn(w, C, stock_rules().1.warrior, x + 1),
             ];
-            let f = c6_state::entities::FreeCity {
+            let f = c6_sim::state::entities::FreeCity {
                 roster: roster.clone(),
                 ..Default::default()
             };

@@ -25,7 +25,7 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
             r,
             w,
             city,
-            c6_state::ProductionItem::Wonder {
+            c6_sim::state::ProductionItem::Wonder {
                 kind: ids.pyramids,
                 plot: plot(11),
             },
@@ -240,7 +240,7 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
 
 #[test]
 fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
-    use c6_state::congress::{Resolution, Target};
+    use c6_sim::state::congress::{Resolution, Target};
     let (r, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
@@ -261,7 +261,7 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
             r,
             w,
             a,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind: ids.campus,
                 plot: plot(3),
             },

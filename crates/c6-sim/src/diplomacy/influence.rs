@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::progression::ages::{Moment, record_with_rules as record};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, GovernorKind, GovernorPromotion};
-use c6_state::{GameState, MomentKey, PlayerKind};
+use crate::state::{GameState, MomentKey, PlayerKind};
 
 pub(crate) struct Influence {
     minor: PlayerId,
@@ -299,7 +299,7 @@ pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) 
     use c6_rules::CityState::Nalanda;
     let s = w.state();
 
-    use c6_state::NalandaReward::*;
+    use crate::state::NalandaReward::*;
     let minor = s
         .players()
         .iter()

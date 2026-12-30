@@ -1,7 +1,7 @@
 //! XP2 Player::Scoring and the enabled ScoringLineItems.
 use c6_core::PlayerId;
 use c6_rules::CompiledRules;
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 /// Raw counts before line-item multipliers. Completed wonders also count
 /// as buildings. Research counts include each repeat completion.
@@ -101,8 +101,8 @@ mod gotm_218;
 pub(crate) fn city_specialties(
     r: &CompiledRules,
     s: &GameState,
-    p: &c6_state::Player,
-    c: &c6_state::City,
+    p: &crate::state::Player,
+    c: &crate::state::City,
 ) -> u32 {
     let mut count = 0;
     for d in c

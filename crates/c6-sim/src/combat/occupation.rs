@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::{GameEvent, SimRuntime, economy::trade};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, StandingOrder, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -109,7 +109,7 @@ impl Action {
     ) {
         let unit = *w.state().units().get(id).expect("validated military unit");
         // Each removal changes the stack being traversed.
-        for other in w.systems().units_at(unit.plot).collect::<Vec<_>>() {
+        for other in w.runtime().units_at(unit.plot).collect::<Vec<_>>() {
             let Some(target) = w.state().units().get(other).copied() else {
                 continue;
             };

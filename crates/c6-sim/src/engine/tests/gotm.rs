@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::{Direction, NaturalWonderKind, PlotId};
 use c6_rules::{Age, Dedication, Feature, Leader, Terrain};
-use c6_state::{Board, Player};
+use crate::state::{Board, Player};
 use serde_json::Value;
 
 fn num(v: &Value) -> u32 {
@@ -397,7 +397,7 @@ fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem)
         r,
         w,
         id,
-        c6_state::ProductionOrder {
+        crate::state::ProductionOrder {
             item,
             cost,
             progress: 0,

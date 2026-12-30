@@ -2,7 +2,7 @@
 //! the current player view. Only independent minor orders are saved.
 use super::{NpcOperation, RaidPhase};
 use c6_core::{CityId, PlotId, TribeId, UnitId};
-use c6_state::{PlayerKind, Tribe};
+use c6_sim::state::{PlayerKind, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

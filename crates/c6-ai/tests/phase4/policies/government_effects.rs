@@ -5,7 +5,7 @@ use c6_sim::{
     diplomacy,
     modifiers::{self, EvalContext},
 };
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn government(key: &str) -> GovernmentKind {
     stock_rules()

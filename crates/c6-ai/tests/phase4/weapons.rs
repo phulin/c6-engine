@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, maintenance};
 use c6_sim::{DiplomacyOrder, UnitOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
@@ -131,7 +131,7 @@ fn launch(sim: &mut Simulator, strike: Strike, intercepted: bool) -> Vec<GameEve
 
 #[test]
 fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
-    use c6_state::diplomacy::WarCause;
+    use c6_sim::state::diplomacy::WarCause;
     let (mut sim, strike) = scenario(&[PlayerKind::Major; 2], |w| {
         let strike = silo(w);
         found(w, B, 10);
@@ -177,7 +177,7 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
 
 #[test]
 fn successful_detonation_qualifies_a_nuclear_emergency() {
-    use c6_state::congress::{EmergencyKey, EmergencyKind};
+    use c6_sim::state::congress::{EmergencyKey, EmergencyKind};
     let (mut sim, strike) = scenario(&[PlayerKind::Major; 3], |w| {
         let strike = silo(w);
         found(w, B, 10);

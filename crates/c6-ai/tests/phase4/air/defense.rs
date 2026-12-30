@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::CombatOrder;
-use c6_state::diplomacy::{Deal, Terms};
+use c6_sim::state::diplomacy::{Deal, Terms};
 use combat::{AttackPlan, CombatTarget};
 fn kind_for(key: &str) -> UnitKind {
     stock_rules()

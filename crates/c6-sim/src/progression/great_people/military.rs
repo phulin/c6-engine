@@ -6,7 +6,7 @@ use c6_rules::{
     AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
     great_people::actions::Reinforcement,
 };
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.
@@ -88,7 +88,7 @@ pub(super) fn barbarians<'a>(
 
 pub(super) fn convert(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
-    let ids: Vec<_> = barbarians(r, w.state(), w.systems(), plot)
+    let ids: Vec<_> = barbarians(r, w.state(), w.runtime(), plot)
         .map(|u| u.id)
         .collect();
     for id in ids {
@@ -194,7 +194,7 @@ pub(super) fn reinforce_districts(
         if !d.completed
             || r.district(d.kind).role == c6_rules::DistrictRole::Center
             || (d.max_hp > 0 && !d.pillaged)
-            || crate::combat::garrison(r, s, w.systems(), d.plot, true).is_some()
+            || crate::combat::garrison(r, s, w.runtime(), d.plot, true).is_some()
         {
             continue;
         }

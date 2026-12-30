@@ -34,7 +34,7 @@ use c6_sim::{
     combat::CombatTarget,
     movement::{Arrival, SpatialQueries, SpatialScratch},
 };
-use c6_state::{StandingOrder, Unit};
+use c6_sim::state::{StandingOrder, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -266,7 +266,7 @@ impl MinorSeat {
         while let Progress::Fortify { cursor, .. } = &mut self.activation.progress {
             let (slot, instance) = v.player().next_unit_instance(*cursor)?;
             *cursor = slot + 1;
-            let c6_state::UnitInstance::Unit(unit) = instance else {
+            let c6_sim::state::UnitInstance::Unit(unit) = instance else {
                 continue;
             };
             let Some(u) = v.own_unit(unit) else { continue };
@@ -286,7 +286,7 @@ impl MinorSeat {
                     )
                 )
                 && v.rules().unit(u.kind).is_combat()
-                && (v.player().kind != c6_state::PlayerKind::CityState
+                && (v.player().kind != c6_sim::state::PlayerKind::CityState
                     || refuge::tactical(v, u)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),
@@ -327,7 +327,7 @@ impl MinorSeat {
             {
                 return Some(cmd);
             }
-            if v.player().kind == c6_state::PlayerKind::Barbarian
+            if v.player().kind == c6_sim::state::PlayerKind::Barbarian
                 && let Some(cmd) = self.safety_move(v, targets, scratch)
             {
                 return Some(cmd);
@@ -421,7 +421,7 @@ impl MinorSeat {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
                 || self.activation.done.contains(&id)
-                || (v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u))
+                || (v.player().kind == c6_sim::state::PlayerKind::CityState && !refuge::tactical(v, u))
                 || def.domain == Domain::Air
                 || (!def.is_combat() && !def.flags.can_improve)
             {
@@ -429,7 +429,7 @@ impl MinorSeat {
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
-            if v.player().kind == c6_state::PlayerKind::CityState
+            if v.player().kind == c6_sim::state::PlayerKind::CityState
                 && matches!(order, Some(Relief { .. }))
             {
                 continue;
@@ -458,7 +458,7 @@ impl MinorSeat {
                 continue;
             }
             let goal =
-                if def.flags.can_improve && v.player().kind == c6_state::PlayerKind::FreeCities {
+                if def.flags.can_improve && v.player().kind == c6_sim::state::PlayerKind::FreeCities {
                     workers::repair_route(v, u, &mut q, targets, &reserved)
                 } else if let Some(Relief { threat, .. }) = order {
                     approach(&mut self.routes, v, &mut q, u, *threat, &reserved)

@@ -1,7 +1,7 @@
 use super::actions::{activate, setup};
 use super::*;
 use c6_rules::{CityState, DistrictRole, GovernorKind, GovernorPromotion};
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 
 const SCI: usize = G::Scientist as usize;
 
@@ -233,7 +233,7 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
 
 #[test]
 fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
-    use c6_state::congress::{Resolution, Target};
+    use c6_sim::state::congress::{Resolution, Target};
     let (r, i) = stock_rules();
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);

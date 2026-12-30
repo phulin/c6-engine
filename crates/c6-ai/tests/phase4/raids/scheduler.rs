@@ -4,7 +4,7 @@ use c6_ai::{
     npc::{NpcOperation, TacticalOrder},
 };
 use c6_rules::Leader;
-use c6_state::{Expedition, ExpeditionProgress};
+use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn target(city: CityId) -> ScoutReport {
     ScoutReport {

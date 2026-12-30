@@ -6,7 +6,7 @@ use crate::{
 };
 use c6_core::PlotId;
 use c6_rules::Device;
-use c6_state::ProductionItem::*;
+use crate::state::ProductionItem::*;
 
 fn reload(s: &GameState) -> GameState {
     let state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();

@@ -122,11 +122,11 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         let unit = spawn(w, C, stock_rules().1.warrior, 7);
         w.edit_unit(unit, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_state::Expedition {
+            t.expedition = Some(c6_sim::state::Expedition {
                 target: target(city),
                 assault: false,
                 members: vec![unit],
-                progress: c6_state::ExpeditionProgress::Recruited,
+                progress: c6_sim::state::ExpeditionProgress::Recruited,
             })
         });
         (city, unit)

@@ -237,7 +237,7 @@ fn plunder_uses_q8_until_final_gold_and_releases_the_city_without_a_post() {
             w.set_war(A, B, true);
             w.set_route(plot(12), RouteTier::Railroad);
             let trader = spawn(w, B, ids.trader, 10);
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: B,
                 origin,
                 destination,

@@ -1,7 +1,7 @@
 use c6_core::PlayerId;
 use c6_rules::{Difficulty, Leader};
 use c6_sim::{Command, DiplomacyOrder, Simulator};
-use c6_state::diplomacy::{FirstMeeting, FirstMeetingStage::*};
+use c6_sim::state::diplomacy::{FirstMeeting, FirstMeetingStage::*};
 use c6_view::PlayerView;
 
 #[test]

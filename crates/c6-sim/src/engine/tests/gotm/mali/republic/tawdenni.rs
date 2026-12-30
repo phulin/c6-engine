@@ -187,7 +187,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                     r,
                     &mut w,
                     origin,
-                    c6_state::ProductionOrder {
+                    crate::state::ProductionOrder {
                         item,
                         cost,
                         progress: 0,

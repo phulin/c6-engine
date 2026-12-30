@@ -6,7 +6,7 @@ use c6_sim::{
     modifiers::{self, EvalContext},
     progression,
 };
-use c6_state::research::Node;
+use c6_sim::state::research::Node;
 
 fn layout(seed: u64) -> GameState {
     let (r, _) = stock_rules();

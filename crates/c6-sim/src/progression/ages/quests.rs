@@ -6,7 +6,7 @@ use c6_rules::{
     BuildingDef, CompiledRules, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag,
     UnitClass,
 };
-use c6_state::{EraQuest, GameState, PlayerKind};
+use crate::state::{EraQuest, GameState, PlayerKind};
 
 pub(super) fn active(
     rules: &CompiledRules,

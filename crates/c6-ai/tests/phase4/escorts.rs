@@ -450,7 +450,7 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
                 w.link_escort(charge, guard);
                 let target = spawn(w, B, ids.warrior, 8);
                 w.edit_unit(target, |u| u.hp = 1);
-                w.add_levy(c6_state::diplomacy::Levy {
+                w.add_levy(c6_sim::state::diplomacy::Levy {
                     counter_active: true,
                     city_state: C,
                     commander: B,

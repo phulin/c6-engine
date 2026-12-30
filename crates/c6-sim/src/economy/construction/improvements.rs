@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
 use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::GameState;
+use crate::state::GameState;
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(
@@ -63,7 +63,7 @@ pub(in crate::economy) fn friendly_territory(
         || (state
             .players()
             .get(owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
             && state.suzerain(owner) == Some(actor))
 }
 
@@ -246,7 +246,7 @@ pub fn projected_improvement_site(
                     || (state
                         .players()
                         .get(host)
-                        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+                        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
                         && crate::movement::borders::influence_pass(
                             rules,
                             state,
@@ -447,7 +447,7 @@ pub fn apply_build_improvement(
     }
     world.report_builder(
         builder_id,
-        c6_state::reports::BuilderChange::Improved {
+        crate::state::reports::BuilderChange::Improved {
             plot,
             improvement: kind,
         },
@@ -476,7 +476,7 @@ pub fn apply_build_improvement(
         // when it has multiple activation charges.
         world.report_builder(
             builder_id,
-            c6_state::reports::BuilderChange::Charges {
+            crate::state::reports::BuilderChange::Charges {
                 previous: unit.build_charges(rules),
                 remaining: 0,
             },

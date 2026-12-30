@@ -6,7 +6,7 @@ use c6_rules::{
 };
 use c6_sim::progression::{self, ages};
 use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn dedicate(w: &mut WorldMut<'_>, age: Age, choices: &[Dedication]) {
     w.edit_age(A, |p| {
@@ -138,7 +138,7 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         dedicate(w, Age::Normal, &[WishYouWereHere]);
         ages::quests::artifact_extracted(r, w, A);
         assert_eq!(score(w), 7);
-        use c6_state::EraQuest;
+        use c6_sim::state::EraQuest;
         let scores = w.state().players().get(A).unwrap().ages.scores();
         assert_eq!(scores.moments(), 1);
         for source in [
@@ -263,7 +263,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
         found(w, A, 10);
         // A follows B's religion and is still earning Great Prophet points.
         let founder_city = found(w, B, 18);
-        let faith = w.insert_religion(c6_state::Religion {
+        let faith = w.insert_religion(c6_sim::state::Religion {
             id: c6_core::ReligionId::NONE,
             holy_city: founder_city,
             founder: B,
@@ -440,7 +440,7 @@ fn wonder_tourism_requires_governor_park_tourism_does_not() {
         for p in plots {
             w.set_feature(p, c6_rules::Feature::Woods);
         }
-        w.create_park(c6_state::works::Park {
+        w.create_park(c6_sim::state::works::Park {
             founder: A,
             city,
             plots,
@@ -498,7 +498,7 @@ fn combat_quests_count_formation_and_attacking_robot() {
         )
         .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
-        use c6_state::EraQuest;
+        use c6_sim::state::EraQuest;
         let scores = sim.state().players().get(A).unwrap().ages.scores();
         assert_eq!(
             scores.quests.points(EraQuest::CorpsKilled),
@@ -551,7 +551,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
         for wonder in &r.wonders {
             w.edit_city(city, |c| {
                 c.queue.clear();
-                c.queue.push(c6_state::ProductionOrder {
+                c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Wonder {
                         kind: wonder.kind,
                         plot: plot(5),
@@ -582,7 +582,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
 
 #[test]
 fn shared_alliance_sight_awards_a_new_continent_once() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let (mut sim, ()) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -703,7 +703,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
                 }
             );
         } else {
-            assert_eq!(m.owner_slot, c6_state::RememberedPlot::NONE_OWNER);
+            assert_eq!(m.owner_slot, c6_sim::state::RememberedPlot::NONE_OWNER);
             assert_eq!(m.resource, c6_core::ResourceKind::NONE);
             assert_eq!(m.improvement, c6_core::ImprovementKind::NONE);
             assert_eq!(m.district_kind, c6_core::DistrictKind::NONE);

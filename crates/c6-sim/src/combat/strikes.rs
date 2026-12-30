@@ -7,7 +7,7 @@ use crate::SimRuntime;
 use crate::WorldMut;
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, DistrictRole};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Site {
@@ -247,7 +247,7 @@ pub(crate) fn apply(
     plan: StrikePlan,
 ) -> CombatOutcome {
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let result = numbers(rules, world.state(), world.systems(), plan, roll, None);
+    let result = numbers(rules, world.state(), world.runtime(), plan, roll, None);
     match plan.site {
         Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
         Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
@@ -323,7 +323,7 @@ pub fn apply_city_strike(
     let plan = prepare(
         rules,
         world.state(),
-        world.systems(),
+        world.runtime(),
         actor,
         Site::City(city_id),
         target_unit,

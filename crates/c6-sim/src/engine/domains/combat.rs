@@ -6,7 +6,7 @@ use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
-use c6_state::StandingOrder;
+use crate::state::StandingOrder;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

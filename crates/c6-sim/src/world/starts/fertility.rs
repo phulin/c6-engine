@@ -3,7 +3,7 @@
 use super::Region;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{CompiledRules, Era, Feature, ResourceClass, Terrain};
-use c6_state::GameState;
+use crate::state::GameState;
 
 pub(super) fn base(r: &CompiledRules, s: &GameState, p: PlotId) -> u32 {
     let b = s.board();

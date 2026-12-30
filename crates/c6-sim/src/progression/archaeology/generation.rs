@@ -3,7 +3,7 @@ mod ranking;
 use crate::WorldMut;
 use c6_core::{BitSet, CivicKind, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Era, Feature, archaeology::priority};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     archaeology::{Record, Source},
 };

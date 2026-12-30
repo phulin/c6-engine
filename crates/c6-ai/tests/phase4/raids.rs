@@ -30,7 +30,7 @@ use c6_rules::{
     Difficulty,
     barbarians::{TribeKind, TribeName},
 };
-use c6_state::ScoutReport;
+use c6_sim::state::ScoutReport;
 
 const PLAYERS: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian];
 
@@ -258,7 +258,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
         w.edit_tribe(id, |t| {
             t.report = Some(target);
             t.delivered.extend([target, other, target]);
-            t.muster = Some(c6_state::Muster {
+            t.muster = Some(c6_sim::state::Muster {
                 target,
                 started: 1,
                 assault: false,
@@ -452,7 +452,7 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
 #[test]
 fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     use c6_ai::npc::{RaidPhase, TacticalOrder};
-    use c6_state::ExpeditionProgress;
+    use c6_sim::state::ExpeditionProgress;
     let ids = stock_rules().1;
     let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
@@ -551,7 +551,7 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
 
 #[test]
 fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return() {
-    use c6_state::ExpeditionProgress;
+    use c6_sim::state::ExpeditionProgress;
     let ids = stock_rules().1;
     let (mut sim, (id, units)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);

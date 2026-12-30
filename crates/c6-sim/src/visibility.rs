@@ -15,7 +15,7 @@ use crate::progression::ages::exploration::Discoveries;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{Board, GameState, Player, RememberedPlot};
+use crate::state::{Board, GameState, Player, RememberedPlot};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
@@ -78,7 +78,7 @@ fn visit_levels(
 fn elevation(
     rules: &CompiledRules,
     board: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
     p: PlotId,
     previous: Option<units::geometry::Previous>,
 ) -> u8 {
@@ -192,7 +192,7 @@ pub(crate) fn resource_reported(
     plot: PlotId,
     resource: &c6_rules::ResourceDef,
 ) -> bool {
-    if player.kind == c6_state::PlayerKind::CityState && player.discovered.contains(plot.index()) {
+    if player.kind == crate::state::PlayerKind::CityState && player.discovered.contains(plot.index()) {
         return player.remembered[plot.index()].resource == resource.kind;
     }
     !player.surveyed_without_resources.contains(plot.index())
@@ -205,12 +205,12 @@ pub(crate) fn resource_reported(
 fn report(
     rules: &CompiledRules,
     b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-    p: &c6_state::world_mut::SightEdit<'_>,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
+    p: &crate::state::world_mut::SightEdit<'_>,
     plot: PlotId,
 ) -> RememberedPlot {
     let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
-    if p.kind == c6_state::PlayerKind::CityState
+    if p.kind == crate::state::PlayerKind::CityState
         && p.visible.contains(plot.index())
         && let Some(kind) = b.resource(plot)
         && !p.resources.sees_without_patron(rules.resource(kind))
@@ -229,8 +229,8 @@ fn report(
 fn snapshot(
     rules: &CompiledRules,
     b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-    p: Option<c6_state::entities::ResourceVisibility>,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
+    p: Option<crate::state::entities::ResourceVisibility>,
     plot: PlotId,
 ) -> RememberedPlot {
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
@@ -290,7 +290,7 @@ fn snapshot(
 pub(crate) fn through_features(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
 ) -> bool {
     crate::modifiers::has_ability(rules, state, u, c6_rules::RuleFlag::SeeThroughFeatures)
 }
@@ -302,7 +302,7 @@ fn unit_sight(
     eye: u8,
     through: bool,
     source: &c6_rules::UnitDef,
-    terrain: impl Fn(PlotId) -> c6_state::reports::SightTerrain,
+    terrain: impl Fn(PlotId) -> crate::state::reports::SightTerrain,
     mut visit: impl FnMut(usize, bool),
 ) {
     // XP2 enumerates each ring clockwise starting one step northeast
@@ -407,7 +407,7 @@ pub(crate) fn clear_shot(
     observer: &Player,
     origin: PlotId,
     target: PlotId,
-    unit: Option<&c6_state::Unit>,
+    unit: Option<&crate::state::Unit>,
 ) -> bool {
     let distance = s.board().geometry().distance(origin, target);
     if distance <= 1 {
@@ -426,7 +426,7 @@ pub(crate) fn clear_shot(
     clear
 }
 
-pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) -> u32 {
+pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &crate::state::Unit) -> u32 {
     let extra = crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::SightRange);
     (rules.unit(unit.kind).sight as i32 + extra).max(0) as u32
 }
@@ -439,7 +439,7 @@ pub(crate) struct SightCount {
 
 /// Detection is an additional layer of sight, not a global visibility grant.
 #[inline]
-pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Unit) -> bool {
+pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &crate::state::Unit) -> bool {
     let i = u.plot.index();
     if !p.visible.contains(i) {
         return false;
@@ -454,7 +454,7 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
 
 /// XP2's TeamVisibility flag is exclusive to the spy. Even the first
 /// ring of a detector cannot reveal another owner's spy.
-pub(crate) fn foreign_visible_with_detection(r: &CompiledRules, u: &c6_state::Unit) -> bool {
+pub(crate) fn foreign_visible_with_detection(r: &CompiledRules, u: &crate::state::Unit) -> bool {
     !r.unit(u.kind).flags.spy
 }
 
@@ -492,7 +492,7 @@ pub fn observed_units<'a>(
     state: &'a GameState,
     runtime: &'a SimRuntime,
     player: &'a Player,
-) -> impl Iterator<Item = (&'a c6_state::Unit, PlotId)> + 'a {
+) -> impl Iterator<Item = (&'a crate::state::Unit, PlotId)> + 'a {
     runtime
         .visible_units(&player.visible)
         .filter_map(move |id| {
@@ -508,7 +508,7 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
     for (ally, p) in state.players().iter() {
         if ally != owner
             && p.alive
-            && p.kind == c6_state::PlayerKind::Major
+            && p.kind == crate::state::PlayerKind::Major
             && state.diplomacy().get(owner, ally).sight_blockers == 0
             && allied_sight(rules, state, owner, ally)
         {
@@ -518,7 +518,7 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
     if state
         .players()
         .get(owner)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         && let Some(major) = state.suzerain(owner)
         && state.diplomacy().get(owner, major).sight_blockers == 0
     {
@@ -586,7 +586,7 @@ fn rebuild_paths(
     // Share direct sources only. A friend's allies cannot relay their sight.
     let mut donors = BitMask64::bit(player.id.index());
     add_sources(rules, state, player, sources, &mut add);
-    if player.kind == c6_state::PlayerKind::Major {
+    if player.kind == crate::state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
             if !source.alive
                 || id == player.id
@@ -595,7 +595,7 @@ fn rebuild_paths(
                 continue;
             }
             if allied_sight(rules, state, player.id, id)
-                || (source.kind == c6_state::PlayerKind::CityState
+                || (source.kind == crate::state::PlayerKind::CityState
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
@@ -634,7 +634,7 @@ fn add_sources(
             units::geometry::visit(
                 rules,
                 state,
-                c6_state::UnitInstance::Unit(id),
+                crate::state::UnitInstance::Unit(id),
                 source,
                 |i, d| add(i, d, unit, player.id, u.plot),
             );
@@ -770,7 +770,7 @@ pub(crate) fn refresh_changed(
             p.visible.clear();
             p.visible.union_with(&visible);
         });
-        let rt = world.systems_mut();
+        let rt = world.runtime_mut();
         rt.cold.remove(idx);
         rt.sight_paths[idx] = paths;
         rt.scratch.sight_buf = visible;
@@ -780,7 +780,7 @@ pub(crate) fn refresh_changed(
         }
     }
     batch.finish(rules, world, player_mask);
-    world.systems_mut().scratch.introductions = batch;
+    world.runtime_mut().scratch.introductions = batch;
 }
 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
@@ -823,7 +823,7 @@ pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
                 let plot = PlotId::from_index(i);
                 let mut expected = snapshot_plot_for_player(r, s, id, plot);
                 if p.surveyed_without_resources.contains(i)
-                    || (p.kind == c6_state::PlayerKind::CityState
+                    || (p.kind == crate::state::PlayerKind::CityState
                         && (p.remembered[i].resource.is_none()
                             || s.board().resource(plot) == Some(p.remembered[i].resource)))
                 {
@@ -908,7 +908,7 @@ pub(crate) fn verify_sight(
             let mut report = snapshot_plot_for_player(rules, state, pid, plot);
             if player.surveyed_without_resources.contains(j) {
                 report.resource = c6_core::ResourceKind::NONE;
-            } else if player.kind == c6_state::PlayerKind::CityState
+            } else if player.kind == crate::state::PlayerKind::CityState
                 && let Some(k) = state.board().resource(plot)
                 && !player.sees_resource(rules.resource(k))
                 && (player.remembered[j].resource == k || player.remembered[j].resource.is_none())

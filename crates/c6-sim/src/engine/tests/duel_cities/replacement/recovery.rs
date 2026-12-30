@@ -4,7 +4,7 @@ use super::*;
 use crate::diplomacy::{conquest, deals::Order};
 use c6_core::{DistrictId, MovementPoints};
 use c6_rules::{DistrictRole, Era};
-use c6_state::{
+use crate::state::{
     StandingOrder,
     air::Base,
     diplomacy::{CitySettlement, Terms, WarCause},

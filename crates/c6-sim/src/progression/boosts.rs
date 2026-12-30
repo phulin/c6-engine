@@ -4,7 +4,7 @@ use super::{boost_civic, boost_tech};
 use crate::WorldMut;
 use c6_core::{CityId, CivicKind, EntityId, PlayerId, PlotId, TechKind};
 use c6_rules::{CompiledRules, StockIds, boosts::Reward};
-use c6_state::{GameState, Player, PlayerKind};
+use crate::state::{GameState, Player, PlayerKind};
 
 mod construction;
 mod military;
@@ -30,7 +30,7 @@ pub(super) fn amount(cost: i32, percent: i32, extra: i32) -> i32 {
 }
 
 pub(super) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: TechKind) {
-    crate::diplomacy::quests::researched(r, w, actor, c6_state::quests::Quest::Eureka(k));
+    crate::diplomacy::quests::researched(r, w, actor, crate::state::quests::Quest::Eureka(k));
     let Some(b) = &r.boosts else { return };
     for &(tech, civic) in &b.technology {
         if tech == k {
@@ -62,7 +62,7 @@ pub(crate) fn resource_revealed(
 }
 
 pub(super) fn cultured(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: CivicKind) {
-    crate::diplomacy::quests::researched(r, w, actor, c6_state::quests::Quest::Inspiration(k));
+    crate::diplomacy::quests::researched(r, w, actor, crate::state::quests::Quest::Inspiration(k));
     let Some(b) = &r.boosts else { return };
     for &(civic, tech) in &b.civic {
         if civic == k {
@@ -208,7 +208,7 @@ pub(crate) fn empire_population(
     }
 }
 
-fn cities<'a>(s: &'a GameState, p: &'a Player) -> impl Iterator<Item = &'a c6_state::City> {
+fn cities<'a>(s: &'a GameState, p: &'a Player) -> impl Iterator<Item = &'a crate::state::City> {
     p.cities.iter().filter_map(|&id| s.cities().get(id))
 }
 fn territory(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PlotId> + '_ {

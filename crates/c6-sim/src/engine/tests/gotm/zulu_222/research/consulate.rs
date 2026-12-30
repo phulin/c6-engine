@@ -224,7 +224,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     assert_eq!(path[0], PlotId::new(2026));
     assert_eq!(path[7], PlotId::new(1510));
     let trader = crate::world::spawn_unit(r, &mut w, a, i.trader, path[7], None);
-    w.add_trade_route(c6_state::TradeRoute {
+    w.add_trade_route(crate::state::TradeRoute {
         owner: a,
         origin,
         destination: city,
@@ -516,7 +516,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     let lab = ProductionItem::Building(i.research_lab);
     let amount = num(&queue["lab_progress"]) as i32 * 25;
     w.edit_city(city, |c| {
-        c.queue.push(c6_state::ProductionOrder {
+        c.queue.push(crate::state::ProductionOrder {
             item: lab,
             cost: r.building(i.research_lab).cost * 100,
             progress: amount / 64,

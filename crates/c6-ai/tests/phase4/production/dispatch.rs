@@ -74,7 +74,7 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let capital = p.capital;
         w.edit_city(capital, |c| {
-            c.queue.push(c6_state::ProductionOrder {
+            c.queue.push(c6_sim::state::ProductionOrder {
                 item: Train(ids.warrior),
                 cost: 100_000,
                 progress: 0,
@@ -253,7 +253,7 @@ mod operations;
 
 #[test]
 fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
-    use c6_state::intelligence::{Contact, Gossip, Source};
+    use c6_sim::state::intelligence::{Contact, Gossip, Source};
     let (r, ids) = stock_rules();
     let (sim, capital) = setup(|w, capital| {
         let second = found(w, A, 8);
@@ -285,7 +285,7 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
         let payments = w
             .take_progress()
             .filter_map(|d| match d {
-                c6_state::Report::ResourceConsumed {
+                c6_sim::state::Report::ResourceConsumed {
                     resource, amount, ..
                 } => Some((resource, amount)),
                 _ => None,

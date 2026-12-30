@@ -6,7 +6,7 @@ use c6_sim::WorldMut;
 use c6_sim::{
     GameEvent, Obligation, ReligionOrder, progression::great_people::settle_great_people,
 };
-use c6_state::{
+use c6_sim::state::{
     congress::{Competition, Entrant, Resolution, Stage, Vote},
     diplomacy::{Deal, Payment, Terms},
     quests::Assignment,

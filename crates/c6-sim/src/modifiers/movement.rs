@@ -72,7 +72,7 @@ impl MovementSite {
 pub(crate) fn movement_bonuses(
     rules: &CompiledRules,
     state: &GameState,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
 ) -> [i32; MovementSite::COUNT] {
     fn depends_on_territory(pred: &Predicate) -> bool {
         match pred {

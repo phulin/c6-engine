@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId};
 use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{Player, PlayerKind, works::Work};
+use crate::state::{Player, PlayerKind, works::Work};
 
 fn acquired_kind(rules: &CompiledRules, p: &Player, kind: DistrictKind) -> Option<DistrictKind> {
     let d = rules.district(kind);
@@ -193,14 +193,14 @@ fn relocate(
     if !c
         .works
         .iter()
-        .any(|work| work.slot.venue == c6_state::works::Venue::Building(building))
+        .any(|work| work.slot.venue == crate::state::works::Venue::Building(building))
     {
         return;
     }
     let mut moving = Vec::<Work>::new();
     w.edit_works(from, |works| {
         works.retain(|work| {
-            if work.slot.venue != c6_state::works::Venue::Building(building) {
+            if work.slot.venue != crate::state::works::Venue::Building(building) {
                 return true;
             }
             moving.push(*work);
@@ -241,7 +241,7 @@ pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
     w.add_city_building(to, palace);
     w.edit_city(to, |c| {
         c.building_plots.push((palace, c.plot));
-        c.venues.push(c6_state::works::Venue::Building(palace));
+        c.venues.push(crate::state::works::Venue::Building(palace));
     });
     relocate(r, w, from, palace, &[to]);
 
@@ -366,8 +366,8 @@ pub(super) fn transfer(
                     let cost = |item| {
                         crate::economy::city_production_cost_hundredths(rules, w.state(), c, item)
                     };
-                    let credit = cost(c6_state::ProductionItem::Building(kind))
-                        - cost(c6_state::ProductionItem::RepairBuilding(kind));
+                    let credit = cost(crate::state::ProductionItem::Building(kind))
+                        - cost(crate::state::ProductionItem::RepairBuilding(kind));
                     w.edit_city(city, |c| c.barrier_repair_credit = Some((kind, credit)));
                 }
             }
@@ -393,7 +393,7 @@ pub(super) fn transfer(
                     c.building_eras.push((replacement, era));
                 }
                 if rules.building(replacement).work_slots > 0 {
-                    c.venues.push(c6_state::works::Venue::Building(replacement));
+                    c.venues.push(crate::state::works::Venue::Building(replacement));
                 }
             });
         }

@@ -6,7 +6,7 @@ use crate::{
     world::spawn_unit,
 };
 use c6_rules::{GovernorKind, GovernorPromotion};
-use c6_state::works::Park;
+use crate::state::works::Park;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 228 save pair"]

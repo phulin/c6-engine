@@ -7,7 +7,7 @@ use c6_rules::{
     CompiledRules,
     barbarians::{ClanDeal, ClanKind, TribeKind},
 };
-use c6_state::{ClanTransaction, GameState, PlayerKind};
+use crate::state::{ClanTransaction, GameState, PlayerKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClanOffer {
@@ -394,8 +394,8 @@ mod tests {
         w.remember_plot(
             actor,
             CAMP,
-            c6_state::RememberedPlot {
-                navigation: c6_state::RememberedPlot::BARBARIAN_CAMP,
+            crate::state::RememberedPlot {
+                navigation: crate::state::RememberedPlot::BARBARIAN_CAMP,
                 ..Default::default()
             },
         );
@@ -539,7 +539,7 @@ mod tests {
                 plot,
                 String::new(),
             );
-            let target = c6_state::ScoutReport {
+            let target = crate::state::ScoutReport {
                 city,
                 plot,
                 owner: actor,
@@ -552,7 +552,7 @@ mod tests {
                 t.scout = scout;
                 t.report = Some(target);
                 t.add_incite_target(actor);
-                t.muster = Some(c6_state::Muster {
+                t.muster = Some(crate::state::Muster {
                     target,
                     started: 180,
                     assault,

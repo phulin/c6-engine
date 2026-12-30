@@ -3,7 +3,7 @@ use super::land_promotions::strength;
 use super::*;
 use AttackMode::Bombard;
 use c6_sim::combat;
-use c6_state::diplomacy::{Deal, Terms};
+use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn view(s: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(s, A).unwrap()

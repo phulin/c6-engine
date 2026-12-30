@@ -79,7 +79,7 @@ impl NpcDriver {
     /// # fn step(sim: &mut c6_sim::Simulator, npc: &mut c6_ai::NpcDriver, policy: &mut dyn c6_ai::Policy, rng: &mut c6_core::Rng) {
     /// let actor = sim.state().active_player();
     /// let view = c6_view::PlayerView::from_simulator(sim, actor).unwrap();
-    /// let decision = if view.player().kind == c6_state::PlayerKind::Major {
+    /// let decision = if view.player().kind == c6_sim::state::PlayerKind::Major {
     ///     npc.observe_major(&view);
     ///     let command = policy.choose_command(&view, rng);
     ///     if command == c6_sim::Command::EndTurn { npc.finish_major(&view); }

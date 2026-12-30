@@ -2,7 +2,7 @@ use super::*;
 use c6_core::Yields;
 use c6_rules::{Feature, Leader};
 use c6_sim::{CityOrder, UnitOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn unit(key: &str) -> UnitKind {
     stock_rules()
@@ -112,7 +112,7 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
         for event in report.events {
             if let GameEvent::CityPlot(row) = event {
                 assert_eq!((row.player, row.city), (A, home));
-                if row.plot == plot(5) && row.change == c6_state::reports::CityPlotChange::Acquired
+                if row.plot == plot(5) && row.change == c6_sim::state::reports::CityPlotChange::Acquired
                 {
                     captured += 1;
                 }

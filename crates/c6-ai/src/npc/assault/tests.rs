@@ -188,9 +188,9 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
                 artifact: None,
                 kind: WorkKind::Relic,
                 creator: c6_core::UnitId::NONE,
-                slot: c6_state::works::Slot {
+                slot: c6_sim::state::works::Slot {
                     city: id,
-                    venue: c6_state::works::Venue::Building(sim.stock_ids().palace),
+                    venue: c6_sim::state::works::Venue::Building(sim.stock_ids().palace),
                     index: 0,
                 },
                 movable_on: turn,
@@ -248,7 +248,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
     let kind = base.stock_ids().pyramids;
     let turn = base.state().turn();
     let sim = edit(&base, |w| {
-        w.place_wonder_site(c6_state::WonderSite {
+        w.place_wonder_site(c6_sim::state::WonderSite {
             kind,
             city: id,
             plot,
@@ -261,9 +261,9 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
                 artifact: None,
                 kind: WorkKind::Relic,
                 creator: c6_core::UnitId::NONE,
-                slot: c6_state::works::Slot {
+                slot: c6_sim::state::works::Slot {
                     city: id,
-                    venue: c6_state::works::Venue::Building(base.stock_ids().palace),
+                    venue: c6_sim::state::works::Venue::Building(base.stock_ids().palace),
                     index: 0,
                 },
                 movable_on: turn,

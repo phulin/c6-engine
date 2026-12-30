@@ -4,7 +4,7 @@ use super::{CITY_WORK_RADIUS, construction::OrderCheck};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{DistrictKind, PlotId, WonderKind};
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use c6_state::{City, GameState, Player, ProductionItem};
+use crate::state::{City, GameState, Player, ProductionItem};
 
 type SiteResult = Result<PlotId, &'static str>;
 

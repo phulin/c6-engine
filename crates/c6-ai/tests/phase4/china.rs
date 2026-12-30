@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::Yields;
 use c6_rules::{Era, Feature, Leader};
-use c6_state::{ProductionItem as Item, climate::Lowland};
+use c6_sim::state::{ProductionItem as Item, climate::Lowland};
 
 fn qin(w: &mut WorldMut<'_>) {
     w.player_mut(A)

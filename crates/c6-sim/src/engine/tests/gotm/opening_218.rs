@@ -305,7 +305,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 economy::apply_build_improvement(r, i, &mut w, unit, site, kind);
             }
             24 => {
-                w.remember_moment(PlayerId::new(4), c6_state::MomentKey::FirstShip);
+                w.remember_moment(PlayerId::new(4), crate::state::MomentKey::FirstShip);
             }
             23 => {
                 settler = w.state().players().get(a).unwrap().units.last().copied();
@@ -375,7 +375,7 @@ fn gotm_218_opening_through_foreign_trade() {
         GovernorKind::Pingala,
         GovernorPromotion::{Connoisseur, Researcher},
     };
-    use c6_state::governors::GovernorEvent::TitlesGranted;
+    use crate::state::governors::GovernorEvent::TitlesGranted;
     let grant = GameEvent::GovernorChanged {
         player: a,
         event: TitlesGranted(1),
@@ -404,7 +404,7 @@ fn gotm_218_opening_through_foreign_trade() {
     use progression::{government, great_people};
     // With no offer, unused Admiral earnings would be counted as Faith.
     // Keep the recorded sequence active without simulating rival recruitment.
-    let offer = |key: &str| c6_state::great_people::Offer {
+    let offer = |key: &str| crate::state::great_people::Offer {
         person: c6_rules::great_people::individuals()
             .find(|(_, d)| d.key == key)
             .unwrap()
@@ -583,7 +583,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 w.player_mut(PlayerId::new(1))
                     .unwrap()
                     .insert_civic(i.c_political_philosophy);
-                w.remember_moment(PlayerId::new(1), c6_state::MomentKey::GovernmentTier(1));
+                w.remember_moment(PlayerId::new(1), crate::state::MomentKey::GovernmentTier(1));
             }
             63 => progression::boosts::met(r, &mut w, a, PlayerId::new(5)),
             61 => progression::grant_technology(r, &mut w, a, i.archery),

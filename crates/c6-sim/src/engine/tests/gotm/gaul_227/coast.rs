@@ -1,6 +1,6 @@
 use super::*;
 use crate::{GameEvent, climate};
-use c6_state::climate::{Consumption, Fuel, Lowland::*, MapSize};
+use crate::state::climate::{Consumption, Fuel, Lowland::*, MapSize};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
@@ -330,7 +330,7 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
     }
 }
 
-pub(super) fn restore_fuel(pair: &Value, c: &mut c6_state::climate::Climate) {
+pub(super) fn restore_fuel(pair: &Value, c: &mut crate::state::climate::Climate) {
     let (r, ids) = stock_rules();
     for row in pair["global_fuel"].as_array().unwrap() {
         let resource = [ids.coal, ids.oil, ids.uranium]

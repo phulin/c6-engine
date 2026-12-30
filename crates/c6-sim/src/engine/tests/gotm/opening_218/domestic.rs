@@ -390,7 +390,7 @@ fn republic(
     pair: &Value,
 ) {
     use c6_rules::Age;
-    use c6_state::{MomentKey, PolicyPlacement, PolicyPosition};
+    use crate::state::{MomentKey, PolicyPlacement, PolicyPosition};
     use economy::trade;
     let [capital, city, third, fourth] = [towns[0], towns[1], towns[2], towns[3]];
     let p = PlotId::new;

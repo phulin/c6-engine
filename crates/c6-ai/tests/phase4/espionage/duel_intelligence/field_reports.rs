@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::MilitaryFormation;
-use c6_state::espionage::Station;
+use c6_sim::state::espionage::Station;
 use c6_view::ProductionType;
 
 fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {

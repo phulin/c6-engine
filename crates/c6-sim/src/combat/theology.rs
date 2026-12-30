@@ -3,7 +3,7 @@ use super::modifiers;
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 /// Filter by carried faith before comparing base religious strength.
 /// Equal strengths keep arrival order. A plot-only query has no attacker.
@@ -51,7 +51,7 @@ fn terrain(
     runtime: &crate::SimRuntime,
     unit: &Unit,
     plot: PlotId,
-    viewer: Option<&c6_state::Player>,
+    viewer: Option<&crate::state::Player>,
 ) -> i32 {
     // GetReligiousTerrainBonus reads the first religious occupant. It can
     // differ from the selected defender on a temporarily crowded tile.
@@ -181,7 +181,7 @@ pub(super) fn strength(
         && state
             .players()
             .get(unit.owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
     {
         10
     } else {
@@ -241,7 +241,7 @@ pub(super) fn approach(
         crate::movement::religious_approach(r, s, u, to).expect("validated religious approach");
     if s.units().get(defender).unwrap().hp > 0
         || super::district::target(r, s, u.owner, to).is_some()
-        || w.systems()
+        || w.runtime()
             .units_at(to)
             .filter(|id| *id != defender)
             .filter_map(|id| s.units().get(id))
@@ -289,7 +289,7 @@ pub(super) fn victory(
     if !s.players().get(loser.owner).is_some_and(|p| {
         matches!(
             p.kind,
-            c6_state::PlayerKind::Major | c6_state::PlayerKind::CityState
+            crate::state::PlayerKind::Major | crate::state::PlayerKind::CityState
         )
     }) {
         return;
@@ -310,7 +310,7 @@ pub(super) fn victory(
             world,
             loser.owner,
             loser.id,
-            c6_state::works::RelicSource::ReligiousUnit,
+            crate::state::works::RelicSource::ReligiousUnit,
         );
     }
     spread(rules, world, actor, gain, &loser, center, 250);

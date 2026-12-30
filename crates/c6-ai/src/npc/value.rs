@@ -82,7 +82,7 @@ impl Housing {
     pub(super) fn forecast(v: &PlayerView<'_>, f: c6_view::ProductionForecast<'_>) -> Self {
         Self::new(v, f.city(), f.yields().food, f.net_amenities())
     }
-    pub(super) fn new(v: &PlayerView<'_>, c: &c6_state::City, food: i32, amenities: i32) -> Self {
+    pub(super) fn new(v: &PlayerView<'_>, c: &c6_sim::state::City, food: i32, amenities: i32) -> Self {
         Self {
             speed: v.game_speed(),
             population: c.population,
@@ -247,7 +247,7 @@ pub(super) fn improvement(
     }
     // MinorCivPseudoYields suppresses tourism in city-states. Free Cities
     // value all improvement tourism sources with the same era weighting.
-    if v.player().kind == c6_state::PlayerKind::FreeCities {
+    if v.player().kind == c6_sim::state::PlayerKind::FreeCities {
         let early = (c6_rules::Era::Modern as i32 - v.player().era as i32).max(0);
         flow += v.worker_improvement_tourism(plot, kind)? * ((10 - early) * ONE / 10);
     }
@@ -300,7 +300,7 @@ mod appeal_tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Era, Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, Player, PlayerKind};
 
     #[test]
     fn minor_resort_values_use_current_appeal_and_distinct_tourism_priorities() {

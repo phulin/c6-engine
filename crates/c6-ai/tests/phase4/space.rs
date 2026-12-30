@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::SpaceProject;
-use c6_state::{
+use c6_sim::state::{
     ProductionItem::{District, Project},
     VictoryKind,
 };
@@ -365,7 +365,7 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
 
 #[test]
 fn satellite_shares_new_territory_contacts_but_keeps_old_fog_and_hidden_units() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let (r, i) = stock_rules();
     scenario(&[PlayerKind::Major; 4], |w| {
         let city = spaceport(w, A, 3);

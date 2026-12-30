@@ -4,7 +4,7 @@ use super::{SpatialQueries, placement, profile::Member};
 use crate::{SimRuntime, visibility};
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Domain, FormationClass};
-use c6_state::{Board, GameState, Unit};
+use crate::state::{Board, GameState, Unit};
 
 /// Local comparison common to assigned scouts and the explicit human
 /// order. Callers supply only their own projected sight counts.
@@ -205,7 +205,7 @@ pub(super) fn regional_goal(
                     .units_at(p)
                     .filter_map(|id| s.units().get(id))
                     .any(|other| {
-                        player.kind == c6_state::PlayerKind::Barbarian
+                        player.kind == crate::state::PlayerKind::Barbarian
                             || visibility::sees_unit(r, s, player, other)
                     })
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))

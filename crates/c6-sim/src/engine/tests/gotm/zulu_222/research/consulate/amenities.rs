@@ -2,7 +2,7 @@
 use super::super::super::wetlands::{capital_sites, restore_wonder};
 use super::*;
 use crate::diplomacy::{influence, weariness};
-use c6_state::congress::{Resolution, Target};
+use crate::state::congress::{Resolution, Target};
 
 #[test]
 #[ignore = "requires GOTM 222 submission and Resources v16"]

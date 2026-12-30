@@ -1,7 +1,7 @@
 //! Late operations across the world-turn exposure and player upkeep passes.
 use super::*;
 use c6_sim::BuilderAction;
-use c6_state::climate::{Consumption, Fuel, Lowland};
+use c6_sim::state::climate::{Consumption, Fuel, Lowland};
 
 fn builder_action(builder: UnitId, action: BuilderAction) -> Command {
     Command::Unit(UnitOrder::BuilderAction { builder, action })
@@ -42,7 +42,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
             item,
         );
         w.edit_city(qin, |c| {
-            c.queue.push(c6_state::ProductionOrder {
+            c.queue.push(c6_sim::state::ProductionOrder {
                 item,
                 cost,
                 progress: 1250,

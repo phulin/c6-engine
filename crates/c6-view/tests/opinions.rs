@@ -1,7 +1,7 @@
 use c6_core::PlayerId;
 use c6_rules::{Difficulty, Leader, modifier::opinion::Opinion};
 use c6_sim::{Command, DiplomacyOrder, Simulator};
-use c6_state::{
+use c6_sim::state::{
     GameState,
     diplomacy::{DiplomaticMission, FirstMeeting, FirstMeetingStage, Representation},
 };
@@ -114,7 +114,7 @@ fn first_meeting_owns_the_pair_until_closed() {
 
 #[test]
 fn border_breach_is_private_until_reported_and_reasons_follow_access() {
-    use c6_state::diplomacy::{OpinionScore, Promise, PromiseKind::Troops, PromiseStatus};
+    use c6_sim::state::diplomacy::{OpinionScore, Promise, PromiseKind::Troops, PromiseStatus};
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     for reported in [false, true] {
@@ -193,7 +193,7 @@ fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
             B,
             A,
             kind,
-            c6_state::diplomacy::OpinionScore {
+            c6_sim::state::diplomacy::OpinionScore {
                 active: true,
                 value,
                 recovery_turns: 0,
@@ -234,7 +234,7 @@ fn maat_is_public_even_without_access_to_random_agendas() {
             B,
             A,
             kind,
-            c6_state::diplomacy::OpinionScore {
+            c6_sim::state::diplomacy::OpinionScore {
                 active: true,
                 value,
                 recovery_turns: 0,

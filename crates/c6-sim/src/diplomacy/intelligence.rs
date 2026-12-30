@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, Mission, Predicate, TargetKind};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     intelligence::{CitizenId, Contact, Source, Visibility},
 };
@@ -49,7 +49,7 @@ pub fn sources(
     let relation = s.diplomacy().get(observer, target);
     if matches!(
         relation.representation,
-        c6_state::diplomacy::Representation::Present(_)
+        crate::state::diplomacy::Representation::Present(_)
     ) {
         active.insert(Source::Mission);
     }
@@ -77,7 +77,7 @@ fn listener(
     s: &GameState,
     observer: PlayerId,
     target: PlayerId,
-) -> Option<&c6_state::espionage::Spy> {
+) -> Option<&crate::state::espionage::Spy> {
     s.players()
         .get(observer)?
         .spies_in_slot_order()

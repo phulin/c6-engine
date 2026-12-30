@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::PlotId;
 use c6_rules::{DistrictRole, ModifierOp, ModifierSource};
-use c6_state::{City, entities::TourismLocation, works::Venue};
+use crate::state::{City, entities::TourismLocation, works::Venue};
 
 #[derive(Default)]
 pub(super) struct Records {

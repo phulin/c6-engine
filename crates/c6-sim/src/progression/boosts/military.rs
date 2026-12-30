@@ -19,7 +19,7 @@ pub(crate) fn unit_created(
     owner: PlayerId,
     kind: UnitKind,
 ) {
-    crate::diplomacy::quests::complete(r, w, owner, c6_state::quests::Quest::TrainUnit(kind));
+    crate::diplomacy::quests::complete(r, w, owner, crate::state::quests::Quest::TrainUnit(kind));
     check_units(r, w, owner, Some(kind), None);
 }
 

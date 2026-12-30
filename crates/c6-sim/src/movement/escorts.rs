@@ -3,7 +3,7 @@
 use super::{MoveError, shares_mobility};
 use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, FormationClass as Class};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 /// FinishMoves spends only this member's points. A nonzero debit
 /// synchronizes the formation's moved flag even on a fresh replacement.

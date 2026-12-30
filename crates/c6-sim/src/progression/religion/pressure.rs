@@ -2,7 +2,7 @@
 //! immediately, including in cities owned by another player.
 use super::{benefits::player_bonus, *};
 use c6_rules::Alliance;
-use c6_state::City;
+use crate::state::City;
 
 pub(super) fn local_pressure(
     rules: &CompiledRules,
@@ -165,7 +165,7 @@ pub(crate) fn project_pressure(
     // A remote conversion can pay an owner's quest even if its
     // pressure can never reach an owned city.
     for q in s.quests().active() {
-        if q.actor == actor && q.objective == c6_state::quests::Quest::ConvertCapital(faith) {
+        if q.actor == actor && q.objective == crate::state::quests::Quest::ConvertCapital(faith) {
             work.push(s.players().get(q.minor)?.capital);
         }
     }
@@ -297,7 +297,7 @@ fn spread(
                     c.add_pressure_q8(faith, amount);
                     // Passive pressure invalidates the recipient even when
                     // rounding leaves every follower count unchanged.
-                    c.next_religion = c6_state::NextReligion::Pending;
+                    c.next_religion = crate::state::NextReligion::Pending;
                 });
                 // An envoy earned here can grant or remove Jerusalem's
                 // Holy Site multiplier before the very next destination.

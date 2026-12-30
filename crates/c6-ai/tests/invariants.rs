@@ -45,13 +45,13 @@ fn self_play_is_bit_deterministic_and_runtime_oracle_holds() {
                 .state()
                 .victory()
                 .expect("an early finish must have a winner");
-            assert_eq!(result.kind, c6_state::VictoryKind::Domination);
+            assert_eq!(result.kind, c6_sim::state::VictoryKind::Domination);
             for (_, p) in a
                 .sim
                 .state()
                 .players()
                 .iter()
-                .filter(|(_, p)| p.kind == c6_state::PlayerKind::Major)
+                .filter(|(_, p)| p.kind == c6_sim::state::PlayerKind::Major)
             {
                 assert_eq!(
                     a.sim
@@ -143,7 +143,7 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
 fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{GovernorKind, Terrain, stock_rules};
-    use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     use std::sync::Arc;
 
     let (rules, ids) = stock_rules();
@@ -320,7 +320,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 fn phase3_trade_routes_religion_and_religious_victory() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_state::{
+    use c6_sim::state::{
         Board, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
     };
     use std::sync::Arc;
@@ -543,7 +543,7 @@ fn nonspatial_writes_preserve_the_position_index() {
     let mut runtime = c6_sim::SimRuntime::rebuild(&state);
     let mut w = state.world_mut(&mut runtime);
     w.move_unit(unit, to);
-    assert!(w.systems().units_at(to).any(|u| u == unit));
+    assert!(w.runtime().units_at(to).any(|u| u == unit));
     *w.player_mut(actor).unwrap().gold_mut() += 100;
     w.set_turn(10);
     w.gameplay_rng().below(10);

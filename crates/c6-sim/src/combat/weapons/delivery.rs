@@ -75,7 +75,7 @@ pub fn project(
             }
         }
         for flight in s.flights() {
-            if let c6_state::air::Base::Carrier(id) = flight.base
+            if let crate::state::air::Base::Carrier(id) = flight.base
                 && losses.contains(&id)
                 && !losses.contains(&flight.unit)
                 && s.units().get(flight.unit)?.owner == actor
@@ -198,7 +198,7 @@ pub(super) fn resolve(
 ) -> Forecast {
     let mut rng = world.state().rng().gameplay;
     let (result, support, exchange) =
-        simulate(rules, world.state(), world.systems(), strike, None, || {
+        simulate(rules, world.state(), world.runtime(), strike, None, || {
             rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
         });
     *world.gameplay_rng() = rng;

@@ -59,7 +59,7 @@ impl PlayerView<'_> {
     pub fn can_force_end_turn(&self) -> bool {
         self.player.alive
             && self.state.active_player() == self.actor
-            && self.state.phase() == c6_state::Phase::Decisions
+            && self.state.phase() == c6_sim::state::Phase::Decisions
             && self.state.pending_capture().is_none()
             && (self.state.congress().agenda.is_empty()
                 || self.state.congress().submitted(self.actor))

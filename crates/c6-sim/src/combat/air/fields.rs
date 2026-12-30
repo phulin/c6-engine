@@ -2,7 +2,7 @@
 //! transferring occupied improvements on unclaimed land to the occupier.
 use super::*;
 
-use c6_state::PlayerKind;
+use crate::state::PlayerKind;
 
 mod improvements;
 
@@ -125,7 +125,7 @@ fn destinations<'a>(
     r: &'a CompiledRules,
     s: &'a GameState,
     u: &'a Unit,
-    player: &'a c6_state::Player,
+    player: &'a crate::state::Player,
     origin: PlotId,
     exclude: Option<Loss>,
     observed: bool,
@@ -206,7 +206,7 @@ fn evacuate_base(
     }
 }
 
-pub(super) fn district_base(r: &CompiledRules, d: &c6_state::District) -> Option<Base> {
+pub(super) fn district_base(r: &CompiledRules, d: &crate::state::District) -> Option<Base> {
     match r.district(d.kind).role {
         DistrictRole::Center => Some(Base::Center(d.city)),
         DistrictRole::Aerodrome => Some(Base::Aerodrome(d.id)),

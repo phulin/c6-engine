@@ -4,7 +4,7 @@ use super::*;
 use crate::disasters::{footprint, resume_with_wind, start_weather_at, wind_options};
 use c6_core::Direction;
 use c6_rules::weather::{STORMS, Weather};
-use c6_state::Board;
+use crate::state::Board;
 
 struct Track<'a> {
     board: &'a Board,

@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::{combat, economy, movement, visibility};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{CompiledRules, barbarians::RecruitTag};
-use c6_state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
+use crate::state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use std::cmp::Reverse;
 
 /// OnCityTransferred runs while the old districts and units still occupy
@@ -233,7 +233,7 @@ pub(crate) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
                 }
             }
             if idle < 6 {
-                let slot = if !builder && needs_repair(r, s, w.systems(), id) {
+                let slot = if !builder && needs_repair(r, s, w.runtime(), id) {
                     3
                 } else {
                     w.gameplay_rng().draw_index(3)
@@ -290,7 +290,7 @@ pub(crate) fn can_mobilize(
                     .filter(|r| !r.cancelled && r.members.is_some())
             })
             .count()
-            < c6_state::entities::Retaliation::LIMIT
+            < crate::state::entities::Retaliation::LIMIT
         && s.is_at_war(actor, raid.attacker)
         && s.cities()
             .get(raid.city)

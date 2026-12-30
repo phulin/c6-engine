@@ -14,7 +14,7 @@ use c6_rules::{
         individuals,
     },
 };
-use c6_state::{
+use crate::state::{
     diplomacy::{CitySettlement, WarCause},
     great_people::Past,
     intelligence::{Contact, Gossip},

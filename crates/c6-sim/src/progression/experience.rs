@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::modifiers;
 use c6_core::UnitId;
 use c6_rules::{Channel, CityState, CompiledRules, ModifierOp, TargetKind, UnitClass};
-use c6_state::{GameState, PlayerKind, Unit};
+use crate::state::{GameState, PlayerKind, Unit};
 
 pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
     r.unit(u.kind).earns_experience() && !u.can_promote()

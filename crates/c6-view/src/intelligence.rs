@@ -2,11 +2,11 @@
 //! or foreign observation records are exposed to the observer.
 use crate::PlayerView;
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
-use c6_state::intelligence::{Contact, Report, Visibility};
+use c6_sim::state::intelligence::{Contact, Report, Visibility};
 
 impl<'a> PlayerView<'a> {
     /// Operations resolved by our own agents, including lost and captive agents.
-    pub fn spy_history(&self) -> &'a [c6_state::espionage::MissionRecord] {
+    pub fn spy_history(&self) -> &'a [c6_sim::state::espionage::MissionRecord] {
         self.player.espionage.missions()
     }
 
@@ -64,7 +64,7 @@ impl<'a> PlayerView<'a> {
 use c6_core::{BuildingKind, DistrictKind, ProjectKind, ReligionId, UnitKind, WonderKind};
 use c6_rules::{GovernorKind, MilitaryFormation};
 use c6_sim::economy;
-use c6_state::{City, PlayerKind, ProductionItem};
+use c6_sim::state::{City, PlayerKind, ProductionItem};
 
 /// XP2 city banners show a posting at Limited, its identity at Open and
 /// establishment at Secret. Foreign ambassadors in a city-state share an icon.
@@ -269,7 +269,7 @@ impl PlayerView<'_> {
 fn opening_agenda_requires_contact_and_open_visibility() {
     use c6_rules::{Leader, OpeningAgenda};
     use c6_sim::Simulator;
-    use c6_state::diplomacy::{DiplomaticMission, Representation};
+    use c6_sim::state::diplomacy::{DiplomaticMission, Representation};
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -278,13 +278,13 @@ fn opening_agenda_requires_contact_and_open_visibility() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let observe = |s: &c6_state::GameState, target| {
+    let observe = |s: &c6_sim::state::GameState, target| {
         let sim = Simulator::from_snapshot(s.clone());
         PlayerView::from_simulator(&sim, a)
             .unwrap()
             .opening_agenda(target)
     };
-    let score = |s: &c6_state::GameState| {
+    let score = |s: &c6_sim::state::GameState| {
         let sim = Simulator::from_snapshot(s.clone());
         PlayerView::from_simulator(&sim, a)
             .unwrap()
@@ -332,7 +332,7 @@ fn opening_agenda_requires_contact_and_open_visibility() {
 fn civic_agenda_and_its_opinion_need_secret_access() {
     use c6_rules::{Leader, RandomAgenda::*, modifier::opinion::Opinion::*};
     use c6_sim::Simulator;
-    use c6_state::diplomacy::{Deal, DiplomaticMission, Representation, Terms};
+    use c6_sim::state::diplomacy::{Deal, DiplomaticMission, Representation, Terms};
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -349,7 +349,7 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     w.player_mut(a)
         .unwrap()
         .insert_tech(sim.stock_ids().printing);
-    let observe = |s: &c6_state::GameState| {
+    let observe = |s: &c6_sim::state::GameState| {
         let sim = Simulator::from_snapshot(s.clone());
         let v = PlayerView::from_simulator(&sim, a).unwrap();
         let reason = v

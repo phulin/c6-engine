@@ -3,7 +3,7 @@
 use super::{
     CompiledRules, GameState, Mission, Outcome, PlayerId, Spy, heist, post_plot, sabotage,
 };
-use c6_state::espionage::{Loot, MissionRecord};
+use crate::state::espionage::{Loot, MissionRecord};
 
 pub(super) fn level(spy: Spy, mission: Mission) -> u8 {
     1 + spy.rank + u8::from(mission.base_roll().is_some() && spy.choices.count() != 0)

@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::RouteTier;
 use c6_sim::{DiplomacyOrder, MovementOrder, UnitOrder};
-use c6_state::{ProductionItem, ProductionOrder};
+use c6_sim::state::{ProductionItem, ProductionOrder};
 
 pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
     let (rules, ids) = stock_rules();
@@ -291,7 +291,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
     for (complete, expected) in [(false, 0), (true, 100)] {
         let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let t = setup(w, 8);
-            w.insert_district(c6_state::District {
+            w.insert_district(c6_sim::state::District {
                 id: c6_core::DistrictId::NONE,
                 city: t.1,
                 kind: stock_rules().1.campus,

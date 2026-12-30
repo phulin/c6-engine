@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{
+use c6_sim::state::{
     ProductionOrder,
     climate::{Consumption, MapSize},
 };
@@ -143,7 +143,7 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
 #[test]
 fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     use c6_rules::Leader;
-    use c6_state::climate::Fuel;
+    use c6_sim::state::climate::Fuel;
     use c6_view::climate::{FloodProtection, FuelFootprint};
     let (r, i) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(

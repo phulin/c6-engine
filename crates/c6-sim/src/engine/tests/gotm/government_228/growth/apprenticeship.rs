@@ -2,7 +2,7 @@
 //! and the graphs do not identify the research queue or starting balance.
 use super::*;
 use crate::progression::{activate_era, boost_tech, credit_science_q8};
-use c6_state::income::TICK;
+use crate::state::income::TICK;
 
 const ACTOR: PlayerId = PlayerId::new(0);
 

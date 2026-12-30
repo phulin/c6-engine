@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{CityState, Leader, ProjectYield};
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 
 fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))

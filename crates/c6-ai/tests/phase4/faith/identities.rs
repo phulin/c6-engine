@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::ReligionKind::{self, *};
-use c6_state::congress::{Issue::WorldReligion, Resolution, Target, Vote};
+use c6_sim::state::congress::{Issue::WorldReligion, Resolution, Target, Vote};
 
 fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
@@ -11,7 +11,7 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
     let (rules, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_climate(|c| c.map_size = Some(c6_state::climate::MapSize::Duel));
+        w.edit_climate(|c| c.map_size = Some(c6_sim::state::climate::MapSize::Duel));
         [
             (A, 2, ids.belief_god_of_craftsmen),
             (B, 18, ids.belief_fertility_rites),
@@ -483,7 +483,7 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
             u.movement_start = c6_core::MovementPoints::from_whole(1)
         });
         w.edit_great_people(|g| {
-            g.past.push(c6_state::great_people::Past {
+            g.past.push(c6_sim::state::great_people::Past {
                 person,
                 cost: 60,
                 turn: 25,

@@ -1,7 +1,7 @@
 //! Compare recorded sources and lifetime credits separately from the live lens.
 use super::*;
 use c6_core::CityId;
-use c6_state::works::Venue;
+use crate::state::works::Venue;
 
 pub(super) fn check(pair: &Value, w: &mut WorldMut<'_>, cities: &[(CityId, &Value)]) {
     let (r, i) = stock_rules();

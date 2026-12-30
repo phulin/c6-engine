@@ -4,7 +4,7 @@ use super::*;
 use crate::{CombatOrder, Command, DiplomacyOrder, GameEvent, UnitOrder, economy::trade};
 use c6_core::{PlotId, RouteTier, UnitId, Yields};
 use c6_rules::{Alliance, Era};
-use c6_state::diplomacy::{Deal, Terms};
+use crate::state::diplomacy::{Deal, Terms};
 
 fn row(x: u32) -> PlotId {
     PlotId::new(16 * 44 + x)

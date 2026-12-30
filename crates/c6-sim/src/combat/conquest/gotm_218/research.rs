@@ -2,7 +2,7 @@
 use super::*;
 use crate::{diplomacy::intelligence::gossip, progression};
 use c6_rules::Era;
-use c6_state::intelligence::{CitizenId, Contact, Gossip, Source};
+use crate::state::intelligence::{CitizenId, Contact, Gossip, Source};
 
 #[test]
 #[ignore = "requires scripts/gotm/research_218.py output"]

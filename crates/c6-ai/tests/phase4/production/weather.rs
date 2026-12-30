@@ -171,7 +171,7 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
 fn category_five_hurricane_spares_japanese_units() {
     let (_, ids) = stock_rules();
     let (mut sim, unit) = prepared(|w, _| {
-        use c6_state::climate::Lowland;
+        use c6_sim::state::climate::Lowland;
         w.player_mut(A).unwrap().set_leader(Some(Leader::Hojo));
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Ocean, false);
@@ -219,7 +219,7 @@ fn category_four_overrides_lowland_pillage_probability() {
         let (mut sim, _) = prepared(|w, _| {
             w.set_terrain(plot(4), Terrain::Ocean, false);
             if lowland {
-                w.set_lowland(plot(3), c6_state::climate::Lowland::OneMeter);
+                w.set_lowland(plot(3), c6_sim::state::climate::Lowland::OneMeter);
             }
             w.set_improvement(plot(3), ids.farm);
         });

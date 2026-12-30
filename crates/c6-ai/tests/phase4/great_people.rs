@@ -10,7 +10,7 @@ use c6_sim::progression::great_people::{
     settle_great_people,
 };
 use c6_sim::{CityOrder, ProgressionOrder};
-use c6_state::{ProductionItem, climate::MapSize};
+use c6_sim::state::{ProductionItem, climate::MapSize};
 
 fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
     PlayerView::from_simulator(sim, id)
@@ -220,7 +220,7 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let award = view.recruitment_moments().next().unwrap();
     assert_eq!(award.person, c.person);
-    assert_eq!(award.kind, c6_state::great_people::RecruitmentKind::Faith);
+    assert_eq!(award.kind, c6_sim::state::great_people::RecruitmentKind::Faith);
     assert_eq!(award.era_score, 3);
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
@@ -335,7 +335,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
 
 #[test]
 fn theater_earns_three_classes_and_congress_blocks_all_sources_including_projects() {
-    use c6_state::congress::{Resolution, Target};
+    use c6_sim::state::congress::{Resolution, Target};
     let (r, ids) = stock_rules();
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -515,7 +515,7 @@ mod wonder_rewards;
 fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
     use super::collections::{advance, create};
     use c6_sim::progression::works::{self, Order};
-    use c6_state::works::{Slot, Venue};
+    use c6_sim::state::works::{Slot, Venue};
 
     let (r, ids) = stock_rules();
     let broadway = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;

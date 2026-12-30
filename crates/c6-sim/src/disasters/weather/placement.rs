@@ -7,7 +7,7 @@ use c6_rules::{
     disasters::Source,
     weather::{Weather, winds},
 };
-use c6_state::{Board, GameState, PlayerKind};
+use crate::state::{Board, GameState, PlayerKind};
 
 /// XP2 tests ocean adjacency by the size of each connected water body.
 /// Lakes and ice still count toward area, but ice cannot provide an entrance.

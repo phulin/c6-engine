@@ -25,8 +25,8 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             // both leaders win the game diplomatically before the expedition.
             let mut cmd = direct(v, rng, center, marched);
             if let Command::Vote(ref mut ballot) = cmd {
-                if matches!(ballot.choice.target, c6_state::congress::Target::Player(_)) {
-                    ballot.choice.target = c6_state::congress::Target::Player(ROME);
+                if matches!(ballot.choice.target, c6_sim::state::congress::Target::Player(_)) {
+                    ballot.choice.target = c6_sim::state::congress::Target::Player(ROME);
                     ballot.choice.support = false;
                 } else if (v.turn() / 30) % 2 == v.actor().raw() {
                     ballot.choice.support = !ballot.choice.support;
@@ -81,7 +81,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         && let Some((unit, _)) = v.owned_units().find(|(unit, u)| {
             u.kind == i.warrior
                 && v.can_automate_explore(*unit)
-                && u.standing_order == c6_state::StandingOrder::None
+                && u.standing_order == c6_sim::state::StandingOrder::None
         })
     {
         return Command::Movement(MovementOrder::AutomateExplore { unit });
@@ -188,7 +188,7 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                     .unwrap();
                 assert_eq!(
                     work.artifact,
-                    Some(c6_state::archaeology::Artifact {
+                    Some(c6_sim::state::archaeology::Artifact {
                         origin: player,
                         ..offer
                     })

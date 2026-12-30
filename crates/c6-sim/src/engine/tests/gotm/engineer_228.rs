@@ -47,7 +47,7 @@ fn gotm_228_engineer_path() {
         None,
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+    visibility::refresh_all(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
 
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);
     let path = query
@@ -76,7 +76,7 @@ fn gotm_228_engineer_path() {
         )
     );
     assert!(!movement::orders::ready_to_move(&sim.state, actor, unit));
-    let steps = sim.state.world_mut(&mut sim.runtime).take_waypoints(unit);
+    let steps = sim.state.live_world(&sim.rules, &mut sim.runtime).take_waypoints(unit);
     assert_eq!(steps.len(), nodes.len() - 1);
     for (step, row) in steps.iter().rev().zip(&nodes[1..]) {
         assert_eq!(

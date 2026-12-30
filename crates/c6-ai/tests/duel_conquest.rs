@@ -8,7 +8,7 @@ use c6_sim::{
     CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent, MatchConfig,
     MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder, combat::CombatTarget,
 };
-use c6_state::{Phase, PlayerKind, ProductionItem, VictoryKind};
+use c6_sim::state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_view::PlayerView;
 
 #[path = "campaign/finish.rs"]

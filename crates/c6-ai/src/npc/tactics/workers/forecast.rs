@@ -35,7 +35,7 @@ pub(in crate::npc) fn resource<'a>(
             if add > 0
                 && v.congress_resolutions()
                     .iter()
-                    .any(|r| r.target == c6_state::congress::Target::Luxury(k) && !r.support)
+                    .any(|r| r.target == c6_sim::state::congress::Target::Luxury(k) && !r.support)
             {
                 return 0;
             }
@@ -237,7 +237,7 @@ pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) ->
 }
 
 pub(super) fn queued(v: &PlayerView<'_>, plot: PlotId) -> bool {
-    use c6_state::ProductionItem::*;
+    use c6_sim::state::ProductionItem::*;
     v.owned_cities().any(|(_, c)| {
         c.queue
             .iter()

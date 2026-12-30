@@ -3,7 +3,7 @@ mod duel_intelligence;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::espionage::{self, Order, Outcome};
-use c6_state::{ProductionItem, espionage::Mission};
+use c6_sim::state::{ProductionItem, espionage::Mission};
 
 pub(super) fn training() -> (Simulator, CityId) {
     training_at_speed(c6_rules::GameSpeed::Standard)
@@ -389,7 +389,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
 
 #[test]
 fn guard_district_changes_the_weighted_result_for_the_same_draw() {
-    use c6_state::espionage::{Spy, Station};
+    use c6_sim::state::espionage::{Spy, Station};
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -493,7 +493,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
 }
 
 fn heist() -> (Simulator, CityId, CityId) {
-    use c6_state::works::{Slot, Work};
+    use c6_sim::state::works::{Slot, Work};
     let (rules, ids) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
@@ -527,7 +527,7 @@ fn heist() -> (Simulator, CityId, CityId) {
                 creator: UnitId::new(creator),
                 slot: Slot {
                     city,
-                    venue: c6_state::works::Venue::Building(building),
+                    venue: c6_sim::state::works::Venue::Building(building),
                     index,
                 },
                 movable_on: 60,
@@ -563,7 +563,7 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     assert_eq!(stolen[0].movable_on, 60);
     assert_eq!(
         stolen[0].slot.venue,
-        c6_state::works::Venue::Building(stock_rules().1.palace)
+        c6_sim::state::works::Venue::Building(stock_rules().1.palace)
     );
     assert_eq!(stolen[0].slot.city, home);
     let left = &sim.state().cities().get(city).unwrap().works;
@@ -582,19 +582,19 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let ids = stock_rules().1;
         if close_source {
             w.edit_works(city, |works| {
-                works.retain(|work| work.slot.venue == c6_state::works::Venue::Building(ids.palace))
+                works.retain(|work| work.slot.venue == c6_sim::state::works::Venue::Building(ids.palace))
             });
         } else {
             w.edit_works(home, |works| {
-                works.push(c6_state::works::Work {
+                works.push(c6_sim::state::works::Work {
                     relic: None,
                     authorship: None,
                     artifact: None,
                     kind: c6_rules::WorkKind::Music,
                     creator: UnitId::new(80),
-                    slot: c6_state::works::Slot {
+                    slot: c6_sim::state::works::Slot {
                         city: home,
-                        venue: c6_state::works::Venue::Building(ids.palace),
+                        venue: c6_sim::state::works::Venue::Building(ids.palace),
                         index: 0,
                     },
                     movable_on: 0,
@@ -871,7 +871,7 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
 #[test]
 fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promise() {
     use super::pacts::reload;
-    use c6_state::diplomacy::PromiseKind::Espionage;
+    use c6_sim::state::diplomacy::PromiseKind::Espionage;
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();

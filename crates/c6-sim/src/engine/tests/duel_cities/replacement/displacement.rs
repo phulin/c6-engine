@@ -7,7 +7,7 @@ use crate::{
     diplomacy::{conquest, deals::Order, loyalty::Rebellion},
     lifecycle::ownership,
 };
-use c6_state::{
+use crate::state::{
     StandingOrder,
     air::Base,
     diplomacy::{CitySettlement, WarCause},

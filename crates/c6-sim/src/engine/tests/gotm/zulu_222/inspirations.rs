@@ -199,7 +199,7 @@ fn gotm_222_inspirations() {
                 .get(actor)
                 .unwrap()
                 .civic_progress_precise(d.kind.index()),
-            i64::from(num(ticks)) * c6_state::income::TICK
+            i64::from(num(ticks)) * crate::state::income::TICK
         );
     }
 }

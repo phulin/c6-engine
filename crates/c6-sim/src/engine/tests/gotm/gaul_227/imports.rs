@@ -1,7 +1,7 @@
 //! T221 closing accounts, separate from earlier postings and worker trials.
 use super::*;
 use c6_rules::ResourceClass::{Bonus, Luxury};
-use c6_state::diplomacy::{Deal, Terms};
+use crate::state::diplomacy::{Deal, Terms};
 
 #[test]
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]
@@ -519,7 +519,7 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
 
 #[test]
 fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
-    use c6_state::reports::GrowthWarning::*;
+    use crate::state::reports::GrowthWarning::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -585,7 +585,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
             assert!(
                 events[warning + 3..].iter().any(|e| {
                     matches!(e, GameEvent::CityPlot(row)
-                    if row.change == c6_state::reports::CityPlotChange::Acquired)
+                    if row.change == crate::state::reports::CityPlotChange::Acquired)
                 }),
                 "{events:?}"
             );

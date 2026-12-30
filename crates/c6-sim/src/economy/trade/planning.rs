@@ -6,7 +6,7 @@ use super::*;
 /// In fog even the choice of corridor may reveal unseen improvements.
 fn visible_path<'a>(
     state: &'a GameState,
-    player: &c6_state::Player,
+    player: &crate::state::Player,
     from: CityId,
     to: CityId,
 ) -> Option<&'a [PlotId]> {

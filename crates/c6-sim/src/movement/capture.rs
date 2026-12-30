@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::GameState;
+use crate::state::GameState;
 
 /// A multi-unit captor tests CanAddUnit, including colocation, against
 /// the victim's original formation. Success does not link the new unit.
@@ -99,7 +99,7 @@ fn replace_as(
         && w.state()
             .players()
             .get(owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
     {
         w.record_barbarian_capture(id, captor);
     }
@@ -113,8 +113,8 @@ fn replace_as(
             u.charges = previous.build_charges(r);
         }
         u.hp = match convert {
-            Some(kind) if r.unit(kind).melee > 0 => c6_state::Unit::MAX_HP / 4,
-            Some(_) => c6_state::Unit::MAX_HP,
+            Some(kind) if r.unit(kind).melee > 0 => crate::state::Unit::MAX_HP / 4,
+            Some(_) => crate::state::Unit::MAX_HP,
             None => previous.hp,
         };
         u.embarked = previous.embarked;
@@ -176,7 +176,7 @@ pub(crate) fn clear(
     }
     let actor = w.state().units().get(captor).unwrap().owner;
     let targets: Vec<_> = w
-        .systems()
+        .runtime()
         .units_at(plot)
         .filter(|&id| {
             let Some(u) = w.state().units().get(id) else {

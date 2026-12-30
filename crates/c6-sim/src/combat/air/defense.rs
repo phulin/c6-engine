@@ -22,7 +22,7 @@ impl Defense {
         self,
         rules: &CompiledRules,
         state: &GameState,
-        observer: &c6_state::Player,
+        observer: &crate::state::Player,
     ) -> Self {
         let visible = |id: &UnitId| {
             state

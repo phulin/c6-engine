@@ -155,7 +155,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
         w.take_progress()
             .filter(|d| matches!(
                 d,
-                c6_state::Report::PatronageWar {
+                crate::state::Report::PatronageWar {
                     a: M,
                     b: A,
                     declared: false
@@ -181,7 +181,7 @@ fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
     let dest = home(&w, M);
     let before = w.state().cities().get(src).unwrap().pressure_q8(faith);
     let trader = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
-    w.add_trade_route(c6_state::TradeRoute {
+    w.add_trade_route(crate::state::TradeRoute {
         origin: src,
         destination: dest,
         path: (103..=112).map(PlotId::new).collect(),

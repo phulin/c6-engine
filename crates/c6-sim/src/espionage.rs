@@ -20,8 +20,8 @@ use crate::WorldMut;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
-use c6_state::espionage::{Assignment, Mission, Spy, Station};
-use c6_state::{GameState, Player, PlayerKind};
+use crate::state::espionage::{Assignment, Mission, Spy, Station};
+use crate::state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,10 +53,10 @@ pub enum Order {
     },
 }
 
-pub use c6_state::espionage::Outcome;
+pub use crate::state::espionage::Outcome;
 mod history;
 mod notices;
-use c6_state::espionage::{Escape, NoticeKind};
+use crate::state::espionage::{Escape, NoticeKind};
 
 /// Refresh known forces, including support units that count toward border warnings.
 pub(crate) fn survey(
@@ -66,14 +66,14 @@ pub(crate) fn survey(
     actor: PlayerId,
     activation: bool,
 ) {
-    let mut seen = std::mem::take(&mut world.systems_mut().scratch.spotted);
+    let mut seen = std::mem::take(&mut world.runtime_mut().scratch.spotted);
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
         return;
     };
 
     seen.clear();
-    seen.extend(world.systems().visible_units(&p.visible).filter(|&id| {
+    seen.extend(world.runtime().visible_units(&p.visible).filter(|&id| {
         state.units().get(id).is_some_and(|u| {
             let def = rules.unit(u.kind);
             def.formation != c6_rules::FormationClass::Civilian
@@ -82,7 +82,7 @@ pub(crate) fn survey(
         })
     }));
     world.observe_armies(actor, &seen, activation);
-    world.systems_mut().scratch.spotted = seen;
+    world.runtime_mut().scratch.spotted = seen;
 }
 
 pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
@@ -652,7 +652,7 @@ pub fn settle(
         .next_unit_instance(cursor)
     {
         cursor = slot + 1;
-        if let c6_state::UnitInstance::Spy(index) = instance {
+        if let crate::state::UnitInstance::Spy(index) = instance {
             check_operation(rules, ids, world, actor, index, events);
         }
     }
@@ -926,7 +926,7 @@ fn spy_report(
 ) {
     use crate::diplomacy::intelligence::gossip::{self, Gossip};
     // Game::Eras subscribes to the success signal, after the payout.
-    crate::progression::ages::quests::award(rules, w, actor, c6_state::EraQuest::SpyMission);
+    crate::progression::ages::quests::award(rules, w, actor, crate::state::EraQuest::SpyMission);
     let host = at.owner;
     if !w
         .state()

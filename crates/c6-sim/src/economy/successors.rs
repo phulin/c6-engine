@@ -3,7 +3,7 @@
 use super::{stockpile, trainable_unit_type};
 use c6_core::UnitKind;
 use c6_rules::CompiledRules;
-use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
+use crate::state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 
 fn next(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
     let base = r.unit(kind).upgrade_to?;

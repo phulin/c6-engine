@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::combat::{self, weapons::forecast};
-use c6_state::{
+use c6_sim::state::{
     air::Base,
     diplomacy::{Deal, Terms, WarCause},
 };

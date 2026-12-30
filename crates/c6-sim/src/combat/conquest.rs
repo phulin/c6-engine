@@ -4,7 +4,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{PendingCapture, PlayerKind};
+use crate::state::{PendingCapture, PlayerKind};
 
 /// Compare overkill before applying the non-major raze protection.
 /// A tie favors the attacker.
@@ -116,7 +116,7 @@ fn clear_garrison(
     owner: c6_core::PlayerId,
     offlimits: Option<CityId>,
 ) {
-    let mut units: Vec<_> = w.systems().units_at(plot).collect();
+    let mut units: Vec<_> = w.runtime().units_at(plot).collect();
     // Each layer resolves in reverse arrival order. A stationed spy
     // belongs to the separate spy roster, handled on city transfer.
     units.reverse();
@@ -176,7 +176,7 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
             crate::diplomacy::agendas::structure(r, w, city);
             w.remove_city_building(city, b.kind);
             w.edit_works(city, |works| {
-                works.retain(|work| work.slot.venue != c6_state::works::Venue::Building(b.kind))
+                works.retain(|work| work.slot.venue != crate::state::works::Venue::Building(b.kind))
             });
         } else if center && b.outer_defense_hp > 0 {
             crate::diplomacy::agendas::structure(r, w, city);

@@ -38,7 +38,7 @@ pub(crate) fn production_bonus_q8(
         Channel::DistrictProductionPercent | Channel::BuildingProductionPercent
     ) && let Some(city) = ctx.city.get(state)
     {
-        use c6_state::{ProductionItem::*, entities::ConstructionRounding};
+        use crate::state::{ProductionItem::*, entities::ConstructionRounding};
         let data = &city.construction_rounding;
         let district = |k| ConstructionRounding::for_district(&data.districts, k);
         match (channel, ctx.city.production) {

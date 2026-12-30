@@ -157,7 +157,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     w.edit_city(city, |c| {
         c.population = if sea { 3 } else { 4 };
         c.food_stored = 800;
-        c.previous_production = Some(c6_state::PreviousProduction::Unit(ids.warrior));
+        c.previous_production = Some(crate::state::PreviousProduction::Unit(ids.warrior));
         // Prior owner cooldowns are controls. Neither should survive capture.
         c.growth_notices.starvation = Some(146);
         c.growth_notices.housing = Some(146);
@@ -207,7 +207,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         r,
         &mut w,
         city,
-        c6_state::ProductionItem::District { kind, plot: site },
+        crate::state::ProductionItem::District { kind, plot: site },
     );
     if !sea {
         let district = w.state().board().district(site).unwrap();
@@ -263,7 +263,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     );
     if repair {
         let district = w.state().board().district(site).unwrap();
-        let item = c6_state::ProductionItem::RepairDistrict(district);
+        let item = crate::state::ProductionItem::RepairDistrict(district);
         let cost = economy::city_production_cost_hundredths(r, w.state(), c, item);
         assert_eq!(cost, 3300);
         assert_eq!(
@@ -274,7 +274,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
             r,
             &mut w,
             city,
-            c6_state::ProductionOrder {
+            crate::state::ProductionOrder {
                 item,
                 cost,
                 progress: 0,
@@ -338,7 +338,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
 // the same starting loyalty instead triggers a transfer after assignment.
 #[test]
 fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
-    use c6_state::{ProductionItem, ProductionOrder};
+    use crate::state::{ProductionItem, ProductionOrder};
     let (r, ids) = stock_rules();
     for train in [false, true] {
         let mut s = world_for_pair();
@@ -403,7 +403,7 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
 #[test]
 fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_district_signal() {
     use c6_rules::PolicySlotKind;
-    use c6_state::{PolicyPlacement, PolicyPosition, ProductionItem};
+    use crate::state::{PolicyPlacement, PolicyPosition, ProductionItem};
     let (r, i) = stock_rules();
     let legacy = r
         .policies

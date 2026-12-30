@@ -265,7 +265,7 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
 
 #[test]
 fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
-    use c6_state::{Report, governors::GovernorEvent, reports::ResearchCompletion};
+    use crate::state::{Report, governors::GovernorEvent, reports::ResearchCompletion};
     let (r, i) = stock_rules();
     let limit = c6_rules::GovernorKind::TITLE_LIMIT;
     let mut s = duel();

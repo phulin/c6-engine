@@ -4,7 +4,7 @@ use crate::{
     diplomacy::congress,
     espionage::{self as spies, Order},
 };
-use c6_state::{
+use crate::state::{
     congress::{Issue, Resolution, Target, Vote},
     espionage::{Mission::*, Spy, Station},
 };
@@ -157,7 +157,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
 fn gotm_226_grievances_at_declaration_and_interception() {
     use crate::diplomacy::{apply_declare_war, statements};
     use c6_rules::modifier::opinion::Opinion;
-    use c6_state::diplomacy::{Deal, GrievanceReason::*, PromiseKind, Terms};
+    use crate::state::diplomacy::{Deal, GrievanceReason::*, PromiseKind, Terms};
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),

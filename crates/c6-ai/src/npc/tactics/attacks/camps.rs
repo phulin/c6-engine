@@ -324,7 +324,7 @@ impl MinorSeat {
             // ExecuteCampDefense with no victim calls ExecuteMoveToPlot
             // with saveMoves=false, including when already on the camp.
             let order = if u.plot == camp {
-                (u.standing_order != c6_state::StandingOrder::Fortify && v.can_fortify(unit))
+                (u.standing_order != c6_sim::state::StandingOrder::Fortify && v.can_fortify(unit))
                     .then_some(Command::Movement(MovementOrder::FortifyUnit { unit }))
             } else {
                 q.ordered(unit, camp, MovePolicy::MOVE, None)

@@ -3,7 +3,7 @@ use crate::SimRuntime;
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, training::Training};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 pub(crate) fn targets(
     r: &CompiledRules,

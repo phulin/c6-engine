@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::CityOrder;
-use c6_state::ProductionItem::{self, Building, Project};
+use c6_sim::state::ProductionItem::{self, Building, Project};
 
 fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     let (r, _) = stock_rules();

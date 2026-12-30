@@ -2,7 +2,7 @@
 use super::unit_sight;
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use c6_state::{Board, GameState, reports::SightTerrain};
+use crate::state::{Board, GameState, reports::SightTerrain};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

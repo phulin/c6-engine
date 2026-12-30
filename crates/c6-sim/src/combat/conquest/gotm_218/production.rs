@@ -2,7 +2,7 @@
 //! production. Its exact turn and the pre-completion credit are controls.
 use super::*;
 use crate::WorldMut;
-use c6_state::{PreviousProduction as Previous, ProductionItem as Item, ProductionOrder};
+use crate::state::{PreviousProduction as Previous, ProductionItem as Item, ProductionOrder};
 
 fn enqueue(w: &mut WorldMut<'_>, city: c6_core::CityId, item: Item) {
     let (r, _) = stock_rules();

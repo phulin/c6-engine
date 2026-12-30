@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{GovernorKind as G, MilitaryFormation};
-use c6_state::espionage::Station;
+use c6_sim::state::espionage::Station;
 use c6_view::{GovernorIntelligence, ProductionType};
 
 fn survey(w: &mut WorldMut<'_>, city: CityId) {

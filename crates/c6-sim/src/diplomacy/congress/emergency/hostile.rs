@@ -2,7 +2,7 @@
 use super::*;
 use crate::diplomacy::war;
 use c6_core::{CityId, EntityId, ReligionId, UnitId};
-use c6_state::{PlayerKind, congress::EmergencyReward};
+use crate::state::{PlayerKind, congress::EmergencyReward};
 mod ranking;
 
 pub(super) fn invited(
@@ -355,7 +355,7 @@ pub(super) fn reward(
                     w,
                     m.player,
                     UnitId::NONE,
-                    c6_state::works::RelicSource::Unspecified,
+                    crate::state::works::RelicSource::Unspecified,
                 )
             }
             super::super::rewards::favor(r, w, m.player, 100);

@@ -4,7 +4,7 @@ use super::*;
 use crate::progression;
 use c6_core::CityId;
 use c6_rules::GovernorPromotion::Connoisseur;
-use c6_state::income::TICK;
+use crate::state::income::TICK;
 
 mod science;
 mod universities;
@@ -594,9 +594,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     unreachable!()
                 };
                 assert!(matches!(w.state().intelligence().occurrences().last(),
-                    Some(c6_state::intelligence::Occurrence::Incident(item))
+                    Some(crate::state::intelligence::Occurrence::Incident(item))
                     if item.turn == w.state().turn() && item.subject == A &&
-                    item.kind == c6_state::intelligence::Gossip::Wonder(second, kind)));
+                    item.kind == crate::state::intelligence::Gossip::Wonder(second, kind)));
                 w.set_improvement(PlotId::new(2923), i.mine);
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }
@@ -852,7 +852,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
             branch
                 .state()
                 .history()
-                .contains(&(A, c6_state::MomentKey::UniqueDistrict(kind)))
+                .contains(&(A, crate::state::MomentKey::UniqueDistrict(kind)))
         );
         branch.add_city_building(cities[2], i.monument);
         branch.edit_city(cities[3], |c| c.population += 1);

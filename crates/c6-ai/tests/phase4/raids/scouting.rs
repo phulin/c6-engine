@@ -120,11 +120,11 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
             w.edit_unit(id, |u| u.tribe = Some(t));
         }
         w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_state::Expedition {
+            t.expedition = Some(c6_sim::state::Expedition {
                 target: target(city),
                 assault: true,
                 members: vec![guard, near, charge],
-                progress: c6_state::ExpeditionProgress::Recruited,
+                progress: c6_sim::state::ExpeditionProgress::Recruited,
             })
         });
         for i in 0..192 {
@@ -166,11 +166,11 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             let unit = spawn(w, C, spec, 15);
             w.edit_unit(unit, |u| u.tribe = Some(t));
             w.edit_tribe(t, |t| {
-                t.expedition = Some(c6_state::Expedition {
+                t.expedition = Some(c6_sim::state::Expedition {
                     target: target(city),
                     assault: false,
                     members: vec![unit],
-                    progress: c6_state::ExpeditionProgress::Recruited,
+                    progress: c6_sim::state::ExpeditionProgress::Recruited,
                 })
             });
             for i in 0..192 {
@@ -262,11 +262,11 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
             w.edit_unit(id, |u| u.tribe = Some(t));
         }
         w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_state::Expedition {
+            t.expedition = Some(c6_sim::state::Expedition {
                 target: target(city),
                 assault: true,
                 members: vec![guard, other, charge],
-                progress: c6_state::ExpeditionProgress::Recruited,
+                progress: c6_sim::state::ExpeditionProgress::Recruited,
             })
         });
         (guard, charge)
@@ -300,7 +300,7 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
             .as_ref()
             .unwrap()
             .progress,
-        c6_state::ExpeditionProgress::Recruited
+        c6_sim::state::ExpeditionProgress::Recruited
     );
 }
 

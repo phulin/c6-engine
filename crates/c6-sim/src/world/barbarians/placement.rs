@@ -2,7 +2,7 @@
 //! whole region even if the historical spacing check then vetoes the site.
 use c6_core::{BitSet, EntityId, PlotId, StockRng};
 use c6_rules::{Difficulty, Feature};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 pub(super) const SPACING: u32 = 7;
 const CITY_MIN: u32 = 4;
@@ -187,7 +187,7 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use c6_state::Player;
+    use crate::state::Player;
 
     #[test]
     fn target_truncates_before_first_wave_percentage_and_then_refills_one_at_a_time() {
@@ -378,7 +378,7 @@ mod eligibility {
     use super::*;
     use crate::world::barbarians::scenarios::setup;
     use c6_core::{CityId, NaturalWonderKind, WonderKind};
-    use c6_state::{WonderSite, climate::Lowland};
+    use crate::state::{WonderSite, climate::Lowland};
 
     #[test]
     fn flooded_plots_and_even_passable_natural_wonders_cannot_host_camps() {

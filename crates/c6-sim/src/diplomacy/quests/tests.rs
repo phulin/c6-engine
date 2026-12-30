@@ -2,7 +2,7 @@ use super::*;
 use crate::{SimRuntime, economy, progression, world::spawn_unit};
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
-use c6_state::{
+use crate::state::{
     Board, Player, ProductionItem, Religion,
     diplomacy::{Deal, Terms},
 };
@@ -383,14 +383,14 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
         crate::lifecycle::apply_found_city(r, ids, &mut w, A, settler, plot, String::new());
     }
     let idle = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
-    w.edit_unit(idle, |u| u.standing_order = c6_state::StandingOrder::Sleep);
+    w.edit_unit(idle, |u| u.standing_order = crate::state::StandingOrder::Sleep);
     let other = spawn_unit(r, &mut w, A, ids.trader, PlotId::new(108), None);
     crate::lifecycle::ownership::transfer(r, &mut w, old, B, 100);
     let relocated = w.state().units().get(idle).unwrap();
     assert_eq!(relocated.plot, first);
     assert!(relocated.movement.is_zero());
     assert!(relocated.acted_this_turn);
-    assert_eq!(relocated.standing_order, c6_state::StandingOrder::None);
+    assert_eq!(relocated.standing_order, crate::state::StandingOrder::None);
     assert_eq!(w.state().units().get(other).unwrap().plot, PlotId::new(108));
 }
 

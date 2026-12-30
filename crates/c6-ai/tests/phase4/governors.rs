@@ -5,7 +5,7 @@ use c6_sim::{
     modifiers::{self, EvalContext},
     progression,
 };
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
     w.edit_governors(A, |gov, posts| {
@@ -272,7 +272,7 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
     for p in &rules.projects {
         w.edit_city(city, |c| {
             c.queue.clear();
-            c.queue.push(c6_state::ProductionOrder {
+            c.queue.push(c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(p.kind),
                 cost: 1000,
                 progress: 0,

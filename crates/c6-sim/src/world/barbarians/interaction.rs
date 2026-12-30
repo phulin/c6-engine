@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ClanKind};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
     // XP2 GetTribeByCampLocation searches the chronological ledger. A

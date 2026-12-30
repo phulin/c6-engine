@@ -3,7 +3,7 @@
 use super::*;
 use crate::npc::{MinorSeat, tactics::Progress};
 use c6_core::UnitId;
-use c6_state::income::TICK;
+use c6_sim::state::income::TICK;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

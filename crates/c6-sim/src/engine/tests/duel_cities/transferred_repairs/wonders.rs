@@ -7,7 +7,7 @@ use crate::{
 };
 use c6_core::{UnitId, WonderKind, Yields};
 use c6_rules::{Channel, GreatPersonClass, RuleFlag, TargetKind, WorkKind};
-use c6_state::works::{Slot, Venue, Work};
+use crate::state::works::{Slot, Venue, Work};
 
 fn kind(key: &str) -> WonderKind {
     stock_rules()

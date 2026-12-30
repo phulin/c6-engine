@@ -4,7 +4,7 @@ use super::*;
 use crate::{BuilderAction, diplomacy::loyalty::Rebellion, lifecycle::ownership};
 use c6_core::{ImprovementKind, ResourceKind};
 use c6_rules::Feature;
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 fn clear(w: &mut WorldMut<'_>, plot: PlotId) {
     w.set_feature(plot, Feature::None);
@@ -355,7 +355,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
 
 #[test]
 fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
-    use c6_state::congress::{Resolution, Target};
+    use crate::state::congress::{Resolution, Target};
     let (r, i) = stock_rules();
     let (mut s, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
@@ -420,7 +420,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
 
 #[test]
 fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment() {
-    use c6_state::intelligence::{Contact, Gossip};
+    use crate::state::intelligence::{Contact, Gossip};
     let (r, _) = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(3);
@@ -474,7 +474,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
             .history()
             .contains(&(ROME, MomentKey::SeasideResort))
     );
-    w.set_pending_capture(Some(c6_state::PendingCapture {
+    w.set_pending_capture(Some(crate::state::PendingCapture {
         city,
         previous_owner: CHINA,
     }));
@@ -510,7 +510,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     let mut sim = ready(s);
     let order = Command::City(CityOrder::Construct {
         city,
-        request: c6_state::ConstructionRequest::Wonder {
+        request: crate::state::ConstructionRequest::Wonder {
             kind,
             plot: Some(b),
         },

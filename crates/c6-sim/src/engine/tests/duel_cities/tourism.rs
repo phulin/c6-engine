@@ -6,7 +6,7 @@ use c6_rules::{
     great_people::{IndividualId, individuals},
     works::{Artwork, Collection, Object},
 };
-use c6_state::{
+use crate::state::{
     VictoryKind,
     great_people::Past,
     works::{Venue, Work},
@@ -325,7 +325,7 @@ fn district_and_collection_round_separately_before_plot_distribution() {
 
 #[test]
 fn alliance_share_samples_at_application_and_preserves_q8_carry() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
@@ -345,7 +345,7 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
         },
     });
     w.set_alliance_points(ROME, CHINA, 960);
-    w.add_trade_route(c6_state::TradeRoute {
+    w.add_trade_route(crate::state::TradeRoute {
         owner: CHINA,
         origin: city,
         destination,
@@ -375,7 +375,7 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
 #[test]
 fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building() {
     use c6_core::UnitId;
-    use c6_state::works::Slot;
+    use crate::state::works::Slot;
     let (r, i) = stock_rules();
     let mut s = duel();
     let original = capital(&s, CHINA);
@@ -392,7 +392,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
         &mut w,
         CHINA,
         UnitId::NONE,
-        c6_state::works::RelicSource::Unspecified,
+        crate::state::works::RelicSource::Unspecified,
     );
     let first = w.state().cities().get(original).unwrap().works[0];
     // Noncombat loss leaves an empty Palace collection behind. A
@@ -430,7 +430,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
         &mut w,
         CHINA,
         UnitId::NONE,
-        c6_state::works::RelicSource::Unspecified,
+        crate::state::works::RelicSource::Unspecified,
     );
     settle_tourism(r, &mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
@@ -520,7 +520,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         }
     }
     let options = w.state().victory_options();
-    w.set_victory_options(c6_state::VictoryOptions {
+    w.set_victory_options(crate::state::VictoryOptions {
         culture: false,
         ..options
     });

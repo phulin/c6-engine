@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{
+use c6_sim::state::{
     congress::{Resolution, Target},
     diplomacy::{GrievanceReason::*, PromiseKind::*},
 };

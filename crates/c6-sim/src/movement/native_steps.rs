@@ -6,7 +6,7 @@ use crate::movement::search::MovementPolicy as Policy;
 use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
 use c6_core::{Direction, MovementPoints as Mp, UnitKind};
 use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
-use c6_state::{Board, Player, PlayerKind};
+use crate::state::{Board, Player, PlayerKind};
 use serde_json::Value;
 
 type Hex = (u16, u16);
@@ -1210,7 +1210,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
         r,
         &mut w,
         city,
-        c6_state::ProductionItem::District {
+        crate::state::ProductionItem::District {
             kind: ids.encampment,
             plot: post,
         },
@@ -1444,7 +1444,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 
     // Standard 46, 193554. A healthy third-party warrior can be
     // attacked by the scout, but cannot cover our builder.
-    w.edit_unit(guard, |u| u.hp = c6_state::Unit::MAX_HP);
+    w.edit_unit(guard, |u| u.hp = crate::state::Unit::MAX_HP);
     w.transfer_unit(guard, PlayerId::new(2));
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w);
@@ -1850,7 +1850,7 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
         r,
         &mut w,
         city,
-        c6_state::ProductionItem::District {
+        crate::state::ProductionItem::District {
             kind: ids.encampment,
             plot: post,
         },
@@ -1965,12 +1965,12 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
     );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w);
-    let order = |allow_attack| c6_state::StandingOrder::MoveTo {
+    let order = |allow_attack| crate::state::StandingOrder::MoveTo {
         destination: PlotId::new(56),
         allow_attack,
     };
     for (hp, activity, threatens) in [
-        (16, c6_state::StandingOrder::None, true),
+        (16, crate::state::StandingOrder::None, true),
         (16, order(false), false),
         (16, order(true), true),
         (31, order(false), true),
@@ -2008,7 +2008,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     );
     w.edit_unit(scout, |u| {
         u.hp = 13;
-        u.standing_order = c6_state::StandingOrder::MoveTo {
+        u.standing_order = crate::state::StandingOrder::MoveTo {
             destination: PlotId::new(56),
             allow_attack: false,
         };
@@ -2381,7 +2381,7 @@ fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
     let founder = spawn_unit(r, &mut w, owner, ids.settler, center, None);
     let city =
         crate::lifecycle::apply_found_city(r, ids, &mut w, owner, founder, center, String::new());
-    w.place_wonder_site(c6_state::WonderSite {
+    w.place_wonder_site(crate::state::WonderSite {
         plot,
         city,
         kind: ids.oracle,

@@ -15,7 +15,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
-use c6_state::PlayerKind;
+use crate::state::PlayerKind;
 pub(crate) use recruitment::{activate, combat_loss};
 
 /// TurnManager samples the era even for barbarians, before AI control
@@ -176,7 +176,7 @@ pub(super) fn disperse(
             world,
             actor,
             plot,
-            c6_state::archaeology::Source::Camp,
+            crate::state::archaeology::Source::Camp,
             None,
         );
         if let Some(civic) = rules.camp_inspiration {
@@ -194,7 +194,7 @@ pub(super) fn disperse(
 mod tests {
     use super::*;
     use c6_rules::{Terrain, stock_rules};
-    use c6_state::{Board, GameState, Player};
+    use crate::state::{Board, GameState, Player};
 
     #[test]
     fn free_research_and_rounding_follow_the_standard_rules() {

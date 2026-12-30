@@ -101,8 +101,8 @@ pub(crate) fn grant_at_origin(
             .ally_at_level(owner, c6_rules::Alliance::Military, 3)
             .is_some();
     if def.flags.spy {
-        let mut agent = c6_state::espionage::Spy {
-            station: Some(c6_state::espionage::Station {
+        let mut agent = crate::state::espionage::Spy {
+            station: Some(crate::state::espionage::Station {
                 city: city_id,
                 owner,
                 assignment: None,
@@ -351,7 +351,7 @@ pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>,
 fn spread_bonus(
     r: &CompiledRules,
     s: &GameState,
-    city: &c6_state::City,
+    city: &crate::state::City,
     def: &c6_rules::UnitDef,
 ) -> u8 {
     if !def.flags.can_spread_religion && !def.flags.requires_inquisition {

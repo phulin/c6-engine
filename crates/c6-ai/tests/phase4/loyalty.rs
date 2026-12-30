@@ -363,7 +363,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
 
 #[test]
 fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completion() {
-    use c6_state::{ProductionItem, ProductionOrder};
+    use c6_sim::state::{ProductionItem, ProductionOrder};
     let (rules, ids) = stock_rules();
     for (key, water) in [
         ("bread_and_circuses", false),
@@ -383,7 +383,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             if water {
                 w.set_terrain(plot(3), Terrain::Coast, false);
             }
-            w.insert_district(c6_state::District {
+            w.insert_district(c6_sim::state::District {
                 id: c6_core::DistrictId::NONE,
                 city: local,
                 kind: project.district,
@@ -612,7 +612,7 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
             context.reports().cities.as_slice()
             .iter()
             .filter(
-                |d| matches!(d,c6_state::Report::CityLosingLoyalty{player:A,city:id} if *id==city),
+                |d| matches!(d,c6_sim::state::Report::CityLosingLoyalty{player:A,city:id} if *id==city),
             )
             .count()
         };
@@ -661,7 +661,7 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
             .cities
             .as_slice()
             .iter()
-            .filter(|d| matches!(d, c6_state::Report::CityLosingLoyalty { .. }))
+            .filter(|d| matches!(d, c6_sim::state::Report::CityLosingLoyalty { .. }))
             .count(),
         1
     );

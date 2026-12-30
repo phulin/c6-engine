@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Channel, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_i32};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
     let rules = stock_rules().0;
@@ -346,7 +346,7 @@ fn unit_kind(key: &str) -> UnitKind {
 
 fn religion(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> c6_core::ReligionId {
     let ids = stock_rules().1;
-    let id = w.insert_religion(c6_state::Religion {
+    let id = w.insert_religion(c6_sim::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder,
         holy_city,
@@ -747,7 +747,7 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
             .map(|p| appeal(r, w.state(), p).max(0))
             .iter()
             .sum::<i32>();
-        w.create_park(c6_state::works::Park {
+        w.create_park(c6_sim::state::works::Park {
             founder: A,
             city: home,
             plots,

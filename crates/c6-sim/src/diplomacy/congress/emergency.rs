@@ -8,8 +8,8 @@ use c6_core::PlotId;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::CompiledRules;
 use c6_rules::Era;
-use c6_state::diplomacy::WarCause;
-use c6_state::{
+use crate::state::diplomacy::WarCause;
+use crate::state::{
     GameState,
     congress::{Emergency, EmergencyKey, EmergencyKind as Kind, Entrant, Issue, Stage, Vote},
 };
@@ -318,8 +318,8 @@ pub(super) fn decide(
     w.edit_congress(|c| {
         c.record_decision(
             turn,
-            c6_state::congress::Resolution {
-                target: c6_state::congress::Target::Emergency(key),
+            crate::state::congress::Resolution {
+                target: crate::state::congress::Target::Emergency(key),
                 support: passed,
             },
             ballots,
@@ -603,7 +603,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
     credit(w, actor, None, points, 0);
 }
 
-pub(crate) fn gift(w: &mut WorldMut<'_>, d: &c6_state::diplomacy::Deal) {
+pub(crate) fn gift(w: &mut WorldMut<'_>, d: &crate::state::diplomacy::Deal) {
     let t = &d.terms;
     if t.alliance.is_none()
         && !t.friendship

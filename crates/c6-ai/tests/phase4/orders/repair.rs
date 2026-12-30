@@ -1,6 +1,6 @@
 use super::*;
 use crate::trade::setup;
-use c6_state::air::Base;
+use c6_sim::state::air::Base;
 
 fn hurt(w: &mut WorldMut<'_>, kind: UnitKind, x: u32) -> UnitId {
     let id = spawn(w, A, kind, x);

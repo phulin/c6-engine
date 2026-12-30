@@ -6,7 +6,7 @@ use c6_sim::{
     Simulator, economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
-use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);
@@ -121,7 +121,7 @@ fn finish_recovery_round(sim: &mut Simulator) {
                 }),
                 Obligation::ChooseProduction(city) => Command::City(CityOrder::SetProduction {
                     city,
-                    item: c6_state::ProductionItem::Unit(ids.warrior),
+                    item: c6_sim::state::ProductionItem::Unit(ids.warrior),
                 }),
                 other => panic!("unexpected obligation {other:?}"),
             };
@@ -364,7 +364,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
 #[test]
 fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     use c6_sim::BuilderAction::*;
-    use c6_state::ProductionItem;
+    use c6_sim::state::ProductionItem;
     let ids = stock_rules().1;
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -448,7 +448,7 @@ fn lazy_actions_respect_ownership_and_visibility() {
     assert!(view.iter_available_civics().next().is_some());
     assert!(
         view.iter_producible_items(home)
-            .any(|it| it == c6_state::ProductionItem::Unit(ids.scout))
+            .any(|it| it == c6_sim::state::ProductionItem::Unit(ids.scout))
     );
     assert!(view.iter_producible_items(away).next().is_none());
     assert!(view.iter_legal_step_moves(raider).next().is_none());
@@ -493,7 +493,7 @@ fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
 #[test]
 fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
     use c6_sim::combat::evaluate_unit_strength;
-    use c6_state::ProductionItem::District;
+    use c6_sim::state::ProductionItem::District;
     let (rules, ids) = stock_rules();
     for (plant, fuel) in [
         (ids.coal_plant, ids.coal),
@@ -617,7 +617,7 @@ mod world_eras;
 
 #[test]
 fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain() {
-    use c6_state::ProductionItem::{Building, District, Wonder};
+    use c6_sim::state::ProductionItem::{Building, District, Wonder};
     let (rules, ids) = stock_rules();
     assert_eq!(
         (
@@ -680,7 +680,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
 
 #[test]
 fn production_candidates_match_validation_including_unlocked_uniques() {
-    use c6_state::ProductionItem::Unit;
+    use c6_sim::state::ProductionItem::Unit;
     let (r, _) = stock_rules();
     let unique = r
         .units
@@ -823,7 +823,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
 
 #[test]
 fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
-    use c6_state::ProductionItem;
+    use c6_sim::state::ProductionItem;
     let (r, ids) = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
@@ -954,7 +954,7 @@ mod workers;
 
 #[test]
 fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_order() {
-    use c6_state::ProductionItem::{District, Wonder};
+    use c6_sim::state::ProductionItem::{District, Wonder};
     let (rules, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
@@ -981,7 +981,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         }
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = sim.state().cities().get(city).unwrap();
-        let valid = |item: &c6_state::ProductionItem| {
+        let valid = |item: &c6_sim::state::ProductionItem| {
             economy::can_produce(rules, sim.state(), city, *item).is_ok()
         };
         let mut expected = Vec::new();

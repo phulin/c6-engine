@@ -197,7 +197,7 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
                 .find(|d| d.key == "jebel_barkal")
                 .unwrap()
                 .kind;
-            w.place_wonder_site(c6_state::WonderSite {
+            w.place_wonder_site(crate::state::WonderSite {
                 city: cities[0],
                 kind,
                 plot: lost,
@@ -218,7 +218,7 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
             };
             let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
             w.transfer_territory(city, plot);
-            w.place_wonder_site(c6_state::WonderSite {
+            w.place_wonder_site(crate::state::WonderSite {
                 city,
                 kind,
                 plot,
@@ -427,7 +427,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_barkal_race_notices_and_salvage() {
-    use c6_state::reports::{WonderNotice, WonderReport};
+    use crate::state::reports::{WonderNotice, WonderReport};
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
@@ -494,7 +494,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         w.transfer_territory(city, site);
         order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
     }
-    use c6_state::intelligence::{Gossip, Occurrence};
+    use crate::state::intelligence::{Gossip, Occurrence};
     let actual: Vec<_> = w
         .state()
         .intelligence()

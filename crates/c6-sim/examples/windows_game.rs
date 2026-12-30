@@ -10,7 +10,7 @@ mod raids;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_sim::movement::search::MovementPolicy as Policy;
 use c6_sim::{CityOrder, Command, MovementOrder as Move, ProgressionOrder, Simulator, UnitOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -111,7 +111,7 @@ impl Waiting {
     // (Standard seed 44, 95698 and 565333). It never paths to the tile.
     fn retain_on_activation(
         self,
-        state: &c6_state::GameState,
+        state: &c6_sim::state::GameState,
         actor: PlayerId,
         id: UnitId,
     ) -> bool {
@@ -293,7 +293,7 @@ impl Game {
                 Err(format!("missing {id:?}"))
             };
         };
-        use c6_state::StandingOrder as Order;
+        use c6_sim::state::StandingOrder as Order;
         let state = self.sim.state();
         let rules = self.sim.rules();
         // A live trade route owns the trader's order until it returns.
@@ -591,7 +591,7 @@ impl Game {
         let moving_upgrade = matches!(cmd, Command::Unit(UnitOrder::UpgradeUnit { unit })
             if self.mission_without_order.contains(&unit)
                 || self.sim.state().units().get(unit).is_some_and(|u|
-                    matches!(u.standing_order, c6_state::StandingOrder::MoveTo { .. })));
+                    matches!(u.standing_order, c6_sim::state::StandingOrder::MoveTo { .. })));
         let report = self.sim.execute(actor, cmd.clone()).map_err(|e| {
             format!(
                 "{actor:?} {cmd:?}: {e:?}, obligations {:?}",
@@ -642,13 +642,13 @@ impl Game {
         for event in &report.events {
             if let c6_sim::GameEvent::WarDeclared { aggressor, target } = *event
                 && self.sim.state().players().get(aggressor).unwrap().kind
-                    == c6_state::PlayerKind::CityState
+                    == c6_sim::state::PlayerKind::CityState
             {
                 self.minor_wars.push((aggressor, target));
             }
             if let c6_sim::GameEvent::PeaceMade { a, b } = *event
                 && self.sim.state().players().get(a).unwrap().kind
-                    == c6_state::PlayerKind::CityState
+                    == c6_sim::state::PlayerKind::CityState
             {
                 self.minor_peace.insert((a, b));
             }
@@ -665,7 +665,7 @@ impl Game {
                     .iter()
                     .rposition(|signal| {
                         signal.completion
-                            == c6_state::reports::ResearchCompletion::Civic { player, civic }
+                            == c6_sim::state::reports::ResearchCompletion::Civic { player, civic }
                     })
                     .ok_or("missing discovery for civic vote")?;
                 self.issue(
@@ -742,7 +742,7 @@ impl Game {
             .filter_map(|(index, signal)| {
                 matches!(
                     signal.completion,
-                    c6_state::reports::ResearchCompletion::Civic { .. }
+                    c6_sim::state::reports::ResearchCompletion::Civic { .. }
                 )
                 .then_some(index)
             })
@@ -757,7 +757,7 @@ impl Game {
         // 248531 and 248569). Require the completion before that save.
         if matches!(
             player.kind,
-            c6_state::PlayerKind::CityState | c6_state::PlayerKind::FreeCities
+            c6_sim::state::PlayerKind::CityState | c6_sim::state::PlayerKind::FreeCities
         ) && !pending.is_empty()
             && reports.is_empty()
             && let [choice] = missing
@@ -1055,7 +1055,7 @@ impl Game {
                 let state = self.sim.state();
                 let players = state.players();
                 if players.get(actor).ok_or("missing peace actor")?.kind
-                    == c6_state::PlayerKind::CityState
+                    == c6_sim::state::PlayerKind::CityState
                 {
                     if !state.is_at_war(actor, target) && self.minor_peace.remove(&(actor, target))
                     {
@@ -1066,7 +1066,7 @@ impl Game {
                 // Major powers settle through negotiated deals. MakePeace
                 // would only send an offer in that case.
                 if players.get(target).ok_or("missing peace target")?.kind
-                    != c6_state::PlayerKind::CityState
+                    != c6_sim::state::PlayerKind::CityState
                 {
                     return Err(format!("expected negotiated peace with {target:?}"));
                 }
@@ -1076,7 +1076,7 @@ impl Game {
                 target: seat(num(&a["choice"])),
             }),
             "declare_war" => {
-                use c6_state::diplomacy::WarCause;
+                use c6_sim::state::diplomacy::WarCause;
                 // Types.Hash in the pinned XP2 gameplay database.
                 const SURPRISE_WAR: i64 = 0x4396_d725;
                 const SUZERAIN_WAR: i64 = 0x5064_ce64;
@@ -1167,7 +1167,7 @@ impl Game {
             }),
             "delegation" | "embassy" if a["flag"] == 1 => {
                 use c6_sim::DiplomacyOrder;
-                use c6_state::diplomacy::DiplomaticMission;
+                use c6_sim::state::diplomacy::DiplomaticMission;
                 let target = seat(num(&a["choice"]));
                 let mission = if name == "delegation" {
                     DiplomaticMission::Delegation
@@ -1230,7 +1230,7 @@ impl Game {
                     .units()
                     .get(unit)
                     .ok_or("cleared missing unit")?;
-                use c6_state::StandingOrder::*;
+                use c6_sim::state::StandingOrder::*;
                 if !matches!(
                     (key, u.standing_order),
                     (
@@ -1343,8 +1343,8 @@ impl Game {
             "CITYCOMMAND_SET_FOCUS" => {
                 let city = city.ok_or("missing city")?;
                 let focus = match p["wire"].as_str() {
-                    Some("0100000000000000000000000000000001") => c6_state::CitizenFocus::Food,
-                    Some("0100000000000000000000000000000000") => c6_state::CitizenFocus::Balanced,
+                    Some("0100000000000000000000000000000001") => c6_sim::state::CitizenFocus::Food,
+                    Some("0100000000000000000000000000000000") => c6_sim::state::CitizenFocus::Balanced,
                     _ => return Err(format!("unknown citizen focus {p}")),
                 };
                 Command::City(CityOrder::SetCitizenFocus { city, focus })
@@ -1445,7 +1445,7 @@ impl Game {
                     // simulator rejection and immediate replacement for this city.
                     if item == ProductionItem::Building(self.sim.stock_ids().ancient_walls)
                         && self.sim.state().players().get(actor).unwrap().kind
-                            == c6_state::PlayerKind::FreeCities
+                            == c6_sim::state::PlayerKind::FreeCities
                         && next.is_some_and(|n| {
                             n["type_key"] == key
                                 && n["step"] == a["step"]
@@ -1464,7 +1464,7 @@ impl Game {
                         ProductionItem::Wonder { kind, plot } => {
                             Command::City(CityOrder::Construct {
                                 city,
-                                request: c6_state::ConstructionRequest::Wonder {
+                                request: c6_sim::state::ConstructionRequest::Wonder {
                                     kind,
                                     plot: Some(plot),
                                 },
@@ -1526,7 +1526,7 @@ impl Game {
                 // move keeps mission activity (Online 61932), but an order
                 // queued while out of moves never started (Standard 204261).
                 if key == "UNITCOMMAND_PROMOTE" {
-                    use c6_state::StandingOrder::{MoveTo, QueuedMoveTo};
+                    use c6_sim::state::StandingOrder::{MoveTo, QueuedMoveTo};
                     // A move to the current tile after spending movement
                     // waits outside the simulator's standing orders. It
                     // never enters mission activity (Standard 46, 182711
@@ -2017,7 +2017,7 @@ impl Game {
                     "UNITOPERATION_FORTIFY"
                         if matches!(
                             self.sim.state().units().get(unit).unwrap().standing_order,
-                            c6_state::StandingOrder::HeldMoveTo { .. }
+                            c6_sim::state::StandingOrder::HeldMoveTo { .. }
                         ) =>
                     {
                         Command::Movement(Move::Cancel { unit })
@@ -2146,7 +2146,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                 .state()
                 .victory()
                 .ok_or("Windows won, simulator still running")?;
-            use c6_state::VictoryKind::*;
+            use c6_sim::state::VictoryKind::*;
             let condition = match v.kind {
                 Domination => "conquest",
                 Science => "technology",
@@ -2386,7 +2386,7 @@ fn only_identical_training_pairs_bind_in_report_order() {
     let a = w.spawn_unit(horse);
     let b = w.spawn_unit(horse);
     let request = |id| json!({"owner": 0, "id": id, "x": 3, "y": 0});
-    let bind = |s: &c6_state::GameState| Game::new(Simulator::from_snapshot(s.clone()));
+    let bind = |s: &c6_sim::state::GameState| Game::new(Simulator::from_snapshot(s.clone()));
     let key = "UNIT_HORSEMAN";
     assert!(bind(w.state()).unit(&request(1), key).is_err());
     w.player_mut(actor)
@@ -2624,7 +2624,7 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
     state.world_mut(&mut context).edit_unit(id, |u| {
         u.movement = c6_core::MovementPoints::ZERO;
         u.has_moved = true;
-        u.standing_order = c6_state::StandingOrder::MoveTo {
+        u.standing_order = c6_sim::state::StandingOrder::MoveTo {
             destination,
             allow_attack: false,
         };
@@ -2658,7 +2658,7 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
 }
 
 #[cfg(test)]
-fn missionary_on_open_ground(moves: u32) -> (c6_state::GameState, UnitId) {
+fn missionary_on_open_ground(moves: u32) -> (c6_sim::state::GameState, UnitId) {
     use c6_core::MovementPoints;
     let mut sim = Simulator::new_stock(Default::default());
     let ids = sim.stock_ids();
@@ -2686,7 +2686,7 @@ fn missionary_on_open_ground(moves: u32) -> (c6_state::GameState, UnitId) {
         .unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let religion = w.insert_religion(c6_state::Religion {
+    let religion = w.insert_religion(c6_sim::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: seat(0),
         holy_city: home,
@@ -2728,7 +2728,7 @@ fn condemn_heretic_removes_the_missionary_and_preserves_the_archers_activity() {
     w.move_unit(archer, PlotId::new(3));
     w.edit_unit(archer, |u| {
         u.kind = ids.archer;
-        u.standing_order = c6_state::StandingOrder::Skip;
+        u.standing_order = c6_sim::state::StandingOrder::Skip;
         u.movement = c6_core::MovementPoints::from_whole(2);
     });
     let mut game = Game::new(Simulator::from_snapshot(state));
@@ -2874,7 +2874,7 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
         u.kind = ids.archer;
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
-        u.standing_order = c6_state::StandingOrder::MoveTo {
+        u.standing_order = c6_sim::state::StandingOrder::MoveTo {
             destination: ridge,
             allow_attack: false,
         };
@@ -2951,7 +2951,7 @@ fn delete_command_removes_the_unit_before_the_result() {
 
 #[test]
 fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
-    use c6_state::StandingOrder::{MoveTo, QueuedMoveTo};
+    use c6_sim::state::StandingOrder::{MoveTo, QueuedMoveTo};
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
     let actor = sim.state().active_player();
@@ -2964,7 +2964,7 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
     let c = sim.state().board().geometry().coord(warrior.plot);
     let destination = PlotId::new(3);
     for (order, activity) in [
-        (c6_state::StandingOrder::None, "6b25012e"),
+        (c6_sim::state::StandingOrder::None, "6b25012e"),
         (
             QueuedMoveTo {
                 destination,
@@ -2989,7 +2989,7 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
             });
         let mut game = Game::new(Simulator::from_snapshot(state));
         game.units.insert((actor, 1), unit);
-        let current_tile = order == c6_state::StandingOrder::None;
+        let current_tile = order == c6_sim::state::StandingOrder::None;
         if current_tile {
             game.waiting.insert(unit, Waiting::Other(19));
         }
@@ -3044,7 +3044,7 @@ fn a_denouncement_records_the_issuer_once_and_requires_contact() {
 
 #[test]
 fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
-    use c6_state::diplomacy::WarCause;
+    use c6_sim::state::diplomacy::WarCause;
     use serde_json::json;
     let mut state = Simulator::new_stock(Default::default()).snapshot();
     let (actor, target, ally) = (seat(0), seat(1), seat(2));
@@ -3155,7 +3155,7 @@ fn envoy_return_checks_the_replacements_movement_and_draws() {
     w.add_envoys(commander, city_state, 3);
     w.add_envoys(actor, city_state, 2);
     w.player_mut(actor).unwrap().set_envoys_available(1);
-    w.add_levy(c6_state::diplomacy::Levy {
+    w.add_levy(c6_sim::state::diplomacy::Levy {
         commander,
         city_state,
         counter_active: true,
@@ -3442,7 +3442,7 @@ fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
     let turn = state.turn();
     let mut context = c6_sim::SimRuntime::setup();
     state.world_mut(&mut context).edit_great_people(|people| {
-        people.past.push(c6_state::great_people::Past {
+        people.past.push(c6_sim::state::great_people::Past {
             cost: 60,
             person,
             turn,
@@ -3592,7 +3592,7 @@ fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
     let free = game.sim.state().cities().get(city).unwrap().owner;
     assert_eq!(
         game.sim.state().players().get(free).unwrap().kind,
-        c6_state::PlayerKind::FreeCities
+        c6_sim::state::PlayerKind::FreeCities
     );
     assert!(!game.cities.contains_key(&(actor, 1)));
     assert_eq!(game.city(free, 1, None).unwrap(), city);

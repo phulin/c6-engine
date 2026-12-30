@@ -7,7 +7,7 @@ use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
 };
-use c6_state::{GameState, disasters::Occurrence};
+use crate::state::{GameState, disasters::Occurrence};
 
 use Effect::*;
 use c6_rules::disasters::Effect;
@@ -48,7 +48,7 @@ impl Impact {
             record.units_lost += loss.units;
             // SendSignal includes every living seat in the historical
             // totals, but only majors receive OnPlayerHitByRandomEvent.
-            if player.kind != c6_state::PlayerKind::Major {
+            if player.kind != crate::state::PlayerKind::Major {
                 continue;
             }
             let amount = loss.tiles + 2 * (loss.population + loss.units);
@@ -144,7 +144,7 @@ fn second_ring(s: &GameState, center: PlotId) -> Vec<PlotId> {
         .collect()
 }
 
-pub(super) fn axial_radius_two(b: &c6_state::Board, center: PlotId) -> Vec<PlotId> {
+pub(super) fn axial_radius_two(b: &crate::state::Board, center: PlotId) -> Vec<PlotId> {
     let g = b.geometry();
     let origin = g.coord(center);
     let mut plots = Vec::with_capacity(19);
@@ -469,7 +469,7 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
 fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_the_deck() {
     use crate::{Simulator, world::spawn_unit};
     use c6_rules::{Leader, stock_rules, weather::STORMS};
-    use c6_state::air::Base;
+    use crate::state::air::Base;
     let (r, i) = stock_rules();
     let event = STORMS
         .into_iter()
@@ -531,7 +531,7 @@ mod survival;
 #[test]
 fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
-    use c6_state::{
+    use crate::state::{
         Board, Player, PlayerKind,
         intelligence::{Contact, Occurrence as News},
     };

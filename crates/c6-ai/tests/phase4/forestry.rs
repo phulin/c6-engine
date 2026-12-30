@@ -5,7 +5,7 @@ use c6_sim::{
     BuilderAction::{self, *},
     progression::parks::appeal,
 };
-use c6_state::{climate::Lowland, works::Park};
+use c6_sim::state::{climate::Lowland, works::Park};
 
 fn command(builder: UnitId, action: BuilderAction) -> Command {
     Command::Unit(UnitOrder::BuilderAction { builder, action })
@@ -176,7 +176,7 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
 #[test]
 fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
     use c6_rules::{GameSpeed::*, GovernorKind};
-    use c6_state::climate::{Consumption, Fuel, MapSize};
+    use c6_sim::state::climate::{Consumption, Fuel, MapSize};
     let (r, ids) = stock_rules();
     for (speed, year, scaled, boosted, carbon) in [
         (Online, -3920, 11, 16, 6),

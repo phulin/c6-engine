@@ -1,6 +1,6 @@
 //! Governor order previews and command reports agree across a checkpoint.
 use super::*;
-use c6_state::governors::GovernorEvent::{self, *};
+use c6_sim::state::governors::GovernorEvent::{self, *};
 
 fn view(s: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(s, A).unwrap()

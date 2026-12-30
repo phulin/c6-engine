@@ -5,7 +5,7 @@ use c6_sim::progression::{
     great_people::{Currency, Order},
     religion,
 };
-use c6_state::{MomentKey, ProductionItem};
+use c6_sim::state::{MomentKey, ProductionItem};
 
 fn settler(s: &GameState, actor: PlayerId) -> UnitId {
     s.units()
@@ -177,7 +177,7 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
         (plots[1], ids.holy_site, false),
         (plots[2], bath, true),
     ] {
-        w.insert_district(c6_state::District {
+        w.insert_district(c6_sim::state::District {
             plot,
             kind,
             completed,

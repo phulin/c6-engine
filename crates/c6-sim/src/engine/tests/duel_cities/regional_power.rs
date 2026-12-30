@@ -3,7 +3,7 @@ use super::*;
 use crate::economy::power::{self, PowerForecast};
 use c6_core::{BuildingKind, DistrictId, DistrictKind, PlotId};
 use c6_rules::GovernorPromotion as Promotion;
-use c6_state::ProductionItem::{Project, RepairBuilding};
+use crate::state::ProductionItem::{Project, RepairBuilding};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
@@ -313,7 +313,7 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
         let player = state.players().get(CHINA).unwrap();
         assert_eq!(
             player.tech_progress_precise(i.rocketry.index()) - research,
-            forecast.opening_income_q8.science * c6_state::income::TICK
+            forecast.opening_income_q8.science * crate::state::income::TICK
         );
         assert_eq!(
             player.gold_precise() - gold,
@@ -675,7 +675,7 @@ fn late_factory_waits_for_a_government_that_changes_power() {
 #[test]
 fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     use c6_rules::Alliance;
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);

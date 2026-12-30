@@ -98,7 +98,7 @@ impl SpatialQueries<'_> {
                 && unit.hp < Unit::MAX_HP / 4
                 && matches!(
                     unit.standing_order,
-                    c6_state::StandingOrder::MoveTo {
+                    crate::state::StandingOrder::MoveTo {
                         allow_attack: false,
                         ..
                     }

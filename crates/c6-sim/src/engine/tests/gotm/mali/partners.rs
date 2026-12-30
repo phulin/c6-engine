@@ -5,7 +5,7 @@ use crate::diplomacy::{
     deals::{self, Order},
     intelligence::gossip,
 };
-use c6_state::{
+use crate::state::{
     diplomacy::Terms,
     intelligence::{Contact, Gossip, Occurrence, Source},
 };
@@ -161,7 +161,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 r,
                 i,
                 &mut w,
-                c6_state::TradeRoute {
+                crate::state::TradeRoute {
                     owner: mali,
                     origin,
                     destination,
@@ -234,7 +234,7 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
         r,
         i,
         &mut w,
-        c6_state::TradeRoute {
+        crate::state::TradeRoute {
             owner: mali,
             origin,
             destination,

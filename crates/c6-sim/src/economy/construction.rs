@@ -11,7 +11,7 @@ use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
 pub use improvements::*;
 mod cost;
 use crate::WorldMut;
-use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit};
+use crate::state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit};
 pub use cost::*;
 
 pub(super) mod buildings;
@@ -162,9 +162,9 @@ pub(super) fn check_item(
                 if let c6_rules::PlantProject::Convert { create, .. } = plant
                     && state
                         .congress()
-                        .outcome(c6_state::congress::Target::PowerPlant(create))
+                        .outcome(crate::state::congress::Target::PowerPlant(create))
                         == Some(true)
-                    && player.kind == c6_state::PlayerKind::Major
+                    && player.kind == crate::state::PlayerKind::Major
                 {
                     return Err("power plant banned by Congress");
                 }
@@ -483,7 +483,7 @@ fn post_create_building(
     if constructed && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic) {
         gossip::notify(
             world,
-            Gossip::Building(city, c6_state::works::Venue::Building(kind)),
+            Gossip::Building(city, crate::state::works::Venue::Building(kind)),
             owner,
             None,
         );
@@ -520,7 +520,7 @@ fn post_create_building(
         && (d.work_slots > 0 || world.state().cities().get(city).unwrap().medici_bank == Some(kind))
     {
         world.edit_city(city, |c| {
-            c.venues.push(c6_state::works::Venue::Building(kind))
+            c.venues.push(crate::state::works::Venue::Building(kind))
         });
     }
     if changed {
@@ -693,7 +693,7 @@ pub(super) fn finish_order(
             ) {
                 gossip::notify(
                     world,
-                    Gossip::Building(city_id, c6_state::works::Venue::Wonder(kind)),
+                    Gossip::Building(city_id, crate::state::works::Venue::Wonder(kind)),
                     owner,
                     None,
                 );

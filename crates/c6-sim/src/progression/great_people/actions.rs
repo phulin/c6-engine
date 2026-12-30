@@ -6,12 +6,12 @@ use c6_rules::{
     DistrictRole, Feature, Terrain, WorkKind,
     great_people::actions::{Action, Building, Effect, Luxury, Site, Surrounding, Technology},
 };
-use c6_state::ProductionItem;
+use crate::state::ProductionItem;
 
 pub struct Activation(Plan);
 
 enum Plan {
-    Publish(c6_state::works::Work),
+    Publish(crate::state::works::Work),
     SpendCharge(ChargedAction),
 }
 
@@ -73,7 +73,7 @@ pub fn prepare(
         Site::Any => (),
         Site::Owned | Site::Minor | Site::PeacefulMinor | Site::Suzerainty | Site::Enemy => {
             let owner = b.owner(plot)?;
-            let minor = s.players().get(owner)?.kind == c6_state::PlayerKind::CityState;
+            let minor = s.players().get(owner)?.kind == crate::state::PlayerKind::CityState;
             let war = s.is_at_war(actor, owner);
             let valid = match action.site {
                 Site::Owned => owner == actor,
@@ -452,7 +452,7 @@ impl ChargedAction {
                         // the separate free building grant failed.
                         c.medici_bank = Some(bank);
                         if c.has_building(bank) {
-                            let venue = c6_state::works::Venue::Building(bank);
+                            let venue = crate::state::works::Venue::Building(bank);
                             c.venues.retain(|&v| v != venue);
                             c.venues.push(venue);
                         }
@@ -501,7 +501,7 @@ impl ChargedAction {
                     w,
                     actor,
                     self.unit,
-                    c6_state::works::RelicSource::Unspecified,
+                    crate::state::works::RelicSource::Unspecified,
                 ),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),

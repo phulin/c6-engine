@@ -1,6 +1,6 @@
 use super::*;
 use PlayerKind::{FreeCities, Major};
-use c6_state::entities::FreeCity;
+use c6_sim::state::entities::FreeCity;
 
 fn reload(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
@@ -105,7 +105,7 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
             t.scout = scout;
             t.report = Some(target(city));
             t.boldness = 20;
-            t.muster = Some(c6_state::Muster {
+            t.muster = Some(c6_sim::state::Muster {
                 target: target(city),
                 started: 1,
                 assault: false,
@@ -140,7 +140,7 @@ fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         for _ in 0..2 {
             let trader_unit = spawn(w, A, ids.trader, 9);
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin,
                 destination,

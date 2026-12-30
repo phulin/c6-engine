@@ -306,7 +306,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     w.edit_unit(unit, |u| {
         u.movement = u.movement_start;
         u.acted_this_turn = false;
-        u.standing_order = c6_state::StandingOrder::None;
+        u.standing_order = c6_sim::state::StandingOrder::None;
     });
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);

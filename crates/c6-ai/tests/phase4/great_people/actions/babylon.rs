@@ -329,7 +329,7 @@ fn perry_records_a_truce_even_with_a_peaceful_city_state() {
 
 #[test]
 fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_war() {
-    use c6_state::diplomacy::WarCause::Suzerain;
+    use c6_sim::state::diplomacy::WarCause::Suzerain;
     for blocked in [false, true] {
         let (sim, _, gp) = minor("matthew_perry", 0);
         let mut state = sim.snapshot();
@@ -388,7 +388,7 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
 
 #[test]
 fn tupac_checks_live_defenses_and_based_aircraft() {
-    use c6_state::air::Base;
+    use c6_sim::state::air::Base;
     let (r, ids) = stock_rules();
     let (sim, gp) = visit("tupac_amaru", true);
     let mut state = sim.snapshot();
@@ -440,7 +440,7 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
 #[test]
 fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
-    use c6_state::diplomacy::{Payment, Terms};
+    use c6_sim::state::diplomacy::{Payment, Terms};
     let (r, ids) = stock_rules();
     let (sim, _, gp) = setup("kenzo_tange", None, |w, _| {
         w.set_met(A, B);

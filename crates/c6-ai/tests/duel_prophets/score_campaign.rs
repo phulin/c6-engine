@@ -4,7 +4,7 @@ use super::*;
 use c6_ai::MatchRunner;
 use c6_rules::{Age, Era, GameSpeed};
 use c6_sim::{CommandError, GameEvent, lifecycle::ScoreBreakdown};
-use c6_state::{
+use c6_sim::state::{
     Phase, Victory, VictoryKind,
     congress::{Issue, Resolution, Target, Vote},
 };

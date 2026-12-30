@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::{SimRuntime, movement};
 use c6_core::MovementPoints;
 use c6_rules::{AttackMode, CompiledRules, Domain};
-use c6_state::GameState;
+use crate::state::GameState;
 
 #[derive(Clone, Copy)]
 pub(super) struct Advance {
@@ -64,11 +64,11 @@ impl Advance {
         let (cost, legal) = if matches!(target, CombatTarget::Unit(_)) {
             (self.cost, self.legal)
         } else {
-            movement::combat_edge(r, w.state(), w.systems(), attacker, to)
+            movement::combat_edge(r, w.state(), w.runtime(), attacker, to)
         };
         let group = w.state().escort_group(attacker);
         let defending = w
-            .systems()
+            .runtime()
             .units_at(to)
             .filter_map(|id| w.state().units().get(id))
             .any(|v| {
@@ -102,7 +102,7 @@ impl Advance {
         // have been resolved. The attempt still charges the approach.
         if advance && !combat_prize {
             let u = w.state().units().get(attacker).unwrap();
-            let zoc = movement::is_in_enemy_zoc(r, w.state(), w.systems(), attacker, to, false);
+            let zoc = movement::is_in_enemy_zoc(r, w.state(), w.runtime(), attacker, to, false);
             let plan = movement::StepPlan {
                 unit: attacker,
                 from: u.plot,
@@ -143,7 +143,7 @@ pub(super) fn civilian(
     let owner = w.state().units().get(attacker).unwrap().owner;
     w.edit_unit(attacker, |u| {
         u.fortified_turns = 0;
-        u.standing_order = c6_state::StandingOrder::None;
+        u.standing_order = crate::state::StandingOrder::None;
     });
     let captive = movement::capture::try_capture(r, w, attacker, id, None);
     let killed = matches!(captive, movement::capture::Resolution::Failed);
@@ -156,7 +156,7 @@ pub(super) fn civilian(
     let to = order.target_plot;
     let mut claimed_village = false;
     if !w
-        .systems()
+        .runtime()
         .units_at(to)
         .filter_map(|i| w.state().units().get(i))
         .any(|v| {
@@ -171,7 +171,7 @@ pub(super) fn civilian(
                     v,
                 )
         })
-        && let Ok(step) = movement::prepare_step(r, w.state(), w.systems(), owner, attacker, to)
+        && let Ok(step) = movement::prepare_step(r, w.state(), w.runtime(), owner, attacker, to)
     {
         let outcome = movement::apply_step(r, w, step);
         if outcome.cleared_camp {

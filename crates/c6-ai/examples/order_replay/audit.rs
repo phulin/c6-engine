@@ -1,5 +1,5 @@
 use c6_sim::Simulator;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 use serde_json::json;
 
 /// Mirror map_replay's native sight layers and Unit v28 fields for majors and city-states.

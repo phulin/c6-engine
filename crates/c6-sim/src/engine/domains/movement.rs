@@ -3,7 +3,7 @@ use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::movement;
 use crate::movement::search::MovementPolicy;
 use c6_core::{PlayerId, PlotId, UnitId};
-use c6_state::StandingOrder;
+use crate::state::StandingOrder;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,7 +277,7 @@ impl Dispatch<'_> {
                             return Err("invalid waypoint".into());
                         }
                         let hidden = !visible.contains(plot.index());
-                        steps.push(c6_state::game::Waypoint {
+                        steps.push(crate::state::game::Waypoint {
                             unseen: hidden && (!boundary || plot == destination),
                             plot,
                             turn: s.turn(),
@@ -437,7 +437,7 @@ impl Dispatch<'_> {
         );
         self.apply(|sim, events| {
             let outcome = {
-                let mut world = sim.state.world_mut(&mut sim.runtime);
+                let mut world = sim.state.live_world(&sim.rules, &mut sim.runtime);
                 if matches!(
                     command,
                     MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
@@ -491,7 +491,7 @@ impl Simulator {
             .next_unit_instance(cursor)
         {
             cursor = slot + 1;
-            let c6_state::UnitInstance::Unit(unit) = instance else {
+            let crate::state::UnitInstance::Unit(unit) = instance else {
                 continue;
             };
             let s = &self.state;
@@ -520,7 +520,7 @@ impl Simulator {
                 .collect::<Vec<_>>();
             movement::placement::place_valid_prefix(
                 &self.rules,
-                &mut self.state.world_mut(&mut self.runtime),
+                &mut self.state.live_world(&self.rules, &mut self.runtime),
                 unit,
                 to,
             );
@@ -531,7 +531,7 @@ impl Simulator {
                 }
             }
         }
-        let mut w = self.state.world_mut(&mut self.runtime);
+        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
                 // Commands::Start bypasses voluntary CanStart. Delete kills

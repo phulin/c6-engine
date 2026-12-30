@@ -2,7 +2,7 @@
 //! follows coordinates, while completed operations retain the old component.
 use super::*;
 use crate::diplomacy::deals::{self, Order as DealOrder};
-use c6_state::diplomacy::{
+use crate::state::diplomacy::{
     Attachment, CitySettlement, CityTerm, Payment, Promise, PromiseKind, Terms,
 };
 
@@ -311,7 +311,7 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
             assert_eq!(agent(branch.state(), ROME, 0).captured_by, Some(CHINA));
             let d = branch.state().diplomacy();
             assert_eq!(d.get(ROME, CHINA).grievances, points);
-            use c6_state::diplomacy::GrievanceReason::*;
+            use crate::state::diplomacy::GrievanceReason::*;
             let mut charges = d.grievance_log(ROME, CHINA);
             if points > 0 {
                 let e = charges.next().unwrap();

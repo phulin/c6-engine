@@ -3,7 +3,7 @@ use c6_core::{CityId, PlayerId, PlotId, RouteTier, UnitId, Yields};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::WorldMut;
 use c6_sim::{Command, Simulator, UnitOrder, economy::trade, lifecycle, visibility};
-use c6_state::GameState;
+use c6_sim::state::GameState;
 use c6_view::PlayerView;
 
 const ROME: PlayerId = PlayerId::new(0);

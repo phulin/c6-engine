@@ -90,7 +90,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
             r,
             &mut w,
             city,
-            c6_state::ProductionItem::District { kind, plot: site },
+            crate::state::ProductionItem::District { kind, plot: site },
         );
     } else {
         w.set_resource(site, tea);
@@ -211,7 +211,7 @@ fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
 #[ignore = "requires the prepared GOTM 218 save pair"]
 fn gotm_218_pending_courser_heals_wait_for_automation() {
     use crate::{Command, MovementOrder, Simulator};
-    use c6_state::StandingOrder;
+    use crate::state::StandingOrder;
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),

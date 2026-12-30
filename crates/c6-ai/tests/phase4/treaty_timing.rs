@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{Alliance::Military, Leader};
-use c6_state::diplomacy::Exchange;
+use c6_sim::state::diplomacy::Exchange;
 
 fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
     let i = stock_rules().1;
@@ -33,7 +33,7 @@ fn negotiate(sim: &mut Simulator, terms: Terms) {
 
 #[test]
 fn reciprocal_gold_clamps_each_credit_in_the_selected_order() {
-    let cap = i64::from(i32::MAX) * c6_state::income::TICK;
+    let cap = i64::from(i32::MAX) * c6_sim::state::income::TICK;
     for (order, loss) in [
         (vec![GiveGold, RequestGold], 6400),
         (vec![RequestGold, GiveGold], 0),

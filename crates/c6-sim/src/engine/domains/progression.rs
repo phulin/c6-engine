@@ -36,7 +36,7 @@ pub enum ProgressionOrder {
     },
     /// Complete loadout. Omitted positions are cleared before new cards are placed.
     SetPolicySlots {
-        placements: Vec<c6_state::PolicyPlacement>,
+        placements: Vec<crate::state::PolicyPlacement>,
     },
     /// Acknowledge the opportunity without changing government.
     ConsiderGovernment,
@@ -55,14 +55,14 @@ pub enum ProgressionOrder {
     /// Clear selected slots, then fill or replace slots in the supplied order.
     /// A card may return to its original position in the same command.
     EditPolicySlots {
-        clear: Vec<c6_state::PolicyPosition>,
-        add: Vec<c6_state::PolicyPlacement>,
+        clear: Vec<crate::state::PolicyPosition>,
+        add: Vec<crate::state::PolicyPlacement>,
     },
 }
 
 impl Simulator {
     fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
-        let mut world = self.state.world_mut(&mut self.runtime);
+        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
         world.appoint_governor(actor, governor);
         progression::ages::record_with_rules(
             &self.rules,
@@ -168,7 +168,7 @@ impl Dispatch<'_> {
                     {
                         sim.appoint_governor(actor, governor);
                     }
-                    let mut world = sim.state.world_mut(&mut sim.runtime);
+                    let mut world = sim.state.live_world(&sim.rules, &mut sim.runtime);
                     diplomacy::loyalty::assign_governor(
                         &sim.rules, &mut world, actor, governor, city,
                     );
@@ -230,7 +230,7 @@ impl Dispatch<'_> {
                 return self.edit(|_, w, _| {
                     w.player_mut(actor)
                         .unwrap()
-                        .set_government_review(c6_state::GovernmentReview::Considered);
+                        .set_government_review(crate::state::GovernmentReview::Considered);
                 });
             }
             ProgressionOrder::SetPolicies { ref policies } => Loadout::Auto(policies),

@@ -4,7 +4,7 @@
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::modifier::opinion::Opinion::{self, *};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     diplomacy::{OpinionScore, PromiseKind},
 };
@@ -59,7 +59,7 @@ fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i3
             Default::default()
         };
         let incidents = [
-            (theirs.initiated_war == Some(c6_state::diplomacy::WarCause::Surprise))
+            (theirs.initiated_war == Some(crate::state::diplomacy::WarCause::Surprise))
                 .then_some(theirs.war_declared_turn),
             theirs.history.denounced_on,
             dates.friendship_on.filter(|_| theirs.friendship),

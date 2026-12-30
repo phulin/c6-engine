@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::movement;
-use c6_state::diplomacy::{Deal, Terms};
+use c6_sim::state::diplomacy::{Deal, Terms};
 
 #[test]
 fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {

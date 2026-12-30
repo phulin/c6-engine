@@ -39,7 +39,7 @@ use c6_sim::{
     combat::{self, CombatForecast},
     diplomacy, economy, lifecycle, movement, progression,
 };
-use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, RememberedPlot, Unit};
+use c6_sim::state::{City, GameState, Player, PlayerKind, ProductionItem, RememberedPlot, Unit};
 
 /// Read-only view of the world from a single player's fog-of-war perspective.
 pub struct PlayerView<'a> {
@@ -176,21 +176,21 @@ impl<'a> PlayerView<'a> {
         self.state.era_transition_turn()
     }
     /// Our first rail connection, including the names at construction time.
-    pub fn first_railroad(&self) -> Option<&'a c6_state::game::RailroadConnection> {
+    pub fn first_railroad(&self) -> Option<&'a c6_sim::state::game::RailroadConnection> {
         self.state.first_railroad(self.actor)
     }
     /// First enactment of each government tier in chronological order.
-    pub fn government_moments(&self) -> impl Iterator<Item = &'a c6_state::game::GovernmentMoment> {
+    pub fn government_moments(&self) -> impl Iterator<Item = &'a c6_sim::state::game::GovernmentMoment> {
         self.state.government_moments(self.actor)
     }
     /// Our first units by strategic resource, domain and formation rank.
-    pub fn unit_moments(&self) -> impl Iterator<Item = &'a c6_state::game::UnitMoment> {
+    pub fn unit_moments(&self) -> impl Iterator<Item = &'a c6_sim::state::game::UnitMoment> {
         self.state.unit_moments(self.actor)
     }
     /// Our Great People at the time of recruitment, including retired individuals.
     pub fn recruitment_moments(
         &self,
-    ) -> impl Iterator<Item = &'a c6_state::great_people::RecruitmentMoment> {
+    ) -> impl Iterator<Item = &'a c6_sim::state::great_people::RecruitmentMoment> {
         self.state.great_people().recruitment_moments(self.actor)
     }
     pub fn era_thresholds(&self) -> (u32, u32) {
@@ -202,7 +202,7 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Current occupied positions, including cards placed in wildcard slots.
-    pub fn policy_placements(&self) -> Vec<c6_state::PolicyPlacement> {
+    pub fn policy_placements(&self) -> Vec<c6_sim::state::PolicyPlacement> {
         progression::government::placements(self.rules, self.state, self.player)
     }
 
@@ -287,7 +287,7 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
-    pub fn own_tribe(&self, id: c6_core::TribeId) -> Option<&'a c6_state::Tribe> {
+    pub fn own_tribe(&self, id: c6_core::TribeId) -> Option<&'a c6_sim::state::Tribe> {
         if self.player.kind != PlayerKind::Barbarian {
             return None;
         }
@@ -295,7 +295,7 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
-    fn own_camp_records(&self) -> &'a [c6_state::BarbarianCamp] {
+    fn own_camp_records(&self) -> &'a [c6_sim::state::BarbarianCamp] {
         if self.player.kind == PlayerKind::Barbarian {
             self.state.camps()
         } else {
@@ -306,7 +306,7 @@ impl<'a> PlayerView<'a> {
     #[inline]
     pub fn own_tribes(
         &self,
-    ) -> impl DoubleEndedIterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
+    ) -> impl DoubleEndedIterator<Item = (c6_core::TribeId, &'a c6_sim::state::Tribe)> + '_ {
         // The outpost list excludes dispersed tribes whose existing
         // operations still own units. Keep their original tribe IDs.
         let tribes = if self.player.kind == PlayerKind::Barbarian {
@@ -333,7 +333,7 @@ impl<'a> PlayerView<'a> {
 
     /// Ordered membership is stable when a different escort's removal
     /// renumbers this group in the arena.
-    pub fn own_group(&self, id: UnitId) -> Option<c6_state::world_mut::escorts::EscortGroup> {
+    pub fn own_group(&self, id: UnitId) -> Option<c6_sim::state::world_mut::escorts::EscortGroup> {
         self.own_unit(id)?;
         Some(self.state.escort_group(id))
     }
@@ -371,7 +371,7 @@ impl<'a> PlayerView<'a> {
     /// barbarian capture order. No foreign positions are disclosed.
     pub fn own_barbarian_captures(
         &self,
-    ) -> impl Iterator<Item = c6_state::game::BarbarianCapture> + '_ {
+    ) -> impl Iterator<Item = c6_sim::state::game::BarbarianCapture> + '_ {
         self.state.barbarian_captures().iter().copied().filter(|c| {
             self.player.kind == PlayerKind::Barbarian
                 && self.own_unit(c.civilian).is_some()
@@ -417,7 +417,7 @@ impl<'a> PlayerView<'a> {
         self.is_visible(plot).then(|| self.state.fallout(plot))
     }
 
-    pub fn flight(&self, unit: UnitId) -> Option<&'a c6_state::air::Flight> {
+    pub fn flight(&self, unit: UnitId) -> Option<&'a c6_sim::state::air::Flight> {
         self.state
             .units()
             .get(unit)
@@ -464,7 +464,7 @@ impl<'a> PlayerView<'a> {
     pub fn turns_until_dominant(&self, target: PlayerId) -> Option<u32> {
         let p = self.state.players().get(target)?;
         if !p.alive
-            || p.kind != c6_state::PlayerKind::Major
+            || p.kind != c6_sim::state::PlayerKind::Major
             || self.state.same_team(self.actor, target)
             || !self.state.diplomacy().has_met(self.actor, target)
         {
@@ -566,7 +566,7 @@ impl<'a> PlayerView<'a> {
         Some(self.state.receives_suzerain_bonus(self.actor, minor))
     }
 
-    pub fn relation(&self, other: PlayerId) -> Option<c6_state::Relation> {
+    pub fn relation(&self, other: PlayerId) -> Option<c6_sim::state::Relation> {
         self.has_met(other)
             .then(|| self.state.diplomacy().get(self.actor, other))
     }
@@ -599,7 +599,7 @@ impl<'a> PlayerView<'a> {
             .flatten()
     }
 
-    pub fn city_state_quest(&self, minor: PlayerId) -> Option<c6_state::quests::Quest> {
+    pub fn city_state_quest(&self, minor: PlayerId) -> Option<c6_sim::state::quests::Quest> {
         self.has_met(minor)
             .then(|| self.state.quest(self.actor, minor))
             .flatten()
@@ -916,7 +916,7 @@ impl<'a> PlayerView<'a> {
     }
     /// The next attribution prompt, including the find's location, both
     /// historical eras and the archaeologist's home collection.
-    pub fn pending_artifact(&self) -> Option<c6_state::archaeology::Assignment> {
+    pub fn pending_artifact(&self) -> Option<c6_sim::state::archaeology::Assignment> {
         c6_sim::progression::archaeology::pending(self.state, self.actor)
     }
 

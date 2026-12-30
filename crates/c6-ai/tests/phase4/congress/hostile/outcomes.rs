@@ -1,7 +1,7 @@
 //! Synthetic coalitions exercise the paths gated out of the two-major game.
 use super::*;
 use c6_core::ReligionId;
-use c6_state::{
+use c6_sim::state::{
     MomentKey, VictoryKind,
     congress::{Emergency as Incident, Entrant},
     diplomacy::{Promise, PromiseKind, PromiseStatus},
@@ -25,7 +25,7 @@ fn incident(kind: Kind, objective: Option<PlotId>) -> Incident {
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, x: u32) -> (CityId, ReligionId) {
     let ids = stock_rules().1;
     let holy_city = found(w, founder, x);
-    let id = w.insert_religion(c6_state::Religion {
+    let id = w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,

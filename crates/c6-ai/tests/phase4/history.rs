@@ -5,7 +5,7 @@ use c6_sim::progression::{
     self,
     ages::{self, Moment, Recruitment},
 };
-use c6_state::MomentKey;
+use c6_sim::state::MomentKey;
 
 #[path = "history/military.rs"]
 mod military;

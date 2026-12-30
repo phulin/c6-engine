@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::{GameEvent, espionage, progression::works};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Work, WorkIdentity},

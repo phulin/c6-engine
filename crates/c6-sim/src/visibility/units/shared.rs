@@ -22,7 +22,7 @@ impl Change {
         adding: bool,
         r: &CompiledRules,
         b: &Board,
-        districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+        districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
         mut add: impl FnMut(usize, bool),
     ) {
         // Destruction withdraws the inner ring only. The distant

@@ -74,7 +74,7 @@ pub(super) fn reward(
                                 rules,
                                 world.state(),
                                 id,
-                                c6_state::ProductionItem::Building(b.kind),
+                                crate::state::ProductionItem::Building(b.kind),
                             )
                             .is_ok()
                         })
@@ -84,7 +84,7 @@ pub(super) fn reward(
                             rules,
                             world,
                             id,
-                            c6_state::ProductionItem::Building(b.kind),
+                            crate::state::ProductionItem::Building(b.kind),
                             false,
                         );
                     }
@@ -93,9 +93,9 @@ pub(super) fn reward(
             GoldPercent(pct) => {
                 let mut p = world.player_mut(owner).unwrap();
                 // MultiplyGoldBalance scales the entire Q8 treasury once.
-                let ticks = p.gold_precise() / c6_state::income::TICK;
+                let ticks = p.gold_precise() / crate::state::income::TICK;
                 let adjusted = (ticks.saturating_mul(100 + pct) / 100).min(i64::from(i32::MAX));
-                p.set_gold_precise(adjusted * c6_state::income::TICK);
+                p.set_gold_precise(adjusted * crate::state::income::TICK);
             }
             VictoryPoints(n) => {
                 let mut p = world.player_mut(owner).unwrap();

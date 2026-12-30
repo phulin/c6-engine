@@ -1,6 +1,6 @@
 use crate::PlayerView;
 use c6_core::BitSet;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 
 impl PlayerView<'_> {
     /// The XP2 minor strategy's single aggregate verdict. Only areas

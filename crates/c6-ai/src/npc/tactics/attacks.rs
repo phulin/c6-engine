@@ -19,7 +19,7 @@ mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
 use c6_sim::combat::strikes::Site;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 use c6_view::{AttackOption, VisibleThreat};
 pub(super) use plans::Plans;
 use plans::Prediction;

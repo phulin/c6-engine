@@ -3,7 +3,7 @@
 use super::*;
 use crate::world::barbarians::raids::Sightings;
 use c6_core::TribeId;
-use c6_state::PlayerKind;
+use crate::state::PlayerKind;
 
 pub(super) fn observe(
     r: &CompiledRules,
@@ -69,7 +69,7 @@ pub(super) fn observe(
         if let Some(id) = scout {
             if s.board().has_structure(plot)
                 || s.city_at_plot(plot).is_some()
-                || c6_state::reports::SightImprovement::read(s.board(), plot).present()
+                || crate::state::reports::SightImprovement::read(s.board(), plot).present()
             {
                 reports.observe(s, id, plot, owner);
             }

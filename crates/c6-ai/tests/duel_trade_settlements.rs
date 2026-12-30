@@ -2,7 +2,7 @@
 use c6_core::{PlayerId, PlotId, RouteTier};
 use c6_rules::{CityState, Leader};
 use c6_sim::{Command, Simulator, UnitOrder, economy::trade, lifecycle, visibility};
-use c6_state::congress::{Resolution, Target};
+use c6_sim::state::congress::{Resolution, Target};
 use c6_view::PlayerView;
 
 #[test]

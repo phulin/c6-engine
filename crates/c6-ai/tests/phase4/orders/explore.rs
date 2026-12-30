@@ -212,7 +212,7 @@ fn known_exploration_regions_refresh_on_activation_and_remain_fixed_midturn() {
 #[test]
 fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
     use c6_rules::disasters::{Severity, Source};
-    use c6_state::disasters::{Occurrence, Storm};
+    use c6_sim::state::disasters::{Occurrence, Storm};
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         spawn(w, A, stock_rules().1.scout, 4);

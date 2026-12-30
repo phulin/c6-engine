@@ -6,7 +6,7 @@ use c6_core::{CityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Domain, MilitaryFormation, barbarians::RecruitTag};
 use c6_sim::MovementOrder;
 use c6_sim::movement::SpatialScratch;
-use c6_state::{City, PlayerKind, Unit};
+use c6_sim::state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 mod defense;
@@ -484,7 +484,7 @@ pub(super) fn station(
         && !u.movement.is_zero()
     {
         activation.done.push(unit);
-        if u.standing_order != c6_state::StandingOrder::Fortify && v.can_fortify(unit) {
+        if u.standing_order != c6_sim::state::StandingOrder::Fortify && v.can_fortify(unit) {
             return Some(MovementOrder::FortifyUnit { unit });
         }
     }
@@ -601,8 +601,8 @@ pub(super) fn mobilize(
 
 /// FreeCities::OnTurnActivate repairs a district before a building and
 /// only then builds the last eligible wall inherited from the prior owner.
-pub(super) fn production(v: &PlayerView<'_>, city: &City) -> Option<c6_state::ProductionItem> {
-    use c6_state::ProductionItem::*;
+pub(super) fn production(v: &PlayerView<'_>, city: &City) -> Option<c6_sim::state::ProductionItem> {
+    use c6_sim::state::ProductionItem::*;
     // The queue and entity IDs are in creation order. The XP2 checks
     // walk definition collections, independent of placement order.
     v.iter_city_construction(city.id)

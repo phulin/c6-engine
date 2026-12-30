@@ -4,7 +4,7 @@ use c6_rules::{
     GovernorPromotion::{Embrasure, GarrisonCommander},
 };
 use c6_sim::combat::{self, CombatTarget, strikes::Site};
-use c6_state::ProductionItem::{Building, District, Unit as Train};
+use c6_sim::state::ProductionItem::{Building, District, Unit as Train};
 
 fn victor(w: &mut WorldMut<'_>, city: CityId) {
     super::super::governors::establish(
@@ -218,7 +218,7 @@ fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured(
 
 #[test]
 fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     for friendly in [false, true] {
         let (r, i) = stock_rules();
         let (mut sim, (city, fort, guard, ram)) = scenario(&[PlayerKind::Major; 3], |w| {

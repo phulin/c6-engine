@@ -216,7 +216,7 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
             r,
             w,
             city,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind: i.holy_site,
                 plot: plot(4),
             },

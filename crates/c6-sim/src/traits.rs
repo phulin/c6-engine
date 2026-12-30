@@ -92,7 +92,7 @@ pub(crate) fn first_district(
         }
     }
     if let Some(k) = best {
-        crate::economy::complete_item(r, w, city, c6_state::ProductionItem::Building(k));
+        crate::economy::complete_item(r, w, city, crate::state::ProductionItem::Building(k));
     }
 }
 
@@ -357,7 +357,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Conquered, Grant::CaptureHeal(amount)) => {
                 for id in w.state().players().get(owner).unwrap().units.clone() {
                     w.edit_unit(id, |u| {
-                        u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
+                        u.hp = u.hp.saturating_add(amount).min(crate::state::Unit::MAX_HP)
                     });
                 }
             }
@@ -452,7 +452,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Kill(unit, ..), Grant::Heal(_, amount))
             | (Event::Camp(Some(unit)), Grant::Heal(_, amount)) => {
                 w.edit_unit(unit, |u| {
-                    u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
+                    u.hp = u.hp.saturating_add(amount).min(crate::state::Unit::MAX_HP)
                 });
             }
             (

@@ -345,7 +345,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 r,
                 w,
                 city,
-                c6_state::ProductionItem::District {
+                c6_sim::state::ProductionItem::District {
                     kind: ids.holy_site,
                     plot: plot(3),
                 },
@@ -526,7 +526,7 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         let two = found(w, A, 9);
         found(w, B, 18);
         for city in [one, two] {
-            economy::complete_item(r, w, city, c6_state::ProductionItem::Unit(band));
+            economy::complete_item(r, w, city, c6_sim::state::ProductionItem::Unit(band));
             slot(w, &["future_victory_culture"]);
         }
     });
@@ -595,7 +595,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 r,
                 w,
                 venue,
-                c6_state::ProductionItem::District {
+                c6_sim::state::ProductionItem::District {
                     kind: ids.campus,
                     plot: plot(9),
                 },
@@ -604,7 +604,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 r,
                 w,
                 venue,
-                c6_state::ProductionItem::Building(ids.university),
+                c6_sim::state::ProductionItem::Building(ids.university),
             );
             assert_eq!(
                 w.state()
@@ -621,7 +621,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 r,
                 sim.state(),
                 home,
-                c6_state::ProductionItem::Unit(ids.warrior)
+                c6_sim::state::ProductionItem::Unit(ids.warrior)
             ),
             Some(32000)
         );

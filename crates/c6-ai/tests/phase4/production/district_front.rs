@@ -192,7 +192,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     assert_eq!(v.district_progress(city, i.campus), Some(2));
     assert_eq!(
         v.own_city(city).unwrap().previous_production,
-        Some(c6_state::PreviousProduction::Unit(i.warrior))
+        Some(c6_sim::state::PreviousProduction::Unit(i.warrior))
     );
     assert_eq!(
         PlayerView::from_simulator(&sim, B)

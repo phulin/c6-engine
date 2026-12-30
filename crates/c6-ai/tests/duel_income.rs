@@ -2,7 +2,7 @@
 use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, Leader, stock_rules};
 use c6_sim::{Command, Simulator, economy, lifecycle, progression};
-use c6_state::{
+use c6_sim::state::{
     GameState,
     income::{CENT, TICK},
 };

@@ -194,7 +194,7 @@ impl<'a> Evaluation<'a> {
         }
         income += 256 * b.defense;
         if b.work_slots > 0 {
-            use c6_state::works::Venue;
+            use c6_sim::state::works::Venue;
             let available = self.v.iter_work_slots().any(|slot| {
                 let collection = match slot.venue {
                     Venue::Building(id) => r.building(id).collection,
@@ -521,7 +521,7 @@ impl<'a> Evaluation<'a> {
 
     fn project_at(&self, k: ProjectKind, turn: i32, end: i32) -> Option<i32> {
         use c6_rules::{PlantProject, SpaceProject, WeaponProject};
-        use c6_state::congress::Stage;
+        use c6_sim::state::congress::Stage;
         let v = self.v;
         let r = v.rules();
         let def = r.project(k);

@@ -2,7 +2,7 @@
 use super::*;
 use crate::progression::great_people as gp;
 use c6_rules::{DistrictRole, GreatPersonClass, great_people::individuals};
-use c6_state::{
+use crate::state::{
     MomentKey,
     intelligence::{Contact, Gossip, Occurrence as News},
 };

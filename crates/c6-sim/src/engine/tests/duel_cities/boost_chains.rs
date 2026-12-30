@@ -6,7 +6,7 @@ use c6_rules::{
     Dedication, Era,
     boosts::Reward::{self, *},
 };
-use c6_state::{Report, income::TICK, reports::ResearchCompletion};
+use crate::state::{Report, income::TICK, reports::ResearchCompletion};
 
 fn ring(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
     let c = s.cities().get(capital(s, owner)).unwrap();
@@ -513,7 +513,7 @@ fn third_barbarian_uses_the_killers_position_in_the_boost_table() {
         let barbarians = s
             .players()
             .iter()
-            .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+            .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
             .unwrap()
             .0;
         let plots = ring(&s, owner);
@@ -557,7 +557,7 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
         r,
         &mut w,
         city,
-        c6_state::ProductionItem::Wonder { kind, plot },
+        crate::state::ProductionItem::Wonder { kind, plot },
     );
     let p = w.state().players().get(ROME).unwrap();
     assert!(p.has_tech(i.flight));

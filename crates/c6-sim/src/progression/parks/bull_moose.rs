@@ -2,7 +2,7 @@ use super::*;
 use crate::{economy::plot_yields, lifecycle::apply_found_city};
 use c6_core::NaturalWonderKind;
 use c6_rules::{Leader, stock_rules};
-use c6_state::{Board, Player, PlayerKind};
+use crate::state::{Board, Player, PlayerKind};
 
 fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
     let (r, ids) = stock_rules();

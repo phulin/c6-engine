@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::movement::ownership::{Source, change};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, FormationClass};
-use c6_state::{GameState, PlayerKind, diplomacy::Levy};
+use crate::state::{GameState, PlayerKind, diplomacy::Levy};
 
 fn troops<'a>(
     rules: &'a CompiledRules,
@@ -83,7 +83,7 @@ pub fn prepare(
 ) -> Result<i64, &'static str> {
     let cost = cost(rules, state, actor, city_state).ok_or("levy unavailable")?;
     let player = state.players().get(actor).ok_or("unknown player")?;
-    if player.gold_precise() <= cost * c6_state::income::CENT {
+    if player.gold_precise() <= cost * crate::state::income::CENT {
         return Err("insufficient gold");
     }
     Ok(cost)

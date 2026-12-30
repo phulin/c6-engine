@@ -9,7 +9,7 @@ fn gotm_218_opening_person_actions() {
         individuals,
     };
     use c6_rules::{Channel, GreatPersonClass};
-    use c6_state::great_people::Past;
+    use crate::state::great_people::Past;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
@@ -140,7 +140,7 @@ fn gotm_218_opening_admiral_retirements() {
         actions::{Effect::*, Legacy::IroncladCoal, Reinforcement::Ironclad},
         individuals,
     };
-    use c6_state::great_people::Past;
+    use crate::state::great_people::Past;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )

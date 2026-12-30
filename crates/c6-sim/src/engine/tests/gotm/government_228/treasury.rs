@@ -1,8 +1,8 @@
 //! End-of-turn inventory and opening tax are different snapshots.
 use super::*;
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
-use c6_state::diplomacy::{Deal, Terms};
-use c6_state::income::TICK;
+use crate::state::diplomacy::{Deal, Terms};
+use crate::state::income::TICK;
 
 pub(super) fn check(d: &Value, state: &GameState) {
     let (r, ids) = stock_rules();
@@ -13,7 +13,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
     let mut w = trial.world_mut(&mut context);
     w.set_lowland(
         PlotId::new(num(&saved["lowland"])),
-        c6_state::climate::Lowland::OneMeter,
+        crate::state::climate::Lowland::OneMeter,
     );
     for u in saved["units"].as_array().unwrap() {
         let kind = r.units.iter().find(|k| u[0] == k.key).unwrap().kind;
@@ -343,14 +343,14 @@ fn gotm_228_opening_gold() {
     growth::second_city(&d, &mut w, city, |w| {
         envoy(w, c6_rules::CityState::Mogadishu)
     });
-    use c6_state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
+    use crate::state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
     let changes: Vec<_> = context
         .reports()
         .progress
         .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Report::Government { player, event } if *player == actor => Some(*event),
+            crate::state::Report::Government { player, event } if *player == actor => Some(*event),
             _ => None,
         })
         .collect();
@@ -361,14 +361,14 @@ fn gotm_228_opening_gold() {
             GovernmentChanged(ids.autocracy)
         ]
     );
-    use c6_state::reports::BuilderChange::{Charges, Improved};
+    use crate::state::reports::BuilderChange::{Charges, Improved};
     let mut changes = context
         .reports()
         .cities
         .as_slice()
         .iter()
         .filter_map(|delta| match delta {
-            c6_state::Report::Builder(row) => Some(row.change),
+            crate::state::Report::Builder(row) => Some(row.change),
             _ => None,
         });
     for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
@@ -403,14 +403,14 @@ fn gotm_228_opening_gold() {
         })
     );
     assert!(changes.next().is_none());
-    use c6_state::reports::CityPlotChange::{ImprovementWorked, Purchased};
+    use crate::state::reports::CityPlotChange::{ImprovementWorked, Purchased};
     let reports: Vec<_> = context
         .reports()
         .cities
         .as_slice()
         .iter()
         .filter_map(|v| match v {
-            c6_state::Report::CityPlot(row) if row.plot == site => Some(row.change),
+            crate::state::Report::CityPlot(row) if row.plot == site => Some(row.change),
             _ => None,
         })
         .collect();
@@ -424,21 +424,21 @@ fn gotm_228_opening_gold() {
         .as_slice()
         .iter()
         .filter_map(|d| match d {
-            c6_state::Report::CityPopulation(row) if row.city == city => Some(row.population),
+            crate::state::Report::CityPopulation(row) if row.city == city => Some(row.population),
             _ => None,
         })
         .collect();
     // Both Settler payments, plus the zero-modifier callbacks on
     // the Scout, Warrior, both Settlers, purchased Builder and Trader.
     assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
-    use c6_state::reports::CityPlotChange::{Acquired, Workers};
+    use crate::state::reports::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = context
         .reports()
         .cities
         .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Report::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
+            crate::state::Report::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
             _ => None,
         })
         .collect();
@@ -466,7 +466,7 @@ fn gotm_228_opening_gold() {
         .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Report::VillageReward(v) => Some(v),
+            crate::state::Report::VillageReward(v) => Some(v),
             _ => None,
         })
         .collect();

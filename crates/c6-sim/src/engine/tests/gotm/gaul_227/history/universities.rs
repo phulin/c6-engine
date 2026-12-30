@@ -149,7 +149,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 assert!(
                     w.state()
                         .history()
-                        .contains(&(A, c6_state::MomentKey::CitySize(10)))
+                        .contains(&(A, crate::state::MomentKey::CitySize(10)))
                 );
                 assign(
                     w,

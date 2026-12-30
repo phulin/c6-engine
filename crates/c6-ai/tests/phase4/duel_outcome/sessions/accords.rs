@@ -4,7 +4,7 @@ use super::*;
 use c6_ai::{HeuristicPolicy, MatchRunner, MatchSnapshot, Policy};
 use c6_core::{Rng, Yields};
 use c6_rules::PlantProject;
-use c6_state::{
+use c6_sim::state::{
     climate::{Consumption, Fuel},
     congress::{Competition, Entrant},
 };

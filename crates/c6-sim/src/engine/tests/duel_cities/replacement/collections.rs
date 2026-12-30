@@ -3,7 +3,7 @@ use super::*;
 use crate::{CultureOrder, espionage, progression::archaeology};
 use c6_core::StockRng;
 use c6_rules::{Era, WorkKind};
-use c6_state::{
+use crate::state::{
     archaeology::{Artifact, Record, Source},
     espionage::Mission,
     works::{Slot, Venue, Work},
@@ -31,7 +31,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     d.plot = c.territory.iter().copied().find(|&p| p != c.plot).unwrap();
     d.kind = i.holy_site;
     w.insert_district(d);
-    let faith = w.insert_religion(c6_state::Religion {
+    let faith = w.insert_religion(crate::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: CHINA,
         holy_city: holy,

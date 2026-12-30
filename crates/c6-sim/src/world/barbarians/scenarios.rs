@@ -6,7 +6,7 @@ use c6_rules::{
     barbarians::{TribeKind, TribeName},
     stock_rules,
 };
-use c6_state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, Player, PlayerKind};
 
 pub(super) const BARB: PlayerId = PlayerId::new(0);
 pub(super) const CAMP: PlotId = PlotId::new(105);
@@ -99,8 +99,8 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
 fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
     let (rules, _) = stock_rules();
     let mut s = setup();
-    let mut log = crate::SimRuntime::live(&s, rules.clone());
-    crate::visibility::refresh_all(rules, &mut s.world_mut(&mut log));
+    let mut log = crate::SimRuntime::live(&s, rules);
+    crate::visibility::refresh_all(rules, &mut s.live_world(rules, &mut log));
     assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
     assert_eq!(s.board().owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -365,7 +365,7 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
     w.edit_tribe(ID, |t| {
         t.boldness = 10;
         t.queue_checked = None;
-        t.delivered.push(c6_state::ScoutReport {
+        t.delivered.push(crate::state::ScoutReport {
             owner: PlayerId::new(1),
             city: c6_core::CityId::new(0),
             plot: PlotId::new(10),
@@ -517,7 +517,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     let city =
         crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, plot, "City".into());
     w.edit_tribe(ID, |t| {
-        t.report = Some(c6_state::ScoutReport {
+        t.report = Some(crate::state::ScoutReport {
             city,
             plot,
             owner,
@@ -529,7 +529,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     assert_eq!(target.difficulty, Deity);
     w.edit_tribe(ID, |t| {
         t.delivered.clear();
-        t.expedition = Some(c6_state::Expedition {
+        t.expedition = Some(crate::state::Expedition {
             target,
             assault: false,
             members: vec![t.defender],
@@ -567,7 +567,7 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
     let mut s = setup();
     let mut w = s.world_mut(&mut log);
     let fighter = crate::world::spawn_unit(r, &mut w, major, ids.fighter, CAMP, None);
-    w.base_aircraft(fighter, c6_state::air::Base::Airstrip(CAMP));
+    w.base_aircraft(fighter, crate::state::air::Base::Airstrip(CAMP));
     w.patrol(fighter, Some(scout_plot));
     let other = PlotId::new(104);
     crate::world::spawn_unit(r, &mut w, major, ids.builder, other, None);
@@ -634,7 +634,7 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
 #[test]
 fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() {
     use crate::GameEvent;
-    use c6_state::RememberedPlot;
+    use crate::state::RememberedPlot;
     let (r, ids) = stock_rules();
     let mut s = setup();
     let mut log = crate::SimRuntime::setup();
@@ -728,7 +728,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
 #[test]
 fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activation() {
     use c6_core::CityId;
-    use c6_state::ScoutReport;
+    use crate::state::ScoutReport;
     let mut s = setup();
     run(&mut s, 1);
     let lost = ScoutReport {
@@ -792,13 +792,13 @@ fn activation_pops_only_an_invalid_opposite_component_while_a_tree_is_busy() {
         s.world_mut(&mut log).edit_tribe(ID, |t| {
             t.boldness = 30;
             let target = t.delivered.pop().unwrap();
-            let invalid = c6_state::ScoutReport {
+            let invalid = crate::state::ScoutReport {
                 city: c6_core::CityId::NONE,
                 ..target
             };
             t.delivered.extend([target, invalid]);
             t.raided.extend([target, invalid]);
-            t.muster = Some(c6_state::Muster {
+            t.muster = Some(crate::state::Muster {
                 target,
                 assault,
                 started: 1,
@@ -863,7 +863,7 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
         w.edit_tribe(ID, |t| {
             t.boldness = 20;
             t.last_recruit = busy.then_some(turn);
-            t.report = Some(c6_state::ScoutReport {
+            t.report = Some(crate::state::ScoutReport {
                 city,
                 owner,
                 plot,

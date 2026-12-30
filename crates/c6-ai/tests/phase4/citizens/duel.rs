@@ -4,7 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{ResourceKind, Rng};
 use c6_rules::{GovernorKind::Magnus, GovernorPromotion::Provision, Leader};
 use c6_sim::BuilderAction::{HarvestResource, RemoveFeature};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem::*,
     income::{CENT, TICK},
 };

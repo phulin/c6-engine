@@ -11,7 +11,7 @@ use c6_core::{
     EntityId, PlotId, StockRng,
 };
 use c6_rules::{Feature, Terrain};
-use c6_state::Board;
+use crate::state::Board;
 
 type Bank = (PlotId, u32, u8);
 

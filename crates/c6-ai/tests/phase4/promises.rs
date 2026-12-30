@@ -1,7 +1,7 @@
 use super::pacts::reload;
 use super::*;
 use c6_sim::{DiplomacyOrder, UnitOrder};
-use c6_state::diplomacy::{
+use c6_sim::state::diplomacy::{
     PromiseKind::{self, *},
     WarCause,
 };
@@ -51,7 +51,7 @@ fn generated_regions_and_rng_streams_are_independent_of_barbarian_activation() {
 
 #[test]
 fn settling_within_eight_needs_a_primary_region_and_excludes_capitals_war_and_allies() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     for (distance, edge, capital, war, allied, allowed) in [
         (8, 3, false, false, false, true),
         (9, 3, false, false, false, false),
@@ -222,7 +222,7 @@ fn same_turn_settlement_and_fulfilment_do_not_allow_reusing_an_old_incursion() {
 fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
     use DiplomacyOrder::{AnswerPromise, DeclareWarWithCause};
     use c6_rules::Difficulty;
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     for friendship in [false, true] {
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);

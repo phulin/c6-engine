@@ -9,7 +9,7 @@ use super::*;
 use crate::WorldMut;
 use c6_core::{RouteTier, Yields};
 use c6_rules::disasters::{Severity, Source};
-use c6_state::{
+use crate::state::{
     climate::{Consumption, Deforestation, Fuel, MapSize},
     disasters::Occurrence,
 };
@@ -228,7 +228,7 @@ fn gotm_228_jungle_fire() {
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
-    let name = c6_state::disasters::EventLocation::City(rows[5]["name"].as_str().unwrap().into());
+    let name = crate::state::disasters::EventLocation::City(rows[5]["name"].as_str().unwrap().into());
     assert_eq!(c.disasters.historical_location(5), Some(&name));
     assert_eq!(w.state().current_random_event_at(q), Some(&event(&rows[5])));
     assert!(w.state().current_random_event().is_none());
@@ -407,7 +407,7 @@ fn gotm_228_first_jungle_fire_spread() {
 #[test]
 #[ignore = "requires the prepared 228 pair with climate records"]
 fn gotm_228_historical_drought_locations() {
-    use c6_state::disasters::EventLocation;
+    use crate::state::disasters::EventLocation;
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();

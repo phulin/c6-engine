@@ -6,7 +6,7 @@ use crate::{
 };
 use c6_core::{PlotId, UnitId};
 use c6_rules::{Era, Feature, Terrain, WorkKind};
-use c6_state::{
+use crate::state::{
     archaeology::{Artifact, Record, Source},
     diplomacy::Terms,
     works::{Slot, Venue, Work},
@@ -230,7 +230,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
 #[test]
 fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
     use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
-    use c6_state::Report;
+    use crate::state::Report;
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
@@ -265,7 +265,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         &mut w,
         CHINA,
         apostle,
-        c6_state::works::RelicSource::ReligiousUnit,
+        crate::state::works::RelicSource::ReligiousUnit,
     );
     let relic = w.state().cities().get(city).unwrap().works[3];
     assert_eq!(relic.slot.venue, Venue::Building(gallery));

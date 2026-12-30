@@ -11,7 +11,7 @@ mod worship;
 use super::*;
 use c6_core::BeliefId;
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn belief(key: &str) -> BeliefId {
     stock_rules()
@@ -49,7 +49,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
                 .events
                 .iter()
                 .any(|e| matches!(e, c6_sim::GameEvent::CityReligion(row)
-            if row.city == home && row.change == c6_state::reports::CityReligionChange::Pantheon))
+            if row.city == home && row.change == c6_sim::state::reports::CityReligionChange::Pantheon))
         );
         assert_eq!(sim.state().cities().get(home).unwrap().population, 3);
         assert_eq!(
@@ -106,7 +106,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         )
         .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 3);
-    use c6_state::reports::CityReligionChange::{Followers, Religion};
+    use c6_sim::state::reports::CityReligionChange::{Followers, Religion};
     let faith = sim.state().players().get(A).unwrap().religion;
     let updates = report
         .events
@@ -184,7 +184,7 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
             let home = found(w, A, 2);
             let near = found(w, B, 10);
             let far = found(w, B, 20);
-            let first = w.insert_religion(c6_state::Religion {
+            let first = w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder: A,
                 holy_city: home,
@@ -193,7 +193,7 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
                 worship: None,
                 enhancer: None,
             });
-            let second = w.insert_religion(c6_state::Religion {
+            let second = w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder: B,
                 holy_city: near,
@@ -419,7 +419,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         let capital = found(w, B, 19);
         let religion =
             |w: &mut WorldMut<'_>, founder, holy_city, founder_belief, follower_belief| {
-                w.insert_religion(c6_state::Religion {
+                w.insert_religion(c6_sim::state::Religion {
                     id: c6_core::ReligionId::NONE,
                     founder,
                     holy_city,
@@ -473,7 +473,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     let city = branch.state().cities().get(capital).unwrap();
     assert_eq!(
         city.works[0].slot.venue,
-        c6_state::works::Venue::Wonder(basil)
+        c6_sim::state::works::Venue::Wonder(basil)
     );
     let (y, t) = c6_sim::progression::works::owner_output(r, branch.state(), city);
     assert_eq!((y.faith, t), (1200, 32));
@@ -510,7 +510,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
             let home = found(w, A, 3);
             let foreign = found(w, B, 11);
             let other = found(w, B, 19);
-            let rel = w.insert_religion(c6_state::Religion {
+            let rel = w.insert_religion(c6_sim::state::Religion {
                 id: ReligionId::NONE,
                 founder: A,
                 holy_city: home,
@@ -527,7 +527,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
             w.complete_wonder(ids.pyramids, home, plot(2));
             w.complete_wonder(ids.stonehenge, home, plot(4));
             let mut add = |city, kind, x, completed, pillaged| {
-                w.insert_district(c6_state::District {
+                w.insert_district(c6_sim::state::District {
                     id: DistrictId::NONE,
                     city,
                     kind,

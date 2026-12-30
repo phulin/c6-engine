@@ -7,7 +7,7 @@ use crate::{
 };
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
-use c6_state::{
+use crate::state::{
     PlayerKind,
     climate::{Climate, Consumption, Deforestation, Fuel},
 };
@@ -205,7 +205,7 @@ pub(crate) fn advance_events(
             c.phase = phase;
             c.disasters
                 .history
-                .push(c6_state::disasters::Occurrence::new(
+                .push(crate::state::disasters::Occurrence::new(
                     turn,
                     c6_rules::disasters::Source::SeaLevel,
                     c6_rules::disasters::Severity::Phase(phase),

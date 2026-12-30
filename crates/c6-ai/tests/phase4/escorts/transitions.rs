@@ -296,7 +296,7 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
             }
             w.set_waypoints(
                 guard,
-                vec![c6_state::game::Waypoint {
+                vec![c6_sim::state::game::Waypoint {
                     plot: plot(6),
                     turn: 1,
                     tunnel: false,
@@ -369,7 +369,7 @@ fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
 
 #[test]
 fn final_charge_refreshes_survivors_against_their_live_allowance() {
-    use c6_state::{PolicyPlacement, PolicyPosition};
+    use c6_sim::state::{PolicyPlacement, PolicyPosition};
     let (r, i) = stock_rules();
     let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);

@@ -5,7 +5,7 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     diplomacy::{Deal, Terms, WarAgreement, WarCause},
 };

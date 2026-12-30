@@ -19,7 +19,7 @@ fn fertility_slots_survive_removal_and_regrowth() {
         Some(Yields::ZERO)
     );
     let encoded = serde_json::to_vec(&w.state().climate().disasters).unwrap();
-    let restored: c6_state::disasters::Disasters = serde_json::from_slice(&encoded).unwrap();
+    let restored: crate::state::disasters::Disasters = serde_json::from_slice(&encoded).unwrap();
     w.edit_climate(|climate| climate.disasters = restored);
     w.add_fertility(b, food);
     w.add_fertility(a, production);

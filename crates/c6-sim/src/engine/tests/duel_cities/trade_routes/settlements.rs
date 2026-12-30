@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
-use c6_state::congress::{Resolution, Target};
+use crate::state::congress::{Resolution, Target};
 
 fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
     w.edit_congress(|session| {

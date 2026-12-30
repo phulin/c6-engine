@@ -25,7 +25,7 @@ use crate::progression::great_people as gp;
 use crate::{SimRuntime, economy};
 use c6_rules::GreatPersonClass::{Merchant, Scientist};
 use c6_rules::{Difficulty, GovernorKind::Pingala, GovernorPromotion::Connoisseur};
-use c6_state::EraQuest;
+use crate::state::EraQuest;
 
 #[test]
 #[ignore = "requires C6_GOTM_222 from scripts/gotm/extract.py with city yields"]

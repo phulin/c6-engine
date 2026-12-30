@@ -59,7 +59,7 @@ pub(super) fn landing(
     r: &CompiledRules,
     s: &GameState,
     rt: &SimRuntime,
-    u: &c6_state::Unit,
+    u: &crate::state::Unit,
     to: PlotId,
     lift: bool,
     observed: bool,

@@ -3,7 +3,7 @@
 //! from the published victory or a particular run's calendar date.
 use c6_core::PlayerId;
 use c6_sim::{CommandReport, Decision, GameEvent, Simulator};
-use c6_state::{Phase, Victory, VictoryKind};
+use c6_sim::state::{Phase, Victory, VictoryKind};
 
 pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> CommandReport {
     let actor = sim.state().active_player();

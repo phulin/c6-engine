@@ -1,7 +1,7 @@
 use super::*;
 use Mission::RecruitPartisans;
 use c6_rules::barbarians::RecruitTag;
-use c6_state::espionage::{Escape, Spy, Station};
+use c6_sim::state::espionage::{Escape, Spy, Station};
 
 fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulator, CityId) {
     let (rules, ids) = stock_rules();
@@ -211,7 +211,7 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         let intel = &s.players().get(A).unwrap().espionage;
         assert!(matches!(
             intel.notices()[0].kind,
-            c6_state::espionage::NoticeKind::Aborted {
+            c6_sim::state::espionage::NoticeKind::Aborted {
                 mission: RecruitPartisans,
                 ..
             }

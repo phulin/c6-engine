@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::Alliance;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy;
-use c6_state::{
+use c6_sim::state::{
     TradeRoute,
     diplomacy::{Deal, Payment, Terms, WarCause},
 };

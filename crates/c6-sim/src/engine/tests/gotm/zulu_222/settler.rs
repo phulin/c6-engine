@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::CityId;
 
-fn stored(c: &c6_state::City) -> i64 {
+fn stored(c: &crate::state::City) -> i64 {
     (i64::from(c.food_stored) * 64 + i64::from(c.food_fraction)) / 25
 }
 
@@ -61,7 +61,7 @@ pub(super) fn compare(state: &GameState, id: CityId) {
                 .as_slice()
                 .iter()
                 .filter_map(|d| match d {
-                    c6_state::Report::CityPopulation(row) if row.city == id => Some(row.population),
+                    crate::state::Report::CityPopulation(row) if row.city == id => Some(row.population),
                     _ => None,
                 })
                 .collect();

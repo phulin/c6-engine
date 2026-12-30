@@ -374,7 +374,7 @@ fn later_start_omits_ancient_shift_and_obsoletes_land_formations_only() {
                     ages::record(
                         &mut w,
                         id,
-                        ages::Moment::First(c6_state::MomentKey::Formation { naval, rank }),
+                        ages::Moment::First(c6_sim::state::MomentKey::Formation { naval, rank }),
                     );
                 }
             }

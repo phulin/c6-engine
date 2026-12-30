@@ -42,7 +42,7 @@ impl Review {
             // position and the ordinary combat assumptions no longer hold.
             Self::Fortified(id) => v
                 .own_unit(id)
-                .is_none_or(|u| u.standing_order != c6_state::StandingOrder::Fortify),
+                .is_none_or(|u| u.standing_order != c6_sim::state::StandingOrder::Fortify),
         }
     }
 

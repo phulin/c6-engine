@@ -67,7 +67,7 @@ pub(crate) fn active(
         && let ModifierSource::Building(k) = m.source
         && ctx.city.get(state).is_some_and(|c| {
             c.pending_renewables
-                .contains(&c6_state::governors::RenewableSource::Building(k))
+                .contains(&crate::state::governors::RenewableSource::Building(k))
         })
     {
         return false;

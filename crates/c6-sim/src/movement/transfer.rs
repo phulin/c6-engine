@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::{SimRuntime, economy, visibility};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
-use c6_state::{GameState, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Transfer {

@@ -3,7 +3,7 @@ use crate::{CombatOrder, MovementOrder};
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
-use c6_state::Board;
+use crate::state::Board;
 
 const ACTOR: PlayerId = PlayerId::new(0);
 const MINOR: PlayerId = PlayerId::new(1);
@@ -206,10 +206,10 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
             .count(),
         1
     );
-    let reward = c6_state::reports::VillageReward {
+    let reward = crate::state::reports::VillageReward {
         player: ACTOR,
         plot: HUT,
-        trigger: c6_state::reports::VillageTrigger::Unit(id),
+        trigger: crate::state::reports::VillageTrigger::Unit(id),
         category: Category::Gold,
         reward: Reward::Gold(40),
         nearest_city: None,
@@ -327,7 +327,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                     .as_slice()
                     .iter()
                     .any(|entry| matches!(entry,
-                        c6_state::Report::VillageReward(v)
+                        crate::state::Report::VillageReward(v)
                         if v.category == Category::TRIBAL[group]
                             && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
                             && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
@@ -351,11 +351,11 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                     assert_eq!(s.available_relics().count(), 23);
                     assert_eq!(
                         s.relic_history(),
-                        &[c6_state::works::Relic {
+                        &[crate::state::works::Relic {
                             index: work.relic.unwrap(),
                             turn: s.turn(),
                             origin: ACTOR,
-                            source: c6_state::works::RelicSource::TribalVillage
+                            source: crate::state::works::RelicSource::TribalVillage
                         }]
                     );
                     assert_eq!(weights(&s, id)[0], 85);
@@ -600,8 +600,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
                 .as_slice()
                 .iter()
                 .any(|e| matches!(e,
-                    c6_state::Report::VillageReward(v) if v.category == category
-                    && v.trigger == c6_state::reports::VillageTrigger::City(p.capital)
+                    crate::state::Report::VillageReward(v) if v.category == category
+                    && v.trigger == crate::state::reports::VillageTrigger::City(p.capital)
                 ))
         );
         assert_eq!(after.strategic_stock, p.strategic_stock);
@@ -648,7 +648,7 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
     assert!(
         w.state()
             .history()
-            .contains(&(ACTOR, c6_state::MomentKey::StrategicUnit(ids.oil)))
+            .contains(&(ACTOR, crate::state::MomentKey::StrategicUnit(ids.oil)))
     );
     assert_eq!(player.ages.era_score, initial_score + 2);
     assert_eq!(w.state().units().get(unit).unwrap().xp, 5);

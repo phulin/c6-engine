@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{Phase, VictoryOptions};
+use c6_sim::state::{Phase, VictoryOptions};
 
 fn restore(sim: &Simulator) -> Simulator {
     let bytes = bincode::serialize(sim.state()).unwrap();
@@ -179,7 +179,7 @@ fn team_religions_can_split_opponents_without_disabling_faith_mechanics() {
             for (founder, rival, x) in [(A, B, 2), (C, d, 14)] {
                 let holy = found(w, founder, x);
                 let other = found(w, rival, x + 5);
-                let faith = w.insert_religion(c6_state::Religion {
+                let faith = w.insert_religion(c6_sim::state::Religion {
                     id: ReligionId::NONE,
                     founder,
                     holy_city: holy,
@@ -356,7 +356,7 @@ fn removing_the_last_blocker_can_win_before_the_next_activation() {
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
     let ids = stock_rules().1;
-    w.insert_religion(c6_state::Religion {
+    w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,

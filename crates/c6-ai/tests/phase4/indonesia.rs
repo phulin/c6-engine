@@ -26,7 +26,7 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
         stock_rules().0,
         w,
         city,
-        c6_state::ProductionItem::District {
+        c6_sim::state::ProductionItem::District {
             kind,
             plot: plot(x),
         },

@@ -106,7 +106,7 @@ fn diplomatic(s: &GameState, activating: Option<PlayerId>) -> Option<Victory> {
             p.alive
                 && p.kind == PlayerKind::Major
                 && activating.is_none_or(|actor| s.same_team(actor, *id))
-                && p.diplomatic_victory_points >= c6_state::congress::DIPLOMATIC_VICTORY_POINTS
+                && p.diplomatic_victory_points >= crate::state::congress::DIPLOMATIC_VICTORY_POINTS
         })
         .min_by_key(|(id, _)| s.victory_priority(*id))?;
     Some(result(
@@ -147,7 +147,7 @@ pub(crate) fn activation_victory(
 /// Player destruction removes a rival from each opposing collection, so
 /// both comparisons can become satisfied between activations.
 pub(crate) fn action_victory(s: &GameState, lost_major: bool) -> Option<Victory> {
-    if s.victory().is_some() || s.phase() == c6_state::Phase::Finished {
+    if s.victory().is_some() || s.phase() == crate::state::Phase::Finished {
         return None;
     }
     if let Some(v) = s.pending_victory() {

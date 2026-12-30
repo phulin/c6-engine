@@ -202,7 +202,7 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
             let (_, scout) = camp(w, 10, 13);
             let target = spawn(w, A, kind, 12);
             if kind == ids.trader {
-                w.add_trade_route(c6_state::TradeRoute {
+                w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
                     destination: away,

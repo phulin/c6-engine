@@ -7,6 +7,5 @@ license.workspace = true
 [dependencies]
 c6-core.workspace = true
 c6-rules.workspace = true
-c6-state.workspace = true
 c6-sim.workspace = true
 serde.workspace = true

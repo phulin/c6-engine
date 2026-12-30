@@ -77,9 +77,9 @@ pub(crate) fn site(
 }
 
 pub(crate) fn landmass(
-    b: &c6_state::Board,
+    b: &crate::state::Board,
     plot: PlotId,
-    observer: Option<&c6_state::Player>,
+    observer: Option<&crate::state::Player>,
 ) -> BitSet {
     let g = b.geometry();
     let mut land = BitSet::new(b.plot_count());

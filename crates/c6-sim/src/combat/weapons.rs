@@ -8,7 +8,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{SimRuntime, diplomacy};
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Device, Domain};
-use c6_state::{GameState, Player};
+use crate::state::{GameState, Player};
 pub use delivery::{Forecast, Projection, forecast, project};
 use serde::{Deserialize, Serialize};
 
@@ -191,7 +191,7 @@ fn permitted(
                 state,
                 actor,
                 owner,
-                c6_state::diplomacy::WarCause::Surprise,
+                crate::state::diplomacy::WarCause::Surprise,
             )
     };
     for (plot, dist) in b

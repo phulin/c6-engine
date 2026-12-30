@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::BuildingKind;
 use c6_rules::{PlantProject, disasters::accident_weight};
-use c6_state::ProductionItem::RepairBuilding;
+use c6_sim::state::ProductionItem::RepairBuilding;
 
 fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     let (r, ids) = stock_rules();
@@ -277,7 +277,7 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
 #[test]
 fn climate_accords_require_membership_and_consume_the_correct_plant_at_completion() {
     use c6_rules::CompetitionKind::ClimateAccords;
-    use c6_state::congress::{Competition, Entrant, Stage};
+    use c6_sim::state::congress::{Competition, Entrant, Stage};
     let (r, ids) = stock_rules();
     let order = |k| {
         Project(

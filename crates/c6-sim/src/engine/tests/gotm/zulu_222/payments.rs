@@ -2,7 +2,7 @@
 //! identify the unit types but carry neither a purchase nor an origin.
 use super::*;
 use c6_rules::MilitaryFormation::{Army, Corps};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 #[test]
 #[ignore = "requires GOTM 222 pair, ratings with construction counts and historic moments"]
@@ -213,7 +213,7 @@ fn gotm_222_bombard_balance() {
     p.strategic_stock_mut()[i.niter.index()] = 80;
     p.strategic_stock_mut()[i.oil.index()] = 1;
     let item = ProductionItem::Unit(bombard.kind);
-    let order = c6_state::ProductionOrder {
+    let order = crate::state::ProductionOrder {
         item,
         progress: 0,
         fraction: 0,

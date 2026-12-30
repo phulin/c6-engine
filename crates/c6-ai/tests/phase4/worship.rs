@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{BuildingKind, ReligionId};
 use c6_rules::{Channel, Era, GovernorPromotion as Title, Leader, TargetKind};
 use c6_sim::modifiers::{self, EvalContext};
-use c6_state::ProductionItem::{Building, District};
+use c6_sim::state::ProductionItem::{Building, District};
 
 fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
     let g = kind.governor();
@@ -419,7 +419,7 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
         let home = found(w, A, 2);
         let near = found(w, B, 10);
         found(w, B, 20);
-        let first = w.insert_religion(c6_state::Religion {
+        let first = w.insert_religion(c6_sim::state::Religion {
             id: c6_core::ReligionId::NONE,
             founder: A,
             holy_city: home,
@@ -428,7 +428,7 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
             worship: None,
             enhancer: None,
         });
-        let second = w.insert_religion(c6_state::Religion {
+        let second = w.insert_religion(c6_sim::state::Religion {
             id: c6_core::ReligionId::NONE,
             founder: B,
             holy_city: near,
@@ -480,7 +480,7 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
         A,
         Command::City(CityOrder::PurchaseGold {
             city,
-            item: c6_state::ProductionItem::Building(i.granary),
+            item: c6_sim::state::ProductionItem::Building(i.granary),
         }),
     )
     .unwrap();

@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{BuildingKind, Direction, DistrictKind};
 use c6_rules::{CityState, CityStateCategory, Leader};
-use c6_state::ProductionItem::{RepairBuilding, RepairDistrict};
+use c6_sim::state::ProductionItem::{RepairBuilding, RepairDistrict};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
@@ -131,7 +131,7 @@ fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buya
             .unwrap()
             .set_leader(Some(Leader::Wilhelmina));
         w.set_terrain(plot(3), Terrain::Coast, false);
-        w.set_lowland(plot(1), c6_state::climate::Lowland::OneMeter);
+        w.set_lowland(plot(1), c6_sim::state::climate::Lowland::OneMeter);
         trained(w, &[barrier]);
         assert_eq!(w.state().board().owner(plot(4)), None);
         district(w, city, i.harbor, 3);
@@ -334,7 +334,7 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
 
 #[test]
 fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_district() {
-    use c6_state::ConstructionRequest;
+    use c6_sim::state::ConstructionRequest;
     let (r, i) = stock_rules();
     let k = building("food_market");
     let d = r.building(k).district;
@@ -414,7 +414,7 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
 
 #[test]
 fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
-    use c6_state::ConstructionRequest;
+    use c6_sim::state::ConstructionRequest;
     let (market, mall) = (building("food_market"), building("shopping_mall"));
     let d = stock_rules().0.building(mall).district;
     let (mut sim, city) = setup(|w, city| {
@@ -450,7 +450,7 @@ fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
 
 #[test]
 fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
-    use c6_state::ConstructionRequest;
+    use c6_sim::state::ConstructionRequest;
     let (r, i) = stock_rules();
     let kind = i.pyramids;
     let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {

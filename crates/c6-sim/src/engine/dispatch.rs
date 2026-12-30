@@ -31,12 +31,12 @@ impl Simulator {
         strike: combat::weapons::Strike,
         events: &mut Vec<GameEvent>,
     ) {
-        let mut world = self.state.world_mut(&mut self.runtime);
+        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
             world.edit_unit(id, |u| {
-                u.standing_order = c6_state::StandingOrder::HeldStrike {
+                u.standing_order = crate::state::StandingOrder::HeldStrike {
                     device: strike.device,
                     plot: strike.target,
                 }
@@ -61,7 +61,7 @@ impl Simulator {
     pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
         self.state.active_player() == actor
             && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == c6_state::PlayerKind::Barbarian
+                p.kind == crate::state::PlayerKind::Barbarian
                     && p.research_reports
                         .iter()
                         .any(|report| report.activation_grant)
@@ -219,7 +219,7 @@ impl Simulator {
             Command::Vote(_) => {
                 // An eliminated seat cannot hold the session open.
                 self.finish_action(&mut events);
-                if self.state.phase() != c6_state::Phase::Finished {
+                if self.state.phase() != crate::state::Phase::Finished {
                     self.continue_session(&mut events);
                 }
                 return Ok(CommandReport { events });
@@ -251,7 +251,7 @@ impl Simulator {
         // A disposition may give away the active player's only city.
         // Extended play can also resume on a seat lost during activation.
         let active = self.state.active_player();
-        if self.state.phase() != c6_state::Phase::Finished
+        if self.state.phase() != crate::state::Phase::Finished
             && self.state.players().get(active).is_some_and(|p| !p.alive)
         {
             self.advance_roster(active, &mut events);
@@ -308,7 +308,7 @@ impl Dispatch<'_> {
         self.apply(|sim, events| {
             f(
                 &sim.rules,
-                &mut sim.state.world_mut(&mut sim.runtime),
+                &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
                 events,
             )
         })
@@ -340,7 +340,7 @@ impl Simulator {
                 )
             )
             && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
+                p.kind == crate::state::PlayerKind::Barbarian && !p.research_reports.is_empty()
             })
         {
             self.world_mut()
@@ -354,7 +354,7 @@ impl Simulator {
                 .state
                 .units()
                 .get(id)
-                .is_some_and(|u| u.standing_order != c6_state::StandingOrder::None)
+                .is_some_and(|u| u.standing_order != crate::state::StandingOrder::None)
         {
             crate::movement::orders::clear(&mut self.world_mut(), id, true);
         }

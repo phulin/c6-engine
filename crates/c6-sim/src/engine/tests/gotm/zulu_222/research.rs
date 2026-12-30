@@ -157,7 +157,7 @@ fn gotm_222_late_city_state_research() {
                 assert!(!p.has_tech(k));
                 assert_eq!(
                     p.tech_progress_precise(k.index()),
-                    i64::from(expected) * c6_state::income::TICK
+                    i64::from(expected) * crate::state::income::TICK
                 );
             }
         }
@@ -179,7 +179,7 @@ fn gotm_222_late_city_state_research() {
                 assert!(!p.has_civic(k));
                 assert_eq!(
                     p.civic_progress_precise(k.index()),
-                    i64::from(expected) * c6_state::income::TICK
+                    i64::from(expected) * crate::state::income::TICK
                 );
             }
         }

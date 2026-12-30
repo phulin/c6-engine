@@ -3,7 +3,7 @@ use super::*;
 use crate::{BuilderAction, CombatOrder, UnitOrder};
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{Feature, MilitaryFormation, Terrain};
-use c6_state::UnitInstance::{self, Spy, Unit};
+use crate::state::UnitInstance::{self, Spy, Unit};
 
 fn slot(s: &GameState, owner: PlayerId, member: UnitInstance) -> usize {
     let p = s.players().get(owner).unwrap();

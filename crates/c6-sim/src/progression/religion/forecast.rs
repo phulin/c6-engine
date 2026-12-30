@@ -1,7 +1,7 @@
 //! City::Religion's saved estimate is refreshed after SpreadMyReligion.
 //! It can survive a change to routes or pressure without a follower change.
 use super::{pressure::*, *};
-use c6_state::{City, NextReligion};
+use crate::state::{City, NextReligion};
 
 pub(crate) fn invalidate_nearby(w: &mut WorldMut<'_>, plot: c6_core::PlotId) {
     let s = w.state();

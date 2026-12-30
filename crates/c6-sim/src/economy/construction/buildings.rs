@@ -2,14 +2,14 @@
 //! from their progress account. Completion, suspension and repairs keep it.
 use super::{CityId, CompiledRules, GameState, PlotId, ProductionItem, WorldMut};
 use c6_core::BuildingKind;
-use c6_state::{City, Player};
+use crate::state::{City, Player};
 
 pub(in crate::economy) fn district<'a>(
     r: &CompiledRules,
     s: &'a GameState,
     c: &City,
     k: BuildingKind,
-) -> Option<&'a c6_state::District> {
+) -> Option<&'a crate::state::District> {
     let site = c.building_plot(k);
     let required = r.building(k).district;
     c.districts

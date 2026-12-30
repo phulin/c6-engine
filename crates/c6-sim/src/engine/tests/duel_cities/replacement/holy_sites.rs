@@ -4,7 +4,7 @@ use super::*;
 use crate::progression::religion::{self, benefits};
 use c6_core::ReligionId;
 use c6_rules::{GovernorKind::Moksha, GovernorPromotion::*};
-use c6_state::{Religion, VictoryKind, diplomacy::WarCause};
+use crate::state::{Religion, VictoryKind, diplomacy::WarCause};
 
 fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let actor = w.state().cities().get(city).unwrap().owner;

@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::income::{CENT, TICK};
+use crate::state::income::{CENT, TICK};
 
 #[test]
 fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {

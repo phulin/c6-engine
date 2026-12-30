@@ -8,7 +8,7 @@ pub(crate) mod settlement;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{Age, Dedication, Era};
-use c6_state::{MomentKey, Player, PlayerKind};
+use crate::state::{MomentKey, Player, PlayerKind};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Recruitment {
@@ -96,7 +96,7 @@ pub enum Moment {
 // independently of the player's highest era. Count all players ever in the
 // game, even non-majors and eliminated opponents, when checking world first.
 fn research_score(
-    state: &c6_state::GameState,
+    state: &crate::state::GameState,
     actor: PlayerId,
     era: Era,
     items: impl Iterator<Item = usize>,
@@ -184,10 +184,10 @@ fn record_event(
         return;
     }
     let quest = match moment {
-        Moment::Eureka => Some(c6_state::EraQuest::Eureka),
-        Moment::Inspiration => Some(c6_state::EraQuest::Inspiration),
-        Moment::SpecialtyDistrict => Some(c6_state::EraQuest::SpecialtyDistrict),
-        Moment::Conversion => Some(c6_state::EraQuest::Conversion),
+        Moment::Eureka => Some(crate::state::EraQuest::Eureka),
+        Moment::Inspiration => Some(crate::state::EraQuest::Inspiration),
+        Moment::SpecialtyDistrict => Some(crate::state::EraQuest::SpecialtyDistrict),
+        Moment::Conversion => Some(crate::state::EraQuest::Conversion),
         _ => None,
     };
     if let Some(source) = quest {
@@ -341,7 +341,7 @@ fn record_event(
             plot,
             method,
         } => {
-            use c6_state::great_people::RecruitmentKind as Kind;
+            use crate::state::great_people::RecruitmentKind as Kind;
             let Some(def) = person.definition() else {
                 return;
             };
@@ -444,7 +444,7 @@ fn record_event(
         // The moment takes its own copy of the venue name before the
         // operation removes a retiring band. Gossip retains the city ID.
         let state = world.state();
-        let debut = c6_state::works::FirstConcert {
+        let debut = crate::state::works::FirstConcert {
             turn: state.turn(),
             plot,
             unit,
@@ -464,7 +464,7 @@ fn record_event(
     }
     if let Some((person, plot, kind)) = recruitment {
         let state = world.state();
-        let item = c6_state::great_people::RecruitmentMoment {
+        let item = crate::state::great_people::RecruitmentMoment {
             person,
             plot,
             kind,
@@ -474,7 +474,7 @@ fn record_event(
             era_score: points + bonus,
         };
         world.edit_great_people(|g| g.moments.push((actor, item)));
-        quests::award(rules, world, actor, c6_state::EraQuest::GreatPerson);
+        quests::award(rules, world, actor, crate::state::EraQuest::GreatPerson);
     }
 }
 

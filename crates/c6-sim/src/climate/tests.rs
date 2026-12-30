@@ -1,7 +1,7 @@
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
 use c6_rules::stock_rules;
-use c6_state::climate::MapSize;
+use crate::state::climate::MapSize;
 
 const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);

@@ -7,7 +7,7 @@ use c6_rules::{
     CompiledRules, Domain, FormationClass, StockIds,
     barbarians::{RecruitTag, TribeKind, TribeName},
 };
-use c6_state::Board;
+use crate::state::Board;
 
 /// Only the two size thresholds are needed. The land area flood stops at
 /// impassable tiles, while the water landmass includes ice.
@@ -75,7 +75,7 @@ pub(super) fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> Option<TribeN
         }
     }
     let reusable =
-        |t: &&c6_state::Tribe| t.name.kind == kind && living & (1 << (t.name.number - 1)) == 0;
+        |t: &&crate::state::Tribe| t.name.kind == kind && living & (1 << (t.name.number - 1)) == 0;
     if unused == 0 {
         retired = w.state().tribes().iter().filter(reusable).count() as u32;
     }
@@ -117,7 +117,7 @@ fn prepare(
     tribe: TribeId,
     tag: RecruitTag,
     range: u16,
-) -> Option<c6_state::Unit> {
+) -> Option<crate::state::Unit> {
     let state = world.state();
     let unit = rules.unit(super::clans::live::best(rules, state, owner, tribe, tag)?);
     let camp = state.tribes()[tribe.index()].camp;
@@ -137,7 +137,7 @@ fn prepare(
             if !passable
                 || board.district(plot).is_some()
                 || world
-                    .systems()
+                    .runtime()
                     .units_at(plot)
                     .any(|id| rules.unit(world.unit(id).kind).on_primary_layer())
             {
@@ -166,7 +166,7 @@ pub(super) fn transfer_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plo
         .state()
         .players()
         .iter()
-        .find_map(|(id, p)| (p.kind == c6_state::PlayerKind::Barbarian).then_some(id))
+        .find_map(|(id, p)| (p.kind == crate::state::PlayerKind::Barbarian).then_some(id))
     else {
         return;
     };
@@ -288,12 +288,12 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>)
         let Some(p) = world.state().players().get(player) else {
             continue;
         };
-        if !p.alive || p.kind != c6_state::PlayerKind::Major || !p.discovered.contains(plot.index())
+        if !p.alive || p.kind != crate::state::PlayerKind::Major || !p.discovered.contains(plot.index())
         {
             continue;
         }
         let mut memory = p.remembered[plot.index()];
-        memory.navigation |= c6_state::RememberedPlot::BARBARIAN_CAMP;
+        memory.navigation |= crate::state::RememberedPlot::BARBARIAN_CAMP;
         world.remember_plot(player, plot, memory);
         events.push(GameEvent::NewBarbarianCamp { player, plot });
     }
@@ -325,7 +325,7 @@ pub(crate) fn activate(
     if turn.world.state().board().camp_regions().is_empty() {
         super::super::regions::assign(turn.world, Vec::new());
     }
-    let mut map = turn.world.systems_mut().camp_map.take().unwrap_or_default();
+    let mut map = turn.world.runtime_mut().camp_map.take().unwrap_or_default();
     let draws = map.evaluate(turn.world.state());
     for _ in 0..draws {
         let w = &mut *turn.world;
@@ -346,7 +346,7 @@ pub(crate) fn activate(
         }
         announce(turn.world, plot, events);
     }
-    turn.world.systems_mut().camp_map = Some(map);
+    turn.world.runtime_mut().camp_map = Some(map);
     for i in 0..turn.world.state().camps().len() {
         if let Some(id) = turn.world.state().camps()[i].tribe {
             super::clans::advance(rules, turn.world, owner, id);
@@ -402,7 +402,7 @@ pub(crate) fn reprisals(rules: &CompiledRules, world: &mut WorldMut) {
     let Some(owner) = state
         .players()
         .iter()
-        .find_map(|(id, p)| (p.kind == c6_state::PlayerKind::Barbarian).then_some(id))
+        .find_map(|(id, p)| (p.kind == crate::state::PlayerKind::Barbarian).then_some(id))
     else {
         return;
     };
@@ -419,12 +419,12 @@ pub(crate) fn reprisals(rules: &CompiledRules, world: &mut WorldMut) {
         let id = TribeId::from_index(i);
         let camp = t.camp;
 
-        if a.world.systems().units_at(camp).next().is_none() {
+        if a.world.runtime().units_at(camp).next().is_none() {
             continue;
         }
         let mut foreign: Vec<_> = a
             .world
-            .systems()
+            .runtime()
             .units_at(camp)
             .filter_map(|unit| {
                 let u = a.world.state().units().get(unit)?;

@@ -2,7 +2,7 @@ use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, PlayerId, PlotId, PromotionKind, UnitId};
-use c6_state::Unit;
+use crate::state::Unit;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,7 +192,7 @@ impl Dispatch<'_> {
             UnitOrder::BuilderAction { builder, action } => {
                 let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
                 self.edit(|r, w, events| {
-                    use c6_state::reports::{BuilderChange, BuilderReport};
+                    use crate::state::reports::{BuilderChange, BuilderReport};
                     // XP2 reports the operation before clearing the site. A
                     // harvest may complete production in this same command.
                     let plot = plan.plot;
@@ -267,7 +267,7 @@ impl Dispatch<'_> {
                     return Err("promotion unavailable".into());
                 }
                 self.edit(|r, w, _| {
-                    let charges = |state: &c6_state::GameState, channel| {
+                    let charges = |state: &crate::state::GameState, channel| {
                         modifiers::unit_bonus(r, state, state.units().get(unit).unwrap(), channel)
                     };
                     use c6_rules::Channel::{DeferredSpreadCharges, SpreadCharges};

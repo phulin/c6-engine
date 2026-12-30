@@ -4,7 +4,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
-use c6_state::{City, GameState, ProductionItem};
+use crate::state::{City, GameState, ProductionItem};
 
 use c6_core::{Precise, Q8};
 const ONE: i64 = Q8::ONE;
@@ -431,7 +431,7 @@ impl Completion {
     /// or the repair. AddProgress then publishes overflow before the next front.
     pub fn pop_district(self, w: &mut WorldMut<'_>, city: CityId) {
         if let Some(overflow) = self.district_overflow {
-            let previous = c6_state::PreviousProduction::from_item(w.state(), self.item);
+            let previous = crate::state::PreviousProduction::from_item(w.state(), self.item);
             w.edit_city(city, |c| {
                 c.queue.remove(0);
                 c.previous_production = previous;
@@ -626,7 +626,7 @@ pub(super) fn invest(
     // immediately starts. Direct purchases bypass this production step.
     let zoning = district_plot.is_some();
     let previous =
-        (completed && !zoning).then(|| c6_state::PreviousProduction::from_item(w.state(), item));
+        (completed && !zoning).then(|| crate::state::PreviousProduction::from_item(w.state(), item));
     let carry = if completed {
         let required = replacement.map_or(remaining, |_| {
             (Precise::from_hundredths(old_price).0 - progress).max(0)
@@ -673,7 +673,7 @@ fn pause_after_credit(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
-    mut paused: c6_state::ProductionOrder,
+    mut paused: crate::state::ProductionOrder,
     total: i64,
 ) {
     (paused.progress, paused.fraction) = Precise(total).clamped_parts(0);

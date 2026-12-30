@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
 use c6_core::PlotId;
 use c6_rules::{Leader, Terrain};
-use c6_state::{
+use crate::state::{
     Board, Player, VictoryKind,
     intelligence::{Contact, Gossip},
 };

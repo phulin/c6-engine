@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Era, GreatPersonClass, UnitClass};
 use c6_sim::diplomacy::congress::advance;
-use c6_state::congress::{Issue, Resolution, Target::*, Vote};
+use c6_sim::state::congress::{Issue, Resolution, Target::*, Vote};
 
 fn session(era: Era) -> (Simulator, UnitId) {
     scenario(&[PlayerKind::Major; 3], |w| {
@@ -126,7 +126,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.set_victory_options(c6_state::VictoryOptions {
+        w.set_victory_options(c6_sim::state::VictoryOptions {
             diplomacy: enabled,
             ..Default::default()
         });
@@ -165,7 +165,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
             continue;
         }
         let victory = sim.state().victory().unwrap();
-        assert_eq!(victory.kind, c6_state::VictoryKind::Diplomacy);
+        assert_eq!(victory.kind, c6_sim::state::VictoryKind::Diplomacy);
         assert_eq!(victory.winner, A);
     }
 }

@@ -5,7 +5,7 @@ use super::*;
 mod reservations;
 use crate::{BuilderAction, Command, GameEvent, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
-use c6_state::reports::BuilderChange;
+use crate::state::reports::BuilderChange;
 
 fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
     let (r, i) = stock_rules();

@@ -15,7 +15,7 @@ use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, DistrictKind, PlotId, TechKind, UnitKind};
 use c6_rules::{DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
-use c6_state::{CitizenFocus, City, PlayerKind, ProductionItem};
+use c6_sim::state::{CitizenFocus, City, PlayerKind, ProductionItem};
 use c6_view::PlayerView;
 pub(super) use military::Military;
 pub use savings::Savings;
@@ -243,7 +243,7 @@ impl<'a> DistrictScoring<'a> {
 // Pillaged districts compete for the same site reservation as new builds.
 // Derive the repair ID from the current city after capture or restoration.
 fn district_item(
-    site: Option<c6_state::District>,
+    site: Option<c6_sim::state::District>,
     kind: DistrictKind,
     plot: PlotId,
 ) -> ProductionItem {

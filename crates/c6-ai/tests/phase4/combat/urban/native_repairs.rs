@@ -3,7 +3,7 @@
 //! The logs expose subsequent progress, not the internal overflow account.
 use super::*;
 use c6_rules::GameSpeed::{Online, Standard};
-use c6_state::ProductionOrder;
+use c6_sim::state::ProductionOrder;
 
 fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))

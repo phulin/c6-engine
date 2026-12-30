@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::GameState;
+use crate::state::GameState;
 
 fn field(seed: u64) -> GameState {
     let mut s = GameState::new(

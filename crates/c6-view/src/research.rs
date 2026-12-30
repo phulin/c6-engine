@@ -11,7 +11,7 @@ impl PlayerView<'_> {
     }
 
     /// Match-specific base cost and prerequisites, once revealed.
-    pub fn technology_node(&self, kind: TechKind) -> Option<c6_state::research::Node> {
+    pub fn technology_node(&self, kind: TechKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules.techs.get(kind.index())?;
         if d.era == c6_rules::Era::Future {
             self.state.research()?;
@@ -20,7 +20,7 @@ impl PlayerView<'_> {
         (d.era != c6_rules::Era::Future || self.player().technology_revealed(kind, node))
             .then_some(node)
     }
-    pub fn civic_node(&self, kind: CivicKind) -> Option<c6_state::research::Node> {
+    pub fn civic_node(&self, kind: CivicKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules.civics.get(kind.index())?;
         if d.era == c6_rules::Era::Future {
             self.state.research()?;

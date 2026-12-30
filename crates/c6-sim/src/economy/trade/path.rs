@@ -8,7 +8,7 @@ use crate::movement::{
 };
 use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
-use c6_state::{GameState, Player, PlayerKind};
+use crate::state::{GameState, Player, PlayerKind};
 
 // IsRouteAllowed checks these before consulting either directed edge.
 // Even domestic routes require a revealed origin.
@@ -113,7 +113,7 @@ impl<'a> Search<'a> {
         self.posts = Some(posts);
         self
     }
-    fn memory(&self, p: PlotId) -> Option<c6_state::RememberedPlot> {
+    fn memory(&self, p: PlotId) -> Option<crate::state::RememberedPlot> {
         (self.posts.is_some() && !self.player.visible.contains(p.index()))
             .then(|| self.player.remembered[p.index()])
     }
@@ -151,7 +151,7 @@ impl<'a> Search<'a> {
             && [actor, dest.owner].into_iter().any(|id| {
                 self.state
                     .congress()
-                    .outcome(c6_state::congress::Target::Trade(id))
+                    .outcome(crate::state::congress::Target::Trade(id))
                     == Some(false)
             })
         {
@@ -219,7 +219,7 @@ impl<'a> Search<'a> {
             (
                 station,
                 center,
-                m.navigation & c6_state::RememberedPlot::NAVIGABLE_CENTER != 0
+                m.navigation & crate::state::RememberedPlot::NAVIGABLE_CENTER != 0
                     || super::crossing(self.rules, m),
             )
         } else {
@@ -301,7 +301,7 @@ impl<'a> Search<'a> {
         city.is_some_and(|c| super::active_post(self.state, c, self.player.id))
     }
 
-    fn impassable(&self, p: PlotId, memory: Option<c6_state::RememberedPlot>) -> bool {
+    fn impassable(&self, p: PlotId, memory: Option<crate::state::RememberedPlot>) -> bool {
         let b = self.state.board();
         memory.map_or_else(
             || b.blocked_feature(p),

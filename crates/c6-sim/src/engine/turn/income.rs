@@ -1,14 +1,14 @@
 //! XP2 samples each empire yield at its own step of activation.
 use super::{GameEvent, diplomacy, economy, progression};
 use c6_core::{CityId, PlayerId};
-use c6_state::{GameState, GovernmentReview};
+use crate::state::{GameState, GovernmentReview};
 
 /// Report city changes in their original interleaved order.
 pub(in crate::engine) fn report_city_changes(
-    reports: &[c6_state::Report],
+    reports: &[crate::state::Report],
     events: &mut Vec<GameEvent>,
 ) {
-    use c6_state::Report;
+    use crate::state::Report;
     {
         events.extend(reports.iter().filter_map(|d| match d {
             Report::Builder(row) => Some(GameEvent::Builder(*row)),
@@ -29,8 +29,8 @@ pub(in crate::engine) fn report_city_changes(
 /// Consume once at each settlement boundary. Nested grants can affect
 /// either player, in an order that cannot be recovered from ownership masks.
 pub(crate) fn report_progress(world: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    use c6_state::Report;
-    use c6_state::reports::ResearchCompletion;
+    use crate::state::Report;
+    use crate::state::reports::ResearchCompletion;
     for report in world.take_progress() {
         events.push(match report {
             Report::TradingPostCreated(report) => GameEvent::TradingPostCreated(report),
@@ -142,9 +142,9 @@ pub(crate) fn opening_income(
 
 pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
     let mut p = world.player_mut(actor).unwrap();
-    p.set_faith_precise(c6_state::income::balance_after(
+    p.set_faith_precise(crate::state::income::balance_after(
         p.faith_precise(),
-        faith_q8 * c6_state::income::TICK,
+        faith_q8 * crate::state::income::TICK,
     ));
 }
 

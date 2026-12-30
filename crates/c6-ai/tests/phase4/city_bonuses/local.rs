@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{Era, Feature};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 pub(super) fn district(
     w: &mut WorldMut<'_>,
@@ -217,7 +217,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         let local = economy::city_yields(r, w.state(), home).culture;
         for n in 0..20 {
             w.edit_great_people(|gp| {
-                gp.past.push(c6_state::great_people::Past {
+                gp.past.push(c6_sim::state::great_people::Past {
                     cost: 0,
                     person: c6_rules::great_people::IndividualId(n),
                     turn: 1,

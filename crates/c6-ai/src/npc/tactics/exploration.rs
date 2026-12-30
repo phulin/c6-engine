@@ -62,7 +62,7 @@ fn destination(
 
 impl MinorSeat {
     pub(super) fn explore(&mut self, v: &PlayerView<'_>, scratch: &mut SpatialScratch) -> bool {
-        if v.player().kind != c6_state::PlayerKind::Barbarian
+        if v.player().kind != c6_sim::state::PlayerKind::Barbarian
             || self
                 .activation
                 .movement()

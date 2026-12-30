@@ -6,8 +6,8 @@ use c6_core::PlayerId;
 use c6_core::Q8;
 use c6_rules::CompiledRules;
 use c6_rules::{Channel, StockIds, TargetKind};
-use c6_state::{GameState, income::CENT};
-use c6_state::{Unit, UnitInstance};
+use crate::state::{GameState, income::CENT};
+use crate::state::{Unit, UnitInstance};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
     maintenance(
@@ -72,7 +72,7 @@ pub(crate) fn settle_precise(
     events: &mut Vec<GameEvent>,
 ) {
     let p = world.state().players().get(actor).unwrap();
-    let balance = c6_state::income::balance_after(p.gold_precise(), net);
+    let balance = crate::state::income::balance_after(p.gold_precise(), net);
     let deficit = balance.saturating_neg().max(0).saturating_add(CENT - 1) / CENT;
     // AsInt floors the negative balance before comparing it with the
     // bankruptcy lines. A debt of 9.01 gold therefore reaches the -10 line.
@@ -120,7 +120,7 @@ pub(crate) fn settle_precise(
                 state
                     .flights()
                     .iter()
-                    .filter(|f| f.base == c6_state::air::Base::Carrier(id))
+                    .filter(|f| f.base == crate::state::air::Base::Carrier(id))
                     .count()
             } else {
                 0
@@ -195,8 +195,8 @@ pub(crate) struct OpeningBudget {
 }
 
 impl OpeningBudget {
-    pub(crate) fn sample(&self) -> c6_state::income::TreasuryIncome {
-        c6_state::income::TreasuryIncome {
+    pub(crate) fn sample(&self) -> crate::state::income::TreasuryIncome {
+        crate::state::income::TreasuryIncome {
             net: self.net_precise(),
             excluding_trade: excluding_trade(
                 self.total.gold,

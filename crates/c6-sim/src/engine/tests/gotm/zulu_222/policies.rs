@@ -1,7 +1,7 @@
 use super::*;
 use crate::{lifecycle, progression::government};
 use c6_rules::PolicySlotKind::{Diplomatic, Economic, Military, Wildcard};
-use c6_state::{PolicyPlacement, PolicyPosition};
+use crate::state::{PolicyPlacement, PolicyPosition};
 
 #[test]
 fn enacted_cards_survive_expiry_and_are_counted_once() {
@@ -124,7 +124,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         if first["seat"] != 0 {
             w.remember_moment(
                 PlayerId::new(num(&first["seat"])),
-                c6_state::MomentKey::GovernmentTier(tier),
+                crate::state::MomentKey::GovernmentTier(tier),
             );
         }
         let row = std::iter::once(first)
@@ -157,7 +157,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             if tier == required && data["eurekas"][key]["known"] == 0 {
                 assert_eq!(
                     p.tech_progress_precise(t.index()),
-                    i64::from(num(&data["eurekas"][key]["progress_q8"])) * c6_state::income::TICK
+                    i64::from(num(&data["eurekas"][key]["progress_q8"])) * crate::state::income::TICK
                 );
             }
         }
@@ -626,7 +626,7 @@ pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool
 
 #[test]
 fn caguana_first_envoy_reports_only_the_two_token_tie() {
-    use c6_state::intelligence::{Contact, Gossip, Occurrence};
+    use crate::state::intelligence::{Contact, Gossip, Occurrence};
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -698,7 +698,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
 
 #[test]
 fn occupied_slots_replace_in_order_and_release_the_previous_card() {
-    use c6_state::reports::GovernmentEvent::*;
+    use crate::state::reports::GovernmentEvent::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,

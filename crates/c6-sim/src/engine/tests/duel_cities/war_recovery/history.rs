@@ -206,7 +206,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
         .state()
         .players()
         .iter()
-        .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+        .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
         .unwrap()
         .0;
     let mut sim = resume(&s, previous, 1);

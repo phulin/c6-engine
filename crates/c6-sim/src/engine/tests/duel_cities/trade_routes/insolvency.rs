@@ -2,7 +2,7 @@
 //! across the order, tax, fuel and end-of-round boundaries.
 use super::*;
 use crate::{CityOrder, ProgressionOrder};
-use c6_state::income::{CENT, TICK};
+use crate::state::income::{CENT, TICK};
 
 fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
     let actor = sim.state().active_player();
@@ -229,7 +229,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
     let previous = s
         .players()
         .iter()
-        .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+        .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
         .unwrap()
         .0;
     sim.finish_activation(previous, &mut vec![]);

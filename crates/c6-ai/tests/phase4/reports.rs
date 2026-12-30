@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Device, Era, WeaponProject};
 use c6_sim::{ReligionOrder, progression};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem,
     intelligence::{Contact, Incident, Report},
 };
@@ -368,7 +368,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
 
 #[test]
 fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
-    use c6_state::intelligence::ConcertRecord;
+    use c6_sim::state::intelligence::ConcertRecord;
 
     let sim = setup(|w| {
         contact(w, A, B, 2);
@@ -414,7 +414,7 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
 
 #[test]
 fn moon_landing_archives_culture_completion_before_public_launch_news() {
-    use c6_state::intelligence::Occurrence;
+    use c6_sim::state::intelligence::Occurrence;
     let (r, ids) = stock_rules();
     scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 3);
@@ -425,7 +425,7 @@ fn moon_landing_archives_culture_completion_before_public_launch_news() {
         p.set_current_civic(Some(ids.c_code_of_laws));
         p.set_civic_progress_precise(
             ids.c_code_of_laws.index(),
-            19 * 256 * c6_state::income::TICK,
+            19 * 256 * c6_sim::state::income::TICK,
         );
         economy::complete_item(r, w, city, ProductionItem::Project(ids.moon_landing));
         let intel = w.state().intelligence();

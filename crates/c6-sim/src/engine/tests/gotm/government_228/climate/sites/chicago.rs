@@ -2,7 +2,7 @@
 use super::*;
 use crate::{SimRuntime, economy::trade, progression::great_people as gp};
 use c6_rules::{DistrictRole, great_people::individuals};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> UnitId {
     let r = stock_rules().0;
@@ -43,7 +43,7 @@ fn add_seat(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
 
 #[test]
 fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
-    use c6_state::intelligence::{Contact, Gossip, Occurrence};
+    use crate::state::intelligence::{Contact, Gossip, Occurrence};
     let (r, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -129,7 +129,7 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
             String::new(),
         );
         let merchant = crate::world::spawn_unit(r, &mut w, other, i.trader, PlotId::new(36), None);
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(crate::state::TradeRoute {
             origin,
             destination: host,
             owner: other,
@@ -312,7 +312,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
 #[test]
 fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     use crate::progression::works;
-    use c6_state::works::Venue;
+    use crate::state::works::Venue;
     let (r, i) = stock_rules();
     let (mut state, _, host) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -366,7 +366,7 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
 
 #[test]
 fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
-    use c6_state::ProductionOrder;
+    use crate::state::ProductionOrder;
     let (r, i) = stock_rules();
     for (queued, invested, erased) in [
         (true, 0, false),
@@ -445,7 +445,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_medici_bank_and_market() {
     use crate::progression::works;
-    use c6_state::works::Venue;
+    use crate::state::works::Venue;
     let d: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )

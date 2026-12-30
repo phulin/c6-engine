@@ -552,7 +552,7 @@ fn submitted_districts() -> (Value, GameState) {
                 .unwrap()
                 .kind;
             let plot = PlotId::new(num(&d["plot"]));
-            w.insert_district(c6_state::District {
+            w.insert_district(crate::state::District {
                 city: id,
                 kind,
                 plot,

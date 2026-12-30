@@ -360,7 +360,7 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
 
 #[test]
 fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
-    use c6_state::{ProductionItem, ProductionOrder, WonderSite};
+    use crate::state::{ProductionItem, ProductionOrder, WonderSite};
     let (r, i) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
@@ -498,7 +498,7 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
     w.player_mut(QIN).unwrap().active_policies_mut().push(card);
     let rate = |s: &GameState| {
         let c = s.cities().get(city).unwrap();
-        let item = c6_state::ProductionItem::Project(i.terrestrial_laser);
+        let item = crate::state::ProductionItem::Project(i.terrestrial_laser);
         // A flat 600 Production cost and a base rate of 256 ticks.
         economy::production_turns_q8(r, s, c, item, 256, 0).unwrap()
     };
@@ -527,7 +527,7 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
 #[test]
 fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reload() {
     use crate::progression::government;
-    use c6_state::{ProductionItem, ProductionOrder};
+    use crate::state::{ProductionItem, ProductionOrder};
     let (r, i) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
@@ -634,7 +634,7 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
         [i.urban_planning, league, i.colonization]
     );
     assert_eq!(p.policy_positions(), [slots[0], slots[2], slots[3]]);
-    let add = [(1, i.god_king), (3, i.discipline)].map(|(n, policy)| c6_state::PolicyPlacement {
+    let add = [(1, i.god_king), (3, i.discipline)].map(|(n, policy)| crate::state::PolicyPlacement {
         position: slots[n],
         policy,
     });

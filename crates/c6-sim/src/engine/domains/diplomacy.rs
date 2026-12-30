@@ -2,14 +2,14 @@ use crate::diplomacy;
 use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
 use c6_core::{PlayerId, PlotId};
-use c6_state::diplomacy::{DiplomaticMission, Representation};
+use crate::state::diplomacy::{DiplomaticMission, Representation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiplomacyOrder {
     AnswerFirstMeeting {
         sender: PlayerId,
-        stage: c6_state::diplomacy::FirstMeetingStage,
+        stage: crate::state::diplomacy::FirstMeetingStage,
         positive: bool,
     },
     OfferMission {
@@ -20,7 +20,7 @@ pub enum DiplomacyOrder {
         sender: PlayerId,
         accept: bool,
     },
-    ProposeEmergency(c6_state::congress::EmergencyKey),
+    ProposeEmergency(crate::state::congress::EmergencyKey),
     DeclareWar {
         target: PlayerId,
     },
@@ -40,7 +40,7 @@ pub enum DiplomacyOrder {
     },
     DeclareWarWithCause {
         target: PlayerId,
-        cause: c6_state::diplomacy::WarCause,
+        cause: crate::state::diplomacy::WarCause,
     },
     RequestConversionPromise {
         target: PlayerId,
@@ -51,11 +51,11 @@ pub enum DiplomacyOrder {
     },
     RequestPromise {
         target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
     },
     AnswerPromise {
         requester: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
+        kind: crate::state::diplomacy::PromiseKind,
         accept: bool,
     },
     /// Return the caller's levied units and reset the provider's counter.
@@ -153,7 +153,7 @@ impl Dispatch<'_> {
                 }
                 self.edit(|_, w, events| {
                     diplomacy::statements::request(
-                        c6_state::diplomacy::PromiseKind::Conversion,
+                        crate::state::diplomacy::PromiseKind::Conversion,
                         w,
                         actor,
                         target,
@@ -179,7 +179,7 @@ impl Dispatch<'_> {
                 }
                 self.edit(|_, w, events| {
                     diplomacy::statements::answer(
-                        c6_state::diplomacy::PromiseKind::Conversion,
+                        crate::state::diplomacy::PromiseKind::Conversion,
                         w,
                         actor,
                         requester,

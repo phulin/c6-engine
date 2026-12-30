@@ -3,7 +3,7 @@
 use super::visit_sight;
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use c6_state::{Board, GameState};
+use crate::state::{Board, GameState};
 
 pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
     let g = board.geometry();
@@ -104,7 +104,7 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
 fn shared_moves_match_full_refresh() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    use c6_state::diplomacy::{Deal, Terms};
+    use crate::state::diplomacy::{Deal, Terms};
     let (rules, _) = c6_rules::stock_rules();
     let recipient = PlayerId::new(0);
     let ally = PlayerId::new(1);
@@ -126,8 +126,8 @@ fn shared_moves_match_full_refresh() {
         });
         w.set_alliance_points(recipient, ally, 320);
         let unit = w.state().players().get(owner).unwrap().units[0];
-        let mut rt = SimRuntime::live(&s, rules.clone());
-        let mut w = s.world_mut(&mut rt);
+        let mut rt = SimRuntime::live(&s, rules);
+        let mut w = s.live_world(rules, &mut rt);
         super::refresh_all(rules, &mut w);
         let start = w.state().units().get(unit).unwrap().plot;
         let path = w.state().board().geometry().neighbors_raw(start);
@@ -144,7 +144,7 @@ fn shared_moves_match_full_refresh() {
                 assert_eq!(a.discovered, b.discovered);
                 assert!(a.remembered == b.remembered);
                 assert_eq!(
-                    w.systems().sight_paths[id.index()],
+                    w.runtime().sight_paths[id.index()],
                     reference.sight_paths[id.index()]
                 );
             }
@@ -165,8 +165,8 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     state
         .world_mut(&mut SimRuntime::setup())
         .add_envoys(a, minor, 3);
-    let mut rt = SimRuntime::live(&state, r.clone());
-    let mut w = state.world_mut(&mut rt);
+    let mut rt = SimRuntime::live(&state, r);
+    let mut w = state.live_world(r, &mut rt);
     super::refresh_all(r, &mut w);
     let mut scout = *w
         .state()
@@ -177,7 +177,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     scout.plot = PlotId::new(0);
     let mut id = scout.id;
     for step in 0..4 {
-        let mut w = state.world_mut(&mut rt);
+        let mut w = state.live_world(r, &mut rt);
         match step {
             0 => id = w.spawn_unit(scout),
             1 => {

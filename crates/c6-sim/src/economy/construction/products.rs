@@ -7,7 +7,7 @@ use c6_rules::{
     CompiledRules, WorkKind,
     works::{Collection, Product},
 };
-use c6_state::{
+use crate::state::{
     City, GameState,
     works::{Slot, Venue, Work},
 };

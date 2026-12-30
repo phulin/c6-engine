@@ -4,7 +4,7 @@ use super::*;
 use crate::WorldMut;
 use crate::{diplomacy::intelligence::gossip, progression::concerts, world::spawn_unit};
 use c6_core::{CityId, StockRng};
-use c6_state::{
+use crate::state::{
     intelligence::{CitizenId, Contact, Gossip, Source},
     works::Band,
 };
@@ -182,7 +182,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     }
     let intel = w.state().intelligence();
     let saved = serde_json::to_vec(intel).unwrap();
-    let loaded: c6_state::intelligence::Intelligence = serde_json::from_slice(&saved).unwrap();
+    let loaded: crate::state::intelligence::Intelligence = serde_json::from_slice(&saved).unwrap();
     assert_eq!(loaded, *intel);
     assert_eq!(loaded.contact_history(korea, host).len(), 2);
     assert_eq!(loaded.reports(korea)[0].contact.since, 230);
@@ -480,7 +480,7 @@ fn gotm_226_concert_moments_belong_to_performers() {
                 .unwrap()
                 .tourism
                 .first_concert,
-            Some(c6_state::works::FirstConcert {
+            Some(crate::state::works::FirstConcert {
                 turn,
                 plot,
                 unit: kind,
@@ -588,7 +588,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     for (owner, origin, destination, started_turn) in
         [(mali, home, dest, 203), (babylon, origin, other, 224)]
     {
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(crate::state::TradeRoute {
             owner,
             origin,
             destination,

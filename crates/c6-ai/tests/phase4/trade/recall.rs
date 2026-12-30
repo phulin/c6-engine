@@ -18,7 +18,7 @@ fn lost_home_fallback_uses_the_recycled_slot_and_leaves_an_unrelated_route_in_tr
         let active = spawn(w, A, ids.trader, 10);
         let passing = spawn(w, A, ids.trader, 10);
         for (origin, trader, start) in [(lost, active, 10), (late, passing, 6)] {
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin,
                 destination: early,

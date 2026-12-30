@@ -33,7 +33,7 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     // The observed balance can fund the quote. Do not carry the
     // hypothetical transaction forward as a recovered expenditure.
     let balance =
-        (d["graphs"]["TOTALGOLD"][48][1].as_f64().unwrap() * 256.) as i64 * c6_state::income::TICK;
+        (d["graphs"]["TOTALGOLD"][48][1].as_f64().unwrap() * 256.) as i64 * crate::state::income::TICK;
     w.set_treasury_precise(actor, balance, 0);
     economy::purchase_plot(r, w, second, site, cost);
     let works = |s: &GameState| s.cities().get(second).unwrap().worked_plots.contains(&site);

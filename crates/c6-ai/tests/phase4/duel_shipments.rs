@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::ResourceKind;
 use c6_rules::Leader;
-use c6_state::diplomacy::{Deal, Exchange};
+use c6_sim::state::diplomacy::{Deal, Exchange};
 
 pub(super) fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(s, actor).unwrap()

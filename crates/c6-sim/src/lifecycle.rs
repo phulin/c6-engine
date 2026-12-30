@@ -12,7 +12,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
+use crate::state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
 
 pub const CITY_MIN_RANGE: u32 = 3;
 
@@ -341,7 +341,7 @@ pub(crate) fn create_city(
 
 /// PlayerDefaultDefeat checks the surviving cities before the captor
 /// decides whether to keep, raze or liberate the city.
-pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> bool {
+pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &crate::state::Player) -> bool {
     if !p.alive {
         return false;
     }
@@ -398,7 +398,7 @@ pub(crate) fn destroy_unit(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     id: UnitId,
-) -> Option<c6_state::Unit> {
+) -> Option<crate::state::Unit> {
     let unit = world.delay_unit_death(id)?;
     check_last_settler(rules, world, &unit);
     Some(unit)
@@ -410,7 +410,7 @@ pub(crate) fn delete_unit(rules: &CompiledRules, world: &mut WorldMut<'_>, id: U
     }
 }
 
-fn check_last_settler(rules: &CompiledRules, world: &mut WorldMut<'_>, unit: &c6_state::Unit) {
+fn check_last_settler(rules: &CompiledRules, world: &mut WorldMut<'_>, unit: &crate::state::Unit) {
     if rules.unit(unit.kind).flags.can_found_city
         && let Some(p) = world.state().players().get(unit.owner)
         && p.alive

@@ -10,7 +10,7 @@ use crate::{
 };
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_rules::{ReligionKind, modifier::opinion::Opinion::AcceptedConversion};
-use c6_state::Religion;
+use crate::state::Religion;
 
 fn register(w: &mut WorldMut<'_>, actor: u32, kind: ReligionKind) -> ReligionId {
     w.register_religion_with_identity(

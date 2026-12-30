@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::{economy::construction, movement, visibility::units::Source};
 use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
 use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader, StockIds};
-use c6_state::{GameState, Player, PlayerKind};
+use crate::state::{GameState, Player, PlayerKind};
 
 /// A missing handicap inherits the game value, including for human seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub struct StockSetup<'a> {
     /// Count MatchConfig.turn_limit from the start turn instead of using
     /// the normal absolute GameSpeed deadline. A zero cap disables both.
     pub custom_turn_limit: bool,
-    pub victories: c6_state::VictoryOptions,
+    pub victories: crate::state::VictoryOptions,
     pub difficulty: Difficulty,
     /// Player order, majors then city-states. Missing entries are computer
     /// seats at the game difficulty. City-states are always computer seats.
@@ -291,7 +291,7 @@ pub(crate) fn starting_buildings(
                 continue;
             }
             let k = leader.map_or(base, |l| l.building(base));
-            if construction::can_produce(r, w.state(), city, c6_state::ProductionItem::Building(k))
+            if construction::can_produce(r, w.state(), city, crate::state::ProductionItem::Building(k))
                 .is_ok()
             {
                 construction::create_building(r, w, city, k);

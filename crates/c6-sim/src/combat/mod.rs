@@ -32,7 +32,7 @@ use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, StandingOrder, Unit};
 
 const CIVILIAN_DAMAGE: i32 = 65;
 pub const COMBAT_BASE_DAMAGE: i32 = 24;
@@ -592,7 +592,7 @@ pub fn apply_unit_attack(
             .domain
             == Domain::Air;
     let mut rng = world.state().rng().gameplay;
-    let (mut nums, exchange) = simulate(rules, world.state(), world.systems(), plan, || {
+    let (mut nums, exchange) = simulate(rules, world.state(), world.runtime(), plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
@@ -633,7 +633,7 @@ pub fn apply_unit_attack(
     };
     let mut advance_won = false;
     let mut combat_prize = false;
-    let advance = advance::Advance::new(rules, world.state(), world.systems(), plan);
+    let advance = advance::Advance::new(rules, world.state(), world.runtime(), plan);
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
     let primary_hit = nums.defender_damage;

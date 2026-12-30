@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::{BuildingKind, Direction};
-use c6_state::ProductionItem::{self, Building, District, RepairBuilding, Unit};
+use c6_sim::state::ProductionItem::{self, Building, District, RepairBuilding, Unit};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()

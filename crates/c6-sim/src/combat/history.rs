@@ -33,7 +33,7 @@ pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     }
     // Stats adds treasury/12 before truncating total power, then subtracts
     // the separately truncated treasury share for GetMilitaryStrength(false).
-    let gold = (p.gold_precise() / c6_state::income::TICK / 12) as i32;
+    let gold = (p.gold_precise() / crate::state::income::TICK / 12) as i32;
     let total = (domains.iter().sum::<i32>() + gold) >> 8;
     let net = total - (gold >> 8);
     let land = domains[Domain::Land as usize] >> 8;

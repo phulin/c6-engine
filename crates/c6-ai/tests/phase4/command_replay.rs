@@ -63,7 +63,7 @@ fn recorded_orders_replay_from_checkpoint_with_identical_events_and_state() {
         }),
         Command::City(CityOrder::SetProduction {
             city,
-            item: c6_state::ProductionItem::Unit(ids.warrior),
+            item: c6_sim::state::ProductionItem::Unit(ids.warrior),
         }),
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) }),
         Command::EndTurn,

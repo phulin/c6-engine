@@ -2,7 +2,7 @@
 use super::*;
 use crate::{diplomacy::levy, modifiers, movement, world::spawn_unit};
 use c6_rules::{AttackMode, RuleFlag};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

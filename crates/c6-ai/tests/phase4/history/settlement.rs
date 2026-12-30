@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{Direction, DistrictKind, NaturalWonderKind, Yields};
 use c6_rules::{Feature, Leader};
 use c6_sim::UnitOrder;
-use c6_state::ProductionItem::{self, Building, District, Wonder};
+use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(stock_rules().0, w, city, item);

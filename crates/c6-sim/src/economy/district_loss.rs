@@ -4,7 +4,7 @@ use super::{district_cost, queue, zoning};
 use crate::WorldMut;
 use c6_core::{CityId, DistrictId};
 use c6_rules::{CompiledRules, Mission};
-use c6_state::{District, ProductionItem};
+use crate::state::{District, ProductionItem};
 
 pub(crate) fn submerged(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     if let Some(d) = w.state().districts().get(id).copied()
@@ -58,7 +58,7 @@ pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District
                 .is_some_and(|other| other.kind == d.kind && other.pillaged)
         })
         .collect::<Vec<_>>();
-    let keep = |o: &c6_state::ProductionOrder| match o.item {
+    let keep = |o: &crate::state::ProductionOrder| match o.item {
         ProductionItem::District { kind, .. } => kind != d.kind,
         ProductionItem::RepairDistrict(id) => !repair_ids.contains(&id),
         _ => true,
@@ -141,12 +141,12 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
             crate::progression::government::remove_building(r, w, d.city, building.kind);
             w.edit_works(d.city, |works| {
                 works.retain(|work| {
-                    work.slot.venue != c6_state::works::Venue::Building(building.kind)
+                    work.slot.venue != crate::state::works::Venue::Building(building.kind)
                 })
             });
         }
     }
-    let keep = |o: &c6_state::ProductionOrder| match o.item {
+    let keep = |o: &crate::state::ProductionOrder| match o.item {
         ProductionItem::District { plot, .. } => plot != d.plot,
         ProductionItem::RepairDistrict(site) => site != id,
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
@@ -196,7 +196,7 @@ fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: Dis
         w.spy_notice(
             player,
             city,
-            c6_state::espionage::NoticeKind::Aborted { citizen, mission },
+            crate::state::espionage::NoticeKind::Aborted { citizen, mission },
         );
         w.edit_spies(player, |spies| {
             if let Some(spy) = spies[i].as_mut() {

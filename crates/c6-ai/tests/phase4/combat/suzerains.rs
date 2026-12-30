@@ -3,7 +3,7 @@ use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{CityState, Leader};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
-use c6_state::ProductionItem::{Building, Unit as Train};
+use c6_sim::state::ProductionItem::{Building, Unit as Train};
 
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()
@@ -57,7 +57,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             r,
             w,
             home,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind,
                 plot: plot(3),
             },
@@ -186,7 +186,7 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
 
 #[test]
 fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers() {
-    use c6_state::{
+    use c6_sim::state::{
         climate::Lowland,
         congress::{Resolution, Target},
     };
@@ -197,7 +197,7 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
             r,
             w,
             city,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind: i.encampment,
                 plot: plot(3),
             },

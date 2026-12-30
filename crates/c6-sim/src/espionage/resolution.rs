@@ -135,7 +135,7 @@ pub(super) fn threshold(
     state: &GameState,
     spy: Spy,
     mission: Mission,
-    city: &c6_state::City,
+    city: &crate::state::City,
     target: c6_core::PlotId,
     actor: PlayerId,
 ) -> i32 {
@@ -151,7 +151,7 @@ pub(super) fn threshold(
         + 2 * i32::from(
             state
                 .congress()
-                .outcome(c6_state::congress::Target::Operation(mission))
+                .outcome(crate::state::congress::Target::Operation(mission))
                 == Some(true),
         );
     // The one-hex defense belongs to the target owner, even when the

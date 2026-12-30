@@ -2,7 +2,7 @@
 use c6_ai::{HeuristicPolicy, MatchRunner, stock_heuristic_runner};
 use c6_rules::{CityState, Leader, SpaceProject};
 use c6_sim::{MatchConfig, Simulator, lifecycle, progression};
-use c6_state::{Phase, PlayerKind, VictoryKind};
+use c6_sim::state::{Phase, PlayerKind, VictoryKind};
 use std::cmp::Reverse;
 
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];

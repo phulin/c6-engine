@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers;
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit, air::Base};
+use crate::state::{GameState, StandingOrder, Unit, air::Base};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,8 +150,8 @@ fn base_slot(
 pub(crate) fn district_slots(
     r: &CompiledRules,
     s: &GameState,
-    d: &c6_state::District,
-    c: &c6_state::City,
+    d: &crate::state::District,
+    c: &crate::state::City,
 ) -> i32 {
     let def = r.district(d.kind);
     let mut slots = i32::from(def.air_slots);

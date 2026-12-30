@@ -161,7 +161,7 @@ mod tests {
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, Player, PlayerKind};
 
     fn fixture(island: bool, test: impl FnOnce(&PlayerView<'_>)) {
         npc_fixture(PlayerKind::CityState, island, test);

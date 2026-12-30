@@ -66,7 +66,7 @@ impl<'a> PlayerView<'a> {
 
     /// Latest combat signal per attacker and type received by this seat
     /// since it last ended an activation. Locations are event snapshots.
-    pub fn combat_contacts(&self) -> &[c6_state::espionage::CombatContact] {
+    pub fn combat_contacts(&self) -> &[c6_sim::state::espionage::CombatContact] {
         self.player().espionage.contacts()
     }
     pub fn own_city_defense_profile(&self, city: CityId) -> Option<(i32, i32)> {

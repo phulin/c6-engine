@@ -11,7 +11,7 @@ impl SpatialQueries<'_> {
         let id = unit.tribe?;
         let tribe = self.state.tribes().get(id.index())?;
         let player = self.state.players().get(self.actor)?;
-        (player.kind == c6_state::PlayerKind::Barbarian
+        (player.kind == crate::state::PlayerKind::Barbarian
             && tribe.alive
             && tribe.scout == scout
             && tribe.report.is_some()
@@ -30,7 +30,7 @@ impl SpatialQueries<'_> {
                 .state
                 .players()
                 .get(self.actor)
-                .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
             && self.own(unit).is_some_and(|u| {
                 !u.movement.is_zero()
                     && u.hp >= Unit::MAX_HP / 2

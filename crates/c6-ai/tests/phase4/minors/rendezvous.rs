@@ -59,7 +59,7 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
             found(w, B, 22);
             let home = found(w, C, 14);
             w.set_active_player(C);
-            let mut free = c6_state::entities::FreeCity::default();
+            let mut free = c6_sim::state::entities::FreeCity::default();
             for x in [12, 8] {
                 free.roster.push(spawn(w, C, ids.warrior, x));
             }
@@ -265,7 +265,7 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
             .unwrap();
         w.edit_tribe(tribe, |t| {
             t.boldness = 25;
-            t.raided.push(c6_state::ScoutReport {
+            t.raided.push(c6_sim::state::ScoutReport {
                 city,
                 plot: plot(2),
                 owner: A,
@@ -350,7 +350,7 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
     state.world_mut(&mut context).edit_tribe(tribe, |t| {
         t.scout = scout;
         let e = t.expedition.as_mut().unwrap();
-        e.progress = c6_state::ExpeditionProgress::Recruited;
+        e.progress = c6_sim::state::ExpeditionProgress::Recruited;
         t.report = Some(e.target);
     });
     let mut sim = Simulator::from_snapshot(state);

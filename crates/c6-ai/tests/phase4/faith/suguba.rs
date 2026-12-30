@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::ProductionItem::Unit as Train;
+use c6_sim::state::ProductionItem::Unit as Train;
 
 fn mali(w: &mut WorldMut<'_>) -> CityId {
     let (r, i) = stock_rules();

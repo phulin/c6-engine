@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{Leader, MilitaryFormation::*, great_people::individuals};
 use c6_sim::espionage::Order;
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
@@ -134,7 +134,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_spies(A, |agents| {
             for rank in [1, 2, 2] {
-                let mut agent = c6_state::espionage::Spy {
+                let mut agent = c6_sim::state::espionage::Spy {
                     rank,
                     ..Default::default()
                 };
@@ -188,7 +188,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                     x,
                 );
                 w.edit_great_people(|g| {
-                    g.past.push(c6_state::great_people::Past {
+                    g.past.push(c6_sim::state::great_people::Past {
                         cost: 0,
                         person,
                         turn: 1,

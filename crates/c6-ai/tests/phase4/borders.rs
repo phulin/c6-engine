@@ -2,7 +2,7 @@ use super::pacts::reload;
 use super::*;
 use c6_sim::{CombatOrder, DiplomacyOrder, MovementOrder, ProgressionOrder};
 use c6_sim::{diplomacy, progression};
-use c6_state::diplomacy::{Deal, Payment, Terms};
+use c6_sim::state::diplomacy::{Deal, Payment, Terms};
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
@@ -464,7 +464,7 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
 #[test]
 fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
-    use c6_state::diplomacy::{CitySettlement, WarCause};
+    use c6_sim::state::diplomacy::{CitySettlement, WarCause};
     let ids = stock_rules().1;
     // A friendship lifts only the return-specific prohibition. The
     // recipient can still enforce borders unless a separate grant exists.

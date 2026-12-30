@@ -4,7 +4,7 @@ mod selection;
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{
+use crate::state::{
     City, GameState, PlayerKind,
     quests::{Assignment, Quest},
 };

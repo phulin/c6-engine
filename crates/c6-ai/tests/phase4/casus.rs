@@ -2,7 +2,7 @@ use super::pacts::reload;
 use super::*;
 use c6_rules::{Age, Channel, Dedication, Era, Leader};
 use c6_sim::{DiplomacyOrder, ReligionOrder};
-use c6_state::diplomacy::{Deal, Terms, WarCause, WarCause::*};
+use c6_sim::state::diplomacy::{Deal, Terms, WarCause, WarCause::*};
 
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
@@ -306,7 +306,7 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         found(w, C, 23);
         found(w, PlayerId::new(3), 8);
         let faith = |w: &mut WorldMut<'_>, founder, holy_city| {
-            w.insert_religion(c6_state::Religion {
+            w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder,
                 holy_city,
@@ -425,7 +425,7 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
             sim.state().diplomacy().get(B, A).grievances,
             if accept { 150 } else { 75 }
         );
-        use c6_state::diplomacy::GrievanceReason::*;
+        use c6_sim::state::diplomacy::GrievanceReason::*;
         let entries = view(&sim)
             .grievance_log(B)
             .unwrap()
@@ -476,7 +476,7 @@ fn accepted_promise_allows_the_same_turn_and_expires_on_requesters_thirtieth_tur
     assert!(
         sim.state()
             .diplomacy()
-            .promise(A, B, c6_state::diplomacy::PromiseKind::Conversion)
+            .promise(A, B, c6_sim::state::diplomacy::PromiseKind::Conversion)
             .promise
             .unwrap()
             .expired

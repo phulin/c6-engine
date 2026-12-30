@@ -118,7 +118,7 @@ fn gotm_218_final_industries() {
             let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
             let unit = world::spawn_unit(r, &mut w, owner, merchant, p, None);
             w.edit_great_people(|g| {
-                g.past.push(c6_state::great_people::Past {
+                g.past.push(crate::state::great_people::Past {
                     person,
                     turn,
                     cost: 120,
@@ -433,7 +433,7 @@ mod monopolies;
 
 #[test]
 fn gotm_218_local_unit_production_after_site_loss() {
-    use c6_state::{ProductionItem, ProductionOrder};
+    use crate::state::{ProductionItem, ProductionOrder};
     let (r, i) = enabled();
     let mode = r.industry.as_ref().unwrap();
     let mut state = world_for_pair();

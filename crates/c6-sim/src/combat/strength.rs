@@ -428,7 +428,7 @@ pub(super) fn observed_strength_q8(
     let fuel = if state
         .players()
         .get(unit.owner)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
     {
         unit.fuel_penalty.max(0)
     } else {
@@ -647,7 +647,7 @@ pub(super) fn observed_strength_q8(
     if state
         .players()
         .get(unit.owner)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         && let Some(suzerain) = state.suzerain(unit.owner)
     {
         total += modifiers::sum_i32(
@@ -970,7 +970,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
     let enemy = warrior(1);
     let home = s.units().get(unit).unwrap().plot;
     let away = s.units().get(enemy).unwrap().plot;
-    let strength = |s: &c6_state::GameState, attacking| {
+    let strength = |s: &crate::state::GameState, attacking| {
         let (from, to) = if attacking {
             (home, away)
         } else {

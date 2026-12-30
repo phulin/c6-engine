@@ -1,7 +1,7 @@
 //! A source keeps its placement footprint when the ground changes.
 //! Only the exceptional footprints that differ from live geometry are saved.
 use super::*;
-use c6_state::reports::{PlacedSight, SightDistrict, SightTerrain};
+use crate::state::reports::{PlacedSight, SightDistrict, SightTerrain};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Previous {
@@ -17,7 +17,7 @@ pub(crate) fn terrain_at(b: &Board, plot: PlotId, previous: Option<Previous>) ->
 }
 pub(crate) fn district_at(
     b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
     plot: PlotId,
     previous: Option<Previous>,
 ) -> Option<SightDistrict> {

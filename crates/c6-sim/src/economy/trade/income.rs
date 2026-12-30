@@ -6,7 +6,7 @@ use crate::movement::infrastructure::{bridge, canal};
 use c6_core::Q8;
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_rules::{Channel, CompiledRules};
-use c6_state::{City, GameState};
+use crate::state::{City, GameState};
 
 /// Prefer the actual itinerary, including when later infrastructure changes
 /// make another path cheaper. For a preview, use the same search as dispatch.
@@ -90,7 +90,7 @@ impl Potential {
         if let Some((category, offer)) = self.minor_offer
             && state
                 .congress()
-                .outcome(c6_state::congress::Target::CityStates(category))
+                .outcome(crate::state::congress::Target::CityStates(category))
                 == Some(true)
         {
             self.fixed + offer + offer
@@ -156,7 +156,7 @@ pub(super) fn potential(
         if state
             .players()
             .get(orig.owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
         {
             let category = kind.category();
             let mut flat = offer;
@@ -202,7 +202,7 @@ fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, partner: P
     if state
         .players()
         .get(partner)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
     {
         total.gold += 100 * state.congress().minor_trade(orig.owner);
     }
@@ -219,7 +219,7 @@ fn sent_to_partner(
     if orig.owner != partner
         && state
             .congress()
-            .outcome(c6_state::congress::Target::Trade(partner))
+            .outcome(crate::state::congress::Target::Trade(partner))
             == Some(true)
     {
         sum.gold += 400;
@@ -480,8 +480,8 @@ fn transport(
 fn route_modifiers(
     rules: &CompiledRules,
     state: &GameState,
-    city: &c6_state::City,
-    partner: &c6_state::City,
+    city: &crate::state::City,
+    partner: &crate::state::City,
     channel: c6_rules::Channel,
 ) -> Yields {
     let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);

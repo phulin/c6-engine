@@ -2,7 +2,7 @@
 use super::*;
 use Slot::{Diplomatic, Economic, Military, Wildcard};
 use c6_rules::Channel::*;
-use c6_state::PolicyPosition;
+use crate::state::PolicyPosition;
 
 const CLASSES: [Slot; 4] = [Military, Economic, Diplomatic, Wildcard];
 
@@ -36,7 +36,7 @@ impl SlotPlan {
             ]
         });
         let congress = match crate::diplomacy::congress::major_effects(s, p.id)
-            .and_then(|c| c.outcome(c6_state::congress::Target::Government(p.government)))
+            .and_then(|c| c.outcome(crate::state::congress::Target::Government(p.government)))
         {
             Some(true) => 1,
             Some(false) => -1,

@@ -3,7 +3,7 @@ use super::plot;
 use c6_core::{Direction, NaturalWonderKind, PlotId, StockRng};
 use c6_rules::{CityState::*, Difficulty, Feature, GameSpeed, Leader::*, Terrain};
 use c6_sim::{CityStateSelection, MapScript, MapSize, MatchConfig, Simulator, StockSetup};
-use c6_state::{Board, GameState};
+use c6_sim::state::{Board, GameState};
 use serde_json::Value;
 
 pub fn load(header: &Value, frame: &Value) -> Simulator {

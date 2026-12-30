@@ -97,7 +97,7 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
     let tree = neutral.research().unwrap();
     // Civics end at 115 and techs at 137. Six diplomacy blackboards
     // initialize and reset before the first agenda, ending at 905.
-    let rows = |nodes: &[c6_state::research::Node], keys: Vec<&'static str>| {
+    let rows = |nodes: &[crate::state::research::Node], keys: Vec<&'static str>| {
         nodes
             .iter()
             .map(|n| {

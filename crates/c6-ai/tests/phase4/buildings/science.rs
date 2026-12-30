@@ -1,6 +1,6 @@
 use super::*;
 use c6_rules::{GreatPersonClass, Leader};
-use c6_state::ProductionItem::{Project, RepairDistrict};
+use c6_sim::state::ProductionItem::{Project, RepairDistrict};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules().0;

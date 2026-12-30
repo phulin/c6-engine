@@ -4,7 +4,7 @@ use crate::npc::{
     tactics::Progress,
 };
 use c6_sim::CityOrder;
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 #[test]
 fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
@@ -113,7 +113,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
 
 #[test]
 fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation() {
-    use c6_state::Player;
+    use c6_sim::state::Player;
     let start = duel();
     let s = start.state();
     let barb = s
@@ -299,7 +299,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
 #[test]
 fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_turn() {
     use c6_rules::CityState::{Ayutthaya, Zanzibar};
-    use c6_state::ProductionOrder;
+    use c6_sim::state::ProductionOrder;
     let start = duel();
     for (actor, minor) in [(PlayerId::new(2), Ayutthaya), (PlayerId::new(3), Zanzibar)] {
         let (mut npc, sim, _) = concurrent(&start, actor);

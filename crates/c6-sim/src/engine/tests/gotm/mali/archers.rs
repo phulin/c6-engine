@@ -2,7 +2,7 @@
 use super::*;
 use crate::WorldMut;
 use crate::{progression, world::spawn_unit};
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::UnitKind {
     let (r, i) = stock_rules();

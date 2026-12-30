@@ -4,7 +4,7 @@ use super::{Moment, record_with_rules as record};
 use crate::WorldMut;
 use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
-use c6_state::{MomentKey, PlayerKind};
+use crate::state::{MomentKey, PlayerKind};
 
 pub(crate) fn returned(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, owner: PlayerId) {
     if let Some(c) = w.state().cities().get(city)

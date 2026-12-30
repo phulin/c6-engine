@@ -12,7 +12,7 @@ use c6_rules::{
     Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
     great_people::IndividualId,
 };
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind, StandingOrder, Unit,
     great_people::Offer,
     income::{CENT, TICK},
@@ -64,7 +64,7 @@ pub(super) fn finish_activation(
 
 /// DoReligion samples last turn's earnings before the Great People step.
 /// Project earnings join this balance and recruitment refunds do not.
-pub(crate) fn unused_faith_q8(rules: &CompiledRules, s: &GameState, p: &c6_state::Player) -> i64 {
+pub(crate) fn unused_faith_q8(rules: &CompiledRules, s: &GameState, p: &crate::state::Player) -> i64 {
     Class::ALL
         .into_iter()
         .map(|class| {

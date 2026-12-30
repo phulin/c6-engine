@@ -6,7 +6,7 @@ use super::{
     interior,
     mesh::Triangle,
 };
-use c6_state::Board;
+use crate::state::Board;
 
 #[derive(Default)]
 struct Links {

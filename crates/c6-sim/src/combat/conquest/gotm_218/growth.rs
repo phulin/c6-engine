@@ -1,6 +1,6 @@
 use super::*;
 use crate::WorldMut;
-use c6_state::{CitizenFocus, entities::GrowthNotices};
+use crate::state::{CitizenFocus, entities::GrowthNotices};
 
 fn city(w: &mut WorldMut<'_>, center: u32) -> c6_core::CityId {
     let (r, ids) = stock_rules();

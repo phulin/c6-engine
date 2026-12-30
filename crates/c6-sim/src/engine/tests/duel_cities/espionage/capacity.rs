@@ -1,6 +1,6 @@
 //! The Intelligence Agency can precede Diplomatic Service under Monarchy.
 use super::*;
-use c6_state::ProductionItem::{Building, District, RepairBuilding, Unit};
+use crate::state::ProductionItem::{Building, District, RepairBuilding, Unit};
 
 fn slots(s: &GameState, actor: PlayerId) -> (usize, usize) {
     let p = s.players().get(actor).unwrap();

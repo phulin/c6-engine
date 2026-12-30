@@ -3,7 +3,7 @@ use super::{Command, Obligation, dispatch::Dispatch};
 use crate::engine::{CommandError, Simulator};
 use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
-use c6_state::Phase;
+use crate::state::Phase;
 
 #[cfg(feature = "native-replay")]
 #[derive(PartialEq)]
@@ -20,7 +20,7 @@ impl Simulator {
     #[cfg(feature = "native-replay")]
     pub(super) fn record_progression_responses(&mut self, events: &[super::GameEvent]) {
         use super::GameEvent;
-        use c6_state::reports::GovernmentEvent;
+        use crate::state::reports::GovernmentEvent;
         self.progression_responses.clear();
         for event in events {
             match *event {
@@ -62,7 +62,7 @@ impl Simulator {
                     mode: super::ResearchMode::CivicCompletion { report },
                     ..
                 } => p.research_reports.get(*report).is_some_and(|signal| {
-                    matches!(signal.completion, c6_state::reports::ResearchCompletion::Civic { player, civic }
+                    matches!(signal.completion, crate::state::reports::ResearchCompletion::Civic { player, civic }
                         if player == actor && self.progression_responses.contains(&ProgressionResponse::Civic(actor, civic)))
                 }),
                 ProgressionOrder::SetGovernment { .. } => {

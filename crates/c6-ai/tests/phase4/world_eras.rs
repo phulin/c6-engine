@@ -105,7 +105,7 @@ fn round(sim: &mut Simulator) -> Vec<GameEvent> {
         let report = sim
             .execute(sim.state().active_player(), Command::EndTurn)
             .unwrap();
-        assert_ne!(sim.state().phase(), c6_state::Phase::Finished);
+        assert_ne!(sim.state().phase(), c6_sim::state::Phase::Finished);
         if sim.state().turn() != turn {
             return report.events;
         }

@@ -162,7 +162,7 @@ fn district_forecast_uses_the_optional_factor_once() {
         r,
         &mut w,
         id,
-        c6_state::ProductionOrder {
+        crate::state::ProductionOrder {
             item: ProductionItem::Building(i.monument),
             cost: 6000,
             progress: 0,
@@ -473,8 +473,8 @@ fn gotm_227_opening() {
             .as_slice()
             .iter()
             .filter(|e| {
-                matches!(e, c6_state::Report::CityGrowth(row)
-                if row.city == id && row.warning == c6_state::reports::GrowthWarning::Amenities)
+                matches!(e, crate::state::Report::CityGrowth(row)
+                if row.city == id && row.warning == crate::state::reports::GrowthWarning::Amenities)
             })
             .count();
         assert_eq!(warnings, 1);

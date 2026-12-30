@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{Direction, RouteTier};
 use c6_rules::Feature;
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn setup(w: &mut WorldMut<'_>) {
     let (r, ids) = stock_rules();

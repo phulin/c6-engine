@@ -268,7 +268,7 @@ fn gotm_228_policy_positions_and_city_culture() {
                 path[num(&route["position"]) as usize],
                 None,
             );
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(crate::state::TradeRoute {
                 origin: id,
                 destination,
                 owner: actor,
@@ -591,7 +591,7 @@ fn gotm_228_studio_power_and_festivals() {
                 path[num(&route["position"]) as usize],
                 None,
             );
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(crate::state::TradeRoute {
                 origin: id,
                 destination,
                 owner: actor,
@@ -697,7 +697,7 @@ fn gotm_228_studio_power_and_festivals() {
                     path[num(&route["position"]) as usize],
                     None,
                 );
-                w.add_trade_route(c6_state::TradeRoute {
+                w.add_trade_route(crate::state::TradeRoute {
                     origin: from,
                     destination: id,
                     owner,
@@ -794,7 +794,7 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
     let adjacent = |s: &GameState| {
         modifiers::predicate_matches(r, s, &ctx, &c6_rules::Predicate::AdjacentOwnedWonder)
     };
-    w.place_wonder_site(c6_state::WonderSite {
+    w.place_wonder_site(crate::state::WonderSite {
         kind,
         city,
         plot,

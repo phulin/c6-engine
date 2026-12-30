@@ -8,7 +8,7 @@ use c6_sim::{
     movement::{SpatialQueries, SpatialScratch},
 };
 use c6_sim::{MovementOrder, RaidOrder};
-use c6_state::{Expedition, ExpeditionProgress, Tribe};
+use c6_sim::state::{Expedition, ExpeditionProgress, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

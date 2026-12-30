@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Simulator, world::spawn_unit};
 use c6_rules::{Leader, UnitClass, disasters::EVENTS, stock_rules};
-use c6_state::{StandingOrder, game::Waypoint};
+use crate::state::{StandingOrder, game::Waypoint};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);

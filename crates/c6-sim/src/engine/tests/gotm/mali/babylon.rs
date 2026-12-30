@@ -2,7 +2,7 @@
 use super::*;
 use crate::WorldMut;
 use crate::world::spawn_unit;
-use c6_state::MomentKey;
+use crate::state::MomentKey;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -73,7 +73,7 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
 fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     use c6_core::{MovementPoints, RouteTier, StockRng};
     use c6_rules::Era;
-    use c6_state::{Report, reports::ResearchCompletion};
+    use crate::state::{Report, reports::ResearchCompletion};
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
@@ -187,7 +187,7 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
 fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     use c6_core::{MovementPoints, RouteTier};
     use c6_rules::Era;
-    use c6_state::Report;
+    use crate::state::Report;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -762,7 +762,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 r,
                 &mut w,
                 city,
-                c6_state::ProductionOrder {
+                crate::state::ProductionOrder {
                     item,
                     cost,
                     progress: 0,

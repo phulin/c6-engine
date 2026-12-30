@@ -225,7 +225,7 @@ fn founding_grant_ranks_for_the_first_arrival_without_its_escort() {
 
 #[test]
 fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
-    use c6_state::air::Base;
+    use crate::state::air::Base;
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let mut context = crate::SimRuntime::setup();

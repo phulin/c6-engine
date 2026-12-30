@@ -134,7 +134,7 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
 
 #[test]
 fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_move() {
-    use c6_state::diplomacy::{Deal, Terms};
+    use c6_sim::state::diplomacy::{Deal, Terms};
     let i = stock_rules().1;
     for kind in [i.builder, i.battering_ram, i.warrior] {
         let (mut sim, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {

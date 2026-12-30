@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, DistrictRole, StockIds};
-use c6_state::{
+use crate::state::{
     GameState, PlayerKind,
     diplomacy::{DiplomaticMission as Mission, Representation},
 };

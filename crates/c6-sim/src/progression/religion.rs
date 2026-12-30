@@ -35,7 +35,7 @@ pub fn religious_healing(
             return None;
         }
         let amount = rules.unit(state.units().get(unit)?.kind).religious_heal;
-        Some((id, amount.min(c6_state::Unit::MAX_HP - target.hp)))
+        Some((id, amount.min(crate::state::Unit::MAX_HP - target.hp)))
     })
 }
 mod forecast;
@@ -49,7 +49,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, EntityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
+use crate::state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
 
 /// XP2 rounds the minimum to whole Faith before comparing or spending.
 pub fn pantheon_cost(state: &GameState) -> i64 {
@@ -109,7 +109,7 @@ pub(crate) fn check_pantheon_notification(world: &mut WorldMut<'_>, actor: Playe
     }
 }
 
-pub(crate) fn obligation(s: &GameState, p: &c6_state::Player) -> Option<crate::Obligation> {
+pub(crate) fn obligation(s: &GameState, p: &crate::state::Player) -> Option<crate::Obligation> {
     use crate::Obligation::*;
     p.human_difficulty?;
     if p.religion_progress.unspent_beliefs > 0 {
@@ -165,14 +165,14 @@ pub(crate) fn found_pantheon(
     refresh_cities(
         world,
         Some(actor),
-        c6_state::reports::CityReligionChange::Pantheon,
+        crate::state::reports::CityReligionChange::Pantheon,
     );
 }
 
 fn refresh_cities(
     world: &mut WorldMut<'_>,
     owner: Option<PlayerId>,
-    change: c6_state::reports::CityReligionChange,
+    change: crate::state::reports::CityReligionChange,
 ) {
     let cities = world
         .state()
@@ -365,7 +365,7 @@ pub(crate) fn add_belief(
     });
     // The moment dispatcher checks earned slots when a belief is attached.
     // Two apostles may retire before either choice is made.
-    let key = c6_state::MomentKey::MaxBeliefs;
+    let key = crate::state::MomentKey::MaxBeliefs;
     if earned >= 4 && world.remember_moment(founder, key) {
         let world_first = !world
             .state()
@@ -387,7 +387,7 @@ pub(crate) fn add_belief(
     refresh_cities(
         world,
         None,
-        c6_state::reports::CityReligionChange::Religion(Some(id)),
+        crate::state::reports::CityReligionChange::Religion(Some(id)),
     );
 }
 
@@ -763,10 +763,10 @@ pub fn forecast_spread(
 fn spread_effect(
     rules: &CompiledRules,
     state: &GameState,
-    unit: &c6_state::Unit,
-    city: &c6_state::City,
+    unit: &crate::state::Unit,
+    city: &crate::state::City,
     religion: ReligionId,
-) -> impl FnOnce(&mut c6_state::City) + use<> {
+) -> impl FnOnce(&mut crate::state::City) + use<> {
     let extra = if unit.owner != city.owner {
         modifiers::unit_bonus(rules, state, unit, Channel::SpreadStrength)
     } else {
@@ -774,7 +774,7 @@ fn spread_effect(
     };
     let def = rules.unit(unit.kind);
     let pressure = (2 * i32::from(def.religious_strength)
-        - i32::from(c6_state::Unit::MAX_HP - unit.hp))
+        - i32::from(crate::state::Unit::MAX_HP - unit.hp))
     .max(0);
     let strength = (i64::from(pressure) * 256 * i64::from(100 + extra.max(0)) / 100) as i32;
     let remove = (i32::from(def.religion_evict_percent)

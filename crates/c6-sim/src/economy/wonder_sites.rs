@@ -2,7 +2,7 @@
 use super::{CITY_WORK_RADIUS, placement};
 use c6_core::{Direction, DistrictKind, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictRole, Feature, Terrain, WonderDef};
-use c6_state::{City, GameState, Player, PlayerKind};
+use crate::state::{City, GameState, Player, PlayerKind};
 
 pub(super) fn occupied(
     rules: &CompiledRules,

@@ -1,7 +1,7 @@
 //! The README duel with late production and research staged on its starting plots.
 use super::*;
 use c6_rules::{Alliance, Leader, SpyEffect};
-use c6_state::{
+use c6_sim::state::{
     ProductionOrder,
     diplomacy::{DiplomaticMission, Representation, Terms},
     espionage::{Loot, Spy},
@@ -231,7 +231,7 @@ fn alliance_expels_agents_immediately_preserving_last_observation_until_deactiva
     for (owner, host) in [(A, B), (B, A)] {
         assert_eq!(
             view(&s, owner).spy_notices()[0].kind,
-            c6_state::espionage::NoticeKind::Fled {
+            c6_sim::state::espionage::NoticeKind::Fled {
                 citizen: agent(&s, owner).citizen,
                 alliance: true
             }
@@ -329,7 +329,7 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
             .unwrap();
         assert_eq!(
             view(&branch, A).spy_history(),
-            &[c6_state::espionage::MissionRecord {
+            &[c6_sim::state::espionage::MissionRecord {
                 escape: Some(result),
                 level,
                 ..pending
@@ -365,7 +365,7 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     let s = restore(&state);
     assert_eq!(
         view(&s, A).spy_notices()[0].kind,
-        c6_state::espionage::NoticeKind::Fled {
+        c6_sim::state::espionage::NoticeKind::Fled {
             citizen: agent(&s, A).citizen,
             alliance: false
         }

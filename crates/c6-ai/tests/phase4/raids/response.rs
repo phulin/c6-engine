@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{Expedition, ExpeditionProgress};
+use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
     ScoutReport {

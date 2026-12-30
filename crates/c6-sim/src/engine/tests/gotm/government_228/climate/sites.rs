@@ -704,7 +704,7 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
 
 #[test]
 fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
-    use c6_state::MomentKey::Circumnavigated;
+    use crate::state::MomentKey::Circumnavigated;
     let (r, i) = stock_rules();
     for fog in [8, 80] {
         let (mut state, donor, _) = grassland_city();

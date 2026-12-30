@@ -5,7 +5,7 @@ use crate::WorldMut;
 use c6_core::EntityId;
 use c6_core::{BitSet, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, StandingOrder, Unit};
 
 pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
     defenses(r, s, to, None).1
@@ -35,7 +35,7 @@ pub(crate) fn defenses(
     r: &CompiledRules,
     s: &GameState,
     to: PlotId,
-    memory: Option<c6_state::RememberedPlot>,
+    memory: Option<crate::state::RememberedPlot>,
 ) -> (i32, u8) {
     let b = s.board();
     let improvement = memory.map_or_else(

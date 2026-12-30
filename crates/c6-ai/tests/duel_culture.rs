@@ -9,7 +9,7 @@ use c6_sim::{
     diplomacy::deals::Order::{Accept, Offer},
     progression::works::Order::Create,
 };
-use c6_state::{PlayerKind, ProductionItem::*, VictoryKind};
+use c6_sim::state::{PlayerKind, ProductionItem::*, VictoryKind};
 use c6_view::PlayerView;
 
 #[path = "campaign/finish.rs"]
@@ -183,7 +183,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         && v.player().has_civic(i.c_early_empire)
         && v.iter_deals().next().is_none()
     {
-        let mut terms = c6_state::diplomacy::Terms::default();
+        let mut terms = c6_sim::state::diplomacy::Terms::default();
         terms.give.open_borders = true;
         return Command::Deal(Offer { to: ROME, terms });
     }

@@ -4,7 +4,7 @@ use c6_rules::{
     Feature, Terrain,
     natural::{CoastRule, Footprint, Landmark, WonderTerrain},
 };
-use c6_state::Board;
+use crate::state::Board;
 
 pub(super) struct Sites<'a> {
     pub board: &'a Board,

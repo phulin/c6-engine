@@ -26,7 +26,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_core::{Precise, Q8};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, income::CENT};
+use crate::state::{GameState, income::CENT};
 
 /// Player::Eras samples both trees once, after empire yields and before cities.
 /// A discovery later in the turn counts for historic moments immediately but
@@ -120,7 +120,7 @@ pub(crate) fn creation_effects(
         && w.state()
             .players()
             .get(owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
     {
         gossip::notify(w, Gossip::Settler(kind), owner, None);
     }
@@ -177,7 +177,7 @@ pub fn can_research_tech(
 pub(crate) fn can_queue_tech(
     rules: &CompiledRules,
     state: &GameState,
-    p: &c6_state::Player,
+    p: &crate::state::Player,
     tech: TechKind,
     known: c6_core::BitMask128,
 ) -> bool {
@@ -206,7 +206,7 @@ pub fn can_research_civic(
 pub(crate) fn can_queue_civic(
     rules: &CompiledRules,
     state: &GameState,
-    p: &c6_state::Player,
+    p: &crate::state::Player,
     civic: CivicKind,
     known: c6_core::BitMask128,
 ) -> bool {
@@ -270,14 +270,14 @@ pub(crate) fn civic_cost(s: &GameState, d: &c6_rules::CivicDef) -> i32 {
     research_cost_at_speed(s.civic_node(d).cost, d.era, s.world_era(), s.game_speed())
 }
 
-fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::TechDef) {
+fn record_tech(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::TechDef) {
     if def.repeatable && p.has_tech(def.kind) {
         p.repeat_tech()
     }
     p.add_researched_tech(def.kind);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
-fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
+fn record_civic(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
     if def.repeatable && p.has_civic(def.kind) {
         p.repeat_civic()
     }
@@ -287,7 +287,7 @@ fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Civ
 
 /// CivicModifiers also attach on direct SetCivic, without a discovery
 /// report or any change to the recipient's research queue.
-pub(crate) fn civic_grants(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
+pub(crate) fn civic_grants(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
@@ -306,7 +306,7 @@ pub fn boost_tech(
         return false;
     };
     if !def.has_boost
-        || p.kind == c6_state::PlayerKind::Barbarian
+        || p.kind == crate::state::PlayerKind::Barbarian
         || p.has_tech(tech)
         || p.tech_boosts.contains(tech.index())
     {
@@ -325,7 +325,7 @@ pub fn boost_tech(
         .player_mut(actor)
         .unwrap()
         .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
-    crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
+    crate::diplomacy::quests::complete(rules, world, actor, crate::state::quests::Quest::Eureka(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     let before = world
         .state()
@@ -358,7 +358,7 @@ pub fn boost_civic(
         return false;
     };
     if !def.has_boost
-        || p.kind == c6_state::PlayerKind::Barbarian
+        || p.kind == crate::state::PlayerKind::Barbarian
         || p.has_civic(civic)
         || p.civic_boosts.contains(civic.index())
     {
@@ -387,7 +387,7 @@ pub fn boost_civic(
         rules,
         world,
         actor,
-        c6_state::quests::Quest::Inspiration(civic),
+        crate::state::quests::Quest::Inspiration(civic),
     );
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
     let before = world
@@ -681,7 +681,7 @@ fn set_culture(
     // even if a nested Inspiration unlocked a government in the meantime.
     let mut p = world.player_mut(actor).unwrap();
     p.finish_civic(civic);
-    use c6_state::GovernmentReview;
+    use crate::state::GovernmentReview;
     if p.government_review != GovernmentReview::Considered {
         let opens = rules
             .governments
@@ -701,7 +701,7 @@ fn set_culture(
 /// Unit, class and prerequisite validation for both the view and execution.
 pub fn can_promote(
     rules: &CompiledRules,
-    unit: &c6_state::Unit,
+    unit: &crate::state::Unit,
     promotion: c6_core::PromotionKind,
 ) -> bool {
     !unit.has_pending_operation() && can_promote_when_clear(rules, unit, promotion)
@@ -710,7 +710,7 @@ pub fn can_promote(
 /// Tactical evaluates the candidates before clearing the pending operation.
 pub fn can_promote_when_clear(
     rules: &CompiledRules,
-    unit: &c6_state::Unit,
+    unit: &crate::state::Unit,
     promotion: c6_core::PromotionKind,
 ) -> bool {
     let class = rules.unit(unit.kind).promotion_class;
@@ -774,11 +774,11 @@ fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost
 fn catch_up(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
-    knows: impl Fn(&c6_state::Player) -> bool,
-    dormant: impl FnOnce(&mut c6_state::game::FreeCityResearch),
-    apply: impl Fn(&mut c6_state::world_mut::PlayerEdit<'_>),
+    knows: impl Fn(&crate::state::Player) -> bool,
+    dormant: impl FnOnce(&mut crate::state::game::FreeCityResearch),
+    apply: impl Fn(&mut crate::state::world_mut::PlayerEdit<'_>),
 ) {
-    use c6_state::PlayerKind::*;
+    use crate::state::PlayerKind::*;
     let players = w.state().players();
     if !players.get(actor).is_some_and(|p| p.kind == Major) {
         return;
@@ -823,7 +823,7 @@ fn teammate_boosts(
             && w.state()
                 .players()
                 .get(id)
-                .is_some_and(|p| p.alive && p.kind == c6_state::PlayerKind::Major)
+                .is_some_and(|p| p.alive && p.kind == crate::state::PlayerKind::Major)
         {
             boost(w, id)
         }

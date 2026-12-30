@@ -8,7 +8,7 @@ use c6_sim::{
     DiplomacyOrder as Action,
     diplomacy::{congress, deals},
 };
-use c6_state::{
+use c6_sim::state::{
     PlayerKind::*,
     congress::{Issue, Resolution, Target, Vote},
     diplomacy::{Deal, DiplomaticMission::*, Payment, Terms, WarCause},
@@ -234,7 +234,7 @@ fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
 fn spies_scale_travel_and_establishment_separately_from_missions_and_sources() {
     use crate::espionage::{advance, operate, training_at_speed};
     use c6_sim::espionage::Order;
-    use c6_state::espionage::Mission;
+    use c6_sim::state::espionage::Mission;
     let completion = |sim: &Simulator| {
         view(sim, A).player().espionage.spies[0]
             .unwrap()
@@ -277,7 +277,7 @@ fn spies_scale_travel_and_establishment_separately_from_missions_and_sources() {
 #[test]
 fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
     use c6_rules::CompetitionKind::WorldsFair;
-    use c6_state::congress::{Competition, Entrant, Stage};
+    use c6_sim::state::congress::{Competition, Entrant, Stage};
     for (speed, period, base) in [
         (Online, 20, 2),
         (Quick, 25, 3),

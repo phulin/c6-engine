@@ -37,7 +37,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             .state()
             .players()
             .iter()
-            .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+            .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
             .unwrap()
             .0;
         sim.advance_roster(last, &mut events);

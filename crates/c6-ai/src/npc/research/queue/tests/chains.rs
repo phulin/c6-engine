@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::progression;
-use c6_state::{income::CENT, reports::ResearchCompletion};
+use c6_sim::state::{income::CENT, reports::ResearchCompletion};
 
 fn bid<K: Copy>(goal: K, value: i32) -> Bid<K> {
     Bid {

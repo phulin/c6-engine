@@ -11,7 +11,7 @@ mod duel_shipments;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy::deals::{self, Order::*};
-use c6_state::diplomacy::{Payment, Terms};
+use c6_sim::state::diplomacy::{Payment, Terms};
 
 fn partners() -> (Simulator, (CityId, CityId)) {
     let ids = stock_rules().1;
@@ -178,7 +178,7 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
 
 #[test]
 fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
-    use c6_state::intelligence::{Contact, Gossip, Source};
+    use c6_sim::state::intelligence::{Contact, Gossip, Source};
     let (sim, _) = partners();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

@@ -7,7 +7,7 @@ use c6_rules::{
     MilitaryFormation::{self, *},
     Terrain, stock_rules,
 };
-use c6_state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, Player, PlayerKind};
 
 struct Site {
     width: u16,
@@ -158,7 +158,7 @@ fn gotm_222_first_conquest() {
 fn captured_oracle_grants_general_points_even_without_base_points() {
     use crate::{economy, progression::great_people::settle_great_people};
     use c6_rules::GreatPersonClass as G;
-    use c6_state::ProductionItem;
+    use crate::state::ProductionItem;
     let (r, ids) = stock_rules();
     let center = PlotId::new(1235);
     let camp = PlotId::new(1307);
@@ -253,7 +253,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         diplomacy::loyalty::{captured_identity_pressure_q8, identity_pressure_q8},
         economy,
     };
-    use c6_state::{
+    use crate::state::{
         ProductionItem,
         congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
     };

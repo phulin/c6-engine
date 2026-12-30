@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::GovernmentKind;
 use c6_rules::{Leader, MilitaryFormation};
-use c6_state::{Anarchy, ProductionItem, ProductionOrder};
+use c6_sim::state::{Anarchy, ProductionItem, ProductionOrder};
 
 fn view(sim: &Simulator, id: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, id).unwrap()

@@ -3,7 +3,7 @@ use c6_core::DistrictId;
 use c6_rules::{GovernorKind, GovernorPromotion};
 use c6_sim::combat::{CombatTarget, compute_damage};
 use c6_sim::{CityOrder, CombatOrder, MovementOrder};
-use c6_state::{District, ProductionItem, ProductionOrder};
+use c6_sim::state::{District, ProductionItem, ProductionOrder};
 
 pub(super) fn fort(w: &mut WorldMut<'_>, city: CityId) -> DistrictId {
     let center = w.state().board().district(plot(7)).unwrap();
@@ -358,7 +358,7 @@ fn ranged_district_penalty_depends_on_domain_even_for_recon() {
 
 #[test]
 fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target() {
-    use c6_state::archaeology::Source;
+    use c6_sim::state::archaeology::Source;
     let (_, ids) = stock_rules();
     let (mut sim, (site, enemy, catapult)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 7);
@@ -520,7 +520,7 @@ fn original_capitals_decide_domination_even_while_the_rival_survives() {
         let victory = s.victory().unwrap();
         assert_eq!(
             (victory.kind, victory.winner),
-            (c6_state::VictoryKind::Domination, A)
+            (c6_sim::state::VictoryKind::Domination, A)
         );
         for (pid, id) in [(A, home), (B, capital)] {
             assert_eq!(s.players().get(pid).unwrap().original_capital, id);

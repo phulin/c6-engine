@@ -44,8 +44,8 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
         w.set_alliance_points(A, B, 960);
         assert_eq!(science(w, home), 15);
         w.edit_congress(|c| {
-            c.resolutions.push(c6_state::congress::Resolution {
-                target: c6_state::congress::Target::CityStates(
+            c.resolutions.push(c6_sim::state::congress::Resolution {
+                target: c6_sim::state::congress::Target::CityStates(
                     c6_rules::CityStateCategory::Scientific,
                 ),
                 support: false,
@@ -97,7 +97,7 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
                 r,
                 w,
                 home,
-                c6_state::ProductionItem::District {
+                c6_sim::state::ProductionItem::District {
                     kind,
                     plot: plot(x),
                 },
@@ -167,7 +167,7 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
 
 #[test]
 fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
-    use c6_state::ProductionItem::*;
+    use c6_sim::state::ProductionItem::*;
     let (r, ids) = stock_rules();
     let project = r
         .projects

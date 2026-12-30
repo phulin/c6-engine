@@ -37,7 +37,7 @@ impl<'a> PlayerView<'a> {
         self.state.unit_name(id)
     }
 
-    pub fn archaeologist_citizen(&self, id: UnitId) -> Option<c6_state::intelligence::CitizenId> {
+    pub fn archaeologist_citizen(&self, id: UnitId) -> Option<c6_sim::state::intelligence::CitizenId> {
         self.observed_unit(id)?;
         Some(self.state.archaeology().assignment(id)?.citizen)
     }
@@ -46,8 +46,8 @@ impl<'a> PlayerView<'a> {
     /// imported works. Only a slot in the viewer's own collection is visible.
     pub fn artifact_excavator(
         &self,
-        slot: c6_state::works::Slot,
-    ) -> Option<(PlayerId, c6_state::intelligence::CitizenId)> {
+        slot: c6_sim::state::works::Slot,
+    ) -> Option<(PlayerId, c6_sim::state::intelligence::CitizenId)> {
         let artifact = self
             .own_city(slot.city)?
             .works

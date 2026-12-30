@@ -9,7 +9,7 @@ use c6_sim::{
     CityOrder, Command, MatchConfig, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator,
     StockSetup, UnitOrder,
 };
-use c6_state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
+use c6_sim::state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
 use c6_view::PlayerView;
 
 fn duel() -> Simulator {
@@ -168,12 +168,12 @@ impl Roster {
             }
         }
     }
-    fn lookup(&self, p: &c6_state::Player, actor: i64) -> Option<UnitId> {
+    fn lookup(&self, p: &c6_sim::state::Player, actor: i64) -> Option<UnitId> {
         let id = u32::try_from(actor).ok()?;
         let serial = (id >> 16) as usize;
         let slot = (id & 0xffff) as usize;
         let unit = *self.0.get(serial.checked_sub(1)?)?;
-        (p.next_unit_instance(slot) == Some((slot, c6_state::UnitInstance::Unit(unit))))
+        (p.next_unit_instance(slot) == Some((slot, c6_sim::state::UnitInstance::Unit(unit))))
             .then_some(unit)
     }
 }

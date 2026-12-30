@@ -268,7 +268,7 @@ fn gotm_228_empty_assault_is_still_active() {
 #[test]
 #[ignore = "requires GOTM 228 independent city build queues"]
 fn gotm_228_castle_with_inherited_urban_defenses() {
-    use c6_state::ProductionItem;
+    use crate::state::ProductionItem;
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let row = &d["independent"][1];

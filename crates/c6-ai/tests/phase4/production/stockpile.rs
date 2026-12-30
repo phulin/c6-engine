@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{Device, WeaponProject};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::deals::Order::Offer;
-use c6_state::diplomacy::{Payment, Terms};
+use c6_sim::state::diplomacy::{Payment, Terms};
 
 fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
     let ids = stock_rules().1;

@@ -2,7 +2,7 @@
 //! the birthplaces and classify the awards, including one Gold patronage.
 use super::*;
 use c6_rules::{Era::*, GreatPersonClass};
-use c6_state::great_people::RecruitmentKind;
+use crate::state::great_people::RecruitmentKind;
 
 #[test]
 #[ignore = "requires GOTM 228 recruitment, moment and city histories"]

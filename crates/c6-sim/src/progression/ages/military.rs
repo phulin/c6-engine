@@ -3,7 +3,7 @@ use super::{Moment, record_with_rules as record};
 use crate::WorldMut;
 use c6_core::{PlayerId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, Domain, GreatPersonClass, MilitaryFormation};
-use c6_state::{MomentKey, PlayerKind};
+use crate::state::{MomentKey, PlayerKind};
 
 pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
     let s = w.state();
@@ -69,7 +69,7 @@ pub(crate) fn formed(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
 pub(crate) struct Victory(Option<Moment>);
 
 impl Victory {
-    pub(crate) fn new(attacker: &c6_state::Unit, defender: &c6_state::Unit) -> Self {
+    pub(crate) fn new(attacker: &crate::state::Unit, defender: &crate::state::Unit) -> Self {
         Self(
             if u16::from(attacker.level) + 2 <= u16::from(defender.level) {
                 Some(Moment::DefeatedVeteran)

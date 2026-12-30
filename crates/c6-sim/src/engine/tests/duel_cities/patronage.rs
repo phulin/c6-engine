@@ -2,7 +2,7 @@
 use super::*;
 use crate::{Command, GameEvent, ProgressionOrder, modifiers};
 use c6_rules::{Channel, GovernorKind::Amani, GovernorPromotion::*, TargetKind};
-use c6_state::{
+use crate::state::{
     congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
     quests::{Assignment, Quest},
 };

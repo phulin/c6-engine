@@ -1,7 +1,7 @@
 use super::*;
 use crate::{CaptureDisposition, Command, DiplomacyOrder, world::spawn_unit};
 use c6_rules::{CityStateCategory, Era};
-use c6_state::congress::{Issue, Resolution, Target, Vote};
+use crate::state::congress::{Issue, Resolution, Target, Vote};
 use diplomacy::{congress, levy, war};
 
 fn reload(s: &GameState) -> GameState {
@@ -25,7 +25,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = capital(&w, BOLOGNA);
-    let religion = w.insert_religion(c6_state::Religion {
+    let religion = w.insert_religion(crate::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: ROME,
         holy_city: capital(&w, ROME),

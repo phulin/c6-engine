@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_yields};
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
-use c6_state::ProductionItem::{self, Building, District, Wonder};
+use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
 
 fn khmer(w: &mut WorldMut<'_>) {
     let (r, ids) = stock_rules();
@@ -236,7 +236,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         view.iter_work_slots()
-            .filter(|s| s.venue == c6_state::works::Venue::Building(prasat))
+            .filter(|s| s.venue == c6_sim::state::works::Venue::Building(prasat))
             .count(),
         1
     );

@@ -5,7 +5,7 @@ use super::*;
 use crate::{BuilderAction, climate, disasters};
 use c6_core::{ImprovementKind, ResourceKind};
 use c6_rules::Feature;
-use c6_state::{air::Base, climate::Lowland};
+use crate::state::{air::Base, climate::Lowland};
 
 fn sites<const N: usize>(s: &GameState) -> [PlotId; N] {
     let b = s.board();
@@ -297,7 +297,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
         );
         for game in [&mut sim, &mut copy] {
-            let mut w = game.state.world_mut(&mut game.runtime);
+            let mut w = game.state.live_world(&game.rules, &mut game.runtime);
             w.set_turn(300 + phase);
             climate::advance(r, &mut w, &mut Vec::new());
 
@@ -365,7 +365,7 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
     let owner = b.improvement_owner(camp.plot).unwrap();
     assert_eq!(
         sim.state().players().get(owner).unwrap().kind,
-        c6_state::PlayerKind::Barbarian
+        crate::state::PlayerKind::Barbarian
     );
     assert_eq!(combat::terrain_defense_bonus(r, sim.state(), fort), 0);
 }

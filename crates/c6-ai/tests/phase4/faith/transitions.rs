@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::{CityState, Dedication};
 use c6_sim::progression::religion;
-use c6_state::{
+use c6_sim::state::{
     Religion, Report,
     quests::{Assignment, Quest},
 };

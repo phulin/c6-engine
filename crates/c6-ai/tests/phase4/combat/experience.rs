@@ -2,7 +2,7 @@ use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{Alliance, CityState, GreatPersonClass as Class, Leader};
 use c6_sim::CombatOrder;
-use c6_state::diplomacy::{Deal, Terms};
+use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn rivals(w: &mut WorldMut<'_>) {
     if w.state().players().get(A).unwrap().cities.is_empty() {

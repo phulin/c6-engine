@@ -8,7 +8,7 @@ use c6_sim::{
     ReligionOrder, UnitOrder,
 };
 use c6_sim::{Command, Obligation};
-use c6_state::{PlayerKind, ProductionItem};
+use c6_sim::state::{PlayerKind, ProductionItem};
 use c6_view::PlayerView;
 
 #[derive(Clone, Debug, Default)]
@@ -54,7 +54,7 @@ impl Policy for HeuristicPolicy {
                     return Command::Congress(c6_sim::CongressOrder::SubmitTurn);
                 }
                 Obligation::Vote(issue) => {
-                    use c6_state::congress::{Issue, Resolution, Target, Vote};
+                    use c6_sim::state::congress::{Issue, Resolution, Target, Vote};
                     let choices = view.congress_targets(issue);
                     let Some(&first) = choices.first() else {
                         continue;
@@ -377,7 +377,7 @@ impl Policy for HeuristicPolicy {
                 self.acted_units.push(uid);
                 if !u.is_on_alert()
                     && view.can_fortify(uid)
-                    && u.standing_order != c6_state::StandingOrder::Fortify
+                    && u.standing_order != c6_sim::state::StandingOrder::Fortify
                 {
                     return Command::Movement(MovementOrder::FortifyUnit { unit: uid });
                 }

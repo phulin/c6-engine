@@ -3,7 +3,7 @@ use c6_core::{DistrictKind, ReligionId, RouteTier, WonderKind};
 use c6_rules::Feature;
 use c6_sim::CityOrder;
 use c6_sim::movement::infrastructure;
-use c6_state::ProductionItem::{self, District, Wonder};
+use c6_sim::state::ProductionItem::{self, District, Wonder};
 
 fn kind(key: &str) -> WonderKind {
     stock_rules()

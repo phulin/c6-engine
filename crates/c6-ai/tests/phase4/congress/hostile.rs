@@ -1,7 +1,7 @@
 use super::aid::{branch, step};
 use super::*;
 use c6_sim::{DiplomacyOrder, ReligionOrder};
-use c6_state::{
+use c6_sim::state::{
     congress::{EmergencyKey, EmergencyKind as Kind, Stage},
     diplomacy::WarCause,
 };
@@ -109,7 +109,7 @@ fn betrayal_overrides_wars_and_shares_sight_until_timeout() {
 fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
     for (ahead, disabled) in [(false, false), (true, false), (false, true)] {
         let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
-            w.set_victory_options(c6_state::VictoryOptions {
+            w.set_victory_options(c6_sim::state::VictoryOptions {
                 science: !disabled,
                 ..Default::default()
             });
@@ -192,7 +192,7 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     let (mut sim, (unit, city, faith)) = scenario(&[MAJOR; 4], |w| {
         let mut religion = |founder, x| {
             let holy_city = found(w, founder, x);
-            let faith = w.insert_religion(c6_state::Religion {
+            let faith = w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder,
                 holy_city,
@@ -271,7 +271,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
             .districts()
             .get(w.state().board().district(plot(2)).unwrap())
             .unwrap();
-        w.insert_district(c6_state::District {
+        w.insert_district(c6_sim::state::District {
             kind: ids.campus,
             plot: plot(3),
             completed: true,
@@ -313,7 +313,7 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
     let result = lifecycle::evaluate_victory(s).unwrap();
     assert_eq!(
         (result.winner, result.kind),
-        (A, c6_state::VictoryKind::Score)
+        (A, c6_sim::state::VictoryKind::Score)
     );
 }
 

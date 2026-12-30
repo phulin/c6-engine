@@ -39,7 +39,7 @@ mod tests {
     use c6_sim::WorldMut;
     use c6_sim::{RaidOrder, Simulator};
     use c6_sim::{lifecycle, visibility};
-    use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     fn plot(x: u32) -> PlotId {
         PlotId::new(3 * 24 + x)
     }
@@ -133,7 +133,7 @@ mod tests {
         });
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
-            t.report = Some(c6_state::ScoutReport {
+            t.report = Some(c6_sim::state::ScoutReport {
                 city,
                 plot: plot(18),
                 owner: enemy,

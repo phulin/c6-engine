@@ -10,7 +10,7 @@ use c6_rules::{
     disasters::Source,
     weather::{DROUGHTS, STORMS, Weather},
 };
-use c6_state::{
+use crate::state::{
     GameState,
     disasters::{Drought, Occurrence, Storm},
 };
@@ -253,7 +253,7 @@ fn notice(
 ) {
     for (recipient, p) in s.players().iter() {
         if p.alive
-            && p.kind == c6_state::PlayerKind::Major
+            && p.kind == crate::state::PlayerKind::Major
             && plots.iter().any(|q| p.discovered.contains(q.index()))
         {
             events.push(GameEvent::WeatherNotice {
@@ -338,7 +338,7 @@ mod tests {
         disasters::{Intensity, Severity, accident_weight},
         stock_rules,
     };
-    use c6_state::Board;
+    use crate::state::Board;
 
     fn field(speed: GameSpeed, limit: u32) -> GameState {
         GameState::new_at_speed(

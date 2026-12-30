@@ -2,7 +2,7 @@
 //! screened against the previous session, and two regular items survive.
 use crate::WorldMut;
 use c6_rules::{CompiledRules, Era};
-use c6_state::congress::Issue;
+use crate::state::congress::Issue;
 
 pub(super) fn select(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Issue> {
     use Era::*;

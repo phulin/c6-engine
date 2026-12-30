@@ -2,7 +2,7 @@ use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_core::{BuildingKind, ReligionId, Yields};
 use c6_rules::{CityState, Content, DistrictRole, Leader};
-use c6_state::{ProductionItem as Item, Religion};
+use c6_sim::state::{ProductionItem as Item, Religion};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
@@ -228,7 +228,7 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         let prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
         let order = |w: &mut WorldMut<'_>, item| {
             w.edit_city(city, |c| {
-                c.queue = vec![c6_state::ProductionOrder {
+                c.queue = vec![c6_sim::state::ProductionOrder {
                     item,
                     progress: 0,
                     fraction: 0,
@@ -275,7 +275,7 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
 fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
     use super::espionage::{advance, operate, roll_seed, training};
     use c6_sim::espionage::{Order, Outcome};
-    use c6_state::espionage::Mission;
+    use c6_sim::state::espionage::Mission;
     let (r, _) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
@@ -327,7 +327,7 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
 
 #[test]
 fn production_forecasts_match_item_specific_rates_with_another_order_active() {
-    use c6_state::ProductionOrder;
+    use c6_sim::state::ProductionOrder;
     let (r, ids) = stock_rules();
     for kind in [Major, Minor, PlayerKind::FreeCities] {
         let (sim, city) = scenario(&[kind, Minor, Major], |w| {

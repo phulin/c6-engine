@@ -3,7 +3,7 @@ mod intelligence;
 use super::{pacts::reload, *};
 use c6_rules::DistrictRole;
 use c6_sim::{DiplomacyOrder as Order, diplomacy, progression};
-use c6_state::diplomacy::{
+use c6_sim::state::diplomacy::{
     DiplomaticMission::{self, *},
     Representation,
 };
@@ -34,7 +34,7 @@ fn setup(embassy: bool) -> Simulator {
             r,
             w,
             host,
-            c6_state::ProductionItem::District {
+            c6_sim::state::ProductionItem::District {
                 kind,
                 plot: plot(11),
             },

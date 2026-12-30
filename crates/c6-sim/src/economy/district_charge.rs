@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, TargetKind};
-use c6_state::{GameState, ProductionItem};
+use crate::state::{GameState, ProductionItem};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Contribution {
@@ -19,7 +19,7 @@ fn worker<'a>(
     s: &'a GameState,
     actor: PlayerId,
     unit: UnitId,
-) -> Option<&'a c6_state::Unit> {
+) -> Option<&'a crate::state::Unit> {
     let u = super::actions::available_builder(r, s, actor, unit)?;
     if r.unit(u.kind).great_person || s.board().owner(u.plot).is_some_and(|p| p != actor) {
         return None;

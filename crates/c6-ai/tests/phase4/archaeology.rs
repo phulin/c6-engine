@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{Dedication, Era};
 use c6_sim::progression::{self, works};
 use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem,
     archaeology::{Record, Source},
 };
@@ -210,7 +210,7 @@ fn purchase_dig_resume_choose_and_theme() {
         assert!(artifact.kind < 5);
         if i == 0 {
             let from = city.works[0].slot;
-            let to = c6_state::works::Slot { index: 1, ..from };
+            let to = c6_sim::state::works::Slot { index: 1, ..from };
             assert!(
                 sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
                     .is_err()
@@ -492,7 +492,7 @@ fn annexed_village_uses_the_triggering_player_slot_for_its_era() {
 #[test]
 fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() {
     use super::pacts::reload;
-    use c6_state::diplomacy::PromiseKind::{Excavation, Settlement};
+    use c6_sim::state::diplomacy::PromiseKind::{Excavation, Settlement};
     let (sim, city) = setup();
     let mut state = sim.snapshot();
     let mut log = c6_sim::SimRuntime::setup();

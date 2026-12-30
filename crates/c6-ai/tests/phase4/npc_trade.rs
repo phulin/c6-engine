@@ -1,7 +1,7 @@
 use super::*;
 use c6_ai::NpcDriver;
 
-use c6_state::{ProductionItem, ProductionOrder};
+use c6_sim::state::{ProductionItem, ProductionOrder};
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
 
@@ -276,7 +276,7 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
 
 #[test]
 fn sanction_blocks_a_new_minor_route_to_a_major() {
-    use c6_state::congress::{Resolution, Target};
+    use c6_sim::state::congress::{Resolution, Target};
     let (sim, (trader, city)) = scenario(MINOR, |w| {
         let city = found(w, A, 2);
         found(w, B, 21);
@@ -585,7 +585,7 @@ fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital(
         activate(w, 1);
         spawn(w, C, ids.warrior, 20);
         let trader = spawn(w, C, ids.trader, 8);
-        w.add_trade_route(c6_state::TradeRoute {
+        w.add_trade_route(c6_sim::state::TradeRoute {
             owner: C,
             origin: lost,
             destination: home,

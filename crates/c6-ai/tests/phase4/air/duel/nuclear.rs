@@ -2,7 +2,7 @@
 use super::*;
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, forecast};
-use c6_state::diplomacy::WarCause;
+use c6_sim::state::diplomacy::WarCause;
 
 pub(super) fn arm(w: &mut WorldMut<'_>, target: PlotId) {
     w.edit_arsenal(A, |a| a.weapons = [2, 1]);

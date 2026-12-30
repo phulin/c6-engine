@@ -26,7 +26,7 @@ pub mod weariness;
 
 use crate::WorldMut;
 use c6_core::PlayerId;
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 
 pub(crate) mod war;
 pub use war::{apply_declare_war, apply_make_peace, can_declare_war, can_make_peace};

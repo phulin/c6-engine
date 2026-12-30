@@ -1,6 +1,6 @@
 //! Congress rights and announced results. Ballots stay private until adjudication.
 use super::PlayerView;
-use c6_state::congress::{Emergency, EmergencyKey, Issue, Resolution, Vote};
+use c6_sim::state::congress::{Emergency, EmergencyKey, Issue, Resolution, Vote};
 
 impl<'a> PlayerView<'a> {
     pub fn emergency_proposals(&self) -> impl Iterator<Item = EmergencyKey> + '_ {
@@ -14,8 +14,8 @@ impl<'a> PlayerView<'a> {
     }
     pub fn congress_targets(
         &self,
-        issue: c6_state::congress::Issue,
-    ) -> Vec<c6_state::congress::Target> {
+        issue: c6_sim::state::congress::Issue,
+    ) -> Vec<c6_sim::state::congress::Target> {
         c6_sim::diplomacy::congress::choices(self.rules, self.state, self.actor, issue)
     }
 
@@ -40,14 +40,14 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    pub fn competitions(&self) -> impl Iterator<Item = &'a c6_state::congress::Competition> + '_ {
+    pub fn competitions(&self) -> impl Iterator<Item = &'a c6_sim::state::congress::Competition> + '_ {
         self.state
             .congress()
             .competitions
             .iter()
             .filter(|c| c.stage.current(c.start, c.end, self.state.turn()))
     }
-    pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
+    pub fn congress_resolutions(&self) -> &'a [c6_sim::state::congress::Resolution] {
         // GetActiveResolutions is empty throughout either voting segment.
         // Outgoing modifiers still operate until normal adjudication.
         let congress = self.state.congress();
@@ -65,7 +65,7 @@ impl<'a> PlayerView<'a> {
 }
 
 use c6_core::PlayerId;
-use c6_state::congress::{Decision, Target};
+use c6_sim::state::congress::{Decision, Target};
 
 /// A published decision. Voters who have not met the observer are anonymous.
 /// An absent vote is a living delegation that did not participate.
@@ -98,7 +98,7 @@ impl PlayerView<'_> {
             .state
             .players()
             .iter()
-            .filter(|(_, p)| p.alive && p.kind == c6_state::PlayerKind::Major)
+            .filter(|(_, p)| p.alive && p.kind == c6_sim::state::PlayerKind::Major)
             .map(|(id, _)| {
                 let known = self.actor == id || self.has_met(id) || !self.player.alive;
                 let vote = decision
@@ -180,7 +180,7 @@ impl PlayerView<'_> {
     /// Reaching the threshold is checked separately on team activation.
     pub fn diplomatic_victory_progress(&self) -> Option<(i32, i32)> {
         if !self.state.victory_options().diplomacy
-            || self.player.kind != c6_state::PlayerKind::Major
+            || self.player.kind != c6_sim::state::PlayerKind::Major
         {
             return None;
         }
@@ -191,7 +191,7 @@ impl PlayerView<'_> {
             .filter(|(id, p)| p.alive && self.state.same_team(*id, self.actor))
             .map(|(_, p)| p.diplomatic_victory_points)
             .fold(0, i32::max);
-        Some((points, c6_state::congress::DIPLOMATIC_VICTORY_POINTS))
+        Some((points, c6_sim::state::congress::DIPLOMATIC_VICTORY_POINTS))
     }
 }
 
@@ -212,7 +212,7 @@ impl PlayerView<'_> {
             .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
     }
 
-    pub fn congress_delegate(&self) -> c6_state::congress::Delegate {
+    pub fn congress_delegate(&self) -> c6_sim::state::congress::Delegate {
         self.state
             .congress()
             .delegate(self.actor)

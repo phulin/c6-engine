@@ -1,7 +1,7 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
 use c6_rules::{CompetitionKind::ClimateAccords, GameSpeed, Leader, PlantProject};
-use c6_state::{
+use c6_sim::state::{
     ProductionItem::RepairBuilding,
     congress::{Competition, Entrant, Resolution, Stage, Target},
 };
@@ -413,7 +413,7 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let city = p.capital;
         w.edit_city(city, |c| {
-            c.queue.push(c6_state::ProductionOrder {
+            c.queue.push(c6_sim::state::ProductionOrder {
                 item: Train(i.warrior),
                 cost: 100000,
                 progress: 0,

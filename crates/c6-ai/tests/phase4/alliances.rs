@@ -7,7 +7,7 @@ use c6_sim::{
     },
     modifiers::{self, EvalContext},
 };
-use c6_state::{
+use c6_sim::state::{
     ProductionItem, TradeRoute,
     diplomacy::{Deal, Terms},
 };

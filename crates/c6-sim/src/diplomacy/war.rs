@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::{GameEvent, progression};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{GameState, PlayerKind, diplomacy::WarCause};
+use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 
 /// Team declarations run in ascending player order. An unteamed side
 /// (notably a city-state) makes the declaration strictly bilateral.
@@ -446,7 +446,7 @@ fn grievances(
     patron: Option<PlayerId>,
     amount: i32,
 ) {
-    use c6_state::diplomacy::GrievanceReason::*;
+    use crate::state::diplomacy::GrievanceReason::*;
     let s = w.state();
     let d = s.diplomacy();
     if !d.has_met(id, a) {

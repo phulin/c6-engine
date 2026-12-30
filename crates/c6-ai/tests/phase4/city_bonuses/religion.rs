@@ -2,11 +2,11 @@ use super::super::collections;
 use super::*;
 use c6_core::{NaturalWonderKind, ReligionId};
 use c6_sim::progression::{religion, works};
-use c6_state::ProductionItem;
+use c6_sim::state::ProductionItem;
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
     let (r, i) = stock_rules();
-    w.insert_religion(c6_state::Religion {
+    w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
@@ -176,7 +176,7 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
         let holy = found(w, B, 18);
         let target = found(w, B, 9);
         let first = faith(w, A, home);
-        let other = w.insert_religion(c6_state::Religion {
+        let other = w.insert_religion(c6_sim::state::Religion {
             id: ReligionId::NONE,
             founder: B,
             holy_city: holy,

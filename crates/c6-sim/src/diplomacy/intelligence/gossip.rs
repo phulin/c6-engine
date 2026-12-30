@@ -2,8 +2,8 @@
 //! for one notification per observer at the next player turn start.
 use crate::WorldMut;
 use c6_core::{EntityId, PlayerId};
-pub(crate) use c6_state::intelligence::Gossip;
-use c6_state::{
+pub(crate) use crate::state::intelligence::Gossip;
+use crate::state::{
     GameState, PlayerKind,
     intelligence::{ConcertRecord, Incident, Occurrence, Report},
 };
@@ -89,14 +89,14 @@ pub(crate) fn spy(
     w: &mut WorldMut<'_>,
     kind: Gossip,
     actor: PlayerId,
-    at: c6_state::espionage::Station,
+    at: crate::state::espionage::Station,
     detected: bool,
 ) {
     let Some(city) = w.state().cities().get(at.city) else {
         return;
     };
     let item = Incident {
-        spy: Some(c6_state::intelligence::SpyTarget {
+        spy: Some(crate::state::intelligence::SpyTarget {
             city: at.city,
             ownership_generation: city.ownership_generation,
             detected,

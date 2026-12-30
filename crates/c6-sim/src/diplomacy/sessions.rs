@@ -5,7 +5,7 @@
 use crate::WorldMut;
 use crate::{Command, DiplomacyOrder, Obligation};
 use c6_core::PlayerId;
-use c6_state::{
+use crate::state::{
     GameState,
     diplomacy::{PromiseKind, Representation, WarCause},
 };
@@ -48,7 +48,7 @@ pub(crate) fn obligation(s: &GameState, actor: PlayerId) -> Option<Obligation> {
         return Some(Obligation::AnswerFirstMeeting(sender));
     }
     s.players().iter().find_map(|(other, p)| {
-        if !p.alive || other == actor || p.kind != c6_state::PlayerKind::Major {
+        if !p.alive || other == actor || p.kind != crate::state::PlayerKind::Major {
             return None;
         }
         responder(s, actor, other).map(|responder| Obligation::DiplomaticSession { responder })

@@ -7,7 +7,7 @@ use crate::{
 };
 use c6_core::{PlotId, PromotionKind, StockRng, UnitId, UnitKind};
 use c6_rules::UnitClass;
-use c6_state::VictoryKind;
+use crate::state::VictoryKind;
 
 fn band() -> UnitKind {
     stock_rules()
@@ -276,7 +276,7 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
 #[test]
 fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     use crate::{CombatOrder, progression::works::relic_slot};
-    use c6_state::works::Venue;
+    use crate::state::works::Venue;
     let (r, ids) = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
@@ -315,7 +315,7 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     );
     let belief = |key: &str| r.beliefs.iter().find(|d| d.key == key).unwrap().id;
     let mut faith = |founder, holy_city, founder_belief, follower_belief| {
-        w.insert_religion(c6_state::Religion {
+        w.insert_religion(crate::state::Religion {
             id: c6_core::ReligionId::NONE,
             founder,
             holy_city,
@@ -352,11 +352,11 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     let work = s.cities().get(second).unwrap().works[0];
     assert_eq!(
         s.relic_history(),
-        &[c6_state::works::Relic {
+        &[crate::state::works::Relic {
             index: work.relic.unwrap(),
             turn: s.turn(),
             origin: CHINA,
-            source: c6_state::works::RelicSource::ReligiousUnit
+            source: crate::state::works::RelicSource::ReligiousUnit
         }]
     );
     assert_eq!(
@@ -421,7 +421,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
 
 #[test]
 fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
-    use c6_state::works::Park;
+    use crate::state::works::Park;
     let (r, ids) = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
@@ -526,7 +526,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
     let plot = PlotId::new(495);
     let unit = concert_at(&mut s, plot);
     let mut w = s.world_mut(&mut context);
-    let faith = w.insert_religion(c6_state::Religion {
+    let faith = w.insert_religion(crate::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: ROME,
         holy_city: home,
@@ -578,7 +578,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
 #[test]
 fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
     use crate::progression::works::{city_slots, relic_slot};
-    use c6_state::works::Venue;
+    use crate::state::works::Venue;
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);

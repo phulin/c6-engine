@@ -2,7 +2,7 @@
 use super::*;
 use crate::progression::religion;
 use c6_core::{CityId, ReligionId};
-use c6_state::{NextReligion, Religion};
+use crate::state::{NextReligion, Religion};
 
 fn register(w: &mut WorldMut<'_>, founder: u32, holy_city: CityId) -> ReligionId {
     w.register_religion(Religion {
@@ -168,7 +168,7 @@ fn check_forecasts(include_neighbors: bool) {
                 .collect();
             let origin = w.state().city_at_plot(path[0]).unwrap().1;
             // Only active endpoints enter pressure. No trader movement is simulated.
-            w.add_trade_route(c6_state::TradeRoute {
+            w.add_trade_route(crate::state::TradeRoute {
                 owner: origin.owner,
                 origin: origin.id,
                 destination: w.state().city_at_plot(*path.last().unwrap()).unwrap().0,
@@ -320,8 +320,8 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 
 #[test]
 fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
-    use c6_state::Report;
-    use c6_state::reports::CityReligionChange::*;
+    use crate::state::Report;
+    use crate::state::reports::CityReligionChange::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,

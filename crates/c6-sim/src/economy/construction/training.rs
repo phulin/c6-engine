@@ -8,7 +8,7 @@ use super::{
 /// prerequisite and placement checks belong to the actual production order.
 pub fn trainable_unit_type(
     rules: &CompiledRules,
-    player: &c6_state::Player,
+    player: &crate::state::Player,
     kind: UnitKind,
 ) -> bool {
     let Some(def) = rules.units.get(kind.index()) else {
@@ -19,15 +19,15 @@ pub fn trainable_unit_type(
         // CivilizationLevels.CanFoundCities controls training only. Starting
         // settlers can found normally and scripted grants bypass this gate.
         && (!(def.flags.major_civ_only || def.flags.can_found_city)
-            || player.kind == c6_state::PlayerKind::Major)
+            || player.kind == crate::state::PlayerKind::Major)
         && (!def.flags.unique || player.unique_units.contains(kind.index()))
 }
 
 pub(super) fn check(
     rules: &CompiledRules,
     state: &GameState,
-    city: &c6_state::City,
-    player: &c6_state::Player,
+    city: &crate::state::City,
+    player: &crate::state::Player,
     item: ProductionItem,
     check: OrderCheck,
     has_building: impl Fn(c6_core::BuildingKind) -> bool,
@@ -113,7 +113,7 @@ pub(super) fn check(
 pub(super) fn training_site(
     r: &CompiledRules,
     s: &GameState,
-    c: &c6_state::City,
+    c: &crate::state::City,
     unit: &c6_rules::UnitDef,
 ) -> bool {
     use c6_rules::DistrictRole;

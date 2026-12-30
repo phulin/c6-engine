@@ -13,8 +13,8 @@ use crate::GameEvent;
 use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, Era};
-use c6_state::congress::{Issue, Resolution, Vote};
-use c6_state::{GameState, PlayerKind};
+use crate::state::congress::{Issue, Resolution, Vote};
+use crate::state::{GameState, PlayerKind};
 pub use targets::choices;
 
 /// A resolution's target can still be changed after voting.
@@ -23,7 +23,7 @@ pub fn selections(
     s: &GameState,
     id: PlayerId,
     issue: Issue,
-) -> Vec<c6_state::congress::Target> {
+) -> Vec<crate::state::congress::Target> {
     if !major(s, id)
         || matches!(issue, Issue::Emergency(_) | Issue::Competition(_))
         || !s.congress().agenda.contains(&issue)
@@ -62,7 +62,7 @@ fn major(state: &GameState, id: PlayerId) -> bool {
 pub(crate) fn major_effects(
     s: &GameState,
     actor: PlayerId,
-) -> Option<&c6_state::congress::Congress> {
+) -> Option<&crate::state::congress::Congress> {
     major(s, actor).then(|| s.congress())
 }
 
@@ -168,7 +168,7 @@ pub(crate) fn resolve(
         effects::apply(rules, world, winner);
         // Ordinary matching ballots award VP without the VictoryResolution flag.
         if winner.support
-            && let c6_state::congress::Target::Player(id) = winner.target
+            && let crate::state::congress::Target::Player(id) = winner.target
         {
             crate::progression::ages::record_with_rules(
                 rules,

@@ -3,7 +3,7 @@ use super::*;
 use c6_rules::Era;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::{CityOrder, DiplomacyOrder};
-use c6_state::diplomacy::{CitySettlement, Deal, Terms, WarCause};
+use c6_sim::state::diplomacy::{CitySettlement, Deal, Terms, WarCause};
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 

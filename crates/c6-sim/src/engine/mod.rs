@@ -23,13 +23,13 @@ use crate::world::MatchConfig;
 use c6_core::PlayerId;
 use c6_rules::GameSpeed;
 use c6_rules::{CompiledRules, StockIds, stock_rules};
-use c6_state::{GameState, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMatchError {
     CityStates(crate::CityStateSelectionError),
-    Teams(c6_state::TeamSetupError),
+    Teams(crate::state::TeamSetupError),
 }
 
 #[cfg(feature = "native-replay")]
@@ -46,7 +46,7 @@ impl OpeningPolicy {
         &self,
         rules: &CompiledRules,
         state: &GameState,
-        player: &c6_state::Player,
+        player: &crate::state::Player,
     ) -> Result<ProgressionOrder, CommandError> {
         match self {
             Self::Order(cmd) => Ok(cmd.clone()),
@@ -88,7 +88,7 @@ impl Simulator {
     }
 
     /// Use the standard roster and speed with an explicit set of win conditions.
-    pub fn new_stock_with_victories(cfg: MatchConfig, victories: c6_state::VictoryOptions) -> Self {
+    pub fn new_stock_with_victories(cfg: MatchConfig, victories: crate::state::VictoryOptions) -> Self {
         Self::new_stock_with_setup(
             cfg,
             crate::StockSetup {
@@ -284,7 +284,7 @@ impl Simulator {
     pub fn request_opening_policy_slots(
         &mut self,
         actor: PlayerId,
-        add: Vec<c6_state::PolicyPlacement>,
+        add: Vec<crate::state::PolicyPlacement>,
     ) {
         assert!(self.opening_policies.is_empty());
         self.opening_policies.push_back((
@@ -342,7 +342,7 @@ impl Simulator {
         }
         progression::research::initialize(&rules, &mut w);
         progression::great_people::initialize(&rules, &mut w);
-        let runtime = SimRuntime::live(&state, rules.clone());
+        let runtime = SimRuntime::live(&state, &rules);
         Self {
             rules,
             stock_ids,
@@ -401,7 +401,7 @@ impl Simulator {
 
     #[inline]
     pub fn world_mut(&mut self) -> crate::WorldMut<'_> {
-        self.state.world_mut(&mut self.runtime)
+        self.state.live_world(&self.rules, &mut self.runtime)
     }
     pub fn world(&self) -> crate::World<'_> {
         crate::World {
@@ -438,7 +438,7 @@ pub fn iter_obligations<'a>(
     let player = state
         .players()
         .get(actor)
-        .filter(|_| state.phase() != c6_state::Phase::Finished);
+        .filter(|_| state.phase() != crate::state::Phase::Finished);
     let capture = state
         .pending_capture()
         .filter(|_| player.is_some() && state.active_player() == actor)

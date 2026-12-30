@@ -24,7 +24,7 @@ pub use tactics::{Activation, Captive};
 
 use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};
 use c6_sim::Command;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -116,7 +116,7 @@ pub struct Contracts {
     assaults: Vec<production::Request>,
     receipts: Vec<production::Receipt>,
     build_values: Vec<(CityId, i32)>,
-    clear: Vec<(CityId, Vec<c6_state::ProductionItem>)>,
+    clear: Vec<(CityId, Vec<c6_sim::state::ProductionItem>)>,
 }
 
 #[derive(Debug, Default)]

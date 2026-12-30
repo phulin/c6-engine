@@ -1,7 +1,7 @@
 //! Opening outposts for scripts/native/camps_replay.py.
 use c6_rules::barbarians::RecruitTag;
 use c6_sim::Simulator;
-use c6_state::PlayerKind;
+use c6_sim::state::PlayerKind;
 use serde_json::json;
 
 fn native_tag(tag: RecruitTag) -> &'static str {
