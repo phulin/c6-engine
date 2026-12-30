@@ -54,7 +54,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         });
         w.set_turn(93);
         w.set_active_player(a);
-        assert_eq!(deals::after_tax(&mut w, &mut vec![]), end == 93);
+        assert_eq!(deals::after_tax(&mut w), end == 93);
     }
     w.edit_intelligence(|intel| {
         intel.record(
@@ -70,15 +70,18 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     });
     assert!(w.state().diplomacy().has_open_borders(b, a));
     let mut events = vec![];
-    war::declare_with_cause(&mut w, a, b, WarCause::Surprise, &mut events);
+    war::declare_with_cause(&mut w, a, b, WarCause::Surprise);
+    events.extend(w.runtime_mut().take_events());
     assert!(!w.state().diplomacy().has_open_borders(b, a));
     w.set_active_player(b);
-    assert!(deals::after_tax(&mut w, &mut events));
+    assert!(deals::after_tax(&mut w));
+    events.extend(w.runtime_mut().take_events());
     assert!(w.state().diplomacy().deals().is_empty());
     assert!(!w.state().diplomacy().has_met(c, bol));
     w.set_turn(97);
     w.set_active_player(a);
-    war::declare_with_cause(&mut w, a, c, WarCause::Surprise, &mut events);
+    war::declare_with_cause(&mut w, a, c, WarCause::Surprise);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(w.state().diplomacy().war_starts(bol), 2);
     assert!(
         w.state()
@@ -252,13 +255,11 @@ fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last(
     });
     assert_eq!(serde_json::json!(blocks), pair["withdrawal_blocks"]);
     let peace: Vec<_> = w
-        .take_progress()
+        .runtime_mut()
+        .take_events()
+        .into_iter()
         .filter_map(|delta| match delta {
-            crate::state::Report::PatronageWar {
-                a,
-                b,
-                declared: false,
-            } => Some((a, b)),
+            crate::GameEvent::PeaceMade { a, b } => Some((a, b)),
             _ => None,
         })
         .collect();
@@ -453,7 +454,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     world::spawn_unit(&mut w, z, UnitKind::Warrior, site, None);
     crate::diplomacy::influence::grant(&mut w, a, z, 3);
     w.set_turn(131);
-    war::peace(&mut w, a, one, &mut Vec::new());
+    war::peace(&mut w, a, one);
     w.set_turn(136);
     crate::diplomacy::influence::grant(&mut w, a, z, 1);
     w.set_turn(140);
@@ -490,7 +491,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     );
     // Control only. A Great Person requesting peace in reverse
     // releases the donor without changing patronage.
-    crate::diplomacy::influence::take_suzerainty(&mut w, a, z, &mut Vec::new());
+    crate::diplomacy::influence::take_suzerainty(&mut w, a, z);
     assert!(
         w.state()
             .players()
@@ -622,7 +623,6 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         a,
         z,
-        &mut Vec::new(),
     );
     assert_eq!(report(&sim, old), (true, false));
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);

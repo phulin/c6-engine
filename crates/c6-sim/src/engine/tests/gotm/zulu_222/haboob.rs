@@ -39,12 +39,13 @@ fn gotm_222_haboob_notices() {
         w.set_turn(130 + j as u32);
         let center = PlotId::new(num(&dust["centers"][j]));
         if j == 0 {
-            start_weather_at(&mut w, c6_rules::weather::STORMS[3], center, &mut events);
+            start_weather_at(&mut w, c6_rules::weather::STORMS[3], center);
+            events.extend(w.runtime_mut().take_events());
         } else {
             // Supply a legal route consistent with the saved first-hit order.
             // The save does not carry individual wind draws.
             let mut path = path.iter();
-            resume_with_wind(&mut w, &mut events, |w, p, preview| {
+            resume_with_wind(&mut w, |w, p, preview| {
                 let b = w.state().board();
                 let mut options = wind_options(b, p, preview);
                 if preview {
@@ -58,6 +59,7 @@ fn gotm_222_haboob_notices() {
                         .0,
                 )
             });
+            events.extend(w.runtime_mut().take_events());
             assert!(path.next().is_none());
         }
         let history = w.state().climate().disasters.history[0];

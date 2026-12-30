@@ -17,8 +17,10 @@ fn check(sim: &mut Simulator) -> PowerForecast {
             .with_runtime_verification(true);
     let mut actual_events = vec![];
     let mut replay_events = vec![];
-    sim.finish_activation(ROME, &mut actual_events);
-    restored.finish_activation(ROME, &mut replay_events);
+    sim.finish_activation(ROME);
+    actual_events.extend(sim.runtime_mut().take_events());
+    restored.finish_activation(ROME);
+    replay_events.extend(restored.runtime_mut().take_events());
     assert_eq!(actual_events, replay_events);
     assert_eq!(sim.state(), restored.state());
     let after = sim.state();
@@ -49,7 +51,7 @@ fn check(sim: &mut Simulator) -> PowerForecast {
 
 fn next(sim: &mut Simulator) {
     while sim.state().active_player() != ROME {
-        sim.finish_activation(sim.state().active_player(), &mut vec![]);
+        sim.finish_activation(sim.state().active_player());
     }
 }
 
@@ -217,7 +219,8 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     assert_eq!(preview.gold_budget.outgoing, 100);
     assert!(preview.opening_income_q8.research().culture < initial.culture);
     let mut events = vec![];
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     assert_eq!(
         events
             .iter()
@@ -324,7 +327,7 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
     let activate = |economic| {
         let mut sim = Simulator::from_snapshot(s.clone());
         sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, economic]);
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
         assert!(p.has_civic(CivicKind::CodeOfLaws));
@@ -359,7 +362,7 @@ fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
     let activate = |card| {
         let mut sim = Simulator::from_snapshot(s.clone());
         sim.request_opening_government(CHINA, GovernmentKind::ClassicalRepublic, vec![(3, card)]);
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
         assert_eq!(p.government, GovernmentKind::ClassicalRepublic);
@@ -407,7 +410,7 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
         if change {
             sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
         }
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
         assert!(p.has_civic(CivicKind::StateWorkforce));
@@ -468,7 +471,7 @@ fn growth_can_unlock_policies_without_finishing_production() {
         if change {
             sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
         }
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
         assert!(p.has_civic(civic));

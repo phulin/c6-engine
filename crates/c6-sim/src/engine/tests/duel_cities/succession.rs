@@ -140,10 +140,15 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     let claim = w.state().pending_victory().unwrap();
     assert_eq!((claim.winner, claim.kind), (ROME, VictoryKind::Domination));
     assert!(lifecycle::reconcile_defeats(&mut w).is_empty());
-    assert!(context.reports().eliminated.contains(&CHINA));
+    assert!(
+        context
+            .events()
+            .contains(&crate::GameEvent::PlayerEliminated { player: CHINA })
+    );
     let mut sim = checkpoint(&s);
     let mut events = vec![];
-    sim.finish_action(&mut events);
+    sim.finish_action();
+    events.extend(sim.runtime_mut().take_events());
     assert_eq!(sim.state().victory(), Some(claim));
     let mut sim = checkpoint(sim.state());
     let report = sim.execute(ROME, Command::OneMoreTurn).unwrap();

@@ -61,14 +61,10 @@ pub(crate) fn claim(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
 
 #[cfg(test)]
 pub(crate) fn apply(w: &mut WorldMut<'_>, phase: u8) {
-    apply_with_events(w, phase, &mut Vec::new());
+    apply_with_events(w, phase);
 }
 
-pub(super) fn apply_with_events(
-    w: &mut WorldMut<'_>,
-    phase: u8,
-    events: &mut Vec<crate::GameEvent>,
-) {
+pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
     let r = w.rules();
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
@@ -117,7 +113,7 @@ pub(super) fn apply_with_events(
             player,
             crate::progression::ages::Moment::First(crate::state::MomentKey::CoastalFloodPrevented),
         );
-        events.push(crate::GameEvent::CoastalFloodMitigated {
+        w.notify(crate::GameEvent::CoastalFloodMitigated {
             player,
             city,
             center,

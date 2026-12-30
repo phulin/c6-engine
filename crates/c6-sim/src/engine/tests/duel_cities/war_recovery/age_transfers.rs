@@ -1,18 +1,16 @@
 //! City::Manager dispatches construction, restored population, then faith.
 use super::*;
-use crate::state::{MomentKey::*, Report};
+use crate::state::MomentKey::*;
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
 use c6_core::DistrictKind;
 use c6_rules::{Age, Dedication, Dedication::*};
 
 fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
     context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|entry| match *entry {
-            Report::EraScoreAwarded {
+            crate::GameEvent::EraScoreAwarded {
                 player,
                 points,
                 dedication,

@@ -176,7 +176,7 @@ fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on
     assert_eq!(s.congress().emergency(KEY).unwrap().score(B), None);
     let sim = branch(&sim, A, |w| {
         let rng = w.state().rng().gameplay;
-        advance(w, &mut vec![]);
+        advance(w);
         assert_eq!(w.state().rng().gameplay, rng);
         assert!(w.state().congress().agenda.is_empty());
     });

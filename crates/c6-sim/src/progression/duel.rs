@@ -142,11 +142,13 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
     w.set_turn(81);
     assert!(ages::begin_round(&mut w).is_empty());
     let mut events = vec![];
-    congress::advance(&mut w, &mut events);
+    congress::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
     w.set_turn(82);
     assert!(ages::begin_round(&mut w).contains(&(QIN, Age::Heroic)));
-    congress::advance(&mut w, &mut events);
+    congress::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.contains(&GameEvent::CongressOpened));
     assert_eq!(w.state().congress().next_session, 112);
 }
@@ -290,7 +292,7 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
 
 #[test]
 fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
-    use crate::state::{Report, governors::GovernorEvent, reports::ResearchCompletion};
+    use crate::state::governors::GovernorEvent;
     let r = stock_rules();
     let limit = c6_rules::GovernorKind::TITLE_LIMIT;
     let mut s = duel();
@@ -300,7 +302,7 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
     p.set_governor_titles(limit - 1);
     p.set_civics(r.civic(CivicKind::EarlyEmpire).prereqs);
     p.set_current_civic(Some(CivicKind::EarlyEmpire));
-    w.take_progress().for_each(drop);
+    w.runtime_mut().take_events().into_iter().for_each(drop);
     for civic in [CivicKind::EarlyEmpire, CivicKind::StateWorkforce] {
         w.player_mut(ROME).unwrap().consider_governors();
         grant_civic(&mut w, ROME, civic);
@@ -309,16 +311,16 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
         assert!(!p.governors.considered);
         assert!(p.has_civic(civic));
         assert_eq!(p.current_civic, None);
-        let mut events = w.take_progress();
+        let mut events = w.runtime_mut().take_events().into_iter();
         assert!(matches!(
             events.next(),
-            Some(Report::GovernorChanged {
+            Some(crate::GameEvent::GovernorChanged {
                 player: ROME,
                 event: GovernorEvent::TitlesGranted(1)
             })
         ));
         assert!(
-            matches!(events.next(),Some(Report::ResearchCompleted(ResearchCompletion::Civic{player:ROME,civic:k})) if k==civic)
+            matches!(events.next(),Some(crate::GameEvent::CivicCompleted {player:ROME,civic:k}) if k==civic)
         );
     }
 }

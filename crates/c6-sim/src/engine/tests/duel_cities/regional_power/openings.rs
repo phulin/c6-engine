@@ -40,7 +40,8 @@ fn replay(s: &GameState) -> PowerForecast {
     assert_eq!(expected, predict(&restored, None));
     let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
     let mut events = Vec::new();
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     let after = sim.state();
     sim.runtime().verify_matches_rebuild(after).unwrap();
     let p = after.players().get(CHINA).unwrap();

@@ -55,7 +55,8 @@ fn gotm_228_alerts_and_first_aircraft() {
         sim.world_mut().set_turn(num(&row["turn"]));
         alert(&mut sim, unit);
         assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
-        sim.finish_unit_orders(A, &mut events);
+        sim.finish_unit_orders(A);
+        events.extend(sim.runtime_mut().take_events());
         let u = sim.state.units().get(unit).unwrap();
         assert_eq!(
             (u.fortified_turns, u.standing_order),
@@ -82,15 +83,18 @@ fn gotm_228_alerts_and_first_aircraft() {
     let origin = PlotId::new(num(&rows[3]["plot"]));
     let base = Base::Aerodrome(w.state().board().district(origin).unwrap());
     // Publish the independently completed order before entering the command loop.
-    sim.continue_activation(A, &mut events);
+    sim.continue_activation(A);
+    events.extend(sim.runtime_mut().take_events());
     alert(&mut sim, plane);
     for turn in [202, 203] {
-        sim.finish_unit_orders(A, &mut events);
+        sim.finish_unit_orders(A);
+        events.extend(sim.runtime_mut().take_events());
         let mut w = sim.world_mut();
         w.set_turn(turn);
         economy::power::military_upkeep(&mut w, A);
         combat::history::snapshot(&mut w, A);
-        sim.continue_activation(A, &mut events);
+        sim.continue_activation(A);
+        events.extend(sim.runtime_mut().take_events());
     }
     let s = sim.state();
     let p = s.players().get(A).unwrap();
@@ -172,10 +176,12 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     }
     let mut sim = Simulator::from_snapshot(state);
     let mut events = vec![];
-    sim.finish_unit_orders(actor, &mut events);
+    sim.finish_unit_orders(actor);
+    events.extend(sim.runtime_mut().take_events());
     assert_eq!(sim.state().units().get(unit).unwrap().fortified_turns, 2);
     assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
-    sim.continue_activation(actor, &mut events);
+    sim.continue_activation(actor);
+    events.extend(sim.runtime_mut().take_events());
     assert!(!orders::can_wake(sim.state(), actor, unit));
     assert!(!orders::can_wake(sim.state(), actor, held));
     assert!(orders::can_cancel(sim.state(), actor, held));
@@ -190,7 +196,8 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     );
     visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     let mut sim = Simulator::from_snapshot(state);
-    sim.finish_unit_orders(actor, &mut events);
+    sim.finish_unit_orders(actor);
+    events.extend(sim.runtime_mut().take_events());
     assert!(orders::can_wake(sim.state(), actor, unit));
     assert!(orders::ready_to_move(sim.state(), actor, held));
     assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
@@ -223,7 +230,7 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
             .unwrap()
             .is_some()
     );
-    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
     assert!(orders::ready_to_move(sim.state(), actor, plane));
     let u = sim.state().units().get(plane).unwrap();
     assert_eq!(
@@ -311,9 +318,11 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut sim = Simulator::from_snapshot(state);
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
-        sim.finish_unit_orders(A, &mut events);
+        sim.finish_unit_orders(A);
+        events.extend(sim.runtime_mut().take_events());
         sim.world_mut().set_turn(turn);
-        sim.continue_activation(A, &mut events);
+        sim.continue_activation(A);
+        events.extend(sim.runtime_mut().take_events());
     }
     let u = sim.state().units().get(id).unwrap();
     assert_eq!(u.standing_order, StandingOrder::FortifyUntilHealed);
@@ -343,7 +352,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
         units.push(id);
     }
     let mut sim = Simulator::from_snapshot(state);
-    sim.continue_activation(actor, &mut vec![]);
+    sim.continue_activation(actor);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     for id in &units {
@@ -355,7 +364,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
         spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(plot), None);
     }
     let mut sim = Simulator::from_snapshot(state);
-    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
     let w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     assert!(w.front_teleport(units[0]).is_some());
     for (id, defense) in units.into_iter().zip([1, 0, 2]) {

@@ -270,7 +270,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
         crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
         city,
     );
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let s = sim.state();
     assert_eq!(
         s.players().get(CHINA).unwrap().science_overflow_precise(),
@@ -355,7 +355,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     let food = economy::growth_forecast(r, w.state(), id).unwrap();
     assert!(food.change_q8 > 0);
     let balance = w.state().players().get(CHINA).unwrap().gold_precise();
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let s = sim.state();
     assert_eq!(
         s.players().get(CHINA).unwrap().gold_precise() - balance,
@@ -429,7 +429,7 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     assert_eq!(content.surplus_q8, happy.surplus_q8);
     assert_eq!(happy.change_q8, content.change_q8 * 281 / 256);
     assert!(happy.change_q8 > content.change_q8);
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(
         i64::from(c.food_stored) * 64 + i64::from(c.food_fraction),

@@ -282,7 +282,14 @@ fn gotm_227_factory_shortage_at_824() {
             w.add_city_building(city, BuildingKind::CoalPowerPlant);
         }
         w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
-        power::dispatch_with_notices(&mut w, A, None, |e| events.push((turn, e)));
+        power::dispatch_with_notices(&mut w, A, None);
+        events.extend(
+            w.runtime_mut()
+                .take_events()
+                .into_iter()
+                .filter(|e| matches!(e, crate::GameEvent::CityUnpowered { .. }))
+                .map(|e| (turn, e)),
+        );
     }
     assert_eq!(
         events,

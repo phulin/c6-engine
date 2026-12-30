@@ -156,7 +156,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     let cost = diplomacy::levy::cost(r, w.state(), B, M).unwrap();
     diplomacy::levy::apply(&mut w, B, M, cost);
     w.set_war(A, B, true);
-    diplomacy::war::align_minors(&mut w, &mut vec![]);
+    diplomacy::war::align_minors(&mut w);
     assert!(w.state().is_at_war(A, M));
     assert_eq!(w.state().diplomacy().levies().len(), 1);
     religion::settle_pressure(&mut w, A);
@@ -165,20 +165,16 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     assert!(w.state().diplomacy().levies().is_empty());
     assert!(!w.state().is_at_war(A, M));
     assert_eq!(
-        w.take_progress()
-            .filter(|d| matches!(
-                d,
-                crate::state::Report::PatronageWar {
-                    a: M,
-                    b: A,
-                    declared: false
-                }
-            ))
+        w.runtime_mut()
+            .take_events()
+            .into_iter()
+            .filter(|d| matches!(d, crate::GameEvent::PeaceMade { a: M, b: A }))
             .count(),
         1
     );
     let mut events = vec![];
-    diplomacy::war::align_minors(&mut w, &mut events);
+    diplomacy::war::align_minors(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
 }
 

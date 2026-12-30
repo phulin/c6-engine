@@ -31,19 +31,14 @@ pub fn can_denounce(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
         && s.diplomacy().get(b, a).history.denounced_on.is_none()
 }
 
-pub(crate) fn denounce(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    target: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn denounce(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     let mut h = w.state().diplomacy().get(actor, target).history;
     h.denounced_on = Some(w.state().turn());
     w.set_diplomatic_history(actor, target, h);
     w.record_grievances(actor, target, 25, GrievanceReason::Denounced);
     use super::intelligence::gossip::{Gossip, notify};
     notify(w, Gossip::Denounced, actor, Some(target));
-    events.push(GameEvent::Denounced { actor, target });
+    w.notify(GameEvent::Denounced { actor, target });
 }
 
 use crate::state::diplomacy::{PromiseKind, PromiseStatus};
@@ -83,7 +78,6 @@ pub(crate) fn request(
     w: &mut WorldMut<'_>,
     requester: PlayerId,
     target: PlayerId,
-    events: &mut Vec<GameEvent>,
 ) {
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = true;
@@ -93,7 +87,7 @@ pub(crate) fn request(
             .change_diplomatic_favor(-FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-    events.push(if kind == PromiseKind::Conversion {
+    w.notify(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseRequested { requester, target }
     } else {
         GameEvent::PromiseRequested {
@@ -110,7 +104,6 @@ pub(crate) fn answer(
     target: PlayerId,
     requester: PlayerId,
     accepted: bool,
-    events: &mut Vec<GameEvent>,
 ) {
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = false;
@@ -138,7 +131,7 @@ pub(crate) fn answer(
             .change_diplomatic_favor(FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-    events.push(if kind == PromiseKind::Conversion {
+    w.notify(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseAnswered {
             requester,
             target,
@@ -299,7 +292,6 @@ fn process(
     target: PlayerId,
     kind: PromiseKind,
     mut status: PromiseStatus,
-    events: &mut Vec<GameEvent>,
 ) {
     let Some(p) = &mut status.promise else {
         return;
@@ -318,7 +310,7 @@ fn process(
             h.broken_promise_on = Some(turn);
             w.set_diplomatic_history(requester, target, h);
         }
-        events.push(if kind == PromiseKind::Conversion {
+        w.notify(if kind == PromiseKind::Conversion {
             GameEvent::ConversionPromiseBroken { requester, target }
         } else {
             GameEvent::PromiseBroken {
@@ -329,7 +321,7 @@ fn process(
         });
     } else if p.repeat_pending {
         p.repeat_pending = false;
-        events.push(GameEvent::PromiseRepeated {
+        w.notify(GameEvent::PromiseRepeated {
             requester,
             target,
             kind,
@@ -340,7 +332,7 @@ fn process(
         if kind == PromiseKind::Troops {
             super::opinion::incident(w, requester, target, Opinion::KeptPledge);
         }
-        events.push(GameEvent::PromiseKept {
+        w.notify(GameEvent::PromiseKept {
             requester,
             target,
             kind,
@@ -349,7 +341,7 @@ fn process(
     w.set_promise(requester, target, kind, status);
 }
 
-pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId) {
     let turn = w.state().turn();
 
     w.expire_incursions(requester);
@@ -391,7 +383,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
             status.incursion = None;
             w.set_promise(owner, target, kind, status);
         }
-        process(w, owner, target, kind, status, events);
+        process(w, owner, target, kind, status);
     }
     w.recover_opinions(requester);
 }

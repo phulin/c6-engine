@@ -437,7 +437,7 @@ pub(crate) fn prepare(
     Ok(plan)
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan, events: &mut Vec<GameEvent>) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
     let mut d = plan.deal;
     let (from, to) = (d.from, d.to);
     if let Some(index) = plan.index {
@@ -459,16 +459,16 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan, events: &mut Vec<GameE
             notify(world, Gossip::Friendship, to, Some(from));
         } else {
             if d.terms.peace.is_some() {
-                super::war::peace(world, from, to, events);
+                super::war::peace(world, from, to);
             }
-            plan.assets.apply(world, &d, events);
-            super::agreements::apply(world, &d, events);
+            plan.assets.apply(world, &d);
+            super::agreements::apply(world, &d);
             // OnDealEnacted follows the last item's PostEnact.
             super::congress::emergency::gift(world, &d);
             notify(world, Gossip::Deal, from, Some(to));
             // EnactWorkingDeal also invokes the global cleanup. This
             // path does not run the participant's DoTurn listeners.
-            expire(world, events, Sweep::Enacted);
+            expire(world, Sweep::Enacted);
             if d.terms.demand {
                 let mut h = world.state().diplomacy().get(to, from).history;
                 h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
@@ -479,7 +479,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan, events: &mut Vec<GameE
             }
         }
     }
-    events.push(GameEvent::DealChanged {
+    world.notify(GameEvent::DealChanged {
         from,
         to,
         status: plan.status,
@@ -488,30 +488,26 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan, events: &mut Vec<GameE
 
 /// Advance dates without activating a player. Gold is collected only by the
 /// treasury. The engine separates the boundary from the first post-tax sweep.
-pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    start_round(world, events);
-    after_tax(world, events);
+pub fn settle(world: &mut WorldMut<'_>) {
+    start_round(world);
+    after_tax(world);
 }
 
-pub(crate) fn start_round(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    super::alliances::advance(world, events);
-    expire(world, events, Sweep::Round);
+pub(crate) fn start_round(world: &mut WorldMut<'_>) {
+    super::alliances::advance(world);
+    expire(world, Sweep::Round);
 }
 
 /// XP2's manager sweeps expired deals globally after taxation, before culture.
 /// Only the first activation on the end date sees those items in its treasury.
-pub(crate) fn after_tax(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
-    expire(world, events, Sweep::AfterTax)
+pub(crate) fn after_tax(world: &mut WorldMut<'_>) -> bool {
+    expire(world, Sweep::AfterTax)
 }
 
 /// A private activation evaluates only the owner's scheduled items. Never
 /// inspect other players' agreements or simulate their border expulsions.
-pub(crate) fn forecast_after_tax(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) -> bool {
-    expire(world, events, Sweep::Forecast(actor))
+pub(crate) fn forecast_after_tax(world: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    expire(world, Sweep::Forecast(actor))
 }
 
 #[derive(Clone, Copy)]
@@ -597,7 +593,7 @@ fn expire_payment(world: &mut WorldMut<'_>, index: usize) {
     crate::economy::treasury::agreement_changed(world, [actor, other]);
 }
 
-fn expire(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>, sweep: Sweep) -> bool {
+fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
     let manager = !matches!(sweep, Sweep::Round);
     let mut changed = false;
     // The manager walks deals in insertion order. Removing one shifts
@@ -685,7 +681,7 @@ fn expire(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>, sweep: Sweep) -
                     }
                 }
             }
-            events.push(GameEvent::DealChanged {
+            world.notify(GameEvent::DealChanged {
                 from,
                 to,
                 status: Status::Expired,

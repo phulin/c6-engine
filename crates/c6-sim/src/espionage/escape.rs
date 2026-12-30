@@ -87,13 +87,7 @@ fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: District
     false
 }
 
-pub(super) fn resolve(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    index: u16,
-    route: DistrictKind,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: DistrictKind) {
     let rules = world.rules();
     let Some(p) = world.state().players().get(actor) else {
         return;
@@ -216,7 +210,7 @@ pub(super) fn resolve(
         super::history::level(agent, mission),
     );
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);
-    events.push(GameEvent::SpyMissionResolved {
+    world.notify(GameEvent::SpyMissionResolved {
         player: actor,
         spy: index,
         city: station.city,

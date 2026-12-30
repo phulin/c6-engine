@@ -716,10 +716,11 @@ fn gotm_228_excavation_targets_and_classical_museum() {
         // Representative rolls among two unused definitions, one, then all five.
         *w.gameplay_rng() = c6_core::StockRng::from_seed([0, 0, 1][i]);
         let mut events = Vec::new();
-        archaeology::extract(&mut w, actor, unit, site, &mut events);
+        archaeology::extract(&mut w, actor, unit, site);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(targets(w.state(), None).len(), 2 - i);
         assert!(archaeology::choices(w.state(), actor).any(|p| p == expected.origin));
-        let work = archaeology::choose(&mut w, actor, expected.origin, &mut events).unwrap();
+        let work = archaeology::choose(&mut w, actor, expected.origin).unwrap();
         assert_eq!(work.artifact, Some(expected));
         assert_eq!(work.slot.index as usize, i);
         assert_eq!(
@@ -827,8 +828,8 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
         from: slots[1],
         to: slots[10],
     };
-    works::apply(&mut w, order, &mut Vec::new());
+    works::apply(&mut w, order);
     assert_eq!(progress(w.state(), 3329, museum).matching, 2);
-    works::apply(&mut w, order, &mut Vec::new());
+    works::apply(&mut w, order);
     assert_eq!(progress(w.state(), 3329, museum).matching, 1);
 }

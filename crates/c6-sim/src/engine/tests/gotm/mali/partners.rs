@@ -18,7 +18,7 @@ fn accept(w: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, terms: Terms) {
         (to, Order::Accept { from }),
     ] {
         let plan = deals::prepare(r, w.state(), actor, order).unwrap();
-        deals::apply(w, plan, &mut vec![]);
+        deals::apply(w, plan);
     }
 }
 
@@ -78,7 +78,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
             });
             assert_eq!(branch.state().units().get(visitor).unwrap().plot, capital);
             assert_eq!(branch.state().units().get(host).unwrap().plot, capital);
-            deals::start_round(&mut branch, &mut vec![]);
+            deals::start_round(&mut branch);
             let state = branch.state();
             assert!(state.trade_routes().is_empty());
             let (record, _) = state.trade_history().next().unwrap();
@@ -104,7 +104,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 c6_core::Yields::ZERO
             );
         }
-        deals::start_round(&mut w, &mut vec![]);
+        deals::start_round(&mut w);
         if [44, 75, 108, 150, 181, 212].contains(&turn) {
             accept(
                 &mut w,

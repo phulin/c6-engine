@@ -509,7 +509,7 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
     assert_eq!(evaluate_culture_victory(s).unwrap().winner, ROME);
     for _ in 0..s.players().slot_count() {
         let actor = sim.state().active_player();
-        sim.finish_activation(actor, &mut Vec::new());
+        sim.finish_activation(actor);
         if sim.state().victory().is_some() {
             break;
         }

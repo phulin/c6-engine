@@ -116,7 +116,7 @@ fn living_pair(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 /// DiplomaticRelations first awards every living pair, then checks
 /// declarations in seat order. A level gained on the expiration sweep
 /// can still grant Chemistry or exchange maps before access closes.
-pub(super) fn advance(w: &mut WorldMut<'_>, events: &mut Vec<crate::GameEvent>) {
+pub(super) fn advance(w: &mut WorldMut<'_>) {
     let rules = w.rules();
     let s = w.state();
     let mut treaties: Vec<_> = s
@@ -188,7 +188,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>, events: &mut Vec<crate::GameEvent>) 
                 crate::movement::borders::closed(w, b, a);
                 crate::movement::borders::closed(w, a, b);
             }
-            events.push(crate::GameEvent::DealChanged {
+            w.notify(crate::GameEvent::DealChanged {
                 from,
                 to,
                 status: super::deals::Status::Expired,

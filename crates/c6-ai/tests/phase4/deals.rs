@@ -102,7 +102,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     let mut w = s.world_mut(&mut context);
     for turn in 2..=31 {
         w.set_turn(turn);
-        deals::settle(&mut w, &mut Vec::new());
+        deals::settle(&mut w);
         assert_eq!(w.state().diplomacy().has_open_borders(A, B), turn < 31);
     }
     assert_eq!(s.players().get(A).unwrap().gold, 7500);

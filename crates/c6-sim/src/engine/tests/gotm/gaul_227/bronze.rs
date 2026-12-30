@@ -139,7 +139,7 @@ fn gotm_227_radio_at_the_second_center() {
         3
     );
     let mut events = vec![];
-    crate::engine::turn::income::report_progress(&mut w, &mut events);
+    events.extend(w.runtime_mut().take_events());
     let media = r
         .civics
         .iter()
@@ -243,7 +243,18 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             })
         );
         let completions: Vec<_> = w
-            .take_research_completions()
+            .runtime_mut()
+            .take_events()
+            .into_iter()
+            .filter_map(|e| match e {
+                crate::GameEvent::TechCompleted { player, tech } => {
+                    Some(crate::state::reports::ResearchCompletion::Technology { player, tech })
+                }
+                crate::GameEvent::CivicCompleted { player, civic } => {
+                    Some(crate::state::reports::ResearchCompletion::Civic { player, civic })
+                }
+                _ => None,
+            })
             .filter_map(|d| match d {
                 crate::state::reports::ResearchCompletion::Technology { tech, .. } => Some(tech),
                 _ => None,
@@ -258,13 +269,11 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             }
         );
         let sequence: Vec<_> = context
-            .reports()
-            .progress
-            .as_slice()
+            .events()
             .iter()
             .filter_map(|d| match d {
-                crate::state::Report::ResourceDiscovered { plot, .. } => Some(*plot),
-                crate::state::Report::ResearchBoosted {
+                crate::GameEvent::ResourceDiscovered { plot, .. } => Some(*plot),
+                crate::GameEvent::ResearchBoosted {
                     reward: c6_rules::boosts::Reward::Eureka(k),
                     ..
                 } if *k == TechKind::IronWorking => Some(PlotId::NONE),

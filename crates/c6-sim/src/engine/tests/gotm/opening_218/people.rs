@@ -90,10 +90,11 @@ fn gotm_218_opening_person_actions() {
         .unwrap();
         let before = w.state().players().get(a).unwrap().gold_precise();
         let mut events = Vec::new();
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         events.clear();
-        plan.apply(&mut w, a, &mut events);
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        plan.apply(&mut w, a);
+        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_events());
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
             let mut reports = events.iter().filter(|e| {
@@ -215,7 +216,7 @@ fn gotm_218_opening_admiral_retirements() {
     assert!(plan(w.state()).is_none());
     w.move_unit(other, p(2629));
     let before = w.state().players().get(a).unwrap().ages.era_score;
-    plan(w.state()).unwrap().apply(&mut w, a, &mut Vec::new());
+    plan(w.state()).unwrap().apply(&mut w, a);
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().units().get(other).unwrap().formation, Corps);
     assert_eq!(w.state().units().get(archer).unwrap().formation, Single);

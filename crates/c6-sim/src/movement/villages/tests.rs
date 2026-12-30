@@ -313,19 +313,12 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             rng.below(5600);
             rng.below(100);
             assert!(enter(&mut w, HUT, id));
-            assert!(
-                context
-                    .reports()
-                    .sites
-                    .as_slice()
-                    .iter()
-                    .any(|entry| matches!(entry,
-                        crate::state::Report::VillageReward(v)
-                        if v.category == Category::TRIBAL[group]
-                            && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
-                            && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
-                    ))
-            );
+            assert!(context.events().iter().any(|entry| matches!(entry,
+                crate::GameEvent::VillageReward(v)
+                if v.category == Category::TRIBAL[group]
+                    && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
+                    && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
+            )));
             assert!(!s.board().has_village(HUT));
             let p = s.players().get(ACTOR).unwrap();
             assert_eq!(p.village_history.count(Category::TRIBAL[group]), 1);
@@ -586,17 +579,10 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
-        assert!(
-            context
-                .reports()
-                .sites
-                .as_slice()
-                .iter()
-                .any(|e| matches!(e,
-                    crate::state::Report::VillageReward(v) if v.category == category
-                    && v.trigger == crate::state::reports::VillageTrigger::City(p.capital)
-                ))
-        );
+        assert!(context.events().iter().any(|e| matches!(e,
+            crate::GameEvent::VillageReward(v) if v.category == category
+            && v.trigger == crate::state::reports::VillageTrigger::City(p.capital)
+        )));
         assert_eq!(after.strategic_stock, p.strategic_stock);
         assert_eq!(
             after.envoys_available,

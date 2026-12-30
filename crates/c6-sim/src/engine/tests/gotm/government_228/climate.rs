@@ -237,7 +237,8 @@ fn gotm_228_jungle_fire() {
     });
     // Use the recorded spread, without choosing a seed for the missing roll.
     let mut events = Vec::new();
-    crate::disasters::spread_fire(&mut w, source, plot(4), &mut events);
+    crate::disasters::spread_fire(&mut w, source, plot(4));
+    events.extend(w.runtime_mut().take_events());
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
@@ -272,7 +273,8 @@ fn gotm_228_jungle_fire() {
     );
     for turn in 204..=212 {
         w.set_turn(turn);
-        crate::disasters::resume_fires(&mut w, &mut events);
+        crate::disasters::resume_fires(&mut w);
+        events.extend(w.runtime_mut().take_events());
         for i in [4, 5] {
             let age = turn - num(&rows[i]["turn"]);
             let feature = match age {
@@ -307,12 +309,7 @@ fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
         hit
     });
     assert!(destroyed[1..].contains(&true) && destroyed[1..].contains(&false));
-    crate::disasters::start_weather_at(
-        &mut w,
-        c6_rules::weather::DROUGHTS[1],
-        plots[0],
-        &mut vec![],
-    );
+    crate::disasters::start_weather_at(&mut w, c6_rules::weather::DROUGHTS[1], plots[0]);
     assert_eq!(*w.gameplay_rng(), rng);
     let b = w.state().board();
     for i in 1..7 {
@@ -333,13 +330,15 @@ fn gotm_228_drought_traversal_and_expiry() {
     let mut events = Vec::new();
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
         w.set_turn(turn);
-        crate::disasters::resume_weather(&mut w, &mut events);
+        crate::disasters::resume_weather(&mut w);
+        events.extend(w.runtime_mut().take_events());
         for row in rows.iter().filter(|row| row["turn"] == turn) {
             // Condition on the recorded start. Intervening clearing and
             // farm builds outside America are missing from the graph.
             let center = PlotId::new(num(&row["plots"][0]));
             let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
-            crate::disasters::start_weather_at(&mut w, event, center, &mut events);
+            crate::disasters::start_weather_at(&mut w, event, center);
+            events.extend(w.runtime_mut().take_events());
             let ds = &w.state().climate().disasters;
             let last = ds.droughts.last().unwrap();
             assert_eq!(ds.history[last.history].end_turn, row["end"]);
@@ -387,7 +386,8 @@ fn gotm_228_first_jungle_fire_spread() {
             w.set_feature(plot(0), Feature::BurntRainforest);
             w.set_feature(plot(2), Feature::BurntRainforest);
         }
-        crate::disasters::spread_fire(&mut w, Source::RainforestFire, plot(from), &mut events);
+        crate::disasters::spread_fire(&mut w, Source::RainforestFire, plot(from));
+        events.extend(w.runtime_mut().take_events());
     }
     let ds = &w.state().climate().disasters;
     assert_eq!(ds.history.len(), 3);
@@ -465,12 +465,7 @@ fn gotm_228_historical_drought_locations() {
             );
         }
         let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
-        crate::disasters::start_weather_at(
-            &mut w,
-            event,
-            PlotId::new(num(&row["plot"])),
-            &mut vec![],
-        );
+        crate::disasters::start_weather_at(&mut w, event, PlotId::new(num(&row["plot"])));
         assert_eq!(
             w.state().climate().disasters.historical_location(index),
             Some(&EventLocation::City(row["name"].as_str().unwrap().into())),

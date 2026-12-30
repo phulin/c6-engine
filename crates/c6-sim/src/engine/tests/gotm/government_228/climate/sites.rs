@@ -131,7 +131,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     let mut changes = crate::SimRuntime::setup();
     let mut alt = alternative.world_mut(&mut changes);
     *alt.gameplay_rng() = StockRng::from_seed(479);
-    crate::disasters::advance(&mut alt, false, &mut vec![]);
+    crate::disasters::advance(&mut alt, false);
     let ds = &alt.state().climate().disasters;
     assert_eq!(ds.volcanoes[0].plot, PlotId::new(4285));
     assert_eq!(ds.volcanoes[0].active_since, None);
@@ -143,7 +143,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     // Synthetic draws after the recorded fire spread. The first leaves
     // activity unchanged, then the shared event pool selects the Senegal.
     *w.gameplay_rng() = StockRng::from_seed(59134);
-    crate::disasters::advance(&mut w, false, &mut vec![]);
+    crate::disasters::advance(&mut w, false);
     let climate = w.state().climate();
     let odds = &climate.hazard_chances;
     let values = [

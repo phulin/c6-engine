@@ -627,7 +627,7 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     economy::trade::settle_routes(&mut w, a);
     w.set_turn(147);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.continue_activation(a, &mut vec![]);
+    sim.continue_activation(a);
     // naval_218.py matches slot 5's active operation, start turn and balance.
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(
@@ -657,14 +657,14 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
         .world_mut(&mut context)
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     let mut alt = Simulator::from_snapshot(stalled).with_runtime_verification(true);
-    alt.finish_unit_orders(a, &mut vec![]);
+    alt.finish_unit_orders(a);
     assert_eq!(alt.state().units().get(unit).unwrap().plot, path[2]);
     let mut resumed = alt.snapshot();
     let mut w = resumed.world_mut(&mut context);
     w.set_turn(148);
     w.edit_unit(unit, |u| u.movement = MovementPoints::from_whole(2));
     let mut alt = Simulator::from_snapshot(resumed).with_runtime_verification(true);
-    alt.finish_unit_orders(a, &mut vec![]);
+    alt.finish_unit_orders(a);
     assert_eq!(alt.state().units().get(unit).unwrap().plot, path[3]);
     alt.runtime().verify_matches_rebuild(alt.state()).unwrap();
 }

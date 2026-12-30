@@ -43,7 +43,7 @@ impl WorldMut<'_> {
         }
         self.change_posting(player, |p, log| {
             p.governor_titles -= 1;
-            log.reports.progress.push(Report::GovernorChanged {
+            log.events.push(crate::GameEvent::GovernorChanged {
                 player,
                 event: GovernorEvent::Promoted(promotion),
             });

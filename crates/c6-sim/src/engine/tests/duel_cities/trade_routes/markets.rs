@@ -95,7 +95,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     for step in 2..=34 {
         let mut w = s.world_mut(&mut context);
         w.set_turn(start + step - 1);
-        crate::diplomacy::deals::settle(&mut w, &mut vec![]);
+        crate::diplomacy::deals::settle(&mut w);
         trade::settle_routes(&mut w, ROME);
         let s = w.state();
         let alliance = step <= 16;

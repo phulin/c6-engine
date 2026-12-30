@@ -3,7 +3,7 @@ use c6_core::{BeliefId, DistrictKind, UnitKind};
 use c6_rules::{CityState, Dedication};
 use c6_sim::progression::religion;
 use c6_sim::state::{
-    Religion, Report,
+    Religion,
     quests::{Assignment, Quest},
 };
 
@@ -76,12 +76,10 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         BeliefId::ChoralMusic,
     );
     let scores = context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|delta| match *delta {
-            Report::EraScoreAwarded { points, .. } => Some(points),
+            c6_sim::GameEvent::EraScoreAwarded { points, .. } => Some(points),
             _ => None,
         })
         .collect::<Vec<_>>();

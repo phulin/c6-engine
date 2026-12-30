@@ -120,7 +120,8 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     // Sample without changing the restored activity or adding another event.
     *w.gameplay_rng() = StockRng::from_seed(33);
     let mut events = vec![];
-    climate::advance(&mut w, &mut events);
+    climate::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.deforestation, Some(Deforestation::Extreme));
@@ -241,7 +242,8 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
             .unwrap();
         let mut events = vec![];
         *w.gameplay_rng() = StockRng::from_seed(seed);
-        assert_eq!(disasters::resolve_at(&mut w, event, index, &mut events), e);
+        assert_eq!(disasters::resolve_at(&mut w, event, index), e);
+        events.extend(w.runtime_mut().take_events());
         if e.turn >= 186 {
             assert_eq!(
                 events,
@@ -346,7 +348,8 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         w.set_turn(turn);
         *w.gameplay_rng() = StockRng::from_seed(0);
         let mut events = vec![];
-        disasters::advance(&mut w, true, &mut events);
+        disasters::advance(&mut w, true);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             events,
             [GameEvent::VolcanoActivityNotice {
@@ -366,7 +369,8 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
             see(&mut w, a, left);
         }
         let mut events = vec![];
-        let event = disasters::resolve_at(&mut w, row, 1, &mut events);
+        let event = disasters::resolve_at(&mut w, row, 1);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(event.plot, left);
         let summary = Occurrence {
             plot: anchor,

@@ -86,9 +86,11 @@ pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         w.advance_governors(A);
     }
     let events = w
-        .take_progress()
+        .runtime_mut()
+        .take_events()
+        .into_iter()
         .filter_map(|delta| match delta {
-            crate::state::Report::GovernorChanged { player: A, event }
+            crate::GameEvent::GovernorChanged { player: A, event }
                 if !matches!(event, TitlesGranted(_)) =>
             {
                 Some(event)

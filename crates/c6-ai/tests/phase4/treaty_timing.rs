@@ -307,7 +307,7 @@ fn elimination_defers_only_the_relationship_sweep_until_both_are_alive() {
     w.mark_defeated(A);
     w.mark_defeated(B);
     w.set_turn(32);
-    deals::settle(&mut w, &mut vec![]);
+    deals::settle(&mut w);
     w.revive(B);
     assert_eq!(w.state().ally_at_level(B, Military, 1), None);
     assert_eq!(w.state().diplomacy().deals().len(), 1);
@@ -315,7 +315,7 @@ fn elimination_defers_only_the_relationship_sweep_until_both_are_alive() {
     w.revive(A);
     assert_eq!(w.state().ally_at_level(B, Military, 1), Some(A));
     w.set_turn(33);
-    deals::settle(&mut w, &mut vec![]);
+    deals::settle(&mut w);
     assert!(w.state().diplomacy().deals().is_empty());
     assert_eq!(w.state().diplomacy().get(A, B).alliance_points, 4);
 }

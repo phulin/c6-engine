@@ -120,7 +120,7 @@ fn session() -> Simulator {
         });
     });
     refresh(&mut w);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     assert_eq!(
         w.state().congress().agenda.last(),
         Some(&Issue::Competition(ACCORDS))

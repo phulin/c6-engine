@@ -308,7 +308,7 @@ fn check_opening(cards: Option<&Value>) {
             let action =
                 gp::actions::prepare(crate::World::from_parts(r, trial.state(), &rt), actor, unit)
                     .unwrap();
-            action.apply(&mut trial, actor, &mut Vec::new());
+            action.apply(&mut trial, actor);
             let p = trial.state().players().get(actor).unwrap();
             // Activating immediately would exceed T67's one non-moment point.
             assert_eq!(
@@ -913,7 +913,7 @@ fn check_opening(cards: Option<&Value>) {
                 let rt = SimRuntime::rebuild(w.state());
                 gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
                     .unwrap()
-                    .apply(&mut w, actor, &mut Vec::new());
+                    .apply(&mut w, actor);
                 let p = w.state().players().get(actor).unwrap();
                 assert_eq!(
                     p.ages.quest_scores.points(EraQuest::Eureka),

@@ -124,7 +124,7 @@ fn gotm_222_undetected_operations() {
                 rng.below(216) == 215
             })
             .unwrap();
-        crate::espionage::check_operation(&mut w, actor, 0, &mut Vec::new());
+        crate::espionage::check_operation(&mut w, actor, 0);
         let s = w.state();
         let p = s.players().get(actor).unwrap();
         let target = s.players().get(host).unwrap();
@@ -228,11 +228,9 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
         !context
-            .reports()
-            .cities
-            .as_slice()
+            .events()
             .iter()
-            .any(|d| matches!(d, crate::state::Report::CityLosingLoyalty { .. }))
+            .any(|d| matches!(d, crate::GameEvent::CityLosingLoyalty { .. }))
     );
 
     let treasury = &ratings["treasury"];

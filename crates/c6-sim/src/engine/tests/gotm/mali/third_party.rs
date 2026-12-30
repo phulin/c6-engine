@@ -73,7 +73,7 @@ fn gotm_226_maya_third_party_opinions() {
         };
         w.set_turn(turn);
         w.set_met(norway, PlayerId::new(target));
-        statements::denounce(&mut w, norway, PlayerId::new(target), &mut vec![]);
+        statements::denounce(&mut w, norway, PlayerId::new(target));
     }
     w.set_turn(242);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
@@ -146,7 +146,7 @@ fn pact_signal_direction_and_renewal_do_not_change_war_obligations() {
         assert_eq!(pact(w.state(), from, to), 0);
         assert_eq!(pact(w.state(), to, from), 0);
         w.set_turn(61);
-        deals::settle(&mut w, &mut vec![]);
+        deals::settle(&mut w);
         let mut active = w.state().clone();
         apply_declare_war(
             &mut active.world_mut(&mut crate::SimRuntime::setup()),
@@ -156,7 +156,7 @@ fn pact_signal_direction_and_renewal_do_not_change_war_obligations() {
         assert!(active.is_at_war(attacker, high));
         assert!(active.diplomacy().has_met(attacker, high));
         w.set_turn(62);
-        deals::settle(&mut w, &mut vec![]);
+        deals::settle(&mut w);
         opinion::start(&mut w, low);
         opinion::start(&mut w, high);
         assert_eq!(pact(w.state(), high, low), if to == high { 9 } else { 0 });
@@ -193,7 +193,7 @@ fn gotm_226_mali_treaty_opinions() {
     let mut w = s.world_mut(&mut context);
     for turn in 44..=243 {
         w.set_turn(turn);
-        deals::settle(&mut w, &mut vec![]);
+        deals::settle(&mut w);
         opinion::start(&mut w, mali);
         w.recover_opinions(mali);
         if turn == 243 {
@@ -301,8 +301,8 @@ fn third_party_opinions_follow_initiators_and_independent_clocks() {
     w.begin_war(owner, mutual, WarCause::Formal);
     w.begin_war(other, friend, WarCause::Surprise);
     w.begin_war(reverse, other, WarCause::Surprise);
-    statements::denounce(&mut w, owner, enemy, &mut vec![]);
-    statements::denounce(&mut w, other, enemy, &mut vec![]);
+    statements::denounce(&mut w, owner, enemy);
+    statements::denounce(&mut w, other, enemy);
     opinion::start(&mut w, owner);
     let sample = |w: &WorldMut<'_>, kind| w.state().diplomacy().opinion(owner, other, kind).value;
     assert_eq!(sample(&w, SurpriseWarOnFriend), 0);

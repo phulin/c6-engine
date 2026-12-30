@@ -267,7 +267,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(with - loyalty(w.state()), 8 * 256);
     w.edit_city(id, |c| c.occupied = true);
     let mut sim = Simulator::from_snapshot(w.state().clone());
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 100);
     let outgoing = sim.state().turn();
     // Owning both capitals ends this Duel before round-end recovery.
@@ -276,7 +276,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
         if sim.state().turn() != outgoing {
             break;
         }
-        sim.finish_activation(sim.state().active_player(), &mut Vec::new());
+        sim.finish_activation(sim.state().active_player());
     }
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 120);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
@@ -378,7 +378,8 @@ fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
     });
     let mut sim = Simulator::from_snapshot(s);
     let mut events = vec![];
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(BuildingKind::Monument));
     // The previous overflow is credited but cannot overflow a second time.
@@ -418,7 +419,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
         vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
     let before = economy::city_yields(r, w.state(), id);
     let mut sim = Simulator::from_snapshot(s);
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let c = sim.state().cities().get(id).unwrap();
     assert_eq!(c.luxury_amenities, 2);
     assert_eq!(economy::city_net_amenities(r, sim.state(), id), 3);
@@ -443,7 +444,7 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     });
     assert!(economy::city_yields(r, w.state(), id).culture >= culture + 1000);
     let mut sim = Simulator::from_snapshot(s);
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let c = sim.state().cities().get(id).unwrap();
     assert_eq!(
         (c.culture_border_count, c.culture_stored, c.culture_fraction),

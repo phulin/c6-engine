@@ -11,7 +11,9 @@ use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
 use c6_core::{BitMask64, EntityId, PlayerId};
 
-fn report_expiring_dedications(state: &crate::state::GameState, events: &mut Vec<GameEvent>) {
+fn report_expiring_dedications(w: &mut crate::WorldMut<'_>) {
+    let (state, rt) = w.split();
+    let events = &mut rt.output.events;
     for (player, p) in state.players().iter() {
         if p.alive && p.kind == PlayerKind::Major {
             for dedication in p.ages.dedications.iter() {
@@ -21,7 +23,7 @@ fn report_expiring_dedications(state: &crate::state::GameState, events: &mut Vec
     }
 }
 
-pub(super) fn align_minors(w: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(super) fn align_minors(w: &mut crate::WorldMut<'_>) {
     let touched = w.runtime().output.diplomacy;
     if touched.iter_ones().any(|i| {
         w.state()
@@ -29,29 +31,25 @@ pub(super) fn align_minors(w: &mut crate::WorldMut<'_>, events: &mut Vec<GameEve
             .get(PlayerId::from_index(i))
             .is_some_and(|p| p.kind == PlayerKind::CityState)
     }) {
-        diplomacy::war::align_minors(w, events);
+        diplomacy::war::align_minors(w);
     }
 }
 
-fn declare_pending_victory(w: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
+fn declare_pending_victory(w: &mut crate::WorldMut<'_>) {
     if w.state().pending_capture().is_none()
         && let Some(v) = w.state().pending_victory()
     {
-        declare_victory(w, v, events);
+        declare_victory(w, v);
     }
 }
 
-fn declare_victory(
-    w: &mut crate::WorldMut<'_>,
-    v: crate::state::Victory,
-    events: &mut Vec<GameEvent>,
-) {
+fn declare_victory(w: &mut crate::WorldMut<'_>, v: crate::state::Victory) {
     if w.state().world_era() == c6_rules::Era::Future {
-        report_expiring_dedications(w.state(), events);
+        report_expiring_dedications(w);
         progression::ages::on_victory(w);
     }
     w.set_victory(v);
-    events.push(GameEvent::VictoryAchieved {
+    w.notify(GameEvent::VictoryAchieved {
         winner: v.winner,
         kind: v.kind,
         turn: v.turn,
@@ -73,44 +71,24 @@ impl Simulator {
         self.runtime.output.clear();
 
         let first = self.state.active_player();
-        let mut events = Vec::new();
-        crate::climate::advance(&mut self.world_mut(), &mut events);
-        self.begin_activation(first, &mut events);
+
+        crate::climate::advance(&mut self.world_mut());
+        self.begin_activation(first);
+        self.runtime.output.clear();
     }
 
     /// Settle command-level consequences and collect player-facing reports.
-    pub(super) fn finish_action(&mut self, events: &mut Vec<GameEvent>) {
-        events.extend(self.runtime.output.reports.sites.iter().filter_map(
-            |&report| match report {
-                crate::state::Report::CampCleared { player, plot } => {
-                    Some(GameEvent::CampCleared { player, plot })
-                }
-                crate::state::Report::MeteorClaimed { player, plot } => {
-                    Some(GameEvent::MeteorClaimed { player, plot })
-                }
-                crate::state::Report::VillageReward(reward) => {
-                    Some(GameEvent::VillageReward(reward))
-                }
-                crate::state::Report::VillageClaimed { player, plot } => {
-                    Some(GameEvent::VillageClaimed { player, plot })
-                }
-                _ => None,
-            },
-        ));
-
+    pub(super) fn finish_action(&mut self) {
         let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
         let defeated = lifecycle::reconcile_defeats(&mut w);
-        let eliminated = !w.runtime().output.reports.eliminated.is_empty();
-        for &player in &w.runtime().output.reports.eliminated {
-            events.push(GameEvent::PlayerEliminated { player });
-        }
+        let eliminated = w.runtime().output.eliminated;
         let treaties = !w.runtime().output.diplomacy.is_empty();
         if eliminated {
-            diplomacy::war::align_minors(&mut w, events);
+            diplomacy::war::align_minors(&mut w);
         } else {
-            align_minors(&mut w, events);
+            align_minors(&mut w);
         }
         let lost_major = defeated.iter().any(|&pid| {
             w.state()
@@ -137,18 +115,16 @@ impl Simulator {
         }
 
         if treaties || !w.runtime().output.diplomacy.is_empty() {
-            diplomacy::borders::treaties(&mut w, events);
+            diplomacy::borders::treaties(&mut w);
         }
         self.reconciled = w.state().pending_capture().is_none();
 
-        income::report_city_changes(&w.runtime().output.reports.cities, events);
-        income::report_progress(&mut w, events);
         // Victory check.
         if let Some(v) = lifecycle::action_victory(w.state(), lost_major) {
             if w.state().pending_capture().is_some() {
                 w.claim_victory(v);
             } else {
-                declare_victory(&mut w, v, events);
+                declare_victory(&mut w, v);
             }
         } else if w.state().starting_majors() > 0
             && !w
@@ -167,13 +143,13 @@ impl Simulator {
                 .and_then(|()| self.runtime.verify_navigation(&self.rules, &self.state))
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
-        self.runtime.output.clear();
+        self.runtime.output.reset_changes();
     }
 
     // Cities::CheckUnhandledCityDecisions runs after diplomacy and before
     // resource trimming. Only a human's unhandled decisions issue Keep.
     // A computer clears the flags without a disposition or its rewards.
-    fn finish_accessions(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    fn finish_accessions(&mut self, actor: PlayerId) {
         while let Some(pending) = self.state.pending_capture() {
             let city = pending.city;
             let Some(c) = self.state.cities().get(city) else {
@@ -194,7 +170,7 @@ impl Simulator {
             {
                 let disposition = crate::CaptureDisposition::Keep;
                 lifecycle::ownership::resolve(&mut w, city, disposition);
-                events.push(GameEvent::CaptureResolved {
+                self.runtime.output.events.push(GameEvent::CaptureResolved {
                     city,
                     disposition,
                     owner: Some(actor),
@@ -212,26 +188,22 @@ impl Simulator {
 
     // Windows can save after the outgoing player's intelligence update
     // but before the next player activates (Standard seed 45, event 44426).
-    pub(super) fn finish_orders_and_contacts(
-        &mut self,
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
-        self.finish_unit_orders(actor, events);
+    pub(super) fn finish_orders_and_contacts(&mut self, actor: PlayerId) {
+        self.finish_unit_orders(actor);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
     }
 
     /// End this seat's activation. Recovery waits for the last seat.
-    pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn finish_activation(&mut self, actor: PlayerId) {
         #[cfg(feature = "native-replay")]
         let finished = self.finished_orders.take() == Some(actor);
         #[cfg(not(feature = "native-replay"))]
         let finished = false;
         if !finished {
-            self.finish_orders_and_contacts(actor, events);
+            self.finish_orders_and_contacts(actor);
         }
-        self.finish_accessions(actor, events);
+        self.finish_accessions(actor);
         let mut w = self.world_mut();
         economy::stockpile::trim(&mut w, actor);
         w.clear_contacts(actor);
@@ -244,17 +216,17 @@ impl Simulator {
             p.training_reports_mut().clear();
             p.clear_research_reports();
         }
-        self.finish_action(events);
+        self.finish_action();
         if self.state.phase() == Phase::Finished {
             return;
         }
 
-        self.advance_roster(actor, events);
+        self.advance_roster(actor);
     }
 
     /// Game::Processor ends the outgoing turn once, in player ID order.
     /// An attack by a later seat therefore precedes the defender's healing.
-    fn finish_world_turn(&mut self, events: &mut Vec<GameEvent>) {
+    fn finish_world_turn(&mut self) {
         for actor in roster::order(&self.state) {
             if !self.state.players().get(actor).is_some_and(|p| p.alive) {
                 continue;
@@ -277,7 +249,7 @@ impl Simulator {
             }
         }
         crate::world::barbarians::reprisals(&mut self.world_mut());
-        self.finish_action(events);
+        self.finish_action();
     }
 
     // Spies share the local unit cursor. Radiation kills during this sweep
@@ -467,10 +439,10 @@ impl Simulator {
 
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
-    fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    fn begin_activation(&mut self, actor: PlayerId) {
         let mut w = self.world_mut();
         diplomacy::intelligence::gossip::flush(&mut w);
-        events.push(GameEvent::TurnStarted {
+        w.notify(GameEvent::TurnStarted {
             turn: w.state().turn(),
             player: actor,
         });
@@ -479,7 +451,7 @@ impl Simulator {
         };
 
         if player_kind == PlayerKind::Major {
-            diplomacy::borders::start(&mut w, actor, events);
+            diplomacy::borders::start(&mut w, actor);
             diplomacy::agendas::districts::start(&mut w, actor);
             diplomacy::agendas::environment::start(&mut w, actor);
             diplomacy::agendas::strength::start(&mut w, actor);
@@ -494,14 +466,14 @@ impl Simulator {
         {
             w.set_phase(Phase::Finished);
             lifecycle::defeats(&mut w, true);
-            self.finish_action(events);
-            events.push(GameEvent::TimeDefeat {
+            self.finish_action();
+            self.runtime.output.events.push(GameEvent::TimeDefeat {
                 turn: self.state.turn(),
             });
             return;
         }
         if let Some(result) = lifecycle::activation_victory(w.rules(), w.state(), actor) {
-            declare_victory(&mut w, result, events);
+            declare_victory(&mut w, result);
         }
         // TurnManager freezes every seat, including minors and barbarians.
         {
@@ -511,15 +483,10 @@ impl Simulator {
         }
         if player_kind != PlayerKind::Barbarian {
             diplomacy::levy::settle(&mut w);
-            diplomacy::statements::settle(&mut w, actor, events);
+            diplomacy::statements::settle(&mut w, actor);
             let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
-            let opening = income::opening_before_faith(
-                &mut w,
-                actor,
-                &mut cities,
-                events,
-                income::Scope::Live,
-            );
+            let opening =
+                income::opening_before_faith(&mut w, actor, &mut cities, income::Scope::Live);
 
             // XP2 grants the civic's policy change after tax and culture,
             // before Religion samples the capital's God King yield.
@@ -535,8 +502,8 @@ impl Simulator {
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             income::credit_faith(&mut w, actor, faith);
 
-            let extracted = income::activate_components(&mut w, actor, events);
-            income::report_progress(&mut w, events);
+            let extracted = income::activate_components(&mut w, actor);
+
             crate::combat::history::snapshot(&mut w, actor);
             // Trade activation precedes city production and unit operations.
             // A trader completed or returned this turn misses this refresh.
@@ -553,9 +520,9 @@ impl Simulator {
             diplomacy::agendas::stats(&mut w, actor);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
-            declare_pending_victory(&mut w, events);
-            progression::space::advance(&mut w, actor, events);
-            declare_pending_victory(&mut w, events);
+            declare_pending_victory(&mut w);
+            progression::space::advance(&mut w, actor);
+            declare_pending_victory(&mut w);
 
             progression::activate_era(&mut w, actor);
             // Rebase and capture improvements after era changes, before cities.
@@ -574,9 +541,13 @@ impl Simulator {
                     continue;
                 };
 
-                events.extend(step.receipt.take());
+                world
+                    .runtime_mut()
+                    .output
+                    .events
+                    .extend(step.receipt.take());
                 if let Some(item) = step.completed {
-                    events.push(GameEvent::ProductionCompleted { city: cid, item });
+                    world.notify(GameEvent::ProductionCompleted { city: cid, item });
                 }
                 // Both production (Standard 45, 152382) and population
                 // growth (Standard 46, 251221) can inspire a civic. Apply
@@ -592,7 +563,7 @@ impl Simulator {
                     );
                 }
                 let mut world = self.world_mut();
-                income::report_progress(&mut world, events);
+
                 if let Some(target) = economy::finish_city(&mut world, cid, step.output) {
                     rebellions.push((cid, target));
                 }
@@ -601,7 +572,7 @@ impl Simulator {
             let mut w = self.world_mut();
             for (cid, target) in rebellions {
                 if let Some(new_owner) = lifecycle::ownership::rebel(&mut w, cid, target) {
-                    events.push(GameEvent::CityRebelled {
+                    w.notify(GameEvent::CityRebelled {
                         city: cid,
                         previous_owner: actor,
                         new_owner,
@@ -609,42 +580,38 @@ impl Simulator {
                 }
             }
             // XP2 dispatches plants after production and ownership transfers.
-            let mut shortages = Vec::new();
-            economy::power::dispatch_with_notices(&mut w, actor, Some(extracted), |event| {
-                shortages.push(event)
-            });
-            // Plant payments precede the end-of-dispatch shortage scan.
-            income::report_progress(&mut w, events);
-            events.extend(shortages);
+            economy::power::dispatch_with_notices(&mut w, actor, Some(extracted));
+            let rules = w.rules();
+            let (state, rt) = w.split();
             economy::stockpile::check_notifications(
-                w.rules(),
-                w.state().players().get(actor).unwrap(),
-                events,
+                rules,
+                state.players().get(actor).unwrap(),
+                &mut rt.output.events,
             );
-            economy::trade::check_capacity_notification(&mut w, actor, events);
+            economy::trade::check_capacity_notification(&mut w, actor);
             self.runtime.scratch.opening = cities;
         } else {
             crate::world::barbarians::activate_research(&mut self.world_mut(), actor);
             if self.awaiting_barbarian_research(actor) {
-                self.finish_action(events);
+                self.finish_action();
                 return;
             }
         }
-        self.continue_activation(actor, events);
+        self.continue_activation(actor);
     }
 
-    pub(super) fn continue_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn continue_activation(&mut self, actor: PlayerId) {
         let player_kind = self.state.players().get(actor).unwrap().kind;
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.
-        self.activate_units(actor, events);
+        self.activate_units(actor);
         let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // Free Cities' priority-four controller recruits after RestoreMovement.
         // Only defenders present at the start receive healing eligibility.
         if player_kind == PlayerKind::FreeCities {
             lifecycle::free_cities::activate(&mut w, actor);
         } else if player_kind == PlayerKind::Barbarian {
-            crate::world::barbarians::activate(&mut w, actor, events);
+            crate::world::barbarians::activate(&mut w, actor);
         }
 
         let human = w
@@ -680,10 +647,10 @@ impl Simulator {
                     (actor, q.civilian_danger())
                 });
         }
-        self.resume_orders(actor, events);
+        self.resume_orders(actor);
 
         lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
-        self.finish_action(events);
+        self.finish_action();
         crate::combat::history::survey(&mut self.world_mut(), actor);
         self.survey_armies(actor, true);
     }
@@ -719,7 +686,8 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
         );
     }
     let mut events = vec![];
-    sim.settle_round_boundary(&mut events);
+    sim.settle_round_boundary();
+    events.extend(sim.runtime_mut().take_events());
     assert_eq!(
         events[..3],
         [

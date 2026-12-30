@@ -56,14 +56,10 @@ pub(super) fn compare(state: &GameState, id: CityId) {
                 );
             }
             let sizes: Vec<_> = context
-                .reports()
-                .cities
-                .as_slice()
+                .events()
                 .iter()
                 .filter_map(|d| match d {
-                    crate::state::Report::CityPopulation(row) if row.city == id => {
-                        Some(row.population)
-                    }
+                    crate::GameEvent::CityPopulation(row) if row.city == id => Some(row.population),
                     _ => None,
                 })
                 .collect();

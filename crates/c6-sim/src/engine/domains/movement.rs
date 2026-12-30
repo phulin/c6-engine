@@ -141,7 +141,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_finish_moves(r, s, actor, unit) {
                     return Err("unit cannot finish tactical movement".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     // The tactical controller sets ProcessedTurn separately.
                     // FinishMoves still refreshes the whole formation's moved flag.
                     movement::finish_preserving_activity(w, unit);
@@ -151,13 +151,13 @@ impl Dispatch<'_> {
                 if !movement::orders::needs_dispersion(sim.world(), actor) {
                     return Err("no AI stacking conflict".into());
                 }
-                return self.apply(|sim, events| sim.disperse_stacks(actor, events));
+                return self.apply(|sim| sim.disperse_stacks(actor));
             }
             MovementOrder::Escort { guard, charge } => {
                 if !movement::can_escort(r, s, actor, guard, charge) {
                     return Err(movement::MoveError::InvalidEscort.into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::change_escort(w, guard, Some(charge));
                 });
             }
@@ -169,7 +169,7 @@ impl Dispatch<'_> {
                 {
                     return Err(movement::MoveError::InvalidEscort.into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::change_escort(w, unit, None);
 
                     // ExitFormation::Start places the new solo formation at
@@ -188,7 +188,7 @@ impl Dispatch<'_> {
             MovementOrder::SwapUnits { first, second } => {
                 let movement::SwapPlan { units, steps } =
                     movement::prepare_swap_order(sim.world(), actor, first, second)?;
-                return self.edit(|w, events| {
+                return self.edit(|w| {
                     for (unit, step) in units.into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
                         // including ships that detach during the exchange.
@@ -197,19 +197,19 @@ impl Dispatch<'_> {
                         }
                         let Some(step) = step else { continue };
                         let result = movement::apply_step(w, step);
-                        events.push(GameEvent::UnitMoved {
+                        w.notify(GameEvent::UnitMoved {
                             unit: step.unit,
                             from: step.from,
                             to: step.to,
                         });
                         if result.claimed_village {
-                            events.push(GameEvent::VillageClaimed {
+                            w.notify(GameEvent::VillageClaimed {
                                 player: actor,
                                 plot: step.to,
                             });
                         }
                         if result.cleared_camp {
-                            events.push(GameEvent::CampCleared {
+                            w.notify(GameEvent::CampCleared {
                                 player: actor,
                                 plot: step.to,
                             });
@@ -219,9 +219,9 @@ impl Dispatch<'_> {
             }
             MovementOrder::TransferToCity { unit, to } => {
                 let plan = movement::transfer::prepare(sim.world(), actor, unit, to)?;
-                return self.edit(|w, events| {
+                return self.edit(|w| {
                     plan.apply(w);
-                    events.push(GameEvent::UnitMoved {
+                    w.notify(GameEvent::UnitMoved {
                         unit: plan.unit,
                         from: plan.from,
                         to: plan.to,
@@ -241,7 +241,7 @@ impl Dispatch<'_> {
                 } else {
                     StandingOrder::HeldMoveToUnit { target: target }
                 };
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     w.edit_unit(unit, |u| u.standing_order = order);
                 });
             }
@@ -303,7 +303,7 @@ impl Dispatch<'_> {
                         .unwrap()
                         .visible
                         .contains(destination.index());
-                return self.apply(|sim, events| {
+                return self.apply(|sim| {
                     let mut world = sim.world_mut();
                     world.edit_unit(unit, |u| {
                         u.avoid_capture = projection.is_some_and(MovementPolicy::avoids_capture);
@@ -320,14 +320,14 @@ impl Dispatch<'_> {
                         };
                     });
                     world.set_waypoints(unit, steps);
-                    sim.advance_unit_move_to(actor, unit, false, projection, events);
+                    sim.advance_unit_move_to(actor, unit, false, projection);
                 });
             }
             MovementOrder::Cancel { unit } => {
                 if !movement::orders::can_cancel(s, actor, unit) {
                     return Err("no cancellable operation".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::orders::clear(w, unit, false);
                 });
             }
@@ -335,7 +335,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_wake(s, actor, unit) {
                     return Err("unit is not waiting".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::orders::clear(w, unit, true);
                 });
             }
@@ -343,7 +343,7 @@ impl Dispatch<'_> {
                 if !movement::exploration::can_automate_explore(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.apply(|sim, events| {
+                return self.apply(|sim| {
                     sim.world_mut().edit_unit(unit, |u| {
                         u.standing_order = if u.movement.is_zero() {
                             StandingOrder::HeldExplore
@@ -351,14 +351,14 @@ impl Dispatch<'_> {
                             StandingOrder::AutomateExploration
                         };
                     });
-                    sim.advance_exploration(actor, unit, events);
+                    sim.advance_exploration(actor, unit);
                 });
             }
             MovementOrder::Alert { unit } => {
                 if !movement::orders::can_alert(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     let r = w.rules();
                     w.edit_unit(unit, |u| movement::orders::alert(r, u));
                 });
@@ -367,7 +367,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_fortify(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::orders::fortify(w, unit, false);
                 });
             }
@@ -375,7 +375,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_skip(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     w.edit_unit(unit, |u| {
                         u.standing_order = StandingOrder::Skip;
                         // Waiting preserves whether this unit already acted.
@@ -386,7 +386,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_sleep(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     w.edit_unit(unit, |u| u.standing_order = StandingOrder::Sleep);
                 });
             }
@@ -394,7 +394,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_rest_repair(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     w.edit_unit(unit, movement::orders::rest_repair);
                 });
             }
@@ -402,7 +402,7 @@ impl Dispatch<'_> {
                 if !movement::orders::can_heal(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     movement::orders::fortify(w, unit, true);
                 });
             }
@@ -435,7 +435,7 @@ impl Dispatch<'_> {
             command,
             MovementOrder::Airlift { .. } | MovementOrder::Paradrop { .. }
         );
-        self.apply(|sim, events| {
+        self.apply(|sim| {
             let outcome = {
                 let mut world = sim.world_mut();
                 if matches!(
@@ -456,19 +456,19 @@ impl Dispatch<'_> {
             if ordinary {
                 sim.advance_teleports(step.unit);
             }
-            events.push(GameEvent::UnitMoved {
+            sim.runtime.output.events.push(GameEvent::UnitMoved {
                 unit: step.unit,
                 from: step.from,
                 to: step.to,
             });
             if outcome.cleared_camp {
-                events.push(GameEvent::CampCleared {
+                sim.runtime.output.events.push(GameEvent::CampCleared {
                     player: actor,
                     plot: step.to,
                 });
             }
             if outcome.claimed_village {
-                events.push(GameEvent::VillageClaimed {
+                sim.runtime.output.events.push(GameEvent::VillageClaimed {
                     player: actor,
                     plot: step.to,
                 });
@@ -480,7 +480,7 @@ impl Dispatch<'_> {
 impl Simulator {
     // Placement is immediate, so a later unit sees earlier departures.
     // A failed placement instead occupies its slot until the end of the pass.
-    fn disperse_stacks(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    fn disperse_stacks(&mut self, actor: PlayerId) {
         let mut stranded = Vec::new();
         let mut cursor = 0;
         while let Some((slot, instance)) = self
@@ -522,7 +522,10 @@ impl Simulator {
 
             for (unit, from) in origins {
                 if from != to && self.state.units().get(unit).is_some_and(|u| u.plot == to) {
-                    events.push(GameEvent::UnitMoved { unit, from, to });
+                    self.runtime
+                        .output
+                        .events
+                        .push(GameEvent::UnitMoved { unit, from, to });
                 }
             }
         }
@@ -532,7 +535,7 @@ impl Simulator {
                 // Commands::Start bypasses voluntary CanStart. Delete kills
                 // the parent immediately, while its aircraft die delayed.
                 crate::lifecycle::delete_unit(&mut w, unit);
-                events.push(GameEvent::UnitDisbanded {
+                w.notify(GameEvent::UnitDisbanded {
                     player: actor,
                     unit,
                 });

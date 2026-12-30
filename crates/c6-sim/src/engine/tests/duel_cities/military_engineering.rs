@@ -376,7 +376,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     );
     for phase in 1..=4 {
         w.set_turn(300 + phase);
-        crate::climate::advance(&mut w, &mut Vec::new());
+        crate::climate::advance(&mut w);
     }
     let sim = checkpoint(w.state());
     assert!(sim.state().board().is_submerged(p));

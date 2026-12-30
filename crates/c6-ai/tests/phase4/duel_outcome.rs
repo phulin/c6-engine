@@ -59,10 +59,12 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     w.edit_congress(|c| c.next_session = 331);
     w.set_turn(330);
     let mut events = vec![];
-    congress::advance(&mut w, &mut events);
+    congress::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
     w.set_turn(331);
-    congress::advance(&mut w, &mut events);
+    congress::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.contains(&GameEvent::CongressOpened));
     let c = w.state().congress();
     assert_eq!(c.next_session, 361);

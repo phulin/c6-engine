@@ -235,7 +235,7 @@ pub(super) fn currency(r: &CompiledRules, mut state: GameState, pair: &Value, fo
     alt.set_improvement(site, ImprovementKind::Plantation);
     progression::constructed_improvement(&mut alt, site);
     let mut later = Vec::new();
-    crate::engine::turn::income::report_progress(&mut alt, &mut later);
+    later.extend(alt.runtime_mut().take_events());
     let silver = w.state().board().resource(PlotId::new(3908)).unwrap();
     let tobacco = w.state().board().resource(site).unwrap();
     let notices = |events: Vec<GameEvent>| {
@@ -260,7 +260,7 @@ pub(super) fn currency(r: &CompiledRules, mut state: GameState, pair: &Value, fo
     w.set_turn(88);
     progression::grant_technology(&mut w, A, TechKind::Currency);
     let mut events = Vec::new();
-    crate::engine::turn::income::report_progress(&mut w, &mut events);
+    events.extend(w.runtime_mut().take_events());
     let notice = |p| GameEvent::EnterpriseOpportunity {
         player: A,
         resource: w.state().board().resource(PlotId::new(p)).unwrap(),
@@ -509,7 +509,8 @@ pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usiz
 
 pub(super) fn capacity(w: &mut WorldMut<'_>, t: usize) {
     let mut events = Vec::new();
-    economy::trade::check_capacity_notification(w, A, &mut events);
+    economy::trade::check_capacity_notification(w, A);
+    events.extend(w.runtime_mut().take_events());
     if matches!(t, 31 | 70 | 73) {
         assert_eq!(
             events,

@@ -40,7 +40,8 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
             .unwrap()
             .0;
-        sim.advance_roster(last, &mut events);
+        sim.advance_roster(last);
+        events.extend(sim.runtime_mut().take_events());
         let s = sim.state();
         let event = s.climate().disasters.history.last().unwrap();
         assert_eq!(
@@ -66,7 +67,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
         action: BuilderAction::RepairImprovement,
     });
     for sim in [&mut live, &mut resumed] {
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         let s = sim.state();
         let c = s.cities().get(city).unwrap();
         assert_eq!(

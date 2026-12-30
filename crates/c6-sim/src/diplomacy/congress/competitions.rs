@@ -65,12 +65,7 @@ pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
     Some(Issue::Competition(choices[i]))
 }
 
-pub(super) fn decide(
-    w: &mut WorldMut<'_>,
-    kind: Kind,
-    ballots: &[(PlayerId, Vote)],
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vote)]) {
     let Some(c) = w.state().congress().competition(kind) else {
         return;
     };
@@ -102,7 +97,7 @@ pub(super) fn decide(
         )
     });
     super::ballots::refund_discussion(w, issue, ballots, passed);
-    events.push(GameEvent::CompetitionVote { kind, passed });
+    w.notify(GameEvent::CompetitionVote { kind, passed });
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
@@ -115,7 +110,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     }
 }
 
-pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(w: &mut WorldMut<'_>) {
     let r = w.rules();
     if w.state().congress().competitions.is_empty() {
         return;
@@ -169,7 +164,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             }
             super::rewards::grant(w, &completed);
             super::emergency::signal(w, None, &completed.entrants, false);
-            events.push(GameEvent::CompetitionCompleted(kind));
+            w.notify(GameEvent::CompetitionCompleted(kind));
         } else if c.stage == Stage::Approved && turn == c.start + 1 {
             w.edit_congress(|c| {
                 c.competitions
@@ -186,7 +181,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
                 .entrants
                 .clone();
             super::emergency::signal(w, None, &members, true);
-            events.push(GameEvent::CompetitionStarted(kind));
+            w.notify(GameEvent::CompetitionStarted(kind));
         }
     }
     let mut updates = Vec::new();

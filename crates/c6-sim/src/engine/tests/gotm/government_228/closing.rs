@@ -1,7 +1,7 @@
 //! Opening scores and the four enacted tiers in 791528.
 use super::*;
 use crate::lifecycle::{ScoreBreakdown, live_score, victory_score};
-use crate::state::{MomentKey, Report, reports::GovernmentEvent};
+use crate::state::{MomentKey, reports::GovernmentEvent};
 use c6_core::GovernmentKind;
 
 const US: PlayerId = PlayerId::new(0);
@@ -172,15 +172,19 @@ fn gotm_228_government_moments_and_closing_score() {
         crate::progression::culture::domestic_tourists(w.state(), US),
         516
     );
-    w.take_progress().for_each(drop);
+    w.runtime_mut().take_events().into_iter().for_each(drop);
     government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
     government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
-    let events = w.take_progress().collect::<Vec<_>>();
+    let events = w
+        .runtime_mut()
+        .take_events()
+        .into_iter()
+        .collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[
-        Report::EraScoreAwarded{points:3,total:246,..},
-        Report::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
-        Report::Government{event:GovernmentEvent::GovernmentChanged(g),..}
+        crate::GameEvent::EraScoreAwarded{points:3,total:246,..},
+        crate::GameEvent::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
+        crate::GameEvent::Government{event:GovernmentEvent::GovernmentChanged(g),..}
     ] if *k==future && *g==GovernmentKind::DigitalDemocracy),
         "{events:?}"
     );

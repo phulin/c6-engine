@@ -290,7 +290,7 @@ fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_e
         let city = capital(&w, MOHENJO);
         lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
         assert!(w.state().quests().active().is_empty());
-        diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+        diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
         lifecycle::ownership::transfer(&mut w, city, ROME, 100);
         lifecycle::ownership::resolve(&mut w, city, crate::CaptureDisposition::Liberate);
         assert_eq!(w.state().quest(ROME, MOHENJO).is_none(), known);

@@ -463,12 +463,10 @@ fn gotm_227_opening() {
             }
         }
         let warnings = context
-            .reports()
-            .cities
-            .as_slice()
+            .events()
             .iter()
             .filter(|e| {
-                matches!(e, crate::state::Report::CityGrowth(row)
+                matches!(e, crate::GameEvent::CityGrowth(row)
                 if row.city == id && row.warning == crate::state::reports::GrowthWarning::Amenities)
             })
             .count();

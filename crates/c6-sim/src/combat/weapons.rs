@@ -214,17 +214,11 @@ fn permitted(
     Ok(())
 }
 
-pub(crate) fn apply(
-    world: &mut WorldMut<'_>,
-
-    actor: PlayerId,
-    strike: Strike,
-    events: &mut Vec<crate::GameEvent>,
-) -> bool {
+pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) -> bool {
     let battle = crate::diplomacy::weariness::Battle::weapon(world.state(), actor, strike);
     let result = delivery::resolve(world, actor, strike);
     if !result.intercepted {
-        blast::detonate(world, actor, strike, events);
+        blast::detonate(world, actor, strike);
     }
     if let Some(b) = battle {
         b.apply(world, result.launcher_destroyed, false);

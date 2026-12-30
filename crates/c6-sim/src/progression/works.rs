@@ -627,13 +627,13 @@ pub fn validate(
 }
 
 /// Commit the selected work once for either activation command.
-pub(super) fn publish(world: &mut WorldMut<'_>, work: Work, events: &mut Vec<GameEvent>) {
+pub(super) fn publish(world: &mut WorldMut<'_>, work: Work) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
     world.edit_great_people(|g| g.created.push(id));
     world.edit_works(slot.city, |v| v.push(work));
-    report_placement(world, slot, events, GameEvent::GreatWorkCreated { work });
+    report_placement(world, slot, GameEvent::GreatWorkCreated { work });
     super::great_people::activated(world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
     super::great_people::finish_activation(world, creator, expended);
@@ -641,25 +641,20 @@ pub(super) fn publish(world: &mut WorldMut<'_>, work: Work, events: &mut Vec<Gam
 
 /// CheckForThemedBuilding dispatches the boost synchronously. Any
 /// Inspiration, dedication or completion precedes the placement report.
-pub(super) fn report_placement(
-    world: &mut WorldMut<'_>,
-    slot: Slot,
-    events: &mut Vec<GameEvent>,
-    report: GameEvent,
-) {
+pub(super) fn report_placement(world: &mut WorldMut<'_>, slot: Slot, report: GameEvent) {
     inspire_if_themed(world, slot);
-    crate::engine::report_progress(world, events);
-    events.push(report);
+
+    world.notify(report);
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, order: Order, events: &mut Vec<GameEvent>) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, order: Order) {
     let rules = world.rules();
     match order {
         Order::Create { creator, slot } => {
             let actor = world.state().units().get(creator).unwrap().owner;
             let work = creation(rules, world.state(), actor, creator).unwrap();
             debug_assert_eq!(work.slot, slot);
-            publish(world, work, events);
+            publish(world, work);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();
@@ -671,16 +666,11 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, order: Order, events: &mut Vec<Gam
                 world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
                 let work = Work { slot: from, ..b };
                 world.edit_works(from.city, |v| v.push(work));
-                report_placement(
-                    world,
-                    from,
-                    events,
-                    GameEvent::GreatWorkMoved { from: to, work },
-                );
+                report_placement(world, from, GameEvent::GreatWorkMoved { from: to, work });
             }
             let work = Work { slot: to, ..a };
             world.edit_works(to.city, |v| v.push(work));
-            report_placement(world, to, events, GameEvent::GreatWorkMoved { from, work });
+            report_placement(world, to, GameEvent::GreatWorkMoved { from, work });
         }
     }
 }
@@ -852,6 +842,6 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     assert!(validate(rules, world.state(), actor, order).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    apply(&mut world, order, &mut Vec::new());
+    apply(&mut world, order);
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

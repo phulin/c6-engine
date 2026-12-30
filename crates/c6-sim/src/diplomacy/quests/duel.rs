@@ -112,7 +112,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     );
     assert_eq!(housing(&w, CHINA), chinese);
     assert_eq!(scientist(&mut w, ROME), base[0] + 100);
-    diplomacy::war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
+    diplomacy::war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise);
     assert_eq!(w.state().suzerain(BOLOGNA), Some(CHINA));
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(scientist(&mut w, ROME), base[0]);
@@ -130,7 +130,7 @@ fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
         send(&mut w, major, minor, 2);
     }
     let calls = w.state().rng().gameplay.call_count();
-    diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
     assert!(w.state().rng().gameplay.call_count() >= calls + 2);
     for (major, minor) in [(ROME, BOLOGNA), (CHINA, MOHENJO)] {
         let plot = w.state().cities().get(capital(&w, minor)).unwrap().plot;

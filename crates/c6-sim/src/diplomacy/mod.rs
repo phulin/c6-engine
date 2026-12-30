@@ -71,7 +71,7 @@ pub fn can_send_envoy(
 
 pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     send_envoy(world, actor, city_state);
-    war::align_minors(world, &mut Vec::new());
+    war::align_minors(world);
 }
 
 pub(crate) fn send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {

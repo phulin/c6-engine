@@ -211,7 +211,7 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
     w.mark_defeated(A);
     for turn in [2, 30, 31] {
         w.set_turn(turn);
-        deals::settle(&mut w, &mut vec![]);
+        deals::settle(&mut w);
         let expected = usize::from(turn < 31);
         let s = w.state();
         assert_eq!(s.diplomacy().deals().len(), expected);

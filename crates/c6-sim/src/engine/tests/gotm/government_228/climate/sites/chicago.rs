@@ -82,7 +82,7 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     let stock = w.state().players().get(A).unwrap().envoys_available;
     gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(&mut w, A, &mut vec![]);
+        .apply(&mut w, A);
     let s = w.state();
     assert_eq!(s.players().get(A).unwrap().envoys_available, stock);
     assert_eq!(s.effective_envoys(A, minor), 5);
@@ -149,7 +149,7 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         let start = w.units().slot_count();
         gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
-            .apply(&mut w, A, &mut vec![]);
+            .apply(&mut w, A);
         assert_eq!(
             w.units().iter().any(|(id, u)| id.index() >= start
                 && u.kind == UnitKind::Trader
@@ -323,7 +323,7 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     let rt = SimRuntime::rebuild(w.state());
     gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(&mut w, A, &mut vec![]);
+        .apply(&mut w, A);
     let venue = Venue::Building(BuildingKind::Bank);
     let c = w.state().cities().get(host).unwrap();
     assert_eq!(c.medici_bank, Some(BuildingKind::Bank));
@@ -414,7 +414,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         let gold = economy::city_yields(r, w.state(), host).gold;
         gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
-            .apply(&mut w, A, &mut vec![]);
+            .apply(&mut w, A);
         let s = w.state();
         let c = s.cities().get(host).unwrap();
         assert!(!c.has_operating_building(BuildingKind::Bank));
@@ -513,7 +513,7 @@ fn gotm_228_medici_bank_and_market() {
     let cap = trade::trade_capacity(r, w.state(), A);
     gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(&mut w, A, &mut vec![]);
+        .apply(&mut w, A);
     let c = w.state().cities().get(host).unwrap();
     assert_eq!(c.building_plot(BuildingKind::Bank), Some(site));
     assert_eq!(

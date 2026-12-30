@@ -563,7 +563,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         y.food_q8 = food * 256;
         economy::settle_opening(&mut w, id, y).unwrap();
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(&context.reports().cities, &mut events);
+        events.extend_from_slice(context.events());
         if t == 19 {
             // Reassigning jobs can itself send plot reports before the
             // population signal. Border expansion follows all warnings.

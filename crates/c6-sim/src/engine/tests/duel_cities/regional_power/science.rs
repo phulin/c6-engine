@@ -86,7 +86,7 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
             .with_runtime_verification(true);
         for sim in [&mut live, &mut replay] {
-            sim.finish_activation(ROME, &mut Vec::new());
+            sim.finish_activation(ROME);
             let state = sim.state();
             let player = state.players().get(CHINA).unwrap();
             assert_eq!(player.space.expedition_distance, opening);

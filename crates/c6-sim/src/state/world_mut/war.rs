@@ -1,4 +1,4 @@
-use super::{PlayerId, Report, WorldMut};
+use super::{PlayerId, WorldMut};
 use crate::state::diplomacy::WarCause;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -261,14 +261,6 @@ impl WorldMut<'_> {
                 .any(|c| c.occupied && c.owner_before_occupation == Some(prior))
         });
         self.set_occupation_claim(owner, prior, occupied);
-    }
-
-    pub fn report_patronage_war(&mut self, a: PlayerId, b: PlayerId, declared: bool) {
-        self.runtime
-            .output
-            .reports
-            .progress
-            .push(Report::PatronageWar { a, b, declared });
     }
 
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {

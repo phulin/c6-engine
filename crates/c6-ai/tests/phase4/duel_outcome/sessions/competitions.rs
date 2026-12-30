@@ -43,7 +43,7 @@ fn games() -> Simulator {
     let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     restore(&state)
 }
 
@@ -236,7 +236,7 @@ fn pending_injection_survives_loss_of_a_voter_but_new_contests_require_both_seat
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.set_turn(391);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let mut sim = restore(&s);
     vote_all(&mut sim);
     let mut s = sim.snapshot();
@@ -252,7 +252,7 @@ fn pending_injection_survives_loss_of_a_voter_but_new_contests_require_both_seat
     eliminate(&mut w, B);
     w.set_world_era(Era::Future);
     w.set_turn(421);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let mut sim = resume(restore(&s));
     assert_eq!(
         sim.state().congress().agenda.last(),

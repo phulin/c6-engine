@@ -138,7 +138,7 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
             w.player_mut(id).unwrap().active_policies_mut().push(card);
         }
         assert_eq!(points(w), 12);
-        deals::settle(w, &mut vec![]);
+        deals::settle(w);
         assert_eq!(w.state().diplomacy().get(B, A).alliance_points, 12);
     });
 }
@@ -171,7 +171,7 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     let mut w = state.world_mut(&mut context);
     for turn in 27..=56 {
         w.set_turn(turn);
-        deals::settle(&mut w, &mut vec![]);
+        deals::settle(&mut w);
         assert_eq!(
             w.state()
                 .diplomacy()

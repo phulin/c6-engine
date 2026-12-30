@@ -308,7 +308,6 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 
 #[test]
 fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
-    use crate::state::Report;
     use crate::state::reports::CityReligionChange::*;
     let r = stock_rules();
     let mut s = GameState::new(
@@ -359,14 +358,18 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 100));
     // Further pressure with unchanged leading followers is silent.
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 1));
-    let progress = w.take_progress().collect::<Vec<_>>();
+    let progress = w
+        .runtime_mut()
+        .take_events()
+        .into_iter()
+        .collect::<Vec<_>>();
     assert!(
         matches!(
             progress.as_slice(),
             [
-                Report::EraScoreAwarded { points: 2, .. },
-                Report::EraScoreAwarded { points: 3, .. },
-                Report::ResearchBoosted { .. },
+                crate::GameEvent::EraScoreAwarded { points: 2, .. },
+                crate::GameEvent::EraScoreAwarded { points: 3, .. },
+                crate::GameEvent::ResearchBoosted { .. },
                 ..
             ]
         ),
@@ -374,7 +377,7 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
     );
     let reports = |d: &crate::SimRuntime| {
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(&d.reports().cities, &mut events);
+        events.extend_from_slice(d.events());
         events
             .into_iter()
             .filter_map(|ev| match ev {

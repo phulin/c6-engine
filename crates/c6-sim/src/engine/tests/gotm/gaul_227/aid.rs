@@ -73,7 +73,7 @@ fn gotm_227_simultaneous_aid_awards() {
         }
     }
     w.set_turn(217);
-    congress::emergency::settle(&mut w, &mut vec![]);
+    congress::emergency::settle(&mut w);
     for (seat, id, award) in [(6, canada, 400), (7, other, 50)] {
         let balances = &accounts[seat]["balances"];
         let mut p = w.player_mut(id).unwrap();
@@ -145,7 +145,7 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
     });
     let balance = |s: &GameState| s.players().get(id).unwrap().diplomatic_favor;
     let initial = balance(w.state());
-    congress::competitions::settle(&mut w, &mut vec![]);
+    congress::competitions::settle(&mut w);
     assert_eq!(balance(w.state()) - initial, 100);
     // Vary the live Campus output around the conversion boundary.
     for (amount, delta) in [(99, 0), (100, 1), (201, 2)] {
@@ -248,7 +248,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
         congress::validate_with_rules(r, w.state(), id, vote).unwrap();
         congress::cast(&mut w, id, vote);
     }
-    congress::resolve(&mut w, &mut vec![]);
+    congress::resolve(&mut w);
     for (i, row) in resolutions.iter().enumerate() {
         assert_eq!(
             w.state().congress().outcome(target(i, num(&row["target"]))),

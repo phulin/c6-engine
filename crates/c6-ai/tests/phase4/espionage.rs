@@ -50,7 +50,8 @@ pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>
     let mut w = s.world_mut(&mut context);
     let mut events = vec![];
     w.set_turn(turn);
-    espionage::settle(&mut w, A, &mut events);
+    espionage::settle(&mut w, A);
+    events.extend(w.runtime_mut().take_events());
     c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),

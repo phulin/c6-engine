@@ -154,7 +154,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
             opening.production_q8 * 100 / 256
         );
     }
-    economy::treasury::settle(&mut w, ROME, -1000, 0, &mut vec![]);
+    economy::treasury::settle(&mut w, ROME, -1000, 0);
     lifecycle::ownership::transfer(&mut w, destination, CHINA, 50);
     let sim = checkpoint(w.state());
     let s = sim.state();

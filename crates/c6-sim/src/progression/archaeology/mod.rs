@@ -151,7 +151,6 @@ pub(crate) fn extract(
     actor: PlayerId,
     unit: UnitId,
     site: Record,
-    events: &mut Vec<GameEvent>,
 ) -> Artifact {
     let def = w.rules().archaeology.unwrap();
     let plot = site.plot;
@@ -165,7 +164,7 @@ pub(crate) fn extract(
     w.set_resource(plot, ResourceKind::NONE);
     // ExtractArtifact::Start sends the owner a blocking notification
     // before assigning a Great Work or dispatching OnArtifactExtracted.
-    events.push(GameEvent::ArtifactChoiceRequired { player: actor });
+    w.notify(GameEvent::ArtifactChoiceRequired { player: actor });
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
     let created = w.state().archaeology().definition_counts();
@@ -212,7 +211,7 @@ pub(crate) fn extract(
             crate::state::diplomacy::PromiseKind::Excavation,
         );
     }
-    events.push(GameEvent::ArtifactExtracted { unit, artifact });
+    w.notify(GameEvent::ArtifactExtracted { unit, artifact });
     // XP2 registers the gossip handler before the boost manager. A
     // completing Eureka can itself publish technology gossip.
     if w.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major {
@@ -272,12 +271,7 @@ pub fn choices(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PlayerId>
         })
 }
 
-pub(crate) fn choose(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    origin: PlayerId,
-    events: &mut Vec<GameEvent>,
-) -> Option<Work> {
+pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) -> Option<Work> {
     let r = w.rules();
     let a = pending(w.state(), actor)?;
     let pending = a.pending?;
@@ -314,7 +308,7 @@ pub(crate) fn choose(
             v.retain(|old| old.slot != work.slot);
             v.push(work);
         });
-        super::works::report_placement(w, work.slot, events, GameEvent::ArtifactPlaced { work });
+        super::works::report_placement(w, work.slot, GameEvent::ArtifactPlaced { work });
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
         // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the
@@ -332,7 +326,7 @@ pub(crate) fn choose(
             })
             .collect();
         for unit in retiring {
-            events.push(GameEvent::UnitDisbanded {
+            w.notify(GameEvent::UnitDisbanded {
                 player: actor,
                 unit,
             });

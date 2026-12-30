@@ -72,13 +72,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
     // Feed just the two saved inputs into balance settlement. No attempt
     // to apply the later inventory to the opening bill.
     w.set_treasury_precise(actor, balance(203) * TICK, 0);
-    economy::treasury::settle_precise(
-        &mut w,
-        actor,
-        net * TICK,
-        current.unit_disc,
-        &mut Vec::new(),
-    );
+    economy::treasury::settle_precise(&mut w, actor, net * TICK, current.unit_disc);
     assert_eq!(
         w.state().players().get(actor).unwrap().gold_precise(),
         (saved["balance"].as_i64().unwrap() - 750 * 256) * TICK
@@ -266,13 +260,7 @@ fn gotm_228_opening_gold() {
             w.state().players().get(actor).unwrap().gold_precise(),
             gold(turn)
         );
-        economy::treasury::settle_precise(
-            &mut w,
-            actor,
-            b.net_precise(),
-            b.unit_disc,
-            &mut Vec::new(),
-        );
+        economy::treasury::settle_precise(&mut w, actor, b.net_precise(), b.unit_disc);
         w.player_mut(actor)
             .unwrap()
             .change_faith(b.total.faith * 100 / 256);
@@ -344,12 +332,10 @@ fn gotm_228_opening_gold() {
     });
     use crate::state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
     let changes: Vec<_> = context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|e| match e {
-            crate::state::Report::Government { player, event } if *player == actor => Some(*event),
+            crate::GameEvent::Government { player, event } if *player == actor => Some(*event),
             _ => None,
         })
         .collect();
@@ -361,15 +347,10 @@ fn gotm_228_opening_gold() {
         ]
     );
     use crate::state::reports::BuilderChange::{Charges, Improved};
-    let mut changes = context
-        .reports()
-        .cities
-        .as_slice()
-        .iter()
-        .filter_map(|delta| match delta {
-            crate::state::Report::Builder(row) => Some(row.change),
-            _ => None,
-        });
+    let mut changes = context.events().iter().filter_map(|delta| match delta {
+        crate::GameEvent::Builder(row) => Some(row.change),
+        _ => None,
+    });
     for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
         assert_eq!(
             changes.next(),
@@ -404,12 +385,10 @@ fn gotm_228_opening_gold() {
     assert!(changes.next().is_none());
     use crate::state::reports::CityPlotChange::{ImprovementWorked, Purchased};
     let reports: Vec<_> = context
-        .reports()
-        .cities
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|v| match v {
-            crate::state::Report::CityPlot(row) if row.plot == site => Some(row.change),
+            crate::GameEvent::CityPlot(row) if row.plot == site => Some(row.change),
             _ => None,
         })
         .collect();
@@ -418,12 +397,10 @@ fn gotm_228_opening_gold() {
         [Acquired, Purchased, Workers(1), ImprovementWorked(true)]
     );
     let sizes: Vec<_> = context
-        .reports()
-        .cities
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|d| match d {
-            crate::state::Report::CityPopulation(row) if row.city == city => Some(row.population),
+            crate::GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
             _ => None,
         })
         .collect();
@@ -432,12 +409,10 @@ fn gotm_228_opening_gold() {
     assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
     use crate::state::reports::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = context
-        .reports()
-        .cities
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|e| match e {
-            crate::state::Report::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
+            crate::GameEvent::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
             _ => None,
         })
         .collect();
@@ -460,12 +435,10 @@ fn gotm_228_opening_gold() {
     );
     assert!(plots[index + 1..].contains(&(cocoa, Workers(1))));
     let rewards: Vec<_> = context
-        .reports()
-        .sites
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|e| match e {
-            crate::state::Report::VillageReward(v) => Some(v),
+            crate::GameEvent::VillageReward(v) => Some(v),
             _ => None,
         })
         .collect();

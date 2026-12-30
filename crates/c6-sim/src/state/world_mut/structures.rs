@@ -1,5 +1,5 @@
 //! Building, district and wonder mutations with board and city membership updates.
-use super::{Base, District, Report, SightImprovement, WonderStatus, WorldMut};
+use super::{Base, District, SightImprovement, WonderStatus, WorldMut};
 use crate::state::governors::RenewableSource;
 use crate::visibility::units::geometry::{Previous, preserve};
 use c6_core::{
@@ -53,7 +53,7 @@ impl WorldMut<'_> {
         change: crate::state::reports::BuilderChange,
     ) {
         if let Some(u) = self.state.units.get(unit) {
-            self.runtime.output.reports.cities.push(Report::Builder(
+            self.runtime.output.events.push(crate::GameEvent::Builder(
                 crate::state::reports::BuilderReport {
                     player: u.owner,
                     unit,
@@ -92,9 +92,8 @@ impl WorldMut<'_> {
             let met = self.state.diplomacy.has_met(player, owner);
             self.runtime
                 .output
-                .reports
-                .cities
-                .push(Report::WonderNotice(WonderReport {
+                .events
+                .push(crate::GameEvent::WonderNotice(WonderReport {
                     player,
                     kind,
                     notice: WonderNotice::Completed {
@@ -110,9 +109,8 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get(city) {
             self.runtime
                 .output
-                .reports
-                .cities
-                .push(Report::WonderNotice(WonderReport {
+                .events
+                .push(crate::GameEvent::WonderNotice(WonderReport {
                     player: c.owner,
                     kind,
                     notice: WonderNotice::Failed { city, salvage },
@@ -127,13 +125,16 @@ impl WorldMut<'_> {
         warning: crate::state::reports::GrowthWarning,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.reports.cities.push(Report::CityGrowth(
-                crate::state::reports::GrowthReport {
-                    player: c.owner,
-                    city,
-                    warning,
-                },
-            ));
+            self.runtime
+                .output
+                .events
+                .push(crate::GameEvent::CityGrowth(
+                    crate::state::reports::GrowthReport {
+                        player: c.owner,
+                        city,
+                        warning,
+                    },
+                ));
         }
     }
 
@@ -142,9 +143,8 @@ impl WorldMut<'_> {
             let player = c.owner;
             self.runtime
                 .output
-                .reports
-                .cities
-                .push(Report::CityLosingLoyalty { player, city });
+                .events
+                .push(crate::GameEvent::CityLosingLoyalty { player, city });
         }
     }
 
@@ -156,9 +156,8 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get(city) {
             self.runtime
                 .output
-                .reports
-                .cities
-                .push(Report::CityReligion(
+                .events
+                .push(crate::GameEvent::CityReligion(
                     crate::state::reports::CityReligionReport {
                         player: c.owner,
                         city,
@@ -172,9 +171,8 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get(city) {
             self.runtime
                 .output
-                .reports
-                .cities
-                .push(Report::CityPopulation(
+                .events
+                .push(crate::GameEvent::CityPopulation(
                     crate::state::reports::CityPopulationReport {
                         player: c.owner,
                         city,
@@ -191,7 +189,7 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityPlotChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.reports.cities.push(Report::CityPlot(
+            self.runtime.output.events.push(crate::GameEvent::CityPlot(
                 crate::state::reports::CityPlotReport {
                     player: c.owner,
                     city,

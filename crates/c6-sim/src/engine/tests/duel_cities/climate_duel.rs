@@ -100,7 +100,8 @@ fn phase(sim: &mut Simulator, phase: u8) {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let mut events = Vec::new();
     w.set_turn(300 + u32::from(phase));
-    climate::advance(&mut w, &mut events);
+    climate::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase }]);
     let c = w.state().climate();
     assert_eq!(c.disasters.history.last().unwrap().source, Source::SeaLevel);
@@ -536,7 +537,8 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     let mut sim = checkpoint(w.state());
     let mut w = sim.world_mut();
     let mut events = Vec::new();
-    climate::advance(&mut w, &mut events);
+    climate::advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     let [GameEvent::Disaster(event)] = events.as_slice() else {
         panic!("{events:?}")
     };
@@ -594,7 +596,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     let sim = checkpoint(w.state());
     assert!(sim.validate(ROME, &repair).is_err());
     w.set_turn(event.end_turn);
-    crate::disasters::advance(&mut w, true, &mut vec![]);
+    crate::disasters::advance(&mut w, true);
     let mut recovered = checkpoint(w.state());
     recovered.execute(ROME, repair.clone()).unwrap();
     assert!(!recovered.state().board().is_improvement_pillaged(plot));

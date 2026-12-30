@@ -63,7 +63,7 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
         for t in 2..=end.max(31) {
             let mut w = s.world_mut(&mut context);
             w.set_turn(t);
-            deals::settle(&mut w, &mut Vec::new());
+            deals::settle(&mut w);
             assert_eq!(s.diplomacy().has_open_borders(A, B), t < end);
             let supply = economy::luxuries::supply(
                 stock_rules(),
@@ -288,10 +288,10 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
             partners(w);
             w.set_world_era(Era::Medieval);
             w.set_turn(period - 1);
-            congress::advance(w, &mut Vec::new());
+            congress::advance(w);
             assert!(w.state().congress().agenda.is_empty());
             w.set_turn(period);
-            congress::advance(w, &mut Vec::new());
+            congress::advance(w);
         });
         assert_eq!(sim.state().congress().next_session, period * 2);
         assert!(!sim.state().congress().agenda.is_empty());

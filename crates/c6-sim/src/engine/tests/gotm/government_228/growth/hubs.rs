@@ -159,7 +159,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         if turn == 64 {
             // The graph precedes this activation. Let the T34 Cocoa
             // export expire after tax and before production.
-            assert!(diplomacy::deals::after_tax(&mut w, &mut Vec::new()));
+            assert!(diplomacy::deals::after_tax(&mut w));
             assert_eq!(w.state().cities().get(capital).unwrap().luxury_amenities, 3);
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), 2);
             // Cocoa alone leaves the capital Content. Supply access to
@@ -566,7 +566,7 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
         )
     });
     let gold = w.state().players().get(actor).unwrap().gold;
-    activation.apply(w, actor, &mut Vec::new());
+    activation.apply(w, actor);
     assert_eq!(w.state().board().city_owner(tile), Some(city));
     assert_eq!(w.state().players().get(actor).unwrap().gold, gold + 6000);
     let unit = w.state().units().get(merchant).unwrap();
@@ -941,13 +941,8 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     );
     let mut roster = Vec::new();
     let mut events = Vec::new();
-    crate::engine::opening_income(
-        &mut w,
-        actor,
-        &mut roster,
-        &mut events,
-        crate::engine::IncomeScope::Live,
-    );
+    crate::engine::opening_income(&mut w, actor, &mut roster, crate::engine::IncomeScope::Live);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.iter().any(|e| matches!(e, GameEvent::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
     let output = roster.into_iter().find(|(id, _)| *id == city).unwrap().1;
     let step = economy::settle_opening(&mut w, city, output).unwrap();

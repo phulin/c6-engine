@@ -63,7 +63,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     });
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
-    diplomacy::congress::resolve(&mut w, &mut vec![]);
+    diplomacy::congress::resolve(&mut w);
     let s = w.state();
     assert_eq!(s.congress().outcome(Target::Trade(ROME)), Some(false));
     assert_eq!(s.trade_routes().len(), 3);

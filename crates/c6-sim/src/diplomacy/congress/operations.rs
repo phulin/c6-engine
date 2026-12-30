@@ -1,7 +1,6 @@
 //! Player operations. The popup sends each selection and ballot separately
 //! from SubmitTurn and the subsequent end-turn action.
 use super::{emergency, major, targets};
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{
     GameState,
@@ -112,16 +111,11 @@ pub(crate) fn prepare(
     })
 }
 
-pub(crate) fn apply(
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    op: Operation,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn apply(w: &mut WorldMut<'_>, id: PlayerId, op: Operation) {
     let turn = w.state().turn();
     let in_session = !w.state().congress().agenda.is_empty();
     match op {
-        Operation::Propose(key) => emergency::submit(w, id, key, events),
+        Operation::Propose(key) => emergency::submit(w, id, key),
         Operation::Desire(value) => w.edit_congress(|c| c.delegate_mut(id).wants_meeting = value),
         Operation::Consider => w.edit_congress(|c| c.delegate_mut(id).considered = Some(turn)),
         Operation::Submit => w.edit_congress(|c| {

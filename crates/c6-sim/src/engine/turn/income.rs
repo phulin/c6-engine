@@ -1,113 +1,7 @@
 //! XP2 samples each empire yield at its own step of activation.
-use super::{GameEvent, diplomacy, economy, progression};
+use super::{diplomacy, economy, progression};
 use crate::state::{GameState, GovernmentReview};
 use c6_core::{CityId, PlayerId};
-
-/// Report city changes in their original interleaved order.
-pub(in crate::engine) fn report_city_changes(
-    reports: &[crate::state::Report],
-    events: &mut Vec<GameEvent>,
-) {
-    use crate::state::Report;
-    {
-        events.extend(reports.iter().filter_map(|d| match d {
-            Report::Builder(row) => Some(GameEvent::Builder(*row)),
-            Report::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
-            Report::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
-            Report::CityReligion(row) => Some(GameEvent::CityReligion(*row)),
-            Report::CityLosingLoyalty { player, city } => Some(GameEvent::CityLosingLoyalty {
-                player: *player,
-                city: *city,
-            }),
-            Report::CityGrowth(row) => Some(GameEvent::CityGrowth(*row)),
-            Report::WonderNotice(row) => Some(GameEvent::WonderNotice(*row)),
-            _ => None,
-        }));
-    }
-}
-
-/// Consume once at each settlement boundary. Nested grants can affect
-/// either player, in an order that cannot be recovered from ownership masks.
-pub(crate) fn report_progress(world: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    use crate::state::Report;
-    use crate::state::reports::ResearchCompletion;
-    for report in world.take_progress() {
-        events.push(match report {
-            Report::TradingPostCreated(report) => GameEvent::TradingPostCreated(report),
-            Report::ResearchBoosted {
-                player,
-                reward,
-                progress_before,
-            } => GameEvent::ResearchBoosted {
-                player,
-                reward,
-                progress_before,
-            },
-            Report::EnterpriseOpportunity {
-                player,
-                resource,
-                opportunity,
-            } => GameEvent::EnterpriseOpportunity {
-                player,
-                resource,
-                opportunity,
-            },
-            Report::ResourceConsumed {
-                player,
-                resource,
-                amount,
-            } => GameEvent::ResourceConsumed {
-                player,
-                resource,
-                amount,
-            },
-            Report::ResourceDiscovered {
-                player,
-                plot,
-                resource,
-            } => GameEvent::ResourceDiscovered {
-                player,
-                plot,
-                resource,
-            },
-            Report::Government { player, event } => GameEvent::Government { player, event },
-            Report::GovernorChanged { player, event } => {
-                GameEvent::GovernorChanged { player, event }
-            }
-            Report::ResearchCompleted(ResearchCompletion::Technology { player, tech }) => {
-                GameEvent::TechCompleted { player, tech }
-            }
-            Report::ResearchCompleted(ResearchCompletion::Civic { player, civic }) => {
-                GameEvent::CivicCompleted { player, civic }
-            }
-            Report::EraScoreAwarded {
-                player,
-                points,
-                total,
-                dedication,
-            } => GameEvent::EraScoreAwarded {
-                player,
-                points,
-                total,
-                dedication,
-            },
-            Report::PatronageWar {
-                a,
-                b,
-                declared: true,
-            } => GameEvent::WarDeclared {
-                aggressor: a,
-                target: b,
-            },
-            Report::PatronageWar {
-                a,
-                b,
-                declared: false,
-            } => GameEvent::PeaceMade { a, b },
-            _ => unreachable!(),
-        });
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
@@ -130,10 +24,9 @@ pub(crate) fn opening_income(
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
-    events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
-    let statement = opening_before_faith(world, actor, cities, events, scope);
+    let statement = opening_before_faith(world, actor, cities, scope);
     credit_faith(world, actor, statement.gross.faith);
     statement
 }
@@ -150,7 +43,6 @@ pub(super) fn opening_before_faith(
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
-    events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
     let rules = world.rules();
@@ -166,7 +58,6 @@ pub(super) fn opening_before_faith(
     if progression::credit_science_q8(world, actor, opening.total.science).is_some() {
         opening = budget(world.state(), cities);
     }
-    report_progress(world, events);
 
     let tax = opening.gold;
     let sample = opening.sample();
@@ -182,11 +73,11 @@ pub(super) fn opening_before_faith(
     // A repeated deficit can lose a Retainers garrison even when
     // the bankruptcy penalty itself stays in the same tier.
     let before_tax = (p.bankruptcy_amenities, p.units.len());
-    economy::treasury::settle_precise(world, actor, net_precise, opening.unit_disc, events);
+    economy::treasury::settle_precise(world, actor, net_precise, opening.unit_disc);
 
     let expired_deals = match scope {
-        Scope::Live => diplomacy::deals::after_tax(world, events),
-        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(world, actor, events),
+        Scope::Live => diplomacy::deals::after_tax(world),
+        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(world, actor),
     };
 
     if scope == Scope::Live {
@@ -210,10 +101,10 @@ pub(super) fn opening_before_faith(
     }
     let culture = opening.total.culture;
     let completed = progression::credit_culture_q8(world, actor, opening.total.culture);
-    report_progress(world, events);
+
     let tourism = match scope {
         Scope::Live => {
-            progression::culture::settle_with_notices(world, actor, events);
+            progression::culture::settle_with_notices(world, actor);
             Default::default()
         }
         Scope::OwnerForecast => progression::culture::forecast(world, actor),
@@ -238,11 +129,7 @@ pub(super) fn opening_before_faith(
 
 /// From passive religion through Governors::DoTurn. Return extraction
 /// at collection time for power dispatch following city turns.
-pub(super) fn activate_components(
-    w: &mut crate::WorldMut<'_>,
-    actor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) -> [i32; 64] {
+pub(super) fn activate_components(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     progression::religion::settle_pressure(w, actor);
     progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
@@ -252,8 +139,8 @@ pub(super) fn activate_components(
     // subsequent luxury allocation and city turns see the new
     // weariness penalties, including recovery after peace.
     diplomacy::weariness::settle(w, actor);
-    diplomacy::congress::report_points(w, actor, events);
-    crate::espionage::return_spies(w, actor, events);
+    diplomacy::congress::report_points(w, actor);
+    crate::espionage::return_spies(w, actor);
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);
     progression::parks::settle(w, actor);
@@ -271,6 +158,6 @@ pub(super) fn activate_components(
     // in time for this activation's individual city turns.
     diplomacy::influence::advance(w, actor);
     // A conversion or quest may have changed patronage.
-    super::align_minors(w, events);
+    super::align_minors(w);
     extracted
 }

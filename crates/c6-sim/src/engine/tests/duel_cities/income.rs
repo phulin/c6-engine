@@ -43,7 +43,7 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     assert_eq!(economy::city_net_amenities(r, w.state(), second), -1);
     assert_eq!(opening.total.gold, (1408 + 281) + (128 + 12));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.finish_activation(ROME, &mut Vec::new());
+    sim.finish_activation(ROME);
     let p = sim.state().players().get(CHINA).unwrap();
     assert_eq!(p.faith_precise(), 4 * TICK);
     assert_eq!(p.treasury_income.net, opening.net_precise());
@@ -61,7 +61,7 @@ fn a_single_tick_below_minus_nine_reaches_the_next_disband_line() {
     let mut w = s.world_mut(&mut context);
     for (initial, penalty) in [(TICK, 1), (0, 2)] {
         w.player_mut(CHINA).unwrap().set_gold_precise(initial);
-        economy::treasury::settle_precise(&mut w, CHINA, -900 * CENT - TICK, 0, &mut Vec::new());
+        economy::treasury::settle_precise(&mut w, CHINA, -900 * CENT - TICK, 0);
         let p = w.state().players().get(CHINA).unwrap();
         assert_eq!(p.bankruptcy_amenities, penalty);
         assert_eq!(p.gold_precise(), 0);

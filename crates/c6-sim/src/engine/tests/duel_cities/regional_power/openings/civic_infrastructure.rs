@@ -9,7 +9,8 @@ fn activate(s: &GameState) -> (Simulator, Vec<GameEvent>) {
     let run = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let mut events = vec![];
-        sim.finish_activation(ROME, &mut events);
+        sim.finish_activation(ROME);
+        events.extend(sim.runtime_mut().take_events());
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         (sim, events)
     };

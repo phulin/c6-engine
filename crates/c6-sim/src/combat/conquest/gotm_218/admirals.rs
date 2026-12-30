@@ -176,7 +176,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
         mission: Mission::ListeningPost,
     };
     espionage::validate(r, w.state(), a, listen).unwrap();
-    espionage::apply(&mut w, a, listen, &mut vec![]);
+    espionage::apply(&mut w, a, listen);
     assert_eq!(strength(w.state()), before + 3);
     intelligence::deactivate(&mut w, a);
     let contact = w.state().intelligence().contact(a, b).unwrap();

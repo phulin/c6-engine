@@ -76,7 +76,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
         ]
     );
     let mut events = Vec::new();
-    crate::engine::report_progress(&mut w, &mut events);
+    events.extend(w.runtime_mut().take_events());
     let payments = events
         .iter()
         .filter_map(|e| match e {

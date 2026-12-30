@@ -23,7 +23,7 @@ impl PlayerEdit<'_> {
                 Eureka(t) => self.player.tech_progress[t.index()],
                 Inspiration(c) => self.player.civic_progress[c.index()],
             };
-            self.output.reports.progress.push(Report::ResearchBoosted {
+            self.output.events.push(crate::GameEvent::ResearchBoosted {
                 player: self.player.id,
                 reward,
                 progress_before: progress.div_euclid(100),
@@ -96,12 +96,12 @@ impl PlayerEdit<'_> {
     pub fn finish_tech(&mut self, kind: TechKind) {
         debug_assert!(self.has_tech(kind));
         self.set_tech_progress_precise(kind.index(), 0);
-        self.output.reports.progress.push(Report::ResearchCompleted(
-            ResearchCompletion::Technology {
-                player: self.player.id,
-                tech: kind,
-            },
-        ));
+        #[cfg(feature = "native-replay")]
+        self.output.tech_choices.insert(self.player.id.index());
+        self.output.events.push(crate::GameEvent::TechCompleted {
+            player: self.player.id,
+            tech: kind,
+        });
         if self.current_tech == Some(kind) {
             let known = self.techs;
             self.player.current_tech = advance(&mut self.player.queued_techs, |item| {
@@ -129,14 +129,13 @@ impl PlayerEdit<'_> {
     /// SetCulturalProgress reports discovery after all SetCivic listeners return.
     pub fn finish_civic(&mut self, kind: CivicKind) {
         debug_assert!(self.has_civic(kind));
+        #[cfg(feature = "native-replay")]
+        self.output.civic_choices.push((self.player.id, kind));
         self.set_civic_progress_precise(kind.index(), 0);
-        self.output
-            .reports
-            .progress
-            .push(Report::ResearchCompleted(ResearchCompletion::Civic {
-                player: self.player.id,
-                civic: kind,
-            }));
+        self.output.events.push(crate::GameEvent::CivicCompleted {
+            player: self.player.id,
+            civic: kind,
+        });
         if self.current_civic == Some(kind) {
             let known = self.civics;
             self.player.current_civic = advance(&mut self.player.queued_civics, |item| {

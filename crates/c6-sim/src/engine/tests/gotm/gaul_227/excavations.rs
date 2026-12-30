@@ -62,7 +62,7 @@ fn gotm_227_excavation_reports_and_museum() {
     // Citizen list index for the stored Gaul modern female 9.
     w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(38));
     let mut events = Vec::new();
-    crate::engine::turn::income::report_progress(&mut w, &mut events);
+    events.extend(w.runtime_mut().take_events());
     let barb = PlayerId::new(63);
     let rival = PlayerId::new(1);
     for (n, (source, actor, era, opponent, seed)) in [
@@ -104,8 +104,9 @@ fn gotm_227_excavation_reports_and_museum() {
         // Each era's five definitions are still unused at this dig.
         *w.gameplay_rng() = StockRng::from_seed(seed);
         events.clear();
-        let artifact = archaeology::extract(&mut w, A, unit, site, &mut events);
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        let artifact = archaeology::extract(&mut w, A, unit, site);
+        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(artifact.kind as u32, num(&row[3]));
         assert_eq!(artifact.origin, actor);
         assert_eq!(
@@ -140,7 +141,7 @@ fn gotm_227_excavation_reports_and_museum() {
         );
         assert!(archaeology::choices(w.state(), A).any(|p| p == origin));
         events.clear();
-        let work = archaeology::choose(&mut w, A, origin, &mut events).unwrap();
+        let work = archaeology::choose(&mut w, A, origin).unwrap();
         let placed = work.artifact.unwrap();
         assert_eq!(placed.origin, origin);
         assert_eq!(work.slot.index as usize, n);
@@ -163,7 +164,7 @@ fn gotm_227_excavation_reports_and_museum() {
         if n == 0 {
             w.set_turn(182);
             progression::grant_technology(&mut w, A, d.combustion);
-            crate::engine::turn::income::report_progress(&mut w, &mut events);
+            events.extend(w.runtime_mut().take_events());
         }
     }
     assert!(w.state().units().get(unit).is_none());
@@ -225,7 +226,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         a.dedications.insert(Dedication::WishYouWereHere as usize);
     });
     let mut events = Vec::new();
-    crate::engine::turn::income::report_progress(&mut w, &mut events);
+    events.extend(w.runtime_mut().take_events());
     for (actor, unit, q) in [
         (A, older, 23),
         (A, older, 25),
@@ -247,8 +248,9 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         w.edit_archaeology(|a| a.sites.push(site));
         let start = w.state().intelligence().occurrences().len();
         events.clear();
-        archaeology::extract(&mut w, actor, unit, site, &mut events);
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        archaeology::extract(&mut w, actor, unit, site);
+        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_events());
         let news = &w.state().intelligence().occurrences()[start..];
         if q == 23 {
             let kinds: Vec<_> = news
@@ -287,7 +289,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
             assert!(news.is_empty());
         }
         events.clear();
-        archaeology::choose(&mut w, actor, actor, &mut events).unwrap();
+        archaeology::choose(&mut w, actor, actor).unwrap();
         if q == 26 {
             assert_eq!(
                 &events[1..],

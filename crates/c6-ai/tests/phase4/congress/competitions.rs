@@ -138,7 +138,7 @@ fn injection_windows_use_the_living_roster_and_one_random_proposal() {
             }
             w.set_world_era(era);
             w.set_turn(30);
-            advance(w, &mut vec![]);
+            advance(w);
         });
         let c = sim.state().congress();
         assert_eq!(

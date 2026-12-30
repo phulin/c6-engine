@@ -69,9 +69,8 @@ impl WorldMut<'_> {
     pub fn report_trading_post(&mut self, report: crate::state::reports::TradingPostReport) {
         self.runtime
             .output
-            .reports
-            .progress
-            .push(Report::TradingPostCreated(report));
+            .events
+            .push(crate::GameEvent::TradingPostCreated(report));
     }
 
     /// A transfer destroys the old trade component. Retire reports only

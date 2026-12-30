@@ -12,7 +12,7 @@ mod orders;
 #[cfg(test)]
 mod tests;
 mod turn;
-pub(crate) use turn::income::{Scope as IncomeScope, opening_income, report_progress};
+pub(crate) use turn::income::{Scope as IncomeScope, opening_income};
 mod validation;
 
 pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};
@@ -85,8 +85,6 @@ pub struct Simulator {
     opening_policies: std::collections::VecDeque<(PlayerId, OpeningPolicy)>,
     #[cfg(feature = "native-replay")]
     external_ai: bool,
-    #[cfg(feature = "native-replay")]
-    progression_responses: Vec<validation::ProgressionResponse>,
     #[cfg(feature = "native-replay")]
     finished_orders: Option<PlayerId>,
     #[cfg(feature = "native-replay")]
@@ -277,7 +275,7 @@ impl Simulator {
     pub fn finish_recorded_orders(&mut self) {
         let actor = self.state.active_player();
         assert!(self.external_ai && self.finished_orders.is_none());
-        self.finish_orders_and_contacts(actor, &mut Vec::new());
+        self.finish_orders_and_contacts(actor);
 
         self.finished_orders = Some(actor);
     }
@@ -361,8 +359,6 @@ impl Simulator {
             opening_policies: Default::default(),
             #[cfg(feature = "native-replay")]
             external_ai: false,
-            #[cfg(feature = "native-replay")]
-            progression_responses: Vec::new(),
             #[cfg(feature = "native-replay")]
             finished_orders: None,
             #[cfg(feature = "native-replay")]

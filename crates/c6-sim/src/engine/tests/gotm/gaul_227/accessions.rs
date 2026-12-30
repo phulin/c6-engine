@@ -350,7 +350,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                 }
                 assert_eq!(target, None);
                 let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-                sim.continue_activation(free, &mut vec![]);
+                sim.continue_activation(free);
                 s = sim.snapshot();
                 let f = s
                     .cities()
@@ -429,13 +429,8 @@ fn gotm_227_independent_treasury_and_defenders() {
         assert_eq!(budget.total.gold, 0);
         assert_eq!(budget.gold.units, if first { 1200 } else { 600 });
         let mut events = vec![];
-        treasury::settle_precise(
-            &mut w,
-            free,
-            budget.net_precise(),
-            budget.unit_disc,
-            &mut events,
-        );
+        treasury::settle_precise(&mut w, free, budget.net_precise(), budget.unit_disc);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             events.contains(&GameEvent::UnitDisbanded {
                 player: free,

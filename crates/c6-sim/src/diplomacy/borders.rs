@@ -2,7 +2,6 @@
 //! activation invalidates it. Use the observer's army reports as they stood
 //! at that signal, including units that have since moved out of sight.
 use super::{sessions, statements};
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, diplomacy::PromiseKind::Troops};
 use c6_core::{EntityId, PlayerId};
@@ -38,7 +37,7 @@ fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) ->
     false
 }
 
-pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId) {
     let r = w.rules();
     for index in 0..w.state().players().slot_count() {
         let owner = PlayerId::from_index(index);
@@ -76,21 +75,21 @@ pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId, events: &mut Vec<Game
             }
         }
         w.set_requirements(owner, other, req);
-        refresh(w, owner, other, events);
+        refresh(w, owner, other);
     }
 }
 
 /// Recheck the cached spatial requirement after peace or first contact.
-pub(crate) fn treaties(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn treaties(w: &mut WorldMut<'_>) {
     for index in 0..w.state().diplomacy().tracked_pairs().len() {
         let (a, b, req) = w.state().diplomacy().tracked_pairs()[index];
         if req.near_border && !req.border_applied {
-            refresh(w, a, b, events);
+            refresh(w, a, b);
         }
     }
 }
 
-fn refresh(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, events: &mut Vec<GameEvent>) {
+fn refresh(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let s = w.state();
     let d = s.diplomacy();
     let mut req = d.requirements(owner, other);
@@ -120,6 +119,6 @@ fn refresh(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, events: &mut 
             .promise(owner, other, Troops)
             .requested
     {
-        statements::request(Troops, w, owner, other, events);
+        statements::request(Troops, w, owner, other);
     }
 }

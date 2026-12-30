@@ -255,16 +255,16 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 }
 
 impl Activation {
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         match self.0 {
-            Plan::Publish(work) => progression::works::publish(w, work, events),
-            Plan::SpendCharge(plan) => plan.apply(w, actor, events),
+            Plan::Publish(work) => progression::works::publish(w, work),
+            Plan::SpendCharge(plan) => plan.apply(w, actor),
         }
     }
 }
 
 impl ChargedAction {
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         let r = w.rules();
         use Effect::*;
         // An engineer who finishes a wonder with the last activation
@@ -332,7 +332,7 @@ impl ChargedAction {
                 }
                 TakeSuzerainty => {
                     let minor = w.state().board().owner(plot).unwrap();
-                    crate::diplomacy::influence::take_suzerainty(w, actor, minor, events);
+                    crate::diplomacy::influence::take_suzerainty(w, actor, minor);
                 }
                 AbsorbMinor(amount) => {
                     if let Some(id) = self.city {
@@ -554,7 +554,7 @@ impl ChargedAction {
                         _ => unreachable!(),
                     };
                     if let Some(item) = economy::grant_production(w, city, amount) {
-                        events.push(GameEvent::ProductionCompleted { city, item });
+                        w.notify(GameEvent::ProductionCompleted { city, item });
                     }
                     if effect == PurchaseProduction {
                         w.player_mut(actor)

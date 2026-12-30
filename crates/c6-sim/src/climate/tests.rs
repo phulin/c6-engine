@@ -36,7 +36,8 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
     for n in 1..=7u8 {
         w.set_turn(u32::from(n) + 1);
-        advance(&mut w, &mut events);
+        advance(&mut w);
+        events.extend(w.runtime_mut().take_events());
         let c = w.state().climate();
         assert_eq!(c.total_co2(rules, w.state().game_speed()), 2001);
         assert_eq!(c.level(rules, w.state().game_speed()), 8);
@@ -55,7 +56,8 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     }
     recapture(&mut w, A, 2_600_000, 0);
     w.set_turn(9);
-    advance(&mut w, &mut events);
+    advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.phase, 7);
@@ -83,7 +85,7 @@ fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     consume(&mut w, B, ResourceKind::Oil, 1, Usage::Power);
     w.player_mut(B).unwrap().set_alive(false);
     w.set_turn(2);
-    advance(&mut w, &mut Vec::new());
+    advance(&mut w);
     let c = w.state().climate();
     assert_eq!(c.project_emissions, 768);
     assert_eq!(
@@ -137,8 +139,8 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         consume(&mut w, A, ResourceKind::Coal, 0, Usage::Power);
         consume(&mut w, A, ResourceKind::Coal, -1, Usage::Power);
         let mut events = Vec::new();
-        crate::engine::report_progress(&mut w, &mut events);
-        crate::engine::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             events,
             [(ResourceKind::Coal, 100), (ResourceKind::Oil, 1)].map(|(resource, amount)| {
@@ -210,12 +212,14 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
     let rng = *w.gameplay_rng();
     let mut events = Vec::new();
-    advance(&mut w, &mut events);
+    advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(*w.gameplay_rng(), rng);
     assert!(events.is_empty());
     assert_eq!(w.state().climate().phase, 0);
     w.set_turn(start + 1);
-    advance(&mut w, &mut events);
+    advance(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert_ne!(*w.gameplay_rng(), rng);
     assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase: 1 }]);
 }

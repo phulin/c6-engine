@@ -10,7 +10,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
     w.set_world_era(Era::Modern);
     w.set_turn(301);
     *w.gameplay_rng() = StockRng::from_seed(96);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let mut sim = restore(&s);
     let fair = Target::Competition(Kind::WorldsFair);
     for actor in [A, B] {
@@ -61,7 +61,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.congress_review().next().is_none());
@@ -83,7 +83,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(361);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(

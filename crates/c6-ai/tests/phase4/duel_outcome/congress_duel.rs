@@ -148,10 +148,10 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     diplomacy::settle_influence(&mut w, A);
     assert_eq!(favor(w.state(), A), 1);
     w.set_turn(150);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     assert!(w.state().congress().agenda.is_empty());
     w.set_turn(151);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let agenda = w.state().congress().agenda.clone();
     assert_eq!(agenda.len(), 2);
     assert!(!matches!(

@@ -62,10 +62,10 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
             let unit = spawn(w, A, UnitKind::Warrior, 4);
             w.set_world_era(Era::Modern);
             w.set_turn(29);
-            advance(w, &mut vec![]);
+            advance(w);
             assert!(w.state().congress().agenda.is_empty());
             w.set_turn(30);
-            advance(w, &mut vec![]);
+            advance(w);
             unit
         },
     );
@@ -642,7 +642,7 @@ fn disabled_diplomatic_victory_skips_injection_while_regular_congress_continues(
             ..Default::default()
         });
         w.set_turn(30);
-        advance(w, &mut vec![]);
+        advance(w);
     });
     let s = sim.state();
     let agenda = &s.congress().agenda;

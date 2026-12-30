@@ -37,7 +37,7 @@ pub const INTERVAL: u32 = 30;
 
 /// Player::Congress::DoTurn combines resolution, civic and other changes
 /// into one signed notification before espionage. Zero changes are silent.
-pub(crate) fn report_points(w: &mut WorldMut<'_>, player: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn report_points(w: &mut WorldMut<'_>, player: PlayerId) {
     let p = w.state().players().get(player).unwrap();
     let change = p
         .diplomatic_victory_points
@@ -46,7 +46,7 @@ pub(crate) fn report_points(w: &mut WorldMut<'_>, player: PlayerId, events: &mut
         w.player_mut(player)
             .unwrap()
             .record_diplomatic_victory_points();
-        events.push(GameEvent::DiplomaticVictoryPointsChanged { player, change });
+        w.notify(GameEvent::DiplomaticVictoryPointsChanged { player, change });
     }
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     });
 }
 
-pub(crate) fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn resolve(world: &mut WorldMut<'_>) {
     let rules = world.rules();
     let speed = world.state().game_speed();
     let mut ballots = Vec::new();
@@ -141,7 +141,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     if matches!(agenda.first(), Some(Issue::Emergency(_))) {
         for issue in agenda {
             if let Issue::Emergency(key) = issue {
-                emergency::decide(world, key, &ballots, events);
+                emergency::decide(world, key, &ballots);
             }
         }
         return;
@@ -204,15 +204,15 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             }
         }
         world.edit_congress(|c| c.record_decision(turn, winner, &ballots));
-        events.push(GameEvent::ResolutionPassed(winner));
+        world.notify(GameEvent::ResolutionPassed(winner));
     }
     crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
-        competitions::decide(world, kind, &ballots, events);
+        competitions::decide(world, kind, &ballots);
     }
 }
 
-pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub fn advance(world: &mut WorldMut<'_>) {
     let rules = world.rules();
     let turn = world.state().turn();
     let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
@@ -227,7 +227,7 @@ pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     {
         return;
     }
-    if emergency::open(world, events) {
+    if emergency::open(world) {
         store_favor(world);
         return;
     }
@@ -255,7 +255,7 @@ pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
         session.agenda = selection;
     });
     store_favor(world);
-    events.push(GameEvent::CongressOpened);
+    world.notify(GameEvent::CongressOpened);
 }
 
 fn store_favor(w: &mut WorldMut<'_>) {

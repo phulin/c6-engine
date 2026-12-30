@@ -63,7 +63,7 @@ fn conversion_enters_roster_after_barbarian_activation() {
     let old = world::spawn_unit(&mut w, barb, UnitKind::Warrior, plot, Some(tribe));
     w.edit_unit(old, |u| u.hp = 54);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.continue_activation(barb, &mut vec![]);
+    sim.continue_activation(barb);
     let s = sim.state();
     assert!(!s.board().has_camp(plot));
     assert!(!s.tribes()[tribe.index()].alive);
@@ -79,7 +79,7 @@ fn conversion_enters_roster_after_barbarian_activation() {
     let unit = s.units().get(new).unwrap();
     assert_eq!((unit.hp, unit.plot, unit.tribe), (54, plot, None));
     assert_eq!(s.captured_from(new), None);
-    sim.advance_roster(barb, &mut vec![]);
+    sim.advance_roster(barb);
     let p = sim.state().players().get(minor).unwrap();
     assert_eq!(p.era, Era::Ancient);
     assert_eq!(p.science_overflow_precise(), 640 * TICK);
@@ -165,7 +165,7 @@ fn gotm_222_hunza() {
             .unwrap();
         w.player_mut(barb).unwrap().grant_barbarian_tech(tech);
     }
-    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
+    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb);
 
     context.verify_matches_rebuild(&s).unwrap();
     let mut w = s.world_mut(&mut context);
@@ -208,13 +208,7 @@ fn gotm_222_hunza() {
             .unwrap();
             p.set_current_civic(Some(next));
         }
-        crate::engine::opening_income(
-            &mut w,
-            owner,
-            &mut vec![],
-            &mut vec![],
-            crate::engine::IncomeScope::Live,
-        );
+        crate::engine::opening_income(&mut w, owner, &mut vec![], crate::engine::IncomeScope::Live);
         progression::activate_era(&mut w, owner);
         // Supply the growth and building after income. Their yield steps
         // are observable in the next global turn's summary.
@@ -309,7 +303,7 @@ fn ancient_conversion_has_one_initial_era_after_reload() {
     w.set_turn(80);
     let site = PlotId::new(34);
     reserve(&mut w, site, 120);
-    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
+    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let owner = s.city_at_plot(site).unwrap().1.owner;
     progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
@@ -383,7 +377,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
         w.set_world_era(start);
         reserve(&mut w, PlotId::new(site), 120);
         w.set_clan_seats(vec![(identity, Difficulty::Deity)]);
-        world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
+        world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb);
         let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
         assert_eq!(s.players().get(owner).unwrap().era, start);
         assert_eq!(era_signals(&s, owner), expected[..1]);

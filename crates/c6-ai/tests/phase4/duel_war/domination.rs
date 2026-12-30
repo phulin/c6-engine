@@ -377,7 +377,7 @@ fn only_off_map_agents_resume_after_liberation() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(4);
-    c6_sim::espionage::settle(&mut w, B, &mut Vec::new());
+    c6_sim::espionage::settle(&mut w, B);
     assert_eq!(
         state.players().get(B).unwrap().espionage.spies,
         [None, None, Some(agent(A, home))]

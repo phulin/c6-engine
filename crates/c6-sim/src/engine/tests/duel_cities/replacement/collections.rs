@@ -201,7 +201,7 @@ fn complete_mission(sim: &Simulator) -> Simulator {
         .map(StockRng::from_seed)
         .find(|&rng| rng.clone().below(216) == 215)
         .unwrap();
-    espionage::settle(&mut w, ROME, &mut Vec::new());
+    espionage::settle(&mut w, ROME);
     ready(s)
 }
 

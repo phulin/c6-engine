@@ -310,7 +310,7 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     let mut second = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);
     for sim in [&mut first, &mut second] {
-        sim.finish_activation(ROME, &mut Vec::new());
+        sim.finish_activation(ROME);
         let state = sim.state();
         let player = state.players().get(CHINA).unwrap();
         assert_eq!(
@@ -502,7 +502,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         285,
         climate::Usage::Power,
     );
-    climate::advance(&mut w, &mut vec![]);
+    climate::advance(&mut w);
     assert_eq!(w.state().climate().phase, 1);
     assert_eq!(
         w.state().climate().total_co2(r, w.state().game_speed()),
@@ -512,7 +512,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         let s = sim.state();
         let player = s.players().get(CHINA).unwrap();
         assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 0);
@@ -531,12 +531,13 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
             if sim.state().active_player() == ROME {
                 break;
             }
-            sim.finish_activation(sim.state().active_player(), &mut events);
+            sim.finish_activation(sim.state().active_player());
+            events.extend(sim.runtime_mut().take_events());
         }
         assert!(events.contains(&GameEvent::ClimatePhaseChanged { phase: 2 }));
         assert!(!events.iter().any(|x| matches!(x, GameEvent::Disaster(_))));
         assert!(sim.state().board().flooded_count() > 0);
-        sim.finish_activation(ROME, &mut vec![]);
+        sim.finish_activation(ROME);
         let s = sim.state();
         assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 20);
         assert_eq!(s.cities().get(remote).unwrap().temporary_power(), 0);
@@ -583,7 +584,14 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
             w.edit_city(home, |c| c.queue.clear());
         }
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
-        power::dispatch_with_notices(&mut w, CHINA, None, |e| notices.push((turn, e)));
+        power::dispatch_with_notices(&mut w, CHINA, None);
+        notices.extend(
+            w.runtime_mut()
+                .take_events()
+                .into_iter()
+                .filter(|e| matches!(e, crate::GameEvent::CityUnpowered { .. }))
+                .map(|e| (turn, e)),
+        );
     }
     let warning = GameEvent::CityUnpowered {
         owner: CHINA,
@@ -608,7 +616,8 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
     let mut events = vec![];
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     assert!(events.contains(&warning));
     assert_eq!(
         sim.state().cities().get(home).unwrap().last_power_notice,
@@ -729,7 +738,7 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     economy::create_building(&mut w, home, BuildingKind::ResearchLab);
     economy::create_building(&mut w, home, BuildingKind::Lighthouse);
     assert_eq!(panel(&w), (0, 0, 0));
-    diplomacy::deals::start_round(&mut w, &mut vec![]);
+    diplomacy::deals::start_round(&mut w);
     assert_eq!(panel(&w), (2, 3, 1));
     assert!(w.state().cities().get(home).unwrap().ever_generated_power);
     economy::create_building(&mut w, home, BuildingKind::Factory);
@@ -744,6 +753,6 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     assert_eq!(panel(&w), (4, 5, 1));
     pillage(&mut w, home, BuildingKind::Factory);
     w.set_turn(32);
-    diplomacy::deals::start_round(&mut w, &mut vec![]);
+    diplomacy::deals::start_round(&mut w);
     assert_eq!(panel(&w), (0, 3, 3));
 }

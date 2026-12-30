@@ -71,7 +71,7 @@ fn gotm_226_first_mali_excavations() {
             Some(site)
         );
         let score = w.state().players().get(MALI).unwrap().ages.era_score;
-        let artifact = archaeology::extract(&mut w, MALI, unit, site, &mut Vec::new());
+        let artifact = archaeology::extract(&mut w, MALI, unit, site);
         assert_eq!(artifact.kind, kind);
         assert_eq!(
             w.state().players().get(MALI).unwrap().ages.era_score,
@@ -80,7 +80,7 @@ fn gotm_226_first_mali_excavations() {
         let excavator = w.state().units().get(unit).unwrap();
         assert!(excavator.movement.is_zero() && excavator.has_moved);
         assert!(archaeology::choices(w.state(), MALI).any(|p| p == origin));
-        let placed = archaeology::choose(&mut w, MALI, origin, &mut Vec::new()).unwrap();
+        let placed = archaeology::choose(&mut w, MALI, origin).unwrap();
         assert_eq!(placed.artifact.unwrap().origin, origin);
         let c = w.state().cities().get(city).unwrap();
         let (y, t) = works::owner_output(r, w.state(), c);
@@ -119,11 +119,11 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         }
         let before = w.state().units().get(guard).unwrap().movement;
-        archaeology::extract(&mut w, MALI, unit, site, &mut Vec::new());
+        archaeology::extract(&mut w, MALI, unit, site);
         let saved = w.state().units().get(guard).unwrap();
         assert_eq!((saved.movement, saved.has_moved), (before, !spent));
         assert_eq!(w.state().units().get(unit).unwrap().has_moved, !spent);
-        archaeology::choose(&mut w, MALI, MALI, &mut Vec::new()).unwrap();
+        archaeology::choose(&mut w, MALI, MALI).unwrap();
         assert!(w.state().units().get(unit).unwrap().escort.is_some());
     }
 }
@@ -179,7 +179,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
             .map(StockRng::from_seed)
             .find(|rng| (*rng).clone().draw_index(options) == draw)
             .unwrap();
-        let find = archaeology::extract(&mut w, MALI, unit, site, &mut Vec::new());
+        let find = archaeology::extract(&mut w, MALI, unit, site);
         assert_eq!(find.kind, kind);
         assert_eq!(
             w.state()
@@ -190,8 +190,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
                 .origin,
             site.actor
         );
-        let work =
-            archaeology::choose(&mut w, MALI, PlayerId::new(origin), &mut Vec::new()).unwrap();
+        let work = archaeology::choose(&mut w, MALI, PlayerId::new(origin)).unwrap();
         assert_eq!(
             w.state().archaeology().excavation(find).unwrap().artifact,
             work.artifact.unwrap()
@@ -215,7 +214,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
         to: last(b),
     };
     works::validate(r, w.state(), MALI, swap).unwrap();
-    works::apply(&mut w, swap, &mut Vec::new());
+    works::apply(&mut w, swap);
     assert_eq!(w.state().archaeology().excavations, before);
     assert_eq!([a, b].map(|city| output(w.state(), city)), [18, 9]);
     let row = pair["city_entities"]

@@ -303,7 +303,7 @@ fn overlapping_grants_expel_only_on_final_directional_expiry() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_turn(turn);
-        diplomacy::deals::settle(&mut w, &mut vec![]);
+        diplomacy::deals::settle(&mut w);
         assert_eq!(foreign(&s, u, B), turn < 12);
         assert_eq!(foreign(&s, v, A), turn < 15);
         sim = Simulator::from_snapshot(s).with_runtime_verification(true);

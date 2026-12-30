@@ -82,7 +82,7 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
         };
         let offer =
             deals::prepare(r, w.state(), ROME, DealOrder::Offer { to: CHINA, terms }).unwrap();
-        deals::apply(&mut w, offer, &mut vec![]);
+        deals::apply(&mut w, offer);
         let proposal = Box::new(w.state().diplomacy().deals()[0].clone());
         assert!(proposal.terms.attachments.contains(&Attachment::City {
             city,
@@ -115,7 +115,7 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
         }
         let decline =
             deals::prepare(r, w.state(), CHINA, DealOrder::Decline { from: ROME }).unwrap();
-        deals::apply(&mut w, decline, &mut vec![]);
+        deals::apply(&mut w, decline);
         assert!(w.state().diplomacy().deals().is_empty());
     }
 }
@@ -194,7 +194,6 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
             spy: 0,
             mission: Mission::Counterspy,
         },
-        &mut vec![],
     );
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {

@@ -305,7 +305,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
         for game in [&mut sim, &mut copy] {
             let mut w = game.world_mut();
             w.set_turn(300 + phase);
-            climate::advance(&mut w, &mut Vec::new());
+            climate::advance(&mut w);
 
             game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }

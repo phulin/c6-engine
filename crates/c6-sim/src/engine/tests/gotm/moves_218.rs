@@ -82,7 +82,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
             .visible
             .contains(2736)
     );
-    sim.continue_activation(actor, &mut vec![]);
+    sim.continue_activation(actor);
     for (id, plot, order, moves, defense) in orders {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(

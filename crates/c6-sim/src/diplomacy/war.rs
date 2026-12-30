@@ -135,55 +135,32 @@ pub(super) fn peace_eligible(
 
 pub fn apply_declare_war(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     let cause = super::casus::default_cause(w.state(), actor, target);
-    declare_with_cause(w, actor, target, cause, &mut Vec::new());
+    declare_with_cause(w, actor, target, cause);
 }
 
 pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
-    peace(w, actor, target, &mut Vec::new());
-}
-
-pub(crate) fn defer(w: &mut WorldMut<'_>, reports: Vec<GameEvent>) {
-    for event in reports {
-        match event {
-            crate::GameEvent::WarDeclared { aggressor, target } => {
-                w.report_patronage_war(aggressor, target, true)
-            }
-            crate::GameEvent::PeaceMade { a, b } => w.report_patronage_war(a, b, false),
-            _ => unreachable!("minor alignment reports only war transitions"),
-        }
-    }
+    peace(w, actor, target);
 }
 
 // Both participants' Influence listeners test the same minor and major.
 // SetAtWar meets the parties before recording the outer declaration, so
 // both nested signals finish first. The contact itself is already known.
-pub(super) fn on_minor_contact(
-    w: &mut WorldMut<'_>,
-    major: PlayerId,
-    minor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn on_minor_contact(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId) {
     for _ in [major, minor] {
         if let Some(patron) = w.state().suzerain(minor)
             && w.state().diplomacy().at_war(major, patron)
         {
-            begin(w, minor, major, WarCause::Suzerain(patron), events);
+            begin(w, minor, major, WarCause::Suzerain(patron));
         }
     }
 }
 
-fn begin(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-    events: &mut Vec<GameEvent>,
-) {
+fn begin(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     let rules = w.rules();
     // XP2 SetAtWar meets the players before recording the war. A minor
     // following its suzerain can be the opponent's first contact with it.
     // Survey its capital and draw the quest before begin_war cancels it.
-    progression::boosts::met_with_events(w, a, b, events);
+    progression::boosts::met(w, a, b);
     // IndividualDeclareWarOn removes visitors on both sides. Only a
     // directly attacked host also blocks and clears the real delegation.
     let influence = [(a, b), (b, a)].into_iter().find_map(|(sender, host)| {
@@ -233,7 +210,7 @@ fn begin(
     }
     crate::movement::borders::war_change(w, a, b);
     crate::economy::trade::cancel_routes_between(w, a, b);
-    events.push(GameEvent::WarDeclared {
+    w.notify(GameEvent::WarDeclared {
         aggressor: a,
         target: b,
     });
@@ -258,19 +235,13 @@ fn begin(
                 continue;
             };
             if w.state().diplomacy().at_war(patron, opponent) {
-                begin(w, minor, opponent, WarCause::Suzerain(patron), events);
+                begin(w, minor, opponent, WarCause::Suzerain(patron));
             }
         }
     }
 }
 
-fn finish(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    treaty: bool,
-    events: &mut Vec<GameEvent>,
-) {
+fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
     let rules = w.rules();
     let links = [(b, a), (a, b)].map(|(donor, viewer)| {
         (
@@ -297,74 +268,45 @@ fn finish(
         w.change_weariness(owner, other, -2000);
         crate::lifecycle::ownership::reset_occupation(w, owner, Some(other));
     }
-    events.push(GameEvent::PeaceMade { a, b });
+    w.notify(GameEvent::PeaceMade { a, b });
 }
 
-pub(crate) fn declare_with_cause(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn declare_with_cause(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     let rules = w.rules();
     if eligible(w.state(), a, b).is_err() || !super::casus::justified(rules, w.state(), a, b, cause)
     {
         return;
     }
-    declare_agreed(w, a, b, cause, events);
+    declare_agreed(w, a, b, cause);
 }
 
 /// Both joint and third-party war share declarations already justified
 /// by the terms. Recheck basic eligibility after automatic pact responses.
-pub(super) fn declare_agreed(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn declare_agreed(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     if eligible(w.state(), a, b).is_err() {
         return;
     }
-    expand(w, a, b, cause, events);
-    align_minors(w, events);
+    expand(w, a, b, cause);
+    align_minors(w);
 }
 
 /// Emergency declarations override normal eligibility.
-pub(super) fn emergency(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
-    expand(w, a, b, WarCause::Emergency, events);
+pub(super) fn emergency(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    expand(w, a, b, WarCause::Emergency);
 }
 
-fn expand(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-    events: &mut Vec<GameEvent>,
-) {
+fn expand(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     for (actor, target) in pairs(w.state(), a, b) {
         if !w.state().is_at_war(actor, target) {
-            individual(w, actor, target, cause, events);
+            individual(w, actor, target, cause);
         }
     }
 }
 
-fn individual(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-    events: &mut Vec<GameEvent>,
-) {
+fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     let rules = w.rules();
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
-    begin(w, a, b, cause, events);
+    begin(w, a, b, cause);
     if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
         return;
     }
@@ -394,7 +336,7 @@ fn individual(
             && !s.same_team(id, b)
             && eligible(s, id, a).is_ok()
         {
-            expand(w, id, a, WarCause::DefensivePact, events);
+            expand(w, id, a, WarCause::DefensivePact);
         }
         grievances(w, a, b, id, minor, patron, amount);
     }
@@ -494,42 +436,36 @@ pub(super) fn peace_on_liberation(w: &mut WorldMut<'_>, minor: PlayerId, liberat
             Some(WarCause::Suzerain(_))
         )
     {
-        let mut events = Vec::new();
-        individual_peace(w, minor, liberator, &mut events);
-        align_minors(w, &mut events);
+        individual_peace(w, minor, liberator);
+        align_minors(w);
     }
 }
 
 /// GrantPlayerSuzerainship requests peace even with a neutral city-state.
 /// IndividualMakePeaceWith waives the minimum turns but still checks the
 /// existing suzerain before it resets the war clock and unblocks envoys.
-pub(super) fn peace_for_suzerainty(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    minor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn peace_for_suzerainty(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     if !enemy_patron(w.state(), actor, minor) {
-        individual_peace(w, actor, minor, events);
-        align_minors(w, events);
+        individual_peace(w, actor, minor);
+        align_minors(w);
     }
 }
 
-pub(crate) fn peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     if !w.state().diplomacy().at_war(a, b) {
         return;
     }
     for (actor, target) in pairs(w.state(), a, b) {
         if w.state().diplomacy().at_war(actor, target) {
-            individual_peace(w, actor, target, events);
+            individual_peace(w, actor, target);
         }
     }
-    align_minors(w, events);
+    align_minors(w);
 }
 
-fn individual_peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, events: &mut Vec<GameEvent>) {
-    finish(w, a, b, true, events);
-    peace_listeners(w, a, b, None, events);
+fn individual_peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    finish(w, a, b, true);
+    peace_listeners(w, a, b, None);
 }
 
 fn peace_listeners(
@@ -537,7 +473,6 @@ fn peace_listeners(
     a: PlayerId,
     b: PlayerId,
     departing_patron: Option<PlayerId>,
-    events: &mut Vec<GameEvent>,
 ) {
     // Influence::OnPeaceDeclared also fires on neutral pairs, even
     // before contact. Each listener issues its own MakePeaceWith.
@@ -574,7 +509,7 @@ fn peace_listeners(
                 w.state().suzerain(b)
             };
             if !opposing.is_some_and(|p| w.state().is_at_war(id, p)) {
-                individual_peace(w, id, other, events);
+                individual_peace(w, id, other);
             }
         }
     }
@@ -588,15 +523,11 @@ fn living_minor(s: &GameState, id: PlayerId) -> bool {
 
 /// Reconcile missing war and peace transitions after changes in patronage.
 /// A stable relation here does not dispatch a fresh declaration.
-pub(crate) fn align_minors(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    align_patronage(w, events, None);
+pub(crate) fn align_minors(w: &mut WorldMut<'_>) {
+    align_patronage(w, None);
 }
 
-pub(super) fn align_patronage(
-    w: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-    changed: Option<(PlayerId, Option<PlayerId>)>,
-) {
+pub(super) fn align_patronage(w: &mut WorldMut<'_>, changed: Option<(PlayerId, Option<PlayerId>)>) {
     if let Some((minor, Some(old))) = changed {
         // UpdateSuzerain visits the departing city's wars in player order.
         // Only a major that started the war retains a direct claim. A
@@ -617,8 +548,8 @@ pub(super) fn align_patronage(
                 PlayerKind::CityState if !enemy_patron(s, minor, other) => {}
                 _ => continue,
             }
-            finish(w, minor, other, false, events);
-            peace_listeners(w, minor, other, Some(old), events);
+            finish(w, minor, other, false);
+            peace_listeners(w, minor, other, Some(old));
         }
     }
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
@@ -640,7 +571,7 @@ pub(super) fn align_patronage(
                     s.diplomacy().get(minor, opponent).initiated_war
                     && (patron != Some(old) || !s.diplomacy().at_war(old, opponent))
                 {
-                    finish(w, minor, opponent, patron == Some(old), events);
+                    finish(w, minor, opponent, patron == Some(old));
                 }
             }
         }
@@ -690,7 +621,7 @@ pub(super) fn align_patronage(
                     p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
                 })
             {
-                begin(w, minor, opponent, WarCause::Suzerain(patron), events);
+                begin(w, minor, opponent, WarCause::Suzerain(patron));
             }
         }
     }
@@ -720,7 +651,7 @@ pub(super) fn align_patronage(
                         .get(opponent)
                         .is_some_and(|p| p.alive && p.kind == kind)
                 {
-                    begin(w, minor, opponent, WarCause::Suzerain(patron), events);
+                    begin(w, minor, opponent, WarCause::Suzerain(patron));
                 }
             }
         }

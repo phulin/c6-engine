@@ -52,7 +52,7 @@ fn gotm_218_jong_promotion_notice() {
     assert_eq!(w.state().units().get(ship).unwrap().xp, 45);
     assert!(w.state().promotion_notice(actor).next().is_none());
     let mut sim = Simulator::from_snapshot(state);
-    sim.continue_activation(actor, &mut vec![]);
+    sim.continue_activation(actor);
     assert!(sim.state().promotion_notice(actor).eq([ship]));
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

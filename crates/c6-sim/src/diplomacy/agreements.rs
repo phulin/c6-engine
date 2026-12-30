@@ -1,7 +1,6 @@
 //! Joint war is bilateral. Third-party war commits only the side that
 //! offers to join the other signatory's existing conflict.
 use super::{casus, war};
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{
     GameState, PlayerKind,
@@ -100,7 +99,7 @@ pub(super) fn validate(r: &CompiledRules, s: &GameState, d: &Deal) -> Result<(),
     Ok(())
 }
 
-pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
+pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal) {
     // Keep war terms independent. Peace with a target ends only that
     // commitment, without canceling payments or renewing border access.
     for (from, to, kind, item) in items(d) {
@@ -118,9 +117,9 @@ pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>)
             terms,
             expires: d.expires,
         });
-        war::declare_agreed(w, from, target, cause, events);
+        war::declare_agreed(w, from, target, cause);
         if kind == Kind::Joint {
-            war::declare_agreed(w, to, target, cause, events);
+            war::declare_agreed(w, to, target, cause);
         }
     }
 }

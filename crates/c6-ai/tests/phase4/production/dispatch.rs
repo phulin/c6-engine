@@ -279,9 +279,11 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
         economy::power::settle(w, A);
         // Each activation has two recipients but only one conversion.
         let payments = w
-            .take_progress()
+            .runtime_mut()
+            .take_events()
+            .into_iter()
             .filter_map(|d| match d {
-                c6_sim::state::Report::ResourceConsumed {
+                c6_sim::GameEvent::ResourceConsumed {
                     resource, amount, ..
                 } => Some((resource, amount)),
                 _ => None,

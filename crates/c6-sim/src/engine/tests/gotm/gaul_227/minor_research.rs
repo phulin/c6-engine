@@ -242,7 +242,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     let previous = PlayerId::new(19);
     w.set_active_player(previous);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.advance_roster(previous, &mut Vec::new());
+    sim.advance_roster(previous);
     let s = sim.state();
     assert_eq!(s.active_player(), free);
     let p = s.players().get(free).unwrap();

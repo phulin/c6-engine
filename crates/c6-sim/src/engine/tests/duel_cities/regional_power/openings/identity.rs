@@ -138,7 +138,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     assert_eq!((a.population, a.worked_plots.len()), (2, 2));
     assert!(prediction.cities[2].yields.culture > a.before_production.yields.culture);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.finish_activation(ROME, &mut vec![]);
+    sim.finish_activation(ROME);
     let after = sim.state();
     let c = after.cities().get(edge).unwrap();
     assert_eq!(c.loyalty_q8(), a.loyalty_q8);
@@ -205,7 +205,7 @@ fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
     assert_eq!(a.loyalty_q8, 100 * 256);
     assert_eq!(a.worked_plots.len(), 1);
     let mut sim = Simulator::from_snapshot(s);
-    sim.finish_activation(ROME, &mut vec![]);
+    sim.finish_activation(ROME);
     let after = sim.state();
     assert_eq!(after.board().city_owner(plot), Some(home));
     let c = after.cities().get(home).unwrap();
@@ -263,7 +263,8 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     );
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut events = vec![];
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     assert!(
         events
             .iter()
@@ -317,7 +318,7 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
     assert!(quote.producible && quote.affordable_gold);
     assert_eq!(quote.faith, None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.finish_activation(ROME, &mut vec![]);
+    sim.finish_activation(ROME);
     assert!(economy::can_produce(r, sim.state(), home, settler).is_ok());
     assert_eq!(
         quote.gold,

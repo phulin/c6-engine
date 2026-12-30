@@ -268,12 +268,12 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     assert!(sim.state().units().get(second).is_some());
     let mut state = loaded(sim.state()).snapshot();
     let mut w = state.world_mut(&mut context);
-    economy::treasury::settle(&mut w, CHINA, -3000, 0, &mut vec![]);
+    economy::treasury::settle(&mut w, CHINA, -3000, 0);
     assert!(w.state().units().get(second).is_some());
     let (sim, _) = activate(state, ROME);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    economy::treasury::settle(&mut w, CHINA, -3000, 0, &mut vec![]);
+    economy::treasury::settle(&mut w, CHINA, -3000, 0);
     assert!(w.state().units().get(second).is_none());
 }
 

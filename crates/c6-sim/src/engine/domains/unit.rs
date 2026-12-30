@@ -80,9 +80,9 @@ impl Dispatch<'_> {
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
-            dispatch.edit(|w, events| {
+            dispatch.edit(|w| {
                 if let Some(item) = plan.apply(w) {
-                    events.push(GameEvent::ProductionCompleted {
+                    w.notify(GameEvent::ProductionCompleted {
                         city: plan.city,
                         item,
                     });
@@ -90,7 +90,7 @@ impl Dispatch<'_> {
             })
         };
         let improve = |dispatch: Self, builder, plot, improvement| {
-            dispatch.edit(|w, _| {
+            dispatch.edit(|w| {
                 economy::apply_build_improvement(w, builder, plot, improvement);
             })
         };
@@ -99,22 +99,22 @@ impl Dispatch<'_> {
                 s.promotion_notice(actor)
                     .next()
                     .ok_or("no promotion notice")?;
-                self.edit(|w, _| w.dismiss_promotion_notice(actor))
+                self.edit(|w| w.dismiss_promotion_notice(actor))
             }
             UnitOrder::NameUnit { unit, ref name } => {
                 if name.is_empty() || !progression::can_name_unit(r, s, actor, unit) {
                     return Err("cannot name this unit".into());
                 }
-                self.apply(|sim, _| sim.name_unit(actor, unit, name.clone()))
+                self.apply(|sim| sim.name_unit(actor, unit, name.clone()))
             }
             UnitOrder::Delete { unit } => {
                 if !movement::orders::can_delete(r, s, actor, unit) {
                     return Err("unit cannot be disbanded".into());
                 }
-                self.edit(|w, events| {
+                self.edit(|w| {
                     // A voluntary deletion grants neither salvage nor kill credit.
                     crate::lifecycle::delete_unit(w, unit);
-                    events.push(GameEvent::UnitDisbanded {
+                    w.notify(GameEvent::UnitDisbanded {
                         player: actor,
                         unit,
                     });
@@ -145,7 +145,7 @@ impl Dispatch<'_> {
                 reinforcement,
             } => {
                 let merge = combat::formations::prepare(r, s, actor, primary, reinforcement)?;
-                self.edit(|w, events| {
+                self.edit(|w| {
                     let promotions = combat::formations::begin_merge(w, merge);
                     for index in promotions.iter_ones() {
                         let promotion = PromotionKind::new(index as u16);
@@ -161,7 +161,7 @@ impl Dispatch<'_> {
                     }
 
                     combat::formations::finish_merge(w, merge);
-                    events.push(GameEvent::UnitsMerged {
+                    w.notify(GameEvent::UnitsMerged {
                         primary: merge.primary,
                         reinforcement: merge.reinforcement,
                         formation: merge.formation,
@@ -171,24 +171,24 @@ impl Dispatch<'_> {
             UnitOrder::ActivateGreatPerson { unit } => {
                 let plan = progression::great_people::actions::prepare(sim.world(), actor, unit)
                     .ok_or("cannot activate Great Person")?;
-                self.edit(|w, events| plan.apply(w, actor, events))
+                self.edit(|w| plan.apply(w, actor))
             }
             UnitOrder::BuildRoute { engineer } => {
                 let route =
                     economy::routes::prepare(r, s, actor, engineer).ok_or("cannot build route")?;
-                self.edit(|w, _| route.apply(w, actor))
+                self.edit(|w| route.apply(w, actor))
             }
             UnitOrder::RepairRoute { unit } => {
                 let plot =
                     economy::routes::repair(r, s, actor, unit).ok_or("cannot repair route")?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     w.set_route_pillaged(plot, false);
                     crate::movement::finish_unit_moves(w, unit);
                 })
             }
             UnitOrder::BuilderAction { builder, action } => {
                 let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
-                self.edit(|w, events| {
+                self.edit(|w| {
                     use crate::state::reports::{BuilderChange, BuilderReport};
                     // XP2 reports the operation before clearing the site. A
                     // harvest may complete production in this same command.
@@ -203,7 +203,7 @@ impl Dispatch<'_> {
                         _ => None,
                     };
                     if let Some(change) = operation {
-                        events.push(GameEvent::Builder(BuilderReport {
+                        w.notify(GameEvent::Builder(BuilderReport {
                             player: actor,
                             unit: plan.builder,
                             change,
@@ -212,16 +212,16 @@ impl Dispatch<'_> {
 
                     let city = plan.city;
                     if let Some(item) = economy::actions::apply_builder_action(w, actor, plan) {
-                        events.push(GameEvent::ProductionCompleted { city, item });
+                        w.notify(GameEvent::ProductionCompleted { city, item });
                     }
                 })
             }
             UnitOrder::FoundCity { settler, ref name } => {
                 let plot = lifecycle::can_found_city(r, s, actor, settler)?;
-                self.edit(|w, events| {
+                self.edit(|w| {
                     let city_id =
                         lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
-                    events.push(GameEvent::CityFounded {
+                    w.notify(GameEvent::CityFounded {
                         city: city_id,
                         owner: actor,
                         plot,
@@ -263,7 +263,7 @@ impl Dispatch<'_> {
                 if u.owner != actor || !progression::can_promote(r, u, promotion) {
                     return Err("promotion unavailable".into());
                 }
-                self.edit(|w, _| {
+                self.edit(|w| {
                     let r = w.rules();
                     let charges = |state: &crate::state::GameState, channel| {
                         modifiers::unit_bonus(r, state, state.units().get(unit).unwrap(), channel)
@@ -315,9 +315,9 @@ impl Dispatch<'_> {
             }
             UnitOrder::UpgradeUnit { unit } => {
                 let up = economy::actions::prepare_upgrade(r, s, actor, unit)?;
-                self.edit(|w, events| {
+                self.edit(|w| {
                     let replacement = economy::actions::apply_upgrade(w, actor, up);
-                    events.push(GameEvent::UnitUpgraded {
+                    w.notify(GameEvent::UnitUpgraded {
                         previous: up.unit,
                         replacement,
                     });
@@ -328,7 +328,7 @@ impl Dispatch<'_> {
                 destination,
             } => {
                 let route = economy::trade::prepare_route(r, s, actor, trader, destination)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     economy::trade::apply_establish_route(w, route);
                 })
             }

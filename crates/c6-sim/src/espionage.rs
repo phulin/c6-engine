@@ -274,16 +274,11 @@ fn mission_duration(
         .adjust((turns * (100 + (change - reduction).min(0)) / 100).max(0)) as u32
 }
 
-pub(crate) fn apply(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    order: Order,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
     let rules = world.rules();
     let turn = world.state().turn();
     match order {
-        Order::Escape { spy, route } => escape::resolve(world, actor, spy, route, events),
+        Order::Escape { spy, route } => escape::resolve(world, actor, spy, route),
         Order::Promote { spy, promotion } => {
             let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
                 .unwrap()
@@ -611,8 +606,8 @@ fn offer_promotion(world: &mut WorldMut<'_>, actor: PlayerId, spy: &mut Spy) {
     }
 }
 
-pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
-    return_spies(world, actor, events);
+pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId) {
+    return_spies(world, actor);
     let mut cursor = 0;
     while let Some((slot, instance)) = world
         .state()
@@ -623,14 +618,14 @@ pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEv
     {
         cursor = slot + 1;
         if let crate::state::UnitInstance::Spy(index) = instance {
-            check_operation(world, actor, index, events);
+            check_operation(world, actor, index);
         }
     }
 }
 
 /// Player::Espionage returns every off-map agent before any on-map operation.
 /// XP2 processes the off-map list in departure order, independent of roster ID.
-pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
     let turn = world.state().turn();
     world.expire_spy_sources(actor);
     let away = world
@@ -695,7 +690,7 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId, events: &m
         s.assignment = None;
         spy.station = Some(s);
         world.edit_spies(actor, |agents| agents[index] = Some(spy));
-        events.push(GameEvent::SpyMissionResolved {
+        world.notify(GameEvent::SpyMissionResolved {
             player: actor,
             spy: index as u16,
             city: s.city,
@@ -723,12 +718,7 @@ pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index:
 }
 
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
-pub(crate) fn check_operation(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    index: u16,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: u16) {
     let rules = world.rules();
     let turn = world.state().turn();
     let index = usize::from(index);
@@ -827,7 +817,7 @@ pub(crate) fn check_operation(
         } else {
             escape::pending(rules, world.state(), actor, s, job, success)
         });
-        events.push(GameEvent::SpyEscapeRequired {
+        world.notify(GameEvent::SpyEscapeRequired {
             player: actor,
             spy: index as u16,
             city: s.city,
@@ -844,7 +834,7 @@ pub(crate) fn check_operation(
         let notice = notices::prepare_success(rules, world.state(), actor, s, job, spy.rank);
         reward(world, actor, spy.station.unwrap(), job, spy);
         if mission == Mission::FabricateScandal {
-            crate::diplomacy::war::align_minors(world, events);
+            crate::diplomacy::war::align_minors(world);
             crate::diplomacy::levy::settle(world);
         }
         if mission.base_roll().is_some() {
@@ -869,7 +859,7 @@ pub(crate) fn check_operation(
     world.edit_spies(actor, |agents| {
         agents[index] = (outcome != Outcome::Killed).then_some(spy)
     });
-    events.push(GameEvent::SpyMissionResolved {
+    world.notify(GameEvent::SpyMissionResolved {
         player: actor,
         spy: index as u16,
         city: s.city,

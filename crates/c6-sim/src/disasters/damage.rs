@@ -577,7 +577,8 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         });
     }
     let mut events = vec![];
-    super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40), &mut events);
+    super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40));
+    events.extend(w.runtime_mut().take_events());
     let mut record = w.state().climate().disasters.history[0];
     let recipients: Vec<_> = events
         .iter()

@@ -244,7 +244,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
         1
     );
     assert!(w.state().players().get(B).unwrap().espionage.spies[0].is_none());
-    espionage::settle(&mut w, A, &mut vec![]);
+    espionage::settle(&mut w, A);
     assert_eq!(
         w.state()
             .players()

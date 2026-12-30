@@ -137,7 +137,6 @@ impl Simulator {
         unit: UnitId,
         resumed: bool,
         projection: Option<MovementPolicy<'static>>,
-        events: &mut Vec<GameEvent>,
     ) {
         let Some(u) = self.state.units().get(unit) else {
             return;
@@ -227,7 +226,7 @@ impl Simulator {
         } else {
             MovementPolicy::MOVE
         };
-        self.follow_route(actor, unit, destination, order, events);
+        self.follow_route(actor, unit, destination, order);
     }
 
     fn attack_mode(&self, u: &Unit) -> AttackMode {
@@ -244,12 +243,7 @@ impl Simulator {
             && crate::combat::resolve_target_on_plot(self.world(), u.owner, mode, goal).is_some()
     }
 
-    pub(super) fn advance_exploration(
-        &mut self,
-        actor: PlayerId,
-        unit: UnitId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(super) fn advance_exploration(&mut self, actor: PlayerId, unit: UnitId) {
         let mut forbidden = Vec::new();
         loop {
             let Some(u) = self.state.units().get(unit) else {
@@ -289,7 +283,7 @@ impl Simulator {
                 return;
             };
             forbidden.push(from);
-            self.follow_route(actor, unit, target, MovementPolicy::EXPLORE, events);
+            self.follow_route(actor, unit, target, MovementPolicy::EXPLORE);
             if self.state.units().get(unit).is_some_and(|u| u.plot == from) {
                 self.world_mut()
                     .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
@@ -337,7 +331,6 @@ impl Simulator {
         unit: UnitId,
         destination: PlotId,
         order: MovementPolicy<'static>,
-        events: &mut Vec<GameEvent>,
     ) {
         let mut route = Route {
             actor,
@@ -354,7 +347,7 @@ impl Simulator {
                 let Some(&cursor) = sim.state.units().get(route.unit) else {
                     break Transition::Interrupted;
                 };
-                match sim.next_leg(&mut route, cursor, &mut buffers.segment, events) {
+                match sim.next_leg(&mut route, cursor, &mut buffers.segment) {
                     Transition::Replan => {
                         route.retry = true;
                         route.steps.clear();
@@ -374,7 +367,6 @@ impl Simulator {
                             cursor,
                             &buffers.segment,
                             &mut buffers.spotted,
-                            events,
                         ) {
                             break Transition::Interrupted;
                         }
@@ -383,7 +375,7 @@ impl Simulator {
                 }
             }
         });
-        if self.recover_from_stack(&route, events) {
+        if self.recover_from_stack(&route) {
             end = Transition::Interrupted;
         }
         let Route { unit, steps, .. } = route;
@@ -520,7 +512,6 @@ impl Simulator {
         route: &mut Route,
         cursor: Unit,
         segment: &mut Vec<StepPlan>,
-        events: &mut Vec<GameEvent>,
     ) -> Transition {
         let Route {
             unit,
@@ -594,7 +585,7 @@ impl Simulator {
                 self.attack_mode(&cursor),
                 destination,
             ) {
-                plan.resolve(&mut self.world_mut(), actor, events);
+                plan.resolve(&mut self.world_mut(), actor);
                 return Transition::Complete;
             }
         }
@@ -700,7 +691,6 @@ impl Simulator {
         cursor: Unit,
         segment: &[StepPlan],
         spotted: &mut Vec<UnitId>,
-        events: &mut Vec<GameEvent>,
     ) -> bool {
         let Route {
             actor,
@@ -739,7 +729,7 @@ impl Simulator {
 
             // Reveal every crossed footprint, including transit-only
             // friendly stacks. Never strand a formation on a stack.
-            super::turn::align_minors(&mut w, events);
+            super::turn::align_minors(&mut w);
             interrupted = interrupted
                 || halt_on_contact
                     && self.visible_enemies(actor).any(|id| {
@@ -754,19 +744,19 @@ impl Simulator {
                                             == self.rules.unit(cursor.kind).layer_mask()
                                 }))
                     });
-            events.push(GameEvent::UnitMoved {
+            self.runtime.output.events.push(GameEvent::UnitMoved {
                 unit,
                 from: step.from,
                 to: step.to,
             });
             if outcome.cleared_camp {
-                events.push(GameEvent::CampCleared {
+                self.runtime.output.events.push(GameEvent::CampCleared {
                     player: actor,
                     plot: step.to,
                 });
             }
             if outcome.claimed_village {
-                events.push(GameEvent::VillageClaimed {
+                self.runtime.output.events.push(GameEvent::VillageClaimed {
                     player: actor,
                     plot: step.to,
                 });
@@ -811,7 +801,7 @@ impl Simulator {
         interrupted
     }
 
-    fn recover_from_stack(&mut self, route: &Route, events: &mut Vec<GameEvent>) -> bool {
+    fn recover_from_stack(&mut self, route: &Route) -> bool {
         let Route {
             fallback,
             unit,
@@ -830,8 +820,11 @@ impl Simulator {
             let mut w = self.world_mut();
             movement::placement::relocate(&mut w, unit, to);
 
-            super::turn::align_minors(&mut w, events);
-            events.push(GameEvent::UnitMoved { unit, from, to });
+            super::turn::align_minors(&mut w);
+            self.runtime
+                .output
+                .events
+                .push(GameEvent::UnitMoved { unit, from, to });
             return true;
         }
         false

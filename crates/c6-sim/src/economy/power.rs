@@ -619,14 +619,13 @@ pub(crate) fn dispatch(
             world.edit_city(city, |c| c.refresh_power_demand(rules));
         }
     }
-    dispatch_with_notices(world, actor, extraction, |_| {})
+    dispatch_with_notices(world, actor, extraction)
 }
 
 pub(crate) fn dispatch_with_notices(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     extraction: Option<[i32; 64]>,
-    mut notify: impl FnMut(crate::GameEvent),
 ) -> Vec<Delivery> {
     let rules = world.rules();
     let Some(player) = world.state().players().get(actor) else {
@@ -698,6 +697,7 @@ pub(crate) fn dispatch_with_notices(
     // shortfall without adding to the numerical supply.
     let turn = world.state().turn();
     for load in loads {
+        let mut shortage = false;
         world.edit_city(load.city, |c| {
             load.apply(c);
             if !load.project
@@ -705,14 +705,17 @@ pub(crate) fn dispatch_with_notices(
                 && turn.saturating_sub(c.last_power_notice) >= 10
             {
                 c.last_power_notice = turn;
-                notify(crate::GameEvent::CityUnpowered {
-                    owner: actor,
-                    city: load.city,
-                    required: load.demand,
-                    supplied: load.supplied,
-                });
+                shortage = true;
             }
         });
+        if shortage {
+            world.notify(crate::GameEvent::CityUnpowered {
+                owner: actor,
+                city: load.city,
+                required: load.demand,
+                supplied: load.supplied,
+            });
+        }
     }
     deliveries
 }

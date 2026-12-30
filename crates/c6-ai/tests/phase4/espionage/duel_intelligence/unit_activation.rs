@@ -176,7 +176,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         let early = spawn_at(&mut w, actor, UnitKind::Warrior, positions[0]);
         recruit(&mut w, actor);
         w.set_turn(10);
-        espionage::settle(&mut w, actor, &mut vec![]);
+        espionage::settle(&mut w, actor);
         let late = spawn_at(&mut w, actor, UnitKind::Warrior, positions[1]);
         for id in [early, late] {
             w.edit_unit(id, |u| {

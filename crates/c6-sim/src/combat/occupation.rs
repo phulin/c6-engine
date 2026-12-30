@@ -100,14 +100,7 @@ impl Action {
             .ok_or("no eligible foreign unit on this plot")
     }
 
-    pub(crate) fn apply(
-        self,
-        w: &mut WorldMut<'_>,
-
-        actor: PlayerId,
-        id: UnitId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, id: UnitId) {
         let r = w.rules();
         let unit = *w.state().units().get(id).expect("validated military unit");
         // Each removal changes the stack being traversed.
@@ -133,7 +126,7 @@ impl Action {
                     {
                         p.change_diplomatic_favor(favor);
                     }
-                    events.push(GameEvent::HereticCondemned {
+                    w.notify(GameEvent::HereticCondemned {
                         unit: id,
                         victim: other,
                         religion: faith,
@@ -146,7 +139,7 @@ impl Action {
                         p.change_gold(100 * i64::from(gold));
                     }
                     w.delay_unit_death(other);
-                    events.push(GameEvent::TraderPlundered {
+                    w.notify(GameEvent::TraderPlundered {
                         unit: id,
                         trader: other,
                         gold,

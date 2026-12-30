@@ -232,7 +232,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .space
             .expedition_distance;
         assert_eq!(pair["turns"][turn - 1]["stats"]["ScienceVP"], distance);
-        space::advance(&mut w, A, &mut Vec::new());
+        space::advance(&mut w, A);
         while signals.peek().is_some_and(|row| row[0] == turn) {
             let row = signals.next().unwrap();
             assert_eq!(row[1], "SPACE_RACE_PROJECT_COMPLETED");

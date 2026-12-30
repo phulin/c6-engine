@@ -14,7 +14,7 @@ fn pair() -> GameState {
 }
 fn tick(w: &mut WorldMut<'_>, id: PlayerId) {
     opinion::start(w, id);
-    statements::settle(w, id, &mut Vec::new());
+    statements::settle(w, id);
 }
 fn score(w: &WorldMut<'_>, kind: Opinion) -> OpinionScore {
     w.state().diplomacy().opinion(CHINA, ROME, kind)
@@ -128,7 +128,7 @@ fn denouncement_war_and_peace_use_the_holders_signed_balance() {
     let mut s = pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    statements::denounce(&mut w, ROME, CHINA);
     assert_eq!(score(&w, Denounced).value, -9);
     assert_eq!(
         w.state().diplomacy().opinion(ROME, CHINA, Denounced).value,
@@ -184,8 +184,10 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
         (PromiseKind::Excavation, true),
     ] {
         statements::incursion(&mut w, CHINA, ROME, kind);
-        statements::request(kind, &mut w, CHINA, ROME, &mut events);
-        statements::answer(kind, &mut w, ROME, CHINA, accepted, &mut events);
+        statements::request(kind, &mut w, CHINA, ROME);
+        events.extend(w.runtime_mut().take_events());
+        statements::answer(kind, &mut w, ROME, CHINA, accepted);
+        events.extend(w.runtime_mut().take_events());
     }
     tick(&mut w, CHINA);
     assert_eq!(score(&w, Grievances).value, -5);
@@ -279,7 +281,7 @@ fn notice_ends_on_issuer_activation_but_recovers_on_recipient_activations() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(3);
-    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    statements::denounce(&mut w, ROME, CHINA);
     w.set_turn(33);
     tick(&mut w, ROME);
     assert!(score(&w, Denounced).active);
@@ -290,7 +292,7 @@ fn notice_ends_on_issuer_activation_but_recovers_on_recipient_activations() {
         tick(&mut w, CHINA);
     }
     assert_eq!(score(&w, Denounced).value, -8);
-    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    statements::denounce(&mut w, ROME, CHINA);
     assert_eq!(score(&w, Denounced).value, -9);
     assert!(score(&w, Denounced).active);
 }

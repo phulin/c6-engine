@@ -34,7 +34,7 @@ use crate::state::{
     board::RememberedPlot,
     entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Victory},
     game::{GameState, WonderStatus},
-    reports::{Report, SightImprovement},
+    reports::SightImprovement,
 };
 use c6_core::{
     CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng, RouteTier,
@@ -59,7 +59,15 @@ pub struct SightEdit<'a> {
 /// Command reports and domain-specific bookkeeping, independent of saved state.
 #[derive(Default, Debug, Clone)]
 pub struct Output {
-    pub reports: crate::state::Reports,
+    pub events: Vec<crate::GameEvent>,
+    #[cfg(feature = "native-replay")]
+    pub(crate) tech_choices: c6_core::BitMask64,
+    #[cfg(feature = "native-replay")]
+    pub(crate) civic_choices: Vec<(PlayerId, c6_core::CivicKind)>,
+    #[cfg(feature = "native-replay")]
+    pub(crate) policy_choices: c6_core::BitMask64,
+    pub site_changed: bool,
+    pub eliminated: bool,
 
     pub supply_changed: bool,
     pub roster_changed: bool,
@@ -71,12 +79,23 @@ pub struct Output {
 
 impl Output {
     pub fn clear(&mut self) {
-        let mut reports = std::mem::take(&mut self.reports);
-        reports.clear();
-        *self = Self {
-            reports,
-            ..Default::default()
-        };
+        self.events.clear();
+        #[cfg(feature = "native-replay")]
+        {
+            self.tech_choices = c6_core::BitMask64::EMPTY;
+            self.policy_choices = c6_core::BitMask64::EMPTY;
+            self.civic_choices.clear();
+        }
+        self.reset_changes();
+    }
+
+    pub(crate) fn reset_changes(&mut self) {
+        self.site_changed = false;
+        self.eliminated = false;
+        self.supply_changed = false;
+        self.roster_changed = false;
+        self.random_access = false;
+        self.diplomacy = c6_core::BitMask64::EMPTY;
     }
 }
 
@@ -104,6 +123,10 @@ impl<'a> WorldMut<'a> {
     pub fn rules(&self) -> &'a c6_rules::CompiledRules {
         self.rules
     }
+    pub(crate) fn notify(&mut self, event: crate::GameEvent) {
+        self.runtime.output.events.push(event);
+    }
+
     pub fn as_world(&self) -> crate::World<'_> {
         crate::World::from_parts(self.rules, self.state, self.runtime)
     }
@@ -318,9 +341,8 @@ impl<'a> WorldMut<'a> {
             }
             self.runtime
                 .output
-                .reports
-                .progress
-                .push(Report::EraScoreAwarded {
+                .events
+                .push(crate::GameEvent::EraScoreAwarded {
                     player,
                     points,
                     total,

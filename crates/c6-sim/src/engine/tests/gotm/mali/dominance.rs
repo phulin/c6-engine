@@ -111,7 +111,8 @@ fn gotm_226_resort_rates_and_dominance() {
         turns: 0,
     }));
     let mut events = vec![];
-    settle_with_notices(&mut w, actor, &mut events);
+    settle_with_notices(&mut w, actor);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(events, expected);
     let s = w.state();
     let p = s.players().get(actor).unwrap();
@@ -126,6 +127,7 @@ fn gotm_226_resort_rates_and_dominance() {
     }
     assert_eq!(evaluate_culture_victory(s).unwrap().winner, actor);
     events.clear();
-    settle_with_notices(&mut w, actor, &mut events);
+    settle_with_notices(&mut w, actor);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(events, expected[14..]);
 }

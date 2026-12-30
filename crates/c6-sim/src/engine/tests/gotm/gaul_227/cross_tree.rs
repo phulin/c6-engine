@@ -65,7 +65,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     };
     let reports = |w: &mut WorldMut<'_>| {
         let mut events = vec![];
-        crate::engine::turn::income::report_progress(w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         events
             .into_iter()
             .filter(|e| {
@@ -303,5 +303,18 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     );
     assert!(!p.research_reports[0].known.contains(synthetic.index()));
     order.reverse();
-    assert_eq!(w.take_research_completions().collect::<Vec<_>>(), order);
+    assert_eq!(
+        w.runtime_mut()
+            .take_events()
+            .into_iter()
+            .filter_map(|e| match e {
+                crate::GameEvent::TechCompleted { player, tech } =>
+                    Some(crate::state::reports::ResearchCompletion::Technology { player, tech }),
+                crate::GameEvent::CivicCompleted { player, civic } =>
+                    Some(crate::state::reports::ResearchCompletion::Civic { player, civic }),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        order
+    );
 }

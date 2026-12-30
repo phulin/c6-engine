@@ -149,11 +149,9 @@ impl Influence {
         // token recursively, before the first grant returns.
         let patron = s.suzerain(minor);
         if patron != previous {
-            let mut reports = Vec::new();
             w.with_patron_transition(minor, previous, |w| {
-                super::war::align_patronage(w, &mut reports, Some((minor, previous)));
+                super::war::align_patronage(w, Some((minor, previous)));
             });
-            super::war::defer(w, reports);
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);
                 crate::visibility::grant_map(w, minor, patron);
@@ -339,13 +337,8 @@ pub(crate) fn nalanda(w: &mut crate::WorldMut<'_>) {
 
 /// Perry sets a real delegation against the highest effective total (even
 /// his own). Policy bonuses apply to free envoys, not to this assignment.
-pub(crate) fn take_suzerainty(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    minor: PlayerId,
-    events: &mut Vec<crate::GameEvent>,
-) {
-    super::war::peace_for_suzerainty(w, actor, minor, events);
+pub(crate) fn take_suzerainty(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+    super::war::peace_for_suzerainty(w, actor, minor);
     let s = w.state();
     if s.players()
         .iter()

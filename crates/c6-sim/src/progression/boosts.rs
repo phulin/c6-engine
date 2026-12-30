@@ -80,17 +80,6 @@ pub(crate) fn government(w: &mut WorldMut<'_>, actor: PlayerId, tier: u8) {
 }
 
 pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
-    let mut events = Vec::new();
-    met_with_events(w, a, b, &mut events);
-    crate::diplomacy::war::defer(w, events);
-}
-
-pub(crate) fn met_with_events(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    events: &mut Vec<crate::GameEvent>,
-) {
     let r = w.rules();
     if a == b
         || w.state().diplomacy().has_met(a, b)
@@ -116,7 +105,7 @@ pub(crate) fn met_with_events(
     w.sample_friendly_meetings(a);
     w.sample_friendly_meetings(b);
     super::ages::exploration::contact(w, a, b);
-    crate::diplomacy::quests::met(w, a, b, events);
+    crate::diplomacy::quests::met(w, a, b);
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();
         let Some(p) = s.players().get(owner) else {

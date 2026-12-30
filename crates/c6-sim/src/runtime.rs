@@ -98,9 +98,14 @@ impl SimRuntime {
         found.then_some(&self.scratch.paths.results)
     }
 
-    pub fn reports(&self) -> &crate::state::Reports {
-        &self.output.reports
+    pub fn events(&self) -> &[crate::GameEvent] {
+        &self.output.events
     }
+
+    pub fn take_events(&mut self) -> Vec<crate::GameEvent> {
+        std::mem::take(&mut self.output.events)
+    }
+
     pub fn clear_reports(&mut self) {
         self.output.clear();
     }

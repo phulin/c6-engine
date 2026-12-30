@@ -398,14 +398,13 @@ fn project(
     }
     stockpile::trim(&mut w, actor);
     let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
-    let mut events = vec![];
     let statement = engine::opening_income(
         &mut w,
         actor,
         &mut roster,
-        &mut events,
         engine::IncomeScope::OwnerForecast,
     );
+
     let p = w.state().players().get(actor)?;
     let mut opening = OpeningSettlement {
         unused_faith_q8: statement.unused_faith_q8,
@@ -420,7 +419,7 @@ fn project(
         civics: vec![],
         disbanded: vec![],
     };
-    for event in events {
+    for event in w.runtime_mut().take_events() {
         match event {
             GameEvent::TechCompleted { player, tech } if player == actor => {
                 opening.technologies.push(tech)
@@ -457,7 +456,7 @@ fn project(
             return None;
         }
     }
-    crate::espionage::return_spies(&mut w, actor, &mut Vec::new());
+    crate::espionage::return_spies(&mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(&mut w, actor);
     progression::parks::settle(&mut w, actor);

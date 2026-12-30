@@ -1,5 +1,5 @@
 //! Per-governor promotions and decaying turns on site.
-use crate::state::{Player, Report, world_mut::Output};
+use crate::state::{Player, world_mut::Output};
 use c6_core::CityId;
 use c6_rules::{GovernorKind as G, GovernorPromotion};
 use serde::{Deserialize, Serialize};
@@ -85,11 +85,11 @@ impl Player {
             self.governors.earned[g as usize] |= 1;
             // GameSummary counts the base promotion with subsequent promotions.
             // Only the second signal counts toward the number of governors.
-            log.reports.progress.push(Report::GovernorChanged {
+            log.events.push(crate::GameEvent::GovernorChanged {
                 player: self.id,
                 event: GovernorEvent::BasePromotion(g),
             });
-            log.reports.progress.push(Report::GovernorChanged {
+            log.events.push(crate::GameEvent::GovernorChanged {
                 player: self.id,
                 event: GovernorEvent::Appointed(g),
             });
@@ -133,7 +133,7 @@ impl Player {
             self.governors.earned[g as usize] |= 1;
             self.governors.considered = false;
             self.governor_assignments[g as usize] = CityId::NONE;
-            log.reports.progress.push(Report::GovernorChanged {
+            log.events.push(crate::GameEvent::GovernorChanged {
                 player: self.id,
                 event: GovernorEvent::Removed(g, city),
             });
@@ -166,7 +166,7 @@ impl Player {
         {
             let city = self.governor_assignments[g as usize];
             if established & (1 << (g as usize)) != 0 {
-                log.reports.progress.push(Report::GovernorChanged {
+                log.events.push(crate::GameEvent::GovernorChanged {
                     player: self.id,
                     event: GovernorEvent::Established(g, city),
                 });
@@ -175,7 +175,7 @@ impl Player {
             if *turns > 0 {
                 *turns -= 1;
                 if *turns == 0 {
-                    log.reports.progress.push(Report::GovernorChanged {
+                    log.events.push(crate::GameEvent::GovernorChanged {
                         player: self.id,
                         event: GovernorEvent::Recovered(g),
                     });

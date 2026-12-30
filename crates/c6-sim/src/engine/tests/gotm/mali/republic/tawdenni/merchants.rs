@@ -37,7 +37,7 @@ fn use_charge(w: &mut WorldMut<'_>, unit: UnitId, plot: PlotId) {
     let rt = SimRuntime::rebuild(w.state());
     gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), ACTOR, unit)
         .unwrap()
-        .apply(w, ACTOR, &mut vec![]);
+        .apply(w, ACTOR);
 }
 
 pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32) {

@@ -237,7 +237,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     let arrival = due(&state, 0);
     let mut w = state.world_mut(&mut context);
     w.set_turn(arrival);
-    spies::settle(&mut w, CHINA, &mut vec![]);
+    spies::settle(&mut w, CHINA);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::SabotageProduction))
         .unwrap();
@@ -465,7 +465,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(20);
-    spies::settle(&mut w, CHINA, &mut vec![]);
+    spies::settle(&mut w, CHINA);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::Counterspy)).unwrap();
     sim.execute(CHINA, operate(1, Mission::GuardDistrict(campus)))

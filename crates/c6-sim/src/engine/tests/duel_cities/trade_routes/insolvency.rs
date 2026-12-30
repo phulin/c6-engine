@@ -200,7 +200,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(0);
-    economy::treasury::settle(&mut w, ROME, -1000, 0, &mut vec![]);
+    economy::treasury::settle(&mut w, ROME, -1000, 0);
     assert!(w.state().units().get(replacement).is_none());
     assert!(!w.state().diplomacy().is_levied(replacement));
     assert_eq!(w.state().diplomacy().levies().len(), 1);
@@ -232,7 +232,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
         .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.finish_activation(previous, &mut vec![]);
+    sim.finish_activation(previous);
     let s = sim.state();
     let after = economy::treasury::budget(r, s, ROME, |_, _| {});
     assert!(s.units().get(guard).is_none());

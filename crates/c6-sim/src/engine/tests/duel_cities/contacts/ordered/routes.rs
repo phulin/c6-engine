@@ -943,7 +943,7 @@ fn known_civilian_order_retains_its_wait_before_woods() {
         (steps[0].plot, steps[0].turn),
         (destination, sim.state.turn() + 1)
     );
-    sim.finish_unit_orders(ROME, &mut vec![]);
+    sim.finish_unit_orders(ROME);
     let settler = sim.state.units().get(unit).unwrap();
     assert_eq!(
         (settler.plot, settler.movement),
@@ -989,7 +989,7 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
             .to_vec(),
     );
     w.move_unit(settler, shift(start, 3));
-    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    sim.finish_unit_orders(MOHENJO);
     let u = sim.state.units().get(builder).unwrap();
     assert_eq!(u.plot, next);
     assert!(u.movement.is_zero());
@@ -1038,7 +1038,7 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
                 .to_vec(),
         );
         w.move_unit(guard, shift(start, 2));
-        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(builder).unwrap();
         assert_eq!(u.plot, if leaves_goal { east } else { start });
         assert_eq!(u.movement.is_zero(), leaves_goal);
@@ -1105,7 +1105,7 @@ fn rejoin_civilian_route(rough: bool) {
             })
             .to_vec(),
     );
-    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    sim.finish_unit_orders(MOHENJO);
     let u = sim.state.units().get(civilian).unwrap();
     assert_eq!(u.plot, east);
     assert!(u.movement.is_zero());
@@ -1142,7 +1142,7 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
             })
             .to_vec(),
     );
-    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    sim.finish_unit_orders(MOHENJO);
     let prophet = sim.state.units().get(id).unwrap();
     assert_eq!(prophet.plot, east);
     assert!(prophet.movement.is_zero());
@@ -1220,7 +1220,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
                     .collect(),
             );
         }
-        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(id).unwrap();
         let wait =
             cached && (blocker.is_none() || kind == UnitKind::Builder && blocker == Some(MOHENJO));
@@ -1269,7 +1269,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             plan,
         );
-        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(waiting).unwrap();
         assert_eq!(
             u.plot,
@@ -1395,7 +1395,7 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
                 })
                 .to_vec(),
         );
-        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(u.plot, if initially_hidden { east } else { stop });
         assert_eq!(u.movement.is_zero(), initially_hidden);
@@ -1422,7 +1422,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
     let advance = |s: &mut Simulator, order| {
-        s.advance_unit_move_to(ROME, unit, false, Some(order), &mut vec![]);
+        s.advance_unit_move_to(ROME, unit, false, Some(order));
         s.state.units().get(unit).unwrap().plot
     };
     assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);
@@ -1464,7 +1464,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     let archer = spawn_unit(&mut w, MOHENJO, UnitKind::Archer, goal, None);
     spawn_unit(&mut w, CHINA, UnitKind::Scout, threat, None);
-    sim.advance_roster(CHINA, &mut Vec::new());
+    sim.advance_roster(CHINA);
     let visible = |sim: &Simulator| {
         sim.state
             .players()
@@ -1546,7 +1546,7 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
             })
             .to_vec(),
     );
-    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    sim.finish_unit_orders(MOHENJO);
     let u = sim.state.units().get(builder).unwrap();
     assert_eq!(u.plot, west);
     assert!(u.movement.is_zero());

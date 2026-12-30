@@ -1,6 +1,6 @@
 //! Player::TurnManager checks each unit's front operation while restoring
 //! readiness. Operation updates run separately once formations are ready.
-use super::{GameEvent, Simulator, StandingOrder, Unit};
+use super::{Simulator, StandingOrder, Unit};
 use crate::movement;
 use crate::state::UnitInstance;
 #[cfg(test)]
@@ -27,7 +27,7 @@ impl Simulator {
         self.state.players().get(actor)?.next_unit_instance(cursor)
     }
 
-    pub(super) fn activate_units(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn activate_units(&mut self, actor: PlayerId) {
         let mut cursor = 0;
         // A callback can remove later units, return levies, or add units
         // into a previously vacant slot. Never restart at a lower slot.
@@ -36,7 +36,7 @@ impl Simulator {
             match instance {
                 UnitInstance::Unit(id) => self.restore_unit(id),
                 UnitInstance::Spy(index) => {
-                    crate::espionage::check_operation(&mut self.world_mut(), actor, index, events);
+                    crate::espionage::check_operation(&mut self.world_mut(), actor, index);
                 }
             }
         }
@@ -122,12 +122,8 @@ impl Simulator {
     // seat. Fortify leaves an operation pending after its first segment.
     // Continue updates it again only while movement remains. A held request
     // still waits for restored movement, and completed sentries have no queue.
-    pub(in crate::engine) fn finish_unit_orders(
-        &mut self,
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
-        self.run_automation(actor, events, false);
+    pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
+        self.run_automation(actor, false);
     }
 
     /// Windows records FinishMoves after the trader arrives and reveals
@@ -135,13 +131,12 @@ impl Simulator {
     #[cfg(feature = "native-replay")]
     pub fn next_recorded_trader(&mut self) -> Option<(UnitId, c6_core::MovementPoints)> {
         assert!(self.external_ai && self.finished_orders.is_none());
-        self.run_automation(self.state.active_player(), &mut Vec::new(), true)
+        self.run_automation(self.state.active_player(), true)
     }
 
     fn run_automation(
         &mut self,
         actor: PlayerId,
-        events: &mut Vec<GameEvent>,
         pause_at_trader: bool,
     ) -> Option<(UnitId, c6_core::MovementPoints)> {
         #[cfg(feature = "native-replay")]
@@ -210,7 +205,7 @@ impl Simulator {
                     && self.state.players().get(actor).unwrap().kind
                         == crate::state::PlayerKind::Barbarian
                 {
-                    self.continue_attack_order(actor, id, plot, u.standing_order, events);
+                    self.continue_attack_order(actor, id, plot, u.standing_order);
                     continue;
                 }
                 // AI players can replace unfinished routes before closing automation.
@@ -287,7 +282,7 @@ impl Simulator {
                     } else {
                         None
                     };
-                    self.continue_move_order(actor, id, projection, events);
+                    self.continue_move_order(actor, id, projection);
                     continue;
                 }
                 if human && u.is_on_alert() {
@@ -370,14 +365,13 @@ impl Simulator {
         id: UnitId,
         plot: c6_core::PlotId,
         order: StandingOrder,
-        events: &mut Vec<GameEvent>,
     ) {
         let air = matches!(order, StandingOrder::HeldAirAttack { .. });
         match crate::combat::plot_order(self.world(), actor, id, plot, air) {
             Err(_) => self.finish_front_operation(id),
             Ok(None) => self.world_mut().hold_shot(id, plot, air),
             Ok(Some(plan)) => {
-                plan.resolve(&mut self.world_mut(), actor, events);
+                plan.resolve(&mut self.world_mut(), actor);
                 // Only Update restores INTERCEPT. A canceled or invalid
                 // order never reaches it. MoveChildren may have placed
                 // the fighter on its carrier while the order was held.
@@ -401,7 +395,6 @@ impl Simulator {
         actor: PlayerId,
         id: UnitId,
         projection: Option<crate::movement::search::MovementPolicy<'static>>,
-        events: &mut Vec<GameEvent>,
     ) {
         if let StandingOrder::HeldMoveTo {
             destination,
@@ -419,11 +412,11 @@ impl Simulator {
                 };
             });
         }
-        self.advance_unit_move_to(actor, id, true, projection, events);
+        self.advance_unit_move_to(actor, id, true, projection);
         // An attack can finish the route without taking a normal step.
     }
 
-    pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn resume_orders(&mut self, actor: PlayerId) {
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
@@ -534,7 +527,7 @@ impl Simulator {
                         target: plot,
                     };
                     if weapons::validate(self.world(), actor, strike).is_ok() {
-                        self.launch_or_hold(actor, strike, events);
+                        self.launch_or_hold(actor, strike);
                     } else {
                         self.finish_front_operation(id);
                     }
@@ -546,14 +539,14 @@ impl Simulator {
                         == crate::state::PlayerKind::Barbarian => {}
                 StandingOrder::HeldRangeAttack { plot }
                 | StandingOrder::HeldAirAttack { plot, .. } => {
-                    self.continue_attack_order(actor, id, plot, order, events);
+                    self.continue_attack_order(actor, id, plot, order);
                 }
                 StandingOrder::MoveTo { .. } => {
                     if !self.automation_after_orders(actor) {
-                        self.continue_move_order(actor, id, None, events);
+                        self.continue_move_order(actor, id, None);
                     }
                 }
-                StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
+                StandingOrder::AutomateExploration => self.advance_exploration(actor, id),
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
                     self.continue_alert(id);
                 }
@@ -611,8 +604,8 @@ fn computer_fortification_waits_for_the_order_after_restoring_moves() {
     {
         sim.external_ai = true;
     }
-    sim.activate_units(actor, &mut vec![]);
-    sim.resume_orders(actor, &mut vec![]);
+    sim.activate_units(actor);
+    sim.resume_orders(actor);
     if sim.automation_after_orders(actor) {
         let u = sim.state.units().get(unit).unwrap();
         assert_eq!(u.standing_order, StandingOrder::QueuedFortify);
@@ -625,9 +618,9 @@ fn computer_fortification_waits_for_the_order_after_restoring_moves() {
     )
     .unwrap();
     assert!(sim.state.units().get(unit).unwrap().movement.is_zero());
-    sim.finish_unit_orders(actor, &mut vec![]);
-    sim.activate_units(actor, &mut vec![]);
-    sim.resume_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
+    sim.activate_units(actor);
+    sim.resume_orders(actor);
     let u = sim.state.units().get(unit).unwrap();
     assert_eq!(u.fortified_turns, 1);
     assert!(u.has_pending_operation());
@@ -649,7 +642,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
     sim.world_mut().edit_unit(id, |u| u.attacks_remaining = 0);
-    sim.activate_units(owner, &mut Vec::new());
+    sim.activate_units(owner);
     let u = sim.state.units().get(id).unwrap();
     assert_eq!(u.kind, UnitKind::Settler);
     assert_eq!(u.attacks_remaining, 1);
@@ -738,8 +731,8 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     #[cfg(feature = "native-replay")]
     {
         sim.external_ai = true;
-        sim.activate_units(actor, &mut vec![]);
-        sim.resume_orders(actor, &mut vec![]);
+        sim.activate_units(actor);
+        sim.resume_orders(actor);
         let u = sim.state.units().get(unit).unwrap();
         assert_eq!(u.standing_order, held);
         assert!(!u.movement.is_zero());
@@ -780,15 +773,15 @@ fn barbarian_held_move_waits_for_closing_automation() {
         Command::Movement(MovementOrder::MoveTo { unit, destination }),
     )
     .unwrap();
-    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
     sim.finish_unit_turn(actor);
-    sim.activate_units(actor, &mut vec![]);
-    sim.resume_orders(actor, &mut vec![]);
+    sim.activate_units(actor);
+    sim.resume_orders(actor);
     let u = sim.state.units().get(unit).unwrap();
     assert!(matches!(u.standing_order, StandingOrder::HeldMoveTo { .. }));
     assert_eq!(u.plot, start);
     assert!(!u.movement.is_zero());
-    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
     let u = sim.state.units().get(unit).unwrap();
     assert_eq!(u.plot, destination);
     assert_eq!(u.standing_order, StandingOrder::None);
@@ -835,7 +828,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         w.set_terrain(destination, c6_rules::Terrain::Plains, hill);
         w.set_feature(destination, c6_rules::Feature::Rainforest);
         let mut sim = Simulator::from_snapshot(state);
-        sim.finish_unit_orders(actor, &mut vec![]);
+        sim.finish_unit_orders(actor);
         let u = sim.state.units().get(scout).unwrap();
         assert_eq!(u.plot, start);
         assert_eq!(
@@ -876,11 +869,11 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         plot,
     });
     sim.execute(actor, fire.clone()).unwrap();
-    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor);
     sim.finish_unit_turn(actor);
     let rng = sim.state.rng().gameplay;
-    sim.activate_units(actor, &mut vec![]);
-    sim.resume_orders(actor, &mut vec![]);
+    sim.activate_units(actor);
+    sim.resume_orders(actor);
     assert_eq!(sim.state.rng().gameplay, rng);
     let shooter = sim.state.units().get(unit).unwrap();
     assert_eq!(
@@ -892,12 +885,12 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
     cancelled
         .execute(actor, Command::Movement(MovementOrder::Cancel { unit }))
         .unwrap();
-    cancelled.finish_unit_orders(actor, &mut vec![]);
+    cancelled.finish_unit_orders(actor);
     assert_eq!(cancelled.state.units().get(target).unwrap().hp, 100);
     let mut reissued = Simulator::from_snapshot(sim.snapshot());
     reissued.execute(actor, fire).unwrap();
-    reissued.finish_unit_orders(actor, &mut vec![]);
-    sim.finish_unit_orders(actor, &mut vec![]);
+    reissued.finish_unit_orders(actor);
+    sim.finish_unit_orders(actor);
     let hp = sim.state.units().get(target).unwrap().hp;
     assert!(hp < 100);
     assert_eq!(reissued.state.units().get(target).unwrap().hp, hp);

@@ -85,31 +85,33 @@ impl Dispatch<'_> {
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
         let set_tech = |edit: Option<queue::Edit<TechKind>>, dispatch: Self| {
-            dispatch.edit(|w, events| {
+            dispatch.edit(|w| {
                 let Some(edit) = edit else { return };
                 let mut p = w.player_mut(actor).unwrap();
                 p.set_tech_queue(&edit.items);
+                let tech = p.current_tech;
                 if edit.report_front {
-                    events.push(crate::GameEvent::TechSelected {
+                    w.notify(crate::GameEvent::TechSelected {
                         player: actor,
-                        tech: p.current_tech,
+                        tech,
                     });
                 }
-                events.push(crate::GameEvent::TechQueueChanged { player: actor });
+                w.notify(crate::GameEvent::TechQueueChanged { player: actor });
             })
         };
         let set_civic = |edit: Option<queue::Edit<CivicKind>>, dispatch: Self| {
-            dispatch.edit(|w, events| {
+            dispatch.edit(|w| {
                 let Some(edit) = edit else { return };
                 let mut p = w.player_mut(actor).unwrap();
                 p.set_civic_queue(&edit.items);
+                let civic = p.current_civic;
                 if edit.report_front {
-                    events.push(crate::GameEvent::CivicSelected {
+                    w.notify(crate::GameEvent::CivicSelected {
                         player: actor,
-                        civic: p.current_civic,
+                        civic,
                     });
                 }
-                events.push(crate::GameEvent::CivicQueueChanged { player: actor });
+                w.notify(crate::GameEvent::CivicQueueChanged { player: actor });
             })
         };
         let loadout = match *command {
@@ -117,12 +119,12 @@ impl Dispatch<'_> {
                 if !progression::ages::available(player, s.world_era()).any(|d| d == dedication) {
                     return Err("dedication unavailable".into());
                 }
-                return self.edit(|w, events| {
+                return self.edit(|w| {
                     w.edit_age(actor, |p| {
                         p.dedications.insert(dedication as usize);
                         p.dedication_choices -= 1;
                     });
-                    events.push(crate::GameEvent::DedicationStarted {
+                    w.notify(crate::GameEvent::DedicationStarted {
                         player: actor,
                         dedication,
                     });
@@ -133,13 +135,13 @@ impl Dispatch<'_> {
                 if !player.can_appoint_governor(governor) {
                     return Err("governor appointment unavailable".into());
                 }
-                return self.apply(|sim, _| sim.appoint_governor(actor, governor));
+                return self.apply(|sim| sim.appoint_governor(actor, governor));
             }
             ProgressionOrder::PromoteGovernor { promotion } => {
                 if !player.can_promote_governor(promotion) {
                     return Err("governor promotion unavailable".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     let before = Influence::ambassador(w.state(), actor);
                     w.promote_governor(actor, promotion);
                     if let Some(before) = before {
@@ -154,7 +156,7 @@ impl Dispatch<'_> {
             }
             ProgressionOrder::AssignGovernor { governor, city } => {
                 diplomacy::loyalty::can_assign_governor(s, actor, governor, city)?;
-                return self.apply(|sim, _| {
+                return self.apply(|sim| {
                     // The combined order completes the appointment and its moment
                     // before removing a previous occupant or assigning the new one.
                     if !sim
@@ -200,7 +202,7 @@ impl Dispatch<'_> {
             }
             ProgressionOrder::SetGovernment { government } => {
                 progression::can_adopt_government(r, s, actor, government)?;
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     progression::government::adopt(w, actor, government);
                 });
             }
@@ -213,7 +215,7 @@ impl Dispatch<'_> {
                 {
                     return Err("cannot purchase a policy unlock".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     let mut player = w.player_mut(actor).unwrap();
                     *player.gold_mut() -= price;
                     player.set_policy_unlocked_this_turn(true);
@@ -223,7 +225,7 @@ impl Dispatch<'_> {
                 if !government::needs_review(s, player) {
                     return Err("no pending government review".into());
                 }
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     w.player_mut(actor)
                         .unwrap()
                         .set_government_review(crate::state::GovernmentReview::Considered);
@@ -234,7 +236,7 @@ impl Dispatch<'_> {
             ProgressionOrder::SetPolicySlots { ref placements } => Loadout::Explicit(placements),
         };
         let change = government::prepare(r, s, player, loadout)?;
-        self.edit(|w, _| {
+        self.edit(|w| {
             if let Some(change) = change {
                 change.apply(w, actor);
             }

@@ -382,8 +382,8 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
     );
     assert_eq!(recorded.state().rng().gameplay.call_count(), calls + 1);
 
-    uninterrupted.finish_activation(ROME, &mut Vec::new());
-    recorded.finish_activation(ROME, &mut Vec::new());
+    uninterrupted.finish_activation(ROME);
+    recorded.finish_activation(ROME);
     assert_eq!(recorded.state(), uninterrupted.state());
 }
 
@@ -401,13 +401,6 @@ fn recorded_research_choice_requires_an_immediate_technology_completion() {
         .unwrap()
         .set_current_tech(Some(TechKind::BronzeWorking));
     progression::grant_technology(&mut w, CHINA, TechKind::BronzeWorking);
-    let mut events = Vec::new();
-    crate::engine::report_progress(&mut w, &mut events);
-    assert_eq!(
-        sim.validate(CHINA, &next),
-        Err(CommandError::NotActivePlayer)
-    );
-    sim.record_progression_responses(&events);
     assert!(matches!(
         sim.validate(CHINA, &choose(TechKind::BronzeWorking)),
         Err(CommandError::Rule(_))
@@ -439,21 +432,14 @@ fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     w.player_mut(minor)
         .unwrap()
         .set_current_civic(Some(CivicKind::ForeignTrade));
-    crate::engine::report_progress(&mut w, &mut Vec::new());
+    w.runtime_mut().clear_reports();
     progression::grant_civic(&mut w, minor, CivicKind::PoliticalPhilosophy);
-    let mut events = Vec::new();
-    crate::engine::report_progress(&mut w, &mut events);
     let vote = |report| {
         Command::Progression(ProgressionOrder::QueueCivic {
             selection: ResearchSelection::Single(CivicKind::ForeignTrade),
             mode: ResearchMode::CivicCompletion { report },
         })
     };
-    assert_eq!(
-        sim.validate(minor, &vote(1)),
-        Err(CommandError::NotActivePlayer)
-    );
-    sim.record_progression_responses(&events);
     assert_eq!(
         sim.validate(minor, &vote(0)),
         Err(CommandError::NotActivePlayer)
@@ -494,16 +480,6 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
         Err(CommandError::NotActivePlayer)
     );
     sim.external_ai = true;
-    assert_eq!(
-        sim.validate(CHINA, &adopt(GovernmentKind::Autocracy)),
-        Err(CommandError::NotActivePlayer)
-    );
-    let mut events = Vec::new();
-    crate::engine::report_progress(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
-        &mut events,
-    );
-    sim.record_progression_responses(&events);
     assert_eq!(
         sim.validate(CHINA, &Command::EndTurn),
         Err(CommandError::NotActivePlayer)

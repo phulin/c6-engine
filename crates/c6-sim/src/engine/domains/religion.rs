@@ -74,7 +74,7 @@ impl Dispatch<'_> {
         match *command {
             ReligionOrder::ActivateProphet { prophet } => {
                 let city = religion::founding_site(r, s, actor, prophet)?;
-                self.edit(|w, _| religion::activate_prophet(w, actor, prophet, city))
+                self.edit(|w| religion::activate_prophet(w, actor, prophet, city))
             }
             ReligionOrder::DefineReligion {
                 kind,
@@ -84,23 +84,23 @@ impl Dispatch<'_> {
                     return Err("no pending religion".into());
                 }
                 let identity = identity(kind, custom_name.as_deref())?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::define_religion(w, actor, identity, None);
                 })
             }
             ReligionOrder::AddBelief { belief } => {
                 let id = religion::can_add_belief(r, s, actor, belief)?;
-                self.edit(|w, _| religion::add_belief(w, id, belief))
+                self.edit(|w| religion::add_belief(w, id, belief))
             }
             ReligionOrder::Evangelize { apostle } => {
                 religion::can_earn_belief(r, s, actor, apostle)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::earn_belief(w, actor, apostle);
                 })
             }
             ReligionOrder::LaunchInquisition { apostle } => {
                 let cost = religion::inquisition_cost(r, s, actor, apostle)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     if let Some(mut p) = w.player_mut(actor) {
                         p.set_launched_inquisition(true);
                         if let Some(rel) = p.religion {
@@ -119,14 +119,14 @@ impl Dispatch<'_> {
             }
             ReligionOrder::EvangelizeBelief { apostle, belief } => {
                 let id = religion::can_evangelize(r, s, actor, apostle, belief)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::earn_belief(w, actor, apostle);
                     religion::add_belief(w, id, belief);
                 })
             }
             ReligionOrder::FoundPantheon { belief } => {
                 religion::can_found_pantheon(r, s, actor, belief)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::found_pantheon(w, actor, belief);
                 })
             }
@@ -157,7 +157,7 @@ impl Dispatch<'_> {
                 } else {
                     s.default_religion().ok_or("no available named religion")?
                 };
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::found(
                         w,
                         actor,
@@ -173,23 +173,23 @@ impl Dispatch<'_> {
                 if targets.is_empty() {
                     return Err("barbarian conversion unavailable".into());
                 }
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::conversion::apply(w, actor, unit, targets);
                 })
             }
             ReligionOrder::ReligiousHeal { unit } => {
                 let targets = religion::guru::targets(sim.world(), actor, unit)?;
-                self.edit(|w, _| religion::guru::heal(w, unit, targets))
+                self.edit(|w| religion::guru::heal(w, unit, targets))
             }
             ReligionOrder::SpreadReligion { unit } => {
                 let (city, religion) = religion::can_spread_religion(r, s, actor, unit)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::apply_spread(w, unit, city, religion);
                 })
             }
             ReligionOrder::RemoveHeresy { inquisitor } => {
                 let (city, religion) = religion::spread_target(r, s, actor, inquisitor, true)?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     religion::apply_spread(w, inquisitor, city, religion);
                 })
             }

@@ -266,7 +266,7 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
     for (turn, remaining) in [(31, 1), (32, 0)] {
         s = change(&s, A, |w| {
             w.set_turn(turn);
-            deals::settle(w, &mut vec![]);
+            deals::settle(w);
         });
         assert_eq!(
             view(&s, B)

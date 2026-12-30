@@ -202,21 +202,21 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     }
 }
 
-pub(super) fn activate(w: &mut WorldMut<'_>, index: usize, events: &mut Vec<GameEvent>) {
+pub(super) fn activate(w: &mut WorldMut<'_>, index: usize) {
     let e = &w.state().congress().emergencies[index];
     let target = e.key.target;
     let members = e.entrants.clone();
     for (i, p) in members.iter().enumerate() {
         for q in &members[i + 1..] {
-            war::peace(w, p.player, q.player, events)
+            war::peace(w, p.player, q.player)
         }
     }
     for p in members {
         if !w.state().is_at_war(p.player, target) {
-            war::emergency(w, p.player, target, events);
+            war::emergency(w, p.player, target);
         }
     }
-    war::align_minors(w, events);
+    war::align_minors(w);
 }
 
 /// A second emergency can keep a pair's shared sight and access alive.

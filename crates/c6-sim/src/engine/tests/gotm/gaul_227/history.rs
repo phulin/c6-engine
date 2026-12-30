@@ -374,7 +374,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert!(pair["growth"]["3338"]["notices"][0].is_null());
                 assert_eq!(c.growth_notices.starvation, None);
                 let mut events = Vec::new();
-                crate::engine::turn::income::report_progress(&mut w, &mut events);
+                events.extend(w.runtime_mut().take_events());
                 assert!(events.contains(&crate::GameEvent::ResearchBoosted {
                     player: A,
                     reward: c6_rules::boosts::Reward::Eureka(TechKind::Construction),

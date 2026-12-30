@@ -23,7 +23,7 @@ fn expected_turns(state: &GameState) -> u32 {
         .unwrap_or_else(|| state.game_speed().turn_limit())
 }
 
-fn activity(w: &mut WorldMut<'_>, turns: u32, events: &mut Vec<GameEvent>) {
+fn activity(w: &mut WorldMut<'_>, turns: u32) {
     let s = w.state();
     let sites = &s.climate().disasters;
     let mut named = 0u32;
@@ -72,7 +72,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32, events: &mut Vec<GameEvent>) {
     let plot = s.climate().disasters.volcanoes[chosen].plot;
     let turn = s.turn();
     w.edit_climate(|c| c.disasters.volcanoes[chosen].active_since = activate.then_some(turn));
-    super::reports::activity(w.state(), events, plot, activate);
+    super::reports::activity(w, plot, activate);
 }
 
 #[derive(Clone, Copy)]
@@ -188,20 +188,20 @@ fn hazard_chances(
     }
 }
 
-pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
-    super::weather::resume(w, events);
+pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool) {
+    super::weather::resume(w);
     let mut notices = super::reports::Notices::default();
-    super::one_off::resume_with_notices(w, events, &mut notices);
-    let from = events.len();
-    draw(w, forced, events);
-    notices.collect(w.state(), &events[from..]);
-    notices.send(w.state(), events);
+    super::one_off::resume_with_notices(w, &mut notices);
+    let from = w.state().climate().disasters.history.len();
+    draw(w, forced);
+    notices.new_occurrences(w.state(), from);
+    notices.send(w);
 }
 
-fn draw(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
+fn draw(w: &mut WorldMut<'_>, forced: bool) {
     let r = w.rules();
     let turns = expected_turns(w.state());
-    activity(w, turns, events);
+    activity(w, turns);
     let choices = candidates(r, w.state());
     let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
     let accidents = accidents::candidates(w.state());
@@ -223,8 +223,8 @@ fn draw(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
     let mut ticket = roll(w, total);
     for choice in choices {
         if ticket < choice.weight {
-            let result = resolve_at(w, choice.event, choice.site, events);
-            events.push(GameEvent::Disaster(result));
+            let result = resolve_at(w, choice.event, choice.site);
+            w.notify(GameEvent::Disaster(result));
             return;
         }
         ticket -= choice.weight;
@@ -233,28 +233,29 @@ fn draw(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
     let mut weather = weather.into_iter().peekable();
     while let Some((event, weight)) = weather.next_if(|(e, _)| e.source != Source::Drought) {
         if ticket < weight {
-            super::weather::start(w, event, events);
+            super::weather::start(w, event);
             return;
         }
         ticket -= weight;
     }
     for accident in accidents {
         if ticket < accident.weight {
-            events.push(GameEvent::Disaster(accidents::trigger(w, accident)));
+            let record = accidents::trigger(w, accident);
+            w.notify(GameEvent::Disaster(record));
             return;
         }
         ticket -= accident.weight;
     }
     for (event, weight) in weather {
         if ticket < weight {
-            super::weather::start(w, event, events);
+            super::weather::start(w, event);
             return;
         }
         ticket -= weight;
     }
     for (source, weight) in one_off {
         if ticket < weight {
-            super::one_off::start(w, source, events);
+            super::one_off::start(w, source);
             return;
         }
         ticket -= weight;
@@ -329,15 +330,10 @@ fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
 
 #[cfg(test)]
 pub(crate) fn apply_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occurrence {
-    resolve_at(w, event, site, &mut Vec::new())
+    resolve_at(w, event, site)
 }
 
-pub(crate) fn resolve_at(
-    w: &mut WorldMut<'_>,
-    event: Event,
-    site: usize,
-    events: &mut Vec<GameEvent>,
-) -> Occurrence {
+pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occurrence {
     let r = w.rules();
     let s = w.state();
     let sites = &s.climate().disasters;
@@ -379,7 +375,8 @@ pub(crate) fn resolve_at(
                     && r.leader(owner.leader).is_some_and(|l| l.avoids_floods)
                 {
                     if !notified {
-                        super::reports::avoidance(s, events, bank, owner.id, event.severity);
+                        let id = owner.id;
+                        super::reports::avoidance(w, bank, id, event.severity);
                         notified = true;
                     }
                 } else {
@@ -406,9 +403,9 @@ pub(crate) fn resolve_at(
             + eruption_yields(w, event, &targets[split..])) as i32
     };
     if river.is_some() {
-        super::reports::flood(w.state(), events, record, &targets, prevention);
+        super::reports::flood(w, record, &targets, prevention);
     } else {
-        super::reports::eruption(w.state(), events, record);
+        super::reports::eruption(w, record);
     }
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
         crate::progression::ages::record(

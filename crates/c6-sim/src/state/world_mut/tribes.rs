@@ -121,35 +121,35 @@ impl WorldMut<'_> {
     }
 
     pub fn report_camp_cleared(&mut self, player: PlayerId, plot: PlotId) {
+        self.runtime.output.site_changed = true;
         self.runtime
             .output
-            .reports
-            .sites
-            .push(Report::CampCleared { player, plot });
+            .events
+            .push(crate::GameEvent::CampCleared { player, plot });
     }
 
     pub fn report_meteor_claimed(&mut self, player: PlayerId, plot: PlotId) {
+        self.runtime.output.site_changed = true;
         self.runtime
             .output
-            .reports
-            .sites
-            .push(Report::MeteorClaimed { player, plot });
+            .events
+            .push(crate::GameEvent::MeteorClaimed { player, plot });
     }
 
     pub fn report_village_reward(&mut self, reward: crate::state::reports::VillageReward) {
+        self.runtime.output.site_changed = true;
         self.runtime
             .output
-            .reports
-            .sites
-            .push(Report::VillageReward(reward));
+            .events
+            .push(crate::GameEvent::VillageReward(reward));
     }
 
     pub fn report_village_claimed(&mut self, player: PlayerId, plot: PlotId) {
+        self.runtime.output.site_changed = true;
         self.runtime
             .output
-            .reports
-            .sites
-            .push(Report::VillageClaimed { player, plot });
+            .events
+            .push(crate::GameEvent::VillageClaimed { player, plot });
     }
 
     pub fn remove_camp(&mut self, plot: PlotId) -> bool {

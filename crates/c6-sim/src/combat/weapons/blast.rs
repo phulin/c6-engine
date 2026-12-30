@@ -141,12 +141,7 @@ fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
     }
 }
 
-pub(super) fn detonate(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    strike: Strike,
-    events: &mut Vec<crate::GameEvent>,
-) {
+pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
     let rules = w.rules();
     let s = w.state();
     let plots: Vec<_> = s
@@ -254,7 +249,6 @@ pub(super) fn detonate(
                 actor,
                 owner,
                 crate::state::diplomacy::WarCause::Surprise,
-                events,
             );
         }
     }

@@ -57,7 +57,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     assert_eq!(pressure(w.state()), 400 * 256);
     let mut state = reload(w.state());
     let mut w = state.world_mut(&mut context);
-    war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(pressure(w.state()), 600 * 256);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
@@ -156,7 +156,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
             s.discovered.insert(p.index());
         }
     });
-    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
     assert!(w.state().is_at_war(BOLOGNA, MOHENJO));
     assert!(diplomacy::can_send_envoy(w.state(), CHINA, BOLOGNA).is_ok());
     // Publish the staged foundations, transferred units and border
@@ -202,7 +202,7 @@ fn sovereignty(w: &mut WorldMut<'_>, category: CityStateCategory, support: bool)
         congress::validate(w.state(), actor, vote).unwrap();
         congress::cast(w, actor, vote);
     }
-    congress::resolve(w, &mut vec![]);
+    congress::resolve(w);
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
     let city = capital(&w, MOHENJO);
     lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     assert!(!w.state().players().get(MOHENJO).unwrap().alive);
-    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
     lifecycle::ownership::transfer(&mut w, city, ROME, 100);
     w.set_active_player(ROME);
     for (era, count) in [
@@ -271,7 +271,7 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
         let mut w = state.world_mut(&mut context);
         w.set_world_era(era);
         lifecycle::ownership::resolve(&mut w, city, CaptureDisposition::Liberate);
-        war::align_minors(&mut w, &mut vec![]);
+        war::align_minors(&mut w);
         assert_eq!(w.state().effective_envoys(ROME, MOHENJO), count);
         assert_eq!(w.state().suzerain(MOHENJO), (count >= 3).then_some(ROME));
         assert_eq!(w.state().is_at_war(MOHENJO, CHINA), count >= 3);
@@ -298,7 +298,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         w.promote_governor(patron, c6_rules::GovernorPromotion::Puppeteer);
         assert_eq!(w.state().effective_envoys(patron, minor), 6);
     }
-    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
     let switch = |mut state: GameState, reverse: bool| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -311,7 +311,8 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             w.unassign_governor(patron, capital(&w, minor));
         }
         let mut events = vec![];
-        war::align_minors(&mut w, &mut events);
+        war::align_minors(&mut w);
+        events.extend(w.runtime_mut().take_events());
         for (former, minor, current) in seats {
             assert_eq!(w.state().suzerain(minor), Some(current));
             assert_eq!(
@@ -323,8 +324,8 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             assert!(!w.state().diplomacy().has_open_borders(minor, former));
         }
         assert!(w.state().is_at_war(MOHENJO, BOLOGNA));
-        let mut repeat = vec![];
-        war::align_minors(&mut w, &mut repeat);
+        war::align_minors(&mut w);
+        let repeat = w.runtime_mut().take_events();
         assert!(repeat.is_empty());
         (state, events)
     };

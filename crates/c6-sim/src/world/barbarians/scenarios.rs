@@ -58,11 +58,7 @@ pub(super) fn run(s: &mut GameState, n: usize) {
     let mut runtime = SimRuntime::rebuild(s);
     for _ in 0..n {
         super::share_research(&mut s.world_with_rules(r, &mut runtime), BARB);
-        activate(
-            &mut s.world_with_rules(r, &mut runtime),
-            BARB,
-            &mut Vec::new(),
-        );
+        activate(&mut s.world_with_rules(r, &mut runtime), BARB);
         runtime.verify_matches_rebuild(s).unwrap();
     }
 }
@@ -677,9 +673,9 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
         });
     }
     log.clear_reports();
-    let mut events = vec![];
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
-    activate(&mut s.world_with_rules(r, &mut log), BARB, &mut events);
+    activate(&mut s.world_with_rules(r, &mut log), BARB);
+    let events = log.take_events();
     log.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;

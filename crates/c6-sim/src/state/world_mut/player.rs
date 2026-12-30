@@ -1,6 +1,6 @@
 //! Explicit player writes. Read access can borrow the whole player, but
 //! identity, rosters and sight never escape as mutable references.
-use super::{Output, Player, PlayerId, Report, WorldMut};
+use super::{Output, Player, PlayerId, WorldMut};
 use crate::state::governors::GovernorEvent;
 use crate::state::reports::ResearchCompletion;
 use c6_core::Precise;
@@ -29,9 +29,8 @@ impl WorldMut<'_> {
     ) {
         self.runtime
             .output
-            .reports
-            .progress
-            .push(Report::EnterpriseOpportunity {
+            .events
+            .push(crate::GameEvent::EnterpriseOpportunity {
                 player,
                 resource,
                 opportunity,
@@ -46,9 +45,8 @@ impl WorldMut<'_> {
     ) {
         self.runtime
             .output
-            .reports
-            .progress
-            .push(Report::ResourceConsumed {
+            .events
+            .push(crate::GameEvent::ResourceConsumed {
                 player,
                 resource,
                 amount,
@@ -63,9 +61,8 @@ impl WorldMut<'_> {
     ) {
         self.runtime
             .output
-            .reports
-            .progress
-            .push(Report::ResourceDiscovered {
+            .events
+            .push(crate::GameEvent::ResourceDiscovered {
                 player,
                 plot,
                 resource,
@@ -77,30 +74,14 @@ impl WorldMut<'_> {
         player: PlayerId,
         event: crate::state::reports::GovernmentEvent,
     ) {
-        self.runtime
-            .output
-            .reports
-            .progress
-            .push(Report::Government { player, event });
-    }
-
-    /// Consume the newly completed research in notification order, including
-    /// repeated Future items and boosts triggered in the other tree.
-    pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {
-        self.runtime
-            .output
-            .reports
-            .progress
-            .extract_if(.., |r| matches!(r, Report::ResearchCompleted(_)))
-            .map(|r| match r {
-                Report::ResearchCompleted(item) => item,
-                _ => unreachable!(),
-            })
-    }
-    /// Drain research and era awards together. A boost can score before
-    /// completing an item that earns its own historic moment.
-    pub fn take_progress(&mut self) -> impl Iterator<Item = Report> + '_ {
-        self.runtime.output.reports.progress.drain(..)
+        #[cfg(feature = "native-replay")]
+        if matches!(
+            event,
+            crate::state::reports::GovernmentEvent::GovernmentChanged(_)
+        ) {
+            self.runtime.output.policy_choices.insert(player.index());
+        }
+        self.notify(crate::GameEvent::Government { player, event });
     }
 
     pub fn set_research(&mut self, tree: crate::state::research::Research) {
@@ -355,12 +336,12 @@ impl WorldMut<'_> {
             }
             p.governor_assignments[governor as usize] = city;
             if p.is_established(governor) {
-                log.reports.progress.push(Report::GovernorChanged {
+                log.events.push(crate::GameEvent::GovernorChanged {
                     player,
                     event: GovernorEvent::Established(governor, city),
                 });
             }
-            log.reports.progress.push(Report::GovernorChanged {
+            log.events.push(crate::GameEvent::GovernorChanged {
                 player,
                 event: GovernorEvent::Assigned(governor, city),
             });
@@ -387,7 +368,7 @@ impl WorldMut<'_> {
             if let Some(g) = p.governor_at(city) {
                 p.unassign_governor(city, log);
                 p.governors.neutralized[g as usize] = turns;
-                log.reports.progress.push(Report::GovernorChanged {
+                log.events.push(crate::GameEvent::GovernorChanged {
                     player,
                     event: GovernorEvent::Neutralized(g, turns),
                 });
@@ -418,7 +399,7 @@ impl PlayerEdit<'_> {
                 .sum();
             // ChangeGovernorPoints reports the requested delta and reopens
             // title review even when the lifetime limit absorbs the award.
-            self.output.reports.progress.push(Report::GovernorChanged {
+            self.output.events.push(crate::GameEvent::GovernorChanged {
                 player: self.player.id,
                 event: GovernorEvent::TitlesGranted(count - self.player.governor_titles),
             });

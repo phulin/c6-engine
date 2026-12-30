@@ -7,7 +7,7 @@ use crate::state::{
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Work, WorkIdentity},
 };
-use crate::{GameEvent, espionage, progression::works};
+use crate::{espionage, progression::works};
 use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
 use settlement::{Item, Ledger};
@@ -453,7 +453,7 @@ impl Plan {
         Ok(plan)
     }
 
-    pub(super) fn apply(self, w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
+    pub(super) fn apply(self, w: &mut WorldMut<'_>, d: &Deal) {
         let r = w.rules();
         let mut held = Vec::new();
         let mut ledger = Ledger::default();
@@ -474,11 +474,11 @@ impl Plan {
                     }
                 }
                 Step::City(id, from, to) => super::conquest::exchange(w, id, from, to),
-                Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term], events),
+                Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term]),
                 Step::Captive(from, to, spy) => {
                     let release = espionage::Order::Release { owner: to, spy };
                     if espionage::validate(r, w.state(), from, release).is_ok() {
-                        espionage::apply(w, from, release, events);
+                        espionage::apply(w, from, release);
                     }
                 }
             }

@@ -114,7 +114,8 @@ fn gotm_227_sea_level_and_late_founding() {
             .unwrap();
         w.set_turn(num(turn));
         let mut events = Vec::new();
-        climate::advance_events(&mut w, &mut events);
+        climate::advance_events(&mut w);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(events.pop(), Some(GameEvent::ClimatePhaseChanged { phase }));
         if mitigation["turn"] == *turn {
             assert_eq!(num(&mitigation["serial"]) + 1, num(&moment["serial"]));
@@ -243,7 +244,8 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         (4, vec![]),
     ] {
         let mut events = vec![];
-        climate::advance_events(&mut w, &mut events);
+        climate::advance_events(&mut w);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(events.pop(), Some(GameEvent::ClimatePhaseChanged { phase }));
         let reports: Vec<_> = events
             .iter()

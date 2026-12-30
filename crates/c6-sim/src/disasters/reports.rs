@@ -90,7 +90,9 @@ fn revealed_majors(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlayerId
     })
 }
 
-pub(super) fn activity(s: &GameState, events: &mut Vec<GameEvent>, plot: PlotId, active: bool) {
+pub(super) fn activity(w: &mut crate::WorldMut<'_>, plot: PlotId, active: bool) {
+    let (s, rt) = w.split();
+    let events = &mut rt.output.events;
     events.extend(
         revealed_majors(s, plot).map(|recipient| GameEvent::VolcanoActivityNotice {
             recipient,
@@ -100,7 +102,9 @@ pub(super) fn activity(s: &GameState, events: &mut Vec<GameEvent>, plot: PlotId,
     );
 }
 
-pub(super) fn eruption(s: &GameState, events: &mut Vec<GameEvent>, event: Occurrence) {
+pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
+    let (s, rt) = w.split();
+    let events = &mut rt.output.events;
     // The wonder's notification loop stops after the first rim with
     // any recipients, even when other players know only its second rim.
     for anchor in std::iter::once(event.plot).chain(events::other_rims(s.board(), event.plot)) {
@@ -125,12 +129,13 @@ pub(super) fn eruption(s: &GameState, events: &mut Vec<GameEvent>, event: Occurr
 /// A flood's summary is anchored on the first bank, but discovery
 /// of any floodplain on this river is enough to receive it.
 pub(super) fn flood(
-    s: &GameState,
-    events: &mut Vec<GameEvent>,
+    w: &mut crate::WorldMut<'_>,
     event: Occurrence,
     banks: &[PlotId],
     prevention: Option<PlotId>,
 ) {
+    let (s, rt) = w.split();
+    let events = &mut rt.output.events;
     for (recipient, player) in s.players().iter() {
         if player.alive
             && player.kind == PlayerKind::Major
@@ -147,12 +152,13 @@ pub(super) fn flood(
 
 /// XP2 reports only the first avoided bank and checks that plot alone.
 pub(super) fn avoidance(
-    s: &GameState,
-    events: &mut Vec<GameEvent>,
+    w: &mut crate::WorldMut<'_>,
     plot: PlotId,
     owner: PlayerId,
     severity: c6_rules::disasters::Severity,
 ) {
+    let (s, rt) = w.split();
+    let events = &mut rt.output.events;
     for (recipient, player) in s.players().iter() {
         if player.alive
             && player.kind == PlayerKind::Major
@@ -186,10 +192,10 @@ pub struct DisasterNotice {
 #[derive(Default)]
 pub(super) struct Notices(Vec<Occurrence>);
 impl Notices {
-    pub(super) fn collect(&mut self, s: &GameState, events: &[GameEvent]) {
-        for event in events {
-            if let GameEvent::Disaster(e) = event {
-                self.add(s, *e);
+    pub(super) fn new_occurrences(&mut self, s: &GameState, start: usize) {
+        for &e in &s.climate().disasters.history[start..] {
+            if e.plot.is_some() {
+                self.add(s, e);
             }
         }
     }
@@ -216,7 +222,9 @@ impl Notices {
         }
     }
 
-    pub(super) fn send(self, s: &GameState, events: &mut Vec<GameEvent>) {
+    pub(super) fn send(self, w: &mut crate::WorldMut<'_>) {
+        let (s, rt) = w.split();
+        let events = &mut rt.output.events;
         for e in self.0 {
             let location = s.disaster_location(e.plot);
             for (recipient, p) in s.players().iter() {
@@ -297,8 +305,8 @@ mod tests {
             e.population_lost = u32::from(plot == overlap);
             pending.add(w.state(), e);
         }
-        let mut reports = vec![];
-        pending.send(w.state(), &mut reports);
+        pending.send(&mut w);
+        let reports = w.runtime_mut().take_events();
         let summary: Vec<_> = reports
             .iter()
             .map(|msg| {

@@ -686,8 +686,8 @@ fn recorded_trader_arrival_precedes_the_rest_of_deactivation() {
     recorded.finish_recorded_orders();
     uninterrupted.finish_recorded_orders();
     assert_eq!(recorded.state(), uninterrupted.state());
-    recorded.finish_activation(ROME, &mut Vec::new());
-    uninterrupted.finish_activation(ROME, &mut Vec::new());
+    recorded.finish_activation(ROME);
+    uninterrupted.finish_activation(ROME);
     assert_eq!(recorded.state(), uninterrupted.state());
 }
 

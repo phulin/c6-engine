@@ -144,7 +144,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
         let mut current = active.next();
         let mut steps = Vec::new();
         let mut expected = Vec::new();
-        resume_with_wind(&mut w, &mut events, |w, p, preview| {
+        resume_with_wind(&mut w, |w, p, preview| {
             let i = current.unwrap();
             let dir = if preview {
                 current = active.next();
@@ -168,6 +168,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
             assert!(wind_options(w.state().board(), p, preview).any(|(d, _)| d == dir));
             Some(dir)
         });
+        events.extend(w.runtime_mut().take_events());
         assert!(current.is_none());
         for movement in expected {
             assert!(events.contains(&movement));
@@ -184,7 +185,8 @@ fn gotm_228_storm_tracks_and_first_hits() {
             .enumerate()
             .filter(|(_, row)| row["turn"] == turn)
         {
-            start_weather_at(&mut w, tracks[i].0, tracks[i].1[0], &mut events);
+            start_weather_at(&mut w, tracks[i].0, tracks[i].1[0]);
+            events.extend(w.runtime_mut().take_events());
         }
         let ds = &w.state().climate().disasters;
         for (i, s) in ds.storms.iter().enumerate() {

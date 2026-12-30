@@ -1,7 +1,7 @@
 //! Branches from the seeded Duel with exact XP2 signal and reward checks.
 use super::*;
 use crate::progression::{self, boosts};
-use crate::state::{Report, income::TICK, reports::ResearchCompletion};
+use crate::state::{income::TICK, reports::ResearchCompletion};
 use c6_core::{BuildingKind, CivicKind, DistrictKind, ImprovementKind, UnitKind};
 use c6_core::{PlotId, ResourceKind, TechKind};
 use c6_rules::{
@@ -20,12 +20,12 @@ fn ring(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
 
 fn awards(context: &crate::SimRuntime, owner: PlayerId) -> Vec<Reward> {
     context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
-        .filter_map(|&d| match d {
-            Report::ResearchBoosted { player, reward, .. } if player == owner => Some(reward),
+        .filter_map(|d| match *d {
+            crate::GameEvent::ResearchBoosted { player, reward, .. } if player == owner => {
+                Some(reward)
+            }
             _ => None,
         })
         .collect()
@@ -200,7 +200,11 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
         lifecycle::ownership::transfer(&mut w, acquired, CHINA, 100);
         assert_eq!(w.state().rng().gameplay, rng);
         assert_eq!(
-            w.take_research_completions().collect::<Vec<_>>(),
+            w.runtime_mut().take_events().into_iter().filter_map(|e| match e {
+ crate::GameEvent::TechCompleted{player,tech} => Some(crate::state::reports::ResearchCompletion::Technology{player,tech}),
+ crate::GameEvent::CivicCompleted{player,civic} => Some(crate::state::reports::ResearchCompletion::Civic{player,civic}),
+ _=>None,
+ }).collect::<Vec<_>>(),
             [
                 ResearchCompletion::Technology {
                     player: CHINA,
@@ -283,7 +287,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         assert_eq!(awards(&context, owner), expected);
         let mut events = Vec::new();
         let mut w = s.world_mut(&mut context);
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         let boosts: Vec<_> = events
             .iter()
             .filter_map(|e| match *e {
@@ -314,7 +318,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
             ));
         }
         let count = events.len();
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(events.len(), count);
         let p = s.players().get(owner).unwrap();
         assert_eq!(p.has_tech(TechKind::Construction), owner == CHINA);
@@ -394,13 +398,11 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
     );
     assert_eq!(
         context
-            .reports()
-            .progress
-            .as_slice()
+            .events()
             .iter()
             .filter(|d| matches!(
                 d,
-                Report::EraScoreAwarded {
+                crate::GameEvent::EraScoreAwarded {
                     player: ROME,
                     dedication: Some(Dedication::FreeInquiry),
                     ..

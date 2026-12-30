@@ -102,7 +102,7 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(31);
-    advance(&mut w, &mut vec![]);
+    advance(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(strength(&sim), base + 5);
     finish(&mut sim);

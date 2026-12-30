@@ -42,7 +42,7 @@ fn valid(s: &GameState, source: Source, p: PlotId) -> bool {
         }
 }
 
-pub(super) fn start(w: &mut WorldMut<'_>, source: Source, events: &mut Vec<GameEvent>) {
+pub(super) fn start(w: &mut WorldMut<'_>, source: Source) {
     let sites: Vec<_> = (0..w.state().board().plot_count())
         .map(PlotId::from_index)
         .filter(|&p| valid(w.state(), source, p))
@@ -52,16 +52,10 @@ pub(super) fn start(w: &mut WorldMut<'_>, source: Source, events: &mut Vec<GameE
     } else {
         sites[roll(w, sites.len() as u32) as usize]
     };
-    initiate(w, source, p, false, events);
+    initiate(w, source, p, false);
 }
 
-fn initiate(
-    w: &mut WorldMut<'_>,
-    source: Source,
-    p: PlotId,
-    spread: bool,
-    events: &mut Vec<GameEvent>,
-) {
+fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
     let mut record = Occurrence::new(w.state().turn(), source, Severity::Major, p);
     record.spread = spread;
     if source != Source::MeteorShower {
@@ -69,7 +63,7 @@ fn initiate(
     }
     let location = p.is_some().then(|| w.state().disaster_location(p));
     if p.is_some() {
-        effects(w, &mut record, events);
+        effects(w, &mut record);
     }
     w.edit_climate(|c| {
         let d = &mut c.disasters;
@@ -82,20 +76,16 @@ fn initiate(
         d.history.push(record);
     });
     if p.is_some() {
-        events.push(GameEvent::Disaster(record));
+        w.notify(GameEvent::Disaster(record));
     }
 }
 
 #[cfg(test)]
-pub(crate) fn resume(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    resume_with_notices(w, events, &mut Default::default());
+pub(crate) fn resume(w: &mut WorldMut<'_>) {
+    resume_with_notices(w, &mut Default::default());
 }
 
-pub(super) fn resume_with_notices(
-    w: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-    notices: &mut super::reports::Notices,
-) {
+pub(super) fn resume_with_notices(w: &mut WorldMut<'_>, notices: &mut super::reports::Notices) {
     let s = w.state();
     let d = &s.climate().disasters;
     if d.active_fires.is_empty() {
@@ -123,10 +113,11 @@ pub(super) fn resume_with_notices(
             );
             record.spread = original.spread;
             record.end_turn = original.end_turn;
-            let from = events.len();
-            effects(w, &mut record, events);
-            events.push(GameEvent::Disaster(record));
-            notices.collect(w.state(), &events[from..]);
+            let from = w.state().climate().disasters.history.len();
+            effects(w, &mut record);
+            w.notify(GameEvent::Disaster(record));
+            notices.new_occurrences(w.state(), from);
+            notices.add(w.state(), record);
         } else if age == 8 {
             // Regrowth is reported two turns after its yield is applied.
             notices.add(
@@ -148,7 +139,7 @@ pub(super) fn resume_with_notices(
     }
 }
 
-fn effects(w: &mut WorldMut<'_>, record: &mut Occurrence, events: &mut Vec<GameEvent>) {
+fn effects(w: &mut WorldMut<'_>, record: &mut Occurrence) {
     let p = record.plot;
     let age = w.state().turn() - record.turn;
     let source = record.source;
@@ -193,17 +184,12 @@ fn effects(w: &mut WorldMut<'_>, record: &mut Occurrence, events: &mut Vec<GameE
         w.place_meteor(p);
         record.fertility_added += 1;
     } else if matches!(age, 1 | 2) && roll(w, 100) < 50 {
-        spread_fire(w, source, p, events);
+        spread_fire(w, source, p);
     }
     impact.report(w, record);
 }
 
-pub(crate) fn spread_fire(
-    w: &mut WorldMut<'_>,
-    source: Source,
-    p: PlotId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn spread_fire(w: &mut WorldMut<'_>, source: Source, p: PlotId) {
     // One roll for the whole ring. Reinforced Materials stops entry into
     // a neighboring city plot, without suppressing a direct ignition.
     let ring: Vec<_> = w
@@ -228,7 +214,7 @@ pub(crate) fn spread_fire(
             continue;
         }
         if valid(s, source, q) {
-            initiate(w, source, q, true, events);
+            initiate(w, source, q, true);
         }
     }
 }

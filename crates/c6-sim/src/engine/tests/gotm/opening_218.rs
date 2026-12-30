@@ -139,7 +139,7 @@ fn gotm_218_opening_through_foreign_trade() {
             },
             "T{t}"
         );
-        economy::treasury::settle_precise(&mut w, a, b.net_precise(), b.unit_disc, &mut Vec::new());
+        economy::treasury::settle_precise(&mut w, a, b.net_precise(), b.unit_disc);
         let mut owner = w.player_mut(a).unwrap();
         owner.set_faith_precise(owner.faith_precise() + b.total.faith * 25);
         economy::allocate_luxuries(&mut w, a);
@@ -511,13 +511,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 );
                 let faith = player.faith_precise() + b.total.faith * 25;
                 w.player_mut(a).unwrap().set_faith_precise(faith);
-                economy::treasury::settle_precise(
-                    &mut w,
-                    a,
-                    b.net_precise(),
-                    b.unit_disc,
-                    &mut Vec::new(),
-                );
+                economy::treasury::settle_precise(&mut w, a, b.net_precise(), b.unit_disc);
             }
             if t <= 57 {
                 let civic = progression::credit_culture_q8(&mut w, a, b.total.culture);
@@ -883,7 +877,7 @@ fn gotm_218_opening_through_foreign_trade() {
             artemis::step(&mut w, &pair, city, second, t);
         }
         events.clear();
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             events.iter().filter(|e| **e == grant).count(),
             usize::from(matches!(t, 39 | 50 | 56 | 75))
@@ -931,7 +925,7 @@ fn gotm_218_opening_through_foreign_trade() {
             economy::complete_item(&mut w, city, ProductionItem::Building(building));
         }
         events.clear();
-        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             events.iter().filter(|e| **e == grant).count(),
             1,

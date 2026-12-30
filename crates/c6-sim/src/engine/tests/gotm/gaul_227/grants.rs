@@ -86,7 +86,7 @@ pub(super) fn activate(
     let action =
         gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit).unwrap();
     let start = w.state().cities().get(city).unwrap().building_eras.len();
-    action.apply(w, A, &mut Vec::new());
+    action.apply(w, A);
     let c = w.state().cities().get(city).unwrap();
     let added: Vec<_> = c.building_eras[start..].iter().map(|&(k, _)| k).collect();
     assert_eq!(added, expected);
@@ -336,7 +336,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
     let action = gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, yi).unwrap();
-    action.apply(&mut w, A, &mut Vec::new());
+    action.apply(&mut w, A);
     assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
     assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
@@ -556,7 +556,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         );
         assert!(trial.state().board().wonder_site(lost).is_none());
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(&context.reports().cities, &mut events);
+        events.extend_from_slice(context.events());
         let notices: Vec<_> = events
             .into_iter()
             .filter_map(|e| match e {

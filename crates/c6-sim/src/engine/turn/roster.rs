@@ -1,5 +1,5 @@
 //! Sequential activation in XP2 Game::Processor turn order.
-use super::{GameEvent, Simulator, diplomacy};
+use super::{Simulator, diplomacy};
 use crate::state::{GameState, Phase, PlayerKind};
 use c6_core::{EntityId, PlayerId};
 
@@ -31,11 +31,7 @@ pub(super) fn order(s: &GameState) -> impl Iterator<Item = PlayerId> + use<> {
 }
 
 impl Simulator {
-    pub(in crate::engine) fn advance_roster(
-        &mut self,
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(in crate::engine) fn advance_roster(&mut self, actor: PlayerId) {
         // A revived seat participates in global end-of-turn effects but
         // cannot activate until Player::Processor::BeginTurn resets the roster.
         let next = order(&self.state)
@@ -46,55 +42,55 @@ impl Simulator {
                     && !self.state.revived_this_turn(id)
             });
         if let Some(next_player) = next {
-            self.start_roster_player(next_player, events);
+            self.start_roster_player(next_player);
             return;
         }
         if !self.state.players().iter().any(|(_, p)| p.alive) {
             self.world_mut().set_phase(Phase::Finished);
             return;
         }
-        self.finish_world_turn(events);
+        self.finish_world_turn();
         if self.state.phase() == Phase::Finished {
             return;
         }
-        self.begin_world_turn(events);
+        self.begin_world_turn();
         if self.state.phase() == Phase::Finished {
             return;
         }
         if !self.state.congress().agenda.is_empty() {
-            self.continue_session(events);
+            self.continue_session();
             return;
         }
-        self.start_first_living(events);
+        self.start_first_living();
     }
 
-    pub(in crate::engine) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
+    pub(in crate::engine) fn continue_session(&mut self) {
         let mut world = self.world_mut();
         if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
             world.set_active_player(voter);
             return;
         }
-        diplomacy::congress::resolve(&mut world, events);
-        self.finish_action(events);
-        self.start_first_living(events);
+        diplomacy::congress::resolve(&mut world);
+        self.finish_action();
+        self.start_first_living();
     }
 
-    fn start_first_living(&mut self, events: &mut Vec<GameEvent>) {
+    fn start_first_living(&mut self) {
         let first =
             order(&self.state).find(|&id| self.state.players().get(id).is_some_and(|p| p.alive));
         if self.state.phase() != Phase::Finished
             && let Some(first) = first
         {
-            self.start_roster_player(first, events);
+            self.start_roster_player(first);
         }
     }
 
-    fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
+    fn start_roster_player(&mut self, next_player: PlayerId) {
         {
             let mut world = self.world_mut();
             world.set_active_player(next_player);
         }
-        self.begin_activation(next_player, events);
+        self.begin_activation(next_player);
         // Research callbacks precede transfers, including loss of the last city.
         if self.state.phase() != Phase::Finished
             && self.state.players().get(next_player).is_some_and(|p| {
@@ -107,7 +103,7 @@ impl Simulator {
                         && p.current_civic.is_some())
             })
         {
-            self.advance_roster(next_player, events);
+            self.advance_roster(next_player);
         }
     }
 }

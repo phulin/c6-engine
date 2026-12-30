@@ -62,12 +62,14 @@ fn setup() -> GameState {
 fn start(w: &mut WorldMut<'_>, turn: u32) -> Vec<GameEvent> {
     w.set_turn(turn);
     let mut events = vec![];
-    borders::start(w, ROME, &mut events);
+    borders::start(w, ROME);
+    events.extend(w.runtime_mut().take_events());
     events
 }
 fn tick(w: &mut WorldMut<'_>) -> Vec<GameEvent> {
     let mut events = vec![];
-    statements::settle(w, CHINA, &mut events);
+    statements::settle(w, CHINA);
+    events.extend(w.runtime_mut().take_events());
     events
 }
 fn score(w: &WorldMut<'_>, kind: Opinion) -> i32 {
@@ -94,7 +96,7 @@ fn request(w: &mut WorldMut<'_>) {
     assert_eq!(score(w, NearBorder), -2);
 }
 fn answer(w: &mut WorldMut<'_>, accept: bool) {
-    statements::answer(Troops, w, ROME, CHINA, accept, &mut vec![]);
+    statements::answer(Troops, w, ROME, CHINA, accept);
     for (a, b) in [(ROME, CHINA), (CHINA, ROME)] {
         assert_eq!(w.state().players().get(a).unwrap().diplomatic_favor, 0);
         assert_eq!(w.state().diplomacy().get(a, b).grievances, 0);
@@ -343,7 +345,8 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
     assert_eq!(score(&w, NearBorder), 0);
     w.remove_deal(0);
     let mut events = Vec::new();
-    borders::treaties(&mut w, &mut events);
+    borders::treaties(&mut w);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
     assert_eq!(start(&mut w, 13).len(), 1);
     w.begin_war(ROME, CHINA, WarCause::Surprise);
@@ -417,7 +420,8 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
             assert!(start(&mut w, 10).is_empty());
         }
         let mut events = vec![];
-        borders::treaties(&mut w, &mut events);
+        borders::treaties(&mut w);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             w.state().diplomacy().requirements(CHINA, ROME).warned_on,
             10
@@ -425,7 +429,8 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
         assert!(events.is_empty());
         assert!(diplomacy::sessions::busy(w.state(), CHINA, ROME));
         w.close_diplomatic_sessions(ROME);
-        borders::treaties(&mut w, &mut events);
+        borders::treaties(&mut w);
+        events.extend(w.runtime_mut().take_events());
         assert!(events.is_empty());
         assert!(!diplomacy::sessions::busy(w.state(), CHINA, ROME));
     }

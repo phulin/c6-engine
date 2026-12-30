@@ -90,7 +90,7 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
 
 /// Player Stats credits the entire rate before city turns. The victory
 /// requirement compares against the threshold without capping points.
-pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = world.rules();
     let speed = speed(rules, world.state(), actor);
     if speed == 0 {
@@ -98,9 +98,10 @@ pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Ve
     }
     let mut p = world.player_mut(actor).unwrap();
     p.space_mut().expedition_distance = p.space.expedition_distance.saturating_add(speed);
-    events.push(GameEvent::ExpeditionAdvanced {
+    let distance = p.space.expedition_distance;
+    world.notify(GameEvent::ExpeditionAdvanced {
         player: actor,
-        distance: p.space.expedition_distance,
+        distance,
         speed,
     });
     if let Some(v) = crate::lifecycle::science(world.state(), actor) {

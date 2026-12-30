@@ -47,34 +47,35 @@ impl Dispatch<'_> {
                 if !progression::concerts::can_name(r, s, actor, unit) || name.trim().is_empty() {
                     return Err("cannot name this band".into());
                 }
-                self.apply(|sim, _| sim.name_unit(actor, unit, name.clone()))
+                self.apply(|sim| sim.name_unit(actor, unit, name.clone()))
             }
             CultureOrder::ChooseArtifactPlayer { player } => {
                 if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {
                     return Err("invalid artifact origin".into());
                 }
-                self.edit(|w, events| {
-                    progression::archaeology::choose(w, actor, player, events);
+                self.edit(|w| {
+                    progression::archaeology::choose(w, actor, player);
                 })
             }
             CultureOrder::PerformConcert { unit } => {
                 let plan = progression::concerts::prepare(r, s, actor, unit)
                     .ok_or("concert unavailable")?;
-                self.edit(|w, events| {
-                    events.push(progression::concerts::apply(w, plan));
+                self.edit(|w| {
+                    let concert = progression::concerts::apply(w, plan);
+                    w.notify(concert);
                 })
             }
             CultureOrder::ExtractArtifact { unit } => {
                 let site = crate::progression::archaeology::extractable(r, s, actor, unit)
                     .ok_or("cannot excavate this site")?;
-                self.edit(|w, events| {
-                    progression::archaeology::extract(w, actor, unit, site, events);
+                self.edit(|w| {
+                    progression::archaeology::extract(w, actor, unit, site);
                 })
             }
             CultureOrder::CreatePark { naturalist, north } => {
                 let site = progression::parks::prepare(r, s, actor, naturalist, north)
                     .ok_or("invalid park")?;
-                self.edit(|w, _| {
+                self.edit(|w| {
                     progression::parks::apply(w, actor, naturalist, site);
                 })
             }

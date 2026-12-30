@@ -80,7 +80,8 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
         w.set_turn(turn);
         *w.gameplay_rng() = seed(draw, 0);
         let mut events = vec![];
-        spies::settle(&mut w, ROME, &mut events);
+        spies::settle(&mut w, ROME);
+        events.extend(w.runtime_mut().take_events());
         visibility::refresh_all(&mut w);
         (state, events)
     };
@@ -680,7 +681,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
         .unwrap()
         .completes;
     w.set_turn(arrival);
-    spies::settle(&mut w, CHINA, &mut vec![]);
+    spies::settle(&mut w, CHINA);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::FomentUnrest))
         .unwrap();

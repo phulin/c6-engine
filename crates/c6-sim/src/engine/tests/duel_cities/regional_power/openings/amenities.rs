@@ -446,7 +446,7 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     let mut w = s.world_mut(&mut context);
     assert_eq!(economy::credit_production(&mut w, host, cost), Some(repair));
     assert_eq!(grants(w.state()), [4, 4]);
-    diplomacy::congress::resolve(&mut w, &mut Vec::new());
+    diplomacy::congress::resolve(&mut w);
     assert!(w.state().congress().resolutions.is_empty());
     economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [4, 4]);

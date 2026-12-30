@@ -82,9 +82,10 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
                 congress::validate(w.state(), id, vote).unwrap();
                 congress::cast(&mut w, id, vote);
             }
-            congress::resolve(&mut w, &mut Vec::new());
+            congress::resolve(&mut w);
             let mut events = Vec::new();
-            congress::report_points(&mut w, mali, &mut events);
+            congress::report_points(&mut w, mali);
+            events.extend(w.runtime_mut().take_events());
             assert_eq!(
                 events,
                 [GameEvent::DiplomaticVictoryPointsChanged {
@@ -140,7 +141,8 @@ fn gotm_226_congress_reports_from_observed_balances() {
         p.set_diplomatic_favor(num(&stats["Favor"]) as i32);
         p.record_favor_at_activation();
         let mut events = vec![];
-        congress::report_points(&mut w, player, &mut events);
+        congress::report_points(&mut w, player);
+        events.extend(w.runtime_mut().take_events());
         for event in events {
             changes.push((num(&sample["turn"]), event));
         }
@@ -186,7 +188,8 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         p.change_diplomatic_victory_points(-2);
         let mut sim = Simulator::from_snapshot(state);
         let mut events = vec![];
-        sim.finish_activation(PlayerId::new(0), &mut events);
+        sim.finish_activation(PlayerId::new(0));
+        events.extend(sim.runtime_mut().take_events());
         let completion = events
             .iter()
             .position(|e| {
@@ -207,7 +210,8 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let mut w = restored.world_mut(&mut context);
         let mut events = vec![];
-        congress::report_points(&mut w, player, &mut events);
+        congress::report_points(&mut w, player);
+        events.extend(w.runtime_mut().take_events());
         assert!(events.is_empty());
     }
 }

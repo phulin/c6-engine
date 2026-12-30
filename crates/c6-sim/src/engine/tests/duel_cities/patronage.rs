@@ -15,7 +15,8 @@ fn activate(state: &GameState) -> (Simulator, Vec<GameEvent>) {
     let run = |snapshot| {
         let mut sim = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
         let mut events = vec![];
-        sim.finish_activation(ROME, &mut events);
+        sim.finish_activation(ROME);
+        events.extend(sim.runtime_mut().take_events());
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         sim.runtime()
             .verify_navigation(sim.rules(), sim.state())
@@ -272,7 +273,7 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     let cost = diplomacy::levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
     diplomacy::levy::apply(&mut w, ROME, BOLOGNA, cost);
     w.set_war(ROME, CHINA, true);
-    diplomacy::war::align_minors(&mut w, &mut vec![]);
+    diplomacy::war::align_minors(&mut w);
     visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for expected in [

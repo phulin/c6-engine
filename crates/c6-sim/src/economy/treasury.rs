@@ -45,29 +45,11 @@ pub(crate) fn apply_siphon_losses(
     }
 }
 
-pub fn settle(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    net_gold: i64,
-    discount: i32,
-    events: &mut Vec<GameEvent>,
-) {
-    settle_precise(
-        world,
-        actor,
-        net_gold.saturating_mul(CENT),
-        discount,
-        events,
-    );
+pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId, net_gold: i64, discount: i32) {
+    settle_precise(world, actor, net_gold.saturating_mul(CENT), discount);
 }
 
-pub(crate) fn settle_precise(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    net: i64,
-    discount: i32,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn settle_precise(world: &mut WorldMut<'_>, actor: PlayerId, net: i64, discount: i32) {
     let rules = world.rules();
     let p = world.state().players().get(actor).unwrap();
     let balance = crate::state::income::balance_after(p.gold_precise(), net);
@@ -84,7 +66,7 @@ pub(crate) fn settle_precise(
     if deficit == 0 {
         return;
     }
-    events.push(GameEvent::Bankruptcy {
+    world.notify(GameEvent::Bankruptcy {
         player: actor,
         deficit,
         amenity_loss: penalty,
@@ -132,14 +114,14 @@ pub(crate) fn settle_precise(
         match candidate {
             Some(UnitInstance::Unit(unit)) => {
                 world.delay_unit_death(unit);
-                events.push(GameEvent::UnitDisbanded {
+                world.notify(GameEvent::UnitDisbanded {
                     player: actor,
                     unit,
                 });
             }
             Some(UnitInstance::Spy(spy)) => {
                 world.edit_spies(actor, |roster| roster[spy as usize] = None);
-                events.push(GameEvent::SpyDisbanded { player: actor, spy });
+                world.notify(GameEvent::SpyDisbanded { player: actor, spy });
             }
             None => break,
         }

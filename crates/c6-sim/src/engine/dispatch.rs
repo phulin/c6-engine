@@ -25,12 +25,7 @@ pub(super) fn clear_unassigned_overflow(world: &mut crate::WorldMut<'_>, actor: 
 }
 
 impl Simulator {
-    pub(super) fn launch_or_hold(
-        &mut self,
-        actor: PlayerId,
-        strike: combat::weapons::Strike,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(super) fn launch_or_hold(&mut self, actor: PlayerId, strike: combat::weapons::Strike) {
         let mut world = self.world_mut();
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
@@ -43,8 +38,8 @@ impl Simulator {
             });
             return;
         }
-        let intercepted = combat::weapons::apply(&mut world, actor, strike, events);
-        events.push(GameEvent::DeviceLaunched {
+        let intercepted = combat::weapons::apply(&mut world, actor, strike);
+        self.runtime.output.events.push(GameEvent::DeviceLaunched {
             player: actor,
             strike,
             intercepted,
@@ -61,12 +56,12 @@ impl Simulator {
             })
     }
 
-    pub(super) fn resume_barbarians(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn resume_barbarians(&mut self, actor: PlayerId) {
         self.world_mut()
             .player_mut(actor)
             .unwrap()
             .clear_research_reports();
-        self.continue_activation(actor, events);
+        self.continue_activation(actor);
     }
 
     // Direct callers may skip the NPC's choice. Their first unit order
@@ -102,11 +97,12 @@ impl Simulator {
             staged.initial_danger = self.initial_danger.clone();
             staged.opening_policies = self.opening_policies.clone();
         }
-        let mut events = Vec::new();
+
         if let Some(cursor) = cursor {
             *staged.world_mut().gameplay_rng() = cursor;
         }
-        staged.resume_barbarians(actor, &mut events);
+        staged.resume_barbarians(actor);
+        let events = staged.runtime.take_events();
         Some((staged, events))
     }
 
@@ -156,13 +152,10 @@ impl Simulator {
             Dispatch {
                 actor,
                 command: &command,
-                access: Access::Run(self, &mut report.events, cursor),
+                access: Access::Run(self, cursor),
             }
             .order()?;
-        }
-        #[cfg(feature = "native-replay")]
-        if self.external_ai {
-            self.record_progression_responses(&report.events);
+            report.events = self.runtime.take_events();
         }
         // A transfer or turn advance can update cities and villages of other seats.
         report.events.retain(|event| match event {
@@ -188,19 +181,18 @@ impl Simulator {
         Ok(report)
     }
 
-    pub(super) fn settle_order(&mut self, unit_order: bool, events: &mut Vec<GameEvent>) {
+    pub(super) fn settle_order(&mut self, unit_order: bool) {
         if unit_order
             && self.reconciled
             && !self.verify_runtime
             && !self.runtime.output.supply_changed
             && !self.runtime.output.roster_changed
-            && self.runtime.output.reports.sites.is_empty()
-            && self.runtime.output.reports.eliminated.is_empty()
+            && !self.runtime.output.site_changed
+            && !self.runtime.output.eliminated
         {
-            super::turn::income::report_progress(&mut self.world_mut(), events);
-            self.runtime.output.clear();
+            self.runtime.output.reset_changes();
         } else {
-            self.finish_action(events);
+            self.finish_action();
         }
         // A disposition may give away the active player's only city.
         // Extended play can also resume on a seat lost during activation.
@@ -208,7 +200,7 @@ impl Simulator {
         if self.state.phase() != crate::state::Phase::Finished
             && self.state.players().get(active).is_some_and(|p| !p.alive)
         {
-            self.advance_roster(active, events);
+            self.advance_roster(active);
         }
     }
 }
@@ -221,11 +213,7 @@ pub(super) struct Dispatch<'a> {
 
 enum Access<'a> {
     Check(&'a Simulator),
-    Run(
-        &'a mut Simulator,
-        &'a mut Vec<GameEvent>,
-        Option<c6_core::StockRng>,
-    ),
+    Run(&'a mut Simulator, Option<c6_core::StockRng>),
 }
 
 impl<'a> Dispatch<'a> {
@@ -237,38 +225,29 @@ impl<'a> Dispatch<'a> {
     }
 
     // Only a validated order starts a report and advances the RNG.
-    pub(super) fn commit(self) -> Option<(&'a mut Simulator, &'a mut Vec<GameEvent>, bool)> {
-        let Access::Run(sim, events, cursor) = self.access else {
+    pub(super) fn commit(self) -> Option<(&'a mut Simulator, bool)> {
+        let Access::Run(sim, cursor) = self.access else {
             return None;
         };
         let pending = sim.awaiting_barbarian_research(self.actor);
-        sim.begin_order(self.actor, self.command, cursor, pending, events);
-        Some((sim, events, pending))
+        sim.begin_order(self.actor, self.command, cursor, pending);
+        Some((sim, pending))
     }
 
-    pub(super) fn apply(
-        self,
-        f: impl FnOnce(&mut Simulator, &mut Vec<GameEvent>),
-    ) -> Result<(), CommandError> {
+    pub(super) fn apply(self, f: impl FnOnce(&mut Simulator)) -> Result<(), CommandError> {
         let (actor, command) = (self.actor, self.command);
-        if let Some((sim, events, pending)) = self.commit() {
-            f(sim, events);
+        if let Some((sim, pending)) = self.commit() {
+            f(sim);
             if pending {
-                sim.resume_barbarians(actor, events);
+                sim.resume_barbarians(actor);
             } else {
-                sim.settle_order(
-                    matches!(command, Command::Movement(m) if m.is_unit_order()),
-                    events,
-                );
+                sim.settle_order(matches!(command, Command::Movement(m) if m.is_unit_order()));
             }
         }
         Ok(())
     }
-    pub(super) fn edit(
-        self,
-        f: impl FnOnce(&mut crate::WorldMut<'_>, &mut Vec<GameEvent>),
-    ) -> Result<(), CommandError> {
-        self.apply(|sim, events| f(&mut sim.world_mut(), events))
+    pub(super) fn edit(self, f: impl FnOnce(&mut crate::WorldMut<'_>)) -> Result<(), CommandError> {
+        self.apply(|sim| f(&mut sim.world_mut()))
     }
 }
 impl Simulator {
@@ -278,7 +257,6 @@ impl Simulator {
         command: &Command,
         cursor: Option<c6_core::StockRng>,
         pending: bool,
-        events: &mut Vec<GameEvent>,
     ) {
         self.runtime.output.clear();
         #[cfg(feature = "native-replay")]
@@ -318,7 +296,7 @@ impl Simulator {
         }
 
         if let Some(report) = command.activation_report(&self.state) {
-            events.push(report);
+            self.runtime.output.events.push(report);
         }
     }
 }

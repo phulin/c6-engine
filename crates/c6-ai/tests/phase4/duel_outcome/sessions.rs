@@ -383,7 +383,7 @@ fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
     w.set_turn(301);
     // The first two of three draws from the 14 eligible normal issues.
     *w.gameplay_rng() = StockRng::from_seed(96);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     assert_eq!(w.gameplay_rng().call_count(), 5);
     assert_eq!(
         s.congress().agenda,
@@ -450,7 +450,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
-    congress::advance(&mut w, &mut vec![]);
+    congress::advance(&mut w);
     let mut sim = restore(&s);
     vote_all(&mut sim);
     let mut sim = boundary(sim.snapshot(), 332);

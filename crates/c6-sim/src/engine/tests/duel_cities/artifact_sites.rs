@@ -235,7 +235,6 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
 
 #[test]
 fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
-    use crate::state::Report;
     use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
     let r = stock_rules();
     let mut s = duel();
@@ -301,12 +300,10 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
             .contains(r.archaeology.unwrap().heritage.index())
     );
     let prizes = context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
         .filter_map(|d| match d {
-            Report::EraScoreAwarded {
+            crate::GameEvent::EraScoreAwarded {
                 player: ROME,
                 dedication: Some(d),
                 ..
@@ -317,14 +314,12 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     // Each inspiration also scores. Only the surviving Amphitheater
     // and Archaeological Museum grant construction awards.
     let inspirations = context
-        .reports()
-        .progress
-        .as_slice()
+        .events()
         .iter()
         .filter(|d| {
             matches!(
                 d,
-                Report::ResearchBoosted {
+                crate::GameEvent::ResearchBoosted {
                     player: ROME,
                     reward: c6_rules::boosts::Reward::Inspiration(_),
                     ..

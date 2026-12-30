@@ -218,21 +218,16 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-pub(crate) fn submit(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    key: EmergencyKey,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn submit(w: &mut WorldMut<'_>, actor: PlayerId, key: EmergencyKey) {
     w.player_mut(actor).unwrap().change_diplomatic_favor(-30);
     w.edit_congress(|c| c.proposals.push((actor, key)));
-    events.push(GameEvent::EmergencyProposed {
+    w.notify(GameEvent::EmergencyProposed {
         proposer: actor,
         key,
     });
 }
 
-pub(super) fn open(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
+pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
     if w.state().congress().proposals.is_empty() {
         return false;
     }
@@ -277,16 +272,11 @@ pub(super) fn open(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
     if w.state().congress().agenda.is_empty() {
         return false;
     }
-    events.push(GameEvent::CongressOpened);
+    w.notify(GameEvent::CongressOpened);
     true
 }
 
-pub(super) fn decide(
-    w: &mut WorldMut<'_>,
-    key: EmergencyKey,
-    ballots: &[(PlayerId, Vote)],
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(PlayerId, Vote)]) {
     let turn = w.state().turn();
     let Some(e) = w.state().congress().emergency(key) else {
         return;
@@ -326,7 +316,7 @@ pub(super) fn decide(
         )
     });
     super::ballots::refund_discussion(w, issue, ballots, passed);
-    events.push(GameEvent::EmergencyVote { key, passed });
+    w.notify(GameEvent::EmergencyVote { key, passed });
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
@@ -354,7 +344,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     }
 }
 
-pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(w: &mut WorldMut<'_>) {
     let rules = w.rules();
     if w.state().congress().emergencies.is_empty() {
         return;
@@ -413,12 +403,12 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
                 e.success = false;
             });
             if key.kind.armed() {
-                hostile::activate(w, index, events);
+                hostile::activate(w, index);
                 hostile::access(w);
             }
             let members = w.state().congress().emergencies[index].entrants.clone();
             signal(w, Some(key), &members, true);
-            events.push(GameEvent::EmergencyStarted(key));
+            w.notify(GameEvent::EmergencyStarted(key));
             continue;
         }
         let (success, forced) = hostile::goal(s, e);
@@ -449,7 +439,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             hostile::reward(w, key, entrants.clone(), success);
         }
         signal(w, Some(key), &entrants, false);
-        events.push(GameEvent::EmergencyCompleted(key));
+        w.notify(GameEvent::EmergencyCompleted(key));
     }
     let s = w.state();
     let mut updates = Vec::new();

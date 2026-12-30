@@ -348,11 +348,7 @@ mod tests {
         assert_eq!(s.tribes()[0].clan, Some(clan));
         for turn in 6..=250 {
             s.world_mut(&mut context).set_turn(turn);
-            world::barbarians::activate(
-                &mut s.world_with_rules(r, &mut context),
-                BARB,
-                &mut vec![],
-            );
+            world::barbarians::activate(&mut s.world_with_rules(r, &mut context), BARB);
             if !s.board().has_camp(CAMP) {
                 break;
             }

@@ -40,7 +40,7 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
         turns_remaining: 13,
     });
     let mut sim = Simulator::from_snapshot(state);
-    sim.finish_activation(actor, &mut vec![]);
+    sim.finish_activation(actor);
     assert_eq!(sim.state().units().get(trader).unwrap().plot, path[12]);
     // Skip the other seats. Resume at Indonesia's turn 147 unit readiness.
     let mut state = sim.snapshot();
@@ -48,13 +48,13 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
     w.set_turn(147);
     w.set_active_player(actor);
     let mut sim = Simulator::from_snapshot(state);
-    sim.continue_activation(actor, &mut vec![]);
+    sim.continue_activation(actor);
     let unit = sim.state().units().get(trader).unwrap();
     assert_eq!(unit.plot, path[12]);
     assert!(!unit.movement.is_zero());
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let mut sim = Simulator::from_snapshot(sim.snapshot());
-    sim.finish_activation(actor, &mut vec![]);
+    sim.finish_activation(actor);
     assert_eq!(sim.state().units().get(trader).unwrap().plot, path[11]);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

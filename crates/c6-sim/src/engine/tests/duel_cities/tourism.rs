@@ -38,7 +38,7 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
         slot: work.slot,
     };
     works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(w, order, &mut Vec::new());
+    works::apply(w, order);
     assert!(
         w.state()
             .cities()
@@ -110,7 +110,8 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     q.tourism_mut().from[0].fraction_q8 = 128;
     let mut sim = checkpoint(&s);
     let mut events = vec![];
-    sim.finish_activation(ROME, &mut events);
+    sim.finish_activation(ROME);
+    events.extend(sim.runtime_mut().take_events());
     let notices = events
         .into_iter()
         .filter(|e| {
@@ -154,7 +155,7 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     for _ in 0..sim.state().players().slot_count() {
         let actor = sim.state().active_player();
         assert!(sim.state().victory().is_none());
-        sim.finish_activation(actor, &mut Vec::new());
+        sim.finish_activation(actor);
         if sim.state().active_player() == ROME {
             break;
         }
@@ -427,7 +428,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     let from = w.state().cities().get(next).unwrap().works[0].slot;
     let order = works::Order::Move { from, to: old };
     works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(&mut w, order, &mut Vec::new());
+    works::apply(&mut w, order);
     assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
     works::relic(
         &mut w,
@@ -477,7 +478,7 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(100);
     drop(p);
-    opening_income(&mut w, ROME, &mut vec![], &mut vec![], Scope::Live);
+    opening_income(&mut w, ROME, &mut vec![], Scope::Live);
     assert_eq!(
         w.state().players().get(ROME).unwrap().tourism.last_domestic,
         1
@@ -502,7 +503,8 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         w.player_mut(ROME).unwrap().tourism_mut().last_domestic = domestic;
         w.player_mut(CHINA).unwrap().tourism_mut().last_visitors = 1;
         let mut events = vec![];
-        settle_with_notices(&mut w, CHINA, &mut events);
+        settle_with_notices(&mut w, CHINA);
+        events.extend(w.runtime_mut().take_events());
         assert_eq!(
             turns_until_culture_victory(w.state(), CHINA),
             Some(estimate)
@@ -527,7 +529,8 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     });
     w.player_mut(ROME).unwrap().set_lifetime_culture(30_000);
     let mut events = vec![];
-    settle_with_notices(&mut w, CHINA, &mut events);
+    settle_with_notices(&mut w, CHINA);
+    events.extend(w.runtime_mut().take_events());
     assert_eq!(
         events,
         [CHINA, ROME].map(|recipient| GameEvent::CulturalDominanceNotice {
@@ -539,6 +542,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_victory_options(options);
     w.set_victory(evaluate_culture_victory(w.state()).unwrap());
     events.clear();
-    settle_with_notices(&mut w, CHINA, &mut events);
+    settle_with_notices(&mut w, CHINA);
+    events.extend(w.runtime_mut().take_events());
     assert!(events.is_empty());
 }

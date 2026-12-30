@@ -400,7 +400,7 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
     let mut w = state.world_mut(&mut context);
     w.set_world_era(c6_rules::Era::Modern);
     w.set_turn(31);
-    advance(&mut w, &mut vec![]);
+    advance(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(forecast(&sim), (a + 10, b));
     super::congress::finish(&mut sim);

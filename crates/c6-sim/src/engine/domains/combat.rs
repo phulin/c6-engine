@@ -76,14 +76,14 @@ impl Dispatch<'_> {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 let air = matches!(command, AirAttack { .. });
                 let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
-                return self.edit(|w, events| match plan {
-                    Some(plan) => plan.resolve(w, actor, events),
+                return self.edit(|w| match plan {
+                    Some(plan) => plan.resolve(w, actor),
                     None => w.hold_shot(attacker, plot, air),
                 });
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                return self.edit(|w, events| plan.resolve(w, actor, events));
+                return self.edit(|w| plan.resolve(w, actor));
             }
             Attack {
                 attacker,
@@ -91,7 +91,7 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                return self.edit(|w, events| plan.resolve(w, actor, events));
+                return self.edit(|w| plan.resolve(w, actor));
             }
             CityStrike { city, target } => (Site::City(city), target),
             DistrictStrike { district, target } => (Site::District(district), target),
@@ -103,41 +103,41 @@ impl Dispatch<'_> {
                     Action::Plunder
                 };
                 action.validate(sim.world(), actor, unit)?;
-                return self.edit(|w, events| action.apply(w, actor, unit, events));
+                return self.edit(|w| action.apply(w, actor, unit));
             }
             CoastalRaid { unit, plot } => {
                 let plan = economy::coastal_raid::prepare(sim.world(), actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
-                return self.edit(|w, _| plan.apply(w));
+                return self.edit(|w| plan.apply(w));
             }
             ClanDeal { camp, deal } => {
                 let plan =
                     deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
-                return self.edit(|w, _| plan.apply(w));
+                return self.edit(|w| plan.apply(w));
             }
             RaidClan { unit } | DisperseClan { unit } => {
                 let plan =
                     interaction::prepare(r, s, actor, unit, matches!(command, RaidClan { .. }))
                         .ok_or("cannot perform clan action")?;
-                return self.edit(|w, _| plan.apply(w));
+                return self.edit(|w| plan.apply(w));
             }
             PillageRoute { unit } => {
                 let plan = economy::routes::pillage(r, s, actor, unit)?;
-                return self.edit(|w, _| plan.apply(w));
+                return self.edit(|w| plan.apply(w));
             }
             Pillage { unit } => {
                 let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
-                return self.edit(|w, _| {
+                return self.edit(|w| {
                     economy::actions::apply_pillage(w, actor, plan);
                 });
             }
         };
         let plan = strikes::prepare(sim.world(), actor, site, target)?;
-        self.edit(|w, events| {
+        self.edit(|w| {
             let target_plot = w.state().units().get(plan.target).unwrap().plot;
 
             let outcome = strikes::apply(w, plan);
-            events.push(GameEvent::CombatResolved {
+            w.notify(GameEvent::CombatResolved {
                 attacker: UnitId::NONE,
                 target_plot,
                 defender_damage: outcome.defender_damage,
@@ -174,14 +174,9 @@ impl crate::WorldMut<'_> {
 }
 
 impl combat::AttackPlan {
-    pub(in crate::engine) fn resolve(
-        self,
-        w: &mut crate::WorldMut<'_>,
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(in crate::engine) fn resolve(self, w: &mut crate::WorldMut<'_>, actor: PlayerId) {
         let outcome = combat::apply_unit_attack(w, self);
-        events.push(GameEvent::CombatResolved {
+        w.notify(GameEvent::CombatResolved {
             attacker: self.attacker,
             target_plot: self.target_plot,
             defender_damage: outcome.defender_damage,
@@ -192,7 +187,7 @@ impl combat::AttackPlan {
             city_captured: outcome.city_captured,
         });
         if outcome.claimed_village {
-            events.push(GameEvent::VillageClaimed {
+            w.notify(GameEvent::VillageClaimed {
                 player: actor,
                 plot: self.target_plot,
             });
@@ -200,7 +195,7 @@ impl combat::AttackPlan {
         if let combat::CombatTarget::City(city) = self.target
             && w.state().cities().get(city).is_none()
         {
-            events.push(GameEvent::CaptureResolved {
+            w.notify(GameEvent::CaptureResolved {
                 city,
                 disposition: crate::CaptureDisposition::Raze,
                 owner: None,

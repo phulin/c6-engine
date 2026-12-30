@@ -320,13 +320,7 @@ pub(super) fn validate_terms(
     Ok(())
 }
 
-pub(super) fn settle(
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    items: &[CityTerm],
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn settle(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, items: &[CityTerm]) {
     for &term in items {
         let former_owner = if a == term.occupier { b } else { a };
         let id = term.city;
@@ -336,7 +330,7 @@ pub(super) fn settle(
                 exchange(w, id, term.occupier, former_owner);
             }
         }
-        events.push(GameEvent::CitySettled { term, former_owner });
+        w.notify(GameEvent::CitySettled { term, former_owner });
     }
 }
 

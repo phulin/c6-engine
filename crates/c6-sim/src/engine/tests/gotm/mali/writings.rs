@@ -122,7 +122,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, composer)
         .unwrap()
-        .apply(&mut w, actor, &mut vec![]);
+        .apply(&mut w, actor);
     let first = w.state().cities().get(joplin).unwrap().works[0];
     assert_eq!(
         first.authorship,
@@ -211,7 +211,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     w.set_turn(240);
     culture::settle_tourism(&mut w, actor);
     works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(&mut w, transfer, &mut Vec::new());
+    works::apply(&mut w, transfer);
     refresh(&mut w);
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
@@ -236,7 +236,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, creator)
             .unwrap()
-            .apply(&mut w, actor, &mut vec![]);
+            .apply(&mut w, actor);
         assert!(
             w.state()
                 .cities()
@@ -384,7 +384,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
             .unwrap()
-            .apply(&mut w, actor, &mut vec![]);
+            .apply(&mut w, actor);
         assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
         w.set_turn(241 + u32::from(ordinal));
         culture::settle_tourism(&mut w, actor);
@@ -451,7 +451,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
-        .apply(&mut w, actor, &mut vec![]);
+        .apply(&mut w, actor);
     // A Gold or Faith grant cannot publish on its recruitment turn.
     let id = person("dimitrie_cantemir");
     let class = id.definition().unwrap().class;
@@ -504,7 +504,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, composer)
             .unwrap()
-            .apply(&mut w, actor, &mut vec![]);
+            .apply(&mut w, actor);
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
@@ -516,7 +516,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
                 },
             };
             works::validate(r, w.state(), actor, transfer).unwrap();
-            works::apply(&mut w, transfer, &mut Vec::new());
+            works::apply(&mut w, transfer);
             assert!(works::creation(r, w.state(), actor, composer).is_none());
         }
     }
@@ -757,7 +757,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
-        .apply(&mut w, actor, &mut vec![]);
+        .apply(&mut w, actor);
     let s = w.state();
     assert!(s.units().get(unit).is_none());
     let work = s.cities().get(capital).unwrap().works[0];

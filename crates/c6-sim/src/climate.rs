@@ -171,12 +171,12 @@ fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, change: i3
     }
 }
 
-pub(crate) fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn advance(world: &mut WorldMut<'_>) {
     warming(world);
-    advance_events(world, events);
+    advance_events(world);
 }
 
-pub(crate) fn advance_events(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     let rules = world.rules();
     let turn = world.state().turn();
     let c = world.state().climate();
@@ -189,11 +189,11 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>, events: &mut Vec<GameEven
     let forced =
         enabled && phase < 7 && c.level(rules, world.state().game_speed()) >= i32::from(phase) + 2;
     if enabled {
-        crate::disasters::advance(world, forced, events);
+        crate::disasters::advance(world, forced);
     }
     if forced {
         let phase = phase + 1;
-        coast::apply_with_events(world, phase, events);
+        coast::apply_with_events(world, phase);
         world.edit_climate(|c| {
             c.phase = phase;
             c.disasters
@@ -205,7 +205,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>, events: &mut Vec<GameEven
                     PlotId::NONE,
                 ));
         });
-        events.push(GameEvent::ClimatePhaseChanged { phase });
+        world.notify(GameEvent::ClimatePhaseChanged { phase });
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
     // City::TurnManager assigns citizens after loyalty, unless population,

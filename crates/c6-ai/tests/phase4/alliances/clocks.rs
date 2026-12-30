@@ -182,7 +182,7 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
                 w.set_alliance_points(B, other, points);
             }
             w.set_turn(31);
-            deals::settle(w, &mut vec![]);
+            deals::settle(w);
             for id in [A, B, C] {
                 assert!(
                     w.state()
@@ -195,7 +195,8 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
             }
             w.set_turn(32);
             let mut events = Vec::new();
-            deals::settle(w, &mut events);
+            deals::settle(w);
+            events.extend(w.runtime_mut().take_events());
             let order: Vec<_> = events
                 .iter()
                 .filter_map(|e| match e {
@@ -363,7 +364,7 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
             super::super::pacts::agreement(w, A, B, Some(kind));
             w.set_alliance_points(A, B, 956);
             w.set_turn(31);
-            deals::settle(w, &mut vec![]);
+            deals::settle(w);
             let active = read(w.state());
             match kind {
                 Religious => assert_eq!(active, (base.0, None, base.2 + 256)),
@@ -371,7 +372,7 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
                 _ => unreachable!(),
             }
             w.set_turn(32);
-            deals::settle(w, &mut vec![]);
+            deals::settle(w);
             assert_eq!(read(w.state()), base);
         });
     }

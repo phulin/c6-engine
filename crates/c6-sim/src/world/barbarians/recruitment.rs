@@ -283,7 +283,7 @@ impl Activation<'_, '_> {
 
 /// A notice discloses the camp alone. Never take a fresh terrain snapshot
 /// from a plot that the recipient cannot currently see.
-fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>) {
+fn announce(world: &mut WorldMut<'_>, plot: PlotId) {
     for index in 0..world.state().players().slot_count() {
         let player = PlayerId::from_index(index);
         let Some(p) = world.state().players().get(player) else {
@@ -298,11 +298,11 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>)
         let mut memory = p.remembered[plot.index()];
         memory.navigation |= crate::state::RememberedPlot::BARBARIAN_CAMP;
         world.remember_plot(player, plot, memory);
-        events.push(GameEvent::NewBarbarianCamp { player, plot });
+        world.notify(GameEvent::NewBarbarianCamp { player, plot });
     }
 }
 
-pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
     let mut turn = Activation {
         rules: world.rules(),
         world,
@@ -341,7 +341,7 @@ pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId, events: &mut Vec<G
         if !turn.world.state().board().has_camp(plot) {
             continue;
         }
-        announce(turn.world, plot, events);
+        announce(turn.world, plot);
     }
     turn.world.runtime_mut().camp_map = Some(map);
     for i in 0..turn.world.state().camps().len() {
