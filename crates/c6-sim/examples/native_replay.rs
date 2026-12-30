@@ -53,6 +53,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .and_then(|l| serde_json::from_str::<units::Action>(&l).map_err(|e| e.to_string()))
         });
     let mut action = rows.next().transpose()?;
+    // units.jsonl is in return order and already includes finish_moves,
+    // unit_command and unit_operation. Merge the other requests by event.
+    let mut timeline = index.filter_map(|line| {
+        let line = match line {
+            Ok(s) => s,
+            Err(e) => return Some(Err(e.to_string())),
+        };
+        if !line.contains(r#""kind":"action""#) || line.contains(r#""before":{"#) {
+            return None;
+        }
+        Some(serde_json::from_str::<units::Request>(&line).map_err(|e| e.to_string()))
+    });
+    let mut request = timeline.next().transpose()?;
     let mut audit = units::Audit::default();
     let mut imported = 0;
     let mut failed = 0;
@@ -78,10 +91,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         imported += 1;
         unknown.extend(snapshot.unknown.iter().cloned());
-        while let Some(a) = action
-            .as_ref()
-            .filter(|a| a.result_index < frame.event_index)
-        {
+        loop {
+            let at = action.as_ref().map_or(u64::MAX, |a| a.result_index);
+            let other = request.as_ref().map_or(u64::MAX, |r| r.event_index);
+            if other.min(at) >= frame.event_index {
+                break;
+            }
+            if other < at {
+                let row = request.take().unwrap();
+                if let Some((first, interval)) = &mut previous
+                    && row.event_index > *first
+                {
+                    interval.request(&row, &mut audit);
+                } else {
+                    audit.requests.entry(row.name).or_default().skipped += 1;
+                }
+                request = timeline.next().transpose()?;
+                continue;
+            }
+            let a = action.as_ref().unwrap();
             if let Some((first, interval)) = &mut previous
                 && a.event_index > *first
             {
@@ -100,6 +128,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         audit.actions.entry(a.name).or_default().skipped += 1;
         action = rows.next().transpose()?;
     }
+    while let Some(row) = request {
+        audit.requests.entry(row.name).or_default().skipped += 1;
+        request = timeline.next().transpose()?;
+    }
+    for (name, c) in &audit.requests {
+        println!("request {name} {c:?}");
+    }
     let mut total = units::Counts::default();
     for (name, c) in &audit.actions {
         println!("{name} {c:?}");
@@ -117,17 +152,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "intervals {} without checks {} fields {:?}",
         audit.intervals, audit.uncovered, audit.boundaries
     );
-    println!(
-        "allowance diagnostic {:?}\nrecords {} {total:?}",
-        audit.limits,
-        total.total()
-    );
+    println!("records {} {total:?}", total.total());
     if imported == 0
         || failed > 0
         || audit.intervals == 0
         || audit.uncovered > 0
         || audit.boundaries.compared == 0
         || total.compared == 0
+        || audit.requests.values().any(|c| c.failed > 0)
         || total.failed + audit.boundaries.failed > 0
     {
         return Err("incomplete or divergent replay".into());

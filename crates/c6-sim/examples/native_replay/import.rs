@@ -22,15 +22,15 @@ pub struct Frame {
     wonders: HashMap<u32, String>,
     districts: Vec<(u32, u32, String, bool)>,
     tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
-    tech: Vec<Account>,
+    pub tech: Vec<Account>,
     civic: Vec<Account>,
     unknown: Vec<String>,
 }
 
 #[derive(Deserialize)]
-struct Account {
+pub struct Account {
     values: Vec<(String, bool, bool, i64)>,
-    queue: Option<Vec<String>>,
+    pub queue: Option<Vec<String>>,
     overflow: Option<i64>,
 }
 
@@ -83,7 +83,7 @@ fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
     }
 }
 
-fn key(s: &str) -> &str {
+pub fn key(s: &str) -> &str {
     match s.split_once('_').map_or(s, |(_, k)| k) {
         "THEATER" => "theater_square",
         "THE_WHEEL" => "wheel",

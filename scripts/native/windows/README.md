@@ -544,3 +544,21 @@ attacks, fortification and embarkation. These checks measure import fidelity.
 Unresolved state occupies storage in the partial GameState. The importer
 reports these groups on every run. A field outside the recovered set cannot
 certify a dependent order or count as a successful comparison.
+
+The replay needs at least two frames. It merges requests with unit calls in
+return order. At each boundary it discards the previous simulation, including
+all identity bindings. Damage, movement and attack setters use their recorded
+inputs, including the observed allowance. These checks cannot certify the
+allowance calculation. Skip, fortify and research use normal commands.
+Deactivation completes pending unit orders. The next save checks the final
+research selection and damage, movement, attacks and fortification still
+attributable to checked calls. Gaps invalidate the corresponding comparisons.
+Civic progress messages can also report inspirations or village rewards.
+
+Counts are separate for requests, unit records and boundary fields.
+Unknown means a missing dependency, unsupported means no translation,
+and skipped includes records outside an intact interval. Divergences,
+failed imports and empty comparisons fail the run after all intervals.
+To test resynchronization with a corrupted result and save, run the Python
+tests in this directory with C6_STANDARD_42 pointing at the recording and
+C6_REPLAY at the built native_replay executable.
