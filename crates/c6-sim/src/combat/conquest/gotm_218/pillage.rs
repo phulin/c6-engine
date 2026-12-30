@@ -57,7 +57,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     let r = &*rules;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(r, &mut context);
     let [a, b] = [0, 1].map(PlayerId::new);
     let p = PlotId::new;
     let naval = turn == 94;

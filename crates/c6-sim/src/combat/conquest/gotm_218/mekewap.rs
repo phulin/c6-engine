@@ -66,7 +66,7 @@ fn exercise_sites() {
     let tea = r.resources.iter().find(|i| i.key == "tea").unwrap().kind;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(r, &mut context);
     // Stand-in seat for the Cree. Only their surviving city and the
     // Indonesian capital are needed. Technology and sight are controls.
     let [indonesia, cree] = [PlayerId::new(0), PlayerId::new(1)];

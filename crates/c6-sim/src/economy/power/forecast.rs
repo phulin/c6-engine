@@ -493,7 +493,7 @@ fn project(
         }
         // Include a newly trained garrison even for the last city.
         check_projection(state, &w, actor)?;
-        if !loyalty::can_project(w.as_world(), w.state(), city, step.output) {
+        if !loyalty::can_project(state, w.as_world(), city, step.output) {
             return None;
         }
         let transfer = economy::finish_city(&mut w, city, step.output);

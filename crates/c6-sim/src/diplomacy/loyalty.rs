@@ -493,13 +493,13 @@ fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
 /// foreign inputs. Recalculating a ratio after a domestic population or
 /// project change could disclose the strength of an unseen rival city.
 pub(crate) fn can_project(
+    before: &GameState,
     world: crate::World<'_>,
-    after: &GameState,
     city: CityId,
     output: economy::OpeningYields,
 ) -> bool {
     let r = world.rules;
-    let before = world.state;
+    let after = world.state;
     let c = before.cities().get(city).unwrap();
     let actor = c.owner;
     if !before.players().iter().any(|(id, p)| {
