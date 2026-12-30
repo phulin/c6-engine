@@ -49,8 +49,7 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
         let mut cold = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
         );
-        let mut log = vec![];
-        let d = driver.decide_with_log(&sim, Some(&mut log));
+        let d = driver.decide(&sim);
         let mut copy = Simulator::from_snapshot(before.clone());
         assert_eq!(cold.decide(&copy), d);
         assert_eq!(before, *sim.state());
@@ -60,15 +59,16 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
         if d.has_draws() {
             // Seed 1 gives high words 16838, 38526. The second patrol has
             // one friendly formation blocking its otherwise open ring.
-            assert_eq!(log, &[[(6, 1), (5, 2)][issued]]);
+            assert_eq!(d.draw_count(), 1);
             assert!(
                 matches!(*d.command(),Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==roster[issued])
             );
             issued += 1;
         }
-        let saved = Decision::preview(copy.state(), C, None, |rng| {
-            for &(bound, roll) in &log {
-                assert_eq!(rng.below(bound.into()), u32::from(roll));
+        let saved = Decision::preview(copy.state(), C, |rng| {
+            if d.has_draws() {
+                let (bound, roll) = [(6, 1), (5, 2)][issued - 1];
+                assert_eq!(rng.below(bound), roll);
             }
             d.command().clone()
         });
@@ -87,13 +87,13 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
 }
 
 #[test]
-fn bad_receipt_or_rejected_order_cannot_spend_a_draw() {
+fn stale_cursor_or_rejected_order_cannot_spend_a_draw() {
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         spawn(w, C, UnitKind::Warrior, 10)
     });
     let decision = |actor, order| {
-        Decision::preview(sim.state(), actor, None, |d| {
+        Decision::preview(sim.state(), actor, |d| {
             d.below(1);
             Command::Movement(order)
         })
@@ -135,11 +135,8 @@ fn major_policy_cannot_preview_or_commit_gameplay_draws() {
         spawn(w, A, UnitKind::Warrior, 10)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(
-        view.preview_decision(None, |_| panic!("major cursor"))
-            .is_none()
-    );
-    let decision = Decision::preview(sim.state(), A, None, |rng| {
+    assert!(view.preview_decision(|_| panic!("major cursor")).is_none());
+    let decision = Decision::preview(sim.state(), A, |rng| {
         rng.below(2);
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
     });

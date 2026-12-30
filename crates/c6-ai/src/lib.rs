@@ -129,7 +129,7 @@ impl MatchRunner {
     /// limit this includes any Congress votes needed for adjudication.
     pub fn run_until(&mut self, max_turns: u32) -> Result<MatchStats, CommandError> {
         let mut commands_executed = 0;
-        while let Some((actor, _, decision, _)) = self.next_decision(max_turns, None)? {
+        while let Some((actor, _, decision, _)) = self.next_decision(max_turns)? {
             self.sim.execute_decision(actor, decision)?;
             commands_executed += 1;
         }
@@ -141,11 +141,9 @@ impl MatchRunner {
     }
 
     /// Advances the controller only. Execute the decision before requesting another.
-    /// Offline tools can supply a buffer for synchronized (bound, result) pairs.
     pub fn next_decision(
         &mut self,
         max_turns: u32,
-        log: Option<&mut Vec<(u16, u16)>>,
     ) -> Result<Option<(c6_core::PlayerId, PlayerKind, c6_sim::Decision, bool)>, CommandError> {
         if self.sim.state().phase() == Phase::Finished {
             return Ok(None);
@@ -191,7 +189,7 @@ impl MatchRunner {
                 })
                 .into()
         } else {
-            self.npc_driver.decide_with_log(&self.sim, log)
+            self.npc_driver.decide(&self.sim)
         };
         if kind == PlayerKind::Major && *decision.command() == Command::EndTurn {
             let view = PlayerView::from_simulator(&self.sim, actor)

@@ -206,13 +206,13 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         let mut copy = restore(save);
         let mut commands = Vec::new();
         let mut replay = Vec::new();
-        crate::offline::drive(&mut live, turn, |id, _, decision, forced, _| {
+        crate::offline::drive(&mut live, turn, |id, _, decision, forced| {
             let cmd = decision.command();
             assert!(!forced);
             commands.push((id, cmd.clone()))
         })
         .unwrap();
-        crate::offline::drive(&mut copy, turn, |id, _, decision, forced, _| {
+        crate::offline::drive(&mut copy, turn, |id, _, decision, forced| {
             let cmd = decision.command();
             assert!(!forced);
             replay.push((id, cmd.clone()))

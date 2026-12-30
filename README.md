@@ -62,7 +62,7 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 
 ## Record and replay decisions
 
-Use `MatchRunner::run_until` for ordinary matches. To record an [offline replay](crates/c6-ai/tests/decision_replay.rs), save the initial game state, step with `next_decision` and execute each decision. Passing `Some(&mut draws)` records the synchronized controller draws. The simulator generates its own draws during execution.
+Use `MatchRunner::run_until` for ordinary matches. To record an [offline replay](crates/c6-ai/tests/decision_replay.rs), save the initial game state, step with `next_decision` and execute each decision. Each local decision carries the resulting RNG cursor when the controller draws.
 
 ```rust
 use c6_ai::stock_heuristic_runner;
@@ -78,21 +78,13 @@ let mut runner = stock_heuristic_runner(Simulator::new_stock_with_setup(
 ).unwrap());
 let initial = runner.sim.snapshot();
 let mut log = Vec::new();
-let mut draws = Vec::new();
-while let Some((actor, _, decision, _)) = runner.next_decision(12, Some(&mut draws)).unwrap() {
-    let command = decision.command().clone();
+while let Some((actor, _, decision, _)) = runner.next_decision(12).unwrap() {
+    log.push((actor, decision.clone()));
     runner.sim.execute_decision(actor, decision).unwrap();
-    log.push((actor, command, std::mem::take(&mut draws)));
 }
 
 let mut replay = Simulator::from_snapshot(initial);
-for (actor, command, draws) in log {
-    let decision = c6_sim::Decision::preview(replay.state(), actor, None, |rng| {
-        for (bound, result) in draws {
-            assert_eq!(rng.below(bound.into()), u32::from(result));
-        }
-        command
-    });
+for (actor, decision) in log {
     replay.execute_decision(actor, decision).unwrap();
 }
 assert!(replay.state() == runner.sim.state());
@@ -108,7 +100,7 @@ let decision = npc.decide(&sim);
 sim.execute_decision(actor, decision).unwrap();
 ```
 
-`decide` advances the driver’s plans and previews synchronized choices on a copy of the gameplay RNG. Use `npc.decide_with_log(&sim, Some(&mut draws))` to record those choices for offline checks.
+`decide` advances the driver’s plans and previews synchronized choices on a copy of the gameplay RNG.
 
 The simulator checks that the decision’s starting RNG state is current and commits the new state with the accepted order. Rejection leaves the game and its random streams unchanged. Restore the controller checkpoint before retrying because the controller may already have changed its plans or consumed policy randomness.
 

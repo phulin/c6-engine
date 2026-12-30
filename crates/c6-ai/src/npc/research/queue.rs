@@ -562,7 +562,7 @@ mod tests {
         let mut legal = v.iter_available_civics().collect::<Vec<_>>();
         legal.sort_by_key(|&k| r.civic(k).collection_index);
         let civic = legal[expected_rng.draw_index(legal.len())];
-        let decision = driver.decide_from_view(&v, None);
+        let decision = driver.decide_from_view(&v);
         assert_eq!(
             *decision.command(),
             Command::Progression(ProgressionOrder::ChooseCivic { civic })

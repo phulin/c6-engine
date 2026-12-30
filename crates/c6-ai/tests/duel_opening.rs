@@ -20,20 +20,18 @@ fn duel_first_two_camps_follow_the_opening_draws() {
     assert_eq!((initial.call_count(), initial.seed()), (919, 1541861808));
     // The three barbarian grants each select research before camp
     // placement. Each city-state then rolls twice on its second patrol.
-    let selectors: [&[(usize, u16, u16)]; 2] = [
-        &[(4, 5, 0), (4, 6, 4), (4, 5, 1)],
-        &[(2, 6, 2), (2, 6, 2), (3, 5, 4), (3, 5, 4)],
-    ];
+    let selectors: [&[usize]; 2] = [&[4, 4, 4], &[2, 2, 3, 3]];
     for (turn, plot, kind, number, calls, seed) in [
         (1, 762, TribeKind::Melee, 4, 928, 941507425),
         (2, 433, TribeKind::Naval, 1, 942, 1470285147),
     ] {
         let mut draws = Vec::new();
-        drive(&mut runner, turn, |actor, _, _, forced, log| {
+        drive(&mut runner, turn, |actor, _, decision, forced| {
             assert!(!forced);
-            for &(bound, roll) in log {
-                draws.push((actor.index(), bound, roll));
-            }
+            draws.extend(std::iter::repeat_n(
+                actor.index(),
+                decision.draw_count() as usize,
+            ));
         })
         .unwrap();
         assert_eq!(draws, selectors[turn as usize - 1]);

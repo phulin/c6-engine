@@ -215,7 +215,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     }
     let mut driver = NpcDriver::new();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let decision = driver.decide_from_view(&view, None);
+    let decision = driver.decide_from_view(&view);
     let command = decision.command().clone();
     assert_eq!(command, request(vec![units[2], units[1], units[4]]));
     sim.execute_decision(C, decision).unwrap();
@@ -284,7 +284,7 @@ fn resume(mut state: GameState) -> Simulator {
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
     let v = PlayerView::from_simulator(sim, C).unwrap();
-    let decision = ai.decide_from_view(&v, None);
+    let decision = ai.decide_from_view(&v);
     assert!(!decision.has_draws(), "{decision:?}");
     decision.command().clone()
 }

@@ -41,7 +41,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     let mut replay: Option<Simulator> = None;
     for turn in 1..=61 {
         let mut orders = vec![];
-        crate::offline::drive(&mut driver, turn, |actor, _, decision, forced, _| {
+        crate::offline::drive(&mut driver, turn, |actor, _, decision, forced| {
             assert!(!forced);
             orders.push((actor, decision.clone()))
         })

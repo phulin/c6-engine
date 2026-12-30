@@ -249,7 +249,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     let mut checkpoint = None;
     let mut expected = Vec::new();
     for turn in 60..=120 {
-        crate::offline::drive(&mut runner, turn, |actor, kind, decision, forced, _| {
+        crate::offline::drive(&mut runner, turn, |actor, kind, decision, forced| {
             let cmd = decision.command();
             if checkpoint.is_some() {
                 expected.push((actor, cmd.clone(), forced));
@@ -300,7 +300,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     );
     let mut orders = expected.iter();
     assert!(!expected.is_empty());
-    crate::offline::drive(&mut replay, 120, |actor, _, decision, forced, _| {
+    crate::offline::drive(&mut replay, 120, |actor, _, decision, forced| {
         let command = decision.command();
         assert_eq!(orders.next(), Some(&(actor, command.clone(), forced)));
     })

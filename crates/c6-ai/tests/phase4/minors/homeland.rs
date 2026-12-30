@@ -553,9 +553,9 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
     });
     let mut ai = NpcDriver::new();
     let mut expected = sim.state().rng().gameplay;
-    let mut log = vec![];
-    let decision = ai.decide_with_log(&sim, Some(&mut log));
-    assert_eq!(log, &[(50, expected.below(50) as u16)]);
+    let decision = ai.decide(&sim);
+    expected.advance();
+    assert_eq!(decision.draw_count(), 1);
     assert_eq!(
         *decision.command(),
         Command::Movement(MovementOrder::MoveTo {
@@ -660,10 +660,9 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
         spawn(w, C, UnitKind::Settler, 10);
     });
     let mut ai = NpcDriver::new();
-    let mut log = vec![];
-    let decision = ai.decide_with_log(&sim, Some(&mut log));
+    let decision = ai.decide(&sim);
     assert_eq!(*decision.command(), Command::EndTurn);
-    assert_eq!(log, &[(0, 0)]);
+    assert_eq!(decision.draw_count(), 1);
     let cached = ai.decide(&sim);
     assert_eq!(*cached.command(), Command::EndTurn);
     assert!(!cached.has_draws());
@@ -701,7 +700,7 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
         let mut ended = false;
         for index in 0..128 {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let decision = ai.decide_from_view(&v, None);
+            let decision = ai.decide_from_view(&v);
             let cmd = decision.command().clone();
             if index == 0 {
                 assert!(
@@ -753,7 +752,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
     });
     let mut ai = NpcDriver::new();
     for index in 0..128 {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap(), None);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());
         let cmd = decision.command().clone();
         match index {
             0 => assert!(matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. }))),
@@ -780,7 +779,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
     w.edit_unit(builder, |u| u.standing_order = StandingOrder::None);
     let mut sim = Simulator::from_snapshot(next);
     for _ in 0..128 {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap(), None);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());
         let cmd = decision.command().clone();
         assert_ne!(cmd, Command::EndTurn);
         let built =

@@ -26,23 +26,16 @@ impl From<Command> for Decision {
     }
 }
 
-pub struct DecisionDraws<'a> {
-    cursor: StockRng,
-    log: Option<&'a mut Vec<(u16, u16)>>,
-}
+/// NPCs may draw from the cursor but cannot read or replace its seed.
+pub struct DecisionDraws(StockRng);
 
-impl DecisionDraws<'_> {
+impl DecisionDraws {
     pub fn below(&mut self, bound: u32) -> u32 {
-        let result = self.cursor.below(bound);
-        if let Some(log) = &mut self.log {
-            log.push((bound as u16, result as u16));
-        }
-        result
+        self.0.below(bound)
     }
 
     pub fn draw_index(&mut self, len: usize) -> usize {
-        assert!(len > 0);
-        self.below(len as u32) as usize
+        self.0.draw_index(len)
     }
 }
 
@@ -55,20 +48,25 @@ impl Decision {
         self.advance.is_some()
     }
 
+    pub fn draw_count(&self) -> u32 {
+        self.advance
+            .as_ref()
+            .map_or(0, |a| a.end.call_count().wrapping_sub(a.start.call_count()))
+    }
+
     pub fn preview(
         state: &GameState,
         actor: PlayerId,
-        log: Option<&mut Vec<(u16, u16)>>,
         choose: impl FnOnce(&mut DecisionDraws) -> Command,
     ) -> Self {
         let start = state.rng().gameplay;
-        let mut rng = DecisionDraws { cursor: start, log };
+        let mut rng = DecisionDraws(start);
         let command = choose(&mut rng);
-        let advance = (rng.cursor != start).then_some(Advance {
+        let advance = (rng.0 != start).then_some(Advance {
             actor,
             turn: state.turn(),
             start,
-            end: rng.cursor,
+            end: rng.0,
         });
         Self { command, advance }
     }

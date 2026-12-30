@@ -9,7 +9,6 @@ use c6_sim::{Command, Decision, MatchConfig, Simulator};
 use c6_view::PlayerView;
 
 const THROUGH: u32 = 12;
-type Entry = (PlayerId, PlayerKind, Command, Vec<(u16, u16)>);
 
 fn start() -> MatchRunner {
     stock_heuristic_runner(
@@ -35,7 +34,7 @@ fn resume(checkpoint: MatchSnapshot) -> MatchRunner {
 }
 
 #[test]
-fn recorded_draws_and_plain_run_reproduce_the_same_duel() {
+fn saved_decisions_and_plain_run_reproduce_the_same_duel() {
     // The opening heuristics can go several rounds without rolling. Make
     // the controller stream distinguishable from the simulator's seed.
     let mut initial = start().snapshot();
@@ -51,32 +50,19 @@ fn recorded_draws_and_plain_run_reproduce_the_same_duel() {
             .eq([CityState::Ayutthaya, CityState::Zanzibar])
     );
     let mut log = Vec::new();
-    let stats = drive(
-        &mut runner,
-        THROUGH,
-        |actor, kind, decision, forced, draws| {
-            assert!(!forced);
-            log.push((actor, kind, decision.command().clone(), draws.to_vec()));
-        },
-    )
+    let stats = drive(&mut runner, THROUGH, |actor, kind, decision, forced| {
+        assert!(!forced);
+        log.push((actor, kind, decision.clone()));
+    })
     .unwrap();
     assert_eq!(stats.commands_executed, log.len() as u64);
     let mut commands = resume(initial.clone());
     commands.run_until(THROUGH).unwrap();
     assert!(commands.snapshot() == runner.snapshot());
 
-    let bytes = bincode::serialize(&log).unwrap();
-    let records: Vec<Entry> = bincode::deserialize(&bytes).unwrap();
-    assert_eq!(records, log);
     let mut replay = Simulator::from_snapshot(initial.state);
     let mut activations = Vec::new();
-    for (actor, kind, command, draws) in records {
-        let decision = Decision::preview(replay.state(), actor, None, |rng| {
-            for (bound, result) in draws {
-                assert_eq!(rng.below(bound.into()), u32::from(result));
-            }
-            command
-        });
+    for (actor, kind, decision) in log {
         if decision.has_draws() {
             assert_ne!(kind, PlayerKind::Major);
             let key = (replay.state().turn(), actor);
@@ -98,11 +84,11 @@ fn rejected(sim: &mut Simulator, actor: PlayerId, decision: Decision) {
     assert!(sim.state() == &original);
 }
 
-fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision, draws: &[(u16, u16)]) {
+fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
     rejected(sim, PlayerId::new(0), decision.clone());
-    let invalid = Decision::preview(sim.state(), actor, None, |rng| {
-        for &(bound, _) in draws {
-            rng.below(bound.into());
+    let invalid = Decision::preview(sim.state(), actor, |rng| {
+        for _ in 0..decision.draw_count() {
+            rng.below(1);
         }
         Command::OneMoreTurn
     });
@@ -112,19 +98,11 @@ fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision, draws
     // Choose a branch at the exact same call count with a different roll.
     let mut branch = sim.snapshot();
     let position = branch.rng().gameplay.call_count();
-    let cursor = (0..128)
-        .find_map(|seed| {
-            let mut cursor = StockRng::from_seed(seed);
-            for _ in 0..position {
-                cursor.advance();
-            }
-            let mut probe = cursor;
-            draws
-                .iter()
-                .any(|&(bound, result)| probe.below(bound.into()) != u32::from(result))
-                .then_some(cursor)
-        })
-        .unwrap();
+    let mut cursor = StockRng::from_seed(sim.state().seed() ^ 1);
+    for _ in 0..position {
+        cursor.advance();
+    }
+    assert_ne!(cursor, branch.rng().gameplay);
     *branch
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = cursor;
@@ -137,7 +115,7 @@ fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision, draws
 fn manual_controller_resumes_on_both_sides_of_a_draw() {
     let mut reference = start();
     let mut log = Vec::new();
-    drive(&mut reference, THROUGH, |actor, _, decision, forced, _| {
+    drive(&mut reference, THROUGH, |actor, _, decision, forced| {
         assert!(!forced);
         log.push((actor, decision.clone()));
     })
@@ -167,11 +145,10 @@ fn manual_controller_resumes_on_both_sides_of_a_draw() {
         };
         let selected = expected.has_draws();
         let before = selected.then(|| checkpoint(&sim, &npc));
-        let mut draws = vec![];
-        let decision = npc.decide_with_log(&sim, Some(&mut draws));
+        let decision = npc.decide(&sim);
         assert_eq!(&decision, expected);
         if selected {
-            check_cursor(&mut sim, actor, &decision, &draws);
+            check_cursor(&mut sim, actor, &decision);
         }
         sim.execute_decision(actor, decision).unwrap();
         if let Some(before) = before {
@@ -181,7 +158,7 @@ fn manual_controller_resumes_on_both_sides_of_a_draw() {
                 let mut resumed = resume(serde_json::from_slice(&bytes).unwrap());
                 assert!(resumed.snapshot() == saved);
                 let mut suffix = log[offset..].iter();
-                drive(&mut resumed, THROUGH, |a, _, d, forced, _| {
+                drive(&mut resumed, THROUGH, |a, _, d, forced| {
                     assert!(!forced);
                     assert_eq!(suffix.next(), Some(&(a, d.clone())));
                 })

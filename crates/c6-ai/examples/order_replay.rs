@@ -402,14 +402,13 @@ impl Report {
                     frame(&sim);
                     last = Some(actor);
                 }
-                let mut draws = Vec::new();
-                let d = npc.decide_with_log(&sim, Some(&mut draws));
+                let d = npc.decide(&sim);
                 println!(
                     "npc {} {actor:?} {:?} rng={} decision draws {:?}",
                     self.npc,
                     d.command(),
                     sim.state().rng().gameplay.call_count(),
-                    draws
+                    d.draw_count()
                 );
                 if d.command() == &Command::EndTurn {
                     before_activation(&sim);

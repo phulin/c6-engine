@@ -26,7 +26,7 @@ fn bench_profile(name: &str, cfg: MatchConfig, turns: u32) {
     let mut counts = Vec::<Census>::new();
     let t_run = Instant::now();
     #[cfg(feature = "command-census")]
-    let stats = offline::drive(&mut runner, turns, |actor, kind, decision, forced, _| {
+    let stats = offline::drive(&mut runner, turns, |actor, kind, decision, forced| {
         let cmd = decision.command();
         use c6_sim::{Command, ProgressionOrder};
         // Record the seat while active. Free Cities can appear mid-game.

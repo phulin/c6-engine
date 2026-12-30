@@ -162,7 +162,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let mut patrols = Vec::new();
     // A Free City can also pursue an intruder beyond its border. Only
     // the patrol chooses its destination with a Random Direction draw.
-    crate::offline::drive(&mut run, start + 6, |_, kind, decision, forced, _| {
+    crate::offline::drive(&mut run, start + 6, |_, kind, decision, forced| {
         assert!(!forced);
         if kind == FreeCities
             && decision.has_draws()
@@ -440,8 +440,7 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
         );
         let mut expected = sim.state().rng().gameplay;
-        let mut log = vec![];
-        let decision = driver.decide_with_log(&sim, Some(&mut log));
+        let decision = driver.decide(&sim);
         assert_eq!(decision, replay.decide(&restore(&sim)));
         let cmd = decision.command().clone();
         assert_eq!(driver.state(), replay.state());
@@ -460,7 +459,7 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
                 .collect::<Vec<_>>();
             assert_eq!(choices.len(), 6);
             assert_eq!(to, choices[expected.draw_index(choices.len())]);
-            assert_eq!(log[0].0, 6);
+            assert_eq!(decision.draw_count(), 1);
             assert!(driver.state().seats[C.index()].operations.is_empty());
             sim.execute_decision(C, decision).unwrap();
             let finish = driver.decide(&sim);

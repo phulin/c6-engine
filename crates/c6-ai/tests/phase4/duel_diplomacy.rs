@@ -60,7 +60,7 @@ fn through(r: &mut MatchRunner, t: u32) {
                 continue;
             }
         }
-        let (actor, _, decision, _) = r.next_decision(t, None).unwrap().unwrap();
+        let (actor, _, decision, _) = r.next_decision(t).unwrap().unwrap();
         r.sim.execute_decision(actor, decision).unwrap();
     }
     assert_eq!(r.sim.state().turn(), t + 1);

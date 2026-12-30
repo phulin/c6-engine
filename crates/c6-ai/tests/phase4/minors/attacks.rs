@@ -8,7 +8,7 @@ const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind:
 
 fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
     loop {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(s, C).unwrap(), None);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(s, C).unwrap());
         let cmd = decision.command().clone();
         match cmd {
             Command::Progression(_)

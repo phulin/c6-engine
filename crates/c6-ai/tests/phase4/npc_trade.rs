@@ -33,7 +33,7 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
 }
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
-    let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap(), None);
+    let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
     assert!(!decision.has_draws(), "{decision:?}");
     decision.command().clone()
 }

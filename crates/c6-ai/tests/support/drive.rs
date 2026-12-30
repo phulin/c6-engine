@@ -5,15 +5,11 @@ use c6_sim::{CommandError, Decision, state::PlayerKind};
 pub fn drive(
     runner: &mut MatchRunner,
     through: u32,
-    mut inspect: impl FnMut(PlayerId, PlayerKind, &Decision, bool, &[(u16, u16)]),
+    mut inspect: impl FnMut(PlayerId, PlayerKind, &Decision, bool),
 ) -> Result<MatchStats, CommandError> {
     let mut commands_executed = 0;
-    let mut draws = vec![];
-    while let Some((actor, kind, decision, forced)) =
-        runner.next_decision(through, Some(&mut draws))?
-    {
-        inspect(actor, kind, &decision, forced, &draws);
-        draws.clear();
+    while let Some((actor, kind, decision, forced)) = runner.next_decision(through)? {
+        inspect(actor, kind, &decision, forced);
         runner.sim.execute_decision(actor, decision)?;
         commands_executed += 1;
     }

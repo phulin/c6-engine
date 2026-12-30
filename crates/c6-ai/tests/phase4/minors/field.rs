@@ -14,7 +14,7 @@ pub(super) fn tactical(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
 
 pub(super) fn tactical_decision(sim: &mut Simulator, ai: &mut NpcDriver) -> c6_sim::Decision {
     for _ in 0..16 {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap(), None);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
         if !matches!(
             decision.command(),
             Command::Progression(_) | Command::City(_)
@@ -449,7 +449,7 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
         for _ in 0..16 {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
             let mut expected = sim.state().rng().gameplay;
-            let decision = driver.decide_from_view(&v, None);
+            let decision = driver.decide_from_view(&v);
             let cmd = decision.command().clone();
             if let Command::Movement(
                 MovementOrder::MoveUnit { unit, to }

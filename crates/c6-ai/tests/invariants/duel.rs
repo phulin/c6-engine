@@ -89,7 +89,7 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
     );
     let limit = state.turn_limit();
     let mut expected = Vec::new();
-    let full = crate::offline::drive(&mut direct, limit, |actor, _, decision, forced, _| {
+    let full = crate::offline::drive(&mut direct, limit, |actor, _, decision, forced| {
         let command = decision.command();
         expected.push((actor, command.clone()));
         assert!(
@@ -114,7 +114,7 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
     let mut orders = expected.iter();
     for turn in 1..=limit {
         assert_eq!(replay.sim.state().turn(), turn);
-        let stats = crate::offline::drive(&mut replay, turn, |actor, _, decision, forced, _| {
+        let stats = crate::offline::drive(&mut replay, turn, |actor, _, decision, forced| {
             let command = decision.command();
             assert!(!forced, "Turn {turn}, {actor:?} hit the activation limit");
             assert_eq!(

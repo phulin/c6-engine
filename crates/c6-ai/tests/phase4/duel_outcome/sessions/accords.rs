@@ -197,7 +197,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut before = [0; 2];
     for turn in 391..421 {
         let mut orders = Vec::new();
-        crate::offline::drive(&mut game, turn, |id, _, decision, forced, _| {
+        crate::offline::drive(&mut game, turn, |id, _, decision, forced| {
             let cmd = decision.command();
             assert!(!forced);
             orders.push((id, cmd.clone()));
@@ -205,7 +205,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
         .unwrap();
         if let Some(other) = &mut replay {
             let mut repeated = Vec::new();
-            crate::offline::drive(other, turn, |id, _, decision, _, _| {
+            crate::offline::drive(other, turn, |id, _, decision, _| {
                 let cmd = decision.command();
                 repeated.push((id, cmd.clone()))
             })

@@ -20,9 +20,9 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
             serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
         );
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        let decision = driver.decide_from_view(&view, None);
+        let decision = driver.decide_from_view(&view);
         let cmd = decision.command().clone();
-        assert_eq!(restored.decide_from_view(&view, None), decision);
+        assert_eq!(restored.decide_from_view(&view), decision);
         assert_eq!(driver.state(), restored.state());
         let phase = driver.state().seats[C.index()].activation.phase();
         assert!(
@@ -59,7 +59,7 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
     let mut driver = NpcDriver::new();
     for _ in 0..20 {
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        let decision = driver.decide_from_view(&view, None);
+        let decision = driver.decide_from_view(&view);
         let cmd = decision.command().clone();
         let finished = matches!(cmd, Command::Movement(MovementOrder::FinishMoves { .. }));
         assert_ne!(cmd, Command::EndTurn);
@@ -84,7 +84,7 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
     let mut driver = NpcDriver::from_state(driver.state().clone());
     let before = sim.state().rng().gameplay;
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let decision = driver.decide_from_view(&view, None);
+    let decision = driver.decide_from_view(&view);
     let cmd = decision.command().clone();
     assert_eq!(
         cmd,
@@ -100,10 +100,7 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
     );
     sim.execute_decision(C, decision).unwrap();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(
-        driver.decide_from_view(&view, None),
-        Command::EndTurn.into()
-    );
+    assert_eq!(driver.decide_from_view(&view), Command::EndTurn.into());
     assert_eq!(sim.state().rng().gameplay, before);
 }
 
@@ -141,9 +138,9 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
             }
             let v = PlayerView::from_simulator(&games[i], seat).unwrap();
             let mut cold = driver.clone();
-            let decision = driver.decide_from_view(&v, None);
+            let decision = driver.decide_from_view(&v);
             let cmd = decision.command().clone();
-            assert_eq!(cold.decide_from_view(&v, None), decision);
+            assert_eq!(cold.decide_from_view(&v), decision);
             assert_eq!(cold.state(), driver.state());
             if cmd == Command::EndTurn {
                 finished[i] = true;
