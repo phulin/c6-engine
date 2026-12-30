@@ -2,9 +2,9 @@
 //! Validate one legal stop at a time, including every intervening friendly stack.
 use super::{GameEvent, Simulator};
 use crate::movement::{self, MoveError, StepPlan};
+use crate::state::{StandingOrder, Unit, game::Waypoint};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
-use crate::state::{StandingOrder, Unit, game::Waypoint};
 
 use movement::search::{Danger, MovementPolicy};
 
@@ -634,7 +634,7 @@ impl Simulator {
                 plot: destination,
                 mode: self.attack_mode(&cursor),
             };
-            if super::dispatch::Dispatch::Internal(self, events)
+            if super::dispatch::Dispatch::Run(self, events)
                 .combat(actor, &attack)
                 .is_ok()
             {

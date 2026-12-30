@@ -2,8 +2,8 @@
 //! readiness. Operation updates run separately once formations are ready.
 use super::{GameEvent, Simulator, StandingOrder, Unit};
 use crate::movement;
-use c6_core::{PlayerId, UnitId};
 use crate::state::UnitInstance;
+use c6_core::{PlayerId, UnitId};
 
 impl Simulator {
     // Targets refreshes the roster on both boundaries, aging it only
@@ -377,15 +377,17 @@ impl Simulator {
         } else {
             !movement::orders::can_alert(&self.rules, &self.state, &self.runtime, u.owner, id)
         };
-        self.state.live_world(&self.rules, &mut self.runtime).edit_unit(id, |u| {
-            // Update adds defense before CheckComplete sees a new enemy.
-            if !wake || u.standing_order == StandingOrder::Alert {
-                movement::orders::alert(&self.rules, u);
-            }
-            if wake {
-                u.standing_order = StandingOrder::None;
-            }
-        });
+        self.state
+            .live_world(&self.rules, &mut self.runtime)
+            .edit_unit(id, |u| {
+                // Update adds defense before CheckComplete sees a new enemy.
+                if !wake || u.standing_order == StandingOrder::Alert {
+                    movement::orders::alert(&self.rules, u);
+                }
+                if wake {
+                    u.standing_order = StandingOrder::None;
+                }
+            });
     }
 
     fn automation_after_orders(&self, actor: PlayerId) -> bool {
@@ -413,7 +415,7 @@ impl Simulator {
     ) {
         let air = matches!(order, StandingOrder::HeldAirAttack { .. });
         if let Ok(updated) =
-            crate::engine::dispatch::Dispatch::Internal(self, events).shot(actor, id, plot, air)
+            crate::engine::dispatch::Dispatch::Run(self, events).shot(actor, id, plot, air)
         {
             // Only Update restores INTERCEPT. A canceled or invalid
             // order never reaches it. MoveChildren may have placed
@@ -702,7 +704,8 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     );
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .edit_unit(id, |u| u.attacks_remaining = 0);
     sim.activate_units(owner, &mut Vec::new());
     let u = sim.state.units().get(id).unwrap();

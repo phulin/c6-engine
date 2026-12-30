@@ -68,7 +68,7 @@ impl Simulator {
             })
     }
 
-    fn resume_barbarians(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn resume_barbarians(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         self.world_mut()
             .player_mut(actor)
             .unwrap()
@@ -129,9 +129,9 @@ impl Simulator {
         cursor: Option<c6_core::StockRng>,
     ) -> Result<(), CommandError> {
         if let Some((staged, _)) = self.direct_barbarian_order(actor, command, cursor) {
-            return Dispatch::Check(&staged).order(actor, command);
+            return Dispatch::Check(&staged).order(actor, command, None);
         }
-        Dispatch::Check(self).order(actor, command)
+        Dispatch::Check(self).order(actor, command, None)
     }
 
     /// Validate the order before applying it and settling command effects.
@@ -149,7 +149,15 @@ impl Simulator {
         command: Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
-        let mut report = self.execute_order(actor, command, cursor)?;
+        let mut report = CommandReport::default();
+        if let Some((mut staged, mut events)) = self.direct_barbarian_order(actor, &command, cursor)
+        {
+            events.extend(staged.execute(actor, command)?.events);
+            *self = staged;
+            report.events = events;
+        } else {
+            Dispatch::Run(self, &mut report.events).order(actor, &command, cursor)?;
+        }
         #[cfg(feature = "native-replay")]
         if self.external_ai {
             self.record_progression_responses(&report.events);
@@ -178,63 +186,7 @@ impl Simulator {
         Ok(report)
     }
 
-    fn execute_order(
-        &mut self,
-        actor: PlayerId,
-        command: Command,
-        cursor: Option<c6_core::StockRng>,
-    ) -> Result<CommandReport, CommandError> {
-        if let Some((mut staged, mut events)) = self.direct_barbarian_order(actor, &command, cursor)
-        {
-            events.extend(staged.execute(actor, command)?.events);
-            *self = staged;
-            return Ok(CommandReport { events });
-        }
-        let pending = self.awaiting_barbarian_research(actor);
-
-        let mut events = Vec::new();
-        Dispatch::Execute {
-            sim: self,
-            events: &mut events,
-            actor,
-            command: &command,
-            cursor,
-        }
-        .order(actor, &command)?;
-        match command {
-            Command::EndTurn | Command::ForceEndTurn => {
-                if !self.state.congress().agenda.is_empty() {
-                    self.continue_session(&mut events);
-                } else {
-                    if matches!(command, Command::ForceEndTurn) {
-                        clear_unassigned_overflow(&mut self.world_mut(), actor);
-                    }
-                    if pending {
-                        self.resume_barbarians(actor, &mut events);
-                    }
-                    self.finish_activation(actor, &mut events);
-                }
-                return Ok(CommandReport { events });
-            }
-            Command::Vote(_) => {
-                // An eliminated seat cannot hold the session open.
-                self.finish_action(&mut events);
-                if self.state.phase() != crate::state::Phase::Finished {
-                    self.continue_session(&mut events);
-                }
-                return Ok(CommandReport { events });
-            }
-            Command::OneMoreTurn if !self.state.congress().agenda.is_empty() => {
-                self.continue_session(&mut events);
-                return Ok(CommandReport { events });
-            }
-            _ => {}
-        }
-        let unit_order = matches!(&command, Command::Movement(order) if order.is_unit_order());
-        if pending {
-            self.resume_barbarians(actor, &mut events);
-            return Ok(CommandReport { events });
-        }
+    pub(super) fn settle_order(&mut self, unit_order: bool, events: &mut Vec<GameEvent>) {
         if unit_order
             && self.reconciled
             && !self.verify_runtime
@@ -243,10 +195,10 @@ impl Simulator {
             && self.runtime.output.reports.sites.is_empty()
             && self.runtime.output.reports.eliminated.is_empty()
         {
-            super::turn::income::report_progress(&mut self.world_mut(), &mut events);
+            super::turn::income::report_progress(&mut self.world_mut(), events);
             self.runtime.output.clear();
         } else {
-            self.finish_action(&mut events);
+            self.finish_action(events);
         }
         // A disposition may give away the active player's only city.
         // Extended play can also resume on a seat lost during activation.
@@ -254,49 +206,61 @@ impl Simulator {
         if self.state.phase() != crate::state::Phase::Finished
             && self.state.players().get(active).is_some_and(|p| !p.alive)
         {
-            self.advance_roster(active, &mut events);
+            self.advance_roster(active, events);
         }
-        Ok(CommandReport { events })
     }
 }
 
-// A command validates against one shared borrow. Only the successful branch
-// consumes the dispatch and receives write access, including the RNG cursor.
+// Internal operations run inside the current action. Only an issued command
+// starts a fresh report and advances the RNG after validation succeeds.
 pub(super) enum Dispatch<'a> {
     Check(&'a Simulator),
-    Execute {
-        sim: &'a mut Simulator,
-        events: &'a mut Vec<GameEvent>,
-        actor: PlayerId,
-        command: &'a Command,
-        cursor: Option<c6_core::StockRng>,
-    },
-    Internal(&'a mut Simulator, &'a mut Vec<GameEvent>),
+    Run(&'a mut Simulator, &'a mut Vec<GameEvent>),
+    Issued(
+        &'a mut Simulator,
+        &'a mut Vec<GameEvent>,
+        PlayerId,
+        &'a Command,
+        Option<c6_core::StockRng>,
+    ),
 }
-impl Dispatch<'_> {
+impl<'a> Dispatch<'a> {
     pub(super) fn sim(&self) -> &Simulator {
         match self {
             Self::Check(sim) => sim,
-            Self::Execute { sim, .. } => sim,
-            Self::Internal(sim, _) => sim,
+            Self::Run(sim, _) | Self::Issued(sim, ..) => sim,
+        }
+    }
+    pub(super) fn commit(self) -> Option<(&'a mut Simulator, &'a mut Vec<GameEvent>, bool)> {
+        match self {
+            Self::Check(_) => None,
+            Self::Run(sim, events) => Some((sim, events, false)),
+            Self::Issued(sim, events, actor, command, cursor) => {
+                let pending = sim.awaiting_barbarian_research(actor);
+                sim.begin_order(actor, command, cursor, pending, events);
+                Some((sim, events, pending))
+            }
         }
     }
     pub(super) fn apply(
         self,
         f: impl FnOnce(&mut Simulator, &mut Vec<GameEvent>),
     ) -> Result<(), CommandError> {
-        match self {
-            Self::Check(_) => {}
-            Self::Internal(sim, events) => f(sim, events),
-            Self::Execute {
-                sim,
-                events,
-                actor,
-                command,
-                cursor,
-            } => {
-                sim.begin_order(actor, command, cursor, events);
-                f(sim, events);
+        let issued = match self {
+            Self::Issued(_, _, actor, command, _) => Some((actor, command)),
+            _ => None,
+        };
+        if let Some((sim, events, pending)) = self.commit() {
+            f(sim, events);
+            if let Some((actor, command)) = issued {
+                if pending {
+                    sim.resume_barbarians(actor, events);
+                } else {
+                    sim.settle_order(
+                        matches!(command,Command::Movement(order) if order.is_unit_order()),
+                        events,
+                    );
+                }
             }
         }
         Ok(())
@@ -320,6 +284,7 @@ impl Simulator {
         actor: PlayerId,
         command: &Command,
         cursor: Option<c6_core::StockRng>,
+        pending: bool,
         events: &mut Vec<GameEvent>,
     ) {
         self.runtime.output.clear();
@@ -331,7 +296,7 @@ impl Simulator {
         // An in-turn discovery also asks Research for an exclusive choice.
         // Consume its signals only after validation. The units already have
         // their movement budgets and camps have already acted this turn.
-        if !self.awaiting_barbarian_research(actor)
+        if !pending
             && matches!(
                 command,
                 Command::Progression(

@@ -6,9 +6,9 @@ mod round;
 mod units;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
 use c6_core::{BitMask64, EntityId, PlayerId};
-use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 
 fn report_expiring_dedications(state: &crate::state::GameState, events: &mut Vec<GameEvent>) {
     for (player, p) in state.players().iter() {
@@ -100,7 +100,9 @@ impl Simulator {
                 crate::state::Report::MeteorClaimed { player, plot } => {
                     Some(GameEvent::MeteorClaimed { player, plot })
                 }
-                crate::state::Report::VillageReward(reward) => Some(GameEvent::VillageReward(reward)),
+                crate::state::Report::VillageReward(reward) => {
+                    Some(GameEvent::VillageReward(reward))
+                }
                 crate::state::Report::VillageClaimed { player, plot } => {
                     Some(GameEvent::VillageClaimed { player, plot })
                 }
@@ -476,7 +478,7 @@ impl Simulator {
             && let Some(player) = self.state.players().get(actor)
             && player.policy_unlocked_this_turn
             && let Ok(order) = policies.resolve(&self.rules, &self.state, player)
-            && super::dispatch::Dispatch::Internal(self, events)
+            && super::dispatch::Dispatch::Run(self, events)
                 .progression(actor, &order)
                 .is_ok()
         {
