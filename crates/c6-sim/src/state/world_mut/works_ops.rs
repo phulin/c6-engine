@@ -76,58 +76,6 @@ impl WorldMut<'_> {
         self.state.refresh_city(city);
     }
 
-    pub fn set_artifact_kind(&mut self, slot: Slot, kind: u8) {
-        if let Some(work) = self
-            .state
-            .cities
-            .get_mut(slot.city)
-            .and_then(|c| c.works.iter_mut().find(|w| w.slot == slot))
-            && let Some(artifact) = &mut work.artifact
-        {
-            artifact.kind = kind;
-        }
-        self.state.refresh_city(slot.city);
-    }
-
-    pub fn set_artifact_era(&mut self, slot: Slot, era: c6_rules::Era) {
-        if let Some(work) = self
-            .state
-            .cities
-            .get_mut(slot.city)
-            .and_then(|c| c.works.iter_mut().find(|w| w.slot == slot))
-            && let Some(artifact) = &mut work.artifact
-        {
-            artifact.site.era = era;
-        }
-        self.state.refresh_city(slot.city);
-    }
-
-    pub fn set_artifact_origin(&mut self, slot: Slot, origin: PlayerId) {
-        if let Some(work) = self
-            .state
-            .cities
-            .get_mut(slot.city)
-            .and_then(|c| c.works.iter_mut().find(|w| w.slot == slot))
-            && let Some(artifact) = &mut work.artifact
-        {
-            artifact.origin = origin;
-        }
-        self.state.refresh_city(slot.city);
-    }
-
-    pub fn set_work_order(&mut self, city: CityId, order: &[Slot]) {
-        let Some(c) = self.state.cities.get_mut(city) else {
-            return;
-        };
-        c.works.sort_by_key(|work| {
-            order
-                .iter()
-                .position(|slot| *slot == work.slot)
-                .unwrap_or(usize::MAX)
-        });
-        self.state.refresh_city(city);
-    }
-
     pub fn set_artifact_kind_at(&mut self, city: CityId, index: usize, kind: u8) {
         if let Some(artifact) = self
             .state

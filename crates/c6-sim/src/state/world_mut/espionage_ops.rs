@@ -3,16 +3,18 @@ use crate::state::espionage::{Assignment, Spy, Station};
 use crate::state::intelligence::CitizenId;
 use c6_core::{BitMask192, CityId, PlayerId};
 impl WorldMut<'_> {
-    fn finish_spy_roster_change(
-        &mut self,
-        owner: PlayerId,
-        before: Vec<Option<Spy>>,
-        previous: Vec<u32>,
-    ) {
+    fn spy(&self, owner: PlayerId, index: usize) -> Option<Spy> {
+        *self.state.players.get(owner)?.espionage.spies.get(index)?
+    }
+
+    pub(crate) fn post_spy(&mut self, owner: PlayerId, index: usize, mut agent: Option<Spy>) {
         let Some(player) = self.state.players.get_mut(owner) else {
             return;
         };
-        for spy in player.espionage.spies.iter_mut().flatten() {
+        let Some(slot) = player.espionage.spies.get_mut(index) else {
+            return;
+        };
+        if let Some(spy) = &mut agent {
             if spy.on_map() {
                 self.state.placements.register(c6_rules::UnitDef::SPY);
             } else {
@@ -32,95 +34,51 @@ impl WorldMut<'_> {
                         .or(spy.return_plot)
                 });
         }
-        player.sync_spy_instances(&previous);
-        let len = player.espionage.spies.len().max(before.len());
-        for i in 0..len {
-            self.spy_placement(owner, i as u16, before.get(i).copied().flatten(), false);
-        }
+        let old = std::mem::replace(slot, agent);
+        player.place_spy_instance(index, old.map_or(0, |a| a.promotions.count()));
+        self.spy_placement(owner, index as u16, old, false);
         self.refresh_player_effects(owner);
     }
 
-    fn before_spy_change(&self, owner: PlayerId) -> Option<(Vec<Option<Spy>>, Vec<u32>)> {
-        let player = self.state.players.get(owner)?;
-        Some((
-            player.espionage.spies.clone(),
-            player.spy_promotion_counts(),
-        ))
-    }
-    fn finish_one_spy_change(
-        &mut self,
-        owner: PlayerId,
-        _index: usize,
-        before: Vec<Option<Spy>>,
-        previous: Vec<u32>,
-    ) {
-        self.finish_spy_roster_change(owner, before, previous);
-    }
-
-    pub fn recruit_spy(&mut self, owner: PlayerId, mut spy: Spy) -> usize {
-        let Some(player) = self.state.players.get_mut(owner) else {
-            return 0;
-        };
-        let previous = player.spy_promotion_counts();
-        let before = player.espionage.spies.clone();
-        let index = player
+    pub fn recruit_spy(&mut self, owner: PlayerId, spy: Spy) -> usize {
+        let spies = &mut self
+            .state
+            .players
+            .get_mut(owner)
+            .expect("spy owner")
             .espionage
-            .spies
+            .spies;
+        let index = spies
             .iter()
             .position(Option::is_none)
-            .unwrap_or(player.espionage.spies.len());
-        if !spy.on_map() {
-            spy.damage = 0;
+            .unwrap_or(spies.len());
+        if index == spies.len() {
+            spies.push(None);
         }
-        player.espionage.spies.resize(index + 1, None);
-        player.espionage.spies[index] = Some(spy);
-        self.finish_spy_roster_change(owner, before, previous);
+        self.post_spy(owner, index, Some(spy));
         index
     }
 
     pub fn clear_spies(&mut self, owner: PlayerId) {
-        let Some(player) = self.state.players.get_mut(owner) else {
+        let Some(p) = self.state.players.get(owner) else {
             return;
         };
-        if player.espionage.spies.iter().all(Option::is_none) {
-            return;
+        for i in 0..p.espionage.spies.len() {
+            self.remove_spy(owner, i);
         }
-        let previous = player.spy_promotion_counts();
-        let before = player.espionage.spies.clone();
-        player.espionage.spies.fill(None);
-        self.finish_spy_roster_change(owner, before, previous);
-    }
-    pub fn remove_spy(&mut self, owner: PlayerId, index: usize) {
-        let Some(player) = self.state.players.get_mut(owner) else {
-            return;
-        };
-        if player
-            .espionage
-            .spies
-            .get(index)
-            .is_none_or(Option::is_none)
-        {
-            return;
-        }
-        let previous = player.spy_promotion_counts();
-        let before = player.espionage.spies.clone();
-        player.espionage.spies[index] = None;
-        self.finish_spy_roster_change(owner, before, previous);
     }
 
-    pub fn set_spy_station(&mut self, owner: PlayerId, index: usize, station: Option<Station>) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
-        if let Some(Some(spy)) = self
-            .state
-            .players
-            .get_mut(owner)
-            .and_then(|p| p.espionage.spies.get_mut(index))
-        {
-            spy.station = station;
+    pub fn remove_spy(&mut self, owner: PlayerId, index: usize) {
+        if self.spy(owner, index).is_some() {
+            self.post_spy(owner, index, None);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
+    }
+    pub fn set_spy_station(&mut self, owner: PlayerId, index: usize, station: Option<Station>) {
+        if let Some(mut spy) = self.spy(owner, index) {
+            spy.station = station;
+
+            self.post_spy(owner, index, Some(spy));
+        }
     }
     pub fn set_spy_assignment(
         &mut self,
@@ -128,39 +86,25 @@ impl WorldMut<'_> {
         index: usize,
         assignment: Option<Assignment>,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
-        if let Some(Some(spy)) = self
-            .state
-            .players
-            .get_mut(owner)
-            .and_then(|p| p.espionage.spies.get_mut(index))
-        {
+        if let Some(mut spy) = self.spy(owner, index) {
             if let Some(station) = &mut spy.station {
                 station.assignment = assignment;
             }
+
+            self.post_spy(owner, index, Some(spy));
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_damage(&mut self, owner: PlayerId, index: usize, damage: i16) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
             .get_mut(owner)
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
-            spy.damage = damage;
+            spy.damage = if spy.on_map() { damage } else { 0 };
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_moves_spent(&mut self, owner: PlayerId, index: usize, moves_spent: bool) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -169,7 +113,6 @@ impl WorldMut<'_> {
         {
             spy.moves_spent = moves_spent;
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_escape(
         &mut self,
@@ -177,9 +120,6 @@ impl WorldMut<'_> {
         index: usize,
         escape: Option<crate::state::espionage::Escape>,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -188,7 +128,6 @@ impl WorldMut<'_> {
         {
             spy.escape = escape;
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_captured_by(
         &mut self,
@@ -196,23 +135,13 @@ impl WorldMut<'_> {
         index: usize,
         captured_by: Option<PlayerId>,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
-        if let Some(Some(spy)) = self
-            .state
-            .players
-            .get_mut(owner)
-            .and_then(|p| p.espionage.spies.get_mut(index))
-        {
+        if let Some(mut spy) = self.spy(owner, index) {
             spy.captured_by = captured_by;
+
+            self.post_spy(owner, index, Some(spy));
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_rank(&mut self, owner: PlayerId, index: usize, rank: u8) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -220,13 +149,10 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.rank = rank;
+            self.refresh_player_effects(owner);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_citizen(&mut self, owner: PlayerId, index: usize, citizen: Option<CitizenId>) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -235,7 +161,6 @@ impl WorldMut<'_> {
         {
             spy.citizen = citizen;
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn add_spy_promotion_choice(
         &mut self,
@@ -243,9 +168,6 @@ impl WorldMut<'_> {
         index: usize,
         promotion: c6_core::PromotionKind,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -253,8 +175,8 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion.index());
+            self.refresh_player_effects(owner);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn add_spy_promotion_choice_index(
         &mut self,
@@ -262,9 +184,6 @@ impl WorldMut<'_> {
         index: usize,
         promotion: usize,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -272,8 +191,8 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion);
+            self.refresh_player_effects(owner);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn add_spy_choice(
         &mut self,
@@ -281,9 +200,6 @@ impl WorldMut<'_> {
         index: usize,
         promotion: c6_core::PromotionKind,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -292,12 +208,8 @@ impl WorldMut<'_> {
         {
             spy.choices.insert(promotion.index());
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn add_spy_choice_index(&mut self, owner: PlayerId, index: usize, choice: usize) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -306,42 +218,17 @@ impl WorldMut<'_> {
         {
             spy.choices.insert(choice);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn move_spy_station_city(&mut self, owner: PlayerId, index: usize, city: CityId) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
-        if let Some(Some(spy)) = self
-            .state
-            .players
-            .get_mut(owner)
-            .and_then(|p| p.espionage.spies.get_mut(index))
-        {
+        if let Some(mut spy) = self.spy(owner, index) {
             if let Some(station) = &mut spy.station {
                 station.city = city;
             }
+
+            self.post_spy(owner, index, Some(spy));
         }
-        self.finish_one_spy_change(owner, index, before, previous);
-    }
-    pub fn set_spy_promotions(&mut self, owner: PlayerId, index: usize, promotions: BitMask192) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
-        if let Some(Some(spy)) = self
-            .state
-            .players
-            .get_mut(owner)
-            .and_then(|p| p.espionage.spies.get_mut(index))
-        {
-            spy.promotions = promotions;
-        }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn set_spy_choices(&mut self, owner: PlayerId, index: usize, choices: BitMask192) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -350,7 +237,6 @@ impl WorldMut<'_> {
         {
             spy.choices = choices;
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn add_spy_promotion(
         &mut self,
@@ -358,9 +244,6 @@ impl WorldMut<'_> {
         index: usize,
         promotion: c6_core::PromotionKind,
     ) {
-        let Some((before, previous)) = self.before_spy_change(owner) else {
-            return;
-        };
         if let Some(Some(spy)) = self
             .state
             .players
@@ -371,8 +254,8 @@ impl WorldMut<'_> {
             spy.choices = BitMask192::default();
             spy.rank = spy.rank.saturating_add(1);
             spy.moves_spent = true;
+            self.refresh_player_effects(owner);
         }
-        self.finish_one_spy_change(owner, index, before, previous);
     }
     pub fn remove_captured_spies_named(
         &mut self,
@@ -383,31 +266,28 @@ impl WorldMut<'_> {
         let Some(player) = self.state.players.get_mut(owner) else {
             return;
         };
-        let previous = player.spy_promotion_counts();
-        let before = player.espionage.spies.clone();
-        for entry in &mut player.espionage.spies {
-            if entry.is_some_and(|a| {
+        for i in 0..player.espionage.spies.len() {
+            if self.spy(owner, i).is_some_and(|a| {
                 !a.on_map()
                     && a.citizen == Some(citizen)
                     && (a.captured_by.is_none() || a.captured_by == Some(captor))
             }) {
-                *entry = None;
+                self.remove_spy(owner, i);
             }
         }
-        self.finish_spy_roster_change(owner, before, previous);
     }
     pub fn clear_captured_spies(&mut self, owner: PlayerId) {
         let Some(player) = self.state.players.get_mut(owner) else {
             return;
         };
-        let previous = player.spy_promotion_counts();
-        let before = player.espionage.spies.clone();
-        for entry in &mut player.espionage.spies {
-            if entry.is_some_and(|spy| spy.on_map() || spy.captured_by.is_some()) {
-                *entry = None;
+        for i in 0..player.espionage.spies.len() {
+            if self
+                .spy(owner, i)
+                .is_some_and(|spy| spy.on_map() || spy.captured_by.is_some())
+            {
+                self.remove_spy(owner, i);
             }
         }
-        self.finish_spy_roster_change(owner, before, previous);
     }
 
     pub fn record_contact_knowledge(

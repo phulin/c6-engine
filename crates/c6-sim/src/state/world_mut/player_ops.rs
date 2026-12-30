@@ -876,12 +876,7 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn change_lifetime_culture(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_lifetime_culture(value);
-            self.state.touch_player(id);
-        }
-    }
+
     pub fn set_active_policies(&mut self, id: PlayerId, policies: Vec<PolicyKind>) {
         if let Some(p) = self.state.players.get_mut(id) {
             *p.active_policies_mut() = policies;
@@ -1041,12 +1036,7 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn set_cumulative_tourism_total(&mut self, id: PlayerId, values: Vec<i64>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.cumulative_tourism = values;
-            self.state.touch_player(id);
-        }
-    }
+
     pub fn set_pending_civic_agenda(
         &mut self,
         id: PlayerId,
@@ -1057,23 +1047,12 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn set_emergencies_joined(&mut self, id: PlayerId, count: u32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.emergencies_joined = count;
-            self.state.touch_player(id);
-        }
-    }
+
     pub fn set_diplomatic_favor(&mut self, id: PlayerId, value: i32) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.diplomatic_favor = value;
             self.state.touch_player(id);
         }
-    }
-    pub fn add_gold(&mut self, id: PlayerId, amount: i64) {
-        self.change_gold(id, amount);
-    }
-    pub fn add_faith(&mut self, id: PlayerId, amount: i64) {
-        self.change_faith(id, amount);
     }
 }
 
@@ -1100,12 +1079,7 @@ impl WorldMut<'_> {
             self.refresh_player_effects(id);
         }
     }
-    pub fn set_wonders_lost_plots(&mut self, id: PlayerId, plots: Vec<c6_core::PlotId>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.wonders_lost_plots = plots;
-            self.state.touch_player(id);
-        }
-    }
+
     pub fn record_wonder_lost_plot(&mut self, id: PlayerId, plot: c6_core::PlotId) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.wonders_lost_plots.push(plot);
@@ -1137,12 +1111,6 @@ impl WorldMut<'_> {
 }
 
 impl WorldMut<'_> {
-    pub fn clear_training_reports(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.training_reports.clear();
-            self.state.touch_player(id);
-        }
-    }
     pub fn clear_research_reports(&mut self, id: PlayerId) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.research_reports.clear();
@@ -1215,18 +1183,7 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn add_building_unlock(&mut self, id: PlayerId, kind: c6_core::BuildingKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.unique_buildings.insert(kind.index());
-            self.state.touch_player(id);
-        }
-    }
-    pub fn add_district_unlock(&mut self, id: PlayerId, kind: c6_core::DistrictKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.unique_districts.insert(kind.index());
-            self.refresh_player_effects(id);
-        }
-    }
+
     pub fn increment_improvements_built(&mut self, id: PlayerId) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.improvements_built = p.improvements_built.saturating_add(1);
@@ -1241,15 +1198,6 @@ impl WorldMut<'_> {
         let complete = p.barbarians_killed >= required;
         self.state.touch_player(id);
         complete
-    }
-    pub fn add_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
-        self.change_strategic_stock(id, resource, amount);
-    }
-    pub fn set_cumulative_tourism_entry(&mut self, id: PlayerId, index: usize, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.cumulative_tourism[index] = value;
-            self.state.touch_player(id);
-        }
     }
 }
 

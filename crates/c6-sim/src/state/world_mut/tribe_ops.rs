@@ -1,7 +1,7 @@
 use super::WorldMut;
 use crate::state::{Clan, ClanTransaction, Expedition, ExpeditionProgress, Muster, ScoutReport};
 use c6_core::{PlayerId, TribeId, UnitId};
-use c6_rules::barbarians::{ClanDeal, TribeKind, TribeName};
+use c6_rules::barbarians::{ClanDeal, TribeKind};
 impl WorldMut<'_> {
     pub fn set_tribe_scout(&mut self, id: TribeId, scout: UnitId) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
@@ -13,11 +13,7 @@ impl WorldMut<'_> {
             t.defender = defender;
         }
     }
-    pub fn set_tribe_name(&mut self, id: TribeId, name: TribeName) {
-        if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.name = name;
-        }
-    }
+
     pub fn set_tribe_kind(&mut self, id: TribeId, kind: TribeKind) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.name.kind = kind;
@@ -52,9 +48,7 @@ impl WorldMut<'_> {
             t.report = report;
         }
     }
-    pub fn clear_tribe_report(&mut self, id: TribeId) {
-        self.set_tribe_report(id, None);
-    }
+
     pub fn deliver_tribe_report(&mut self, id: TribeId, turn: u32) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.report = None;
@@ -274,11 +268,7 @@ impl WorldMut<'_> {
             t.scout_turns = turns;
         }
     }
-    pub fn set_tribe_needed(&mut self, id: TribeId, needed: [u8; 4]) {
-        if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.needed = needed;
-        }
-    }
+
     pub fn set_tribe_last_recruit(&mut self, id: TribeId, turn: Option<u32>) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.last_recruit = turn;
@@ -394,11 +384,7 @@ impl WorldMut<'_> {
             t.clan_raids.push((actor, turn));
         }
     }
-    pub fn add_clan_theft(&mut self, id: TribeId, tech: c6_core::TechKind) {
-        if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.theft_order.push(tech);
-        }
-    }
+
     pub fn record_clan_stolen_tech(&mut self, id: TribeId, tech: c6_core::TechKind) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             if let Some(c) = t.clan.as_mut() {
@@ -428,16 +414,7 @@ impl WorldMut<'_> {
             }
         }
     }
-    pub fn set_clan_claimed_unit(&mut self, id: TribeId, unit: UnitId) {
-        if let Some(c) = self
-            .state
-            .tribes
-            .get_mut(id.index())
-            .and_then(|t| t.clan.as_mut())
-        {
-            c.claims.insert(unit.index());
-        }
-    }
+
     pub fn claim_clan_unit(&mut self, id: TribeId, unit: c6_core::UnitKind) {
         if let Some(c) = self
             .state
@@ -446,16 +423,6 @@ impl WorldMut<'_> {
             .and_then(|t| t.clan.as_mut())
         {
             c.claims.insert(unit.index());
-        }
-    }
-    pub fn set_tribe_rampage_target(&mut self, id: TribeId, target: Option<PlayerId>) {
-        if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.rampage_target = target;
-        }
-    }
-    pub fn set_tribe_alive(&mut self, id: TribeId, alive: bool) {
-        if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.alive = alive;
         }
     }
 }

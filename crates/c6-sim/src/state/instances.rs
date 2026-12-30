@@ -402,39 +402,22 @@ impl Player {
         &self.instances.away
     }
 
-    pub(in crate::state) fn spy_promotion_counts(&self) -> Vec<u32> {
-        self.espionage
-            .spies
-            .iter()
-            .map(|s| s.map_or(0, |a| a.promotions.count()))
-            .collect()
-    }
-
-    pub(in crate::state) fn sync_spy_instances(&mut self, prior_promotions: &[u32]) {
-        let spies = &self.espionage.spies;
+    pub(in crate::state) fn place_spy_instance(&mut self, index: usize, prior_promotions: u32) {
+        let i = u16::try_from(index).expect("spy roster index");
         let slots = &mut self.instances;
-        slots.away.retain(|&i| {
-            spies
-                .get(i as usize)
-                .is_some_and(|s| s.is_some_and(|a| !a.on_map()))
-        });
-        for entry in &mut slots.slots {
-            if let Slot::Live(UnitInstance::Spy(i)) = *entry
-                && !spies
-                    .get(i as usize)
-                    .is_some_and(|s| s.is_some_and(|a| a.on_map()))
-            {
-                *entry = Slot::DepartedSpy(prior_promotions[i as usize]);
+        let agent = self.espionage.spies[index];
+        let member = UnitInstance::Spy(i);
+        if agent.is_some_and(|a| a.on_map()) {
+            slots.away.retain(|&away| away != i);
+            if !slots.slots.contains(&Slot::Live(member)) {
+                slots.add(member);
             }
-        }
-        for (index, spy) in spies.iter().enumerate() {
-            let Some(spy) = spy else { continue };
-            let i = u16::try_from(index).expect("spy roster index");
-            if spy.on_map() {
-                let member = UnitInstance::Spy(i);
-                if !slots.slots.contains(&Slot::Live(member)) {
-                    slots.add(member);
-                }
+        } else {
+            if let Some(slot) = slots.slots.iter_mut().find(|s| **s == Slot::Live(member)) {
+                *slot = Slot::DepartedSpy(prior_promotions);
+            }
+            if agent.is_none() {
+                slots.away.retain(|&away| away != i);
             } else if !slots.away.contains(&i) {
                 slots.away.push(i);
             }

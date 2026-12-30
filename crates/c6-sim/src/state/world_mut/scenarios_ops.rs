@@ -66,14 +66,6 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
     }
 
-    pub fn set_power_fuel(&mut self, id: PlayerId, value: Vec<(ResourceKind, i32)>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .power_fuel = value;
-        self.state.touch_player(id);
-    }
     pub fn set_highest_melee_strength(&mut self, id: PlayerId, value: i16) {
         self.state
             .players
@@ -192,22 +184,7 @@ impl WorldMut<'_> {
             .insert(index);
         self.state.touch_player(id);
     }
-    pub fn set_repeated_techs(&mut self, id: PlayerId, value: u32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .repeated_techs = value;
-        self.state.touch_player(id);
-    }
-    pub fn set_repeated_civics(&mut self, id: PlayerId, value: u32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .repeated_civics = value;
-        self.state.touch_player(id);
-    }
+
     pub fn set_launched_inquisition(&mut self, id: PlayerId, value: bool) {
         self.state
             .players
@@ -243,15 +220,6 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
     }
 
-    pub fn set_tourism_last_visitors(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tourism
-            .last_visitors = value;
-        self.state.touch_player(id);
-    }
     pub fn set_tourism_flow_visitors(&mut self, id: PlayerId, target: PlayerId, value: i32) {
         let p = self.state.players.get_mut(id).expect("live player");
         p.tourism.from.resize(
@@ -269,10 +237,7 @@ impl WorldMut<'_> {
             .influence_points = value;
         self.state.touch_player(id);
     }
-    pub fn set_units_roster(&mut self, id: PlayerId, value: Vec<c6_core::UnitId>) {
-        self.state.players.get_mut(id).expect("live player").units = value;
-        self.state.touch_player(id);
-    }
+
     pub fn set_government_legacy_index(&mut self, id: PlayerId, index: usize, value: bool) -> bool {
         let p = self.state.players.get_mut(id).expect("live player");
         let changed = if value {
@@ -283,15 +248,7 @@ impl WorldMut<'_> {
         self.refresh_player_effects(id);
         changed
     }
-    pub fn set_revived_player(&mut self, id: PlayerId, target: PlayerId, value: bool) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        if value {
-            p.revived_players.insert(target.index())
-        } else {
-            p.revived_players.remove(target.index())
-        };
-        self.state.touch_player(id);
-    }
+
     pub fn set_barbarians_killed(&mut self, id: PlayerId, value: u16) {
         self.state
             .players
@@ -354,19 +311,7 @@ impl WorldMut<'_> {
             .push(value);
         self.state.touch_player(id);
     }
-    pub fn extend_free_luxuries(
-        &mut self,
-        id: PlayerId,
-        value: impl IntoIterator<Item = (ResourceKind, u8)>,
-    ) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .free_luxuries
-            .extend(value);
-        self.refresh_player_effects(id);
-    }
+
     pub fn record_promotion(&mut self, id: PlayerId, value: (c6_core::PromotionKind, u32)) {
         self.state
             .players

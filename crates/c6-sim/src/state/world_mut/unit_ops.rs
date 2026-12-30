@@ -66,11 +66,7 @@ impl WorldMut<'_> {
             u.movement = value;
         }
     }
-    pub fn spend_unit_movement(&mut self, id: UnitId, cost: MovementPoints) {
-        if let Some(u) = self.state.units.get_mut(id) {
-            u.movement = u.movement.spend(cost);
-        }
-    }
+
     pub fn begin_unit_turn(
         &mut self,
         id: UnitId,
@@ -492,12 +488,7 @@ impl WorldMut<'_> {
         };
         g.deferred_charges = value;
     }
-    pub fn add_unit_deferred_charges(&mut self, id: UnitId, value: u8) {
-        let Some(g) = self.grants(id) else {
-            return;
-        };
-        g.deferred_charges = g.deferred_charges.saturating_add(value);
-    }
+
     fn grants(&mut self, id: UnitId) -> Option<&mut UnitGrants> {
         self.state.units.get(id)?;
         let table = &mut self.state.unit_grants;

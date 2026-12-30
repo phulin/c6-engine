@@ -946,14 +946,6 @@ impl WorldMut<'_> {
         self.state.refresh_city(id);
     }
 
-    pub fn set_city_power_delivery(&mut self, id: CityId, free: u16, supplied: u16) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.free_power_at_dispatch = free;
-            city.power_supplied = supplied;
-        }
-        self.state.touch_city(id);
-    }
-
     pub fn set_city_power_demand(&mut self, id: CityId, rules: &c6_rules::CompiledRules) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.refresh_power_demand(rules);

@@ -307,14 +307,16 @@ impl WorldMut<'_> {
             if affected_slots.is_empty() {
                 continue;
             }
-            let previous = player.spy_promotion_counts();
+
             for (index, city) in affected_slots {
                 let entry = &mut player.espionage.spies[usize::from(index)];
                 displaced.push((id, index, *entry));
                 let agent = entry.as_mut().unwrap();
                 agent.escape = None;
                 if player.facts.capital.is_none() {
+                    let promotions = agent.promotions.count();
                     *entry = None;
+                    player.place_spy_instance(usize::from(index), promotions);
                 } else {
                     Espionage::learn(
                         &mut player.espionage.intel,
@@ -334,7 +336,6 @@ impl WorldMut<'_> {
                     });
                 }
             }
-            player.sync_spy_instances(&previous);
         }
         for (id, index, old) in displaced {
             self.spy_placement(id, index, old, true);

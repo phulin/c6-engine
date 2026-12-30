@@ -124,13 +124,6 @@ impl WorldMut<'_> {
         }
     }
 
-    pub fn decrement_dedication_choice(&mut self, player: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.ages.dedication_choices = p.facts.ages.dedication_choices.saturating_sub(1);
-            self.refresh_player_effects(player);
-        }
-    }
-
     pub fn set_era_start_shift(&mut self, player: PlayerId, shift: i32) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.era_start_shift = shift;
@@ -141,24 +134,6 @@ impl WorldMut<'_> {
     pub fn set_age_threshold_adjustment(&mut self, player: PlayerId, adjustment: i16) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.age_threshold_adjustment = adjustment;
-            self.refresh_player_effects(player);
-        }
-    }
-
-    pub fn adjust_age_threshold(&mut self, player: PlayerId, adjustment: i16) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.ages.age_threshold_adjustment = p
-                .facts
-                .ages
-                .age_threshold_adjustment
-                .saturating_add(adjustment);
-            self.refresh_player_effects(player);
-        }
-    }
-
-    pub fn set_era_start_score(&mut self, player: PlayerId, score: u32) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.ages.era_start_score = score;
             self.refresh_player_effects(player);
         }
     }

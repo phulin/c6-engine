@@ -207,11 +207,6 @@ impl WorldMut<'_> {
         self.state.refresh_climate();
     }
 
-    pub fn set_deforestation_counters(&mut self, removed: i32, planted: i32) {
-        self.state.climate.removed_features = removed;
-        self.state.climate.planted_woods = planted;
-        self.state.refresh_climate();
-    }
     pub fn set_climate_modifier_percent(&mut self, percent: i32) {
         self.state.climate.modifier_percent = percent;
         self.state.refresh_climate();
@@ -222,14 +217,6 @@ impl WorldMut<'_> {
     }
     pub fn add_storm_record(&mut self, storm: Storm) {
         self.state.climate.disasters.storms.push(storm);
-        self.state.refresh_climate();
-    }
-    pub fn set_active_fires(&mut self, indices: Vec<usize>) {
-        self.state.climate.disasters.active_fires = indices;
-        self.state.refresh_climate();
-    }
-    pub fn set_rivers(&mut self, rivers: Vec<crate::state::disasters::River>) {
-        self.state.climate.disasters.rivers = rivers;
         self.state.refresh_climate();
     }
 
@@ -356,10 +343,7 @@ impl WorldMut<'_> {
         self.state.climate.account_mut(owner).current = current;
         self.state.refresh_climate();
     }
-    pub fn set_carbon_account_previous(&mut self, owner: PlayerId, previous: i32) {
-        self.state.climate.account_mut(owner).previous = previous;
-        self.state.refresh_climate();
-    }
+
     pub fn set_carbon_account_captured(&mut self, owner: PlayerId, captured: i32) {
         self.state.climate.account_mut(owner).captured = captured;
         self.state.refresh_climate();
@@ -405,32 +389,7 @@ impl WorldMut<'_> {
         self.state.climate.disasters.volcanoes = volcanoes;
         self.state.refresh_climate();
     }
-    pub fn clear_active_fires(&mut self) {
-        self.state.climate.disasters.active_fires.clear();
-        self.state.refresh_climate();
-    }
-    pub fn set_climate_emissions(&mut self, power: i32, project: i32, route: i32, unit: i32) {
-        let c = &mut self.state.climate;
-        c.power_emissions = power;
-        c.project_emissions = project;
-        c.route_emissions = route;
-        c.unit_emissions = unit;
-        self.state.refresh_climate();
-    }
-    pub fn set_climate_statistics(
-        &mut self,
-        worst: i32,
-        average: i32,
-        first: Option<u32>,
-        deforestation_points: i32,
-    ) {
-        let c = &mut self.state.climate;
-        c.worst_change = worst;
-        c.average_change = average;
-        c.first_consumption = first;
-        c.deforestation_points = deforestation_points;
-        self.state.refresh_climate();
-    }
+
     pub fn set_deforestation_points(&mut self, points: i32) {
         self.state.climate.deforestation_points = points;
         self.state.refresh_climate();

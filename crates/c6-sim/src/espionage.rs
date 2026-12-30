@@ -364,16 +364,19 @@ fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let capital = player.capital;
     let returning = player.espionage.spies[index].unwrap();
     restore_promotions(world, owner, returning);
-    world.set_spy_captured_by(owner, index, None);
-    world.set_spy_moves_spent(owner, index, false);
-    world.set_spy_choices(owner, index, Default::default());
-    world.set_spy_station(
+    world.post_spy(
         owner,
         index,
-        Some(Station {
-            city: capital,
-            owner,
-            assignment: None,
+        Some(Spy {
+            captured_by: None,
+            moves_spent: false,
+            choices: Default::default(),
+            station: Some(Station {
+                city: capital,
+                owner,
+                assignment: None,
+            }),
+            ..returning
         }),
     );
 }
@@ -732,11 +735,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             }
         }
         if restored || spy.station != original_station {
-            world.set_spy_moves_spent(actor, index, false);
-            if spy.station != original_station {
-                world.set_spy_station(actor, index, spy.station);
-            }
-            world.set_spy_choices(actor, index, spy.choices);
+            world.post_spy(actor, index, Some(spy));
         }
         return;
     }
@@ -801,23 +800,11 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         record.level = history::level(spy, mission);
         world.record_spy_mission(actor, record);
     }
-    if escaping {
-        world.set_spy_station(actor, index, spy.station);
-        world.set_spy_escape(actor, index, spy.escape);
-        world.set_spy_moves_spent(actor, index, spy.moves_spent);
-        world.set_spy_choices(actor, index, spy.choices);
-        return;
+    if !escaping {
+        spy.station = (!matches!(outcome, Outcome::Killed | Outcome::Captured)).then_some(s);
+        spy.captured_by = (outcome == Outcome::Captured).then_some(s.owner);
     }
-    if outcome == Outcome::Killed {
-        world.remove_spy(actor, index);
-        return;
-    }
-    let detected = matches!(outcome, Outcome::Captured);
-    world.set_spy_station(actor, index, (!detected).then_some(s));
-    world.set_spy_captured_by(actor, index, detected.then_some(s.owner));
-    world.set_spy_escape(actor, index, spy.escape);
-    world.set_spy_choices(actor, index, spy.choices);
-    world.set_spy_moves_spent(actor, index, spy.moves_spent);
+    world.post_spy(actor, index, (outcome != Outcome::Killed).then_some(spy));
 }
 
 /// Undetected successes deliberately leave the agent's civilization unknown.

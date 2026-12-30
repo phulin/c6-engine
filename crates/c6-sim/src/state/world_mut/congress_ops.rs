@@ -10,31 +10,11 @@ impl WorldMut<'_> {
         self.state.refresh_bonuses();
     }
 
-    pub fn set_congress_ballots(&mut self, ballots: Vec<(PlayerId, Vote)>) {
-        self.state.congress.ballots = ballots;
-        self.congress_written();
-    }
     pub fn push_congress_resolution(&mut self, resolution: Resolution) {
         self.state.congress.resolutions.push(resolution);
         self.congress_written();
     }
-    pub fn set_congress_next_session_and_agenda(&mut self, turn: u32, agenda: Vec<Issue>) {
-        self.state.congress.next_session = turn;
-        self.state.congress.agenda = agenda;
-        self.congress_written();
-    }
-    pub fn set_emergency_stage_and_end(&mut self, index: usize, stage: Stage, end: u32) {
-        let e = &mut self.state.congress.emergencies[index];
-        e.stage = stage;
-        e.end = end;
-        self.congress_written();
-    }
-    pub fn set_emergency_stage_and_start(&mut self, index: usize, stage: Stage) {
-        let e = &mut self.state.congress.emergencies[index];
-        e.stage = stage;
-        e.end = e.start;
-        self.congress_written();
-    }
+
     pub fn set_emergency_objective_and_key(
         &mut self,
         index: usize,
@@ -78,10 +58,7 @@ impl WorldMut<'_> {
         self.state.congress.resolutions = values;
         self.congress_written();
     }
-    pub fn set_competitions(&mut self, values: Vec<Competition>) {
-        self.state.congress.competitions = values;
-        self.congress_written();
-    }
+
     pub fn add_competition_entrant_at(&mut self, index: usize, entrant: Entrant) {
         self.state.congress.competitions[index]
             .entrants
@@ -102,40 +79,7 @@ impl WorldMut<'_> {
         self.state.congress.emergencies[index].key = key;
         self.congress_written();
     }
-    pub fn set_emergency_progress_at(&mut self, index: usize, progress: u8) {
-        self.state.congress.emergencies[index].progress = progress;
-        self.congress_written();
-    }
-    pub fn set_congress_proposals(&mut self, proposals: Vec<(PlayerId, EmergencyKey)>) {
-        self.state.congress.proposals = proposals;
-        self.congress_written();
-    }
-    pub fn add_competition_entrant(&mut self, kind: CompetitionKind, entrant: Entrant) {
-        self.state
-            .congress
-            .competitions
-            .iter_mut()
-            .find(|e| e.kind == kind)
-            .unwrap()
-            .entrants
-            .push(entrant);
-        self.congress_written();
-    }
-    pub fn add_emergency_entrant(&mut self, key: EmergencyKey, entrant: Entrant) {
-        self.state
-            .congress
-            .emergencies
-            .iter_mut()
-            .find(|e| e.key == key)
-            .unwrap()
-            .entrants
-            .push(entrant);
-        self.congress_written();
-    }
-    pub fn set_emergency_key(&mut self, index: usize, key: EmergencyKey) {
-        self.state.congress.emergencies[index].key = key;
-        self.congress_written();
-    }
+
     pub fn set_emergency_progress(&mut self, key: EmergencyKey, progress: u8) {
         self.state
             .congress
@@ -146,17 +90,7 @@ impl WorldMut<'_> {
             .progress = progress;
         self.congress_written();
     }
-    pub fn set_emergency_objective(
-        &mut self,
-        index: usize,
-        key: EmergencyKey,
-        objective: Option<PlotId>,
-    ) {
-        let e = &mut self.state.congress.emergencies[index];
-        e.key = key;
-        e.objective = objective;
-        self.congress_written();
-    }
+
     pub fn set_emergencies(&mut self, values: Vec<Emergency>) {
         self.state.congress.emergencies = values;
         self.congress_written();
@@ -167,10 +101,6 @@ impl WorldMut<'_> {
     }
     pub fn push_emergency(&mut self, value: Emergency) {
         self.state.congress.emergencies.push(value);
-        self.congress_written();
-    }
-    pub fn push_competitions(&mut self, values: impl IntoIterator<Item = Competition>) {
-        self.state.congress.competitions.extend(values);
         self.congress_written();
     }
 
@@ -639,11 +569,6 @@ impl WorldMut<'_> {
         }
     }
 
-    pub fn set_weapon_count(&mut self, player: PlayerId, device: c6_rules::Device, count: u16) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.arsenal.weapons[device as usize] = count;
-        }
-    }
     pub fn consume_weapon(&mut self, player: PlayerId, device: c6_rules::Device) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.arsenal.weapons[device as usize] =
@@ -751,9 +676,6 @@ impl WorldMut<'_> {
         self.clear_congress_holy_majority(plot);
     }
 
-    pub(crate) fn take_free_city_research(&mut self) -> crate::state::game::FreeCityResearch {
-        std::mem::take(&mut self.state.free_city_research)
-    }
     pub(crate) fn share_free_city_tech_progress(&mut self, kind: TechKind, amount: i64) {
         let values = &mut self.state.free_city_research.technologies;
         if let Some((_, old)) = values.iter_mut().find(|(k, _)| *k == kind) {

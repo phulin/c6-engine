@@ -262,7 +262,9 @@ impl<'a> WorldMut<'a> {
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;
-        player.sync_spy_instances(&player.spy_promotion_counts());
+        for i in 0..player.espionage.spies.len() {
+            player.place_spy_instance(i, 0);
+        }
         if player.kind == crate::state::entities::PlayerKind::Major {
             if self.state.start_era() != Era::Ancient {
                 player.facts.ages.era_start_shift = 0;
