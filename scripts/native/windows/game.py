@@ -1,4 +1,4 @@
-"""Prepare the recorded opening and chronological requests for windows_game."""
+"""Extract the XP2 opening and chronological requests from a recording."""
 
 import argparse
 import hashlib

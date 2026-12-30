@@ -13,40 +13,39 @@ use std::collections::{BTreeSet, HashMap};
 
 #[derive(Deserialize)]
 pub struct Frame {
-    pub turn: u32,
-    pub event_index: u64,
-    pub random: [u32; 2],
-    pub units: Vec<Sample>,
-    pub cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
-    pub land: Vec<(u32, u32, u32)>,
+    turn: u32,
+    random: [u32; 2],
+    units: Vec<Sample>,
+    cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
+    land: Vec<(u32, u32, u32)>,
     wonders: HashMap<u32, String>,
     districts: Vec<(u32, u32, String, bool)>,
     tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
-    pub tech: Vec<Account>,
+    tech: Vec<Account>,
     civic: Vec<Account>,
     unknown: Vec<String>,
 }
 
 #[derive(Deserialize)]
-pub struct Account {
+struct Account {
     values: Vec<(String, bool, bool, i64)>,
-    pub queue: Option<Vec<String>>,
+    queue: Option<Vec<String>>,
     overflow: Option<i64>,
 }
 
 #[derive(Deserialize)]
-pub struct Sample {
-    pub owner: u32,
-    pub id: u32,
-    pub unit_key: String,
-    pub x: i32,
-    pub y: i32,
-    pub activity: String,
-    pub moves: u32,
-    pub damage: i16,
-    pub attacks: u8,
-    pub embarked: u8,
-    pub fortify: u8,
+struct Sample {
+    owner: u32,
+    id: u32,
+    unit_key: String,
+    x: i32,
+    y: i32,
+    activity: String,
+    moves: u32,
+    damage: i16,
+    attacks: u8,
+    embarked: u8,
+    fortify: u8,
 }
 
 // The closed list of imported fields above is intentional. Storage required by
@@ -63,9 +62,9 @@ pub const UNRESOLVED: &[&str] = &[
 ];
 
 pub struct Snapshot {
-    pub state: GameState,
-    pub cities: HashMap<(PlayerId, u32), CityId>,
-    pub units: HashMap<(PlayerId, u32), UnitId>,
+    state: GameState,
+    cities: HashMap<(PlayerId, u32), CityId>,
+    units: HashMap<(PlayerId, u32), UnitId>,
     pub unknown: BTreeSet<String>,
 }
 
@@ -83,7 +82,7 @@ fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
     }
 }
 
-pub fn key(s: &str) -> &str {
+fn key(s: &str) -> &str {
     match s.split_once('_').map_or(s, |(_, k)| k) {
         "THEATER" => "theater_square",
         "THE_WHEEL" => "wheel",

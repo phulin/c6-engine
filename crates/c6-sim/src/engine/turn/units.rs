@@ -669,9 +669,6 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     }
 }
 
-#[cfg(test)]
-mod windows_replay;
-
 #[test]
 fn a_move_issued_without_movement_survives_the_end_of_the_round() {
     use crate::{Command, MovementOrder};
