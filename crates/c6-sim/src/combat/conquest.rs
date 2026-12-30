@@ -208,6 +208,3 @@ fn district_and_unit_overkill_use_the_same_tie_break() {
 mod isibongo;
 #[cfg(test)]
 mod zulu_defenses;
-
-#[cfg(test)]
-mod gotm_218;

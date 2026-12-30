@@ -14,8 +14,6 @@ use c6_rules::{
     weather::{DROUGHTS, STORMS, Weather},
 };
 pub(crate) use placement::footprint;
-#[cfg(test)]
-pub(crate) use placement::wind_options;
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
     let intensity = s.climate().disasters.intensity;

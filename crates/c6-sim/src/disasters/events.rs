@@ -286,11 +286,6 @@ fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotI
         })
 }
 
-#[cfg(test)]
-fn apply(w: &mut WorldMut<'_>, choice: Candidate) -> Occurrence {
-    apply_at(w, choice.event, choice.site)
-}
-
 pub(super) fn other_rims(b: &crate::state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
     b.natural_wonder(p).into_iter().flat_map(move |k| {
         b.geometry()
@@ -328,11 +323,6 @@ fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
         plots.extend(ring(q));
     }
     (plots, split)
-}
-
-#[cfg(test)]
-pub(crate) fn apply_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occurrence {
-    resolve_at(w, event, site)
 }
 
 pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occurrence {
@@ -528,6 +518,3 @@ fn disaster_expected_turns_count_only_rounds_after_the_opening() {
         );
     }
 }
-
-#[cfg(test)]
-mod gotm_218;

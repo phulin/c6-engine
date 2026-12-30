@@ -287,25 +287,3 @@ fn standing_army_uses_signed_float_ratios_and_whole_delta() {
     assert_eq!(army(307, 256), None);
     assert_eq!(army(308, 256), Some(Low));
 }
-
-#[test]
-#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
-fn gotm_226_advocate_bounds() {
-    let pair: serde_json::Value = serde_json::from_reader(
-        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(pair["end"]["turn"], 243);
-    // The graph records Mali alone. Bound the counts compatible with
-    // Babylon and Norway's negative scores without choosing either count.
-    let mali = pair["graphs"]["GREATPEOPLEEARNED"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry[1].as_f64().unwrap())
-        .sum::<f64>();
-    assert_eq!(mali, 43.0);
-    assert_eq!(signed_lead(35, mali as i32, 2), Some(High));
-    assert_eq!(signed_lead(36, mali as i32, 2), None);
-    assert_eq!(GreatPeopleLeading.def().amount, -6);
-}

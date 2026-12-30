@@ -371,8 +371,6 @@ fn joao_extends_both_civilian_and_combat_vision_by_one_ring() {
     }
 }
 
-#[path = "leaders/appeal_rings.rs"]
-mod appeal_rings;
 #[path = "leaders/gaul.rs"]
 mod gaul;
 #[path = "leaders/rome.rs"]

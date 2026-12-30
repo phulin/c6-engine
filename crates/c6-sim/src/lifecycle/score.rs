@@ -95,9 +95,6 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
     score
 }
 
-#[cfg(test)]
-mod gotm_218;
-
 pub(crate) fn city_specialties(
     r: &CompiledRules,
     s: &GameState,

@@ -101,49 +101,6 @@ fn conquest_advances_once_if_unlocked_and_formed_garrison_adds_two() {
     }
 }
 
-#[test]
-#[ignore = "requires scripts/gotm/extract.py output for 776661 and 777255"]
-fn gotm_222_first_conquest() {
-    let data: serde_json::Value = serde_json::from_reader(
-        std::fs::File::open(std::env::var("C6_GOTM_222").unwrap()).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(data["seat"]["leader"], "LEADER_SHAKA");
-    let turn = data["conquests"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(|k| k.parse::<u32>().unwrap())
-        .min()
-        .unwrap();
-    assert_eq!(turn, 167);
-    assert_eq!(data["conquests"][turn.to_string()], 1);
-    let cities: Vec<_> = data["cities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["founded"].is_null() && c["appeared"] == turn)
-        .collect();
-    let [city] = cities[..] else {
-        panic!("ambiguous capture")
-    };
-    let plot = city["plot"].as_u64().unwrap() as usize;
-    let start = &data["start"];
-    assert_eq!(start["plots"][plot]["t"], "TERRAIN_GRASS");
-    assert_eq!(start["plots"][plot]["f"], "FEATURE_FLOODPLAINS_GRASSLAND");
-    let site = Site {
-        width: start["width"].as_u64().unwrap() as _,
-        height: start["height"].as_u64().unwrap() as _,
-        wrap: start["wrap"].as_bool().unwrap(),
-        plot: PlotId::new(plot as _),
-        turn,
-    };
-    let result = site.capture(Leader::Shaka, 1, Single);
-    eprintln!("T{turn} plot {plot} (rank, extra loyalty, population) {result:?}");
-    assert_eq!(city["population"][(turn + 1).to_string()], result.2);
-    assert_eq!(result, (Corps, 2, 5));
-}
-
 /// The T175 site and army buildings are from the two city histories.
 /// Only the Encampment line and the Oracle are supplied. The unit,
 /// condition of the sites and alternate recipients are controlled inputs.

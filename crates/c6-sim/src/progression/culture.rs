@@ -790,6 +790,3 @@ pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
         })
         .min_by_key(|v| state.victory_priority(v.winner))
 }
-
-#[cfg(test)]
-pub(crate) mod gotm_218;

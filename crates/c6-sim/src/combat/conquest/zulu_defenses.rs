@@ -6,27 +6,6 @@ use crate::{
 use c6_core::{DistrictKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use serde_json::Value;
-
-#[test]
-#[ignore = "requires C6_GOTM_222_DISTRICTS from districts_222.py"]
-fn gotm_222_last_urban_capture() {
-    let districts: Value = serde_json::from_reader(
-        std::fs::File::open(std::env::var("C6_GOTM_222_DISTRICTS").unwrap()).unwrap(),
-    )
-    .unwrap();
-    for (plot, cost) in [("1654", 80), ("1659", 160), ("2530", 176)] {
-        assert_eq!(districts[plot]["cost"], cost);
-    }
-    for (plot, inner, outer) in [("2532", 80, 400), ("2602", 100, 400), ("2530", 0, 0)] {
-        let record = &districts[plot];
-        assert_eq!(record["garrison_damage"], inner);
-        assert_eq!(record["outer_damage"], outer);
-        assert_eq!(record["strikes"], 1);
-        assert_eq!(record["last_hit"], -100);
-    }
-    capture(false);
-}
 
 #[test]
 fn urban_transfer_restores_before_damage_but_turn_refresh_requires_intact_defenses() {

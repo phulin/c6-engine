@@ -12,8 +12,6 @@ mod orders;
 #[cfg(test)]
 mod tests;
 pub(crate) mod turn;
-#[cfg(test)]
-pub(crate) use turn::income::opening_income;
 mod validation;
 
 pub use commands::{Command, CommandError, Obligation, Observation};

@@ -100,8 +100,6 @@ pub(crate) fn finish_city(
 }
 
 pub(crate) struct CityStep {
-    #[cfg(test)]
-    pub food_change_q8: i64,
     pub completed: Option<ProductionItem>,
     pub output: super::OpeningYields,
 }
@@ -179,8 +177,6 @@ fn production_and_growth(
         growth
     };
     Some(CityStep {
-        #[cfg(test)]
-        food_change_q8,
         completed: completed_item,
         output,
     })

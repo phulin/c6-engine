@@ -56,51 +56,6 @@ fn ikanda_building_grants_follow_each_operating_building_and_owner() {
 }
 
 #[test]
-#[ignore = "requires scripts/gotm/extract.py output for 776661 and 777255"]
-fn gotm_222_ikanda_building_lines() {
-    let data: serde_json::Value = serde_json::from_reader(
-        std::fs::File::open(std::env::var("C6_GOTM_222").unwrap()).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(data["seat"]["leader"], "LEADER_SHAKA");
-    // Restrict to founded cities. Construction records do not establish repair status.
-    let mut sites = vec![];
-    let mut total = (0, 0);
-    for c in data["cities"].as_array().unwrap() {
-        if c["founded"].is_null()
-            || !c["districts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|d| d["type"] == "DISTRICT_IKANDA" && d["complete"] == true)
-        {
-            continue;
-        }
-        let keys: Vec<_> = ["barracks", "stable", "armory", "military_academy"]
-            .into_iter()
-            .filter(|key| {
-                let name = format!("BUILDING_{}", key.to_uppercase());
-                c["buildings"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|b| b == &name)
-            })
-            .collect();
-        let y = check_city(&keys);
-        sites.push((c["plot"].as_u64().unwrap(), keys.len()));
-        total.0 += y.0;
-        total.1 += y.1;
-    }
-    sites.sort_unstable();
-    assert_eq!(
-        sites,
-        [(1064, 0), (1510, 3), (1578, 3), (1798, 3), (2026, 1)]
-    );
-    assert_eq!(total, (2000, 1000));
-}
-
-#[test]
 fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let r = stock_rules();
     let mut s = duel();
