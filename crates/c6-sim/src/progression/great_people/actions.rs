@@ -414,21 +414,23 @@ impl Activation {
                                 crate::economy::borders::annex(w, id, plot);
                             }
                         }
-                        Gold(n) => w
-                            .player_mut(actor)
-                            .unwrap()
-                            .change_gold(i64::from(speed.adjust(n)) * 100),
+                        Gold(n) => w.edit_player(actor, |player| {
+                            player.change_gold(i64::from(speed.adjust(n)) * 100)
+                        }),
                         GovernorTitle => {
-                            let p = w.player_mut(actor).unwrap();
-                            p.set_governor_titles(p.governor_titles.saturating_add(1));
+                            w.edit_player(actor, |p| {
+                                p.set_governor_titles(p.governor_titles.saturating_add(1));
+                            });
                         }
                         Envoys(n) => {
-                            let p = w.player_mut(actor).unwrap();
-                            p.set_envoys_available(p.envoys_available.saturating_add(n));
+                            w.edit_player(actor, |p| {
+                                p.set_envoys_available(p.envoys_available.saturating_add(n));
+                            });
                         }
                         TradeCapacity => {
-                            let p = w.player_mut(actor).unwrap();
-                            p.trade_capacity = p.trade_capacity.saturating_add(1);
+                            w.edit_player(actor, |p| {
+                                p.trade_capacity = p.trade_capacity.saturating_add(1);
+                            });
                         }
                         IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
                         Trader => {
@@ -461,7 +463,7 @@ impl Activation {
                                 CopyResource => (w.state().board().resource(plot).unwrap(), 1),
                                 _ => unreachable!(),
                             };
-                            w.player_mut(actor).unwrap().free_luxuries.push((k, n));
+                            w.edit_player(actor, |player| player.free_luxuries.push((k, n)));
                             economy::allocate_luxuries(w, actor);
                         }
                         Retire(legacy) => {
@@ -505,19 +507,16 @@ impl Activation {
                         Spawn(kind, promote) => {
                             super::military::reinforce(w, actor, plot, kind, promote)
                         }
-                        Faith(n) => w
-                            .player_mut(actor)
-                            .unwrap()
-                            .change_faith(i64::from(speed.adjust(n)) * 100),
+                        Faith(n) => w.edit_player(actor, |player| {
+                            player.change_faith(i64::from(speed.adjust(n)) * 100)
+                        }),
                         AdjacencyScience => {
                             w.great_people_mut().holy_science = Some(district.unwrap())
                         }
                         RevealOil => {
-                            if w.player_mut(actor)
-                                .unwrap()
-                                .revealed_resources
-                                .insert(ResourceKind::Oil.index())
-                            {
+                            if w.edit_player(actor, |player| {
+                                player.revealed_resources.insert(ResourceKind::Oil.index())
+                            }) {
                                 crate::visibility::reveal_resource(
                                     w,
                                     actor,
@@ -565,9 +564,9 @@ impl Activation {
                             };
                             economy::grant_production(w, city, amount);
                             if effect == PurchaseProduction {
-                                w.player_mut(actor)
-                                    .unwrap()
-                                    .change_gold(-200 * i64::from(amount));
+                                w.edit_player(actor, |player| {
+                                    player.change_gold(-200 * i64::from(amount))
+                                });
                             }
                         }
                     }

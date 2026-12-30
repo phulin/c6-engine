@@ -61,27 +61,28 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
         let mut s = initial.clone();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let p = w.player_mut(QIN).unwrap();
-        p.set_current_tech(Some(t));
-        p.set_current_civic(Some(c));
-        for (cost, rate, tech) in [
-            (view.technology_cost(t).unwrap(), rates.science, true),
-            (view.civic_cost(c).unwrap(), rates.culture, false),
-        ] {
-            let start = i64::from(cost) * CENT - (rate + 1 - extra) * TICK;
-            assert_eq!(
-                economy::research_turns(cost, start + TICK, rate),
-                if extra < 0 { 2 } else { 1 }
-            );
-            if tech {
-                p.set_science_overflow_precise(TICK);
-                p.set_tech_progress_precise(t.index(), start);
-            } else {
-                p.set_culture_overflow_precise(TICK);
-                p.set_civic_progress_precise(c.index(), start);
+        w.edit_player(QIN, |p| {
+            p.set_current_tech(Some(t));
+            p.set_current_civic(Some(c));
+            for (cost, rate, tech) in [
+                (view.technology_cost(t).unwrap(), rates.science, true),
+                (view.civic_cost(c).unwrap(), rates.culture, false),
+            ] {
+                let start = i64::from(cost) * CENT - (rate + 1 - extra) * TICK;
+                assert_eq!(
+                    economy::research_turns(cost, start + TICK, rate),
+                    if extra < 0 { 2 } else { 1 }
+                );
+                if tech {
+                    p.set_science_overflow_precise(TICK);
+                    p.set_tech_progress_precise(t.index(), start);
+                } else {
+                    p.set_culture_overflow_precise(TICK);
+                    p.set_civic_progress_precise(c.index(), start);
+                }
             }
-        }
-        p.set_lifetime_culture_precise(10_000 * CENT - (rates.culture + 1) * TICK);
+            p.set_lifetime_culture_precise(10_000 * CENT - (rates.culture + 1) * TICK);
+        });
 
         let mut sim = restore(&s);
         sim.execute(ROME, Command::EndTurn).unwrap();
@@ -112,12 +113,13 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let mut w = s.world_mut(&mut context);
     let class = GreatPersonClass::Scientist as usize;
     w.great_people_mut().current[class] = None;
-    let p = w.player_mut(QIN).unwrap();
-    let mut fractions = p.gp_fractions;
-    fractions.earned[class] = 25;
-    p.gp_fractions = fractions;
-    p.set_faith_precise(254 * TICK);
-    p.set_gold_precise(255 * TICK);
+    w.edit_player(QIN, |p| {
+        let mut fractions = p.gp_fractions;
+        fractions.earned[class] = 25;
+        p.gp_fractions = fractions;
+        p.set_faith_precise(254 * TICK);
+        p.set_gold_precise(255 * TICK);
+    });
 
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, QIN).unwrap();

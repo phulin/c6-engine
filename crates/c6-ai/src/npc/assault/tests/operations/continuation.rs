@@ -115,7 +115,7 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
         let goal = old.proposal.plot;
         let hidden = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.player_mut(ROME).unwrap().highest_melee_strength = 100;
+            w.edit_player(ROME, |player| player.highest_melee_strength = 100);
             w.edit_city(id, |c| {
                 c.outer_max_hp = 200;
                 c.outer_hp = 200;

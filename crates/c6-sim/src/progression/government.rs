@@ -74,9 +74,9 @@ pub(crate) fn retract_policy_modifiers(w: &mut WorldMut<'_>, actor: PlayerId, ca
             let mut ctx = crate::modifiers::Evaluation::for_player(r, w.state(), actor);
             ctx.target = Some(unit.kind);
             if ctx.matches(&row.predicate) {
-                w.player_mut(actor)
-                    .unwrap()
-                    .record_unit_production_rounding(unit.kind, delta);
+                w.edit_player(actor, |player| {
+                    player.record_unit_production_rounding(unit.kind, delta)
+                });
             }
         }
     }
@@ -115,7 +115,7 @@ pub(crate) fn expire_policies(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
             continue;
         }
         retract_policy_modifiers(w, actor, def.kind);
-        w.player_mut(actor).unwrap().remove_policy(i);
+        w.edit_player(actor, |player| player.remove_policy(i));
         for _ in 0..reports {}
         dropped = true;
     }
@@ -272,21 +272,24 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
     for &(_, card) in &previous {
         clear_card(w, actor, card);
     }
-    let player = w.player_mut(actor).unwrap();
-    if former.is_some() {
-        player.remember_government(r.government(former).tier, former);
-    }
-    player.remember_government(r.government(gov).tier, gov);
+    w.edit_player(actor, |player| {
+        if former.is_some() {
+            player.remember_government(r.government(former).tier, former);
+        }
+        player.remember_government(r.government(gov).tier, gov);
+    });
     if turns > 0 {
-        w.player_mut(actor).unwrap().change_government(
-            GovernmentKind::NONE,
-            turn,
-            Some(Anarchy {
-                government: gov,
-                ends: turn + turns,
-                previous,
-            }),
-        );
+        w.edit_player(actor, |player| {
+            player.change_government(
+                GovernmentKind::NONE,
+                turn,
+                Some(Anarchy {
+                    government: gov,
+                    ends: turn + turns,
+                    previous,
+                }),
+            )
+        });
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);
@@ -320,9 +323,7 @@ fn enact(
     prior: &[(c6_core::CityId, i32)],
 ) {
     let turn = w.state().turn();
-    w.player_mut(actor)
-        .unwrap()
-        .change_government(gov, turn, None);
+    w.edit_player(actor, |player| player.change_government(gov, turn, None));
     Layout {
         actor,
         previous,
@@ -422,13 +423,14 @@ impl Layout {
             }
         }
         {
-            let p = w.player_mut(actor).unwrap();
-            p.set_additional_policy_slots(grants);
-            p.restore_policy_slots(&cards);
-            p.last_policy_change = None;
-            if !lost_slot {
-                p.policy_unlocked_this_turn = true;
-            }
+            w.edit_player(actor, |p| {
+                p.set_additional_policy_slots(grants);
+                p.restore_policy_slots(&cards);
+                p.last_policy_change = None;
+                if !lost_slot {
+                    p.policy_unlocked_this_turn = true;
+                }
+            })
         }
         crate::movement::borders::policies(w, actor);
     }
@@ -469,22 +471,22 @@ pub(crate) fn unlock_legacy(r: &CompiledRules, p: &mut crate::state::Player, tie
 /// active legacy opens its slot without granting a government change.
 pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
     let r = w.rules();
-    let p = w.player_mut(owner).unwrap();
-    let mut changed = false;
-    for gov in r.governments.iter().filter(|g| g.tier == tier) {
-        if !p.government_legacies.remove(gov.kind.index()) {
-            continue;
+    let changed = w.edit_player(owner, |p| {
+        let mut changed = false;
+        for gov in r.governments.iter().filter(|g| g.tier == tier) {
+            if !p.government_legacies.remove(gov.kind.index()) {
+                continue;
+            }
+            if let Some(i) = p.active_policies.iter().position(|&k| {
+                r.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind)
+            }) {
+                p.remove_policy(i);
+                p.last_policy_change = None;
+                changed = true;
+            }
         }
-        if let Some(i) = p
-            .active_policies
-            .iter()
-            .position(|&k| r.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind))
-        {
-            p.remove_policy(i);
-            p.last_policy_change = None;
-            changed = true;
-        }
-    }
+        changed
+    });
     if changed {
         crate::movement::borders::policies(w, owner);
     }

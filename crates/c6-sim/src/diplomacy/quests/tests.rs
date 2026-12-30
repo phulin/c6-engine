@@ -220,7 +220,7 @@ fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     assert!(choices[6].contains(&Quest::Inspiration(CivicKind::Craftsmanship)));
     assert!(choices[7].contains(&Quest::Recruit(GreatPersonClass::Prophet)));
     assert!(!choices[7].contains(&Quest::Recruit(GreatPersonClass::Musician)));
-    w.player_facts_mut(A).unwrap().era = Era::Classical;
+    w.edit_player_facts(A, |facts| facts.era = Era::Classical);
     let choices = pool(w.state());
     assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
     assert!(choices[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
@@ -233,7 +233,7 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(A).unwrap().set_envoys_available(3);
+    w.edit_player(A, |player| player.set_envoys_available(3));
     assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
     let city = home(&w, A);
     economy::construction::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Archer));
@@ -258,7 +258,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
-    w.player_mut(A).unwrap().trade_capacity = 1;
+    w.edit_player(A, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(&mut w, A);
@@ -314,9 +314,9 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
     assign(&mut w, A, Quest::Eureka(TechKind::Writing));
     assign(&mut w, B, Quest::Inspiration(CivicKind::Craftsmanship));
     progression::grant_technology(&mut w, A, TechKind::Writing);
-    w.player_mut(B)
-        .unwrap()
-        .set_current_civic(Some(CivicKind::Craftsmanship));
+    w.edit_player(B, |player| {
+        player.set_current_civic(Some(CivicKind::Craftsmanship))
+    });
     progression::credit_culture(&mut w, B, 50000);
     assert!(w.state().quests().active().is_empty());
     assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
@@ -345,7 +345,7 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
             .contains(&Quest::SendTradeRoute)
     };
     for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
-        w.player_mut(actor).unwrap().trade_capacity = 1;
+        w.edit_player(actor, |player| player.trade_capacity = 1);
         crate::visibility::survey_world(&mut w, actor);
         let trader = spawn_unit(&mut w, actor, UnitKind::Trader, start, None);
         let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
@@ -432,7 +432,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
-    w.player_mut(A).unwrap().trade_capacity = 1;
+    w.edit_player(A, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
@@ -452,7 +452,7 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
         A,
         r.leader(Some(c6_rules::Leader::Seondeok)).unwrap(),
     );
-    w.player_facts_mut(A).unwrap().era = Era::Renaissance;
+    w.edit_player_facts(A, |facts| facts.era = Era::Renaissance);
     let mut options = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
     let units = &mut options[3];
     selection::order_targets(r, units);

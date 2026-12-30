@@ -74,7 +74,9 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         k.volcanic_activity.retain(|(p, _)| *p != plot);
         k.volcanic_activity.push((plot, activate));
     });
-    w.climate_mut().disasters.volcanoes[chosen].active_since = activate.then_some(turn);
+    w.edit_climate(|climate| {
+        climate.disasters.volcanoes[chosen].active_since = activate.then_some(turn)
+    });
 }
 
 #[derive(Clone, Copy)]
@@ -215,7 +217,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     let total = weight.max(turns.saturating_mul(10));
     let chances = hazard_chances(w.state(), &choices, &weather, &one_off, total);
     if chances != w.state().climate().hazard_chances {
-        w.climate_mut().hazard_chances = chances;
+        w.edit_climate(|climate| climate.hazard_chances = chances);
     }
     if forced {
         // Only the draw is replaced. The climate screen keeps the ordinary odds.
@@ -342,14 +344,15 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
     let prevention = river.and_then(|_| protector(r, s, &targets));
     record.mitigated = prevention.is_some();
     {
-        let climate = w.climate_mut();
-        let d = &mut climate.disasters;
-        let counts = if river.is_some() {
-            &mut d.rivers[site].floods
-        } else {
-            &mut d.volcanoes[site].eruptions
-        };
-        counts[event.severity.index()] += 1;
+        w.edit_climate(|climate| {
+            let d = &mut climate.disasters;
+            let counts = if river.is_some() {
+                &mut d.rivers[site].floods
+            } else {
+                &mut d.volcanoes[site].eruptions
+            };
+            counts[event.severity.index()] += 1;
+        });
     };
     if river.is_some() {
         w.weather_changed(&targets);
@@ -411,7 +414,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             crate::progression::ages::Moment::First(crate::state::MomentKey::RiverFloodPrevented),
         );
     }
-    w.climate_mut().disasters.history.push(record);
+    w.edit_climate(|climate| climate.disasters.history.push(record));
     record
 }
 

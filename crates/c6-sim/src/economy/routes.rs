@@ -160,7 +160,9 @@ impl BuildRoute {
             return;
         }
         for resource in [ResourceKind::Iron, ResourceKind::Coal] {
-            w.player_mut(actor).unwrap().strategic_stock[resource.index()] -= 1;
+            w.edit_player(actor, |player| {
+                player.strategic_stock[resource.index()] -= 1
+            });
             climate::consume(w, actor, resource, 1, Usage::Route);
         }
         super::allocate_luxuries(w, actor);

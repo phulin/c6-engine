@@ -55,10 +55,9 @@ fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
         found(w, A, 1);
         found(w, B, 15);
         w.set_met(A, B);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(r.embark_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(r.embark_tech.unwrap().index())
+        });
         for p in w
             .state()
             .board()
@@ -138,7 +137,7 @@ fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
             let b = found(w, B, 18);
             // Pay for both aircraft and ships so opening bankruptcy cannot
             // disband the fighter holding the only district slot.
-            w.player_mut(B).unwrap().set_gold(50_000);
+            w.edit_player(B, |player| player.set_gold(50_000));
             let parked = spawn(w, B, UnitKind::Fighter, 18);
             w.base_aircraft(parked, Base::Center(b));
             let fighter = disabled(w, 11);
@@ -187,11 +186,10 @@ fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
     let (mut sim, (city, carrier, plane)) = scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(c6_core::CivicKind::EarlyEmpire.index());
-        w.player_mut(A).unwrap().set_gold(50000);
+        w.edit_player_facts(A, |facts| {
+            facts.civics.insert(c6_core::CivicKind::EarlyEmpire.index())
+        });
+        w.edit_player(A, |player| player.set_gold(50000));
         w.set_terrain(plot(3), Terrain::Coast, false);
         let carrier = spawn(w, B, UnitKind::AircraftCarrier, 3);
         let plane = spawn(w, B, UnitKind::Fighter, 3);

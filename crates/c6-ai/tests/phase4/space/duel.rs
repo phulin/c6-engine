@@ -48,24 +48,26 @@ fn setup() -> (Simulator, CityId, PlotId) {
     w.set_turn(340);
     w.set_world_era(Era::Future);
     for id in [A, B] {
-        w.player_mut(id).unwrap().set_lifetime_culture(3_000_000);
+        w.edit_player(id, |player| player.set_lifetime_culture(3_000_000));
     }
-    w.congress_mut().next_session = 370;
-    let p = w.player_facts_mut(A).unwrap();
-    for t in &r.techs {
-        if !t.repeatable {
-            p.techs.insert(t.kind.index());
+    w.edit_congress(|congress| congress.next_session = 370);
+    w.edit_player_facts(A, |p| {
+        for t in &r.techs {
+            if !t.repeatable {
+                p.techs.insert(t.kind.index());
+            }
         }
-    }
-    for c in &r.civics {
-        if !c.repeatable {
-            p.civics.insert(c.kind.index());
+        for c in &r.civics {
+            if !c.repeatable {
+                p.civics.insert(c.kind.index());
+            }
         }
-    }
-    let p = w.player_mut(A).unwrap();
-    p.set_current_civic(None);
-    p.set_gold(3_000_000);
-    p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
+    });
+    w.edit_player(A, |p| {
+        p.set_current_civic(None);
+        p.set_gold(3_000_000);
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
+    });
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
     w.edit_governors(A, |gov, posts| {

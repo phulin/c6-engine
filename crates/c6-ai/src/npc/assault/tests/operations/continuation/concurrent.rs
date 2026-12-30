@@ -208,7 +208,7 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
         let mut sim = edit(&sim, |w| {
             w.set_active_player(QIN);
             w.add_envoys(QIN, actor, 5);
-            w.player_mut(QIN).unwrap().set_gold(500_000);
+            w.edit_player(QIN, |player| player.set_gold(500_000));
             c6_sim::visibility::refresh_all(w);
         });
         sim.execute(

@@ -89,15 +89,16 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         }
     }
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
-    let player = w.player_mut(ROME).unwrap();
-    player.trade_capacity = 1;
-    for t in [
-        TechKind::SteamPower,
-        r.trader_embark_tech.unwrap(),
-        r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
-    ] {
-        player.setup_facts().techs.insert(t.index());
-    }
+    w.edit_player(ROME, |player| {
+        player.trade_capacity = 1;
+        for t in [
+            TechKind::SteamPower,
+            r.trader_embark_tech.unwrap(),
+            r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
+        ] {
+            player.setup_facts().techs.insert(t.index());
+        }
+    });
     (checkpoint(w.state()), city, port, trader)
 }
 
@@ -386,10 +387,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
     let mut w = sim.world_mut();
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Pottery.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Pottery.index()));
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,

@@ -37,9 +37,9 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 1);
         assert!(!eligible(w, "gov_wide"));
         let tier = |w: &mut WorldMut<'_>, n| {
-            w.player_mut(A)
-                .unwrap()
-                .set_government(r.governments.iter().find(|g| g.tier == n).unwrap().kind)
+            w.edit_player(A, |player| {
+                player.set_government(r.governments.iter().find(|g| g.tier == n).unwrap().kind)
+            })
         };
         tier(w, 1);
         assert!(eligible(w, "gov_tall") && eligible(w, "gov_wide"));
@@ -55,10 +55,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 2);
         assert!(eligible(w, "gov_citystates"));
         let library = building("queens_bibliotheque");
-        w.player_mut(A)
-            .unwrap()
-            .unique_buildings
-            .insert(library.index());
+        w.edit_player(A, |player| player.unique_buildings.insert(library.index()));
         assert!(eligible(w, "queens_bibliotheque"));
         complete(w, city, Building(library));
         assert!(!eligible(w, "gov_spies") && !eligible(w, "gov_science"));
@@ -226,7 +223,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
                 found(w, C, 19);
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                w.player_mut(A).unwrap().set_gold(20000);
+                w.edit_player(A, |player| player.set_gold(20000));
                 let ministry = building("gov_citystates");
                 w.add_city_building(home, ministry);
                 if !active {
@@ -285,7 +282,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             let enemy = found(w, B, 10);
             w.set_war(A, B, true);
             if harald {
-                w.player_facts_mut(A).unwrap().leader = Some(Leader::Harald);
+                w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Harald));
             }
             if let Some(k) = imp {
                 w.set_improvement(plot(9), k);
@@ -300,7 +297,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
                 );
             }
             w.add_city_building(home, building("gov_faith"));
-            w.player_mut(A).unwrap().active_policies_mut().push(raid);
+            w.edit_player(A, |player| player.active_policies_mut().push(raid));
             spawn(w, A, UnitKind::Warrior, 9)
         });
         let before = sim.state().players().get(A).unwrap().faith;
@@ -360,7 +357,7 @@ fn research() -> ProductionItem {
 fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, UnitId) {
     let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = leader;
+        w.edit_player_facts(A, |facts| facts.leader = leader);
         let home = found(w, A, 2);
         let city = found(w, A, 9);
         found(w, B, 19);
@@ -369,10 +366,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
             .leader(leader)
             .map_or(DistrictKind::Campus, |l| l.district(DistrictKind::Campus));
         if district != DistrictKind::Campus {
-            w.player_mut(A)
-                .unwrap()
-                .unique_districts
-                .insert(district.index());
+            w.edit_player(A, |player| player.unique_districts.insert(district.index()));
         }
         complete(
             w,
@@ -407,10 +401,9 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Writing.index());
+            .edit_player_facts(A, |facts| {
+                facts.techs.insert(c6_core::TechKind::Writing.index())
+            });
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);

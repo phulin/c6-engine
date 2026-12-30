@@ -3,9 +3,9 @@ use c6_core::{BeliefId, UnitKind};
 use c6_rules::Difficulty;
 
 fn human(w: &mut WorldMut<'_>) {
-    w.player_mut(A)
-        .unwrap()
-        .set_human_difficulty(Some(Difficulty::Prince));
+    w.edit_player(A, |player| {
+        player.set_human_difficulty(Some(Difficulty::Prince))
+    });
 }
 
 #[test]
@@ -122,7 +122,9 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
         human(w);
         let city = found(w, A, 3);
         found(w, B, 20);
-        w.player_facts_mut(A).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
+        w.edit_player_facts(A, |facts| {
+            facts.pantheon = Some(BeliefId::ReligiousSettlements)
+        });
         economy::complete_item(
             w,
             city,

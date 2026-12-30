@@ -29,15 +29,13 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     w.set_resource(row(11), ResourceKind::Iron);
     w.set_resource(row(13), ResourceKind::Silk);
     assert_eq!(w.state().board().city_owner(row(13)), Some(inland));
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::BronzeWorking.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(TechKind::BronzeWorking.index())
+    });
     let first = observe(&mut w, origin, port);
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(TechKind::BronzeWorking.index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts.techs.insert(TechKind::BronzeWorking.index())
+    });
     policy(&mut w, ROME, "market_economy");
     let old = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&first))
@@ -65,7 +63,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().active_policies_mut().clear();
+    w.edit_player(ROME, |player| player.active_policies_mut().clear());
     policy(&mut w, ROME, "trade_confederation");
     let revised = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
@@ -89,10 +87,9 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     unlock(&mut w);
     policy(&mut w, ROME, "wisselbanken");
     let start = w.state().turn();
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .civics
-        .insert(r.border_civic.unwrap().index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts.civics.insert(r.border_civic.unwrap().index())
+    });
     w.add_deal(Deal {
         from: ROME,
         to: CHINA,

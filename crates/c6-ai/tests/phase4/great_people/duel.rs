@@ -10,11 +10,13 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        let p = w.player_facts_mut(actor).unwrap();
-        p.leader = Some(leader);
-        let p = w.player_mut(actor).unwrap();
-        p.set_human_difficulty(Some(Difficulty::Prince));
-        p.set_government(GovernmentKind::ClassicalRepublic);
+        w.edit_player_facts(actor, |p| {
+            p.leader = Some(leader);
+        });
+        w.edit_player(actor, |p| {
+            p.set_human_difficulty(Some(Difficulty::Prince));
+            p.set_government(GovernmentKind::ClassicalRepublic);
+        });
     }
     w.add_city_building(city, BuildingKind::Library);
     city
@@ -26,7 +28,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         w.change_person_points(A, G::Scientist, 3700);
-        w.player_mut(A).unwrap().set_gold(21500);
+        w.edit_player(A, |player| player.set_gold(21500));
         for _ in 0..20 {
             settle_great_people(w, A);
         }
@@ -92,7 +94,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
         |w| {
             let city = republic(w);
             w.set_met(A, C);
-            w.player_mut(C).unwrap().city_state = Some(CityState::Bologna);
+            w.edit_player(C, |player| player.city_state = Some(CityState::Bologna));
             w.add_envoys(A, C, 3);
             economy::complete_item(
                 w,
@@ -121,11 +123,12 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .kind;
             economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
-            let p = w.player_mut(A).unwrap();
-            p.set_government(GovernmentKind::Chiefdom);
-            *p.active_policies_mut() = ["collectivism", "inspiration"]
-                .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
-                .to_vec();
+            w.edit_player(A, |p| {
+                p.set_government(GovernmentKind::Chiefdom);
+                *p.active_policies_mut() = ["collectivism", "inspiration"]
+                    .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
+                    .to_vec();
+            });
             settle_great_people(w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 600);
@@ -232,9 +235,11 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);
-        w.congress_mut().resolutions.push(Resolution {
-            target: Target::District(DistrictKind::Campus),
-            support: false,
+        w.edit_congress(|congress| {
+            congress.resolutions.push(Resolution {
+                target: Target::District(DistrictKind::Campus),
+                support: false,
+            })
         });
     });
     let other = sim.state().players().get(A).unwrap().cities[1];

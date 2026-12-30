@@ -52,9 +52,9 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
             corridor(w, BurningWoods);
             w.set_terrain(PlotId::new(124), Terrain::Grassland, false);
             if human {
-                w.player_mut(A)
-                    .unwrap()
-                    .set_human_difficulty(Some(Difficulty::Prince));
+                w.edit_player(A, |player| {
+                    player.set_human_difficulty(Some(Difficulty::Prince))
+                });
             }
             let u = spawn(w, A, UnitKind::Scout, 2);
             if automated {

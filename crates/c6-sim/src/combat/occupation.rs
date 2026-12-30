@@ -121,16 +121,18 @@ impl Action {
                     };
                     w.delay_unit_death(other);
                     theology::condemn(w, actor, &target);
-                    if favor > 0
-                        && let Some(p) = w.player_mut(actor)
-                    {
-                        p.change_diplomatic_favor(favor);
+                    if favor > 0 {
+                        w.try_edit_player(actor, |p| {
+                            p.change_diplomatic_favor(favor);
+                        });
                     }
                 }
                 Self::Plunder => {
                     let gold = trade::plunder(w, &unit, other);
-                    if let Some(p) = w.player_mut(actor) {
-                        p.change_gold(100 * i64::from(gold));
+                    {
+                        w.try_edit_player(actor, |p| {
+                            p.change_gold(100 * i64::from(gold));
+                        });
                     }
                     w.delay_unit_death(other);
                 }

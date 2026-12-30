@@ -15,12 +15,14 @@ fn army() -> (UnitKind, UnitKind, c6_core::BuildingKind) {
 }
 fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     let (infantry, cavalry, barracks) = army();
-    let p = w.player_facts_mut(owner).unwrap();
-    p.leader = Some(Leader::Alexander);
-    let p = w.player_mut(owner).unwrap();
-    p.unique_units.insert(infantry.index());
-    p.unique_units.insert(cavalry.index());
-    p.unique_buildings.insert(barracks.index());
+    w.edit_player_facts(owner, |p| {
+        p.leader = Some(Leader::Alexander);
+    });
+    w.edit_player(owner, |p| {
+        p.unique_units.insert(infantry.index());
+        p.unique_units.insert(cavalry.index());
+        p.unique_buildings.insert(barracks.index());
+    });
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
     economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
@@ -93,10 +95,9 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
         let (sim, (infantry, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             if tradition {
-                w.player_facts_mut(A)
-                    .unwrap()
-                    .civics
-                    .insert(CivicKind::MilitaryTradition.index());
+                w.edit_player_facts(A, |facts| {
+                    facts.civics.insert(CivicKind::MilitaryTradition.index())
+                });
             }
             let city = found(w, B, 8);
             spawn(w, A, UnitKind::Warrior, 6);
@@ -181,14 +182,16 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
             if pillaged {
                 w.pillage_building(city, b);
             }
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::BronzeWorking.index());
-            p.techs.insert(TechKind::IronWorking.index());
-            p.techs.insert(TechKind::HorsebackRiding.index());
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[ResourceKind::Horses.index()] = 20;
-            p.strategic_stock[ResourceKind::Iron.index()] = 20;
-            p.set_gold(100000);
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::BronzeWorking.index());
+                p.techs.insert(TechKind::IronWorking.index());
+                p.techs.insert(TechKind::HorsebackRiding.index());
+            });
+            w.edit_player(A, |p| {
+                p.strategic_stock[ResourceKind::Horses.index()] = 20;
+                p.strategic_stock[ResourceKind::Iron.index()] = 20;
+                p.set_gold(100000);
+            });
             city
         });
         let item = ProductionItem::Unit(kind);

@@ -40,10 +40,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
         .find(|p| p.key == "praetorium")
         .unwrap()
         .kind;
-    w.player_mut(ROME)
-        .unwrap()
-        .active_policies_mut()
-        .push(praetorium);
+    w.edit_player(ROME, |player| player.active_policies_mut().push(praetorium));
     let mut sim = checkpoint(w.state());
     let baseline = rate(sim.state(), city);
     let appoint = |governor| Command::Progression(ProgressionOrder::AppointGovernor { governor });
@@ -66,7 +63,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
         w.advance_governors(ROME);
     }
     assert_eq!(rate(w.state(), city), baseline + 14 * 256);
-    w.player_mut(ROME).unwrap().set_governor_titles(1);
+    w.edit_player(ROME, |player| player.set_governor_titles(1));
     w.assign_governor(ROME, Pingala, city);
     assert_eq!(rate(w.state(), city), baseline + 10 * 256);
     w.advance_governors(ROME);
@@ -90,7 +87,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     for actor in [ROME, CHINA] {
         w.set_met(actor, BOLOGNA);
         visibility::reveal_capital(&mut w, actor, plot);
-        w.player_mut(actor).unwrap().set_governor_titles(2);
+        w.edit_player(actor, |player| player.set_governor_titles(2));
         loyalty::can_assign_governor(w.state(), actor, Amani, city).unwrap();
         w.assign_governor(actor, Amani, city);
         w.promote_governor(actor, Emissary);
@@ -294,12 +291,13 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let player = w.player_mut(ROME).unwrap();
-        if human {
-            player.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-        } else {
-            player.set_computer_difficulty(Some(c6_rules::Difficulty::Deity));
-        }
+        w.edit_player(ROME, |player| {
+            if human {
+                player.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+            } else {
+                player.set_computer_difficulty(Some(c6_rules::Difficulty::Deity));
+            }
+        });
         let first = capital(w.state(), ROME);
         let second = capital(w.state(), BOLOGNA);
         w.transfer_city(second, ROME);

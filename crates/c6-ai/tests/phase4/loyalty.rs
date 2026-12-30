@@ -87,7 +87,7 @@ fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
                     .find(|p| p.key == key)
                     .unwrap()
                     .kind;
-                w.player_mut(A).unwrap().active_policies_mut().push(kind);
+                w.edit_player(A, |player| player.active_policies_mut().push(kind));
             }
             city
         });
@@ -124,9 +124,10 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             found(w, A, 21);
             let city = found(w, B, 10);
             // Neither tree needs a decision after the last city leaves.
-            let p = w.player_mut(B).unwrap();
-            p.set_current_tech(Some(c6_core::TechKind::Mining));
-            p.set_current_civic(Some(CivicKind::CodeOfLaws));
+            w.edit_player(B, |p| {
+                p.set_current_tech(Some(c6_core::TechKind::Mining));
+                p.set_current_civic(Some(CivicKind::CodeOfLaws));
+            });
 
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
@@ -206,7 +207,9 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         |w| {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
-            w.player_facts_mut(C).unwrap().leader = Some(c6_rules::Leader::EleanorFrance);
+            w.edit_player_facts(C, |facts| {
+                facts.leader = Some(c6_rules::Leader::EleanorFrance)
+            });
             let rival = found(w, C, 10);
             w.edit_city(rival, |c| c.population = 30);
             w.set_met(B, C);
@@ -274,7 +277,7 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         (1, true, B, false),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Dido);
+            w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Dido));
             w.set_continent(plot(2), 1);
             w.set_continent(plot(10), continent);
             if coastal {
@@ -322,7 +325,9 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_facts_mut(A).unwrap().religion = Some(c6_core::ReligionId::new(0));
+        w.edit_player_facts(A, |facts| {
+            facts.religion = Some(c6_core::ReligionId::new(0))
+        });
         city
     });
     let mut state = sim.snapshot();
@@ -425,10 +430,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         });
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(CivicKind::new(0).index());
+        w.edit_player_facts(A, |facts| facts.civics.insert(CivicKind::new(0).index()));
         assert_eq!(
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
@@ -563,10 +565,9 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                 w.set_met(B, C);
                 w.set_met(C, D);
                 if enforce {
-                    w.player_facts_mut(C)
-                        .unwrap()
-                        .civics
-                        .insert(CivicKind::EarlyEmpire.index());
+                    w.edit_player_facts(C, |facts| {
+                        facts.civics.insert(CivicKind::EarlyEmpire.index())
+                    });
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
                 w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);

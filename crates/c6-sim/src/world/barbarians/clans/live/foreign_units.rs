@@ -42,10 +42,9 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
         t.clan.as_mut().unwrap().claims.insert(ship.index());
     });
     assert_eq!(pick(w.state()), Some(ship));
-    w.player_facts_mut(BARB)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::Shipbuilding.index());
+    w.edit_player_facts(BARB, |facts| {
+        facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
+    });
     assert_eq!(pick(w.state()), Some(unit(40)));
 }
 
@@ -57,16 +56,17 @@ fn foreign_replacements_and_hills() {
     let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(1);
     let oromo = unit(141);
-    let p = w.player_mut(a).unwrap();
-    assert!(!economy::trainable_unit_type(r, &p, oromo));
-    p.unique_units.insert(oromo.index());
-    assert!(!economy::trainable_unit_type(r, &p, unit(118)));
-    assert!(economy::trainable_unit_type(r, &p, oromo));
-    assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
-    p.setup_facts()
-        .techs
-        .insert(r.unit(oromo).prereq_tech.unwrap().index());
-    assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));
+    w.edit_player(a, |p| {
+        assert!(!economy::trainable_unit_type(r, &p, oromo));
+        p.unique_units.insert(oromo.index());
+        assert!(!economy::trainable_unit_type(r, &p, unit(118)));
+        assert!(economy::trainable_unit_type(r, &p, oromo));
+        assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
+        p.setup_facts()
+            .techs
+            .insert(r.unit(oromo).prereq_tech.unwrap().index());
+        assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));
+    });
     let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
     assert!(crate::modifiers::has_ability(
         r,

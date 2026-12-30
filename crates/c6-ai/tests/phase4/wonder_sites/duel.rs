@@ -404,10 +404,7 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     let builder = stage(&mut sim, ROME, |w| {
         terrain(w, plots[1], Terrain::Grassland, false);
         w.set_feature(plots[1], Feature::Woods);
-        w.player_facts_mut(ROME)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
+        w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
         w.edit_city(rome, |c| c.queue[0].progress = c.queue[0].cost - 100);
         spawn_at(w, ROME, UnitKind::Builder, plots[1])
     });
@@ -431,12 +428,12 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     // Begin the next Chinese activation. Salvage joins carried production once,
     // but only the new turn yield can itself generate fresh overflow.
     stage(&mut sim, ROME, |w| {
-        w.player_mut(ROME)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Pottery));
-        w.player_mut(ROME)
-            .unwrap()
-            .set_current_civic(Some(CivicKind::CodeOfLaws));
+        w.edit_player(ROME, |player| {
+            player.set_current_tech(Some(TechKind::Pottery))
+        });
+        w.edit_player(ROME, |player| {
+            player.set_current_civic(Some(CivicKind::CodeOfLaws))
+        });
     });
     set(&mut sim, rome, Train(UnitKind::Warrior));
     replay(&mut sim, Command::EndTurn);
@@ -534,10 +531,12 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
         .find(|&q| g.distance(a, q) == 1)
         .unwrap();
     let [first, second] = stage(&mut sim, QIN, |w| {
-        let p = w.player_facts_mut(QIN).unwrap();
-        p.techs.insert(TechKind::Masonry.index());
-        let p = w.player_mut(QIN).unwrap();
-        p.set_gold(100_000);
+        w.edit_player_facts(QIN, |p| {
+            p.techs.insert(TechKind::Masonry.index());
+        });
+        w.edit_player(QIN, |p| {
+            p.set_gold(100_000);
+        });
         [a, b].map(|p| {
             terrain(w, p, Terrain::Grassland, false);
             spawn_at(w, QIN, UnitKind::Builder, p)
@@ -589,10 +588,7 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
             .contains(&wall)
     );
     stage(&mut sim, QIN, |w| {
-        w.player_facts_mut(QIN)
-            .unwrap()
-            .techs
-            .insert(TechKind::Castles.index());
+        w.edit_player_facts(QIN, |facts| facts.techs.insert(TechKind::Castles.index()));
     });
     assert_eq!(
         economy::plot_yields(r, sim.state(), a, Some(QIN)) - base,
@@ -700,12 +696,13 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     stage(&mut sim, ROME, |w| {
         w.edit_city(rome, |c| c.queue[0].progress = 5799);
         w.set_fallout(home[1], 3);
-        w.player_mut(ROME)
-            .unwrap()
-            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-        let p = w.player_mut(ROME).unwrap();
-        p.set_current_tech(Some(TechKind::Pottery));
-        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        w.edit_player(ROME, |player| {
+            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
+        });
+        w.edit_player(ROME, |p| {
+            p.set_current_tech(Some(TechKind::Pottery));
+            p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        });
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert_eq!(view.production_turns(china, item), Some(1));

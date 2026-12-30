@@ -715,7 +715,7 @@ mod assaults {
         for minor in [MohenjoDaro, Bologna] {
             with_city(
                 |w, actor, _| {
-                    w.player_mut(actor).unwrap().city_state = Some(minor);
+                    w.edit_player(actor, |player| player.city_state = Some(minor));
                 },
                 |eval| {
                     let buildings = BuildingBids::new(eval);
@@ -742,10 +742,9 @@ mod assaults {
             with_city(
                 |w, actor, city| {
                     if masonry {
-                        w.player_facts_mut(actor)
-                            .unwrap()
-                            .techs
-                            .insert(c6_core::TechKind::Masonry.index());
+                        w.edit_player_facts(actor, |facts| {
+                            facts.techs.insert(c6_core::TechKind::Masonry.index())
+                        });
                     }
                     w.edit_city(city, |c| c.production_overflow = overflow);
                 },
@@ -772,10 +771,9 @@ mod assaults {
     fn retained_reinforcement_must_still_be_available_and_match_the_request() {
         with_city(
             |w, actor, _| {
-                w.player_facts_mut(actor)
-                    .unwrap()
-                    .techs
-                    .insert(c6_core::TechKind::Masonry.index());
+                w.edit_player_facts(actor, |facts| {
+                    facts.techs.insert(c6_core::TechKind::Masonry.index())
+                });
             },
             |eval| {
                 let request = |previous| {

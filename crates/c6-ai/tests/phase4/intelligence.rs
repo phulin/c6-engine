@@ -14,7 +14,7 @@ fn setup(custom: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     scenario(&[MAJOR; 3], |w| {
         for (id, x) in [(A, 1), (B, 10), (C, 21)] {
             spawn(w, id, UnitKind::Settler, x);
-            w.player_mut(id).unwrap().set_gold(100000);
+            w.edit_player(id, |player| player.set_gold(100000));
         }
         w.set_met(A, B);
         w.set_met(B, C);
@@ -28,7 +28,7 @@ fn view(s: &Simulator, p: PlayerId) -> PlayerView<'_> {
 #[test]
 fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut sim = setup(|w| {
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Catherine));
     });
     assert!(sim.world().intelligence().contact(A, B).is_none());
     assert!(
@@ -70,10 +70,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     assert_eq!(sim.world().intelligence().contact(A, B).unwrap().level, 0);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Printing.index());
+        .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
     let mut sim = Simulator::from_snapshot(s);
     assert_eq!(
         view(&sim, A)
@@ -109,14 +106,10 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
 fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload() {
     use c6_sim::diplomacy::deals::Order as Deal;
     let mut sim = setup(|w| {
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Printing.index());
-        w.player_facts_mut(B)
-            .unwrap()
-            .civics
-            .insert(CivicKind::DiplomaticService.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
+        w.edit_player_facts(B, |facts| {
+            facts.civics.insert(CivicKind::DiplomaticService.index())
+        });
         w.set_met(A, C);
         w.set_representation(A, B, Representation::Present(Mission::Delegation));
     });
@@ -172,11 +165,8 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Printing.index());
+    w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Catherine));
+    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
     w.set_representation(A, B, Representation::Present(Mission::Embassy));
     w.edit_spies(A, |spies| {
         let spy = spies[0].as_mut().unwrap();
@@ -221,12 +211,10 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
             fraction: 0,
         })
     });
-    w.player_mut(A)
-        .unwrap()
-        .set_current_tech(Some(TechKind::Archery));
-    w.player_mut(A)
-        .unwrap()
-        .set_current_civic(Some(CivicKind::Craftsmanship));
+    w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Archery)));
+    w.edit_player(A, |player| {
+        player.set_current_civic(Some(CivicKind::Craftsmanship))
+    });
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
     let saved = sim.world().intelligence().contact(A, B).unwrap();
@@ -258,11 +246,8 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let order = |promotion| SpyOrder::Promote { spy: 0, promotion };
     let mut sim = setup(|w| {
         w.set_met(A, C);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Printing.index());
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Catherine));
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
         w.set_representation(A, B, Representation::Present(Mission::Embassy));
         let city = found(w, B, 12);
         economy::complete_item(

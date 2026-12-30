@@ -443,7 +443,7 @@ fn record_event(
             world_first,
             era_score: points + bonus,
         };
-        world.player_mut(actor).unwrap().tourism.first_concert = Some(debut);
+        world.edit_player(actor, |player| player.tourism.first_concert = Some(debut));
     }
     if matches!(moment, Moment::Park { .. }) {
         world.edit_age(actor, |p| p.has_created_park = true);

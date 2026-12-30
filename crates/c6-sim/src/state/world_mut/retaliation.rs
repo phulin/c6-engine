@@ -20,15 +20,16 @@ impl WorldMut<'_> {
             crate::state::PlayerKind::FreeCities
         );
         let progress = self.edit_free_city_research(std::mem::take);
-        let p = self.player_mut(owner).unwrap();
-        for (tech, amount) in progress.technologies {
-            p.set_tech_progress_precise(tech.index(), amount);
-        }
-        for (civic, amount) in progress.civics {
-            p.set_civic_progress_precise(civic.index(), amount);
-        }
-        let culture = p.lifetime_culture_precise() + progress.lifetime_culture;
-        p.set_lifetime_culture_precise(culture);
+        self.edit_player(owner, |p| {
+            for (tech, amount) in progress.technologies {
+                p.set_tech_progress_precise(tech.index(), amount);
+            }
+            for (civic, amount) in progress.civics {
+                p.set_civic_progress_precise(civic.index(), amount);
+            }
+            let culture = p.lifetime_culture_precise() + progress.lifetime_culture;
+            p.set_lifetime_culture_precise(culture);
+        });
     }
 
     /// XP2 considers the occupant on the improvement or district when

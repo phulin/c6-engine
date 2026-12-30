@@ -86,7 +86,7 @@ fn settling_within_eight_needs_a_primary_region_and_excludes_capitals_war_and_al
                     },
                 });
             }
-            w.player_mut(A).unwrap().diplomatic_favor = 30;
+            w.edit_player(A, |player| player.diplomatic_favor = 30);
             found(w, B, 2 + distance);
         });
         let d = sim.state().diplomacy();
@@ -109,10 +109,12 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.set_met(A, B);
             w.set_turn(10);
             w.set_active_player(B);
-            let p = w.player_mut(A).unwrap();
-            p.diplomatic_favor = 60;
-            let p = w.player_facts_mut(A).unwrap();
-            p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
+            w.edit_player(A, |p| {
+                p.diplomatic_favor = 60;
+            });
+            w.edit_player_facts(A, |p| {
+                p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
+            });
             [18, 14, 6].map(|x| spawn(w, B, UnitKind::Settler, x))
         },
     );
@@ -213,9 +215,9 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
             found(w, B, 18);
             w.set_turn(11);
             w.set_met(A, B);
-            w.player_mut(B)
-                .unwrap()
-                .set_human_difficulty(Some(Difficulty::Prince));
+            w.edit_player(B, |player| {
+                player.set_human_difficulty(Some(Difficulty::Prince))
+            });
             if friendship {
                 w.add_deal(Deal {
                     from: A,

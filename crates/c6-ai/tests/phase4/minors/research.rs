@@ -18,26 +18,28 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let p = w.player_facts_mut(C).unwrap();
-        // Finish the other early branches without making a terminal leaf
-        // immediately available. An available leaf beats a deferred goal.
-        loop {
-            let before = p.techs;
-            for d in &r.techs {
-                if d.kind != TechKind::Pottery
-                    && matches!(d.era, c6_rules::Era::Ancient | c6_rules::Era::Classical)
-                    && d.prereqs.0 & !p.techs.0 == 0
-                {
-                    p.techs.insert(d.kind.index());
+        w.edit_player_facts(C, |p| {
+            // Finish the other early branches without making a terminal leaf
+            // immediately available. An available leaf beats a deferred goal.
+            loop {
+                let before = p.techs;
+                for d in &r.techs {
+                    if d.kind != TechKind::Pottery
+                        && matches!(d.era, c6_rules::Era::Ancient | c6_rules::Era::Classical)
+                        && d.prereqs.0 & !p.techs.0 == 0
+                    {
+                        p.techs.insert(d.kind.index());
+                    }
+                }
+                if before == p.techs {
+                    break;
                 }
             }
-            if before == p.techs {
-                break;
-            }
-        }
-        let p = w.player_mut(C).unwrap();
-        p.tech_progress[TechKind::Pottery.index()] = 2400;
-        p.tech_progress[TechKind::Writing.index()] = 4900;
+        });
+        w.edit_player(C, |p| {
+            p.tech_progress[TechKind::Pottery.index()] = 2400;
+            p.tech_progress[TechKind::Writing.index()] = 4900;
+        });
     });
     let mut driver = NpcDriver::new();
     let policy = sim.state().rng().policy;

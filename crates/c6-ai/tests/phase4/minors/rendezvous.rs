@@ -248,10 +248,9 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Masonry.index());
+        w.edit_player_facts(C, |facts| {
+            facts.techs.insert(c6_core::TechKind::Masonry.index())
+        });
         w.place_camp(plot(15), 1);
         let tribe = w
             .start_tribe(

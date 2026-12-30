@@ -59,7 +59,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
             // GameSummary counts SetComplete even when original construction
             // is false. Transfer restores pillage after this signal.
             if rules.district(kind).specialty {
-                w.player_mut(owner).unwrap().record_specialty_district();
+                w.edit_player(owner, |player| player.record_specialty_district());
             }
             kept.insert(kind.index());
             w.forget_district_grants(id);
@@ -149,7 +149,7 @@ fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
     for minor in bonuses {
         w.retain_district_bonus(owner, city, minor);
     }
-    let p = w.player_mut(owner).unwrap();
+    w.edit_player(owner, |p| {
     let requires = |m: &c6_rules::ModifierDef| matches!(m.predicate, Predicate::SpecialtyDistricts(n) if n == threshold);
     let government = p.government;
     if government.is_some() && rules.government(government).modifiers.iter().any(requires) {
@@ -160,7 +160,7 @@ fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
         if p.has_policy_effects(card) && rules.policy(card).modifiers.iter().any(requires) {
             p.retain_specialty_requirement(city, ModifierSource::Policy(card), threshold);
         }
-    }
+    }})
 }
 
 fn building(w: &WorldMut<'_>, city: CityId, kind: BuildingKind) -> Option<BuildingKind> {

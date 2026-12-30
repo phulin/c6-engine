@@ -194,7 +194,7 @@ mod tests {
         let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.climate_mut().map_size = Some(MapSize::Duel);
+        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
         initialize(&mut w);
         let keys = |s: &GameState| {
             Class::TIMELINE.map(|class| {

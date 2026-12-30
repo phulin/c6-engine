@@ -19,11 +19,12 @@ fn adjacent_tunnel_checks_its_origin_and_installs_the_best_unit_route_for_free()
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::Chemistry.index());
-            if rail {
-                p.techs.insert(TechKind::SteamPower.index());
-            }
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::Chemistry.index());
+                if rail {
+                    p.techs.insert(TechKind::SteamPower.index());
+                }
+            });
             w.set_terrain(plot(7), Terrain::Mountain, false);
             if water {
                 w.set_terrain(plot(6), Terrain::Coast, false);
@@ -103,20 +104,18 @@ fn silo_requires_clear_flat_or_volcanic_land_and_checks_resource_visibility() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Rocketry.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Rocketry.index()));
             w.set_terrain(plot(3), Terrain::Grassland, hill);
             w.set_feature(plot(3), feature);
             if iron {
                 w.set_resource(plot(3), ResourceKind::Iron);
             }
             if revealed {
-                w.player_facts_mut(A)
-                    .unwrap()
-                    .techs
-                    .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index());
+                w.edit_player_facts(A, |facts| {
+                    facts
+                        .techs
+                        .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index())
+                });
             }
             spawn(w, A, UnitKind::MilitaryEngineer, 3)
         });
@@ -152,15 +151,16 @@ fn suzerain_builds_a_silo_but_outside_territory_improvements_require_neutral_or_
             found(w, C, 11);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            let p = w.player_facts_mut(A).unwrap();
-            for t in [
-                TechKind::Rocketry,
-                TechKind::Flight,
-                TechKind::Chemistry,
-                r.improvement(ImprovementKind::Fort).prereq_tech.unwrap(),
-            ] {
-                p.techs.insert(t.index());
-            }
+            w.edit_player_facts(A, |p| {
+                for t in [
+                    TechKind::Rocketry,
+                    TechKind::Flight,
+                    TechKind::Chemistry,
+                    r.improvement(ImprovementKind::Fort).prereq_tech.unwrap(),
+                ] {
+                    p.techs.insert(t.index());
+                }
+            });
             spawn(w, A, UnitKind::MilitaryEngineer, 10)
         },
     );
@@ -345,17 +345,16 @@ fn engineers_legions_and_toa_can_clear_woods_but_harvesting_needs_a_civilian() {
         let (mut sim, (chopper, harvester)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Mining.index());
-            w.player_facts_mut(A).unwrap().techs.insert(
-                r.resource(ResourceKind::Wheat)
-                    .harvest
-                    .unwrap()
-                    .tech
-                    .index(),
-            );
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(
+                    r.resource(ResourceKind::Wheat)
+                        .harvest
+                        .unwrap()
+                        .tech
+                        .index(),
+                )
+            });
             w.set_feature(plot(3), Feature::Woods);
             w.set_resource(plot(1), ResourceKind::Wheat);
             (spawn(w, A, kind, 3), spawn(w, A, kind, 1))

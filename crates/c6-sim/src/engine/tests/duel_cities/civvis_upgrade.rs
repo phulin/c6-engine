@@ -115,39 +115,41 @@ fn replay(mut s: GameState, case: Case) {
     if old.embarked || def.domain == Domain::Sea {
         w.set_terrain(plot, Terrain::Coast, false);
     }
-    let p = w.player_mut(CHINA).unwrap();
-    for k in techs {
-        p.setup_facts().techs.insert(
-            r.techs
-                .iter()
-                .find(|d| d.key == name(&k))
-                .unwrap()
-                .kind
-                .index(),
-        );
-    }
-    for k in civics {
-        p.setup_facts().civics.insert(
-            r.civics
-                .iter()
-                .find(|d| d.key == name(&k))
-                .unwrap()
-                .kind
-                .index(),
-        );
-    }
-    for k in policies {
-        p.active_policies_mut()
-            .push(r.policies.iter().find(|d| d.key == name(&k)).unwrap().kind);
-    }
-    // Fund exactly the quote, independent of other transactions in the poll.
-    p.set_gold(src.upgrade_cost * 100);
-    let resource = src
-        .upgrade_resource
-        .map(|k| r.resources.iter().find(|d| d.key == name(&k)).unwrap().kind);
-    if let Some(rk) = resource {
-        p.strategic_stock[rk.index()] = src.upgrade_resource_cost;
-    }
+    let resource = w.edit_player(CHINA, |p| {
+        for k in techs {
+            p.setup_facts().techs.insert(
+                r.techs
+                    .iter()
+                    .find(|d| d.key == name(&k))
+                    .unwrap()
+                    .kind
+                    .index(),
+            );
+        }
+        for k in civics {
+            p.setup_facts().civics.insert(
+                r.civics
+                    .iter()
+                    .find(|d| d.key == name(&k))
+                    .unwrap()
+                    .kind
+                    .index(),
+            );
+        }
+        for k in policies {
+            p.active_policies_mut()
+                .push(r.policies.iter().find(|d| d.key == name(&k)).unwrap().kind);
+        }
+        // Fund exactly the quote, independent of other transactions in the poll.
+        p.set_gold(src.upgrade_cost * 100);
+        let resource = src
+            .upgrade_resource
+            .map(|k| r.resources.iter().find(|d| d.key == name(&k)).unwrap().kind);
+        if let Some(rk) = resource {
+            p.strategic_stock[rk.index()] = src.upgrade_resource_cost;
+        }
+        resource
+    });
     let unit = spawn_unit(&mut w, CHINA, def.kind, plot, None);
     if def.domain == Domain::Air {
         w.base_aircraft(unit, crate::state::air::Base::Center(city));

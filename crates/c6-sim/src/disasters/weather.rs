@@ -78,7 +78,7 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
     };
     if center == PlotId::NONE {
         // ApplyEvent records even a failed search. It does not reroll.
-        w.climate_mut().disasters.history.push(record);
+        w.edit_climate(|climate| climate.disasters.history.push(record));
         return;
     }
     if event.source == Source::Drought {
@@ -91,12 +91,13 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         };
         let location = w.state().disaster_location(center);
         {
-            let c = w.climate_mut();
-            c.disasters.locations.push((history, location));
-            c.disasters.droughts.push(Drought {
-                history,
-                active: true,
-                plots,
+            w.edit_climate(|c| {
+                c.disasters.locations.push((history, location));
+                c.disasters.droughts.push(Drought {
+                    history,
+                    active: true,
+                    plots,
+                })
             })
         };
         let mut impact = damage::Impact::default();
@@ -112,12 +113,14 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         let name = placement::name(w, center);
         // XP2 inserts the storm by value, then applies initial effects to
         // the local copy. The stored affected list starts on the first move.
-        w.climate_mut().disasters.storms.push(Storm {
-            history,
-            active: true,
-            turn_end_plots: vec![center],
-            affected: vec![],
-            name,
+        w.edit_climate(|climate| {
+            climate.disasters.storms.push(Storm {
+                history,
+                active: true,
+                turn_end_plots: vec![center],
+                affected: vec![],
+                name,
+            })
         });
         let mut affected = Vec::new();
         effects(w, event, &mut record, &mut affected, phase, 100);
@@ -128,7 +131,7 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
             None,
         );
     }
-    w.climate_mut().disasters.history.push(record);
+    w.edit_climate(|climate| climate.disasters.history.push(record));
 }
 
 pub(crate) fn resume(w: &mut WorldMut<'_>) {
@@ -157,7 +160,7 @@ pub(crate) fn resume_with_wind(
         .map(|(i, x)| (i, x.history, d.history[x.history]))
         .collect();
     for i in ended {
-        w.climate_mut().disasters.droughts[i].active = false;
+        w.edit_climate(|climate| climate.disasters.droughts[i].active = false);
         let plots = w.state().climate().disasters.droughts[i].plots;
         w.weather_changed(&plots);
     }
@@ -166,7 +169,8 @@ pub(crate) fn resume_with_wind(
             .into_iter()
             .find(|e| e.source == record.source && e.severity == record.severity)
             .unwrap();
-        let mut affected = std::mem::take(&mut w.climate_mut().disasters.storms[i].affected);
+        let mut affected =
+            w.edit_climate(|climate| std::mem::take(&mut climate.disasters.storms[i].affected));
         let last = turn + 1 >= record.end_turn;
         let mut points = 8;
         let mut steps = Vec::with_capacity(points);
@@ -209,11 +213,12 @@ pub(crate) fn resume_with_wind(
             None,
         );
         {
-            let c = w.climate_mut();
-            c.disasters.history[index] = record;
-            c.disasters.storms[i].turn_end_plots.push(record.current);
-            c.disasters.storms[i].active = !last;
-            c.disasters.storms[i].affected = affected;
+            w.edit_climate(|c| {
+                c.disasters.history[index] = record;
+                c.disasters.storms[i].turn_end_plots.push(record.current);
+                c.disasters.storms[i].active = !last;
+                c.disasters.storms[i].affected = affected;
+            });
         };
     }
 }

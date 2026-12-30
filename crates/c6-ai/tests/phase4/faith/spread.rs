@@ -100,10 +100,9 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Printing.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::Printing.index())
+        });
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320 + 384);
         moksha(w, A, via);
@@ -143,12 +142,12 @@ fn long_distance_trade_counts_each_direction_once_using_route_owner() {
         route(w, far, home);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128);
-        w.player_facts_mut(B).unwrap().leader = Some(Leader::Gandhi);
+        w.edit_player_facts(B, |facts| facts.leader = Some(Leader::Gandhi));
         route(w, home, far);
         route(w, home, far);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 256 + 256);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Chandragupta);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Chandragupta));
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 512 + 768);
     });
@@ -241,7 +240,7 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
             route(w, other, home);
             spread(w, B);
             assert_eq!(pressure(w, home, faith), local + 256);
-            w.player_mut(A).unwrap().set_faith(price - 1);
+            w.edit_player(A, |player| player.set_faith(price - 1));
         });
         let cmd = Command::Religion(ReligionOrder::FoundPantheon { belief: pantheon });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -250,9 +249,7 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
         assert!(sim.validate(A, &cmd).is_err());
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
-            .unwrap()
-            .set_faith(price);
+            .edit_player(A, |player| player.set_faith(price));
         let mut sim = Simulator::from_snapshot(s);
         assert!(
             PlayerView::from_simulator(&sim, A)

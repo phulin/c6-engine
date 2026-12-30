@@ -25,7 +25,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         industrial(w, home);
         w.add_city_building(home, BuildingKind::Factory);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.climate_mut().map_size = Some(MapSize::Duel);
+        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
         for (owner, city) in [(A, home), (B, other)] {
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
@@ -35,14 +35,16 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
                     fraction: 0,
                 })
             });
-            let p = w.player_mut(owner).unwrap();
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            w.edit_player(owner, |p| {
+                p.set_current_tech(Some(TechKind::Rocketry));
+                p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            });
         }
         spawn(w, A, UnitKind::Infantry, 4);
-        let p = w.player_mut(A).unwrap();
-        p.strategic_stock[ResourceKind::Oil.index()] = 2;
-        p.strategic_stock[ResourceKind::Coal.index()] = 1;
+        w.edit_player(A, |p| {
+            p.strategic_stock[ResourceKind::Oil.index()] = 2;
+            p.strategic_stock[ResourceKind::Coal.index()] = 1;
+        });
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -101,17 +103,19 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(
-            r.techs
-                .iter()
-                .find(|t| t.key == "advanced_power_cells")
-                .unwrap()
-                .kind
-                .index(),
-        );
-        let p = w.player_mut(A).unwrap();
-        p.strategic_stock[ResourceKind::Oil.index()] = 4;
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(
+                r.techs
+                    .iter()
+                    .find(|t| t.key == "advanced_power_cells")
+                    .unwrap()
+                    .kind
+                    .index(),
+            );
+        });
+        w.edit_player(A, |p| {
+            p.strategic_stock[ResourceKind::Oil.index()] = 4;
+        });
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
             economy::power::settle(w, A);
@@ -146,10 +150,9 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
     );
     let (mut sim, city) = setup(|w, city| {
         industrial(w, city);
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(project.prereq_civic.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.civics.insert(project.prereq_civic.unwrap().index())
+        });
     });
     for n in 1..=2 {
         set(&mut sim, city, item);

@@ -24,11 +24,8 @@ impl Dispatch<'_> {
                     return Err("cannot name this band".into());
                 }
                 self.edit(|w| {
-                    w.player_mut(actor)
-                        .unwrap()
-                        .tourism
-                        .bands
-                        .push(crate::state::works::Band {
+                    w.edit_player(actor, |player| {
+                        player.tourism.bands.push(crate::state::works::Band {
                             unit,
                             name: name.clone(),
                             level: 1,
@@ -36,7 +33,8 @@ impl Dispatch<'_> {
                             max_level: false,
                             max_promotions: false,
                             played: Vec::new(),
-                        });
+                        })
+                    });
                 })
             }
             CultureOrder::ChooseArtifactPlayer { player } => {

@@ -200,7 +200,7 @@ pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
         totals[1] += y.income.faith;
     }
     if totals != p.agenda_yields_q8 {
-        w.player_mut(actor).unwrap().agenda_yields_q8 = totals;
+        w.edit_player(actor, |player| player.agenda_yields_q8 = totals);
     }
 }
 

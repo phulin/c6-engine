@@ -12,11 +12,13 @@ fn minor(stock: i32) -> (Simulator, CityId) {
                 c.queue.clear();
                 c.population = 3;
             });
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(c6_core::TechKind::IronWorking.index());
-            let p = w.player_mut(A).unwrap();
-            p.set_gold(150000);
-            p.strategic_stock[ResourceKind::Iron.index()] = stock;
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(c6_core::TechKind::IronWorking.index());
+            });
+            w.edit_player(A, |p| {
+                p.set_gold(150000);
+                p.strategic_stock[ResourceKind::Iron.index()] = stock;
+            });
             city
         },
     )

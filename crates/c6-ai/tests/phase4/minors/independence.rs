@@ -24,13 +24,15 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         w.edit_city(city, |c| c.loyalty = 1);
         w.edit_city(rival, |c| c.population = 18);
         w.set_met(B, C);
-        let p = w.player_mut(B).unwrap();
-        p.set_current_tech(Some(TechKind::Mining));
-        p.set_current_civic(Some(CivicKind::CodeOfLaws));
-        let p = w.player_facts_mut(B).unwrap();
-        p.techs.insert(TechKind::IronWorking.index());
-        p.techs.insert(TechKind::Masonry.index());
-        p.techs.insert(TechKind::Castles.index());
+        w.edit_player(B, |p| {
+            p.set_current_tech(Some(TechKind::Mining));
+            p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        });
+        w.edit_player_facts(B, |p| {
+            p.techs.insert(TechKind::IronWorking.index());
+            p.techs.insert(TechKind::Masonry.index());
+            p.techs.insert(TechKind::Castles.index());
+        });
         assert_eq!(credit_science(w, B, 2500), Some(TechKind::Mining));
         assert_eq!(credit_culture(w, B, 2000), Some(CivicKind::CodeOfLaws));
         w.set_world_era(c6_rules::Era::Classical);
@@ -152,10 +154,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let settler = spawn_at(&mut w, A, UnitKind::Settler, site);
     let city = lifecycle::apply_found_city(&mut w, A, settler, site, "Frontier".into());
     w.set_met(A, B);
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::IronWorking.index());
+    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::IronWorking.index()));
     w.edit_city(city, |c| c.loyalty = 1);
     w.edit_city(cap, |c| c.population = 30);
     c6_sim::visibility::refresh_all(&mut w);
@@ -231,10 +230,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             c.identity.independent = Some(Box::new(force));
             c.identity.accumulated = vec![(A, 100), (B, 200)];
         });
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Masonry.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Masonry.index()));
         w.record_aggressor(plot(8), A);
         w.set_active_player(C);
         (home, target)
@@ -493,11 +489,12 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
             w.edit_city(pressure, |c| c.population = 25);
             w.set_met(B, C);
             w.edit_city(home, |c| c.loyalty = 1);
-            let p = w.player_mut(B).unwrap();
-            p.set_current_tech(Some(TechKind::Mining));
-            p.set_civic_queue(&[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
-            p.set_science_overflow(2500);
-            p.set_culture_overflow(2000);
+            w.edit_player(B, |p| {
+                p.set_current_tech(Some(TechKind::Mining));
+                p.set_civic_queue(&[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
+                p.set_science_overflow(2500);
+                p.set_culture_overflow(2000);
+            });
             Some(home)
         });
         sim.execute(A, Command::EndTurn).unwrap();
@@ -559,21 +556,25 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         // GOTM 228 has a prior Crossbowman and the City Center
         // production resolution. Newly created Free Cities start
         // without a trained unit, which changes the competing unit bid.
-        let player = w.player_facts_mut(C).unwrap();
-        player.techs.insert(TechKind::Castles.index());
-        player.era = c6_rules::Era::Modern;
-        let player = w.player_mut(C).unwrap();
-        player.highest_melee_strength = 30;
-        player.highest_ranged_strength = 40;
+        w.edit_player_facts(C, |player| {
+            player.techs.insert(TechKind::Castles.index());
+            player.era = c6_rules::Era::Modern;
+        });
+        w.edit_player(C, |player| {
+            player.highest_melee_strength = 30;
+            player.highest_ranged_strength = 40;
+        });
 
-        w.congress_mut()
-            .resolutions
-            .push(c6_sim::state::congress::Resolution {
-                target: c6_sim::state::congress::Target::District(
-                    c6_core::DistrictKind::CityCenter,
-                ),
-                support: true,
-            });
+        w.edit_congress(|edit_congress| {
+            edit_congress
+                .resolutions
+                .push(c6_sim::state::congress::Resolution {
+                    target: c6_sim::state::congress::Target::District(
+                        c6_core::DistrictKind::CityCenter,
+                    ),
+                    support: true,
+                })
+        });
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {

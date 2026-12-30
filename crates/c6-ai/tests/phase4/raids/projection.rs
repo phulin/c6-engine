@@ -225,10 +225,9 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
                     w.set_terrain(plot(x), Terrain::Coast, false);
                 }
                 for owner in [A, C] {
-                    w.player_facts_mut(owner)
-                        .unwrap()
-                        .techs
-                        .insert(c6_core::TechKind::Shipbuilding.index());
+                    w.edit_player_facts(owner, |facts| {
+                        facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
+                    });
                 }
                 let u = spawn(
                     w,

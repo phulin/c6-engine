@@ -17,10 +17,7 @@ impl WorldMut<'_> {
         owner: PlayerId,
         bonus: c6_rules::great_people::actions::Legacy,
     ) {
-        self.player_facts_mut(owner)
-            .unwrap()
-            .gp_bonuses
-            .insert(bonus as usize);
+        self.edit_player_facts(owner, |facts| facts.gp_bonuses.insert(bonus as usize));
         if bonus.changes_building_yield() {
             // Apply to every existing city, including those with no host building yet.
             for city in self.state.players.get(owner).unwrap().cities.clone() {
@@ -86,21 +83,30 @@ impl WorldMut<'_> {
         true
     }
 
-    pub fn player_facts_mut(
+    pub fn edit_player_facts<R>(
         &mut self,
         id: PlayerId,
-    ) -> Option<&mut crate::state::entities::PlayerFacts> {
-        self.state.changed(super::Change::Player(id));
-        Some(&mut self.state.players.get_mut(id)?.facts)
+        edit: impl FnOnce(&mut crate::state::entities::PlayerFacts) -> R,
+    ) -> R {
+        self.edit_player(id, |p| edit(&mut p.facts))
     }
 
-    pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
+    pub fn edit_player<R>(&mut self, id: PlayerId, edit: impl FnOnce(&mut Player) -> R) -> R {
+        self.try_edit_player(id, edit).expect("live player")
+    }
+
+    pub fn try_edit_player<R>(
+        &mut self,
+        id: PlayerId,
+        edit: impl FnOnce(&mut Player) -> R,
+    ) -> Option<R> {
+        let result = edit(self.state.players.get_mut(id)?);
         self.state.changed(super::Change::Player(id));
-        self.state.players.get_mut(id)
+        Some(result)
     }
     /// Losing or restoring a major can change imports and resource visibility for every minor.
     pub fn set_alive(&mut self, id: PlayerId, alive: bool) {
-        let player = self.player_mut(id).unwrap();
+        let player = self.state.players.get_mut(id).unwrap();
         if player.alive != alive {
             player.alive = alive;
             if !alive {
@@ -116,17 +122,19 @@ impl WorldMut<'_> {
         city: CityId,
         minor: c6_rules::CityState,
     ) {
-        let bonuses = &mut self.player_mut(id).unwrap().transferred_bonuses;
+        let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
         if !bonuses.contains(&(city, minor)) {
             bonuses.push((city, minor));
+            self.state.changed(super::Change::Player(id));
             self.runtime.changes.supply_changed = true;
         }
     }
     pub fn detach_district_bonus(&mut self, id: PlayerId, minor: c6_rules::CityState) {
-        let bonuses = &mut self.player_mut(id).unwrap().transferred_bonuses;
+        let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
         let before = bonuses.len();
         bonuses.retain(|&(_, kind)| kind != minor);
         if before != bonuses.len() {
+            self.state.changed(super::Change::Player(id));
             self.runtime.changes.supply_changed = true;
         }
     }

@@ -13,7 +13,7 @@ fn setup(give: Payment, request: Payment) -> Simulator {
     let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
-            w.player_facts_mut(id).unwrap().leader = Some(leader);
+            w.edit_player_facts(id, |facts| facts.leader = Some(leader));
             let city = found(w, id, x);
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
@@ -23,17 +23,19 @@ fn setup(give: Payment, request: Payment) -> Simulator {
                     fraction: 0,
                 })
             });
-            let p = w.player_mut(id).unwrap();
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            p.set_gold(10000);
+            w.edit_player(id, |p| {
+                p.set_current_tech(Some(TechKind::Rocketry));
+                p.set_current_civic(Some(r.civics.last().unwrap().kind));
+                p.set_gold(10000);
+            });
         }
         w.set_met(A, B);
-        w.player_mut(B)
-            .unwrap()
-            .free_luxuries
-            .push((ResourceKind::Silk, 1));
-        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 10;
+        w.edit_player(B, |player| {
+            player.free_luxuries.push((ResourceKind::Silk, 1))
+        });
+        w.edit_player(B, |player| {
+            player.strategic_stock[ResourceKind::Iron.index()] = 10
+        });
     });
     sim.execute(
         A,
@@ -127,17 +129,18 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let sim = setup(recurring(2), recurring(2));
     assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
     let mut sim = edit(&sim, |w| {
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(0);
-        p.change_government(
-            GovernmentKind::NONE,
-            1,
-            Some(Anarchy {
-                government: GovernmentKind::Chiefdom,
-                ends: 5,
-                previous: vec![],
-            }),
-        );
+        w.edit_player(A, |p| {
+            p.set_gold(0);
+            p.change_government(
+                GovernmentKind::NONE,
+                1,
+                Some(Anarchy {
+                    government: GovernmentKind::Chiefdom,
+                    ends: 5,
+                    previous: vec![],
+                }),
+            );
+        });
     });
     let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
     assert_eq!(
@@ -163,7 +166,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
         },
     );
     let mut sim = edit(&sim, |w| {
-        w.player_mut(A).unwrap().set_gold(0);
+        w.edit_player(A, |player| player.set_gold(0));
         for x in [4, 5] {
             spawn(w, A, UnitKind::Knight, x);
         }
@@ -267,7 +270,9 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
 fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
-        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Oil.index()] = 3;
+        w.edit_player(B, |player| {
+            player.strategic_stock[ResourceKind::Oil.index()] = 3
+        });
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(DistrictKind::IndustrialZone, 4), (DistrictKind::Campus, 2)] {
             economy::complete_item(

@@ -169,9 +169,10 @@ pub(crate) fn kill(
                 {
                     continue;
                 }
-                let p = w.player_mut(owner).unwrap();
-                p.barbarians_killed = p.barbarians_killed.saturating_add(1);
-                p.barbarians_killed >= need
+                w.edit_player(owner, |p| {
+                    p.barbarians_killed = p.barbarians_killed.saturating_add(1);
+                    p.barbarians_killed >= need
+                })
             }
         };
         if earned {

@@ -71,7 +71,7 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
         let city = found(w, A, 2);
         let other = found(w, A, 9);
         found(w, B, 17);
-        w.player_mut(A).unwrap().set_gold(100000);
+        w.edit_player(A, |player| player.set_gold(100000));
         (city, other)
     });
     let item = Train(UnitKind::Builder);
@@ -107,7 +107,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
     let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(B).unwrap().city_state = Some(CityState::Brussels);
+        w.edit_player(B, |player| player.city_state = Some(CityState::Brussels));
         w.set_met(A, B);
         w.add_envoys(A, B, 1);
         w.edit_city(city, |c| {
@@ -147,7 +147,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
             let city = found(w, A, 2);
             found(w, B, 17);
             found(w, C, 10);
-            w.player_mut(B).unwrap().city_state = Some(CityState::Kabul);
+            w.edit_player(B, |player| player.city_state = Some(CityState::Kabul));
             w.set_met(A, B);
             w.add_envoys(A, B, 1);
             economy::complete_item(
@@ -192,14 +192,16 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
         let rival = found(w, B, 17);
         for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
             w.set_terrain(plot(x), Terrain::Grassland, true);
-            let p = w.player_facts_mut(owner).unwrap();
-            p.leader = Some(leader);
-            p.civics.insert(oracle.prereq_civic.unwrap().index());
+            w.edit_player_facts(owner, |p| {
+                p.leader = Some(leader);
+                p.civics.insert(oracle.prereq_civic.unwrap().index());
+            });
         }
-        w.player_mut(A)
-            .unwrap()
-            .active_policies_mut()
-            .push(c6_core::PolicyKind::Agoge);
+        w.edit_player(A, |player| {
+            player
+                .active_policies_mut()
+                .push(c6_core::PolicyKind::Agoge)
+        });
         (city, rival)
     });
     let oracle_at = |x| ProductionItem::Wonder {
@@ -233,10 +235,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
             .position(|d| d.name == "Ik-Kil")
             .unwrap();
         w.set_natural_wonder(plot(4), c6_core::NaturalWonderKind::new(landmark as u16));
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Writing.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
     });
     let item = District {
         kind: c6_core::DistrictKind::Campus,
@@ -255,10 +254,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Mining.index());
+    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
     assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
     economy::credit_production(&mut w, city, 100);
     let order = w.state().cities().get(city).unwrap().queue[0];
@@ -281,9 +277,10 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
             .iter()
             .find(|p| p.key == "serfdom")
             .unwrap();
-        let p = w.player_mut(A).unwrap();
-        p.active_policies_mut().push(serfdom.kind);
-        p.set_faith(7000);
+        w.edit_player(A, |p| {
+            p.active_policies_mut().push(serfdom.kind);
+            p.set_faith(7000);
+        });
         (city, other)
     });
     let item = Train(UnitKind::Builder);

@@ -72,7 +72,7 @@ mod tests {
             PlotId::new(78),
             "City".into(),
         );
-        w.player_facts_mut(actor).unwrap().leader = Some(Leader::Peter);
+        w.edit_player_facts(actor, |facts| facts.leader = Some(Leader::Peter));
         let grain = PlotId::new(79);
         let border = PlotId::new(2);
         for plot in [grain, border] {

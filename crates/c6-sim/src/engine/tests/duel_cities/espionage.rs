@@ -24,10 +24,7 @@ fn recruit(w: &mut WorldMut<'_>, who: PlayerId) {
         .find(|c| c.grants_spy && !w.state().players().get(who).unwrap().has_civic(c.kind))
         .unwrap()
         .kind;
-    w.player_facts_mut(who)
-        .unwrap()
-        .civics
-        .insert(civic.index());
+    w.edit_player_facts(who, |facts| facts.civics.insert(civic.index()));
     economy::complete_item(w, city, ProductionItem::Unit(UnitKind::Spy));
 }
 
@@ -123,10 +120,11 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, site, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
     let other = lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .civics
-        .insert(c6_core::CivicKind::DiplomaticService.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .civics
+            .insert(c6_core::CivicKind::DiplomaticService.index())
+    });
     let train = |city| {
         Command::City(CityOrder::Produce {
             append: false,
@@ -272,7 +270,7 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
         .find(|p| p.key == "machiavellianism")
         .unwrap()
         .kind;
-    w.player_mut(ROME).unwrap().active_policies_mut().push(card);
+    w.edit_player(ROME, |player| player.active_policies_mut().push(card));
     let mut sim = loaded(w.state());
     for i in 0..2 {
         sim.execute(ROME, dispatch(i, city)).unwrap();
@@ -366,10 +364,9 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
         })
         .unwrap();
     w.claim_plot_for_city(city, plot);
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(TechKind::Rocketry.index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts.techs.insert(TechKind::Rocketry.index())
+    });
     economy::complete_item(
         &mut w,
         city,
@@ -489,7 +486,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
     let city = contact(&mut w, minor);
     recruit(&mut w, ROME);
     w.set_met(CHINA, minor);
-    w.player_mut(CHINA).unwrap().set_governor_titles(1);
+    w.edit_player(CHINA, |player| player.set_governor_titles(1));
     w.assign_governor(CHINA, Amani, city);
     for _ in 0..Amani.turns_to_establish() {
         w.advance_governors(CHINA);
@@ -519,12 +516,14 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
         };
         let base = preview(w.state());
-        w.congress_mut()
-            .resolutions
-            .push(crate::state::congress::Resolution {
-                target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
-                support: true,
-            });
+        w.edit_congress(|edit_congress| {
+            edit_congress
+                .resolutions
+                .push(crate::state::congress::Resolution {
+                    target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
+                    support: true,
+                })
+        });
         let pact = preview(w.state());
         assert_eq!(pact.turns, 16);
         assert!(pact.chances.unwrap().success > base.chances.unwrap().success);
@@ -544,7 +543,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             .find(|p| p.key == "machiavellianism")
             .unwrap()
             .kind;
-        w.player_mut(ROME).unwrap().active_policies_mut().push(card);
+        w.edit_player(ROME, |player| player.active_policies_mut().push(card));
         assert_eq!(preview(w.state()).turns, 8);
     }
     let mut sim = loaded(&state);
@@ -593,7 +592,7 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
-    w.player_mut(CHINA).unwrap().set_governor_titles(1);
+    w.edit_player(CHINA, |player| player.set_governor_titles(1));
     w.set_active_player(CHINA);
     let mut sim = loaded(w.state());
     sim.execute(

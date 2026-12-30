@@ -363,17 +363,18 @@ impl crate::state::WorldMut<'_> {
             return;
         }
         {
-            let c = self.congress_mut();
-            let entry = c
-                .competitions
-                .iter_mut()
-                .find(|ev| ev.kind == kind)
-                .unwrap()
-                .entrants
-                .iter_mut()
-                .find(|e| e.player == actor)
-                .unwrap();
-            entry.score = entry.score.saturating_add(points);
+            self.edit_congress(|c| {
+                let entry = c
+                    .competitions
+                    .iter_mut()
+                    .find(|ev| ev.kind == kind)
+                    .unwrap()
+                    .entrants
+                    .iter_mut()
+                    .find(|e| e.player == actor)
+                    .unwrap();
+                entry.score = entry.score.saturating_add(points);
+            });
         };
     }
 }

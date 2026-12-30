@@ -281,7 +281,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
             w.add_envoys(if minor == D { B } else { E }, minor, 3);
             w.add_envoys(C, minor, 2);
         }
-        w.player_mut(C).unwrap().set_envoys_available(3);
+        w.edit_player(C, |player| player.set_envoys_available(3));
         w.set_war(C, E, true);
     });
     declare(&mut sim, F);
@@ -323,7 +323,7 @@ fn only_the_aggressor_loses_envoy_access_until_peace() {
             w.add_envoys(A, minor, 2);
         }
         w.add_envoys(B, D, 3);
-        w.player_mut(A).unwrap().set_envoys_available(2);
+        w.edit_player(A, |player| player.set_envoys_available(2));
     });
     declare(&mut sim, E);
     declare(&mut sim, B);

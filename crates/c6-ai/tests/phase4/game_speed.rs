@@ -132,7 +132,7 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 spawn(w, A, UnitKind::Settler, 2);
                 spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
-                    w.player_facts_mut(A).unwrap().era = Era::Classical;
+                    w.edit_player_facts(A, |facts| facts.era = Era::Classical);
                 }
                 w.set_turn(duration - 11);
             });
@@ -160,12 +160,14 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             found(w, A, 3);
             found(w, B, 19);
             w.set_turn(4);
-            let p = w.player_facts_mut(A).unwrap();
-            p.civics.insert(CivicKind::CodeOfLaws.index());
-            let p = w.player_mut(A).unwrap();
-            p.last_policy_change = Some(1);
-            *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
-            p.set_gold(expected * 100 - 1);
+            w.edit_player_facts(A, |p| {
+                p.civics.insert(CivicKind::CodeOfLaws.index());
+            });
+            w.edit_player(A, |p| {
+                p.last_policy_change = Some(1);
+                *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
+                p.set_gold(expected * 100 - 1);
+            });
         });
         let cost =
             |sim: &Simulator| c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
@@ -178,9 +180,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         assert_eq!(sim.state(), &state);
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
-            .unwrap()
-            .set_gold(expected * 100);
+            .edit_player(A, |player| player.set_gold(expected * 100));
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, change).unwrap();
         let p = sim.state().players().get(A).unwrap();
@@ -220,10 +220,11 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
                 culture * 100
             );
             assert!(progression::boost_tech(w, A, TechKind::IronWorking));
-            let p = w.player_mut(A).unwrap();
-            assert_eq!(p.tech_progress[TechKind::IronWorking.index()], boost * 100);
-            p.set_current_tech(Some(TechKind::IronWorking));
-            p.set_current_civic(Some(CivicKind::CodeOfLaws));
+            w.edit_player(A, |p| {
+                assert_eq!(p.tech_progress[TechKind::IronWorking.index()], boost * 100);
+                p.set_current_tech(Some(TechKind::IronWorking));
+                p.set_current_civic(Some(CivicKind::CodeOfLaws));
+            });
             assert_eq!(
                 progression::credit_science(w, A, (tech - boost) * 100 - 1),
                 None
@@ -267,14 +268,18 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 let city = found(w, A, 2);
                 found(w, B, 15);
                 found(w, C, 21);
-                w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Valletta);
+                w.edit_player(C, |player| {
+                    player.city_state = Some(c6_rules::CityState::Valletta)
+                });
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                let p = w.player_facts_mut(A).unwrap();
-                p.techs.insert(TechKind::Pottery.index());
-                let p = w.player_mut(A).unwrap();
-                p.set_gold(unit_gold * 100);
-                p.set_faith(faith * 100);
+                w.edit_player_facts(A, |p| {
+                    p.techs.insert(TechKind::Pottery.index());
+                });
+                w.edit_player(A, |p| {
+                    p.set_gold(unit_gold * 100);
+                    p.set_faith(faith * 100);
+                });
                 city
             },
         );
@@ -344,11 +349,13 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             w.add_city_building(city, BuildingKind::Barracks);
             let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
             w.add_city_building(city, armory);
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::IronWorking.index());
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[ResourceKind::Iron.index()] = 26;
-            p.set_gold(7000);
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::IronWorking.index());
+            });
+            w.edit_player(A, |p| {
+                p.strategic_stock[ResourceKind::Iron.index()] = 26;
+                p.set_gold(7000);
+            });
             (city, unit)
         });
     let item = c6_sim::state::ProductionItem::Unit(UnitKind::Swordsman);
@@ -407,9 +414,10 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
                 found(w, C, 20);
                 c6_sim::progression::great_people::initialize(w);
                 w.retire_person(C, Legacy::FreePersonPoints);
-                let p = w.player_mut(B).unwrap();
-                p.space.space_stage = 4;
-                p.space.expedition_distance = target - 1;
+                w.edit_player(B, |p| {
+                    p.space.space_stage = 4;
+                    p.space.expedition_distance = target - 1;
+                });
             },
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();

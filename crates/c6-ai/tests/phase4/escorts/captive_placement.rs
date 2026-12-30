@@ -79,10 +79,9 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
             found(w, C, 21);
             w.set_met(A, B);
             w.set_war(A, B, true);
-            w.player_facts_mut(B)
-                .unwrap()
-                .techs
-                .insert(r.embark_tech.unwrap().index());
+            w.edit_player_facts(B, |facts| {
+                facts.techs.insert(r.embark_tech.unwrap().index())
+            });
             w.set_improvement(plot(8), c6_core::ImprovementKind::Fort);
             if pillaged {
                 w.damage_improvement(plot(8));
@@ -141,9 +140,9 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
         let (mut sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 15);
-            w.player_mut(A)
-                .unwrap()
-                .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+            w.edit_player(A, |player| {
+                player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
+            });
             w.set_war(A, B, true);
             w.place_village(plot(8));
             spawn(w, B, UnitKind::Builder, 8);

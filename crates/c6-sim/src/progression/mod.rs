@@ -58,7 +58,7 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
             p.era
         });
     if era != p.era {
-        world.player_facts_mut(actor).unwrap().era = era;
+        world.edit_player_facts(actor, |facts| facts.era = era);
         crate::economy::routes::upgrade(world, actor, era);
     }
 }
@@ -422,24 +422,28 @@ pub(crate) fn instant_science(w: &mut WorldMut<'_>, id: PlayerId, amount: i32) -
 
 fn science(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<TechKind> {
     let r = w.rules();
-    let p = w.player_mut(id)?;
-    let gain = income.change(p.science_overflow_precise());
-    if matches!(income, Income::Opening(_)) {
-        p.set_science_overflow(0);
-    }
-    let Some(tech) = p
-        .current_tech
-        .filter(|&k| !p.has_tech(k) || r.tech(k).repeatable)
-    else {
-        p.set_science_overflow_precise(p.science_overflow_precise().saturating_add(gain));
-        return None;
-    };
-    let progress = p.tech_progress_precise(tech.index()).saturating_add(gain);
+    let (tech, progress) = w.try_edit_player(id, |p| {
+        let gain = income.change(p.science_overflow_precise());
+        if matches!(income, Income::Opening(_)) {
+            p.set_science_overflow(0);
+        }
+        let Some(tech) = p
+            .current_tech
+            .filter(|&k| !p.has_tech(k) || r.tech(k).repeatable)
+        else {
+            p.set_science_overflow_precise(p.science_overflow_precise().saturating_add(gain));
+            return None;
+        };
+        Some((
+            tech,
+            p.tech_progress_precise(tech.index()).saturating_add(gain),
+        ))
+    })??;
     let cost = technology_cost(w.state(), r.tech(tech));
     if progress > i64::from(cost) * CENT {
-        w.player_mut(id)
-            .unwrap()
-            .set_science_overflow_precise(progress - i64::from(cost) * CENT);
+        w.edit_player(id, |player| {
+            player.set_science_overflow_precise(progress - i64::from(cost) * CENT)
+        });
     }
     set_science(w, id, tech, progress, cost)
 }
@@ -452,14 +456,16 @@ fn set_science(
     cost: i32,
 ) -> Option<TechKind> {
     let rules = world.rules();
-    let mut p = world.player_mut(actor)?;
-    p.set_tech_progress_precise(tech.index(), progress);
-    if progress < i64::from(cost) * CENT {
-        return None;
-    }
     let def = rules.tech(tech);
-    record_tech(&mut p, def);
-    p.district_discounts = None;
+    world.try_edit_player(actor, |p| {
+        p.set_tech_progress_precise(tech.index(), progress);
+        if progress < i64::from(cost) * CENT {
+            return None;
+        }
+        record_tech(p, def);
+        p.district_discounts = None;
+        Some(())
+    })??;
     crate::movement::technology_updated(world, actor);
     crate::economy::refresh_research_prices(world, actor);
     crate::economy::district_cost::refresh_all(world, actor);
@@ -478,7 +484,7 @@ fn set_science(
     share_tech(world, actor, tech, cost);
     crate::traits::researched(world, actor, tech);
     boosts::researched(world, actor, tech);
-    world.player_mut(actor).unwrap().finish_tech(tech);
+    world.edit_player(actor, |player| player.finish_tech(tech));
     Some(tech)
 }
 
@@ -512,24 +518,28 @@ pub(crate) fn instant_culture_q8(
 
 fn culture_income(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<CivicKind> {
     let r = w.rules();
-    let p = w.player_mut(id)?;
-    let gain = income.change(p.culture_overflow_precise());
-    if matches!(income, Income::Opening(_)) {
-        p.set_culture_overflow(0);
-    }
-    let Some(civic) = p
-        .current_civic
-        .filter(|&k| !p.has_civic(k) || r.civic(k).repeatable)
-    else {
-        p.set_culture_overflow_precise(p.culture_overflow_precise().saturating_add(gain));
-        return None;
-    };
-    let progress = p.civic_progress_precise(civic.index()).saturating_add(gain);
+    let (civic, progress) = w.try_edit_player(id, |p| {
+        let gain = income.change(p.culture_overflow_precise());
+        if matches!(income, Income::Opening(_)) {
+            p.set_culture_overflow(0);
+        }
+        let Some(civic) = p
+            .current_civic
+            .filter(|&k| !p.has_civic(k) || r.civic(k).repeatable)
+        else {
+            p.set_culture_overflow_precise(p.culture_overflow_precise().saturating_add(gain));
+            return None;
+        };
+        Some((
+            civic,
+            p.civic_progress_precise(civic.index()).saturating_add(gain),
+        ))
+    })??;
     let cost = civic_cost(w.state(), r.civic(civic));
     if progress > i64::from(cost) * CENT {
-        w.player_mut(id)
-            .unwrap()
-            .set_culture_overflow_precise(progress - i64::from(cost) * CENT);
+        w.edit_player(id, |player| {
+            player.set_culture_overflow_precise(progress - i64::from(cost) * CENT)
+        });
     }
     set_culture(w, id, civic, progress, cost)
 }
@@ -542,18 +552,20 @@ fn set_culture(
     cost: i32,
 ) -> Option<CivicKind> {
     let rules = world.rules();
-    let mut p = world.player_mut(actor)?;
-    let progress = progress.min(i64::from(cost) * CENT);
-    let applied = progress.saturating_sub(p.civic_progress_precise(civic.index()));
-    p.set_civic_progress_precise(civic.index(), progress);
-    if applied > 0 {
-        p.set_lifetime_culture_precise(p.lifetime_culture_precise() + applied);
-    }
     let def = rules.civic(civic);
-    if progress >= i64::from(cost) * CENT {
-        record_civic(&mut p, def);
-        p.district_discounts = None;
-    }
+    let progress = progress.min(i64::from(cost) * CENT);
+    let applied = world.try_edit_player(actor, |p| {
+        let applied = progress.saturating_sub(p.civic_progress_precise(civic.index()));
+        p.set_civic_progress_precise(civic.index(), progress);
+        if applied > 0 {
+            p.set_lifetime_culture_precise(p.lifetime_culture_precise() + applied);
+        }
+        if progress >= i64::from(cost) * CENT {
+            record_civic(p, def);
+            p.district_discounts = None;
+        }
+        applied
+    })?;
     if applied > 0 {
         culture::refresh_departures(world, actor);
     }
@@ -581,22 +593,23 @@ fn set_culture(
     }
     // The last returning discovery determines ConsiderGovernmentChange,
     // even if a nested Inspiration unlocked a government in the meantime.
-    let p = world.player_mut(actor).unwrap();
-    p.finish_civic(civic);
-    use crate::state::GovernmentReview;
-    if p.government_review != GovernmentReview::Considered {
-        let opens = rules
-            .governments
-            .iter()
-            .any(|g| g.prereq_civic == Some(def.kind));
-        p.government_review = if opens {
-            GovernmentReview::CivicUnlock
-        } else {
-            GovernmentReview::None
-        };
-    }
-    // A completion waives the price but leaves the last actual swap intact.
-    p.policy_unlocked_this_turn = true;
+    world.edit_player(actor, |p| {
+        p.finish_civic(civic);
+        use crate::state::GovernmentReview;
+        if p.government_review != GovernmentReview::Considered {
+            let opens = rules
+                .governments
+                .iter()
+                .any(|g| g.prereq_civic == Some(def.kind));
+            p.government_review = if opens {
+                GovernmentReview::CivicUnlock
+            } else {
+                GovernmentReview::None
+            };
+        }
+        // A completion waives the price but leaves the last actual swap intact.
+        p.policy_unlocked_this_turn = true;
+    });
     Some(civic)
 }
 
@@ -705,7 +718,7 @@ fn catch_up(
             .get(id)
             .is_some_and(|p| matches!(p.kind, CityState | FreeCities) && !knows(p))
         {
-            apply(&mut w.player_mut(id).unwrap());
+            w.edit_player(id, |p| apply(p));
         }
     }
 }

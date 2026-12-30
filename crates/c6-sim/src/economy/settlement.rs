@@ -343,10 +343,10 @@ pub(crate) fn allocate_with_bonus(
         }
     }
     if allocations != player.luxury_allocations {
-        world.player_mut(pid).unwrap().luxury_allocations = allocations;
+        world.edit_player(pid, |player| player.luxury_allocations = allocations);
     }
     if changed {
-        world.player_mut(pid).unwrap().allocation_resources = balances;
+        world.edit_player(pid, |player| player.allocation_resources = balances);
     }
     for (cid, _, received, previous) in recipients {
         if received != previous {
@@ -472,11 +472,9 @@ pub(super) fn apply_production(
             if let (Some(kind), Some(id)) = (item.unit(), trained)
                 && let Some(city) = world.state().cities().get(city_id)
             {
-                world
-                    .player_mut(city.owner)
-                    .unwrap()
-                    .training_reports
-                    .push((city_id, kind, id));
+                world.edit_player(city.owner, |player| {
+                    player.training_reports.push((city_id, kind, id))
+                });
             }
         };
         report(world, trained);
@@ -680,7 +678,7 @@ pub fn purchasable_plots<'a>(
 
 pub(crate) fn purchase_plot(world: &mut WorldMut<'_>, city: CityId, plot: PlotId, cost: i64) {
     let owner = world.state().cities().get(city).unwrap().owner;
-    world.player_mut(owner).unwrap().change_gold(-cost);
+    world.edit_player(owner, |player| player.change_gold(-cost));
     super::borders::annex(world, city, plot);
     crate::progression::boosts::improvement(world, plot, false);
 }

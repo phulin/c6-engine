@@ -29,8 +29,8 @@ fn position<T>(
     let ours = establish(A, rome, BeliefId::Tithe, BeliefId::WorkEthic);
     let theirs = establish(B, china, belief("pilgrimage"), belief("reliquaries"));
     w.edit_city(ostia, |c| c.found_religion(ours));
-    w.player_facts_mut(A).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
-    w.player_facts_mut(B).unwrap().pantheon = Some(belief("divine_spark"));
+    w.edit_player_facts(A, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
+    w.edit_player_facts(B, |facts| facts.pantheon = Some(belief("divine_spark")));
     let result = setup(&mut w, ostia, china, ours, theirs);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), result)
@@ -107,7 +107,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
                 .find(|d| d.key == "inquisition")
                 .unwrap()
                 .kind;
-            w.player_mut(A).unwrap().active_policies_mut().push(card);
+            w.edit_player(A, |player| player.active_policies_mut().push(card));
             (guru, foreign, civilian, missionary, inq, apostle, ours)
         });
     let heal =
@@ -279,16 +279,17 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
             .unwrap()
             .kind;
         w.complete_wonder(wonder, city, WEST);
-        let player = w.player_mut(A).unwrap();
-        for p in r
-            .promotions
-            .iter()
-            .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
-        {
-            if ![martyr, orator, debater].contains(&p.kind) {
-                player.promotion_history.push((p.kind, 2));
+        w.edit_player(A, |player| {
+            for p in r
+                .promotions
+                .iter()
+                .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
+            {
+                if ![martyr, orator, debater].contains(&p.kind) {
+                    player.promotion_history.push((p.kind, 2));
+                }
             }
-        }
+        });
         city
     });
     let before = sim.state().rng().gameplay.call_count();
@@ -351,10 +352,9 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
         let (mut sim, a) = position(|w, _, _, ours, theirs| {
             let from = PlotId::new(495);
             if trained {
-                w.player_facts_mut(A)
-                    .unwrap()
-                    .techs
-                    .insert(r.embark_tech.unwrap().index());
+                w.edit_player_facts(A, |facts| {
+                    facts.techs.insert(r.embark_tech.unwrap().index())
+                });
             }
             if start_at_sea {
                 w.set_terrain(from, Terrain::Coast, false);

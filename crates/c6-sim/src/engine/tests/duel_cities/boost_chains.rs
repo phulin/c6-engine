@@ -39,10 +39,9 @@ fn third_mine_unlocks_craftsmanship_wheel_iron_and_apprenticeship() {
         let plot = sites[2];
         w.set_resource(plot, ResourceKind::Iron);
         w.set_improvement(plot, ImprovementKind::Mine);
-        w.player_facts_mut(owner)
-            .unwrap()
-            .techs
-            .insert(TechKind::BronzeWorking.index());
+        w.edit_player_facts(owner, |facts| {
+            facts.techs.insert(TechKind::BronzeWorking.index())
+        });
         let mut hidden = s.clone();
         let mut w = s.world_mut(&mut context);
         progression::constructed_improvement(&mut w, plot);
@@ -171,14 +170,16 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
     w.add_city_building(acquired, BuildingKind::WaterMill);
     w.add_city_building(acquired, BuildingKind::AncientWalls);
     w.complete_wonder(wonder.kind, acquired, sites[1]);
-    let p = w.player_mut(CHINA).unwrap();
-    p.set_current_civic(Some(guilds.kind));
-    p.set_current_tech(Some(banking));
-    p.set_civic_progress_precise(guilds.kind.index(), guild_cost - TICK);
-    p.set_tech_progress_precise(banking.index(), bank_cost - TICK);
-    p.set_culture_overflow_precise(3 * TICK);
-    p.set_science_overflow_precise(5 * TICK);
-    let lifetime = p.lifetime_culture_precise();
+    let lifetime = w.edit_player(CHINA, |p| {
+        p.set_current_civic(Some(guilds.kind));
+        p.set_current_tech(Some(banking));
+        p.set_civic_progress_precise(guilds.kind.index(), guild_cost - TICK);
+        p.set_tech_progress_precise(banking.index(), bank_cost - TICK);
+        p.set_culture_overflow_precise(3 * TICK);
+        p.set_science_overflow_precise(5 * TICK);
+        let lifetime = p.lifetime_culture_precise();
+        lifetime
+    });
     let mut replay: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     for state in [&mut s, &mut replay] {
         let mut context = crate::SimRuntime::setup();
@@ -210,23 +211,26 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         let cost = price(&s, TechKind::Construction);
         let mut rng = s.rng().gameplay;
         let mut w = s.world_mut(&mut context);
-        let p = w.player_mut(owner).unwrap();
-        for d in &r.techs {
-            if d.era == Era::Classical && d.has_boost && d.kind != TechKind::Construction {
-                p.tech_boosts.insert(d.kind.index());
+        let before = w.edit_player(owner, |p| {
+            for d in &r.techs {
+                if d.era == Era::Classical && d.has_boost && d.kind != TechKind::Construction {
+                    p.tech_boosts.insert(d.kind.index());
+                }
             }
-        }
-        for d in &r.civics {
-            if d.era == Era::Classical
-                && d.has_boost
-                && ![CivicKind::GamesAndRecreation, CivicKind::MilitaryTraining].contains(&d.kind)
-            {
-                p.civic_boosts.insert(d.kind.index());
+            for d in &r.civics {
+                if d.era == Era::Classical
+                    && d.has_boost
+                    && ![CivicKind::GamesAndRecreation, CivicKind::MilitaryTraining]
+                        .contains(&d.kind)
+                {
+                    p.civic_boosts.insert(d.kind.index());
+                }
             }
-        }
-        p.set_current_tech(Some(TechKind::Construction));
-        p.set_tech_progress_precise(TechKind::Construction.index(), cost - TICK);
-        let before = p.ages.era_score;
+            p.set_current_tech(Some(TechKind::Construction));
+            p.set_tech_progress_precise(TechKind::Construction.index(), cost - TICK);
+            let before = p.ages.era_score;
+            before
+        });
         w.edit_age(owner, |a| {
             a.dedications.insert(Dedication::FreeInquiry as usize);
         });
@@ -457,10 +461,7 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for t in r.techs.iter().filter(|t| t.kind != TechKind::Flight) {
-        w.player_facts_mut(ROME)
-            .unwrap()
-            .techs
-            .insert(t.kind.index());
+        w.edit_player_facts(ROME, |facts| facts.techs.insert(t.kind.index()));
     }
     crate::economy::complete_item(
         &mut w,

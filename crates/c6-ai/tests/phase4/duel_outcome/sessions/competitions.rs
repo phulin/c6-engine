@@ -285,17 +285,18 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         let turn = if stage == Stage::Approved { 301 } else { 302 };
         w.set_turn(turn);
         {
-            let c = w.congress_mut();
-            c.next_session = 331;
-            c.competitions.push(Competition {
-                kind,
-                stage,
-                start: 301,
-                end: 331,
-                entrants: vec![Entrant {
-                    player: B,
-                    score: 23,
-                }],
+            w.edit_congress(|c| {
+                c.next_session = 331;
+                c.competitions.push(Competition {
+                    kind,
+                    stage,
+                    start: 301,
+                    end: 331,
+                    entrants: vec![Entrant {
+                        player: B,
+                        score: 23,
+                    }],
+                });
             });
         };
         eliminate(&mut w, B);
@@ -325,21 +326,21 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     w.set_world_era(Era::Information);
     w.set_turn(391);
     {
-        let c = w.congress_mut();
-        c.next_session = 421;
-        c.agenda = vec![Issue::PublicWorks];
+        w.edit_congress(|c| {
+            c.next_session = 421;
+            c.agenda = vec![Issue::PublicWorks];
+        });
     };
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::Rocketry.index());
+    w.edit_player_facts(A, |facts| {
+        facts.techs.insert(c6_core::TechKind::Rocketry.index())
+    });
     let gov = r
         .governments
         .iter()
         .find(|g| g.key == "synthetic_technocracy")
         .unwrap()
         .kind;
-    w.player_mut(A).unwrap().set_government(gov);
+    w.edit_player(A, |player| player.set_government(gov));
     economy::complete_item(
         &mut w,
         city,

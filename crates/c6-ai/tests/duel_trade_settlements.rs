@@ -44,7 +44,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     unit.kind = UnitKind::Trader;
     unit.plot = w.state().cities().get(origin).unwrap().plot;
     let trader = w.spawn_unit(unit);
-    w.player_mut(rome).unwrap().trade_capacity = 1;
+    w.edit_player(rome, |player| player.trade_capacity = 1);
     let memory = visibility::snapshot_plot_for_player(r, w.state(), rome, center);
     w.update_player_sight(rome, |p, b, _| {
         for i in 0..b.plot_count() {
@@ -111,9 +111,11 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     w.update_player_sight(rome, |p, _, _| {
         p.visible.remove(center.index());
     });
-    w.congress_mut().resolutions.push(Resolution {
-        target: Target::CityStates(CityState::Ayutthaya.category()),
-        support: true,
+    w.edit_congress(|congress| {
+        congress.resolutions.push(Resolution {
+            target: Target::CityStates(CityState::Ayutthaya.category()),
+            support: true,
+        })
     });
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, rome).unwrap();

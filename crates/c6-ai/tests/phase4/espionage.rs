@@ -16,9 +16,10 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        let p = w.player_facts_mut(A).unwrap();
-        p.civics
-            .insert(c6_core::CivicKind::DiplomaticService.index());
+        w.edit_player_facts(A, |p| {
+            p.civics
+                .insert(c6_core::CivicKind::DiplomaticService.index());
+        });
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });
@@ -174,8 +175,8 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(B).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    w.edit_player(B, |player| player.set_lifetime_culture(10_000));
+    w.edit_player(A, |player| player.cumulative_tourism[B.index()] = 400);
     c6_sim::progression::culture::settle_tourism(&mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
@@ -200,16 +201,15 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         if unlimited {
             state
                 .world_mut(&mut c6_sim::SimRuntime::setup())
-                .player_mut(A)
-                .unwrap()
-                .active_policies_mut()
-                .push(
-                    r.policies
-                        .iter()
-                        .find(|p| p.key == "future_counter_science")
-                        .unwrap()
-                        .kind,
-                );
+                .edit_player(A, |player| {
+                    player.active_policies_mut().push(
+                        r.policies
+                            .iter()
+                            .find(|p| p.key == "future_counter_science")
+                            .unwrap()
+                            .kind,
+                    )
+                });
         }
         let sim = (0..128)
             .find_map(|seed| {
@@ -593,17 +593,11 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut w = s.world_mut(&mut context);
         let unit = spawn(&mut w, A, UnitKind::Warrior, 7);
         let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
-        w.player_facts_mut(A).unwrap().leader = leader;
+        w.edit_player_facts(A, |facts| facts.leader = leader);
         if printing {
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Printing.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
         }
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(TechKind::Printing.index());
+        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Printing.index()));
         if post {
             w.edit_city(target, |c| {
                 c.trading_posts.insert(A.index());
@@ -665,7 +659,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
     let rules = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
+        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Catherine));
         let home = found(w, A, 2);
         found(w, B, 16);
         home
@@ -676,9 +670,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     let capacity =
         |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
-    w.player_mut(A)
-        .unwrap()
-        .set_current_tech(Some(TechKind::Castles));
+    w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Castles)));
     assert_eq!(
         c6_sim::progression::credit_science(&mut w, A, 200000),
         Some(TechKind::Castles)
@@ -847,7 +839,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         *w.gameplay_rng() = roll_seed(roll);
-        w.player_mut(B).unwrap().diplomatic_favor = 30;
+        w.edit_player(B, |player| player.diplomatic_favor = 30);
         if war {
             w.set_war(A, B, true);
         }

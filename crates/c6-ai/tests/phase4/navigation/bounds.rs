@@ -74,10 +74,9 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
     for escort in [false, true] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(c6_core::TechKind::Shipbuilding.index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
+            });
             for x in 1..=4 {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }

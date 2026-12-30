@@ -13,11 +13,11 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
         .find(|c| c.key == key)
         .unwrap()
         .kind;
-    w.player_facts_mut(A).unwrap().civics.insert(k.index());
+    w.edit_player_facts(A, |facts| facts.civics.insert(k.index()));
 }
 fn military_city(w: &mut WorldMut<'_>, leader: Option<Leader>) -> CityId {
     let r = stock_rules();
-    w.player_facts_mut(A).unwrap().leader = leader;
+    w.edit_player_facts(A, |facts| facts.leader = leader);
     let city = found(w, A, 3);
     found(w, B, 18);
     let site = r.leader(leader).map_or(DistrictKind::Encampment, |l| {
@@ -88,7 +88,7 @@ fn academy_formation_orders_require_both_the_civic_and_an_operating_discount() {
 fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, None);
-        w.player_mut(A).unwrap().set_gold(100_000);
+        w.edit_player(A, |player| player.set_gold(100_000));
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         city
@@ -200,11 +200,8 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         w.add_city_building(city, building("seaport"));
         w.add_city_building(city, building("military_academy"));
         civic(w, "mercantilism");
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Sailing.index());
-        w.player_mut(A).unwrap().set_gold(100000);
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
+        w.edit_player(A, |player| player.set_gold(100000));
         city
     });
     let item = Formation {
@@ -255,7 +252,7 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
             }
             w.add_city_building(city, building("military_academy"));
             civic(w, "mobilization");
-            w.player_mut(A).unwrap().set_faith(20000);
+            w.edit_player(A, |player| player.set_faith(20000));
             city
         });
         let cmd = Command::City(CityOrder::Purchase {
@@ -301,11 +298,10 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         civic(w, "mobilization");
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::IronWorking.index());
-        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 45;
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::IronWorking.index()));
+        w.edit_player(A, |player| {
+            player.strategic_stock[ResourceKind::Iron.index()] = 45
+        });
         city
     });
     let army = Formation {
@@ -388,10 +384,12 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             w.add_city_building(city, building("military_academy"));
             civic(w, "nationalism");
             civic(w, "mobilization");
-            let player = w.player_facts_mut(A).unwrap();
-            player.techs.insert(TechKind::IronWorking.index());
-            let player = w.player_mut(A).unwrap();
-            player.strategic_stock[ResourceKind::Iron.index()] = iron;
+            w.edit_player_facts(A, |player| {
+                player.techs.insert(TechKind::IronWorking.index());
+            });
+            w.edit_player(A, |player| {
+                player.strategic_stock[ResourceKind::Iron.index()] = iron;
+            });
             city
         });
         for kind in [UnitKind::Warrior, UnitKind::Swordsman] {

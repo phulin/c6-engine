@@ -164,11 +164,10 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     )
     .unwrap();
     w.move_unit(veteran, plots[0]);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::Archery.index());
-    w.player_mut(ROME).unwrap().set_gold(100000);
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(c6_core::TechKind::Archery.index())
+    });
+    w.edit_player(ROME, |player| player.set_gold(100000));
     assert_eq!(
         w.state()
             .players()
@@ -225,7 +224,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     // 37.92 Archer strength plus a Warrior and Galley. The fractional
     // treasury share survives until the combined score is truncated.
     for (gold, expected) in [(1200, 87), (1800, 88)] {
-        w.player_mut(ROME).unwrap().set_gold(gold);
+        w.edit_player(ROME, |player| player.set_gold(gold));
         crate::combat::history::snapshot(&mut w, ROME);
         assert_eq!(
             w.state()
@@ -318,7 +317,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(ROME).unwrap().leader = Some(c6_rules::Leader::Shaka);
+    w.edit_player_facts(ROME, |facts| facts.leader = Some(c6_rules::Leader::Shaka));
     let plots = ring(w.state(), capital(w.state(), ROME));
     history::snapshot(&mut w, ROME);
     let baseline = w

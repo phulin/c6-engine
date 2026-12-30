@@ -18,7 +18,7 @@ fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     found(w, C, 21);
-    w.player_mut(C).unwrap().city_state = Some(identity);
+    w.edit_player(C, |player| player.city_state = Some(identity));
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
     city
@@ -38,13 +38,13 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = base(w, CityState::Ngazargamu);
         found(w, d, 9);
-        w.player_mut(d).unwrap().city_state = Some(CityState::Lahore);
+        w.edit_player(d, |player| player.city_state = Some(CityState::Lahore));
         w.set_met(A, d);
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
         // Purchase quotes require a legal training site and unlocked units.
         w.set_terrain(plot(1), Terrain::Coast, false);
-        w.player_mut(A).unwrap().set_gold(6400);
+        w.edit_player(A, |player| player.set_gold(6400));
         let kind = r
             .districts
             .iter()
@@ -60,7 +60,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             },
         );
         let resource = r.unit(UnitKind::Bomber).prereq_resource.unwrap();
-        w.player_mut(A).unwrap().strategic_stock[resource.index()] = 20;
+        w.edit_player(A, |player| player.strategic_stock[resource.index()] = 20);
         home
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -91,12 +91,13 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        let player = world.player_facts_mut(A).unwrap();
-        for kind in [UnitKind::BatteringRam, UnitKind::Galley, UnitKind::Bomber] {
-            player
-                .techs
-                .insert(r.unit(kind).prereq_tech.unwrap().index());
-        }
+        world.edit_player_facts(A, |player| {
+            for kind in [UnitKind::BatteringRam, UnitKind::Galley, UnitKind::Bomber] {
+                player
+                    .techs
+                    .insert(r.unit(kind).prereq_tech.unwrap().index());
+            }
+        })
     }
     sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -177,10 +178,12 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
         let (mut sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Valletta);
             if key == "tsikhe" {
-                let p = w.player_facts_mut(A).unwrap();
-                p.leader = Some(Leader::Tamar);
-                let p = w.player_mut(A).unwrap();
-                p.unique_buildings.insert(kind.index());
+                w.edit_player_facts(A, |p| {
+                    p.leader = Some(Leader::Tamar);
+                });
+                w.edit_player(A, |p| {
+                    p.unique_buildings.insert(kind.index());
+                });
                 w.edit_city(city, |c| {
                     c.buildings.insert(BuildingKind::AncientWalls.index());
                     c.buildings.insert(building("medieval_walls").index());
@@ -188,11 +191,13 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                     c.outer_hp = 200;
                 });
             }
-            let p = w.player_mut(A).unwrap();
-            p.set_faith(cost);
+            w.edit_player(A, |p| {
+                p.set_faith(cost);
+            });
             if let Some(t) = r.building(kind).prereq_tech {
-                let p = w.player_facts_mut(A).unwrap();
-                p.techs.insert(t.index());
+                w.edit_player_facts(A, |p| {
+                    p.techs.insert(t.index());
+                });
             }
             city
         });
@@ -242,16 +247,18 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         );
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(c6_core::TechKind::Computers.index());
-        p.techs.insert(
-            r.building(BuildingKind::Barracks)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
-        let p = w.player_mut(A).unwrap();
-        p.set_faith(20_000);
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(c6_core::TechKind::Computers.index());
+            p.techs.insert(
+                r.building(BuildingKind::Barracks)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+        });
+        w.edit_player(A, |p| {
+            p.set_faith(20_000);
+        });
         city
     });
     let barrier = building("flood_barrier");
@@ -280,11 +287,11 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .congress_mut()
-        .resolutions
-        .push(Resolution {
-            target: Target::CityStates(CityState::Valletta.category()),
-            support: false,
+        .edit_congress(|congress| {
+            congress.resolutions.push(Resolution {
+                target: Target::CityStates(CityState::Valletta.category()),
+                support: false,
+            })
         });
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));

@@ -108,17 +108,19 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
         w.initialize_teams(&TEAMS).unwrap();
         let tech = TechKind::Archery;
         let civic = CivicKind::Craftsmanship;
-        let p = w.player_mut(A).unwrap();
-        p.set_current_tech(Some(tech));
-        p.set_current_civic(Some(civic));
+        w.edit_player(A, |p| {
+            p.set_current_tech(Some(tech));
+            p.set_current_civic(Some(civic));
+        });
         let cost = progression::scaled_research_cost(
             r.tech(tech).cost,
             r.tech(tech).era,
             w.state().world_era(),
         );
-        let p = w.player_mut(C).unwrap();
-        p.set_current_tech(Some(tech));
-        p.tech_progress[tech.index()] = cost - 1;
+        w.edit_player(C, |p| {
+            p.set_current_tech(Some(tech));
+            p.tech_progress[tech.index()] = cost - 1;
+        });
         assert_eq!(progression::credit_science(w, A, 100000), Some(tech));
         assert_eq!(progression::credit_culture(w, A, 100000), Some(civic));
         assert!(!progression::boost_civic(w, C, civic));
@@ -158,21 +160,23 @@ fn pooled_capitals_and_individual_thresholds_report_a_team_representative() {
     assert!(
         team_result(|w, _| {
             for id in [A, C] {
-                w.player_mut(id).unwrap().diplomatic_victory_points = 10
+                w.edit_player(id, |p| p.diplomatic_victory_points = 10)
             }
         })
         .is_none()
     );
     let diplomatic =
-        team_result(|w, _| w.player_mut(C).unwrap().diplomatic_victory_points = 20).unwrap();
+        team_result(|w, _| w.edit_player(C, |player| player.diplomatic_victory_points = 20))
+            .unwrap();
     assert_eq!(
         (diplomatic.kind, diplomatic.winner),
         (VictoryKind::Diplomacy, A)
     );
     let science = team_result(|w, _| {
-        let p = w.player_mut(C).unwrap();
-        p.space.space_stage = 4;
-        p.space.expedition_distance = c6_rules::SpaceProject::DISTANCE;
+        w.edit_player(C, |p| {
+            p.space.space_stage = 4;
+            p.space.expedition_distance = c6_rules::SpaceProject::DISTANCE;
+        });
     })
     .unwrap();
     assert_eq!((science.kind, science.winner), (VictoryKind::Science, A));
@@ -184,7 +188,7 @@ fn score_sums_alive_members_and_breaks_ties_by_team_id() {
         let v = team_result(|w, _| {
             w.set_turn(201);
             for (id, score) in [(A, 20), (B, single), (C, 20)] {
-                w.player_mut(id).unwrap().save_score(201, score)
+                w.edit_player(id, |player| player.save_score(201, score))
             }
         })
         .unwrap();
@@ -210,10 +214,11 @@ fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_team
     assert_eq!((v.kind, v.winner), (VictoryKind::Religion, A));
     let v = team_result(|w, _| {
         w.set_met(C, B);
-        w.player_mut(A).unwrap().set_lifetime_culture(90000);
-        let p = w.player_mut(C).unwrap();
-        p.tourism.from.resize(3, Default::default());
-        p.tourism.from[B.index()].visitors = 2;
+        w.edit_player(A, |player| player.set_lifetime_culture(90000));
+        w.edit_player(C, |p| {
+            p.tourism.from.resize(3, Default::default());
+            p.tourism.from[B.index()].visitors = 2;
+        });
     })
     .unwrap();
     assert_eq!((v.kind, v.winner), (VictoryKind::Culture, A));
@@ -258,10 +263,9 @@ mod wars {
             spawn(w, D, UnitKind::Settler, 21);
             w.set_met(A, B);
             for p in [B, D] {
-                w.player_facts_mut(p)
-                    .unwrap()
-                    .civics
-                    .insert(CivicKind::CivilService.index());
+                w.edit_player_facts(p, |facts| {
+                    facts.civics.insert(CivicKind::CivilService.index())
+                });
             }
         });
         let mut sim = reload(&sim, B, 1);
@@ -368,9 +372,10 @@ mod wars {
         use c6_rules::{Age, Dedication};
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
-            let player = w.player_facts_mut(A).unwrap();
-            player.ages.age = Age::Golden;
-            player.ages.dedications.insert(Dedication::ToArms as usize);
+            w.edit_player_facts(A, |player| {
+                player.ages.age = Age::Golden;
+                player.ages.dedications.insert(Dedication::ToArms as usize);
+            });
         });
         sim.execute(
             A,
@@ -487,10 +492,9 @@ mod wars {
             setup(w);
             w.set_met(C, B);
             w.set_alive(D, false);
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(CivicKind::ForeignTrade.index());
+            w.edit_player_facts(A, |facts| {
+                facts.civics.insert(CivicKind::ForeignTrade.index())
+            });
             let mut h = w.state().diplomacy().get(A, B).history;
             h.denounced_on = Some(1);
             w.set_diplomatic_history(A, B, h);
@@ -546,10 +550,9 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         let home = found(w, A, 2);
         found(w, B, 18);
         let city = found(w, C, 11);
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(CivicKind::DiplomaticService.index());
+        w.edit_player_facts(A, |facts| {
+            facts.civics.insert(CivicKind::DiplomaticService.index())
+        });
         economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(UnitKind::Spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);
@@ -601,16 +604,21 @@ fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
             w.initialize_teams(&TEAMS).unwrap();
             if nested {
                 let era = w.state().world_era();
-                let p = w.player_mut(C).unwrap();
-                p.tech_progress[tech.index()] =
-                    progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era) - 1;
-                p.civic_progress[civic.index()] =
-                    progression::scaled_research_cost(r.civic(civic).cost, r.civic(civic).era, era)
-                        - 1;
+                w.edit_player(C, |p| {
+                    p.tech_progress[tech.index()] =
+                        progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era)
+                            - 1;
+                    p.civic_progress[civic.index()] = progression::scaled_research_cost(
+                        r.civic(civic).cost,
+                        r.civic(civic).era,
+                        era,
+                    ) - 1;
+                });
             }
-            let p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(tech));
-            p.set_current_civic(Some(civic));
+            w.edit_player(A, |p| {
+                p.set_current_tech(Some(tech));
+                p.set_current_civic(Some(civic));
+            });
             assert_eq!(progression::credit_science(w, A, 100000), Some(tech));
             assert_eq!(progression::credit_culture(w, A, 100000), Some(civic));
         });

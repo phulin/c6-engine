@@ -525,10 +525,10 @@ pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
     } else {
         total
     };
-    if i64::from(p.tourism.departed) != left
-        && let Some(p) = world.player_mut(actor)
-    {
-        p.tourism.departed = left as i32;
+    if i64::from(p.tourism.departed) != left {
+        world.try_edit_player(actor, |p| {
+            p.tourism.departed = left as i32;
+        });
     }
 }
 
@@ -545,7 +545,7 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     };
     let domestic = domestic_tourists(s, actor) as i32;
     if p.tourism.last_domestic != domestic {
-        world.player_mut(actor).unwrap().tourism.last_domestic = domestic;
+        world.edit_player(actor, |player| player.tourism.last_domestic = domestic);
     }
 }
 
@@ -607,12 +607,13 @@ fn apply_output(world: &mut WorldMut<'_>, actor: PlayerId, out: Output) {
     if !out.records.entries.is_empty()
         || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8)
     {
-        let p = world.player_mut(actor).unwrap();
-        let progress = &mut p.tourism;
-        out.records.apply(&mut progress.locations);
-        if !targets.is_empty() {
-            progress.alliance_q8 = shared_q8;
-        }
+        world.edit_player(actor, |p| {
+            let progress = &mut p.tourism;
+            out.records.apply(&mut progress.locations);
+            if !targets.is_empty() {
+                progress.alliance_q8 = shared_q8;
+            }
+        });
     }
     for i in targets.iter_ones() {
         let s = world.state();
@@ -664,18 +665,19 @@ fn apply_output(world: &mut WorldMut<'_>, actor: PlayerId, out: Output) {
         // DistributeTourists includes all living majors. GetTouristsTo
         // separately filters by contact for dominance and victory.
         let at_locations = visitor_count(s, actor, false) as i32;
-        let p = world.player_mut(actor).unwrap();
-        let n = p.cumulative_tourism.len();
-        let progress = &mut p.tourism;
-        locations::distribute(&mut progress.locations, at_locations);
-        progress.dominant_over = mask;
-        progress.last_visitors = visitors as i32;
-        if !changed.is_empty() {
-            progress.from.resize(n, Default::default());
-            for i in changed.iter_ones() {
-                progress.from[i].turns_until_dominant = timers[i];
+        world.edit_player(actor, |p| {
+            let n = p.cumulative_tourism.len();
+            let progress = &mut p.tourism;
+            locations::distribute(&mut progress.locations, at_locations);
+            progress.dominant_over = mask;
+            progress.last_visitors = visitors as i32;
+            if !changed.is_empty() {
+                progress.from.resize(n, Default::default());
+                for i in changed.iter_ones() {
+                    progress.from[i].turns_until_dominant = timers[i];
+                }
             }
-        }
+        });
     }
 }
 
@@ -712,18 +714,18 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
         return;
     };
     let (whole, flow, delta) = projected_flow(s, p, other, gain);
-    if (gain != 0 || delta != 0)
-        && let Some(p) = world.player_mut(actor)
-    {
-        p.cumulative_tourism[i] = whole;
-        let n = p.cumulative_tourism.len();
-        p.tourism.from.resize(n, Default::default());
-        p.tourism.from[i] = flow;
+    if gain != 0 || delta != 0 {
+        world.try_edit_player(actor, |p| {
+            p.cumulative_tourism[i] = whole;
+            let n = p.cumulative_tourism.len();
+            p.tourism.from.resize(n, Default::default());
+            p.tourism.from[i] = flow;
+        });
     }
-    if delta != 0
-        && let Some(source) = world.player_mut(id)
-    {
-        source.tourism.departed += delta;
+    if delta != 0 {
+        world.try_edit_player(id, |source| {
+            source.tourism.departed += delta;
+        });
     }
 }
 

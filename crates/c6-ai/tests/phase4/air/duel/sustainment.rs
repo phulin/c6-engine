@@ -146,7 +146,9 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         let strip = strip(w, B, p);
         let interceptor = plane(w, B, UnitKind::Fighter, strip);
         w.patrol(interceptor, Some(target));
-        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 0;
+        w.edit_player(A, |player| {
+            player.strategic_stock[ResourceKind::Aluminum.index()] = 0
+        });
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
@@ -191,9 +193,9 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
         let reserve = fleet::offshore(w.state(), rome).0;
         spawn_at(w, B, UnitKind::Ironclad, reserve);
         // Two consumers and seven units of overreservation give a 450% deficit.
-        w.player_mut(B)
-            .unwrap()
-            .change_reserved_resource(ResourceKind::Coal, 7);
+        w.edit_player(B, |player| {
+            player.change_reserved_resource(ResourceKind::Coal, 7)
+        });
         economy::power::settle(w, B);
         (bomber, target, ship)
     });
@@ -224,15 +226,16 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
         let sector = strip_site(w.state(), site, 3, 4);
         w.patrol(fighter, Some(sector));
         {
-            let c = w.climate_mut();
-            c.phase = 1;
-            c.account_mut(A).fuels.push(Fuel {
-                resource: ResourceKind::Coal,
-                total: Consumption {
-                    raw_q8: 256000,
-                    weighted_q8: 256000,
-                },
-                turn: Default::default(),
+            w.edit_climate(|c| {
+                c.phase = 1;
+                c.account_mut(A).fuels.push(Fuel {
+                    resource: ResourceKind::Coal,
+                    total: Consumption {
+                        raw_q8: 256000,
+                        weighted_q8: 256000,
+                    },
+                    turn: Default::default(),
+                });
             });
         };
         (rome, base, fighter, site)
@@ -291,7 +294,9 @@ fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consu
         let survivor = plane(w, A, UnitKind::Fighter, Base::Center(rome));
         w.edit_unit(ship, |u| u.hp = 50);
         w.set_fallout(port, 3);
-        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 1;
+        w.edit_player(A, |player| {
+            player.strategic_stock[ResourceKind::Aluminum.index()] = 1
+        });
         (ship, deck, patrol, survivor)
     });
     pass_to(&mut sim, A);

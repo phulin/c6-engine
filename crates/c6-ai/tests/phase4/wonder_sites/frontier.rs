@@ -63,7 +63,7 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         .unwrap()
         .kind;
     let (sim, (city, other, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Pericles);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Pericles));
         let city = found(w, A, 4);
         let other = found(w, A, 11);
         let rival = found(w, B, 18);
@@ -169,10 +169,11 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         w.add_city_building(second, BuildingKind::Granary);
         w.set_river(plot(13), c6_core::Direction::East);
         for b in [BuildingKind::WaterMill, BuildingKind::AncientWalls] {
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(r.building(b).prereq_tech.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts
+                    .techs
+                    .insert(r.building(b).prereq_tech.unwrap().index())
+            });
             assert!(
                 economy::can_produce(r, w.state(), second, ProductionItem::Building(b)).is_ok()
             );

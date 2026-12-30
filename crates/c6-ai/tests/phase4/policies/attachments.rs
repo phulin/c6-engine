@@ -28,10 +28,9 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(policy.prereq_civic.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.civics.insert(policy.prereq_civic.unwrap().index())
+            });
             if farm {
                 w.set_improvement(plot(3), c6_core::ImprovementKind::Farm);
                 if damaged {
@@ -111,7 +110,7 @@ fn martial_law_and_propaganda_stack_with_the_fascist_overall_modifier() {
         let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().set_government(gov.kind);
+            w.edit_player(A, |player| player.set_government(gov.kind));
             slot(w, cards);
             w.set_war(A, B, true);
             w.set_world_era(c6_rules::Era::Medieval);

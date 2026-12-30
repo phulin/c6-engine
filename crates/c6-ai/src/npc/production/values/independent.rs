@@ -53,26 +53,21 @@ fn independent(
         .available_buildings()
         .find(|b| b.key == "museum_art")
         .unwrap();
-    w.player_facts_mut(actor)
-        .unwrap()
-        .civics
-        .insert(museum.prereq_civic.unwrap().index());
-    w.player_facts_mut(actor)
-        .unwrap()
-        .techs
-        .insert(TechKind::Writing.index());
+    w.edit_player_facts(actor, |facts| {
+        facts.civics.insert(museum.prereq_civic.unwrap().index())
+    });
+    w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Writing.index()));
     w.add_city_building(second, BuildingKind::AncientWalls);
-    w.player_mut(major).unwrap().highest_melee_strength = 75;
-    w.player_facts_mut(actor).unwrap().era = Era::Modern;
-    w.player_facts_mut(actor)
-        .unwrap()
-        .techs
-        .insert(TechKind::Castles.index());
+    w.edit_player(major, |player| player.highest_melee_strength = 75);
+    w.edit_player_facts(actor, |facts| facts.era = Era::Modern);
+    w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Castles.index()));
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
-        w.congress_mut().resolutions.push(Resolution {
-            target: Target::District(DistrictKind::CityCenter),
-            support: true,
+        w.edit_congress(|congress| {
+            congress.resolutions.push(Resolution {
+                target: Target::District(DistrictKind::CityCenter),
+                support: true,
+            })
         });
         for (index, (id, kind)) in [(first, museum.kind), (second, BuildingKind::MedievalWalls)]
             .into_iter()
@@ -155,12 +150,13 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                         ..template
                     });
                 }
-                let player = w.player_facts_mut(p).unwrap();
-                player.era = Era::Modern;
-                if known {
-                    player.civics.insert(museum.prereq_civic.unwrap().index());
-                    player.techs.insert(TechKind::Writing.index());
-                }
+                w.edit_player_facts(p, |player| {
+                    player.era = Era::Modern;
+                    if known {
+                        player.civics.insert(museum.prereq_civic.unwrap().index());
+                        player.techs.insert(TechKind::Writing.index());
+                    }
+                })
             },
             |eval| {
                 for b in [museum, r.building(BuildingKind::Library)] {

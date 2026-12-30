@@ -18,7 +18,7 @@ fn encounter(own: UnitKind, other: UnitKind) -> (Simulator, (UnitId, UnitId)) {
         found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::GenghisKhan));
         let a = spawn(w, A, own, 7);
         let b = spawn(w, B, other, 8);
         w.edit_unit(b, |u| u.hp = 1);
@@ -147,7 +147,7 @@ fn strength_grant_requires_matching_tags_on_the_subject_and_works_on_defense() {
             let b = spawn(w, B, UnitKind::Warrior, 6);
             let scores = |w: &WorldMut<'_>| [true, false].map(|atk| strength(w, a, b, atk, mode));
             let before = scores(w);
-            w.player_facts_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
+            w.edit_player_facts(A, |facts| facts.leader = Some(Leader::GenghisKhan));
             assert_eq!(scores(w), before.map(|n| n + bonus), "{own:?}");
         });
     }
@@ -160,11 +160,13 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::GenghisKhan));
         w.set_war(A, B, true);
         let ordu = r.buildings.iter().find(|b| b.key == "ordu").unwrap().kind;
         w.add_city_building(city, ordu);
-        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Horses.index()] = 10;
+        w.edit_player(A, |player| {
+            player.strategic_stock[c6_core::ResourceKind::Horses.index()] = 10
+        });
         economy::complete_item(w, city, c6_sim::state::ProductionItem::Unit(k));
         let guard = w
             .state()

@@ -93,11 +93,10 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     let p = ring[0];
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA).unwrap().set_gold(100000);
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::Archery.index());
+    w.edit_player(CHINA, |player| player.set_gold(100000));
+    w.edit_player_facts(CHINA, |facts| {
+        facts.techs.insert(c6_core::TechKind::Archery.index())
+    });
     w.set_improvement(p, ImprovementKind::Fort);
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Slinger, p, None);
     let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, p, None);
@@ -124,16 +123,17 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
     let mut w = s.world_mut(&mut context);
     let mut kind = UnitKind::Warrior;
     {
-        let player = w.player_mut(CHINA).unwrap();
-        player.set_gold(1000000);
-        while r.unit(kind).key != "line_infantry" {
-            kind = r.unit(kind).upgrade_to.unwrap();
-            player
-                .setup_facts()
-                .techs
-                .insert(r.unit(kind).prereq_tech.unwrap().index());
-        }
-        player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 40;
+        w.edit_player(CHINA, |player| {
+            player.set_gold(1000000);
+            while r.unit(kind).key != "line_infantry" {
+                kind = r.unit(kind).upgrade_to.unwrap();
+                player
+                    .setup_facts()
+                    .techs
+                    .insert(r.unit(kind).prereq_tech.unwrap().index());
+            }
+            player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 40;
+        });
     }
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, p, None);
     w.edit_unit(unit, |u| {
@@ -293,10 +293,9 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
     let center = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .civics
-        .insert(r.border_civic.unwrap().index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts.civics.insert(r.border_civic.unwrap().index())
+    });
     let foreign = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
     for foreign_first in [true, false] {

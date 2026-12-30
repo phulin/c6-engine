@@ -374,10 +374,9 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         let units = &sim.state().players().get(actor).unwrap().units;
         let sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.player_facts_mut(actor)
-                .unwrap()
-                .techs
-                .insert(c6_core::TechKind::Masonry.index());
+            w.edit_player_facts(actor, |facts| {
+                facts.techs.insert(c6_core::TechKind::Masonry.index())
+            });
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;

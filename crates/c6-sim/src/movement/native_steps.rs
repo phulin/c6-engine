@@ -56,10 +56,9 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     let from = set(from, a);
     let to = set(to, b);
     if a.0.is_water() || b.0.is_water() {
-        w.player_facts_mut(actor)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(actor, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
     }
     // The isolated run starts with a Settler and has its capital here
     // from turn two. In particular, probe four departs a city.
@@ -961,10 +960,9 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     let actor = PlayerId::new(0);
     let coast = PlotId::new(52);
     w.set_terrain(coast, Terrain::Coast, false);
-    w.player_facts_mut(actor)
-        .unwrap()
-        .techs
-        .insert(r.embark_tech.unwrap().index());
+    w.edit_player_facts(actor, |facts| {
+        facts.techs.insert(r.embark_tech.unwrap().index())
+    });
     let unit = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -1002,10 +1000,9 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
         }
         w.set_terrain(coast, Terrain::Coast, false);
         if embark {
-            w.player_facts_mut(actor)
-                .unwrap()
-                .techs
-                .insert(r.embark_tech.unwrap().index());
+            w.edit_player_facts(actor, |facts| {
+                facts.techs.insert(r.embark_tech.unwrap().index())
+            });
         }
         if cliff {
             w.set_cliff(coast, Direction::East);
@@ -2237,10 +2234,7 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         if claimed {
             w.claim_plot_for_city(city, coast);
         }
-        w.player_facts_mut(actor)
-            .unwrap()
-            .techs
-            .insert(TechKind::Sailing.index());
+        w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Sailing.index()));
         let unit = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
         w.edit_unit(unit, |u| u.embarked = true);
         crate::visibility::refresh_all(&mut w);

@@ -176,7 +176,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             w.base_aircraft(id, Base::Center(city));
             if access {
                 let resource = r.unit(UnitKind::Fighter).prereq_resource.unwrap();
-                w.player_mut(A).unwrap().strategic_stock[resource.index()] = 20;
+                w.edit_player(A, |player| player.strategic_stock[resource.index()] = 20);
             }
             id
         });
@@ -217,19 +217,21 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = snapshot.world_mut(&mut context);
         world.set_world_era(c6_rules::Era::Classical);
-        let player = world.player_facts_mut(A).unwrap();
-        player.ages.age = c6_rules::Age::Dark;
-        player
-            .civics
-            .insert(c6_core::CivicKind::PoliticalPhilosophy.index());
-        let player = world.player_mut(A).unwrap();
-        player.set_government(c6_core::GovernmentKind::Oligarchy);
-        let valor = r
-            .policies
-            .iter()
-            .find(|d| d.key == "twilight_valor")
-            .unwrap();
-        player.active_policies_mut().push(valor.kind);
+        world.edit_player_facts(A, |player| {
+            player.ages.age = c6_rules::Age::Dark;
+            player
+                .civics
+                .insert(c6_core::CivicKind::PoliticalPhilosophy.index());
+        });
+        world.edit_player(A, |player| {
+            player.set_government(c6_core::GovernmentKind::Oligarchy);
+            let valor = r
+                .policies
+                .iter()
+                .find(|d| d.key == "twilight_valor")
+                .unwrap();
+            player.active_policies_mut().push(valor.kind);
+        });
     }
     let mut resumed = Simulator::from_snapshot(snapshot);
     next(&mut resumed);

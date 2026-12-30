@@ -128,12 +128,14 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
         .kind;
     for moved in [false, true] {
         let (mut sim, unit) = scenario(&[Major; 2], |w| {
-            let p = w.player_facts_mut(A).unwrap();
-            p.leader = Some(Leader::Trajan);
-            let p = w.player_mut(A).unwrap();
-            p.unique_units.insert(legion.index());
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-            p.set_gold(100000);
+            w.edit_player_facts(A, |p| {
+                p.leader = Some(Leader::Trajan);
+            });
+            w.edit_player(A, |p| {
+                p.unique_units.insert(legion.index());
+                p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
+                p.set_gold(100000);
+            });
             found(w, A, 2);
             found(w, B, 19);
             let unit = spawn(w, A, legion, if moved { 2 } else { 3 });

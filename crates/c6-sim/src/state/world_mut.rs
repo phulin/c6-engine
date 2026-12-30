@@ -777,9 +777,9 @@ impl<'a> WorldMut<'a> {
             .iter()
             .any(|e| e.0 == city.plot)
         {
-            self.congress_mut()
-                .last_holy_majorities
-                .retain(|e| e.0 != city.plot);
+            self.edit_congress(|congress| {
+                congress.last_holy_majorities.retain(|e| e.0 != city.plot)
+            });
         }
         self.plot_changed(city.plot, true);
         Some(city)
@@ -949,10 +949,14 @@ impl<'a> WorldMut<'a> {
         &mut self.state.intelligence
     }
 
-    pub fn congress_mut(&mut self) -> &mut crate::state::congress::Congress {
+    pub fn edit_congress<R>(
+        &mut self,
+        edit: impl FnOnce(&mut crate::state::congress::Congress) -> R,
+    ) -> R {
+        let result = edit(&mut self.state.congress);
         self.runtime.changes.supply_changed = true;
         self.state.changed(Change::Congress);
-        &mut self.state.congress
+        result
     }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
@@ -1078,7 +1082,7 @@ impl<'a> WorldMut<'a> {
                             && p.envoys_considered
                     })
                 {
-                    self.player_mut(major).unwrap().envoys_considered = false;
+                    self.edit_player(major, |player| player.envoys_considered = false);
                 }
             }
             self.state.waypoints.clear();

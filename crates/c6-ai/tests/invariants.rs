@@ -181,15 +181,16 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             GovernmentKind::Chiefdom,
         ));
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
-        w.player_facts_mut(p0)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::IronWorking.index());
-        if let Some(p) = w.player_mut(p0) {
-            p.set_faith(3000);
-            p.set_gold(30_000);
-            p.strategic_stock[ResourceKind::Iron.index()] = 20;
-            p.set_governor_titles(1);
+        w.edit_player_facts(p0, |facts| {
+            facts.techs.insert(c6_core::TechKind::IronWorking.index())
+        });
+        {
+            w.try_edit_player(p0, |p| {
+                p.set_faith(3000);
+                p.set_gold(30_000);
+                p.strategic_stock[ResourceKind::Iron.index()] = 20;
+                p.set_governor_titles(1);
+            });
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(8, 3).unwrap();
@@ -359,9 +360,11 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             rules.resources.len(),
             GovernmentKind::Chiefdom,
         ));
-        if let Some(p) = w.player_mut(p0) {
-            p.trade_capacity = 1;
-            p.set_faith(30_000);
+        {
+            w.try_edit_player(p0, |p| {
+                p.trade_capacity = 1;
+                p.set_faith(30_000);
+            });
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(6, 3).unwrap();
@@ -429,7 +432,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         });
         w.add_city_building(c0, c6_core::BuildingKind::Shrine);
         let trader = w.spawn_unit(mk(p0, UnitKind::Trader, s0, 0));
-        w.player_facts_mut(p0).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
+        w.edit_player_facts(p0, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
         let prophet = w.spawn_unit(mk(p0, UnitKind::GreatProphet, hs_plot, 1));
         w.set_met(p0, p1);
         w.update_player_sight(p0, |p, b, _| {
@@ -541,7 +544,7 @@ fn nonspatial_writes_preserve_the_position_index() {
     let mut w = state.world_mut(&mut runtime);
     w.move_unit(unit, to);
     assert!(w.state().units_at(to).any(|u| u == unit));
-    w.player_mut(actor).unwrap().gold += 100;
+    w.edit_player(actor, |player| player.gold += 100);
     w.set_turn(10);
     w.gameplay_rng().below(10);
     assert_eq!(state.turn(), 10);

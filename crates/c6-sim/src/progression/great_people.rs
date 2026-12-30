@@ -98,9 +98,10 @@ fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Cl
     fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
     let earned = gains.map(|v| v * 25 / 64);
     if p.gp_earned != earned || p.gp_fractions != fractions {
-        let p = world.player_mut(actor).unwrap();
-        p.gp_earned = earned;
-        p.gp_fractions = fractions;
+        world.edit_player(actor, |p| {
+            p.gp_earned = earned;
+            p.gp_fractions = fractions;
+        });
     }
     Some(gains)
 }
@@ -257,9 +258,11 @@ pub(crate) fn project_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class
     if ctx.has_flag(RuleFlag::DisablePersonPoints) {
         return;
     }
-    if let Some(p) = w.player_mut(actor) {
-        let amount = &mut p.gp_earned[class as usize];
-        *amount = amount.saturating_add(points);
+    {
+        w.try_edit_player(actor, |p| {
+            let amount = &mut p.gp_earned[class as usize];
+            *amount = amount.saturating_add(points);
+        });
     }
     change_precise(w, actor, class, i64::from(points) * CENT);
 }
@@ -604,11 +607,10 @@ impl Order {
                 let spent = points - p.free_person_points_at_speed(w.state().game_speed());
                 if recruit(w, actor, offer, method, spent) {
                     let payment = i64::from(cost) * 100;
-                    let p = w.player_mut(actor).unwrap();
-                    match currency {
+                    w.edit_player(actor, |p| match currency {
                         Currency::Gold => p.change_gold(-payment),
                         Currency::Faith => p.change_faith(-payment),
-                    }
+                    })
                 }
             }
         }
@@ -789,8 +791,9 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         .sum_i32(TargetKind::Player, Channel::GpFavor);
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
-        let p = world.player_mut(actor).unwrap();
-        p.change_diplomatic_favor(bonus);
+        world.edit_player(actor, |p| {
+            p.change_diplomatic_favor(bonus);
+        });
     }
     pool::check_guarantee(world);
     true

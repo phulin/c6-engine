@@ -31,12 +31,14 @@ fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    let baseline = p.lifetime_culture;
-    p.set_science_overflow(117);
-    p.set_culture_overflow(119);
-    p.set_current_tech(Some(TechKind::Mining));
-    p.set_current_civic(Some(CivicKind::CodeOfLaws));
+    let baseline = w.edit_player(ROME, |p| {
+        let baseline = p.lifetime_culture;
+        p.set_science_overflow(117);
+        p.set_culture_overflow(119);
+        p.set_current_tech(Some(TechKind::Mining));
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        baseline
+    });
     assert_eq!(instant_science(&mut w, ROME, 2400), None);
     assert_eq!(instant_culture(&mut w, ROME, 1900), None);
     let p = w.state().players().get(ROME).unwrap();
@@ -47,13 +49,14 @@ fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
         instant_culture(&mut w, ROME, 105),
         Some(CivicKind::CodeOfLaws)
     );
-    let p = w.player_mut(ROME).unwrap();
-    assert_eq!((p.science_overflow, p.culture_overflow), (3, 5));
-    assert_eq!(p.lifetime_culture, baseline + 2000);
-    assert_eq!(p.tech_progress[TechKind::Mining.index()], 0);
-    assert_eq!(p.civic_progress[CivicKind::CodeOfLaws.index()], 0);
-    p.set_current_tech(Some(TechKind::Pottery));
-    p.set_current_civic(Some(CivicKind::ForeignTrade));
+    w.edit_player(ROME, |p| {
+        assert_eq!((p.science_overflow, p.culture_overflow), (3, 5));
+        assert_eq!(p.lifetime_culture, baseline + 2000);
+        assert_eq!(p.tech_progress[TechKind::Mining.index()], 0);
+        assert_eq!(p.civic_progress[CivicKind::CodeOfLaws.index()], 0);
+        p.set_current_tech(Some(TechKind::Pottery));
+        p.set_current_civic(Some(CivicKind::ForeignTrade));
+    });
     credit_science(&mut w, ROME, 0);
     credit_culture(&mut w, ROME, 0);
     let p = w.state().players().get(ROME).unwrap();
@@ -71,14 +74,15 @@ fn qins_construction_inspiration_can_finish_a_second_tree_without_spending_overf
     let mut w = s.world_mut(&mut context);
     let civic = CivicKind::GamesAndRecreation;
     for actor in [QIN, ROME] {
-        let p = w.player_mut(actor).unwrap();
-        p.set_techs(r.tech(TechKind::Construction).prereqs);
-        p.set_civics(r.civic(civic).prereqs);
-        p.set_current_civic(Some(civic));
-        p.set_current_tech(Some(TechKind::Construction));
-        p.set_culture_overflow(133);
-        p.set_science_overflow(211);
-        let baseline = p.lifetime_culture;
+        let baseline = w.edit_player(actor, |p| {
+            p.set_techs(r.tech(TechKind::Construction).prereqs);
+            p.set_civics(r.civic(civic).prereqs);
+            p.set_current_civic(Some(civic));
+            p.set_current_tech(Some(TechKind::Construction));
+            p.set_culture_overflow(133);
+            p.set_science_overflow(211);
+            p.lifetime_culture
+        });
         assert!(can_research_tech(
             r,
             w.state(),
@@ -123,11 +127,12 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
         .find(|(_, t)| *t == TechKind::Stirrups)
         .unwrap()
         .0;
-    let p = w.player_mut(QIN).unwrap();
-    p.setup_facts()
-        .civics
-        .insert(CivicKind::DefensiveTactics.index());
-    let score = p.ages.era_score;
+    let score = w.edit_player(QIN, |p| {
+        p.setup_facts()
+            .civics
+            .insert(CivicKind::DefensiveTactics.index());
+        p.ages.era_score
+    });
     w.set_turn(70);
     assert!(can_research_civic(r, w.state(), QIN, feudalism));
     grant_civic(&mut w, QIN, feudalism);
@@ -161,11 +166,12 @@ fn era_discount_settles_existing_progress_even_with_no_income() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.set_current_tech(Some(TechKind::Pottery));
-    p.set_current_civic(Some(CivicKind::CodeOfLaws));
-    p.set_science_overflow(0);
-    p.set_culture_overflow(0);
+    w.edit_player(ROME, |p| {
+        p.set_current_tech(Some(TechKind::Pottery));
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        p.set_science_overflow(0);
+        p.set_culture_overflow(0);
+    });
     assert!(!can_research_tech(r, w.state(), ROME, TechKind::Writing));
     assert!(!can_research_civic(
         r,
@@ -197,13 +203,14 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(QIN).unwrap();
-    p.set_techs(r.tech(TechKind::IronWorking).prereqs);
-    p.set_current_tech(Some(TechKind::IronWorking));
-    p.set_science_overflow(14407);
-    let civic = CivicKind::MedievalFaires;
-    p.set_civics(r.civic(civic).prereqs);
-    let titles = p.governor_titles;
+    let (titles, civic) = w.edit_player(QIN, |p| {
+        p.set_techs(r.tech(TechKind::IronWorking).prereqs);
+        p.set_current_tech(Some(TechKind::IronWorking));
+        p.set_science_overflow(14407);
+        let civic = CivicKind::MedievalFaires;
+        p.set_civics(r.civic(civic).prereqs);
+        (p.governor_titles, civic)
+    });
     grant_civic(&mut w, QIN, civic);
     grant_civic(&mut w, QIN, civic);
     assert_eq!(w.state().players().get(QIN).unwrap().era, Era::Ancient);
@@ -233,13 +240,14 @@ fn research_queues_keep_banked_income_and_skip_completed_tail_entries() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery, TechKind::Writing]);
-    p.set_civic_queue(&[
-        CivicKind::CodeOfLaws,
-        CivicKind::ForeignTrade,
-        CivicKind::Craftsmanship,
-    ]);
+    w.edit_player(ROME, |p| {
+        p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery, TechKind::Writing]);
+        p.set_civic_queue(&[
+            CivicKind::CodeOfLaws,
+            CivicKind::ForeignTrade,
+            CivicKind::Craftsmanship,
+        ]);
+    });
     grant_technology(&mut w, ROME, TechKind::Pottery);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     let p = w.state().players().get(ROME).unwrap();
@@ -281,12 +289,14 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(QIN).unwrap();
-    let civic = CivicKind::GamesAndRecreation;
-    p.set_techs(r.tech(TechKind::Construction).prereqs);
-    p.set_civics(r.civic(civic).prereqs);
-    p.set_tech_queue(&[TechKind::Construction, TechKind::Writing]);
-    p.set_civic_queue(&[civic, CivicKind::MilitaryTradition]);
+    let civic = w.edit_player(QIN, |p| {
+        let civic = CivicKind::GamesAndRecreation;
+        p.set_techs(r.tech(TechKind::Construction).prereqs);
+        p.set_civics(r.civic(civic).prereqs);
+        p.set_tech_queue(&[TechKind::Construction, TechKind::Writing]);
+        p.set_civic_queue(&[civic, CivicKind::MilitaryTradition]);
+        civic
+    });
     instant_culture(&mut w, QIN, 6803);
     grant_technology(&mut w, QIN, TechKind::Construction);
     let p = w.state().players().get(QIN).unwrap();
@@ -302,12 +312,13 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.set_governor_titles(limit - 1);
-    p.set_civics(r.civic(CivicKind::EarlyEmpire).prereqs);
-    p.set_current_civic(Some(CivicKind::EarlyEmpire));
+    w.edit_player(ROME, |p| {
+        p.set_governor_titles(limit - 1);
+        p.set_civics(r.civic(CivicKind::EarlyEmpire).prereqs);
+        p.set_current_civic(Some(CivicKind::EarlyEmpire));
+    });
     for civic in [CivicKind::EarlyEmpire, CivicKind::StateWorkforce] {
-        w.player_mut(ROME).unwrap().consider_governors();
+        w.edit_player(ROME, |player| player.consider_governors());
         grant_civic(&mut w, ROME, civic);
         let p = w.state().players().get(ROME).unwrap();
         assert_eq!(p.governor_titles, limit);

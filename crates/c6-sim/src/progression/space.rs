@@ -33,8 +33,9 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
     }
     match mission {
         SpaceProject::LagrangeLaser(_) => {
-            let p = world.player_mut(owner).unwrap();
-            p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
+            world.edit_player(owner, |p| {
+                p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
+            });
             return;
         }
         SpaceProject::TerrestrialLaser => {
@@ -62,7 +63,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
         .players()
         .iter()
         .any(|(_, p)| p.space.space_stage >= stage);
-    world.player_mut(owner).unwrap().space.space_stage = stage;
+    world.edit_player(owner, |player| player.space.space_stage = stage);
     ages::record(world, owner, Moment::SpaceMilestone { world_first });
 }
 
@@ -96,8 +97,9 @@ pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
     if speed == 0 {
         return;
     }
-    let p = world.player_mut(actor).unwrap();
-    p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
+    world.edit_player(actor, |p| {
+        p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
+    });
 
     if let Some(v) = crate::lifecycle::science(world.state(), actor) {
         world.claim_victory(v);

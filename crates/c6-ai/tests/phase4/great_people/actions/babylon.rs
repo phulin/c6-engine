@@ -67,10 +67,12 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         .unwrap();
     let (mut sim, city, gp) = setup("shah_jahan", None, |w, _| {
         w.set_river(plot(3), c6_core::Direction::East);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(def.prereq_tech.unwrap().index());
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(10150);
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(def.prereq_tech.unwrap().index());
+        });
+        w.edit_player(A, |p| {
+            p.set_gold(10150);
+        });
     });
     let item = ProductionItem::Wonder {
         kind: def.kind,
@@ -446,7 +448,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
 fn tange_reads_mali_center_faith_and_ignores_food() {
     let r = stock_rules();
     let (mut sim, city, gp) = setup("kenzo_tange", Some(DistrictRole::Center), |w, _| {
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::MansaMusa);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::MansaMusa));
         // GOTM 226, second city at 2888. Its six neighbors are three
         // flat deserts, two desert hills and a desert mountain.
         for (n, p) in w

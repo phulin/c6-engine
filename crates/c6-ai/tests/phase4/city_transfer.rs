@@ -23,20 +23,22 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
-    let p = w.player_facts_mut(owner).unwrap();
-    p.leader = Some(leader);
-    let p = w.player_mut(owner).unwrap();
-    for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
-        match unlock {
-            c6_rules::Unlock::District(d, _) => {
-                p.unique_districts.insert(d.index());
+    w.edit_player_facts(owner, |p| {
+        p.leader = Some(leader);
+    });
+    w.edit_player(owner, |p| {
+        for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
+            match unlock {
+                c6_rules::Unlock::District(d, _) => {
+                    p.unique_districts.insert(d.index());
+                }
+                c6_rules::Unlock::Building(b, _) => {
+                    p.unique_buildings.insert(b.index());
+                }
+                _ => {}
             }
-            c6_rules::Unlock::Building(b, _) => {
-                p.unique_buildings.insert(b.index());
-            }
-            _ => {}
         }
-    }
+    })
 }
 
 fn conquer(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
@@ -119,12 +121,13 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
         insert(w, id, DistrictKind::HolySite, plot(9), false);
         insert(w, id, district("government"), PlotId::new(2 * 24 + 8), true);
         w.add_city_building(id, gov);
-        let p = w.player_mut(B).unwrap();
-        p.government_legacies
-            .insert(GovernmentKind::Oligarchy.index());
-        p.set_government(GovernmentKind::Autocracy);
-        p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
-        p.last_policy_change = Some(1);
+        w.edit_player(B, |p| {
+            p.government_legacies
+                .insert(GovernmentKind::Oligarchy.index());
+            p.set_government(GovernmentKind::Autocracy);
+            p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
+            p.last_policy_change = Some(1);
+        });
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();

@@ -30,10 +30,9 @@ fn game<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
     })
 }
 fn trade(w: &mut WorldMut<'_>, who: PlayerId) {
-    w.player_facts_mut(who)
-        .unwrap()
-        .civics
-        .insert(CivicKind::ForeignTrade.index());
+    w.edit_player_facts(who, |facts| {
+        facts.civics.insert(CivicKind::ForeignTrade.index())
+    });
 }
 fn denounced(w: &mut WorldMut<'_>, by: PlayerId, target: PlayerId, turn: u32) {
     let mut history = w.state().diplomacy().get(by, target).history;
@@ -132,9 +131,10 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
     let (mut s, ()) = game(|w| {
         trade(w, A);
         denounced(w, B, C, 10);
-        let p = w.player_facts_mut(B).unwrap();
-        p.ages.age = Age::Golden;
-        p.ages.dedications.insert(Dedication::ToArms as usize);
+        w.edit_player_facts(B, |p| {
+            p.ages.age = Age::Golden;
+            p.ages.dedications.insert(Dedication::ToArms as usize);
+        });
         agreement(w, C, D, Some(Alliance::Cultural));
         w.set_met(A, E);
         w.add_envoys(A, E, 3);
@@ -218,7 +218,7 @@ fn an_intervening_declaration_invalidates_consent_without_transferring_money() {
     let (mut s, ()) = game(|w| {
         trade(w, A);
         denounced(w, A, C, 5);
-        w.player_mut(A).unwrap().set_gold(3000);
+        w.edit_player(A, |player| player.set_gold(3000));
     });
     let mut t = joint(Formal);
     t.give.gold = 30;
@@ -240,7 +240,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
         trade(w, A);
         denounced(w, A, C, 1);
         denounced(w, A, D, 1);
-        w.player_mut(A).unwrap().set_gold(100_000);
+        w.edit_player(A, |player| player.set_gold(100_000));
     });
     let mut t = joint(Formal);
     t.give.gold_per_turn = 1;
@@ -375,9 +375,10 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
             if met {
                 w.set_met(A, C);
                 denounced(w, A, C, 5);
-                let p = w.player_facts_mut(A).unwrap();
-                p.ages.age = Age::Golden;
-                p.ages.dedications.insert(Dedication::ToArms as usize);
+                w.edit_player_facts(A, |p| {
+                    p.ages.age = Age::Golden;
+                    p.ages.dedications.insert(Dedication::ToArms as usize);
+                });
             }
         });
         assert_eq!(

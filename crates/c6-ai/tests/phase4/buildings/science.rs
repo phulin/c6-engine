@@ -5,17 +5,19 @@ use c6_sim::state::ProductionItem::{Project, RepairDistrict};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    *w.player_mut(A).unwrap().active_policies_mut() = keys
-        .iter()
-        .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
-        .collect();
+    w.edit_player(A, |player| {
+        *player.active_policies_mut() = keys
+            .iter()
+            .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
+            .collect()
+    });
 }
 
 #[test]
 fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
     let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Trajan);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Trajan));
         let city = found(w, A, 4);
         let host = found(w, A, 11);
         found(w, B, 18);
@@ -160,7 +162,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             .kind,
     );
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
         let city = found(w, A, 4);
         let home = found(w, A, 11);
         found(w, B, 18);

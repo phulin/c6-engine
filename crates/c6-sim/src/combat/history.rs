@@ -46,12 +46,13 @@ pub(crate) fn snapshot(w: &mut WorldMut<'_>, actor: PlayerId) {
         || p.air_military_strength != air
         || p.naval_military_strength != sea
     {
-        let player = w.player_mut(actor).unwrap();
-        player.military_strength = total;
-        player.air_military_strength = air;
-        player.naval_military_strength = sea;
-        player.land_military_strength = land;
-        player.military_strength_without_gold = net;
+        w.edit_player(actor, |player| {
+            player.military_strength = total;
+            player.air_military_strength = air;
+            player.naval_military_strength = sea;
+            player.land_military_strength = land;
+            player.military_strength_without_gold = net;
+        });
     }
 }
 
@@ -67,16 +68,17 @@ pub(crate) fn trained(w: &mut WorldMut<'_>, id: UnitId) {
     let melee = weapon_strength(r, s, u, AttackMode::Melee) as i16;
     let ranged = weapon_strength(r, s, u, AttackMode::Ranged) as i16;
     let bombard = weapon_strength(r, s, u, AttackMode::Bombard) as i16;
-    let p = w.player_mut(u.owner).unwrap();
-    if bombard > p.highest_bombard_strength {
-        p.highest_bombard_strength = bombard;
-    }
-    if melee > p.highest_melee_strength {
-        p.highest_melee_strength = melee;
-    }
-    if ranged > p.highest_ranged_strength {
-        p.highest_ranged_strength = ranged;
-    }
+    w.edit_player(u.owner, |p| {
+        if bombard > p.highest_bombard_strength {
+            p.highest_bombard_strength = bombard;
+        }
+        if melee > p.highest_melee_strength {
+            p.highest_melee_strength = melee;
+        }
+        if ranged > p.highest_ranged_strength {
+            p.highest_ranged_strength = ranged;
+        }
+    })
 }
 
 /// Targets::UnitKilled checks the attacker first, then the primary defender.

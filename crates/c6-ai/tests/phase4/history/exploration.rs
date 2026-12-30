@@ -110,7 +110,9 @@ fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
 #[test]
 fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
     let (mut sim, (b, c, trader, second)) = scenario(&[PlayerKind::Major; 3], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
+        w.edit_player_facts(A, |facts| {
+            facts.leader = Some(c6_rules::Leader::GenghisKhan)
+        });
         let (_, b, trader) = super::super::trade::setup(w, 7);
         let c = found(w, C, 12);
         w.set_met(A, C);

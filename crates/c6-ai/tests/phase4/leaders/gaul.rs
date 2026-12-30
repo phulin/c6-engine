@@ -9,14 +9,16 @@ use c6_sim::{
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let r = stock_rules();
-    let p = w.player_facts_mut(A).unwrap();
-    p.leader = Some(Leader::Ambiorix);
-    let p = w.player_mut(A).unwrap();
-    let kind = r
-        .leader(p.leader)
-        .unwrap()
-        .district(DistrictKind::IndustrialZone);
-    p.unique_districts.insert(kind.index());
+    w.edit_player_facts(A, |p| {
+        p.leader = Some(Leader::Ambiorix);
+    });
+    w.edit_player(A, |p| {
+        let kind = r
+            .leader(p.leader)
+            .unwrap()
+            .district(DistrictKind::IndustrialZone);
+        p.unique_districts.insert(kind.index());
+    });
     let city = found(w, A, 3);
     found(w, B, 16);
     w.claim_plot_for_city(city, plot(5));
@@ -35,9 +37,10 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         assert!(can_produce(r, w.state(), city, item).is_err());
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::IronWorking.index());
-        p.techs.insert(TechKind::Writing.index());
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::IronWorking.index());
+            p.techs.insert(TechKind::Writing.index());
+        });
         for district in [kind, DistrictKind::Campus] {
             assert_eq!(
                 can_produce(
@@ -126,10 +129,9 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
         w.set_improvement(plot(4), ImprovementKind::Mine);
         w.set_resource(plot(4), c6_core::ResourceKind::Iron);
         assert_eq!(adjacent(w.state()), 200);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::BronzeWorking.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::BronzeWorking.index())
+        });
         assert_eq!(adjacent(w.state()), 400);
         assert_eq!(
             economy::yields::plot_yields(r, w.state(), plot(4), Some(A)).culture,

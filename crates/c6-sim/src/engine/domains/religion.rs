@@ -101,9 +101,11 @@ impl Dispatch<'_> {
             ReligionOrder::LaunchInquisition { apostle } => {
                 let cost = religion::inquisition_cost(r, s, actor, apostle)?;
                 self.edit(|w| {
-                    if let Some(p) = w.player_mut(actor) {
-                        p.launched_inquisition = true;
-                        if let Some(rel) = p.religion {
+                    {
+                        if let Some(rel) = w.edit_player(actor, |p| {
+                            p.launched_inquisition = true;
+                            p.religion
+                        }) {
                             gossip::notify(w, Gossip::Inquisition(rel), actor, None);
                         }
                     }

@@ -19,7 +19,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
                 c.queue.clear();
                 c.production_overflow = 3900;
             });
-            w.player_mut(actor).unwrap().set_gold(0);
+            w.edit_player(actor, |player| player.set_gold(0));
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -242,7 +242,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
                 w.remove_unit(uid);
             }
             w.edit_city(city, |c| c.queue.clear());
-            w.player_mut(actor).unwrap().set_gold(100000);
+            w.edit_player(actor, |player| player.set_gold(100000));
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -312,7 +312,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         let city = p.capital;
         let mut sim = edit(&sim, |w| {
             w.transfer_city(other, actor);
-            w.player_mut(actor).unwrap().set_gold(0);
+            w.edit_player(actor, |player| player.set_gold(0));
             for id in [city, other] {
                 w.edit_city(id, |c| {
                     c.founded_turn = sim.state().turn() - 1;
@@ -427,7 +427,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
             c.queue.clear();
             c.production_overflow = 3900;
         });
-        w.player_mut(actor).unwrap().set_gold(0);
+        w.edit_player(actor, |player| player.set_gold(0));
     });
     let seat = npc.state.seat_mut(actor);
     seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -510,10 +510,12 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
         let home = v.own_city(v.player().capital).unwrap();
         let mut slingers = Vec::new();
         let mut sim = edit(&war, |w| {
-            let p = w.player_facts_mut(actor).unwrap();
-            p.techs.insert(c6_core::TechKind::Archery.index());
-            let p = w.player_mut(actor).unwrap();
-            p.set_gold(0);
+            w.edit_player_facts(actor, |p| {
+                p.techs.insert(c6_core::TechKind::Archery.index());
+            });
+            w.edit_player(actor, |p| {
+                p.set_gold(0);
+            });
 
             // The Move Unit node checks reach before deletion executes.
             // Start the free recruit at its goal to finish the tree now.

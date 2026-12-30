@@ -92,9 +92,9 @@ fn passed_claim() -> Simulator {
     let mut w = s.world_mut(&mut context);
     classical(&mut w);
     for actor in [ROME, QIN] {
-        w.player_mut(actor)
-            .unwrap()
-            .set_human_difficulty(Some(Difficulty::Prince));
+        w.edit_player(actor, |player| {
+            player.set_human_difficulty(Some(Difficulty::Prince))
+        });
     }
     // The rival keeps an unfulfilled objective through the rollover.
     assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
@@ -270,10 +270,8 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
         },
     });
     w.set_pantheon_founder(Some(QIN));
-    w.player_mut(ROME)
-        .unwrap()
-        .set_faith_precise(2500 * CENT + TICK);
-    w.player_mut(QIN).unwrap().set_faith(5000);
+    w.edit_player(ROME, |player| player.set_faith_precise(2500 * CENT + TICK));
+    w.edit_player(QIN, |player| player.set_faith(5000));
     let mut sim = restore(&state);
     rollover(&mut sim);
 
@@ -362,23 +360,24 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
     w.add_city_building(view(&sim, ROME).player().capital, BuildingKind::Library);
     let kind = CompetitionKind::WorldsFair;
     {
-        let c = w.congress_mut();
-        c.next_session = 301;
-        c.competitions.push(Competition {
-            kind,
-            stage: Stage::Active,
-            start: 271,
-            end: 301,
-            entrants: vec![
-                Entrant {
-                    player: ROME,
-                    score: 8,
-                },
-                Entrant {
-                    player: QIN,
-                    score: 9,
-                },
-            ],
+        w.edit_congress(|c| {
+            c.next_session = 301;
+            c.competitions.push(Competition {
+                kind,
+                stage: Stage::Active,
+                start: 271,
+                end: 301,
+                entrants: vec![
+                    Entrant {
+                        player: ROME,
+                        score: 8,
+                    },
+                    Entrant {
+                        player: QIN,
+                        score: 9,
+                    },
+                ],
+            });
         });
     };
     let mut sim = restore(&state);

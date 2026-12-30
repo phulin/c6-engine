@@ -27,10 +27,9 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
             }
             w.set_met(A, C);
             w.set_war(A, B, true);
-            w.player_facts_mut(C)
-                .unwrap()
-                .civics
-                .insert(r.border_civic.unwrap().index());
+            w.edit_player_facts(C, |facts| {
+                facts.civics.insert(r.border_civic.unwrap().index())
+            });
             w.set_open_borders(C, A, open);
             w.set_open_borders(C, B, true);
             let a = spawn(w, A, UnitKind::Warrior, 7);
@@ -139,7 +138,7 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
         found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::GenghisKhan));
         let a = spawn(w, A, UnitKind::Horseman, 7);
         let b = spawn(w, B, UnitKind::Horseman, 8);
         veteran(w, b, &["caparison"]);
@@ -282,7 +281,9 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             w.edit_unit(carrier, |u| u.hp = 1);
             let def = r.unit(UnitKind::Fighter);
             if let Some(k) = def.prereq_resource {
-                w.player_mut(A).unwrap().strategic_stock[k.index()] += i32::from(def.resource_cost);
+                w.edit_player(A, |player| {
+                    player.strategic_stock[k.index()] += i32::from(def.resource_cost)
+                });
             }
             economy::complete_item(
                 w,

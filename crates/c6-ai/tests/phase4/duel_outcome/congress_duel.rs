@@ -22,7 +22,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
         lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
-    w.player_mut(A).unwrap().diplomatic_favor = 30;
+    w.edit_player(A, |player| player.diplomatic_favor = 30);
     w.add_grievances(A, C, 800);
     w.add_grievances(A, B, 300);
     w.add_grievances(B, A, 51);
@@ -62,13 +62,14 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
     w.set_world_era(Era::Modern);
     w.set_turn(331);
     {
-        let c = w.congress_mut();
-        c.next_session = 361;
-        c.agenda = vec![
-            Issue::GlobalEnergyTreaty,
-            Issue::PublicRelations,
-            Issue::DiplomaticVictory,
-        ];
+        w.edit_congress(|c| {
+            c.next_session = 361;
+            c.agenda = vec![
+                Issue::GlobalEnergyTreaty,
+                Issue::PublicRelations,
+                Issue::DiplomaticVictory,
+            ];
+        });
     };
     let r = stock_rules();
     assert_eq!(
@@ -90,8 +91,8 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
         })
         .collect();
     assert_eq!(indexes, [33, 115, 116]);
-    w.player_mut(A).unwrap().diplomatic_favor = 55;
-    w.player_mut(B).unwrap().diplomatic_favor = 30;
+    w.edit_player(A, |player| player.diplomatic_favor = 55);
+    w.edit_player(B, |player| player.diplomatic_favor = 30);
     let mut sim = restore(&s);
     sim.execute(A, ballot(plants[1], false)).unwrap();
     sim.execute(A, votes(Target::Grievances(A), true, 3))
@@ -130,9 +131,10 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     let minor = CityState::Ayutthaya;
     assert!(w.state().has_city_state_bonus(A, minor));
     {
-        let c = w.congress_mut();
-        c.next_session = 151;
-        c.agenda = vec![Issue::Sovereignty, Issue::TradeTreaty];
+        w.edit_congress(|c| {
+            c.next_session = 151;
+            c.agenda = vec![Issue::Sovereignty, Issue::TradeTreaty];
+        });
     };
     let categories = congress::choices(stock_rules(), w.state(), A, Issue::Sovereignty);
     assert_eq!(categories.len(), 6);
@@ -216,11 +218,11 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         w.set_active_player(last);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
-        w.congress_mut().next_session = 501;
-        w.player_facts_mut(score_leader).unwrap().ages.era_score = 100;
-        w.player_mut(supported).unwrap().diplomatic_victory_points = 15;
+        w.edit_congress(|congress| congress.next_session = 501);
+        w.edit_player_facts(score_leader, |facts| facts.ages.era_score = 100);
+        w.edit_player(supported, |player| player.diplomatic_victory_points = 15);
         for actor in [A, B] {
-            w.player_mut(actor).unwrap().save_score(500, 0);
+            w.edit_player(actor, |player| player.save_score(500, 0));
         }
         let mut sim = restore(&s);
         sim.execute(last, Command::EndTurn).unwrap();
@@ -293,22 +295,23 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             .find_map(|(id, u)| (u.owner == lost && u.kind == UnitKind::Settler).then_some(id))
             .unwrap();
         w.remove_unit(settler);
-        w.player_mut(lost).unwrap().diplomatic_victory_points = 19;
+        w.edit_player(lost, |player| player.diplomatic_victory_points = 19);
         {
-            let session = w.congress_mut();
-            session.agenda = vec![Issue::DiplomaticVictory];
-            if lost == A {
-                session.ballots.push((
-                    A,
-                    Vote {
-                        choice: Resolution {
-                            target: Target::Player(A),
-                            support: true,
+            w.edit_congress(|session| {
+                session.agenda = vec![Issue::DiplomaticVictory];
+                if lost == A {
+                    session.ballots.push((
+                        A,
+                        Vote {
+                            choice: Resolution {
+                                target: Target::Player(A),
+                                support: true,
+                            },
+                            votes: 5,
                         },
-                        votes: 5,
-                    },
-                ));
-            }
+                    ));
+                }
+            })
         };
         if lost == A {
             assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);

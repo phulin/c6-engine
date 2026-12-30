@@ -307,12 +307,13 @@ mod tests {
                 u.promotions
                     .insert(nth(&all.promotions, step * 2).kind.index());
             });
-            let p = w.player_mut(owner).unwrap();
-            *p.active_policies_mut() = vec![
-                nth(&all.policies, step).kind,
-                nth(&all.policies, step * 3).kind,
-            ];
-            p.set_government(nth(&all.governments, step).kind);
+            w.edit_player(owner, |p| {
+                *p.active_policies_mut() = vec![
+                    nth(&all.policies, step).kind,
+                    nth(&all.policies, step * 3).kind,
+                ];
+                p.set_government(nth(&all.governments, step).kind);
+            });
             w.claim_pantheon(owner, nth(&all.beliefs, step).id);
             let s = w.state();
             for ctx in [

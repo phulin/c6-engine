@@ -101,7 +101,7 @@ pub(crate) fn apply(
     // share the moved flag and retain their individual balances.
     crate::movement::finish_preserving_activity(w, unit);
     if let Some((id, gold)) = raid {
-        w.player_mut(actor).unwrap().gold += 100 * gold;
+        w.edit_player(actor, |player| player.gold += 100 * gold);
         let turn = w.state().turn();
         w.edit_tribe(id, |t| {
             let c = t.clan.as_mut().unwrap();
@@ -134,11 +134,13 @@ pub(super) fn rewards(w: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, tribe
             // A root technology has no row and earns no science or quest.
             if r.tech(tech).has_boost {
                 boost_tech(w, actor, tech);
-            } else if let Some(p) = w.player_mut(actor)
-                && !p.has_tech(tech)
-            {
-                // Without a Boost row the flag is silent.
-                p.tech_boosts.insert(tech.index());
+            } else {
+                w.try_edit_player(actor, |p| {
+                    if !p.has_tech(tech) {
+                        // Without a Boost row the flag is silent.
+                        p.tech_boosts.insert(tech.index());
+                    }
+                });
             }
         }
     }

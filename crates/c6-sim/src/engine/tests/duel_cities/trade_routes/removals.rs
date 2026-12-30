@@ -26,11 +26,10 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     let domestic = found(&mut w, ROME, 32);
     w.set_met(ROME, minor);
     for actor in [ROME, CHINA, minor] {
-        w.player_mut(actor).unwrap().trade_capacity = 4;
-        w.player_facts_mut(actor)
-            .unwrap()
-            .techs
-            .insert(r.trader_embark_tech.unwrap().index());
+        w.edit_player(actor, |player| player.trade_capacity = 4);
+        w.edit_player_facts(actor, |facts| {
+            facts.techs.insert(r.trader_embark_tech.unwrap().index())
+        });
         visibility::survey_world(&mut w, actor);
     }
     let incoming = dispatch(&mut w, port, home);
@@ -49,20 +48,21 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     let old = visibility(w.state());
     let minor_income = trade::city_trade_route_yields(r, w.state(), market);
     {
-        let session = w.congress_mut();
-        session.agenda = vec![Issue::TradeTreaty];
-        for actor in [ROME, CHINA] {
-            session.ballots.push((
-                actor,
-                Vote {
-                    choice: Resolution {
-                        target: Target::Trade(ROME),
-                        support: false,
+        w.edit_congress(|session| {
+            session.agenda = vec![Issue::TradeTreaty];
+            for actor in [ROME, CHINA] {
+                session.ballots.push((
+                    actor,
+                    Vote {
+                        choice: Resolution {
+                            target: Target::Trade(ROME),
+                            support: false,
+                        },
+                        votes: 1,
                     },
-                    votes: 1,
-                },
-            ));
-        }
+                ));
+            }
+        })
     };
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
@@ -110,7 +110,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     }
     w.remove_unit(local);
     assert!(trade::prepare_route(r, w.state(), ROME, spare, domestic).is_ok());
-    w.congress_mut().resolutions.clear();
+    w.edit_congress(|congress| congress.resolutions.clear());
     let mut sim = checkpoint(w.state());
     send(&mut sim, spare, port);
     assert_eq!(sim.state().units().get(spare).unwrap().plot, row(38));
@@ -124,7 +124,7 @@ fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
     let home = capital(w.state(), ROME);
     survey(&mut w, (32..=37).map(row));
     let colony = found(&mut w, ROME, 32);
-    w.player_mut(ROME).unwrap().trade_capacity = 2;
+    w.edit_player(ROME, |player| player.trade_capacity = 2);
     visibility::survey_world(&mut w, ROME);
     let inbound = dispatch(&mut w, home, colony);
     let outbound = dispatch(&mut w, colony, home);
@@ -228,7 +228,7 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
     survey(&mut w, (32..=37).map(row));
     let home = capital(w.state(), ROME);
     let colony = found(&mut w, ROME, 32);
-    w.player_mut(ROME).unwrap().trade_capacity = 2;
+    w.edit_player(ROME, |player| player.trade_capacity = 2);
     let out = dispatch(&mut w, home, colony);
     let back = dispatch(&mut w, colony, home);
     let path = w.state().trade_itinerary(home, colony).unwrap().to_vec();

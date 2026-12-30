@@ -140,12 +140,14 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let p = w.player_facts_mut(A).unwrap();
-    p.techs.insert(TechKind::IronWorking.index());
-    let p = w.player_mut(A).unwrap();
-    p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-    p.set_gold(100000);
-    let warrior = p.units[0];
+    w.edit_player_facts(A, |p| {
+        p.techs.insert(TechKind::IronWorking.index());
+    });
+    let warrior = w.edit_player(A, |p| {
+        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
+        p.set_gold(100000);
+        p.units[0]
+    });
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     let sim = Simulator::from_snapshot(state);
     let items = PlayerView::from_simulator(&sim, A)
@@ -197,9 +199,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_facts_mut(A)
-        .unwrap()
-        .leader = Some(Leader::Tomyris);
+        .edit_player_facts(A, |facts| facts.leader = Some(Leader::Tomyris));
     let mut enhanced = Simulator::from_snapshot(state);
     let forecast = |s: &Simulator| {
         PlayerView::from_simulator(s, A)
@@ -263,7 +263,7 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
             found(w, B, 16);
             let unit = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(unit, |u| u.hp = 17);
-            w.player_facts_mut(A).unwrap().pantheon = enabled.then_some(rites);
+            w.edit_player_facts(A, |facts| facts.pantheon = enabled.then_some(rites));
             w.place_camp(plot(8), 1);
             unit
         });
@@ -291,16 +291,20 @@ fn scoped_player_edits_serialize_nested_subsystems() {
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = state.world_mut(&mut context);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::new(72).index());
-        let p = w.player_mut(A).unwrap();
-        p.active_policies_mut()
-            .push(c6_core::PolicyKind::Discipline);
-        let p = w.player_facts_mut(A).unwrap();
-        p.ages.era_score = 25;
-        let p = w.player_mut(A).unwrap();
-        p.space.space_stage = 2;
-        p.arsenal.weapons[0] = 1;
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::new(72).index());
+        });
+        w.edit_player(A, |p| {
+            p.active_policies_mut()
+                .push(c6_core::PolicyKind::Discipline);
+        });
+        w.edit_player_facts(A, |p| {
+            p.ages.era_score = 25;
+        });
+        w.edit_player(A, |p| {
+            p.space.space_stage = 2;
+            p.arsenal.weapons[0] = 1;
+        });
     }
     let player = state.players().get(A).unwrap();
     let bytes = serde_json::to_vec(player).unwrap();
@@ -331,7 +335,7 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
         let city = found(w, A, 3);
         found(w, B, 18);
         let base = economy::city_yields(r, w.state(), city);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Hammurabi);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Hammurabi));
         let reduced = economy::city_yields(r, w.state(), city);
         assert_eq!(reduced.science, base.science / 2);
         assert_eq!(reduced.culture, base.culture);
@@ -361,7 +365,7 @@ fn joao_extends_both_civilian_and_combat_vision_by_one_ring() {
     let r = stock_rules();
     for kind in [UnitKind::Warrior, UnitKind::Builder] {
         let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_facts_mut(A).unwrap().leader = Some(Leader::Joao);
+            w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Joao));
             spawn(w, A, kind, 3);
             spawn(w, B, kind, 16);
         });

@@ -168,8 +168,9 @@ pub(super) fn refund_discussion(
             && vote.choice.support != passed
             && vote.cost(speed) != 0
         {
-            let p = w.player_mut(actor).unwrap();
-            p.change_diplomatic_favor(vote.cost(speed));
+            w.edit_player(actor, |p| {
+                p.change_diplomatic_favor(vote.cost(speed));
+            });
         }
     }
 }

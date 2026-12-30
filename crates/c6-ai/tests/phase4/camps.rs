@@ -19,7 +19,7 @@ fn unit_dispersal_scales_only_for_human_major_players() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().set_human_difficulty(human);
+            w.edit_player(A, |player| player.set_human_difficulty(human));
             w.place_camp(plot(7), 1);
             spawn(w, A, UnitKind::Warrior, 6)
         });
@@ -178,7 +178,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
         w.claim_pantheon(A, rites);
         let mut known = w.state().players().get(A).unwrap().techs;
         known.insert(TechKind::Sailing.index());
-        w.player_mut(A).unwrap().set_techs(known);
+        w.edit_player(A, |player| player.set_techs(known));
         w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(TechKind::Shipbuilding));
         let unit = spawn(w, A, UnitKind::Warrior, 6);
         w.edit_unit(unit, |u| u.hp = 35);
@@ -263,9 +263,9 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
         scenario_at_speed(&[PlayerKind::Major; 2], c6_rules::GameSpeed::Online, |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A)
-                .unwrap()
-                .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+            w.edit_player(A, |player| {
+                player.set_human_difficulty(Some(c6_rules::Difficulty::Deity))
+            });
             clan(w, 7);
             spawn(w, A, UnitKind::Warrior, 7)
         });
@@ -429,7 +429,7 @@ fn clan_transactions_reprice_and_survive_save() {
             found(w, B, 18);
             clan(w, 7);
             spawn(w, A, UnitKind::Warrior, 6);
-            w.player_mut(A).unwrap().gold = 100000;
+            w.edit_player(A, |player| player.gold = 100000);
             let tribe = c6_core::TribeId::new(0);
             w.set_clan_seats(vec![(
                 c6_rules::CityState::Hunza,
@@ -527,7 +527,7 @@ fn clan_deals_online_prices_and_funds() {
         found(w, A, 2);
         clan(w, 7);
         spawn(w, A, UnitKind::Warrior, 6);
-        w.player_mut(A).unwrap().gold = 4999;
+        w.edit_player(A, |player| player.gold = 4999);
     });
     let offers = c6_sim::world::clan_offers(sim.rules(), sim.state(), A, plot(7));
     let o = offers.iter().find(|o| o.deal == Bribe).unwrap();

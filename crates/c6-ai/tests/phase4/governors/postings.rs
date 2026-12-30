@@ -23,8 +23,8 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
             found(w, A, 2);
             found(w, B, 10);
             found(w, C, 18);
-            w.player_mut(A).unwrap().set_governor_titles(42);
-            w.player_mut(C).unwrap().set_governor_titles(1);
+            w.edit_player(A, |player| player.set_governor_titles(42));
+            w.edit_player(C, |player| player.set_governor_titles(1));
         },
     );
     assert_eq!(s.state().players().get(C).unwrap().governor_titles, 0);
@@ -59,9 +59,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
     let mut state = s.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
-        .unwrap()
-        .set_governor_titles(20);
+        .edit_player(A, |player| player.set_governor_titles(20));
     assert_eq!(state.players().get(A).unwrap().governor_titles, 6);
 }
 
@@ -96,7 +94,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
                 d.pillaged = matches!(x, 3 | 4);
             });
         }
-        w.player_mut(A).unwrap().set_governor_titles(4);
+        w.edit_player(A, |player| player.set_governor_titles(4));
         (city, other, foreign)
     });
     let totals = |s: &Simulator| {

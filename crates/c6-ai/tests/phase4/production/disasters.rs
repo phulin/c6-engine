@@ -22,9 +22,10 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
                     fraction: 0,
                 });
             });
-            let p = w.player_mut(owner).unwrap();
-            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            w.edit_player(owner, |p| {
+                p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+                p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            });
         }
         configure(w, city)
     })
@@ -172,10 +173,10 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             let id = w.state().board().district(plot(1)).unwrap();
             w.edit_district(id, |d| d.pillaged = breached);
             if egypt {
-                w.player_facts_mut(A).unwrap().leader = Some(Leader::Cleopatra);
+                w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Cleopatra));
             }
             w.set_improvement(plot(3), ImprovementKind::Farm);
-            w.climate_mut().phase = 4;
+            w.edit_climate(|climate| climate.phase = 4);
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) < 26).unwrap();
         assert_eq!(d.mitigated, !breached);
@@ -342,15 +343,16 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
         {
-            let c = w.climate_mut();
-            c.map_size = Some(MapSize::Duel);
-            c.account_mut(A).fuels.push(Fuel {
-                resource: ResourceKind::Coal,
-                total: Consumption {
-                    raw_q8: 256000,
-                    weighted_q8: 256000,
-                },
-                turn: Default::default(),
+            w.edit_climate(|c| {
+                c.map_size = Some(MapSize::Duel);
+                c.account_mut(A).fuels.push(Fuel {
+                    resource: ResourceKind::Coal,
+                    total: Consumption {
+                        raw_q8: 256000,
+                        weighted_q8: 256000,
+                    },
+                    turn: Default::default(),
+                });
             });
         };
     });

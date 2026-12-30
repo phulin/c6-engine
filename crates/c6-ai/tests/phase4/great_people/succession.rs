@@ -33,9 +33,9 @@ fn duel() -> GameState {
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
-        w.player_mut(actor)
-            .unwrap()
-            .set_human_difficulty(Some(Difficulty::Prince));
+        w.edit_player(actor, |player| {
+            player.set_human_difficulty(Some(Difficulty::Prince))
+        });
     }
     s
 }
@@ -112,8 +112,8 @@ fn successive_patronage_in_the_information_era_draws_the_last_singleton_only_onc
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
-    w.player_mut(A).unwrap().set_gold(3_000_000);
-    w.player_mut(B).unwrap().set_faith(3_000_000);
+    w.edit_player(A, |player| player.set_gold(3_000_000));
+    w.edit_player(B, |player| player.set_faith(3_000_000));
     let mut seen = Vec::new();
     for (turn, actor) in [A, B, A, B].into_iter().enumerate() {
         s.world_mut(&mut context).set_active_player(actor);
@@ -183,7 +183,7 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
         .as_mut()
         .unwrap()
         .person = person;
-    w.player_mut(A).unwrap().set_gold(200000);
+    w.edit_player(A, |player| player.set_gold(200000));
     let mut sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
     let (_, unit) = sim
         .state()
@@ -291,9 +291,9 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         let c = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
         w.set_terrain(plot(4), Terrain::Coast, false);
-        w.player_mut(A).unwrap().set_gold(110000);
+        w.edit_player(A, |player| player.set_gold(110000));
         c
     });
     let person = choice(&sim, A, G::Admiral).unwrap().person;
@@ -367,7 +367,7 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
                 },
             );
         }
-        w.player_mut(A).unwrap().set_gold(110000);
+        w.edit_player(A, |player| player.set_gold(110000));
         capital
     });
     let person = choice(&sim, A, G::Admiral).unwrap().person;
@@ -388,7 +388,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         let city = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
         w.set_terrain(plot(10), Terrain::Coast, false);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let kind = r

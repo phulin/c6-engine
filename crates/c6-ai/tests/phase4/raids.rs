@@ -63,9 +63,7 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
     ] {
         let (mut sim, (city, scout, other)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
-            w.player_mut(A)
-                .unwrap()
-                .set_human_difficulty(Some(difficulty));
+            w.edit_player(A, |player| player.set_human_difficulty(Some(difficulty)));
             let city = found(w, A, 3);
             found(w, A, 15);
             found(w, B, 22);
@@ -668,10 +666,9 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
 fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Sailing.index());
+        w.edit_player_facts(C, |facts| {
+            facts.techs.insert(c6_core::TechKind::Sailing.index())
+        });
         let city = found(w, A, 3);
         let other = found(w, B, 16);
         w.place_camp(plot(13), 1);

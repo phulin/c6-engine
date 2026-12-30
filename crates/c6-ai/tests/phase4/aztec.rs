@@ -12,16 +12,18 @@ fn eagle() -> UnitKind {
 }
 fn aztec(w: &mut WorldMut<'_>) {
     let r = stock_rules();
-    let p = w.player_facts_mut(A).unwrap();
-    p.leader = Some(Leader::Montezuma);
-    let p = w.player_mut(A).unwrap();
-    p.unique_units.insert(eagle().index());
-    p.unique_buildings.insert(
-        r.leader(Some(Leader::Montezuma))
-            .unwrap()
-            .building(BuildingKind::Arena)
-            .index(),
-    );
+    w.edit_player_facts(A, |p| {
+        p.leader = Some(Leader::Montezuma);
+    });
+    w.edit_player(A, |p| {
+        p.unique_units.insert(eagle().index());
+        p.unique_buildings.insert(
+            r.leader(Some(Leader::Montezuma))
+                .unwrap()
+                .building(BuildingKind::Arena)
+                .index(),
+        );
+    });
 }
 
 #[test]
@@ -79,10 +81,9 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         aztec(w);
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(def.prereq_civic.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.civics.insert(def.prereq_civic.unwrap().index())
+        });
         economy::complete_item(
             w,
             city,
@@ -107,10 +108,7 @@ fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId))
         }
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Writing.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
         (city, spawn(w, A, kind, 4))
     });
     sim.execute(
@@ -232,7 +230,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
                     .find(|p| p.key == "serfdom")
                     .unwrap()
                     .kind;
-                w.player_mut(A).unwrap().active_policies_mut().push(card);
+                w.edit_player(A, |player| player.active_policies_mut().push(card));
             }
             found(w, B, 18);
             w.set_war(A, B, true);
@@ -313,8 +311,9 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        let p = w.player_mut(A).unwrap();
-        p.free_luxuries = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
+        w.edit_player(A, |p| {
+            p.free_luxuries = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
+        });
 
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
@@ -345,10 +344,7 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
         let city = found(w, A, 3);
         found(w, B, 19);
         w.set_terrain(plot(5), Terrain::Mountain, false);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Engineering.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Engineering.index()));
         (city, spawn(w, A, UnitKind::MilitaryEngineer, 4))
     });
     let item = District {
@@ -387,8 +383,12 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        w.player_mut(A).unwrap().free_luxuries = vec![(ResourceKind::Silk, 1)];
-        w.player_mut(C).unwrap().free_luxuries = vec![(ResourceKind::Wine, 1)];
+        w.edit_player(A, |player| {
+            player.free_luxuries = vec![(ResourceKind::Silk, 1)]
+        });
+        w.edit_player(C, |player| {
+            player.free_luxuries = vec![(ResourceKind::Wine, 1)]
+        });
         let payment = |k| Payment {
             resources: vec![(k, 1)],
             ..Default::default()
@@ -434,10 +434,14 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().free_luxuries = vec![(ResourceKind::Silk, 2)];
-        w.congress_mut().resolutions.push(Resolution {
-            target: Target::Luxury(ResourceKind::Silk),
-            support: true,
+        w.edit_player(A, |player| {
+            player.free_luxuries = vec![(ResourceKind::Silk, 2)]
+        });
+        w.edit_congress(|congress| {
+            congress.resolutions.push(Resolution {
+                target: Target::Luxury(ResourceKind::Silk),
+                support: true,
+            })
         });
         economy::reconcile_luxury_amenities(w);
         city
@@ -452,7 +456,7 @@ fn self_play_purchase_uses_the_legal_starting_replacement() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_gold(30_000);
+        w.edit_player(A, |player| player.set_gold(30_000));
         city
     });
     let mut policy = HeuristicPolicy::new();

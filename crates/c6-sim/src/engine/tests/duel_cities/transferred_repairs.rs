@@ -107,17 +107,16 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     assert!(c.suspended.is_empty() && c.queue.is_empty());
     assert!(!w.state().board().is_flooded(farm));
     assert!(economy::can_produce(r, w.state(), id, repair).is_err());
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(barrier.prereq_tech.unwrap().index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts.techs.insert(barrier.prereq_tech.unwrap().index())
+    });
     let full = price(w.state(), id, build);
     assert!(full >= 8000);
     assert_eq!(price(w.state(), id, repair), full / 4);
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 250), None);
     queue(&mut w, id, Unit(UnitKind::Warrior), false);
-    w.climate_mut().phase = 1;
+    w.edit_climate(|climate| climate.phase = 1);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
     assert_eq!(price(w.state(), id, build), 2 * full);
@@ -154,10 +153,9 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
         .iter()
         .find(|d| d.role == c6_rules::DistrictRole::Dam)
         .unwrap();
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(dam.prereq_tech.unwrap().index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(dam.prereq_tech.unwrap().index())
+    });
     let center = w.state().cities().get(id).unwrap().plot;
     let a = w
         .state()
@@ -222,10 +220,9 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     let center = s.cities().get(id).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::Pottery.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(c6_core::TechKind::Pottery.index())
+    });
     w.pillage_building(id, BuildingKind::Monument);
     let repair = RepairBuilding(BuildingKind::Monument);
     queue(&mut w, id, repair, false);

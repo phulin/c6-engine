@@ -19,7 +19,7 @@ fn rivals(w: &mut WorldMut<'_>) {
 }
 
 fn patron(w: &mut WorldMut<'_>, city: CityState, owner: PlayerId) {
-    w.player_mut(C).unwrap().city_state = Some(city);
+    w.edit_player(C, |player| player.city_state = Some(city));
     w.set_met(owner, C);
     w.add_envoys(owner, C, 3);
 }
@@ -210,7 +210,7 @@ fn gilgamesh_shares_with_one_closest_eligible_ally_inside_five_tiles() {
     ] {
         let (mut sim, (a, left, right)) = scenario(&[Major, Major, Major], |w| {
             found(w, C, 22);
-            w.player_facts_mut(A).unwrap().leader = Some(Leader::Gilgamesh);
+            w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Gilgamesh));
             rivals(w);
             if war {
                 w.set_war(C, B, true);
@@ -283,7 +283,7 @@ fn gilgamesh_receives_unclipped_award_from_ally_but_only_for_ranged_city_attacks
             found(w, A, 2);
             found(w, B, 8);
             found(w, C, 21);
-            w.player_facts_mut(C).unwrap().leader = Some(Leader::Gilgamesh);
+            w.edit_player_facts(C, |facts| facts.leader = Some(Leader::Gilgamesh));
             w.set_war(A, B, true);
             w.set_war(C, B, true);
             w.add_deal(Deal {
@@ -317,7 +317,7 @@ fn post_combat_grants_truncate_formation_strength_before_speed_scaling() {
         let (mut sim, a) = scenario_at_speed(&[Major, Major, Minor], speed, |w| {
             rivals(w);
             patron(w, CityState::Wolin, A);
-            w.player_facts_mut(A).unwrap().leader = Some(Leader::Gorgo);
+            w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Gorgo));
             let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(b, |u| {
                 u.hp = 1;

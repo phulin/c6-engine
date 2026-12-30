@@ -41,23 +41,24 @@ fn session() -> Simulator {
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
     {
-        let c = w.congress_mut();
-        c.next_session = 391;
-        c.competitions.push(Competition {
-            kind: Kind::WorldGames,
-            stage: Stage::Completed,
-            start: 361,
-            end: 390,
-            entrants: vec![
-                Entrant {
-                    player: A,
-                    score: 0,
-                },
-                Entrant {
-                    player: B,
-                    score: 0,
-                },
-            ],
+        w.edit_congress(|c| {
+            c.next_session = 391;
+            c.competitions.push(Competition {
+                kind: Kind::WorldGames,
+                stage: Stage::Completed,
+                start: 361,
+                end: 390,
+                entrants: vec![
+                    Entrant {
+                        player: A,
+                        score: 0,
+                    },
+                    Entrant {
+                        player: B,
+                        score: 0,
+                    },
+                ],
+            });
         });
     };
     for actor in [A, B] {
@@ -86,34 +87,36 @@ fn session() -> Simulator {
             // recapture. This infantry also supplies the unit emissions under test.
             spawn_at(&mut w, A, UnitKind::Infantry, plot);
         }
-        let p = w.player_mut(actor).unwrap();
-        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-        p.set_current_civic(Some(r.civics.last().unwrap().kind));
-        p.set_gold(1_000_000);
-        let p = w.player_facts_mut(actor).unwrap();
-        p.techs.insert(
-            r.building(BuildingKind::OilPowerPlant)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
-        p.civics.insert(
-            r.projects
-                .iter()
-                .find(|d| d.recapture.is_some())
-                .unwrap()
-                .prereq_civic
-                .unwrap()
-                .index(),
-        );
-        let p = w.player_mut(actor).unwrap();
-        p.strategic_stock[ResourceKind::Coal.index()] = 50;
-        p.strategic_stock[ResourceKind::Oil.index()] = 50;
+        w.edit_player(actor, |p| {
+            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            p.set_gold(1_000_000);
+        });
+        w.edit_player_facts(actor, |p| {
+            p.techs.insert(
+                r.building(BuildingKind::OilPowerPlant)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+            p.civics.insert(
+                r.projects
+                    .iter()
+                    .find(|d| d.recapture.is_some())
+                    .unwrap()
+                    .prereq_civic
+                    .unwrap()
+                    .index(),
+            );
+        });
+        w.edit_player(actor, |p| {
+            p.strategic_stock[ResourceKind::Coal.index()] = 50;
+            p.strategic_stock[ResourceKind::Oil.index()] = 50;
+        });
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.
-    {
-        let c = w.climate_mut();
+    w.edit_climate(|c| {
         c.first_consumption = Some(300);
         c.modifier_percent = -20;
         c.deforestation_points = -91;
@@ -128,7 +131,7 @@ fn session() -> Simulator {
             },
             turn: Consumption::default(),
         });
-    };
+    });
     refresh(&mut w);
     congress::advance(&mut w);
     assert_eq!(
@@ -321,10 +324,9 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
             let city = found(w, A, 2);
             found(w, B, 16);
             let builder = spawn(w, A, UnitKind::Builder, 3);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(solar.prereq_tech.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(solar.prereq_tech.unwrap().index())
+            });
             if repair {
                 w.set_improvement(plot(3), solar.kind);
                 w.set_improvement_pillaged(plot(3), true);

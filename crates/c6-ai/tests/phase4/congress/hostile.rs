@@ -25,13 +25,13 @@ fn ballot(kind: Kind, support: bool) -> Command {
 }
 fn setup(w: &mut WorldMut<'_>) {
     for id in [A, B, C] {
-        w.player_mut(id).unwrap().diplomatic_favor = 100;
+        w.edit_player(id, |player| player.diplomatic_favor = 100);
     }
     w.set_met(A, B);
     w.set_met(A, C);
     w.set_turn(30);
     w.set_world_era(Era::Medieval);
-    w.congress_mut().next_session = 110;
+    w.edit_congress(|congress| congress.next_session = 110);
 }
 fn active(sim: &Simulator, kind: Kind) -> Simulator {
     let mut sim = branch(sim, A, |_| {});
@@ -124,9 +124,9 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
             w.edit_city(city, |c| c.hp = 1);
             setup(w);
             w.set_war(A, B, true);
-            w.player_mut(C).unwrap().diplomatic_victory_points = 1;
+            w.edit_player(C, |player| player.diplomatic_victory_points = 1);
             if ahead {
-                w.player_mut(A).unwrap().diplomatic_victory_points = 2;
+                w.edit_player(A, |player| player.diplomatic_victory_points = 2);
             }
             spawn(w, A, UnitKind::Warrior, 7)
         });
@@ -225,12 +225,14 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
         w.edit_city(city, |c| c.add_religion_pressure(own, 10000));
-        w.congress_mut()
-            .emergencies
-            .iter_mut()
-            .find(|e| e.key == k)
-            .unwrap()
-            .progress = 14;
+        w.edit_congress(|congress| {
+            congress
+                .emergencies
+                .iter_mut()
+                .find(|e| e.key == k)
+                .unwrap()
+                .progress = 14
+        });
     });
     let sim = step(&sim, 48);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
@@ -279,15 +281,16 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
         });
         w.add_city_building(a, BuildingKind::Monument);
         w.complete_wonder(rules.wonders[0].kind, a, plot(1));
-        let p = w.player_facts_mut(A).unwrap();
-        p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
-        p.techs.insert(c6_core::TechKind::Rocketry.index());
+        w.edit_player_facts(A, |p| {
+            p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
+            p.techs.insert(c6_core::TechKind::Rocketry.index());
+        });
     });
     let expected = initial + 2 + 1 + 16 + 3 + 2;
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);
     let sim = branch(&sim, B, |w| {
         w.set_turn(201);
-        w.player_mut(A).unwrap().save_score(201, initial);
+        w.edit_player(A, |player| player.save_score(201, initial));
         w.edit_city(b, |c| c.population += 1);
     });
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
@@ -428,13 +431,12 @@ fn duplicate_betrayal_discussions_keep_only_the_first_sender_without_refunding_t
 #[test]
 fn returned_objective_closes_the_incident_even_on_special_session_cooldown() {
     let sim = branch(&betrayal(320), D, |w| {
-        {
-            let c = w.congress_mut();
+        w.edit_congress(|c| {
             c.last_special_session = Some(29);
             let e = &mut c.emergencies[0];
             e.key = key(Kind::Military);
             e.objective = Some(plot(9));
-        };
+        });
     });
     let sim = step(&sim, 31);
     let event = sim

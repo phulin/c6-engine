@@ -325,11 +325,13 @@ pub(crate) fn nalanda(w: &mut crate::WorldMut<'_>) {
         })
         .collect();
     for (actor, attach, grant) in changes {
-        let p = w.player_mut(actor).unwrap();
-        if attach {
-            p.attach_nalanda_reward();
-        }
-        if grant && p.claim_nalanda_technology() {
+        let awarded = w.edit_player(actor, |p| {
+            if attach {
+                p.attach_nalanda_reward();
+            }
+            grant && p.claim_nalanda_technology()
+        });
+        if awarded {
             crate::progression::grant_random_technologies(w, actor, 1);
         }
     }

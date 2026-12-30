@@ -11,8 +11,8 @@ const D: PlayerId = PlayerId::new(3);
 fn duel(w: &mut WorldMut<'_>) {
     found(w, A, 2);
     found(w, B, 14);
-    w.player_facts_mut(A).unwrap().leader = Some(Leader::Trajan);
-    w.player_facts_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
+    w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Trajan));
+    w.edit_player_facts(B, |facts| facts.leader = Some(Leader::QinShiHuang));
     w.set_met(A, B);
 }
 fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
@@ -30,10 +30,9 @@ fn decay(sim: &Simulator) -> GameState {
 fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     let (mut sim, city) = scenario(&[Major, Major], |w| {
         duel(w);
-        w.player_facts_mut(B)
-            .unwrap()
-            .civics
-            .insert(CivicKind::DefensiveTactics.index());
+        w.edit_player_facts(B, |facts| {
+            facts.civics.insert(CivicKind::DefensiveTactics.index())
+        });
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         city
@@ -136,11 +135,10 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.add_envoys(A, C, 1);
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
-        w.player_mut(A).unwrap().set_envoys_available(1);
-        w.player_facts_mut(B)
-            .unwrap()
-            .civics
-            .insert(CivicKind::DefensiveTactics.index());
+        w.edit_player(A, |player| player.set_envoys_available(1));
+        w.edit_player_facts(B, |facts| {
+            facts.civics.insert(CivicKind::DefensiveTactics.index())
+        });
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: C }))
         .unwrap();
@@ -195,7 +193,7 @@ fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
         w.add_envoys(A, C, 2);
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
-        w.player_mut(A).unwrap().set_envoys_available(2);
+        w.edit_player(A, |player| player.set_envoys_available(2));
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: B }))
         .unwrap();

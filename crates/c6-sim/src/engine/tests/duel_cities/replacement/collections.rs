@@ -222,10 +222,11 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     exhibit(&mut w, city, ROME, 3);
     exhibit(&mut w, city, CHINA, 4);
     w.edit_works(city, |v| v.reverse());
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .civics
-        .insert(c6_core::CivicKind::DiplomaticService.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .civics
+            .insert(c6_core::CivicKind::DiplomaticService.index())
+    });
     visibility::survey_world(&mut w, ROME);
     economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
     culture::settle_tourism(&mut w, CHINA);
@@ -262,8 +263,8 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     let mut w = s.world_mut(&mut context);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, ROME);
-    w.player_mut(CHINA).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(ROME).unwrap().cumulative_tourism[1] = 376;
+    w.edit_player(CHINA, |player| player.set_lifetime_culture(10_000));
+    w.edit_player(ROME, |player| player.cumulative_tourism[1] = 376);
     culture::settle_tourism(&mut w, ROME);
     let s = w.state();
     let history = |owner, plot| {

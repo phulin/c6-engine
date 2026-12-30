@@ -54,14 +54,10 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
         w.claim_plot_for_city(other, plot(6));
         let can = |w: &WorldMut<'_>, item| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!can(w, at(5)));
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(CivicKind::Mysticism.index());
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Writing.index());
+        w.edit_player_facts(A, |facts| facts.civics.insert(CivicKind::Mysticism.index()));
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::Writing.index())
+        });
         assert!(!can(w, at(4)));
         assert!(can(w, at(5)));
         w.set_terrain(plot(5), Terrain::Coast, false);
@@ -159,10 +155,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         found(w, B, 18);
         w.claim_plot_for_city(city, plot(5));
         w.claim_plot_for_city(other, plot(7));
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(CivicKind::Mysticism.index());
+        w.edit_player_facts(A, |facts| facts.civics.insert(CivicKind::Mysticism.index()));
         let can = |w: &WorldMut<'_>, kind| {
             economy::can_produce(r, w.state(), city, Building(kind)).is_ok()
         };
@@ -170,10 +163,11 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         finish(w, city, at(5));
         assert!(can(w, grove));
         assert!(!can(w, sanctuary));
-        w.player_facts_mut(A)
-            .unwrap()
-            .civics
-            .insert(r.building(sanctuary).prereq_civic.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts
+                .civics
+                .insert(r.building(sanctuary).prereq_civic.unwrap().index())
+        });
         assert!(can(w, sanctuary));
         finish(w, city, Building(sanctuary));
         finish(w, city, Building(grove));
@@ -244,12 +238,14 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
         let base = tourism(w.state());
         let before = parks::appeal(r, w.state(), p);
-        w.player_facts_mut(A).unwrap().civics.insert(
-            r.building(building("sanctuary"))
-                .prereq_civic
-                .unwrap()
-                .index(),
-        );
+        w.edit_player_facts(A, |facts| {
+            facts.civics.insert(
+                r.building(building("sanctuary"))
+                    .prereq_civic
+                    .unwrap()
+                    .index(),
+            )
+        });
         assert_eq!(parks::appeal(r, w.state(), p), before + 1);
         assert_eq!(tourism(w.state()), base + 1);
         let governor = GovernorKind::Reyna;

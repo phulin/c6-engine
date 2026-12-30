@@ -40,19 +40,15 @@ impl Ledger {
                 // favor transfers also cap the debit at the live item balance.
                 let n = n.min(deals::tradable_gold(w.state().players().get(from).unwrap()));
                 let cents = i64::from(n) * 100;
-                w.player_mut(from).unwrap().change_gold(-cents);
-                w.player_mut(to).unwrap().change_gold(cents);
+                w.edit_player(from, |player| player.change_gold(-cents));
+                w.edit_player(to, |player| player.change_gold(cents));
             }
             Item::Favor(n) => {
                 let n = n.min(deals::tradable_favor(
                     w.state().players().get(from).unwrap(),
                 ));
-                w.player_mut(from)
-                    .unwrap()
-                    .change_diplomatic_favor(-i32::from(n));
-                w.player_mut(to)
-                    .unwrap()
-                    .change_diplomatic_favor(i32::from(n));
+                w.edit_player(from, |player| player.change_diplomatic_favor(-i32::from(n)));
+                w.edit_player(to, |player| player.change_diplomatic_favor(i32::from(n)));
             }
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
@@ -152,10 +148,11 @@ pub(super) fn ship(
     kind: ResourceKind,
     amount: i32,
 ) {
-    let payer = w.player_mut(from).unwrap();
-    let stock = &mut payer.strategic_stock[kind.index()];
-    *stock = (*stock - amount).max(0);
-    w.player_mut(to).unwrap().strategic_stock[kind.index()] += amount;
+    w.edit_player(from, |payer| {
+        let stock = &mut payer.strategic_stock[kind.index()];
+        *stock = (*stock - amount).max(0);
+    });
+    w.edit_player(to, |player| player.strategic_stock[kind.index()] += amount);
     for owner in [from, to] {
         crate::economy::allocate_luxuries(w, owner);
     }

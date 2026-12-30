@@ -270,10 +270,7 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
     ] {
         let mut s = opening();
         s.world_mut(&mut crate::SimRuntime::setup())
-            .player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Masonry.index());
+            .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Masonry.index()));
         assert_eq!(
             s.players()
                 .get(A)
@@ -309,9 +306,10 @@ fn training_adds_culture_to_existing_inspiration_progress() {
     let mut s = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(A).unwrap();
-    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
-    p.set_current_civic(Some(CivicKind::Craftsmanship));
+    w.edit_player(A, |p| {
+        p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
+        p.set_current_civic(Some(CivicKind::Craftsmanship));
+    });
     assert!(crate::progression::boost_civic(
         &mut w,
         A,
@@ -344,11 +342,8 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         let mut state = opening();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.player_facts_mut(A).unwrap().leader = leader;
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
+        w.edit_player_facts(A, |facts| facts.leader = leader);
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
         let home = apply_found_city(&mut w, A, UnitId::NONE, at(3, 4), String::new());
         let foreign = apply_found_city(&mut w, b, UnitId::NONE, at(9, 4), String::new());
         let site = at(6, 4);
@@ -396,10 +391,7 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     let host = apply_found_city(&mut w, minor, settler, at(9, 4), String::new());
     w.set_met(A, minor);
     w.add_envoys(A, minor, 3);
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Mining.index());
+    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
     let site = at(8, 4);
     w.set_terrain(site, Terrain::Grassland, true);
     let builder = spawn_unit(&mut w, A, UnitKind::Builder, site, None);

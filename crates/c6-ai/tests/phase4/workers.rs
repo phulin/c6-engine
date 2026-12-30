@@ -38,10 +38,7 @@ fn step(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
 fn city_state_worker_values_luxury_over_an_empty_farm_and_resumes_on_arrival() {
     let (mut sim, builder) = town(10, |w, _| {
         w.set_resource(plot(11), ResourceKind::Silk);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert_eq!(
@@ -81,10 +78,9 @@ fn city_state_worker_prefers_five_appeal_resort_to_farm() {
         .unwrap();
     let (mut sim, builder) = town(11, |w, city| {
         fill_town(w, city, plot(11));
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(resort.prereq_tech.unwrap().index());
+        w.edit_player_facts(C, |facts| {
+            facts.techs.insert(resort.prereq_tech.unwrap().index())
+        });
         for p in w.state().board().geometry().neighbors_raw(plot(11)) {
             if p != plot(10) {
                 w.set_improvement(p, ImprovementKind::NONE);
@@ -171,14 +167,10 @@ fn city_state_worker_outside_ring_grab_requires_owned_rare_resource_and_marks_co
             }
             w.claim_plot_for_city(city, plot(14));
             w.set_resource(plot(14), resource);
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::Irrigation.index());
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::AnimalHusbandry.index());
+            w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
+            w.edit_player_facts(C, |facts| {
+                facts.techs.insert(TechKind::AnimalHusbandry.index())
+            });
         });
         let mut ai = NpcDriver::new();
         if expected {
@@ -269,13 +261,8 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
         w.set_resource(plot(11), ResourceKind::Stone);
         // Research precedes city planning. Keep Mining in the
         // forecast even when another opening ballot would win.
-        w.player_mut(C)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Mining));
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Masonry.index());
+        w.edit_player(C, |player| player.set_current_tech(Some(TechKind::Mining)));
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Masonry.index()));
     });
     let mut deferred = NpcDriver::new();
     assert_eq!(step(&mut pending, &mut deferred), Command::EndTurn);
@@ -293,36 +280,28 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
             match action {
                 RemoveFeature => {
                     w.set_feature(plot(11), c6_rules::Feature::Woods);
-                    w.player_facts_mut(C)
-                        .unwrap()
-                        .techs
-                        .insert(TechKind::Mining.index());
+                    w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Mining.index()));
                 }
                 HarvestResource => {
                     w.set_resource(plot(11), ResourceKind::Stone);
-                    w.player_facts_mut(C)
-                        .unwrap()
-                        .techs
-                        .insert(TechKind::Masonry.index());
+                    w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Masonry.index()));
                     // Move Mining outside the forecast to exercise the
                     // alternative harvest-and-farm order.
-                    w.player_mut(C)
-                        .unwrap()
-                        .set_current_tech(Some(TechKind::Rocketry));
+                    w.edit_player(C, |player| {
+                        player.set_current_tech(Some(TechKind::Rocketry))
+                    });
                 }
                 RemoveImprovement => {
                     // A farm predating the reveal needs replacement to
                     // supply mounted units with their strategic resource.
                     w.set_improvement(plot(11), ImprovementKind::Farm);
                     w.set_resource(plot(11), ResourceKind::Horses);
-                    w.player_facts_mut(C)
-                        .unwrap()
-                        .techs
-                        .insert(TechKind::AnimalHusbandry.index());
-                    w.player_facts_mut(C)
-                        .unwrap()
-                        .techs
-                        .insert(TechKind::HorsebackRiding.index());
+                    w.edit_player_facts(C, |facts| {
+                        facts.techs.insert(TechKind::AnimalHusbandry.index())
+                    });
+                    w.edit_player_facts(C, |facts| {
+                        facts.techs.insert(TechKind::HorsebackRiding.index())
+                    });
                 }
                 _ => unreachable!(),
             }
@@ -337,10 +316,7 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
             // A more valuable site appearing next turn must not discard a valid reservation.
             w.set_improvement(plot(9), ImprovementKind::NONE);
             w.set_resource(plot(9), ResourceKind::Silk);
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::Irrigation.index());
+            w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
         });
         let mut restored = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
@@ -362,10 +338,7 @@ fn city_state_worker_nearest_builder_reserves_one_city_goal_and_rechecks_changed
     let (mut sim, near) = town(10, |w, _| {
         far = spawn(w, C, UnitKind::Builder, 9);
         w.set_resource(plot(11), ResourceKind::Silk);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
     });
     let mut ai = NpcDriver::new();
     assert_eq!(
@@ -443,10 +416,7 @@ fn city_state_worker_reservations_survive_other_minor_seats() {
             w.set_active_player(C);
             fill_town(w, city, plot(11));
             w.set_feature(plot(11), c6_rules::Feature::Woods);
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::Mining.index());
+            w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Mining.index()));
             w.set_improvement(plot(17), ImprovementKind::Farm);
             w.set_improvement_pillaged(plot(17), true);
             (
@@ -490,11 +460,13 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
     let (mut sim, builder) = town(11, |w, city| {
         fill_town(w, city, plot(11));
         w.set_resource(plot(11), ResourceKind::Silk);
-        let p = w.player_facts_mut(C).unwrap();
-        p.techs.insert(TechKind::Pottery.index());
-        let p = w.player_mut(C).unwrap();
-        p.set_current_tech(Some(TechKind::Irrigation));
-        p.tech_progress[TechKind::Irrigation.index()] = 4900;
+        w.edit_player_facts(C, |p| {
+            p.techs.insert(TechKind::Pottery.index());
+        });
+        w.edit_player(C, |p| {
+            p.set_current_tech(Some(TechKind::Irrigation));
+            p.tech_progress[TechKind::Irrigation.index()] = 4900;
+        });
     });
     let mut ai = NpcDriver::new();
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
@@ -509,10 +481,7 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
         matches!(ai.state().seats[C.index()].development.worker_goals(&v).as_slice(),[(k,p,pv)] if *k==ImprovementKind::Plantation && *p==plot(11) && *pv>0)
     );
     let mut next = resume(&sim, C, &[builder], |w| {
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
         w.set_improvement_pillaged(plot(9), true);
     });
     assert_eq!(
@@ -530,10 +499,7 @@ fn city_state_worker_charges_the_lost_luxury_before_replacing_an_improvement() {
         fill_town(w, city, plot(11));
         w.set_improvement(plot(11), ImprovementKind::Farm);
         w.set_resource(plot(11), ResourceKind::Silk);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
     });
     assert_eq!(step(&mut sim, &mut NpcDriver::new()), Command::EndTurn);
 }
@@ -567,9 +533,7 @@ fn city_state_worker_travels_to_woods_while_waiting_for_mining() {
     let (mut sim, builder) = town(9, |w, city| {
         fill_town(w, city, plot(11));
         w.set_feature(plot(11), c6_rules::Feature::Woods);
-        w.player_mut(C)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Pottery));
+        w.edit_player(C, |player| player.set_current_tech(Some(TechKind::Pottery)));
     });
     let mut ai = NpcDriver::new();
     // As in Ayutthaya's opening, a single point remains at the city.
@@ -601,10 +565,7 @@ fn city_state_worker_travels_to_woods_while_waiting_for_mining() {
     );
     assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
     let mut unlocked = resume(&sim, C, &[builder], |w| {
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Mining.index()));
     });
     assert_eq!(
         step(&mut unlocked, &mut ai),

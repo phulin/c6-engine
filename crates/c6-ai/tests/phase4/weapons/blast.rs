@@ -229,12 +229,13 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         found(w, B, 17);
         queue(w, home, ProductionItem::Unit(UnitKind::Warrior));
         {
-            let p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-            p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
+            w.edit_player(A, |p| {
+                p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+                p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
+            });
         }
         // The round wraps through taxation before this fixture reads HP.
-        w.player_mut(A).unwrap().set_gold(100000);
+        w.edit_player(A, |player| player.set_gold(100000));
         let soldier = spawn(w, A, UnitKind::Warrior, 4);
         let robot = spawn(w, A, kind("giant_death_robot"), 5);
         let doomed = spawn(w, A, UnitKind::Builder, 6);

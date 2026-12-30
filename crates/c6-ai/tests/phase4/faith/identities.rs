@@ -11,7 +11,9 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.climate_mut().map_size = Some(c6_sim::state::climate::MapSize::Duel);
+        w.edit_climate(|edit_climate| {
+            edit_climate.map_size = Some(c6_sim::state::climate::MapSize::Duel)
+        });
         [
             (A, 2, BeliefId::GodOfCraftsmen),
             (B, 18, BeliefId::FertilityRites),
@@ -26,7 +28,7 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
                     plot: plot(x + 1),
                 },
             );
-            w.player_facts_mut(actor).unwrap().pantheon = Some(belief);
+            w.edit_player_facts(actor, |facts| facts.pantheon = Some(belief));
             (city, spawn(w, actor, UnitKind::GreatProphet, x + 1))
         })
     })
@@ -119,9 +121,10 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     let mut sim = checkpoint(&sim, |w| {
         w.set_world_era(c6_rules::Era::Medieval);
         {
-            let c = w.congress_mut();
-            c.agenda = vec![WorldReligion];
-            c.next_session = 31;
+            w.edit_congress(|c| {
+                c.agenda = vec![WorldReligion];
+                c.next_session = 31;
+            });
         };
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -189,9 +192,9 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     use Obligation::{ChooseBelief, ChooseReligion};
     let (sim, [(city, prophet), _]) = start();
     let mut sim = checkpoint(&sim, |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+        w.edit_player(A, |player| {
+            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
+        });
     });
     let define = Command::Religion(ReligionOrder::DefineReligion {
         kind: Custom2,
@@ -296,9 +299,10 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
 fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for actor in [A, B] {
-            let p = w.player_mut(actor).unwrap();
-            p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-            p.set_faith(2500);
+            w.edit_player(actor, |p| {
+                p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+                p.set_faith(2500);
+            });
         }
     });
     assert!(sim.obligations(A).is_empty());

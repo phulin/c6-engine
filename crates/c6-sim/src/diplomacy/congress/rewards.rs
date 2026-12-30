@@ -15,16 +15,17 @@ pub(super) fn favor(w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
         c6_rules::TargetKind::Player,
         c6_rules::Channel::EmergencyFavorPercent,
     );
-    let p = w.player_mut(actor).unwrap();
-    p.change_diplomatic_favor(base * (100 + bonus) / 100);
+    w.edit_player(actor, |p| {
+        p.change_diplomatic_favor(base * (100 + bonus) / 100);
+    });
 }
 
 pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[crate::state::congress::Entrant]) {
     for place in standings(entrants) {
         if place.first {
-            w.player_mut(place.actor)
-                .unwrap()
-                .change_diplomatic_victory_points(2);
+            w.edit_player(place.actor, |player| {
+                player.change_diplomatic_victory_points(2)
+            });
         }
         let base = if place.top {
             100
@@ -53,9 +54,9 @@ pub(super) fn grant(w: &mut WorldMut<'_>, event: &Competition) {
             _ => 1,
         };
         if first {
-            w.player_mut(actor)
-                .unwrap()
-                .change_diplomatic_victory_points(points);
+            w.edit_player(actor, |player| {
+                player.change_diplomatic_victory_points(points)
+            });
         }
         let base = match event.kind {
             ClimateAccords if top => 100,
@@ -64,29 +65,30 @@ pub(super) fn grant(w: &mut WorldMut<'_>, event: &Competition) {
             _ => 0,
         };
         favor(w, actor, base);
-        let p = w.player_mut(actor).unwrap();
-        let b = &mut p.competition_rewards;
-        match event.kind {
-            SpaceStation => {
-                b.expedition_speed += 3 * u16::from(first);
-                b.space_production += 40 * u16::from(top) + 20 * u16::from(bottom);
+        w.edit_player(actor, |p| {
+            let b = &mut p.competition_rewards;
+            match event.kind {
+                SpaceStation => {
+                    b.expedition_speed += 3 * u16::from(first);
+                    b.space_production += 40 * u16::from(top) + 20 * u16::from(bottom);
+                }
+                WorldGames => {
+                    b.campus_tourism += 2 * u16::from(first);
+                    b.stadium_tourism += 2 * u16::from(top) + u16::from(bottom);
+                }
+                NobelPhysics => {
+                    b.university_accumulation += u16::from(first);
+                    b.lab_accumulation += u16::from(top);
+                }
+                NobelLiterature => {
+                    b.band_discount += 20 * u16::from(first);
+                    b.band_sales +=
+                        50 * u16::from(first) + 75 * u16::from(top) + 25 * u16::from(bottom);
+                }
+                WorldsFair if first => b.free_points += 100,
+                _ => {}
             }
-            WorldGames => {
-                b.campus_tourism += 2 * u16::from(first);
-                b.stadium_tourism += 2 * u16::from(top) + u16::from(bottom);
-            }
-            NobelPhysics => {
-                b.university_accumulation += u16::from(first);
-                b.lab_accumulation += u16::from(top);
-            }
-            NobelLiterature => {
-                b.band_discount += 20 * u16::from(first);
-                b.band_sales +=
-                    50 * u16::from(first) + 75 * u16::from(top) + 25 * u16::from(bottom);
-            }
-            WorldsFair if first => b.free_points += 100,
-            _ => {}
-        }
+        });
     }
     // Modifier application iterates recipients in player order for each
     // definition. This also fixes shared pool and gameplay RNG ordering.

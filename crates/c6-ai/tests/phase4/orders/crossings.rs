@@ -159,10 +159,9 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Shipbuilding.index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(TechKind::Shipbuilding.index())
+            });
             w.set_terrain(plot(5), Terrain::Coast, false);
             for (x, kind) in [(4, DistrictKind::Campus), (5, DistrictKind::Harbor)] {
                 w.claim_plot_for_city(city, plot(x));
@@ -199,10 +198,9 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
         found(w, B, 18);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         w.set_terrain(plot(4), Terrain::Coast, false);
         let unit = spawn(w, A, UnitKind::Warrior, 4);
         w.edit_unit(unit, |u| {

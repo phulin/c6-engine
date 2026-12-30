@@ -147,7 +147,7 @@ fn sample(
             let raw = super::adjacency::at_event(r, s, d.kind, d.plot, restoring);
             super::yields::buildings::adjacency_value(role, raw)
         });
-    w.player_mut(owner)
-        .unwrap()
-        .set_policy_adjacency(city, card, value);
+    w.edit_player(owner, |player| {
+        player.set_policy_adjacency(city, card, value)
+    });
 }

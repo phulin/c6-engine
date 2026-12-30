@@ -32,7 +32,7 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
             .iter()
             .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        w.player_mut(actor).unwrap().set_faith(300000);
+        w.edit_player(actor, |player| player.set_faith(300000));
         lifecycle::apply_found_city(&mut w, actor, settler, PlotId::new(location), name.into())
     };
     let rome = capital(A, 741, "Rome");

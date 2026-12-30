@@ -24,8 +24,8 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    w.player_facts_mut(ROME).unwrap().era = Era::Modern;
-    w.player_facts_mut(CHINA).unwrap().era = Era::Medieval;
+    w.edit_player_facts(ROME, |facts| facts.era = Era::Modern);
+    w.edit_player_facts(CHINA, |facts| facts.era = Era::Medieval);
     let mut targets = vec![];
     for (water, kind) in [(false, UnitKind::Warrior), (true, UnitKind::Galley)] {
         let b = w.state().board();
@@ -105,7 +105,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         let p = expected.plot;
         let mut memory = w.state().players().get(BOLOGNA).unwrap().remembered[p.index()];
         assert!(memory.resource.is_none());
-        w.player_mut(ROME).unwrap().set_current_civic(Some(civic));
+        w.edit_player(ROME, |player| player.set_current_civic(Some(civic)));
         assert_eq!(
             progression::credit_culture(&mut w, ROME, 1_000_000),
             Some(civic)

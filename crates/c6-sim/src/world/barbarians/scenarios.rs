@@ -486,9 +486,9 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
     let owner = PlayerId::new(1);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(owner)
-        .unwrap()
-        .set_computer_difficulty(Some(Emperor));
+    w.edit_player(owner, |player| {
+        player.set_computer_difficulty(Some(Emperor))
+    });
     let target = PlotId::new(153);
     let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, target, None);
     crate::lifecycle::apply_found_city(&mut w, owner, settler, target, "City".into());
@@ -508,9 +508,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     let owner = PlayerId::new(1);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(owner)
-        .unwrap()
-        .set_computer_difficulty(Some(Deity));
+    w.edit_player(owner, |player| player.set_computer_difficulty(Some(Deity)));
     let plot = PlotId::new(153);
     let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
     let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, plot, "City".into());
@@ -534,9 +532,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
             progress: Default::default(),
         });
     });
-    w.player_mut(owner)
-        .unwrap()
-        .set_human_difficulty(Some(Chieftain));
+    w.edit_player(owner, |player| player.set_human_difficulty(Some(Chieftain)));
     super::raids::return_raid(&mut w, ID);
     assert_eq!(w.state().tribes()[0].raided[0].difficulty, Chieftain);
 }
@@ -748,9 +744,9 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
     let mut s = reported(Prince);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(PlayerId::new(1))
-        .unwrap()
-        .set_computer_difficulty(Some(Deity));
+    w.edit_player(PlayerId::new(1), |player| {
+        player.set_computer_difficulty(Some(Deity))
+    });
     w.edit_tribe(ID, |t| t.raid_score = 15);
     run(&mut s, 1);
     let t = &s.tribes()[0];

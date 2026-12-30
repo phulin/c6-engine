@@ -83,7 +83,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     archive(&mut w, ZANZIBAR, roman);
     archive(&mut w, ZANZIBAR, minor);
     w.add_envoys(QIN, ZANZIBAR, 1);
-    w.player_mut(QIN).unwrap().set_envoys_available(2);
+    w.edit_player(QIN, |player| player.set_envoys_available(2));
     let mut sim = restore(&state);
     let v = view(&sim, QIN);
     assert!(!v.has_met(ROME) && !v.has_met(AYUTTHAYA));
@@ -155,10 +155,11 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for owner in [ROME, QIN] {
-        w.player_facts_mut(owner)
-            .unwrap()
-            .civics
-            .insert(c6_core::CivicKind::CivilService.index());
+        w.edit_player_facts(owner, |facts| {
+            facts
+                .civics
+                .insert(c6_core::CivicKind::CivilService.index())
+        });
     }
     w.set_met(ROME, QIN);
     w.set_alliance_points(ROME, QIN, 320);
@@ -173,7 +174,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         },
     });
     w.add_envoys(QIN, ZANZIBAR, 1);
-    w.player_mut(QIN).unwrap().set_envoys_available(1);
+    w.edit_player(QIN, |player| player.set_envoys_available(1));
     let remote = (0..w.state().board().plot_count())
         .map(PlotId::from_index)
         .find(|p| {
@@ -396,12 +397,12 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let hidden = w.spawn_unit(scout);
     let city = view(&opening, QIN).player().capital;
     w.add_city_building(city, c6_core::BuildingKind::Library);
-    w.player_mut(QIN).unwrap().set_gold(300_000);
+    w.edit_player(QIN, |player| player.set_gold(300_000));
     w.add_envoys(QIN, ZANZIBAR, 1);
     visibility::refresh_all(&mut w);
     assert!(w.state().diplomacy().has_met(ROME, ZANZIBAR));
     w.add_envoys(ROME, ZANZIBAR, 2);
-    w.player_mut(ROME).unwrap().set_envoys_available(1);
+    w.edit_player(ROME, |player| player.set_envoys_available(1));
     let mut sim = restore(&state);
     assert!(!view(&sim, QIN).has_met(ROME));
     assert!(!view(&sim, QIN).is_visible(site));

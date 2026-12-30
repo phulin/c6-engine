@@ -62,7 +62,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_facts_mut(A).unwrap().era = Future;
+            w.edit_player_facts(A, |facts| facts.era = Future);
             dedicate(w, Age::Dark, &[FreeInquiry]);
             w.edit_age(A, |p| p.era_score = 25);
             ages::advance(w, era);
@@ -180,7 +180,7 @@ fn golden_quests_require_the_georgian_trait() {
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
-                w.player_facts_mut(A).unwrap().leader = leader;
+                w.edit_player_facts(A, |facts| facts.leader = leader);
                 dedicate(w, age, &[FreeInquiry]);
                 assert!(!progression::boost_tech(w, A, TechKind::Mining));
                 assert!(progression::boost_tech(w, A, TechKind::Archery));
@@ -201,7 +201,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_faith(30000);
+        w.edit_player(A, |player| player.set_faith(30000));
         dedicate(w, Age::Golden, &[Monumentality]);
         assert!(
             economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler).is_err()
@@ -390,10 +390,9 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let mut w = state.world_mut(&mut context);
         for (resource, x) in [(ResourceKind::Uranium, 1), (ResourceKind::Aluminum, 3)] {
             let def = r.resource(resource);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(def.reveal_tech.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(def.reveal_tech.unwrap().index())
+            });
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }
@@ -655,7 +654,7 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
             if let Some(resource) = r.unit(UnitKind::Bomber).prereq_resource {
-                w.player_mut(A).unwrap().strategic_stock[resource.index()] = 50;
+                w.edit_player(A, |player| player.strategic_stock[resource.index()] = 50);
             }
             complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
             spawn(w, B, UnitKind::Infantry, 6);

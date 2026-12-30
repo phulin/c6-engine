@@ -33,9 +33,10 @@ fn faith(w: &mut WorldMut<'_>, founder: PlayerId) -> ReligionId {
 
 fn visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId) {
     w.set_met(host, source);
-    let p = w.player_mut(host).unwrap();
-    p.tourism.from.resize(2, Default::default());
-    p.tourism.from[source.index()].visitors = 2;
+    w.edit_player(host, |p| {
+        p.tourism.from.resize(2, Default::default());
+        p.tourism.from[source.index()].visitors = 2;
+    });
 }
 
 #[test]

@@ -65,10 +65,11 @@ fn stage_in(outpost: bool) -> Fixture {
         .kind;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(r.district(kind).prereq_tech.unwrap().index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .techs
+            .insert(r.district(kind).prereq_tech.unwrap().index())
+    });
     let sites = [plots[0], plots[1]];
     let workers = [0, 1].map(|n| {
         let p = sites[n];
@@ -273,16 +274,17 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let mut w = sim.world_mut();
     disasters::pillage_district(&mut w, id);
     let center = w.state().cities().get(city).unwrap().plot;
-    w.player_facts_mut(CHINA).unwrap().era = c6_rules::Era::Industrial;
+    w.edit_player_facts(CHINA, |facts| facts.era = c6_rules::Era::Industrial);
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
-    let player = w.player_mut(ROME).unwrap();
-    player.setup_facts().techs.insert(
-        r.improvement(ImprovementKind::Fort)
-            .prereq_tech
-            .unwrap()
-            .index(),
-    );
+    w.edit_player(ROME, |player| {
+        player.setup_facts().techs.insert(
+            r.improvement(ImprovementKind::Fort)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
+    });
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -293,13 +295,14 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     )
     .unwrap();
     let mut w = sim.world_mut();
-    let player = w.player_mut(ROME).unwrap();
-    player
-        .setup_facts()
-        .techs
-        .insert(c6_core::TechKind::SteamPower.index());
-    player.strategic_stock[ResourceKind::Iron.index()] = 1;
-    player.strategic_stock[ResourceKind::Coal.index()] = 1;
+    w.edit_player(ROME, |player| {
+        player
+            .setup_facts()
+            .techs
+            .insert(c6_core::TechKind::SteamPower.index());
+        player.strategic_stock[ResourceKind::Iron.index()] = 1;
+        player.strategic_stock[ResourceKind::Coal.index()] = 1;
+    });
     w.edit_unit(other, |u| u.movement = c6_core::MovementPoints::ONE);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -344,10 +347,11 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let District { kind, .. } = b else {
         unreachable!()
     };
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(r.district(kind).prereq_tech.unwrap().index());
+    w.edit_player_facts(CHINA, |facts| {
+        facts
+            .techs
+            .insert(r.district(kind).prereq_tech.unwrap().index())
+    });
     let unit = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, p, None);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, Command::Unit(UnitOrder::RepairRoute { unit }))
@@ -455,10 +459,9 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         disasters::pillage_district(&mut w, id);
         let repair = order(city, RepairDistrict(id));
         assert!(checkpoint(w.state()).validate(ROME, &repair).is_err());
-        w.player_facts_mut(ROME)
-            .unwrap()
-            .civics
-            .insert(d.prereq_civic.unwrap().index());
+        w.edit_player_facts(ROME, |facts| {
+            facts.civics.insert(d.prereq_civic.unwrap().index())
+        });
         let mut sim = checkpoint(w.state());
         assert_eq!(sim.execute(ROME, repair).is_ok(), !d.unique);
     }

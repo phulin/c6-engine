@@ -30,11 +30,13 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
     let r = stock_rules();
     let (mut sim, city) = duel(|w, rome, _| {
         for project in r.projects.iter().filter(|p| p.weapon.is_some()) {
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(project.prereq_tech.unwrap().index());
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(project.prereq_tech.unwrap().index());
+            });
         }
-        let p = w.player_mut(A).unwrap();
-        p.strategic_stock[ResourceKind::Uranium.index()] = 30;
+        w.edit_player(A, |p| {
+            p.strategic_stock[ResourceKind::Uranium.index()] = 30;
+        });
         rome
     });
     let budget = |sim: &Simulator| economy::treasury::gold_budget(r, sim.state(), A).maintenance;
@@ -99,10 +101,7 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
         .unwrap()
         .kind;
     s.world_mut(&mut context)
-        .player_mut(A)
-        .unwrap()
-        .active_policies_mut()
-        .push(card);
+        .edit_player(A, |player| player.active_policies_mut().push(card));
     assert_eq!(budget(&Simulator::from_snapshot(s)) - initial, 1500);
 }
 
@@ -473,7 +472,7 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
             },
         );
         let oil = r.unit(UnitKind::Infantry).prereq_resource.unwrap();
-        w.player_mut(B).unwrap().strategic_stock[oil.index()] = 10;
+        w.edit_player(B, |player| player.strategic_stock[oil.index()] = 10);
         let base = strip(w, A, staging);
         let bomber = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);

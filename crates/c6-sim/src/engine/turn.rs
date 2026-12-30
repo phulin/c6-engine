@@ -172,9 +172,10 @@ impl Simulator {
             .get(actor)
             .is_some_and(|p| !p.training_reports.is_empty() || !p.research_reports.is_empty())
         {
-            let p = w.player_mut(actor).unwrap();
-            p.training_reports.clear();
-            p.research_reports.clear();
+            w.edit_player(actor, |p| {
+                p.training_reports.clear();
+                p.research_reports.clear();
+            });
         }
         self.finish_action();
         if self.state.phase() == Phase::Finished {
@@ -203,9 +204,7 @@ impl Simulator {
                 .policy_unlocked_this_turn
             {
                 self.world_mut()
-                    .player_mut(actor)
-                    .unwrap()
-                    .policy_unlocked_this_turn = false;
+                    .edit_player(actor, |player| player.policy_unlocked_this_turn = false);
             }
         }
         crate::world::barbarians::reprisals(&mut self.world_mut());
@@ -407,7 +406,7 @@ impl Simulator {
         {
             let turn = w.state().turn();
             let score = lifecycle::victory_score(w.rules(), w.state(), actor);
-            w.player_mut(actor).unwrap().save_score(turn, score);
+            w.edit_player(actor, |player| player.save_score(turn, score));
         }
         if player_kind != PlayerKind::Barbarian {
             diplomacy::levy::settle(&mut w);
@@ -426,7 +425,7 @@ impl Simulator {
     pub(super) fn resume_barbarians(&mut self, actor: PlayerId) {
         let mut w = self.world_mut();
         w.set_phase(Phase::Decisions);
-        w.player_mut(actor).unwrap().research_reports.clear();
+        w.edit_player(actor, |player| player.research_reports.clear());
         self.continue_activation(actor);
     }
 
@@ -539,7 +538,7 @@ pub(crate) fn record_stats(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
             .get(actor)
             .is_some_and(|p| p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0)
     {
-        w.player_mut(actor).unwrap().record_favor_at_activation();
+        w.edit_player(actor, |player| player.record_favor_at_activation());
     }
     diplomacy::agendas::stats(w, actor);
     // Player Stats advances the expedition after passive conversions

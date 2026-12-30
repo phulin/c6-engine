@@ -21,7 +21,7 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
             .find(|d| d.key == "inquisition")
             .unwrap()
             .kind;
-        w.player_mut(A).unwrap().active_policies_mut().push(card);
+        w.edit_player(A, |player| player.active_policies_mut().push(card));
         let a = religious(w, A, inquisitor, WEST, ours, 100);
         let same = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
         let d = religious(w, B, UnitKind::Apostle, SITE, theirs, 100);

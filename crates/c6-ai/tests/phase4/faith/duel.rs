@@ -39,8 +39,8 @@ fn stock_duel_rotates_before_income_and_waits_for_the_first_capital() {
     .unwrap();
     assert_eq!(base.state().pantheon_founder(), Some(A));
     let mut sim = resume(&base, |w| {
-        w.player_mut(A).unwrap().set_faith(8000);
-        w.player_mut(B).unwrap().set_faith(2501);
+        w.edit_player(A, |player| player.set_faith(8000));
+        w.edit_player(B, |player| player.set_faith(2501));
     });
     assert_eq!(choices(&sim, A).len(), 23);
     assert!(choices(&sim, B).is_empty());
@@ -95,9 +95,9 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.climate_mut().map_size = Some(MapSize::Duel);
-        w.player_mut(A).unwrap().set_faith(77499);
-        w.player_mut(B).unwrap().set_faith(77498);
+        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
+        w.edit_player(A, |player| player.set_faith(77499));
+        w.edit_player(B, |player| player.set_faith(77498));
     });
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     assert_eq!(offer.cost, 60);
@@ -115,13 +115,14 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     let settlements = BeliefId::ReligiousSettlements;
     assert!(sim.validate(A, &pantheon(settlements)).is_err());
     let dead = resume(&sim, |w| {
-        let p = w.player_mut(A).unwrap();
-        p.set_faith(2500);
+        w.edit_player(A, |p| {
+            p.set_faith(2500);
+        });
         w.set_alive(A, false);
     });
     assert!(choices(&dead, A).is_empty());
     assert!(choices(&dead, B).is_empty());
-    sim = resume(&sim, |w| w.player_mut(A).unwrap().set_faith(2500));
+    sim = resume(&sim, |w| w.edit_player(A, |player| player.set_faith(2500)));
     sim.execute(A, pantheon(settlements)).unwrap();
     assert_eq!(
         sim.state()
@@ -133,7 +134,9 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     );
     let next = sim.state().great_people().offer(Prophet).unwrap().person;
     let second = Command::GreatPerson(Order::Patronize(next, Currency::Faith));
-    let mut sim = resume(&sim, |w| w.player_mut(A).unwrap().set_faith(100000));
+    let mut sim = resume(&sim, |w| {
+        w.edit_player(A, |player| player.set_faith(100000))
+    });
     assert!(sim.validate(A, &second).is_err());
     sim = resume(&sim, |w| w.set_active_player(B));
     sim.execute(B, second).unwrap();
@@ -157,7 +160,7 @@ fn exhausted_xp2_pantheons_offer_no_action_or_grant() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_faith(2500);
+        w.edit_player(A, |player| player.set_faith(2500));
         for b in rules
             .beliefs
             .iter()
@@ -180,7 +183,7 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
         let near = found(w, B, 10);
         let far = found(w, B, 18);
         w.complete_wonder(c6_core::WonderKind::Stonehenge, home, plot(3));
-        w.player_mut(A).unwrap().set_faith(2500);
+        w.edit_player(A, |player| player.set_faith(2500));
         (
             spawn(w, A, UnitKind::GreatProphet, 3),
             spawn(w, A, UnitKind::Apostle, 2),
@@ -305,7 +308,9 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_facts_mut(A).unwrap().pantheon = Some(belief("city_patron_goddess"));
+        w.edit_player_facts(A, |facts| {
+            facts.pantheon = Some(belief("city_patron_goddess"))
+        });
         let bonus = |w: &WorldMut<'_>| {
             Evaluation::for_city(r, w.state(), A, city)
                 .sum_i32(TargetKind::City, Channel::DistrictProductionPercent)

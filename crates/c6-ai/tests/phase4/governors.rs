@@ -107,14 +107,8 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Pottery.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Pottery.index()));
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), c6_core::ResourceKind::Wheat);
         (
@@ -312,17 +306,18 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 if revealed {
                     spawn(w, A, UnitKind::Warrior, 12);
                 }
-                let p = w.player_mut(A).unwrap();
-                p.set_governor_titles(1);
-                p.set_envoys_available(1);
-                p.active_policies_mut().push(
-                    rules
-                        .policies
-                        .iter()
-                        .find(|p| p.key == "diplomatic_league")
-                        .unwrap()
-                        .kind,
-                );
+                w.edit_player(A, |p| {
+                    p.set_governor_titles(1);
+                    p.set_envoys_available(1);
+                    p.active_policies_mut().push(
+                        rules
+                            .policies
+                            .iter()
+                            .find(|p| p.key == "diplomatic_league")
+                            .unwrap()
+                            .kind,
+                    );
+                });
                 city
             },
         );
@@ -383,8 +378,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             w.add_envoys(A, C, 1);
             w.add_envoys(B, C, 4);
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
-            w.player_mut(A).unwrap().set_governor_titles(1);
-            w.player_mut(A).unwrap().set_gold(20000);
+            w.edit_player(A, |player| player.set_governor_titles(1));
+            w.edit_player(A, |player| player.set_gold(20000));
             spawn(w, C, UnitKind::Builder, 10);
             (home, spawn(w, C, UnitKind::Warrior, 14), city)
         },
@@ -486,7 +481,7 @@ fn puppeteer_alone_can_become_the_first_suzerain() {
             let city = found(w, C, 13);
             w.set_met(A, C);
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
-            w.player_mut(A).unwrap().set_governor_titles(1);
+            w.edit_player(A, |player| player.set_governor_titles(1));
         },
     );
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -512,7 +507,7 @@ fn self_play_governors_fill_vacancies_without_displacing_each_other() {
         let first = found(w, A, 2);
         let second = found(w, A, 10);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_governor_titles(3);
+        w.edit_player(A, |player| player.set_governor_titles(3));
         (first, second)
     });
     let mut policy = HeuristicPolicy::new();

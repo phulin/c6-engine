@@ -225,17 +225,19 @@ fn first_contacts_quests_influence_and_city_bonuses() {
         .state()
         .technology_node(sim.rules().tech(TechKind::Wheel))
         .prereqs;
-    let p = w.player_mut(ROME).unwrap();
-    p.set_techs(prereqs);
-    p.set_current_tech(Some(TechKind::Wheel));
-    p.set_tech_progress_precise(TechKind::Wheel.index(), i64::from(cost) * CENT - TICK);
-    p.set_envoys_available(2);
+    w.edit_player(ROME, |p| {
+        p.set_techs(prereqs);
+        p.set_current_tech(Some(TechKind::Wheel));
+        p.set_tech_progress_precise(TechKind::Wheel.index(), i64::from(cost) * CENT - TICK);
+        p.set_envoys_available(2);
+    });
 
     let city = view(&sim, QIN).player().capital;
     w.add_city_building(city, BuildingKind::Library);
-    let p = w.player_mut(QIN).unwrap();
-    p.set_gold(300_000);
-    p.influence_points = 9_950;
+    w.edit_player(QIN, |p| {
+        p.set_gold(300_000);
+        p.influence_points = 9_950;
+    });
 
     let mut sim = restore(&s);
     let person = s.great_people().offer(Scientist).unwrap().person;
@@ -334,7 +336,7 @@ fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
     w.add_city_building(view(&sim, QIN).player().capital, BuildingKind::Library);
     w.set_met(QIN, bologna);
     w.add_envoys(QIN, bologna, 2);
-    w.player_mut(QIN).unwrap().set_envoys_available(1);
+    w.edit_player(QIN, |player| player.set_envoys_available(1));
     let mut sim = restore(&s);
     until(&mut sim, QIN);
     assert_eq!(view(&sim, QIN).player().gp_earned[Scientist as usize], 100);
@@ -369,7 +371,7 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_envoys_available(2);
+    w.edit_player(ROME, |player| player.set_envoys_available(2));
     let mut sim = restore(&s);
     let housing = |sim: &Simulator| {
         economy::city_housing(sim.rules(), sim.state(), view(sim, ROME).player().capital)
@@ -431,8 +433,8 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     };
     w.move_unit(warrior(QIN), PlotId::new(493));
     w.move_unit(warrior(ROME), PlotId::new(541));
-    w.player_mut(QIN).unwrap().set_governor_titles(1);
-    w.player_mut(ROME).unwrap().set_envoys_available(4);
+    w.edit_player(QIN, |player| player.set_governor_titles(1));
+    w.edit_player(ROME, |player| player.set_envoys_available(4));
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = restore(&s);
     assert_eq!(
@@ -486,14 +488,10 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
         city_state: ZANZIBAR,
     });
     s.world_mut(&mut context)
-        .player_mut(QIN)
-        .unwrap()
-        .set_gold(cost);
+        .edit_player(QIN, |player| player.set_gold(cost));
     assert!(restore(&s).validate(QIN, &levy).is_err());
     s.world_mut(&mut context)
-        .player_mut(QIN)
-        .unwrap()
-        .set_gold_precise(cost * CENT + TICK);
+        .edit_player(QIN, |player| player.set_gold_precise(cost * CENT + TICK));
     let mut sim = restore(&s);
     issue(&mut sim, levy);
     assert_eq!(view(&sim, QIN).player().gold_precise(), TICK);

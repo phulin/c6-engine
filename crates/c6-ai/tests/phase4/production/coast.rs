@@ -21,21 +21,23 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
                 fraction: 0,
             })
         });
-        let p = w.player_mut(owner).unwrap();
-        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-        p.set_current_civic(Some(r.civics.last().unwrap().kind));
+        w.edit_player(owner, |p| {
+            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+        });
     }
     {
-        let climate = w.climate_mut();
-        climate.phase = phase;
-        climate.map_size = Some(MapSize::Duel);
-        climate.account_mut(A).fuels.push(Fuel {
-            resource: ResourceKind::Coal,
-            total: Consumption {
-                raw_q8: 256000,
-                weighted_q8: 256000,
-            },
-            turn: Default::default(),
+        w.edit_climate(|climate| {
+            climate.phase = phase;
+            climate.map_size = Some(MapSize::Duel);
+            climate.account_mut(A).fuels.push(Fuel {
+                resource: ResourceKind::Coal,
+                total: Consumption {
+                    raw_q8: 256000,
+                    weighted_q8: 256000,
+                },
+                turn: Default::default(),
+            });
         });
     };
     city
@@ -62,7 +64,7 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
             w.set_terrain(plot(x), Terrain::Ocean, false);
             w.set_feature(plot(x), Feature::Ice);
         }
-        w.climate_mut().melting_ice.push((plot(6), 1));
+        w.edit_climate(|climate| climate.melting_ice.push((plot(6), 1)));
         w.set_route(plot(3), RouteTier::Railroad);
         w.set_improvement(plot(3), ImprovementKind::Farm);
         spawn(w, A, UnitKind::Builder, 3)
@@ -178,10 +180,9 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     let item = Building(barrier.kind);
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(barrier.prereq_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(barrier.prereq_tech.unwrap().index())
+        });
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);

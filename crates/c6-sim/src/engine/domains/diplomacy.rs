@@ -178,17 +178,23 @@ impl Dispatch<'_> {
         let turn = s.turn();
         let (choice, count) = match order {
             IndicateDesire(wants) => {
-                return self.edit(|w| w.congress_mut().delegate_mut(id).wants_meeting = wants);
+                return self.edit(|w| {
+                    w.edit_congress(|congress| congress.delegate_mut(id).wants_meeting = wants)
+                });
             }
             Consider => {
-                return self.edit(|w| w.congress_mut().delegate_mut(id).considered = Some(turn));
+                return self.edit(|w| {
+                    w.edit_congress(|congress| congress.delegate_mut(id).considered = Some(turn))
+                });
             }
             SubmitTurn => {
                 let in_session = !s.congress().agenda.is_empty();
                 return self.edit(|w| {
-                    let d = w.congress_mut().delegate_mut(id);
-                    d.completed = Some(turn);
-                    d.submitted = in_session;
+                    w.edit_congress(|congress| {
+                        let d = congress.delegate_mut(id);
+                        d.completed = Some(turn);
+                        d.submitted = in_session;
+                    });
                 });
             }
             SelectDiscussion(key) => {
@@ -204,7 +210,9 @@ impl Dispatch<'_> {
                 }
                 let VoteResolution { votes, .. } = order else {
                     let votes = s.congress().ballot(id, issue).map_or(0, |v| v.votes);
-                    return self.edit(|w| w.congress_mut().set_ballot(id, Vote { choice, votes }));
+                    return self.edit(|w| {
+                        w.edit_congress(|congress| congress.set_ballot(id, Vote { choice, votes }))
+                    });
                 };
                 (choice, votes)
             }
@@ -236,8 +244,8 @@ impl Dispatch<'_> {
         }
 
         self.edit(|w| {
-            w.player_mut(id).unwrap().change_diplomatic_favor(-cost);
-            w.congress_mut().set_ballot(id, vote);
+            w.edit_player(id, |player| player.change_diplomatic_favor(-cost));
+            w.edit_congress(|congress| congress.set_ballot(id, vote));
         })
     }
 }

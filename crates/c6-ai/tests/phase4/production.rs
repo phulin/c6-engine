@@ -155,10 +155,9 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
 fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped() {
     for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
         let (mut sim, city) = setup(|w, city| {
-            w.player_mut(A)
-                .unwrap()
-                .active_policies_mut()
-                .push(PolicyKind::Agoge);
+            w.edit_player(A, |player| {
+                player.active_policies_mut().push(PolicyKind::Agoge)
+            });
             w.edit_city(city, |c| c.production_overflow = stored);
         });
         let item = Train(UnitKind::Warrior);
@@ -170,10 +169,9 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         );
     }
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A)
-            .unwrap()
-            .active_policies_mut()
-            .push(PolicyKind::Agoge);
+        w.edit_player(A, |player| {
+            player.active_policies_mut().push(PolicyKind::Agoge)
+        });
         w.edit_city(city, |c| c.production_overflow = 200);
     });
     set(&mut sim, city, Train(UnitKind::Warrior));
@@ -183,8 +181,9 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
 
 #[test]
 fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
-    let (mut sim, city) =
-        setup(|w, _| w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::MansaMusa));
+    let (mut sim, city) = setup(|w, _| {
+        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::MansaMusa))
+    });
     let item = Building(BuildingKind::Monument);
     set(&mut sim, city, item);
     // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
@@ -221,11 +220,10 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 #[test]
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
     let (mut sim, city) = setup(|w, city| {
-        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Astrology.index());
+        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Hojo));
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::Astrology.index())
+        });
         economy::complete_item(
             w,
             city,
@@ -270,10 +268,9 @@ mod natural;
 #[test]
 fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A)
-            .unwrap()
-            .active_policies_mut()
-            .push(PolicyKind::Agoge);
+        w.edit_player(A, |player| {
+            player.active_policies_mut().push(PolicyKind::Agoge)
+        });
         w.edit_city(city, |c| c.production_overflow = 500);
     });
     let unit = Train(UnitKind::Warrior);
@@ -322,10 +319,9 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     assert_eq!(second.prerequisite, Some(first.kind));
     assert_eq!((first.collection_index, second.collection_index), (7, 8));
     let (sim, city) = setup(|w, _| {
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(second.prereq_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(second.prereq_tech.unwrap().index())
+        });
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.production_cost(city, Project(second.kind)).is_none());
@@ -362,12 +358,14 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
         (contract, UnitKind::Archer, 150),
     ] {
         let (mut sim, city) = setup(|w, _| {
-            let p = w.player_mut(A).unwrap();
-            p.active_policies_mut().push(policy);
+            w.edit_player(A, |p| {
+                p.active_policies_mut().push(policy);
+            });
             if kind == UnitKind::Archer {
-                let p = w.player_facts_mut(A).unwrap();
-                p.techs
-                    .insert(r.unit(UnitKind::Archer).prereq_tech.unwrap().index());
+                w.edit_player_facts(A, |p| {
+                    p.techs
+                        .insert(r.unit(UnitKind::Archer).prereq_tech.unwrap().index());
+                });
             }
         });
         let item = Train(kind);

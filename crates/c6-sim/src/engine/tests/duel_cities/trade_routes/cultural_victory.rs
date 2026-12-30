@@ -46,15 +46,12 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
         .find(|c| c.key == "the_enlightenment")
         .unwrap()
         .kind;
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .civics
-        .insert(enlightenment.index());
-    w.player_mut(ROME).unwrap().set_lifetime_culture(10_000);
+    w.edit_player_facts(ROME, |facts| facts.civics.insert(enlightenment.index()));
+    w.edit_player(ROME, |player| player.set_lifetime_culture(10_000));
     policy(&mut w, CHINA, "satellite_broadcasts");
     policy(&mut w, CHINA, "online_communities");
     policy(&mut w, ROME, "future_counter_culture");
-    w.player_mut(CHINA).unwrap().cumulative_tourism[0] = 364;
+    w.edit_player(CHINA, |player| player.cumulative_tourism[0] = 364);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     // Satellite Broadcasts triples music. The Enlightenment and a

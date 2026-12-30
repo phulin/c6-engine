@@ -34,10 +34,9 @@ fn setup() -> (Simulator, [UnitId; 4]) {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -169,12 +168,15 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut w = s.world_mut(&mut context);
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
     {
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(50000);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::IronWorking.index());
-        let p = w.player_mut(A).unwrap();
-        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
+        w.edit_player(A, |p| {
+            p.set_gold(50000);
+        });
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::IronWorking.index());
+        });
+        w.edit_player(A, |p| {
+            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
+        });
     }
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
@@ -233,10 +235,9 @@ fn landing() -> (Simulator, [UnitId; 4]) {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 19);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         let members = [
             UnitKind::Galley,
             UnitKind::Warrior,
@@ -693,10 +694,9 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
     for (city, promoted) in [(true, false), (false, true), (false, false)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, if city { 4 } else { 1 });
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Shipbuilding.index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(TechKind::Shipbuilding.index())
+            });
             let id = spawn(w, A, UnitKind::Warrior, 4);
             w.set_terrain(plot(5), Terrain::Coast, false);
             w.set_cliff(plot(4), c6_core::Direction::East);
@@ -767,7 +767,7 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
         .find(|d| d.key == "square_rigging")
         .unwrap()
         .kind;
-    w.player_facts_mut(A).unwrap().techs.insert(tech.index());
+    w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
     let mut probe = Simulator::from_snapshot(w.state().clone());
     let order = || {
         Command::Movement(MovementOrder::MoveUnit {

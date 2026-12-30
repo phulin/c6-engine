@@ -167,7 +167,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             found(w, B, 22);
             let jerusalem = found(w, C, 15);
             let last = found(w, d, 19);
-            w.player_mut(C).unwrap().city_state = Some(CityState::Jerusalem);
+            w.edit_player(C, |player| player.city_state = Some(CityState::Jerusalem));
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
             economy::complete_item(
@@ -259,7 +259,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
         c.food_stored = 1000;
         c.add_religion_pressure(faith, 245);
     });
-    w.player_mut(A).unwrap().trade_capacity = 1;
+    w.edit_player(A, |player| player.trade_capacity = 1);
     let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
     c6_sim::visibility::refresh_all(&mut w);

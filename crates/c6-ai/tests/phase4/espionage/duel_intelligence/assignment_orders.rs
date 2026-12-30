@@ -142,7 +142,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
         .find(|p| p.key == "machiavellianism")
         .unwrap()
         .kind;
-    w.player_mut(A).unwrap().active_policies_mut().push(policy);
+    w.edit_player(A, |player| player.active_policies_mut().push(policy));
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     until(&mut sim, 7, A);
@@ -182,10 +182,7 @@ fn copied_civics_cannot_open_a_city_state_spy_slot() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for civic in rules.civics.iter().filter(|c| c.grants_spy) {
-        w.player_facts_mut(C)
-            .unwrap()
-            .civics
-            .insert(civic.kind.index());
+        w.edit_player_facts(C, |facts| facts.civics.insert(civic.kind.index()));
     }
     let sim = restore(&state);
     assert_eq!(

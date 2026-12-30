@@ -12,14 +12,10 @@ fn report(city: CityId) -> ScoutReport {
 }
 fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     w.set_active_player(C);
-    w.player_facts_mut(C)
-        .unwrap()
-        .techs
-        .insert(TechKind::Sailing.index());
-    w.player_facts_mut(C)
-        .unwrap()
-        .techs
-        .insert(TechKind::Shipbuilding.index());
+    w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Sailing.index()));
+    w.edit_player_facts(C, |facts| {
+        facts.techs.insert(TechKind::Shipbuilding.index())
+    });
     let city = found(w, A, 3);
     found(w, B, 22);
     w.place_camp(plot(16), 1);
@@ -683,10 +679,9 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
             w.set_active_player(C);
             let city = found(w, A, 3);
             let home = found(w, C, 15);
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::Shipbuilding.index());
+            w.edit_player_facts(C, |facts| {
+                facts.techs.insert(TechKind::Shipbuilding.index())
+            });
             let unit = spawn(w, C, UnitKind::Warrior, 9);
             w.edit_city(home, |c| {
                 c.identity.independent = Some(Box::new(FreeCity {

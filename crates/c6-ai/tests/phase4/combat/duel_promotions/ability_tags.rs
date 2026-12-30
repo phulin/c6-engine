@@ -19,10 +19,9 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
         .unwrap();
     let (mut sim, (primary, reinforcement, defender, mid)) = duel_on(
         |w, [from, mid, to]| {
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(c6_core::CivicKind::Nationalism.index());
+            w.edit_player_facts(A, |facts| {
+                facts.civics.insert(c6_core::CivicKind::Nationalism.index())
+            });
             let primary = spawn_at(w, A, kind("warrior_monk"), mid);
             let defender = spawn_at(w, B, kind("warrior"), from);
             let start = w
@@ -41,9 +40,11 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
             w.set_feature(start, Feature::None);
             w.set_terrain(start, Terrain::Grassland, false);
             let reinforcement = spawn_at(w, A, kind("warrior_monk"), start);
-            w.congress_mut().resolutions.push(Resolution {
-                support: true,
-                target: Target::Units(UnitClass::Melee),
+            w.edit_congress(|congress| {
+                congress.resolutions.push(Resolution {
+                    support: true,
+                    target: Target::Units(UnitClass::Melee),
+                })
             });
             (primary, reinforcement, defender, to)
         },
@@ -117,7 +118,7 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
             .find(|t| t.key == "cybernetics")
             .unwrap()
             .kind;
-        w.player_mut(A).unwrap().set_current_tech(Some(tech));
+        w.edit_player(A, |player| player.set_current_tech(Some(tech)));
         assert_eq!(
             c6_sim::progression::credit_science(w, A, 1_000_000),
             Some(tech)

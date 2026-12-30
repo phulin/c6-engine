@@ -32,13 +32,15 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                     w.remove_unit(id);
                 }
             }
-            let player = w.player_facts_mut(actor).unwrap();
-            for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
-                player.techs.insert(t.kind.index());
-            }
-            let player = w.player_mut(actor).unwrap();
-            player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
-            player.set_gold(200_000);
+            w.edit_player_facts(actor, |player| {
+                for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
+                    player.techs.insert(t.kind.index());
+                }
+            });
+            w.edit_player(actor, |player| {
+                player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
+                player.set_gold(200_000);
+            });
         }
     }
     let rome = w.state().players().get(A).unwrap().capital;
@@ -47,7 +49,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    w.congress_mut().next_session = 330;
+    w.edit_congress(|congress| congress.next_session = 330);
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), data)

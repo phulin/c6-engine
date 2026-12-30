@@ -26,18 +26,19 @@ fn building(key: &str) -> c6_core::BuildingKind {
 }
 fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
     let r = stock_rules();
-    let p = w.player_mut(A).unwrap();
-    p.set_government(if legacy { GovernmentKind::Chiefdom } else { g });
-    p.active_policies_mut().clear();
-    if legacy {
-        p.government_legacies.insert(g.index());
-        let policy = r
-            .policies
-            .iter()
-            .find(|p| p.restriction == PolicyRestriction::Legacy(g))
-            .unwrap();
-        p.active_policies_mut().push(policy.kind);
-    }
+    w.edit_player(A, |p| {
+        p.set_government(if legacy { GovernmentKind::Chiefdom } else { g });
+        p.active_policies_mut().clear();
+        if legacy {
+            p.government_legacies.insert(g.index());
+            let policy = r
+                .policies
+                .iter()
+                .find(|p| p.restriction == PolicyRestriction::Legacy(g))
+                .unwrap();
+            p.active_policies_mut().push(policy.kind);
+        }
+    })
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: u32) {
     economy::complete_item(
@@ -68,14 +69,15 @@ fn all_legacy_cards_unlock_only_outside_their_own_government() {
                 continue;
             };
             count += 1;
-            let p = w.player_mut(A).unwrap();
-            let allowed = |p: &Player| policy_available(p, c6_rules::Era::Atomic, def);
-            assert!(!allowed(&p));
-            p.government_legacies.insert(g.index());
-            assert!(allowed(&p));
-            p.set_government(g);
-            assert!(!allowed(&p));
-            p.set_government(GovernmentKind::Chiefdom);
+            w.edit_player(A, |p| {
+                let allowed = |p: &Player| policy_available(p, c6_rules::Era::Atomic, def);
+                assert!(!allowed(&p));
+                p.government_legacies.insert(g.index());
+                assert!(allowed(&p));
+                p.set_government(g);
+                assert!(!allowed(&p));
+                p.set_government(GovernmentKind::Chiefdom);
+            });
             assert!(!def.modifiers.is_empty());
         }
         assert_eq!(count, 9);
@@ -301,10 +303,9 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         district(w, city, DistrictKind::CommercialHub, 2);
         district(w, city, DistrictKind::Encampment, 4);
         let id = w.state().board().district(plot(4)).unwrap();
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::AnimalHusbandry.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::AnimalHusbandry.index())
+        });
         let field = w
             .state()
             .board()
@@ -394,11 +395,13 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 found(w, B, 18);
                 w.set_terrain(plot(3), Terrain::Desert, false);
                 regime(w, g, legacy);
-                let p = w.player_facts_mut(A).unwrap();
-                p.techs.insert(TechKind::Masonry.index());
-                p.techs.insert(TechKind::Writing.index());
-                let p = w.player_mut(A).unwrap();
-                p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
+                w.edit_player_facts(A, |p| {
+                    p.techs.insert(TechKind::Masonry.index());
+                    p.techs.insert(TechKind::Writing.index());
+                });
+                w.edit_player(A, |p| {
+                    p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
+                });
                 city
             });
             sim.execute(

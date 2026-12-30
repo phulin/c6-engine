@@ -48,12 +48,11 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
         TechKind::Flight,
         TechKind::BronzeWorking,
     ] {
-        w.player_facts_mut(CHINA).unwrap().techs.insert(t.index());
+        w.edit_player_facts(CHINA, |facts| facts.techs.insert(t.index()));
     }
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::BronzeWorking.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(TechKind::BronzeWorking.index())
+    });
     for &p in &ring {
         clear(&mut w, p);
     }
@@ -311,19 +310,15 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for player in [minor, ROME, CHINA] {
-        w.player_facts_mut(player)
-            .unwrap()
-            .techs
-            .insert(TechKind::BronzeWorking.index());
+        w.edit_player_facts(player, |facts| {
+            facts.techs.insert(TechKind::BronzeWorking.index())
+        });
         if player != minor {
             w.set_met(player, minor);
         }
     }
     w.add_envoys(ROME, minor, 3);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Mining.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
     clear(&mut w, p);
     w.set_terrain(p, Terrain::Plains, true);
     w.set_resource(p, ResourceKind::Iron);
@@ -419,13 +414,14 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     w.set_resource(ore, ResourceKind::Iron);
     w.set_improvement(ore, ImprovementKind::Mine);
     w.set_improvement_pillaged(ore, true);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::BronzeWorking.index());
-    w.congress_mut().resolutions.push(Resolution {
-        target: Target::Borders(ROME),
-        support: true,
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(TechKind::BronzeWorking.index())
+    });
+    w.edit_congress(|congress| {
+        congress.resolutions.push(Resolution {
+            target: Target::Borders(ROME),
+            support: true,
+        })
     });
     economy::complete_item(
         &mut w,
@@ -526,14 +522,10 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
         w.set_terrain(p, Terrain::Desert, false);
     }
     for owner in [ROME, CHINA] {
-        w.player_facts_mut(owner)
-            .unwrap()
-            .techs
-            .insert(TechKind::Masonry.index());
-        w.player_facts_mut(owner)
-            .unwrap()
-            .techs
-            .insert(TechKind::BronzeWorking.index());
+        w.edit_player_facts(owner, |facts| facts.techs.insert(TechKind::Masonry.index()));
+        w.edit_player_facts(owner, |facts| {
+            facts.techs.insert(TechKind::BronzeWorking.index())
+        });
     }
     let kind = c6_core::WonderKind::Pyramids;
     w.complete_wonder(kind, city, a);

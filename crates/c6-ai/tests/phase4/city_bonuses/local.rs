@@ -63,7 +63,7 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
             output(w),
             [baseline[0] + 100, baseline[1] + 100, baseline[2]]
         );
-        w.player_facts_mut(A).unwrap().era = Era::Industrial;
+        w.edit_player_facts(A, |facts| facts.era = Era::Industrial);
         assert_eq!(
             output(w),
             [baseline[0] + 200, baseline[1] + 200, baseline[2]]
@@ -180,7 +180,9 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         // The receiving city is one amenity short, reducing the factory by 10%.
         assert_eq!(production(w), [p + 270, q]);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Coal.index()] = 10;
+        w.edit_player(A, |player| {
+            player.strategic_stock[c6_core::ResourceKind::Coal.index()] = 10
+        });
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)

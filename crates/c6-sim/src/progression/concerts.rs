@@ -384,19 +384,21 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     // XP2 counts the initial unit level. An unspent promotion locks XP,
     // but only an actual level at the cap sets the promotion flag.
     let capped = u.level >= ConcertResult::MAX_PROMOTIONS - 1;
-    if let Some(p) = w.player_mut(owner)
-        && let Some(b) = p.tourism.bands.iter_mut().find(|b| b.unit == unit)
     {
-        b.sales += result.album_sales;
-        b.played.push(plot);
-        if result.advances {
-            b.max_promotions |= capped;
-            if b.level < ConcertResult::MAX_LEVEL {
-                b.level += 1;
-            } else {
-                b.max_level = true;
+        w.try_edit_player(owner, |p| {
+            if let Some(b) = p.tourism.bands.iter_mut().find(|b| b.unit == unit) {
+                b.sales += result.album_sales;
+                b.played.push(plot);
+                if result.advances {
+                    b.max_promotions |= capped;
+                    if b.level < ConcertResult::MAX_LEVEL {
+                        b.level += 1;
+                    } else {
+                        b.max_level = true;
+                    }
+                }
             }
-        }
+        });
     }
     if result.advances && !capped {
         super::choices::offer(w, unit);
@@ -446,10 +448,10 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
             });
         }
     }
-    if let Some(pct) = gold
-        && let Some(p) = w.player_mut(owner)
-    {
-        p.gold += i64::from(tourism * pct / 100) * 100;
+    if let Some(pct) = gold {
+        w.try_edit_player(owner, |p| {
+            p.gold += i64::from(tourism * pct / 100) * 100;
+        });
     }
     gossip::concert(w, target, owner, city, unit, result.stars);
     crate::progression::ages::record(

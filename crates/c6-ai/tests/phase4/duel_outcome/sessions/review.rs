@@ -9,28 +9,29 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
     w.set_turn(500);
-    w.player_mut(A).unwrap().diplomatic_victory_points = 18;
+    w.edit_player(A, |player| player.diplomatic_victory_points = 18);
     {
-        let c = w.congress_mut();
-        c.next_session = 501;
-        for kind in [Kind::SpaceStation, Kind::WorldGames] {
-            c.competitions.push(Competition {
-                kind,
-                start: 471,
-                end: 501,
-                stage: Stage::Active,
-                entrants: vec![
-                    Entrant {
-                        player: A,
-                        score: 0,
-                    },
-                    Entrant {
-                        player: B,
-                        score: 0,
-                    },
-                ],
-            });
-        }
+        w.edit_congress(|c| {
+            c.next_session = 501;
+            for kind in [Kind::SpaceStation, Kind::WorldGames] {
+                c.competitions.push(Competition {
+                    kind,
+                    start: 471,
+                    end: 501,
+                    stage: Stage::Active,
+                    entrants: vec![
+                        Entrant {
+                            player: A,
+                            score: 0,
+                        },
+                        Entrant {
+                            player: B,
+                            score: 0,
+                        },
+                    ],
+                });
+            }
+        })
     };
     let r = stock_rules();
     for (kind, amount, actors) in [

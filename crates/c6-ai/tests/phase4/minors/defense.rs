@@ -58,7 +58,7 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         w.set_turn(turn + 1);
         w.edit_unit(enemy, |u| u.hp = 1);
         let upgrade = stock_rules().unit(UnitKind::Warrior).obsolete_tech.unwrap();
-        w.player_facts_mut(C).unwrap().techs.insert(upgrade.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(upgrade.index()));
         let next = Simulator::from_snapshot(s);
         npc_order(&next, &mut ai);
         assert_eq!(roster(&ai, C), expected);
@@ -176,8 +176,8 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         w.set_met(B, actor);
         w.add_envoys(A, actor, 3);
         w.add_envoys(B, actor, 2);
-        w.player_mut(A).unwrap().set_gold(500000);
-        w.player_mut(B).unwrap().set_envoys_available(2);
+        w.edit_player(A, |player| player.set_gold(500000));
+        w.edit_player(B, |player| player.set_envoys_available(2));
         spawn_at(&mut w, barb, UnitKind::Catapult, plots[0].1);
         spawn_at(&mut w, barb, UnitKind::Musketman, plots[1].1);
         spawn_at(&mut w, actor, UnitKind::Archer, plots[2].1);

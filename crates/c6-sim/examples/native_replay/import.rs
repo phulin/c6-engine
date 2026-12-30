@@ -143,43 +143,46 @@ impl Template {
             macro_rules! account {
                 ($a:expr,$catalog:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
                     let a = &$a;
-                    let p = w.player_mut(seat(raw)).unwrap();
-                    let mut owned = c6_core::BitMask128::EMPTY;
-                    p.$boosts = Default::default();
-                    let resolve = |name: &str| {
-                        r.$catalog
-                            .iter()
-                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
-                            .map(|d| d.kind)
-                    };
-                    for (name, known, boost, q8) in &a.values {
-                        let Some(k) = resolve(name) else {
-                            unknown.insert(name.clone());
-                            continue;
+                    let owned = w.edit_player(seat(raw), |p| {
+                        let mut owned = c6_core::BitMask128::EMPTY;
+                        p.$boosts = Default::default();
+                        let resolve = |name: &str| {
+                            r.$catalog
+                                .iter()
+                                .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                                .map(|d| d.kind)
                         };
-                        if *known {
-                            owned.insert(k.index());
+                        for (name, known, boost, q8) in &a.values {
+                            let Some(k) = resolve(name) else {
+                                unknown.insert(name.clone());
+                                continue;
+                            };
+                            if *known {
+                                owned.insert(k.index());
+                            }
+                            if *boost {
+                                p.$boosts.insert(k.index());
+                            }
+                            p.$progress(k.index(), q8 * TICK);
                         }
-                        if *boost {
-                            p.$boosts.insert(k.index());
+                        if let Some(items) = a
+                            .queue
+                            .as_ref()
+                            .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
+                        {
+                            p.$queue(&items);
+                        } else {
+                            unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));
                         }
-                        p.$progress(k.index(), q8 * TICK);
-                    }
-                    if let Some(items) = a
-                        .queue
-                        .as_ref()
-                        .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
-                    {
-                        p.$queue(&items);
-                    } else {
-                        unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));
-                    }
-                    if let Some(value) = a.overflow {
-                        p.$overflow(value * TICK);
-                    } else {
-                        unknown.insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
-                    }
-                    w.player_facts_mut(seat(raw)).unwrap().$catalog = owned;
+                        if let Some(value) = a.overflow {
+                            p.$overflow(value * TICK);
+                        } else {
+                            unknown
+                                .insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
+                        }
+                        owned
+                    });
+                    w.edit_player_facts(seat(raw), |p| p.$catalog = owned);
                 };
             }
             account!(
@@ -281,17 +284,18 @@ impl Template {
         // Insertion assigns a first city by default. Rebuild both links
         // after all cities exist, as a capital may have changed hands.
         for &raw in &self.owners {
-            w.player_facts_mut(seat(raw)).unwrap().capital = CityId::NONE;
-            let p = w.player_mut(seat(raw)).unwrap();
-            p.original_capital = CityId::NONE;
+            w.edit_player_facts(seat(raw), |facts| facts.capital = CityId::NONE);
+            w.edit_player(seat(raw), |p| {
+                p.original_capital = CityId::NONE;
+            });
         }
         for &(_, _, raw, _, id, founder, current, original) in &f.cities {
             let city = cities[&(seat(raw), id)];
             if current {
-                w.player_facts_mut(seat(raw)).unwrap().capital = city;
+                w.edit_player_facts(seat(raw), |facts| facts.capital = city);
             }
             if original {
-                w.player_mut(seat(founder)).unwrap().original_capital = city;
+                w.edit_player(seat(founder), |player| player.original_capital = city);
             }
         }
         if !territory.is_empty() {

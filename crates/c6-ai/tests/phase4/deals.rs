@@ -21,12 +21,15 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            let p = w.player_facts_mut(id).unwrap();
-            p.civics.insert(CivicKind::EarlyEmpire.index());
-            p.civics.insert(CivicKind::CivilService.index());
+            w.edit_player_facts(id, |p| {
+                p.civics.insert(CivicKind::EarlyEmpire.index());
+                p.civics.insert(CivicKind::CivilService.index());
+            });
         }
-        w.player_mut(A).unwrap().set_gold(10000);
-        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 20;
+        w.edit_player(A, |player| player.set_gold(10000));
+        w.edit_player(B, |player| {
+            player.strategic_stock[ResourceKind::Iron.index()] = 20
+        });
         (a, b)
     })
 }
@@ -69,7 +72,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = bad.world_mut(&mut context);
     w.set_active_player(B);
-    w.player_mut(A).unwrap().set_gold(0);
+    w.edit_player(A, |player| player.set_gold(0));
     let mut stale = Simulator::from_snapshot(bad);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());

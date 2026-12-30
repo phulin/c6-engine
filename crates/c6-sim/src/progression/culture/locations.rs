@@ -256,8 +256,8 @@ fn negative_alliance_share_borrows_from_whole_tourism() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     w.set_met(a, b);
-    w.player_mut(a).unwrap().cumulative_tourism[1] = 400;
-    w.player_mut(b).unwrap().set_lifetime_culture(20_000);
+    w.edit_player(a, |player| player.cumulative_tourism[1] = 400);
+    w.edit_player(b, |player| player.set_lifetime_culture(20_000));
     credit(&mut w, a, b, -51);
     let p = w.state().players().get(a).unwrap();
     assert_eq!(
@@ -305,16 +305,14 @@ fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
     let actor = PlayerId::new(0);
     let source = PlayerId::new(1);
     assert!(!w.state().diplomacy().has_met(actor, source));
-    w.player_mut(source).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(actor)
-        .unwrap()
-        .tourism
-        .locations
-        .push(TourismLocation {
+    w.edit_player(source, |player| player.set_lifetime_culture(10_000));
+    w.edit_player(actor, |player| {
+        player.tourism.locations.push(TourismLocation {
             plot: PlotId::new(0),
             lifetime: 100,
             visitors: 0,
-        });
+        })
+    });
     let visits = |s: &GameState| s.players().get(actor).unwrap().tourism.locations[0].visitors;
     // A 50% Goes to 11 share of 1600. The source does not include
     // the unknown destination in its denominator until contact.

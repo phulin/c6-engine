@@ -19,14 +19,15 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
-        let p = w.player_mut(A).unwrap();
-        p.set_government(
-            r.governments
-                .iter()
-                .find(|g| g.key == "democracy")
-                .unwrap()
-                .kind,
-        );
+        w.edit_player(A, |p| {
+            p.set_government(
+                r.governments
+                    .iter()
+                    .find(|g| g.key == "democracy")
+                    .unwrap()
+                    .kind,
+            );
+        });
         for key in [
             "civil_service",
             "mercenaries",
@@ -36,9 +37,10 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
-            let p = w.player_facts_mut(A).unwrap();
-            p.civics
-                .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
+            w.edit_player_facts(A, |p| {
+                p.civics
+                    .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
+            });
         }
     });
     let available = PlayerView::from_simulator(&sim, A)
@@ -94,16 +96,18 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
             found(w, A, 2);
             found(w, B, 20);
             c6_sim::progression::great_people::initialize(w);
-            let p = w.player_mut(A).unwrap();
-            p.set_government(
-                r.governments
-                    .iter()
-                    .find(|g| g.key == government)
-                    .unwrap()
-                    .kind,
-            );
-            let p = w.player_facts_mut(A).unwrap();
-            p.civics.insert(inspiration.prereq_civic.unwrap().index());
+            w.edit_player(A, |p| {
+                p.set_government(
+                    r.governments
+                        .iter()
+                        .find(|g| g.key == government)
+                        .unwrap()
+                        .kind,
+                );
+            });
+            w.edit_player_facts(A, |p| {
+                p.civics.insert(inspiration.prereq_civic.unwrap().index());
+            });
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
@@ -114,10 +118,12 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
 
 fn slot(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    *w.player_mut(A).unwrap().active_policies_mut() = keys
-        .iter()
-        .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
-        .collect();
+    w.edit_player(A, |player| {
+        *player.active_policies_mut() = keys
+            .iter()
+            .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
+            .collect()
+    });
 }
 
 #[test]
@@ -131,7 +137,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
             let city = found(w, A, 2);
             found(w, B, 18);
             slot(w, keys);
-            w.player_mut(A).unwrap().set_gold(cost);
+            w.edit_player(A, |player| player.set_gold(cost));
             city
         });
         let buy = |x| {
@@ -209,13 +215,16 @@ fn military_upgrade_discounts_are_independent() {
         found(w, B, 18);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
         {
-            let p = w.player_mut(A).unwrap();
-            p.set_gold(11000);
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs
-                .insert(r.unit(UnitKind::Swordsman).prereq_tech.unwrap().index());
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[ResourceKind::Iron.index()] = 20;
+            w.edit_player(A, |p| {
+                p.set_gold(11000);
+            });
+            w.edit_player_facts(A, |p| {
+                p.techs
+                    .insert(r.unit(UnitKind::Swordsman).prereq_tech.unwrap().index());
+            });
+            w.edit_player(A, |p| {
+                p.strategic_stock[ResourceKind::Iron.index()] = 20;
+            });
         }
         for (key, gold, iron) in [
             ("professional_army", 5500, 20),
@@ -305,7 +314,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(A).unwrap().set_governor_titles(3);
+        w.edit_player(A, |player| player.set_governor_titles(3));
         slot(w, &["civil_prestige", "communications_office"]);
         city
     });
@@ -394,7 +403,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             if card {
                 slot(w, &["inquisition"]);
             }
-            w.player_mut(A).unwrap().set_faith(100000);
+            w.edit_player(A, |player| player.set_faith(100000));
             let apostle = spawn(w, A, UnitKind::Apostle, 3);
             w.edit_unit(apostle, |u| {
                 u.charges = charges;
@@ -629,10 +638,9 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             if war {
                 w.set_war(B, C, true);
             }
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(band.prereq_civic.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.civics.insert(band.prereq_civic.unwrap().index())
+            });
             economy::complete_item(
                 w,
                 venue,

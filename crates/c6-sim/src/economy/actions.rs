@@ -199,10 +199,9 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     // ChangeOwner, it restores levy status only after setting the rank.
     crate::progression::unit_created(world, id);
     crate::movement::placement::finish_placement(world, id);
-    world
-        .player_mut(actor)
-        .unwrap()
-        .change_gold(-plan.gold_cost_hundredths);
+    world.edit_player(actor, |player| {
+        player.change_gold(-plan.gold_cost_hundredths)
+    });
 
     world.edit_unit(id, |u| {
         u.embarked = old.embarked;
@@ -249,7 +248,9 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     {
         let amount = plan.resource.map_or(0, |(_, amount)| amount);
         if amount > 0 {
-            world.player_mut(actor).unwrap().strategic_stock[resource.index()] -= amount;
+            world.edit_player(actor, |player| {
+                player.strategic_stock[resource.index()] -= amount
+            });
         }
         super::allocate_luxuries(world, actor);
         consume(world, actor, resource, amount, Usage::Unit);
@@ -493,10 +494,9 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
         });
     }
     if plan.bonus_faith > 0 {
-        world
-            .player_mut(actor)
-            .unwrap()
-            .change_faith(i64::from(plan.bonus_faith) * 100);
+        world.edit_player(actor, |player| {
+            player.change_faith(i64::from(plan.bonus_faith) * 100)
+        });
     }
     award(world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {
@@ -507,14 +507,10 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
 fn award(world: &mut WorldMut<'_>, actor: PlayerId, kind: PlunderKind, n: i32) {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => world
-            .player_mut(actor)
-            .unwrap()
-            .change_gold(i64::from(gain)),
-        PlunderKind::Faith => world
-            .player_mut(actor)
-            .unwrap()
-            .change_faith(i64::from(gain)),
+        PlunderKind::Gold => world.edit_player(actor, |player| player.change_gold(i64::from(gain))),
+        PlunderKind::Faith => {
+            world.edit_player(actor, |player| player.change_faith(i64::from(gain)))
+        }
         PlunderKind::Science => {
             crate::progression::instant_science(world, actor, gain);
         }
@@ -881,9 +877,11 @@ pub fn apply_builder_action(world: &mut WorldMut<'_>, actor: PlayerId, mut plan:
     if plan.yields.food > 0 {
         super::settlement::credit_food(world, plan.city, plan.yields.food);
     }
-    if let Some(p) = world.player_mut(actor) {
-        p.change_gold(i64::from(plan.yields.gold));
-        p.change_faith(i64::from(plan.yields.faith));
+    {
+        world.try_edit_player(actor, |p| {
+            p.change_gold(i64::from(plan.yields.gold));
+            p.change_faith(i64::from(plan.yields.faith));
+        });
     }
     let u = world.state().units().get(plan.builder).unwrap();
     // XP2 RemoveFeature checks combat status even while embarked.

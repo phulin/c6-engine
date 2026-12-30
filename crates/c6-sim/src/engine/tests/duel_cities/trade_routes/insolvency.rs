@@ -66,7 +66,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     let mut w = state.world_mut(&mut context);
     unlock(&mut w);
     w.set_world_era(Era::Industrial);
-    w.player_facts_mut(ROME).unwrap().ages.age = c6_rules::Age::Dark;
+    w.edit_player_facts(ROME, |facts| facts.ages.age = c6_rules::Age::Dark);
     policy(&mut w, ROME, "elite_forces");
     assert_eq!(bill(w.state()), 0);
     let troops: Vec<_> = plots
@@ -76,8 +76,10 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
         .collect();
     let ram = spawn_unit(&mut w, ROME, UnitKind::BatteringRam, plots[0], None);
     w.link_escort(troops[0], ram);
-    w.player_mut(ROME).unwrap().strategic_stock[ResourceKind::Oil.index()] = 3;
-    w.player_mut(ROME).unwrap().set_gold(0);
+    w.edit_player(ROME, |player| {
+        player.strategic_stock[ResourceKind::Oil.index()] = 3
+    });
+    w.edit_player(ROME, |player| player.set_gold(0));
     let mut sim = checkpoint(w.state());
     issue(
         &mut sim,
@@ -110,8 +112,10 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     }
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_gold(10000);
-    w.player_mut(ROME).unwrap().strategic_stock[ResourceKind::Oil.index()] = 3;
+    w.edit_player(ROME, |player| player.set_gold(10000));
+    w.edit_player(ROME, |player| {
+        player.strategic_stock[ResourceKind::Oil.index()] = 3
+    });
     let mut sim = checkpoint(w.state());
     for _ in 0..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
@@ -135,7 +139,9 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
         w.delay_unit_death(id);
     }
     let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[2], None);
-    w.player_mut(ROME).unwrap().strategic_stock[ResourceKind::Oil.index()] = 1;
+    w.edit_player(ROME, |player| {
+        player.strategic_stock[ResourceKind::Oil.index()] = 1
+    });
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(bill(w.state()), 600);
@@ -152,11 +158,8 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
-    w.player_mut(ROME).unwrap().set_gold(100000);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Archery.index());
+    w.edit_player(ROME, |player| player.set_gold(100000));
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Archery.index()));
     spawn_unit(&mut w, minor, UnitKind::Slinger, plot, None);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
@@ -195,7 +198,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     assert_eq!(bill(sim.state()), 0);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_gold(0);
+    w.edit_player(ROME, |player| player.set_gold(0));
     economy::treasury::settle(&mut w, ROME, -1000, 0);
     assert!(w.state().units().get(replacement).is_none());
     assert!(!w.state().diplomacy().is_levied(replacement));

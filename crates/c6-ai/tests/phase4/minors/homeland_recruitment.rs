@@ -79,10 +79,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);
@@ -145,7 +142,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
         w.set_met(A, C);
         w.set_met(B, C);
         w.add_envoys(A, C, 3);
-        w.player_mut(A).unwrap().set_gold(20000);
+        w.edit_player(A, |player| player.set_gold(20000));
         spawn(w, C, UnitKind::Archer, 11)
     });
     sim.execute(
@@ -220,10 +217,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);

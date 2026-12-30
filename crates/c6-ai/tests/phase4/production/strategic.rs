@@ -93,13 +93,16 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             found(w, B, 17);
             let unit = spawn(w, A, UnitKind::Swordsman, 3);
             w.edit_unit(unit, |u| u.hp = 50);
-            let p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::IronWorking.index());
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[ResourceKind::Iron.index()] = stock;
+            w.edit_player(A, |p| {
+                p.set_current_tech(Some(TechKind::Rocketry));
+                p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            });
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::IronWorking.index());
+            });
+            w.edit_player(A, |p| {
+                p.strategic_stock[ResourceKind::Iron.index()] = stock;
+            });
             (city, unit)
         });
         set(&mut sim, city, Train(UnitKind::Swordsman));
@@ -129,20 +132,25 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 let unit = spawn(w, C, UnitKind::Warrior, 3);
                 let own = spawn(w, A, UnitKind::Warrior, 1);
                 let line = spawn(w, C, r.unit(UnitKind::Musketman).upgrade_to.unwrap(), 2);
-                let p = w.player_mut(A).unwrap();
-                p.set_gold(100_000);
-                let p = w.player_facts_mut(A).unwrap();
-                p.techs
-                    .insert(r.unit(UnitKind::Infantry).prereq_tech.unwrap().index());
-                p.techs.insert(TechKind::IronWorking.index());
-                let p = w.player_mut(A).unwrap();
-                p.strategic_stock[ResourceKind::Iron.index()] = 20;
-                let p = w.player_facts_mut(A).unwrap();
-                p.leader = Some(c6_rules::Leader::Matthias);
+                w.edit_player(A, |p| {
+                    p.set_gold(100_000);
+                });
+                w.edit_player_facts(A, |p| {
+                    p.techs
+                        .insert(r.unit(UnitKind::Infantry).prereq_tech.unwrap().index());
+                    p.techs.insert(TechKind::IronWorking.index());
+                });
+                w.edit_player(A, |p| {
+                    p.strategic_stock[ResourceKind::Iron.index()] = 20;
+                });
+                w.edit_player_facts(A, |p| {
+                    p.leader = Some(c6_rules::Leader::Matthias);
+                });
                 if let Some(key) = key {
-                    let p = w.player_mut(A).unwrap();
-                    p.active_policies_mut()
-                        .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
+                    w.edit_player(A, |p| {
+                        p.active_policies_mut()
+                            .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
+                    });
                 }
                 (unit, own, line)
             },

@@ -58,7 +58,7 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
-        w.player_mut(actor).unwrap().set_governor_titles(2);
+        w.edit_player(actor, |player| player.set_governor_titles(2));
         w.assign_governor(actor, Pingala, city);
         for _ in 0..Pingala.turns_to_establish() {
             w.advance_governors(actor);
@@ -71,13 +71,14 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         sim.execute(actor, assign(Pingala, city)).unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
-        let p = w.player_mut(actor).unwrap();
-        assert!(!p.is_established(Pingala));
-        assert_eq!(p.governor_titles, 0);
-        p.set_current_tech(None);
-        p.set_science_overflow_precise(0);
-        p.set_current_civic(None);
-        p.set_culture_overflow_precise(0);
+        w.edit_player(actor, |p| {
+            assert!(!p.is_established(Pingala));
+            assert_eq!(p.governor_titles, 0);
+            p.set_current_tech(None);
+            p.set_science_overflow_precise(0);
+            p.set_current_civic(None);
+            p.set_culture_overflow_precise(0);
+        });
 
         let income = |s: &GameState| economy::treasury::budget(r, s, actor, |_, _| {}).total;
         let before = income(&state);
@@ -116,11 +117,12 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         w.set_met(actor, minor);
         visibility::reveal_capital(&mut w, actor, plot);
         w.add_envoys(actor, minor, 1);
-        w.player_mut(minor).unwrap().free_luxuries =
-            vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
-        w.player_mut(actor).unwrap().set_governor_titles(1);
-        w.player_mut(actor).unwrap().set_current_tech(None);
-        w.player_mut(actor).unwrap().set_science_overflow_precise(0);
+        w.edit_player(minor, |player| {
+            player.free_luxuries = vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)]
+        });
+        w.edit_player(actor, |player| player.set_governor_titles(1));
+        w.edit_player(actor, |player| player.set_current_tech(None));
+        w.edit_player(actor, |player| player.set_science_overflow_precise(0));
         let mut sim = loaded(w.state());
         sim.execute(actor, assign(Amani, city)).unwrap();
         sim.execute(
@@ -253,7 +255,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     w.set_turn(turn);
     w.add_spy_sources(CHINA, ROME, target, turn);
     w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    w.player_mut(CHINA).unwrap().set_gold(10000);
+    w.edit_player(CHINA, |player| player.set_gold(10000));
     *w.gameplay_rng() = seed(215, 2);
     let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
     let balance = state.players().get(CHINA).unwrap().gold_precise();
@@ -300,10 +302,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         },
     );
     let tech = TechKind::Mining;
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .techs
-        .insert(tech.index());
+    w.edit_player_facts(CHINA, |facts| facts.techs.insert(tech.index()));
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -324,9 +323,9 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
     )) * CENT;
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_tech_progress_precise(tech.index(), cost - TICK);
+    w.edit_player(ROME, |player| {
+        player.set_tech_progress_precise(tech.index(), cost - TICK)
+    });
     assert_eq!(spies::best_boost(r, w.state(), ROME, CHINA), Some(tech));
     let sim = activate(state, ROME);
     assert!(
@@ -357,7 +356,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
-        w.player_mut(actor).unwrap().set_governor_titles(2);
+        w.edit_player(actor, |player| player.set_governor_titles(2));
         w.appoint_governor(actor, Victor);
         w.promote_governor(actor, GarrisonCommander);
         w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
@@ -369,7 +368,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         if actor == CHINA {
-            w.player_mut(ROME).unwrap().set_current_tech(None);
+            w.edit_player(ROME, |player| player.set_current_tech(None));
             w.edit_city(capital(w.state(), ROME), |c| c.queue.clear());
         }
         for _ in 1..Victor.turns_to_establish() {
@@ -526,7 +525,7 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_human_difficulty(None);
+    w.edit_player(ROME, |player| player.set_human_difficulty(None));
     let home = capital(w.state(), ROME);
     let center = w.state().cities().get(home).unwrap().plot;
     let ready = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
@@ -577,10 +576,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     coast::claim(&mut w, city, plot);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Writing.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Writing.index()));
     economy::complete_item(
         &mut w,
         city,
@@ -605,15 +601,16 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
     {
-        let c = w.climate_mut();
-        let history = c.disasters.history.len();
-        c.disasters.history.push(event);
-        c.disasters.storms.push(Storm {
-            history,
-            active: true,
-            turn_end_plots: vec![plot],
-            affected: vec![],
-            name: None,
+        w.edit_climate(|c| {
+            let history = c.disasters.history.len();
+            c.disasters.history.push(event);
+            c.disasters.storms.push(Storm {
+                history,
+                active: true,
+                turn_end_plots: vec![plot],
+                affected: vec![],
+                name: None,
+            });
         });
     };
     let sim = activate(state, ROME);
@@ -675,11 +672,10 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     w.set_resource(center, ResourceKind::Iron);
     w.set_resource(mine, ResourceKind::Iron);
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
-    w.player_mut(CHINA)
-        .unwrap()
-        .revealed_resources
-        .insert(ResourceKind::Iron.index());
-    w.player_mut(CHINA).unwrap().set_governor_titles(3);
+    w.edit_player(CHINA, |player| {
+        player.revealed_resources.insert(ResourceKind::Iron.index())
+    });
+    w.edit_player(CHINA, |player| player.set_governor_titles(3));
     w.assign_governor(CHINA, Victor, city);
     w.promote_governor(CHINA, DefenseLogistics);
     for _ in 1..Victor.turns_to_establish() {

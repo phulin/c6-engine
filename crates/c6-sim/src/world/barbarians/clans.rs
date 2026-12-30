@@ -130,12 +130,12 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
         p.highest_bombard_strength = p.highest_bombard_strength.max(u.bombard);
     }
     let owner = w.add_player(p);
-    w.player_facts_mut(owner).unwrap().era = starting_era;
+    w.edit_player_facts(owner, |facts| facts.era = starting_era);
     // SetStartingEra dispatches even for an Ancient start. This signal
     // precedes founding and the first activation's research-based update.
-    w.player_mut(owner)
-        .unwrap()
-        .set_computer_difficulty(Some(difficulty));
+    w.edit_player(owner, |player| {
+        player.set_computer_difficulty(Some(difficulty))
+    });
 
     let mut foreign = Vec::new();
     let mut members = Vec::new();

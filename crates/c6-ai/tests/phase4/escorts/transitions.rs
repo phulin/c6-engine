@@ -360,9 +360,8 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         let builder = spawn(w, A, UnitKind::Builder, 3);
         w.edit_unit(builder, |u| u.charges = 1);
         w.link_escort(guard, builder);
-        w.player_mut(A)
-            .unwrap()
-            .set_policy_slots(&[PolicyPlacement {
+        w.edit_player(A, |player| {
+            player.set_policy_slots(&[PolicyPlacement {
                 policy: r
                     .policies
                     .iter()
@@ -373,7 +372,8 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
                     slot: c6_rules::PolicySlotKind::Military,
                     index: 0,
                 },
-            }]);
+            }])
+        });
         (guard, builder)
     });
     assert!(!view(&sim).own_unit(guard).unwrap().has_moved);
@@ -407,7 +407,7 @@ fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
                     .find(|k| k.key == "logistics")
                     .unwrap()
                     .kind;
-                w.player_mut(A).unwrap().active_policies_mut().push(policy);
+                w.edit_player(A, |player| player.active_policies_mut().push(policy));
             }
             let guard = spawn(w, A, UnitKind::Warrior, 9);
             let settler = spawn(w, A, UnitKind::Settler, 9);

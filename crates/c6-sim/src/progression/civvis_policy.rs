@@ -43,40 +43,30 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::AnimalHusbandry.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(TechKind::AnimalHusbandry.index())
+    });
     grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
+    w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Archery.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Archery.index()));
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 6000);
     w.set_turn(27);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
     w.set_turn(31);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Mining.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
     w.set_turn(40);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Pottery.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Pottery.index()));
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
+    w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
     w.set_turn(43);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
 }
@@ -98,7 +88,7 @@ fn recorded() {
             let mut w = s.world_mut(&mut context);
             w.set_turn(poll.turn);
             if poll.turn != previous.0 {
-                w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
+                w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
             }
             previous = key;
             w.set_world_era(match poll.world_era {
@@ -116,7 +106,7 @@ fn recorded() {
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
                 let kind = r.techs.iter().find(|t| t.key == name).unwrap().kind;
-                w.player_facts_mut(ROME).unwrap().techs.insert(kind.index());
+                w.edit_player_facts(ROME, |facts| facts.techs.insert(kind.index()));
             }
             for civic in &poll.civics {
                 let name = civic.strip_prefix("CIVIC_").unwrap().to_ascii_lowercase();
@@ -124,18 +114,14 @@ fn recorded() {
                 if start == 1 {
                     grant_civic(&mut w, ROME, kind);
                 } else {
-                    w.player_facts_mut(ROME)
-                        .unwrap()
-                        .civics
-                        .insert(kind.index());
+                    w.edit_player_facts(ROME, |facts| facts.civics.insert(kind.index()));
                 }
             }
             match key {
                 (17, 1) => s = install_opening(s),
                 // This excerpt begins mid-game. A raw Lua request bypassed
                 // the UI fee on 67/1. Seed its result, never execute the bypass.
-                (66, 0) | (67, 1) => {
-                    let p = w.player_mut(ROME).unwrap();
+                (66, 0) | (67, 1) => w.edit_player(ROME, |p| {
                     *p.active_policies_mut() = poll
                         .policies
                         .iter()
@@ -147,7 +133,7 @@ fn recorded() {
                     if key == (67, 1) {
                         p.last_policy_change = Some(67);
                     }
-                }
+                }),
                 _ => {}
             }
             let player = s.players().get(ROME).unwrap();

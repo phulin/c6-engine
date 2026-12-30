@@ -17,21 +17,22 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     w.add_city_building(city, BuildingKind::Factory);
     economy::complete_item(w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
-    let player = w.player_facts_mut(owner).unwrap();
-    for k in [
-        BuildingKind::CoalPowerPlant,
-        BuildingKind::OilPowerPlant,
-        BuildingKind::NuclearPowerPlant,
-    ] {
-        player
-            .techs
-            .insert(r.building(k).prereq_tech.unwrap().index());
-    }
+    w.edit_player_facts(owner, |player| {
+        for k in [
+            BuildingKind::CoalPowerPlant,
+            BuildingKind::OilPowerPlant,
+            BuildingKind::NuclearPowerPlant,
+        ] {
+            player
+                .techs
+                .insert(r.building(k).prereq_tech.unwrap().index());
+        }
+    })
 }
 
 fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {
     plant(w, city, BuildingKind::NuclearPowerPlant, 3);
-    w.climate_mut().disasters.reactors[0].age = age;
+    w.edit_climate(|climate| climate.disasters.reactors[0].age = age);
 }
 
 fn project(create: Option<BuildingKind>) -> ProductionItem {
@@ -214,7 +215,7 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
     let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 27);
-        w.climate_mut().disasters.reactors[0].last_accident_turn = Some(1);
+        w.edit_climate(|climate| climate.disasters.reactors[0].last_accident_turn = Some(1));
         w.pillage_building(city, BuildingKind::NuclearPowerPlant);
         city
     });
@@ -258,10 +259,11 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
             plant(w, other, BuildingKind::NuclearPowerPlant, 16);
             plant(w, city, BuildingKind::NuclearPowerPlant, 3);
             {
-                let c = w.climate_mut();
-                for site in &mut c.disasters.reactors {
-                    site.age = 21;
-                }
+                w.edit_climate(|c| {
+                    for site in &mut c.disasters.reactors {
+                        site.age = 21;
+                    }
+                })
             };
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) == ticket).unwrap();
@@ -302,20 +304,24 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
             plant(w, city, k, 3);
             w.pillage_building(city, k);
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            w.congress_mut().competitions.push(Competition {
-                kind: ClimateAccords,
-                stage: Stage::Active,
-                start: 1,
-                end: 31,
-                entrants: vec![Entrant {
-                    player: B,
-                    score: 0,
-                }],
+            w.edit_congress(|congress| {
+                congress.competitions.push(Competition {
+                    kind: ClimateAccords,
+                    stage: Stage::Active,
+                    start: 1,
+                    end: 31,
+                    entrants: vec![Entrant {
+                        player: B,
+                        score: 0,
+                    }],
+                })
             });
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            w.congress_mut().competitions[0].entrants.push(Entrant {
-                player: A,
-                score: 0,
+            w.edit_congress(|congress| {
+                congress.competitions[0].entrants.push(Entrant {
+                    player: A,
+                    score: 0,
+                })
             });
             city
         });
@@ -346,9 +352,7 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         let mut state = sim.snapshot();
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .congress_mut()
-            .competitions[0]
-            .stage = Stage::Completed;
+            .edit_congress(|congress| congress.competitions[0].stage = Stage::Completed);
         let mut expired = Simulator::from_snapshot(state);
         assert_ne!(credit(&mut expired, city, 100), Some(item));
         assert!(expired.state().cities().get(city).unwrap().has_building(k));

@@ -6,7 +6,7 @@ use c6_sim::{modifiers::Evaluation, progression::great_people::settle_great_peop
 
 fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.set_met(A, pid);
-    w.player_mut(pid).unwrap().city_state = Some(identity);
+    w.edit_player(pid, |player| player.city_state = Some(identity));
     w.add_envoys(A, pid, 3);
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
@@ -36,14 +36,16 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
         assert_eq!(science(w, home), 0);
         w.set_alliance_points(A, B, 960);
         assert_eq!(science(w, home), 15);
-        w.congress_mut()
-            .resolutions
-            .push(c6_sim::state::congress::Resolution {
-                target: c6_sim::state::congress::Target::CityStates(
-                    c6_rules::CityStateCategory::Scientific,
-                ),
-                support: false,
-            });
+        w.edit_congress(|edit_congress| {
+            edit_congress
+                .resolutions
+                .push(c6_sim::state::congress::Resolution {
+                    target: c6_sim::state::congress::Target::CityStates(
+                        c6_rules::CityStateCategory::Scientific,
+                    ),
+                    support: false,
+                })
+        });
         assert_eq!(science(w, home), 0);
     });
 }
@@ -61,10 +63,7 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
         w.set_resource(plot(4), ResourceKind::Horses);
         assert_eq!(science(w, home), 0);
         for k in [ResourceKind::Iron, ResourceKind::Horses] {
-            w.player_mut(A)
-                .unwrap()
-                .revealed_resources
-                .insert(k.index());
+            w.edit_player(A, |player| player.revealed_resources.insert(k.index()));
         }
         assert_eq!(science(w, home), 5);
         assert_eq!(science(w, other), 0);
@@ -180,10 +179,11 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             effect(w, C, CityState::Brussels);
             effect(w, PlayerId::new(3), CityState::HongKong);
             w.set_terrain(plot(3), Terrain::Grassland, true);
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(r.wonder(WonderKind::Oracle).prereq_civic.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts
+                    .civics
+                    .insert(r.wonder(WonderKind::Oracle).prereq_civic.unwrap().index())
+            });
             economy::complete_item(
                 w,
                 city,
@@ -217,7 +217,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             let card = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
-            w.player_mut(A).unwrap().active_policies_mut().push(card);
+            w.edit_player(A, |player| player.active_policies_mut().push(card));
             economy::credit_production(&mut w, city, 100);
             let q = w.state().cities().get(city).unwrap().queue[0];
             // Brussels and Corvée each add 38 ticks to distinct factors.
@@ -257,15 +257,11 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         w.set_improvement(iron, ImprovementKind::Mine);
         effect(w, C, CityState::Johannesburg);
         assert_eq!(production(w, city) - before, 100);
-        w.player_mut(A)
-            .unwrap()
-            .revealed_resources
-            .insert(ResourceKind::Iron.index());
+        w.edit_player(A, |player| {
+            player.revealed_resources.insert(ResourceKind::Iron.index())
+        });
         assert_eq!(production(w, city) - before, 200);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(industrialization.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(industrialization.index()));
         assert_eq!(production(w, city) - before, 400);
         assert_eq!(production(w, other), outside);
         w.set_improvement_pillaged(iron, true);

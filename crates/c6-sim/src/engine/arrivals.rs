@@ -74,7 +74,7 @@ pub(crate) fn arrive(
             UnitId::NONE
         };
         if w.state().players().get(owner).unwrap().center_arrival != next {
-            w.player_mut(owner).unwrap().center_arrival = next;
+            w.edit_player(owner, |player| player.center_arrival = next);
         }
     }
     // Placement refreshes the receiving district's city first and

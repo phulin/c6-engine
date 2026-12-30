@@ -95,10 +95,7 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
             .iter()
             .find(|c| c.grants_spy && !w.state().players().get(owner).unwrap().has_civic(c.kind))
             .unwrap();
-        w.player_facts_mut(owner)
-            .unwrap()
-            .civics
-            .insert(spare.kind.index());
+        w.edit_player_facts(owner, |facts| facts.civics.insert(spare.kind.index()));
     }
     let mut sim = restore(&state);
     for (owner, host) in [(A, B), (B, A)] {

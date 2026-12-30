@@ -79,8 +79,10 @@ pub(crate) fn send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: 
         return;
     };
     grant_envoy(world, actor, city_state);
-    if let Some(p) = world.player_mut(actor) {
-        p.set_envoys_available(available - 1);
+    {
+        world.try_edit_player(actor, |p| {
+            p.set_envoys_available(available - 1);
+        });
     }
 }
 
@@ -174,7 +176,9 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePercent,
     );
-    world.player_mut(actor).unwrap().influence_points += points * (100 + percent);
+    world.edit_player(actor, |player| {
+        player.influence_points += points * (100 + percent)
+    });
     check_envoys(world, actor);
 }
 
@@ -191,11 +195,12 @@ pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {
         .game_speed()
         .adjust(i32::from(gov.influence_threshold))
         * 100;
-    let p = world.player_mut(actor).unwrap();
-    while threshold > 0 && p.influence_points >= threshold {
-        p.influence_points -= threshold;
-        p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
-    }
+    world.edit_player(actor, |p| {
+        while threshold > 0 && p.influence_points >= threshold {
+            p.influence_points -= threshold;
+            p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
+        }
+    })
 }
 
 /// XP2 uses one balance per pair. The player causing the grievances
@@ -350,14 +355,15 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
             )
         })
         .sum::<i32>();
-    let p = world.player_mut(actor).unwrap();
-    p.change_diplomatic_favor(
-        government_favor
-            + favor * suzerainties as i32
-            + allies
-            + extra
-            + pollution
-            + grievance_favor
-            - 5 * capitals,
-    );
+    world.edit_player(actor, |p| {
+        p.change_diplomatic_favor(
+            government_favor
+                + favor * suzerainties as i32
+                + allies
+                + extra
+                + pollution
+                + grievance_favor
+                - 5 * capitals,
+        );
+    });
 }

@@ -231,9 +231,11 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.edit_unit(own, |u| u.religion = Some(mine));
         w.edit_unit(foreign, |u| u.religion = Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
-        w.congress_mut()
-            .agenda
-            .push(c6_sim::state::congress::Issue::WorldReligion);
+        w.edit_congress(|edit_congress| {
+            edit_congress
+                .agenda
+                .push(c6_sim::state::congress::Issue::WorldReligion)
+        });
         (spawn(w, A, UnitKind::Warrior, 9), own, foreign, faith)
     });
     let cmd = Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn));
@@ -294,11 +296,12 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
             found(w, A, 2);
             let origin = found(w, B, 7);
             let destination = found(w, C, 19);
-            w.player_facts_mut(C).unwrap().leader = Some(c6_rules::Leader::Wilhelmina);
-            w.player_mut(A)
-                .unwrap()
-                .active_policies_mut()
-                .push(r.policies.iter().find(|d| d.key == card).unwrap().kind);
+            w.edit_player_facts(C, |facts| facts.leader = Some(c6_rules::Leader::Wilhelmina));
+            w.edit_player(A, |player| {
+                player
+                    .active_policies_mut()
+                    .push(r.policies.iter().find(|d| d.key == card).unwrap().kind)
+            });
             w.set_war(A, B, true);
             let trader = spawn(w, B, UnitKind::Trader, 10);
             w.add_trade_route(c6_sim::state::TradeRoute {
@@ -386,9 +389,11 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         w.edit_unit(attacker, |u| u.religion = Some(second));
         w.edit_unit(defender, |u| u.religion = Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
-        w.congress_mut()
-            .agenda
-            .push(c6_sim::state::congress::Issue::WorldReligion);
+        w.edit_congress(|edit_congress| {
+            edit_congress
+                .agenda
+                .push(c6_sim::state::congress::Issue::WorldReligion)
+        });
         (attacker, second)
     });
     let forecast = |sim: &Simulator| {

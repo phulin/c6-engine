@@ -64,7 +64,7 @@ fn policy(w: &mut WorldMut<'_>, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    w.player_mut(CHINA).unwrap().active_policies_mut().push(k);
+    w.edit_player(CHINA, |player| player.active_policies_mut().push(k));
 }
 
 mod building_lines;
@@ -97,8 +97,10 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         .find(|&p| w.state().board().is_navigable_water(p) && w.state().board().owner(p).is_none())
         .unwrap();
     let ship = spawn_unit(&mut w, CHINA, UnitKind::Ironclad, sea, None);
-    w.player_mut(CHINA).unwrap().set_gold(100000);
-    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
+    w.edit_player(CHINA, |player| player.set_gold(100000));
+    w.edit_player(CHINA, |player| {
+        player.strategic_stock[ResourceKind::Coal.index()] = 2
+    });
     // 285 coal at 3280 each leave 934 footprint units before the 20% discount.
     climate::consume(
         &mut w,
@@ -188,7 +190,9 @@ fn fully_powered_project_covers_partial_dispatch_shortfall() {
         } else if turn == 21 {
             w.edit_city(home, |c| c.queue.clear());
         }
-        w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
+        w.edit_player(CHINA, |player| {
+            player.strategic_stock[ResourceKind::Coal.index()] = 1
+        });
         power::dispatch(&mut w, CHINA, None);
         let load = crate::engine::tests::load(r, w.state(), home);
         assert_eq!(load.missing == 0, turn == 20);
@@ -232,7 +236,7 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     let minor = PlayerId::new(2);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(minor).unwrap().city_state = Some(CityState::Cardiff);
+    w.edit_player(minor, |player| player.city_state = Some(CityState::Cardiff));
     w.set_met(ROME, minor);
     w.set_met(CHINA, minor);
     w.add_envoys(ROME, minor, 3);

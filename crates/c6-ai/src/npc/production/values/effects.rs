@@ -471,10 +471,11 @@ pub(super) mod tests {
         for supply in [false, true] {
             with_city(
                 |w, actor, city| {
-                    w.player_facts_mut(actor)
-                        .unwrap()
-                        .techs
-                        .insert(c6_core::TechKind::AnimalHusbandry.index());
+                    w.edit_player_facts(actor, |facts| {
+                        facts
+                            .techs
+                            .insert(c6_core::TechKind::AnimalHusbandry.index())
+                    });
                     w.edit_city(city, |c| c.population = 12);
                     if supply {
                         let center = w.state().cities().get(city).unwrap().plot;
@@ -573,10 +574,9 @@ pub(super) mod tests {
                             ProductionItem::Unit(c6_core::UnitKind::Warrior),
                         );
                     }
-                    w.player_facts_mut(actor)
-                        .unwrap()
-                        .techs
-                        .insert(c6_core::TechKind::Gunpowder.index());
+                    w.edit_player_facts(actor, |facts| {
+                        facts.techs.insert(c6_core::TechKind::Gunpowder.index())
+                    });
                 },
                 |eval| {
                     let d = rules.unit(c6_core::UnitKind::Warrior);
@@ -602,8 +602,9 @@ pub(super) mod tests {
                 for p in w.state().board().geometry().neighbors_raw(center) {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
-                w.player_mut(actor).unwrap().strategic_stock
-                    [c6_core::ResourceKind::Aluminum.index()] = 20;
+                w.edit_player(actor, |player| {
+                    player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 20
+                });
             },
             |eval| {
                 let v = eval.v;
@@ -637,10 +638,9 @@ pub(super) mod tests {
     fn district_contract_uses_the_higher_of_current_and_retained_scores() {
         with_city(
             |w, actor, city| {
-                w.player_facts_mut(actor)
-                    .unwrap()
-                    .techs
-                    .insert(c6_core::TechKind::Writing.index());
+                w.edit_player_facts(actor, |facts| {
+                    facts.techs.insert(c6_core::TechKind::Writing.index())
+                });
                 let center = w.state().cities().get(city).unwrap().plot;
                 let p = w.state().board().geometry().neighbors_raw(center)[0];
                 w.set_resource(p, c6_core::ResourceKind::NONE);

@@ -397,9 +397,9 @@ impl WorldMut<'_> {
         }) {
             let turn = self.state.turn;
             if cause == WarCause::Surprise {
-                self.player_mut(a).unwrap().surprise_war_turn = Some(turn);
+                self.edit_player(a, |player| player.surprise_war_turn = Some(turn));
             }
-            self.player_mut(b).unwrap().war_received_turn = Some(turn);
+            self.edit_player(b, |player| player.war_received_turn = Some(turn));
         }
         // The attacked City-State blocks influence from the aggressor.
         if self

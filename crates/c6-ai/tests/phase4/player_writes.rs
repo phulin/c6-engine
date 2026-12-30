@@ -54,32 +54,37 @@ fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = s.world_mut(&mut context);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::Mining.index());
-        p.civics.insert(CivicKind::Craftsmanship.index());
-        let p = w.player_mut(A).unwrap();
-        p.revealed_resources.insert(ResourceKind::Oil.index());
-        p.government_legacies
-            .insert(GovernmentKind::Chiefdom.index());
-        p.active_policies_mut()
-            .push(c6_core::PolicyKind::Discipline);
-        p.arsenal.weapons[0] = 1;
-        let p = w.player_facts_mut(A).unwrap();
-        p.ages.era_score = 7;
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::Mining.index());
+            p.civics.insert(CivicKind::Craftsmanship.index());
+        });
+        w.edit_player(A, |p| {
+            p.revealed_resources.insert(ResourceKind::Oil.index());
+            p.government_legacies
+                .insert(GovernmentKind::Chiefdom.index());
+            p.active_policies_mut()
+                .push(c6_core::PolicyKind::Discipline);
+            p.arsenal.weapons[0] = 1;
+        });
+        w.edit_player_facts(A, |p| {
+            p.ages.era_score = 7;
+        });
     }
     {
         let mut w = s.world_mut(&mut context);
-        let p = w.player_facts_mut(A).unwrap();
-        assert!(!p.techs.insert(TechKind::Mining.index()));
-        assert!(!p.civics.insert(CivicKind::Craftsmanship.index()));
-        let p = w.player_mut(A).unwrap();
-        assert!(!p.revealed_resources.insert(ResourceKind::Oil.index()));
-        assert!(
-            !p.government_legacies
-                .insert(GovernmentKind::Chiefdom.index())
-        );
-        p.set_government(GovernmentKind::Chiefdom);
-        p.set_gold(2500);
+        w.edit_player_facts(A, |p| {
+            assert!(!p.techs.insert(TechKind::Mining.index()));
+            assert!(!p.civics.insert(CivicKind::Craftsmanship.index()));
+        });
+        w.edit_player(A, |p| {
+            assert!(!p.revealed_resources.insert(ResourceKind::Oil.index()));
+            assert!(
+                !p.government_legacies
+                    .insert(GovernmentKind::Chiefdom.index())
+            );
+            p.set_government(GovernmentKind::Chiefdom);
+            p.set_gold(2500);
+        });
     }
     s.world_mut(&mut context)
         .update_player_sight(A, |sight, _, _| {

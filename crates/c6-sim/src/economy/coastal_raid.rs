@@ -168,11 +168,10 @@ impl Plan {
                 actions::apply_pillage(w, player, plan);
             }
         }
-        if matches!(target, Target::Site | Target::Pillage(_))
-            && bonus > 0
-            && let Some(p) = w.player_mut(player)
-        {
-            p.gold += 100 * i64::from(bonus);
+        if matches!(target, Target::Site | Target::Pillage(_)) && bonus > 0 {
+            w.try_edit_player(player, |p| {
+                p.gold += 100 * i64::from(bonus);
+            });
         }
         w.edit_unit(unit, |u| {
             u.standing_order = StandingOrder::None;

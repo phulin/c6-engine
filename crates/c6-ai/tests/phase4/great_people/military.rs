@@ -242,7 +242,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         let k = kind(unit);
         let (mut sim, c, gp) = recruit(name, |w, _| {
             if r.unit(k).flags.unique {
-                w.player_mut(A).unwrap().unique_units.insert(k.index());
+                w.edit_player(A, |player| player.unique_units.insert(k.index()));
             }
         });
         let mut s = sim.snapshot();
@@ -465,10 +465,9 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let r = stock_rules();
     for (name, sea) in [("horatio_nelson", true), ("georgy_zhukov", false)] {
         let (mut sim, c, gp) = recruit(name, |w, _| {
-            w.player_facts_mut(A)
-                .unwrap()
-                .civics
-                .insert(r.flanking_civic.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.civics.insert(r.flanking_civic.unwrap().index())
+            });
             let k = if sea {
                 UnitKind::Galley
             } else {
@@ -617,10 +616,9 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         spawn(w, A, kind("indonesian_jong"), 4);
         let knight = spawn(w, A, UnitKind::Knight, 4);
         w.edit_unit(knight, |u| u.embarked = true);
@@ -716,9 +714,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
     ] {
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_facts_mut(A)
-            .unwrap()
-            .era = era;
+            .edit_player_facts(A, |facts| facts.era = era);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(

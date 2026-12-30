@@ -23,11 +23,12 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
     let r = stock_rules();
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let agency = building("gov_spies");
-    let p = w.player_mut(ROME).unwrap();
-    p.setup_facts()
-        .civics
-        .insert(CivicKind::StateWorkforce.index());
-    p.set_government(c6_core::GovernmentKind::Monarchy);
+    w.edit_player(ROME, |p| {
+        p.setup_facts()
+            .civics
+            .insert(CivicKind::StateWorkforce.index());
+        p.set_government(c6_core::GovernmentKind::Monarchy);
+    });
     let s = w.state();
     let p = s.players().get(ROME).unwrap();
     assert!(!p.has_civic(CivicKind::DiplomaticService));
@@ -123,10 +124,9 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     let home = capital(w.state(), ROME);
     let other = sovereignty::found(&mut w, ROME);
     let agency = agency(&mut w, other);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Computers.index());
+    w.edit_player_facts(ROME, |facts| {
+        facts.techs.insert(TechKind::Computers.index())
+    });
     assert_eq!(slots(w.state(), ROME), (1, 2));
     let mut sim = loaded(w.state());
     sim.execute(
@@ -198,17 +198,13 @@ fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slo
     let mut w = state.world_mut(&mut context);
     let minor = PlayerId::new(3);
     for owner in [CHINA, minor] {
-        w.player_facts_mut(owner)
-            .unwrap()
-            .techs
-            .insert(TechKind::Computers.index());
+        w.edit_player_facts(owner, |facts| {
+            facts.techs.insert(TechKind::Computers.index())
+        });
         assert_eq!(slots(w.state(), owner), (0, usize::from(owner == CHINA)));
         for key in ["diplomatic_service", "nationalism", "ideology", "cold_war"] {
             let civic = r.civics.iter().find(|c| c.key == key).unwrap();
-            w.player_facts_mut(owner)
-                .unwrap()
-                .civics
-                .insert(civic.kind.index());
+            w.edit_player_facts(owner, |facts| facts.civics.insert(civic.kind.index()));
         }
     }
     let sim = loaded(w.state());

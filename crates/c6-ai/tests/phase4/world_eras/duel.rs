@@ -189,13 +189,16 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(61);
     w.edit_age(A, |a| a.era_score = 10);
     w.edit_age(B, |a| a.era_score = 31);
-    let p = w.player_mut(A).unwrap();
-    p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
-    let p = w.player_facts_mut(A).unwrap();
-    p.civics.insert(CivicKind::CodeOfLaws.index());
-    let p = w.player_mut(A).unwrap();
-    p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
-    p.set_culture_overflow(100_000);
+    w.edit_player(A, |p| {
+        p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
+    });
+    w.edit_player_facts(A, |p| {
+        p.civics.insert(CivicKind::CodeOfLaws.index());
+    });
+    w.edit_player(A, |p| {
+        p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
+        p.set_culture_overflow(100_000);
+    });
     let mut sim = reload(&state);
     sim.execute(seat, Command::EndTurn).unwrap();
 
@@ -291,7 +294,7 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_turn(500);
-        w.congress_mut().next_session = 511;
+        w.edit_congress(|congress| congress.next_session = 511);
         w.set_active_player(seat);
         w.set_world_era(era);
         w.edit_age(A, |a| {

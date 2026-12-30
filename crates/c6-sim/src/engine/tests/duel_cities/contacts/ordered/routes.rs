@@ -181,10 +181,9 @@ fn projected_order_checks_new_borders_in_fog() {
         let mut w = sim.world_mut();
         w.set_met(ROME, CHINA);
         if closed {
-            w.player_facts_mut(CHINA)
-                .unwrap()
-                .civics
-                .insert(c6_core::CivicKind::EarlyEmpire.index());
+            w.edit_player_facts(CHINA, |facts| {
+                facts.civics.insert(c6_core::CivicKind::EarlyEmpire.index())
+            });
         }
         for p in [start, middle, goal] {
             w.set_route(p, RouteTier::Classical);
@@ -302,7 +301,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         if manual {
             human(&mut w, ROME);
         } else {
-            w.player_mut(ROME).unwrap().set_human_difficulty(None);
+            w.edit_player(ROME, |player| player.set_human_difficulty(None));
         }
         w.set_feature(east, Feature::BurningWoods);
         for p in [next, destination] {
@@ -844,9 +843,10 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
         if manual {
             human(&mut w, ROME);
         } else {
-            let p = w.player_mut(ROME).unwrap();
-            p.set_human_difficulty(None);
-            p.set_computer_difficulty(Some(Difficulty::Prince));
+            w.edit_player(ROME, |p| {
+                p.set_human_difficulty(None);
+                p.set_computer_difficulty(Some(Difficulty::Prince));
+            });
         }
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, true);

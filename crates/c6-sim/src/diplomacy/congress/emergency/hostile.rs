@@ -81,16 +81,17 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
         .any(|e| e.objective == Some(plot))
     {
         {
-            let c = w.congress_mut();
-            for e in &mut c.emergencies {
-                if e.stage == Stage::Active
-                    && e.key.target == previous
-                    && e.objective == Some(plot)
-                    && matches!(e.key.kind, Kind::Military | Kind::Betrayal | Kind::Nuclear)
-                {
-                    e.success = true
+            w.edit_congress(|c| {
+                for e in &mut c.emergencies {
+                    if e.stage == Stage::Active
+                        && e.key.target == previous
+                        && e.objective == Some(plot)
+                        && matches!(e.key.kind, Kind::Military | Kind::Betrayal | Kind::Nuclear)
+                    {
+                        e.success = true
+                    }
                 }
-            }
+            })
         };
     }
     if military {
@@ -137,12 +138,13 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
     };
     if w.state().congress().emergencies.iter().any(matches) {
         {
-            let c = w.congress_mut();
-            for e in &mut c.emergencies {
-                if matches(e) {
-                    e.success = true;
+            w.edit_congress(|c| {
+                for e in &mut c.emergencies {
+                    if matches(e) {
+                        e.success = true;
+                    }
                 }
-            }
+            })
         }
     }
 }
@@ -177,9 +179,10 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     let Some(new) = c.majority_religion() else {
         if let Some(religion) = before {
             {
-                let c = w.congress_mut();
-                c.last_holy_majorities.retain(|x| x.0 != plot);
-                c.last_holy_majorities.push((plot, religion))
+                w.edit_congress(|c| {
+                    c.last_holy_majorities.retain(|x| x.0 != plot);
+                    c.last_holy_majorities.push((plot, religion))
+                })
             }
         }
         return;
@@ -316,16 +319,17 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
         return;
     }
     {
-        let c = w.congress_mut();
-        for e in &mut c.emergencies {
-            if e.key.target == target
-                && e.key.kind.armed()
-                && e.accepting_scores()
-                && let Some(p) = e.entrants.iter_mut().find(|p| p.player == actor)
-            {
-                p.score = p.score.saturating_add(5)
+        w.edit_congress(|c| {
+            for e in &mut c.emergencies {
+                if e.key.target == target
+                    && e.key.kind.armed()
+                    && e.accepting_scores()
+                    && let Some(p) = e.entrants.iter_mut().find(|p| p.player == actor)
+                {
+                    p.score = p.score.saturating_add(5)
+                }
             }
-        }
+        })
     }
 }
 
@@ -373,10 +377,12 @@ pub(super) fn reward(
     } else {
         record(w, key.target, Moment::EmergencyTarget);
     }
-    w.congress_mut().emergency_rewards.push(EmergencyReward {
-        key,
-        members,
-        success,
+    w.edit_congress(|congress| {
+        congress.emergency_rewards.push(EmergencyReward {
+            key,
+            members,
+            success,
+        })
     });
 }
 

@@ -54,7 +54,7 @@ impl Site {
         w.set_war(owner, defender, true);
         for key in ["mercenaries", "nationalism"].into_iter().take(unlocks) {
             let k = r.civics.iter().find(|d| d.key == key).unwrap().kind;
-            w.player_facts_mut(owner).unwrap().civics.insert(k.index());
+            w.edit_player_facts(owner, |facts| facts.civics.insert(k.index()));
         }
         let from = w
             .state()
@@ -275,11 +275,9 @@ fn captured_capital_pressure_and_surviving_buildings() {
     // Plot 1084 adds 5 * 153 ticks against 3652 foreign ticks. Dominance
     // raises just that source to 956 ticks while the plot is still foreign.
     assert_eq!(preview(w.state()), 2640);
-    w.player_mut(owner)
-        .unwrap()
-        .tourism
-        .dominant_over
-        .insert(defender.index());
+    w.edit_player(owner, |player| {
+        player.tourism.dominant_over.insert(defender.index())
+    });
     assert_eq!(preview(w.state()), 2760);
     let unit = world::spawn_unit(&mut w, owner, UnitKind::Warrior, PlotId::new(1236), None);
     assert_eq!(super::take_city(&mut w, unit, city), Some(city));
@@ -301,17 +299,19 @@ fn captured_capital_pressure_and_surviving_buildings() {
 
     // Defeat in a nuclear emergency leaves both nearby Dark Age Zulu
     // cities with negative strength. The distant capital is out of range.
-    w.player_facts_mut(owner).unwrap().ages.age = c6_rules::Age::Dark;
-    w.congress_mut().emergency_rewards.push(EmergencyReward {
-        key: EmergencyKey {
-            kind: EmergencyKind::Nuclear,
-            target: defender,
-        },
-        members: vec![Entrant {
-            player: owner,
-            score: 1,
-        }],
-        success: false,
+    w.edit_player_facts(owner, |facts| facts.ages.age = c6_rules::Age::Dark);
+    w.edit_congress(|congress| {
+        congress.emergency_rewards.push(EmergencyReward {
+            key: EmergencyKey {
+                kind: EmergencyKind::Nuclear,
+                target: defender,
+            },
+            members: vec![Entrant {
+                player: owner,
+                score: 1,
+            }],
+            success: false,
+        })
     });
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(identity_pressure_q8(r, w.state(), c), -20 * 256);

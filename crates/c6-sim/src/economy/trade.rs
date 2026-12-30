@@ -31,10 +31,12 @@ pub(crate) fn establish_post(
     }
     let owner = c.owner;
     let plot = c.plot;
-    if let Some(p) = w.player_mut(actor)
-        && !p.trading_post_reports.contains(&(city, plot))
     {
-        p.trading_post_reports.push((city, plot));
+        w.try_edit_player(actor, |p| {
+            if !p.trading_post_reports.contains(&(city, plot)) {
+                p.trading_post_reports.push((city, plot));
+            }
+        });
     }
     w.edit_city(city, |c| {
         c.trading_posts.insert(actor.index());

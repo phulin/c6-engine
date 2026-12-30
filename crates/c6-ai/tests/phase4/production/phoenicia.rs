@@ -7,12 +7,14 @@ use c6_sim::{modifiers::Evaluation, movement};
 fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
-    let p = w.player_facts_mut(A).unwrap();
-    p.leader = Some(Leader::Dido);
-    let p = w.player_mut(A).unwrap();
-    p.unique_units.insert(leader.unit(UnitKind::Galley).index());
-    p.unique_districts
-        .insert(leader.district(DistrictKind::Harbor).index());
+    w.edit_player_facts(A, |p| {
+        p.leader = Some(Leader::Dido);
+    });
+    w.edit_player(A, |p| {
+        p.unique_units.insert(leader.unit(UnitKind::Galley).index());
+        p.unique_districts
+            .insert(leader.district(DistrictKind::Harbor).index());
+    });
 }
 
 fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
@@ -190,10 +192,7 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
     ] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Sailing.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
             w.edit_city(city, |c| c.population = 3);
             port(w, city, 3, pillaged);
         });
@@ -208,9 +207,10 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
     let (mut sim, ships) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
         found(w, B, 21);
-        let player = w.player_mut(A).unwrap();
-        player.set_current_tech(Some(TechKind::Sailing));
-        player.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
+        w.edit_player(A, |player| {
+            player.set_current_tech(Some(TechKind::Sailing));
+            player.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
+        });
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
             w.edit_city(city, |c| {
@@ -244,10 +244,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
     for pillaged in [false, true] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Writing.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
             w.edit_city(city, |c| c.population = 5);
             economy::complete_item(
                 w,
@@ -292,10 +289,9 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         found(w, A, 2);
         found(w, B, 17);
         dido(w);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         w.set_terrain(plot(7), Terrain::Coast, false);
         spawn(w, A, UnitKind::Settler, 6)
     });

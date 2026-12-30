@@ -121,8 +121,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
         route(w, a, b);
         assert_eq!(points(w), 5);
         route(w, b, a);
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Cleopatra);
-        w.player_facts_mut(B).unwrap().leader = Some(Leader::Gilgamesh);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Cleopatra));
+        w.edit_player_facts(B, |facts| facts.leader = Some(Leader::Gilgamesh));
         assert_eq!(points(w), 8);
         w.set_war(A, C, true);
         assert_eq!(points(w), 8);
@@ -135,7 +135,7 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
             .unwrap()
             .kind;
         for id in [A, B] {
-            w.player_mut(id).unwrap().active_policies_mut().push(card);
+            w.edit_player(id, |player| player.active_policies_mut().push(card));
         }
         assert_eq!(points(w), 12);
         deals::settle(w);
@@ -147,14 +147,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
 fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 956);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Sailing.index());
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(TechKind::Writing.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
+        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Writing.index()));
     });
     let offer = |k| {
         Command::Deal(Offer {
@@ -259,7 +253,7 @@ fn alliance_economic_influence_uses_ally_suzerainties_and_favor_uses_level() {
 fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sight() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 320);
-        w.player_facts_mut(B).unwrap().leader = Some(Leader::Poundmaker);
+        w.edit_player_facts(B, |facts| facts.leader = Some(Leader::Poundmaker));
         route(w, a, b);
         let bonus = |actor, city| {
             Evaluation::for_city(stock_rules(), w.state(), actor, city)
@@ -290,21 +284,12 @@ fn alliance_science_requires_same_or_already_known_research() {
                 .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
                 .science
         };
-        w.player_mut(A)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Writing));
-        w.player_mut(B)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Writing));
+        w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Writing)));
+        w.edit_player(B, |player| player.set_current_tech(Some(TechKind::Writing)));
         assert_eq!(extra(w, A), 10);
-        w.player_mut(B)
-            .unwrap()
-            .set_current_tech(Some(TechKind::Sailing));
+        w.edit_player(B, |player| player.set_current_tech(Some(TechKind::Sailing)));
         assert_eq!(extra(w, A), 0);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Sailing.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
         assert_eq!(extra(w, A), 10);
         assert_eq!(extra(w, B), 10);
     });
@@ -334,13 +319,14 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
             .find(|p| p.restriction == c6_rules::PolicyRestriction::Legacy(democracy))
             .unwrap()
             .kind;
-        w.player_mut(A).unwrap().set_government(democracy);
+        w.edit_player(A, |player| player.set_government(democracy));
         for use_card in [false, true] {
             if use_card {
-                let p = w.player_mut(A).unwrap();
-                p.set_government(c6_core::GovernmentKind::Chiefdom);
-                p.government_legacies.insert(democracy.index());
-                p.active_policies_mut().push(legacy);
+                w.edit_player(A, |p| {
+                    p.set_government(c6_core::GovernmentKind::Chiefdom);
+                    p.government_legacies.insert(democracy.index());
+                    p.active_policies_mut().push(legacy);
+                });
             }
             assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);
             assert_eq!(read(w), before.map(|y| y + Yields::whole(4, 4, 0, 0, 0, 0)));

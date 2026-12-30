@@ -31,18 +31,21 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     let robotics = r.techs.iter().find(|t| t.key == "robotics").unwrap().kind;
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(me).unwrap();
-    p.research_reports.clear();
-    let p = w.player_facts_mut(me).unwrap();
-    p.civics.insert(civic("social_media").index());
-    p.civics.insert(CivicKind::CodeOfLaws.index());
-    let p = w.player_mut(me).unwrap();
-    p.set_civic_queue(&[CivicKind::ForeignTrade, global, synthetic]);
-    p.set_tech_queue(&[TechKind::Mining, TechKind::Writing]);
-    // A minor has copied both follow-up discoveries at cost minus one.
-    p.set_civic_progress_precise(synthetic.index(), (3000 * 120 - 100) * CENT);
-    p.set_tech_progress_precise(robotics.index(), (2155 * 120 - 100) * CENT);
-    p.set_civic_progress_precise(global.index(), (2880 * 120 - 100) * CENT);
+    w.edit_player(me, |p| {
+        p.research_reports.clear();
+    });
+    w.edit_player_facts(me, |p| {
+        p.civics.insert(civic("social_media").index());
+        p.civics.insert(CivicKind::CodeOfLaws.index());
+    });
+    w.edit_player(me, |p| {
+        p.set_civic_queue(&[CivicKind::ForeignTrade, global, synthetic]);
+        p.set_tech_queue(&[TechKind::Mining, TechKind::Writing]);
+        // A minor has copied both follow-up discoveries at cost minus one.
+        p.set_civic_progress_precise(synthetic.index(), (3000 * 120 - 100) * CENT);
+        p.set_tech_progress_precise(robotics.index(), (2155 * 120 - 100) * CENT);
+        p.set_civic_progress_precise(global.index(), (2880 * 120 - 100) * CENT);
+    });
 
     assert!(progression::boost_civic(&mut w, me, global));
     let mut sim = Simulator::from_snapshot(s);
@@ -109,9 +112,7 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     assert_eq!(driver.state(), other.state());
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(me)
-        .unwrap()
-        .complete_civic(CivicKind::ForeignTrade);
+    w.edit_player(me, |player| player.complete_civic(CivicKind::ForeignTrade));
     assert_eq!(state.players().get(me).unwrap().current_civic, None);
 }
 
@@ -121,14 +122,17 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(me).unwrap();
-    p.research_reports.clear();
-    let p = w.player_facts_mut(me).unwrap();
-    p.civics.insert(CivicKind::CodeOfLaws.index());
-    let p = w.player_mut(me).unwrap();
-    p.set_current_civic(Some(CivicKind::ForeignTrade));
-    p.complete_civic(CivicKind::Craftsmanship);
-    p.complete_civic(CivicKind::StateWorkforce);
+    w.edit_player(me, |p| {
+        p.research_reports.clear();
+    });
+    w.edit_player_facts(me, |p| {
+        p.civics.insert(CivicKind::CodeOfLaws.index());
+    });
+    w.edit_player(me, |p| {
+        p.set_current_civic(Some(CivicKind::ForeignTrade));
+        p.complete_civic(CivicKind::Craftsmanship);
+        p.complete_civic(CivicKind::StateWorkforce);
+    });
 
     // The first roll selects index two, the entry that changes.
     *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
@@ -177,9 +181,10 @@ fn exclusive_vote_consumed_by_later_grant_clears_the_old_tail() {
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(me).unwrap();
-    p.set_tech_queue(&[TechKind::Mining, TechKind::AnimalHusbandry]);
-    p.complete_tech(TechKind::Writing);
+    w.edit_player(me, |p| {
+        p.set_tech_queue(&[TechKind::Mining, TechKind::AnimalHusbandry]);
+        p.complete_tech(TechKind::Writing);
+    });
     let mut sim = Simulator::from_snapshot(s);
     let mut driver = NpcDriver::new();
     driver.state.seat_mut(me).pending_research.techs = vec![

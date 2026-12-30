@@ -27,7 +27,7 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_facts_mut(player).unwrap().leader = Some(Leader::BullMoose);
+    w.edit_player_facts(player, |facts| facts.leader = Some(Leader::BullMoose));
     (game, player)
 }
 
@@ -103,9 +103,9 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     w.set_terrain(d, Terrain::Mountain, false);
     assert_eq!(appeal(r, w.state(), q), 4);
     assert_eq!(bonuses(w.state()), (200, 200));
-    w.player_facts_mut(player).unwrap().leader = Some(Leader::TeddyRoosevelt);
+    w.edit_player_facts(player, |facts| facts.leader = Some(Leader::TeddyRoosevelt));
     assert_eq!(bonuses(w.state()), (0, 0));
-    w.player_facts_mut(player).unwrap().leader = Some(Leader::BullMoose);
+    w.edit_player_facts(player, |facts| facts.leader = Some(Leader::BullMoose));
     w.set_feature(a, Feature::None);
     w.set_feature(b, Feature::None);
     w.set_terrain(c, Terrain::Grassland, false);
@@ -123,7 +123,7 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     assert_eq!(bonuses(w.state()), (0, 0));
     w.set_natural_wonder(b, NaturalWonderKind::new(0));
     let y = bonuses(w.state());
-    w.player_facts_mut(player).unwrap().leader = None;
+    w.edit_player_facts(player, |facts| facts.leader = None);
     let base = bonuses(w.state());
     assert_eq!((y.0 - base.0, y.1 - base.1), (0, 200));
 }
@@ -292,10 +292,7 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
                 .find(|p| p.key == "logistics")
                 .unwrap()
                 .kind;
-            w.player_mut(actor)
-                .unwrap()
-                .active_policies_mut()
-                .push(policy);
+            w.edit_player(actor, |player| player.active_policies_mut().push(policy));
         }
         assert!(!w.state().units().get(other).unwrap().has_moved);
         let park = prepare(r, w.state(), actor, unit, north).unwrap();

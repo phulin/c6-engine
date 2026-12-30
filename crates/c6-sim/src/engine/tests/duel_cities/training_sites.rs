@@ -25,7 +25,7 @@ fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) 
     let site = PlotId::new(center.index() as u32 + 2);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_gold(1_000_000);
+    w.edit_player(ROME, |player| player.set_gold(1_000_000));
     w.claim_plot_for_city(city, site);
     let terrain = if r.district(kind).role == DistrictRole::Harbor {
         Terrain::Coast
@@ -69,7 +69,7 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.add_city_building(city, BuildingKind::Barracks);
-    w.player_mut(ROME).unwrap().set_governor_titles(3);
+    w.edit_player(ROME, |player| player.set_governor_titles(3));
     w.assign_governor(ROME, GovernorKind::Victor, city);
     w.promote_governor(ROME, GovernorPromotion::GarrisonCommander);
     w.promote_governor(ROME, GovernorPromotion::Embrasure);
@@ -157,10 +157,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
     assert!(!s.board().center_sea_access(center));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Sailing.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Sailing.index()));
     w.add_city_building(city, BuildingKind::Lighthouse);
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Galley)).unwrap();
@@ -218,11 +215,12 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let (mut s, city, _, site, base) = stage(kind);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.setup_facts()
-        .techs
-        .insert(r.unit(UnitKind::Fighter).prereq_tech.unwrap().index());
-    p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
+    w.edit_player(ROME, |p| {
+        p.setup_facts()
+            .techs
+            .insert(r.unit(UnitKind::Fighter).prereq_tech.unwrap().index());
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
+    });
     let building = |t| {
         r.buildings
             .iter()
@@ -277,11 +275,10 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .civics
-        .insert(band.prereq_civic.unwrap().index());
-    w.player_mut(ROME).unwrap().set_faith(200000);
+    w.edit_player_facts(ROME, |facts| {
+        facts.civics.insert(band.prereq_civic.unwrap().index())
+    });
+    w.edit_player(ROME, |player| player.set_faith(200000));
     w.set_fallout(center, 2);
     let mut sim = checkpoint(s);
     let buy_band = Command::City(CityOrder::Purchase {
@@ -382,12 +379,13 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
     assert_eq!(copies(&s), [1; 5]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.setup_facts().leader = Some(Leader::Tomyris);
-    p.setup_facts()
-        .techs
-        .insert(TechKind::HorsebackRiding.index());
-    p.strategic_stock[ResourceKind::Horses.index()] = 20;
+    w.edit_player(ROME, |p| {
+        p.setup_facts().leader = Some(Leader::Tomyris);
+        p.setup_facts()
+            .techs
+            .insert(TechKind::HorsebackRiding.index());
+        p.strategic_stock[ResourceKind::Horses.index()] = 20;
+    });
     assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Horseman)).unwrap();
@@ -425,10 +423,7 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
     w.set_feature(coast, Feature::None);
     w.complete_wonder(arsenal, city, coast);
     w.add_city_building(city, BuildingKind::Lighthouse);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(TechKind::Sailing.index());
+    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Sailing.index()));
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Galley)).unwrap();
     assert_eq!(credit(&mut sim, city, 20000), Some(Unit(UnitKind::Galley)));
@@ -454,9 +449,9 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.add_city_building(city, BuildingKind::Barracks);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_government(c6_core::GovernmentKind::Oligarchy);
+    w.edit_player(ROME, |player| {
+        player.set_government(c6_core::GovernmentKind::Oligarchy)
+    });
     assert!(economy::construction::grant_in_city(
         &mut w,
         city,
@@ -493,15 +488,16 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let (mut s, city, _, _, field) = stage(hangar.district);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let p = w.player_mut(ROME).unwrap();
-    p.setup_facts()
-        .techs
-        .insert(hangar.prereq_tech.unwrap().index());
-    p.setup_facts()
-        .techs
-        .insert(airport.prereq_tech.unwrap().index());
-    p.set_gold(2_000_000);
-    p.strategic_stock[ResourceKind::Aluminum.index()] = 12;
+    w.edit_player(ROME, |p| {
+        p.setup_facts()
+            .techs
+            .insert(hangar.prereq_tech.unwrap().index());
+        p.setup_facts()
+            .techs
+            .insert(airport.prereq_tech.unwrap().index());
+        p.set_gold(2_000_000);
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 12;
+    });
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
     let mut sim = checkpoint(s);
     for used in 0..2 {
@@ -573,10 +569,11 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::None);
     w.add_city_building(city, BuildingKind::Barracks);
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(r.unit(UnitKind::Spearman).prereq_tech.unwrap().index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .techs
+            .insert(r.unit(UnitKind::Spearman).prereq_tech.unwrap().index())
+    });
     economy::complete_item(&mut w, city, ProductionItem::Wonder { kind, plot });
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Spearman)).unwrap();
@@ -618,10 +615,9 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
     let mut context = crate::SimRuntime::setup();
     state
         .world_mut(&mut context)
-        .player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(hangar.prereq_tech.unwrap().index());
+        .edit_player_facts(ROME, |facts| {
+            facts.techs.insert(hangar.prereq_tech.unwrap().index())
+        });
     let mut sim = checkpoint(state);
     sim.execute(
         ROME,
@@ -682,7 +678,7 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_active_player(ROME);
-        w.player_mut(ROME).unwrap().set_human_difficulty(None);
+        w.edit_player(ROME, |player| player.set_human_difficulty(None));
         let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         w.edit_unit(first, |u| {
             u.standing_order = StandingOrder::Fortify;
@@ -710,15 +706,15 @@ fn major_ai_can_disperse_a_stack_but_human_players_cannot() {
     let first = spawn_unit(&mut w, ROME, UnitKind::Scout, center, None);
     let second = spawn_unit(&mut w, ROME, UnitKind::Scout, center, None);
     let disperse = Command::Movement(MovementOrder::DisperseStacks);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    w.edit_player(ROME, |player| {
+        player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
+    });
     assert!(
         checkpoint(w.state().clone())
             .validate(ROME, &disperse)
             .is_err()
     );
-    w.player_mut(ROME).unwrap().set_human_difficulty(None);
+    w.edit_player(ROME, |player| player.set_human_difficulty(None));
     let mut sim = checkpoint(s);
     sim.execute(ROME, disperse).unwrap();
     assert_ne!(sim.state().units().get(first).unwrap().plot, center);

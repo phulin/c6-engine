@@ -73,9 +73,7 @@ pub(super) fn reserve_front(w: &mut WorldMut<'_>, city: CityId, item: Production
         return false;
     }
     let owner = p.id;
-    w.player_mut(owner)
-        .unwrap()
-        .change_reserved_resource(resource, n);
+    w.edit_player(owner, |player| player.change_reserved_resource(resource, n));
     true
 }
 
@@ -106,9 +104,9 @@ pub(super) fn release(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) 
         && p.kind == PlayerKind::Major
         && let Some((resource, amount)) = cost(rules, s, p, city, item)
     {
-        w.player_mut(owner)
-            .unwrap()
-            .change_reserved_resource(resource, -amount);
+        w.edit_player(owner, |player| {
+            player.change_reserved_resource(resource, -amount)
+        });
     }
 }
 
@@ -190,7 +188,9 @@ pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: Pro
     {
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
-        w.player_mut(owner).unwrap().strategic_stock[resource.index()] = remaining;
+        w.edit_player(owner, |player| {
+            player.strategic_stock[resource.index()] = remaining
+        });
         consume(w, owner, resource, n, Usage::Unit);
     }
 }
@@ -212,17 +212,22 @@ pub(super) fn spend(
         return;
     };
     if let Some((resource, amount)) = cost(rules, world.state(), player, city, item) {
-        let Some(player) = world.player_mut(owner) else {
-            return;
-        };
-        if player.kind != PlayerKind::Major && item.unit().is_some() {
+        if !world
+            .try_edit_player(owner, |player| {
+                if player.kind != PlayerKind::Major && item.unit().is_some() {
+                    return false;
+                }
+                if matches!(source, Funding::FirstCredit) {
+                    player.change_reserved_resource(resource, -amount);
+                }
+                let stock = &mut player.strategic_stock[resource.index()];
+                *stock = (*stock - amount).max(0);
+                true
+            })
+            .unwrap_or(false)
+        {
             return;
         }
-        if matches!(source, Funding::FirstCredit) {
-            player.change_reserved_resource(resource, -amount);
-        }
-        let stock = &mut player.strategic_stock[resource.index()];
-        *stock = (*stock - amount).max(0);
         let usage = if item.unit().is_some() {
             Usage::Unit
         } else {
@@ -267,10 +272,12 @@ pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
     {
         return;
     }
-    if let Some(player) = w.player_mut(actor) {
-        for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
-            *amount = (*amount).min(cap + reserved);
-        }
+    {
+        w.try_edit_player(actor, |player| {
+            for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
+                *amount = (*amount).min(cap + reserved);
+            }
+        });
     }
     super::allocate_luxuries(w, actor);
 }
@@ -285,8 +292,10 @@ pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Later production and ownership changes cannot alter that counter.
 pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let extracted = increment(world, actor);
-    if let Some(p) = world.player_mut(actor) {
-        record_rates(&mut p.extracted_resources, &extracted);
+    {
+        world.try_edit_player(actor, |p| {
+            record_rates(&mut p.extracted_resources, &extracted);
+        });
     }
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
     // strategic gains. New cities can still lack their share at tax time.
@@ -364,10 +373,12 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
         }
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        if let Some(player) = world.player_mut(id) {
-            for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
-                *amount += gain;
-            }
+        {
+            world.try_edit_player(id, |player| {
+                for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
+                    *amount += gain;
+                }
+            });
         }
         if id != actor {
             super::allocate_luxuries(world, id);

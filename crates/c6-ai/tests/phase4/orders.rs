@@ -314,9 +314,9 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
     let (mut sim, (builder, scout)) = scenario(&[PlayerKind::Major; 2], |w| {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 20);
-        w.player_mut(A)
-            .unwrap()
-            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+        w.edit_player(A, |player| {
+            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
+        });
         let scout = spawn(w, A, UnitKind::Scout, 8);
         w.edit_unit(scout, |u| {
             u.standing_order = StandingOrder::AutomateExploration

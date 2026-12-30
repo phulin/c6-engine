@@ -141,10 +141,7 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                         .iter()
                         .find(|p| p.key == "natural_philosophy")
                         .unwrap();
-                    w.player_mut(A)
-                        .unwrap()
-                        .active_policies_mut()
-                        .push(policy.kind);
+                    w.edit_player(A, |player| player.active_policies_mut().push(policy.kind));
                 } else if kind == DistrictKind::TheaterSquare {
                     w.complete_wonder(WonderKind::Pyramids, city, x);
                     if high {
@@ -232,10 +229,12 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
             a.dedications.insert(Dedication::Monumentality as usize);
         });
         {
-            let p = w.player_facts_mut(A).unwrap();
-            p.leader = Some(Leader::Seondeok);
-            let p = w.player_mut(A).unwrap();
-            p.unique_districts.insert(kind.index());
+            w.edit_player_facts(A, |p| {
+                p.leader = Some(Leader::Seondeok);
+            });
+            w.edit_player(A, |p| {
+                p.unique_districts.insert(kind.index());
+            });
         }
         complete(
             w,
@@ -372,10 +371,9 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
                 .production
         };
         assert_eq!(production(w), 0);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::BronzeWorking.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
+        });
         assert_eq!(production(w), 100);
         w.set_improvement(z, ImprovementKind::Mine);
         assert_eq!(production(w), 200);
@@ -395,7 +393,7 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
     for (leader, n) in [(None, 1), (Some(Leader::Pedro), 3), (Some(Leader::Hojo), 2)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
-            w.player_facts_mut(A).unwrap().leader = leader;
+            w.edit_player_facts(A, |facts| facts.leader = leader);
             let target = plot(4);
             let mut a = w
                 .state()
@@ -437,10 +435,10 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
         found(w, A, 3);
         found(w, B, 17);
         if let Some(tech) = solar.prereq_tech {
-            w.player_facts_mut(A).unwrap().techs.insert(tech.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
         }
         if let Some(civic) = solar.prereq_civic {
-            w.player_facts_mut(A).unwrap().civics.insert(civic.index());
+            w.edit_player_facts(A, |facts| facts.civics.insert(civic.index()));
         }
         [2, 4].map(|x| {
             w.add_fertility(plot(x), Yields::whole(1, 0, 0, 0, 0, 0));

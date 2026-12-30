@@ -118,12 +118,13 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
     }
     let mut melt = Vec::new();
     {
-        let c = w.climate_mut();
-        c.melting_ice.retain(|&(p, loss)| {
-            if phase == loss {
-                melt.push(p);
-            }
-            phase != loss
+        w.edit_climate(|c| {
+            c.melting_ice.retain(|&(p, loss)| {
+                if phase == loss {
+                    melt.push(p);
+                }
+                phase != loss
+            })
         })
     };
     for p in melt {

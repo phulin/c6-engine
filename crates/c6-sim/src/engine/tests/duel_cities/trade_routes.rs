@@ -45,17 +45,18 @@ fn crossing() -> (GameState, CityId, CityId, CityId, UnitId) {
     d.kind = c6_core::DistrictKind::Harbor;
     w.insert_district(d);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     visibility::refresh_all(&mut w);
     survey(&mut w, (37..44).chain(0..=14).map(row));
     (state, origin, port, inland, trader)
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .techs
-        .insert(stock_rules().trader_embark_tech.unwrap().index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .techs
+            .insert(stock_rules().trader_embark_tech.unwrap().index())
+    });
 }
 
 fn checkpoint(s: &GameState) -> Simulator {
@@ -106,7 +107,7 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let mut w = s.world_mut(&mut context);
     let start = w.state().turn();
     w.set_world_era(Era::Industrial);
-    w.player_facts_mut(ROME).unwrap().era = Era::Classical;
+    w.edit_player_facts(ROME, |facts| facts.era = Era::Classical);
     for step in 2..=68 {
         w.set_turn(start + step - 1);
         trade::settle_routes(&mut w, ROME);
@@ -256,7 +257,7 @@ fn roman_road_registers_a_directed_itinerary_and_capture_recovers_both_traders()
     assert!(w.state().trade_itinerary(dest, origin).is_none());
     let a = spawn_unit(&mut w, ROME, UnitKind::Trader, row(32), None);
     let b = spawn_unit(&mut w, ROME, UnitKind::Trader, row(32), None);
-    w.player_mut(ROME).unwrap().trade_capacity = 2;
+    w.edit_player(ROME, |player| player.trade_capacity = 2);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
     send(&mut sim, a, dest);
@@ -286,7 +287,7 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
     let origin = capital(w.state(), ROME);
     w.set_met(ROME, minor);
     visibility::survey_world(&mut w, ROME);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     let route = trade::prepare_route(r, w.state(), ROME, trader, dest).unwrap();
     let raid = route.path[1];
@@ -301,11 +302,11 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
         .find(|p| p.key == "wisselbanken")
         .unwrap()
         .kind;
-    w.player_mut(ROME).unwrap().active_policies_mut().push(card);
+    w.edit_player(ROME, |player| player.active_policies_mut().push(card));
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, raid, None);
     w.set_war(ROME, CHINA, true);
     let limit = i64::from(i32::MAX) * 25;
-    w.player_mut(CHINA).unwrap().set_gold_precise(limit - 1);
+    w.edit_player(CHINA, |player| player.set_gold_precise(limit - 1));
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, dest);
@@ -342,7 +343,7 @@ fn flooded_road_keeps_damage_at_equal_tier_but_an_upgrade_replaces_it() {
     let origin = capital(w.state(), ROME);
     w.set_met(ROME, minor);
     visibility::survey_world(&mut w, ROME);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     // An earlier route to Mohenjo-Daro went north through the coastal
     // lowland beside Rome. Flood damage leaves this stored path intact.
@@ -361,7 +362,7 @@ fn flooded_road_keeps_damage_at_equal_tier_but_an_upgrade_replaces_it() {
         (Era::Ancient, RouteTier::None),
         (Era::Classical, RouteTier::Classical),
     ] {
-        w.player_facts_mut(ROME).unwrap().era = era;
+        w.edit_player_facts(ROME, |facts| facts.era = era);
         let mut sim = checkpoint(w.state());
         send(&mut sim, trader, dest);
         assert_eq!(sim.state().units().get(trader).unwrap().plot, low);
@@ -377,7 +378,7 @@ fn policy(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    w.player_mut(owner).unwrap().active_policies_mut().push(k);
+    w.edit_player(owner, |player| player.active_policies_mut().push(k));
 }
 
 #[test]
@@ -393,7 +394,7 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, minor);
     visibility::survey_world(&mut w, ROME);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
@@ -481,7 +482,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
     let origin = found(&mut w, ROME, 32);
     let dest = capital(w.state(), ROME);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(32), None);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     policy(&mut w, ROME, "letters_of_marque");
     policy(&mut w, ROME, "collectivization");
     visibility::refresh_all(&mut w);
@@ -578,7 +579,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA).unwrap().active_policies_mut().clear();
+    w.edit_player(CHINA, |player| player.active_policies_mut().clear());
     assert_eq!(
         crate::economy::trade::Search::new(r, w.state(), ROME)
             .bid(origin, port, Some(&market))

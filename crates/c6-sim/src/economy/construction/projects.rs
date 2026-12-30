@@ -59,12 +59,14 @@ pub(super) fn register(world: &mut WorldMut<'_>, city: CityId, building: Buildin
         return;
     };
     let plot = plant.plot;
-    world.climate_mut().disasters.reactors.push(Reactor {
-        city,
-        building,
-        plot,
-        age: 0,
-        last_accident_turn: None,
+    world.edit_climate(|climate| {
+        climate.disasters.reactors.push(Reactor {
+            city,
+            building,
+            plot,
+            age: 0,
+            last_accident_turn: None,
+        })
     });
 }
 
@@ -78,7 +80,7 @@ pub(super) fn finish(
     let rules = world.rules();
     // PostCreateProject increments the owner's count before dispatching
     // completion effects, including on repeated advances and free grants.
-    world.player_mut(owner).unwrap().record_project(kind);
+    world.edit_player(owner, |player| player.record_project(kind));
     let pdef = rules.project(kind);
     if let Some((_, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind)) {
         super::products::finish(world, city_id, product);
@@ -98,10 +100,7 @@ pub(super) fn finish(
         })
     {
         super::completion_yields(world, city_id, c6_rules::SpaceProject::ROCKET_COST, false);
-        world
-            .player_mut(owner)
-            .unwrap()
-            .record_building_construction();
+        world.edit_player(owner, |player| player.record_building_construction());
         crate::diplomacy::agendas::structure(world, city_id);
     }
     if rules
@@ -177,7 +176,7 @@ pub(super) fn finish(
                     .iter()
                     .position(|r| r.city == city_id && r.building == building)
                 {
-                    world.climate_mut().disasters.reactors[i].age = 0;
+                    world.edit_climate(|climate| climate.disasters.reactors[i].age = 0);
                     world.add_city_building(city_id, building);
                 }
             }

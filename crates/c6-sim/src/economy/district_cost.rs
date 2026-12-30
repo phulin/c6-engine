@@ -62,10 +62,10 @@ pub(crate) fn refresh_all(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     };
     let mask = discounts(rules, w.state(), p);
-    if p.district_discounts != Some(mask)
-        && let Some(player) = w.player_mut(owner)
-    {
-        player.district_discounts = Some(mask);
+    if p.district_discounts != Some(mask) {
+        w.try_edit_player(owner, |player| {
+            player.district_discounts = Some(mask);
+        });
     }
 }
 
@@ -89,8 +89,10 @@ pub(super) fn refresh_type(w: &mut WorldMut<'_>, owner: PlayerId, kind: District
     } else {
         previous.remove(kind.index());
     }
-    if let Some(player) = w.player_mut(owner) {
-        player.district_discounts = Some(previous);
+    {
+        w.try_edit_player(owner, |player| {
+            player.district_discounts = Some(previous);
+        });
     }
 }
 

@@ -14,26 +14,30 @@ fn site(minor: CityState) -> ImprovementKind {
         .kind
 }
 fn civic(w: &mut WorldMut<'_>, key: &str) {
-    w.player_facts_mut(A).unwrap().civics.insert(
-        stock_rules()
-            .civics
-            .iter()
-            .find(|c| c.key == key)
-            .unwrap()
-            .kind
-            .index(),
-    );
+    w.edit_player_facts(A, |facts| {
+        facts.civics.insert(
+            stock_rules()
+                .civics
+                .iter()
+                .find(|c| c.key == key)
+                .unwrap()
+                .kind
+                .index(),
+        )
+    });
 }
 fn tech(w: &mut WorldMut<'_>, key: &str) {
-    w.player_facts_mut(A).unwrap().techs.insert(
-        stock_rules()
-            .techs
-            .iter()
-            .find(|t| t.key == key)
-            .unwrap()
-            .kind
-            .index(),
-    );
+    w.edit_player_facts(A, |facts| {
+        facts.techs.insert(
+            stock_rules()
+                .techs
+                .iter()
+                .find(|t| t.key == key)
+                .unwrap()
+                .kind
+                .index(),
+        )
+    });
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
     economy::plot_yields(stock_rules(), s, p, Some(A))
@@ -54,7 +58,7 @@ fn city_state_builds_its_own_improvement_without_a_suzerain() {
     let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         found(w, A, 3);
-        w.player_mut(B).unwrap().city_state = Some(RapaNui);
+        w.edit_player(B, |player| player.city_state = Some(RapaNui));
         found(w, B, 12);
         let builder = spawn(w, B, UnitKind::Builder, 13);
         assert_eq!(w.state().suzerain(B), None);
@@ -437,10 +441,9 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
         let tourism = |w: &WorldMut<'_>| {
             c6_sim::progression::culture::player_tourism_per_turn(r, w.state(), A)
         };
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Flight.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::Flight.index())
+        });
         let original = tourism(w);
         w.set_improvement(p, site(LaVenta));
         assert_eq!(tile(w.state(), p).faith, 200);

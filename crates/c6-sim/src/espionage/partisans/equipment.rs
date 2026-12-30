@@ -151,13 +151,14 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     w.set_improvement(well, r.resource(ResourceKind::Oil).improvement);
     let gun = r.units.iter().find(|u| u.key == "artillery").unwrap();
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
-    let p = w.player_mut(a).unwrap();
-    p.setup_facts()
-        .techs
-        .insert(gun.prereq_tech.unwrap().index());
-    p.setup_facts()
-        .techs
-        .insert(r.resource(ResourceKind::Oil).reveal_tech.unwrap().index());
+    w.edit_player(a, |p| {
+        p.setup_facts()
+            .techs
+            .insert(gun.prereq_tech.unwrap().index());
+        p.setup_facts()
+            .techs
+            .insert(r.resource(ResourceKind::Oil).reveal_tech.unwrap().index());
+    });
     let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);
     let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(ResourceKind::Oil);
     for q in [52, 53, 54] {
@@ -171,13 +172,13 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     assert_eq!(rate(w.state()).net(), 1);
     assert_eq!(chosen(w.state()), Some(gun.kind));
     // A reservation alters the stock test independently of the rate.
-    w.player_mut(a)
-        .unwrap()
-        .change_reserved_resource(ResourceKind::Oil, 1);
+    w.edit_player(a, |player| {
+        player.change_reserved_resource(ResourceKind::Oil, 1)
+    });
     assert_ne!(chosen(w.state()), Some(gun.kind));
-    w.player_mut(a)
-        .unwrap()
-        .change_reserved_resource(ResourceKind::Oil, -1);
+    w.edit_player(a, |player| {
+        player.change_reserved_resource(ResourceKind::Oil, -1)
+    });
     world::spawn_unit(&mut w, a, tank, PlotId::new(55), None);
     w.set_improvement_pillaged(well, true);
     assert_eq!(chosen(w.state()), Some(gun.kind));
@@ -199,6 +200,8 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
         0
     );
     // Receiving stock after upkeep cannot undo a negative sampled rate.
-    w.player_mut(a).unwrap().strategic_stock[ResourceKind::Oil.index()] = 10;
+    w.edit_player(a, |player| {
+        player.strategic_stock[ResourceKind::Oil.index()] = 10
+    });
     assert_ne!(chosen(w.state()), Some(gun.kind));
 }

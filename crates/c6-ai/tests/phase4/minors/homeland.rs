@@ -279,7 +279,7 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             found(w, B, 22);
             let home = found(w, C, 9);
             w.set_active_player(C);
-            w.player_mut(A).unwrap().highest_melee_strength = 75;
+            w.edit_player(A, |player| player.highest_melee_strength = 75);
             let mut free = c6_sim::state::entities::FreeCity::default();
             let scout = spawn(w, C, UnitKind::Scout, 9);
             free.roster.push(scout);
@@ -341,12 +341,13 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
         &[Major, Major, Major, Major, CityState, FreeCities, Barbarian],
         |w| {
             w.set_alive(dead, false);
-            w.player_facts_mut(dead).unwrap().techs.insert(t.index());
-            w.player_facts_mut(dead).unwrap().civics.insert(k.index());
+            w.edit_player_facts(dead, |facts| facts.techs.insert(t.index()));
+            w.edit_player_facts(dead, |facts| facts.civics.insert(k.index()));
             for id in [A, B, C, minor] {
-                let p = w.player_mut(id).unwrap();
-                p.set_current_tech(Some(t));
-                p.set_current_civic(Some(k));
+                w.edit_player(id, |p| {
+                    p.set_current_tech(Some(t));
+                    p.set_current_civic(Some(k));
+                });
             }
             let complete = |w: &mut WorldMut<'_>, id| {
                 assert_eq!(credit_science(w, id, 100_000), Some(t));
@@ -448,10 +449,7 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
         w.edit_city(rival, |c| c.population = 30);
         w.set_met(B, C);
         found(w, PlayerId::new(3), 2);
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(TechKind::Masonry.index());
+        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Masonry.index()));
         w.edit_city(id, |c| c.loyalty = 1);
         id
     });
@@ -676,9 +674,7 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
             found(w, A, 2);
             found(w, B, 21);
             w.set_active_player(C);
-            w.player_mut(C)
-                .unwrap()
-                .set_computer_difficulty(Some(difficulty));
+            w.edit_player(C, |player| player.set_computer_difficulty(Some(difficulty)));
             let settler = spawn(w, C, UnitKind::Settler, 10);
             let guards = w
                 .state()
@@ -739,10 +735,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
         w.set_active_player(C);
         spawn(w, C, UnitKind::Settler, 10);
         w.set_resource(plot(11), c6_core::ResourceKind::Silk);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(TechKind::Irrigation.index());
+        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
         let builder = spawn(w, C, UnitKind::Builder, 11);

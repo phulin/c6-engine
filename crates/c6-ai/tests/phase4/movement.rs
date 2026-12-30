@@ -9,10 +9,9 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(r.embark_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(r.embark_tech.unwrap().index())
+        });
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -123,13 +122,14 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
             w.claim_plot_for_city(home, plot(x));
         }
         w.set_improvement(plot(6), ImprovementKind::MountainTunnel);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(
-            r.improvement(ImprovementKind::MountainTunnel)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(
+                r.improvement(ImprovementKind::MountainTunnel)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+        });
 
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(7).index());
@@ -280,14 +280,10 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
 fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
     let (sim, (builder, warrior, barb)) =
         scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Sailing.index());
-            w.player_facts_mut(B)
-                .unwrap()
-                .techs
-                .insert(TechKind::Shipbuilding.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
+            w.edit_player_facts(B, |facts| {
+                facts.techs.insert(TechKind::Shipbuilding.index())
+            });
             w.set_terrain(plot(4), Terrain::Coast, false);
             w.set_terrain(plot(14), Terrain::Coast, false);
             (
@@ -323,10 +319,9 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         let unit = spawn(w, A, UnitKind::Warrior, 3);
         w.edit_unit(unit, |u| {
             u.embarked = true;
@@ -346,10 +341,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         if let Some(t) = rules.techs.iter().find(|t| t.key == key) {
             state
                 .world_mut(&mut context)
-                .player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(t.kind.index());
+                .edit_player_facts(A, |facts| facts.techs.insert(t.kind.index()));
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         assert_eq!(
@@ -372,10 +364,9 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 let city = found(w, A, 2);
                 w.claim_plot_for_city(city, plot(5));
                 w.set_terrain(plot(5), Terrain::Coast, false);
-                w.player_facts_mut(A)
-                    .unwrap()
-                    .techs
-                    .insert(TechKind::Shipbuilding.index());
+                w.edit_player_facts(A, |facts| {
+                    facts.techs.insert(TechKind::Shipbuilding.index())
+                });
                 economy::complete_item(
                     w,
                     city,
@@ -425,7 +416,9 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
 fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_owner_only() {
     let r = stock_rules();
     let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::QinShiHuang);
+        w.edit_player_facts(A, |facts| {
+            facts.leader = Some(c6_rules::Leader::QinShiHuang)
+        });
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
@@ -466,14 +459,8 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(TechKind::Sailing.index());
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(r.ocean_tech.unwrap().index());
+        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Sailing.index()));
+        w.edit_player_facts(B, |facts| facts.techs.insert(r.ocean_tech.unwrap().index()));
     }
     let mut game =
         Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(&s).unwrap()).unwrap());
@@ -515,16 +502,18 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             found(w, C, 19);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            let p = w.player_mut(A).unwrap();
-            p.set_gold(100000);
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::IronWorking.index());
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-            w.player_facts_mut(C)
-                .unwrap()
-                .techs
-                .insert(TechKind::Shipbuilding.index());
+            w.edit_player(A, |p| {
+                p.set_gold(100000);
+            });
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::IronWorking.index());
+            });
+            w.edit_player(A, |p| {
+                p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
+            });
+            w.edit_player_facts(C, |facts| {
+                facts.techs.insert(TechKind::Shipbuilding.index())
+            });
             w.set_terrain(plot(18), Terrain::Coast, false);
             let id = spawn(w, C, UnitKind::Warrior, 18);
             w.edit_unit(id, |u| u.embarked = true);
@@ -577,10 +566,9 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Shipbuilding.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(TechKind::Shipbuilding.index())
+        });
         [UnitKind::GreatAdmiral, UnitKind::Galley, UnitKind::Builder].map(|kind| {
             let id = spawn(w, A, kind, if kind == UnitKind::Builder { 5 } else { 3 });
             w.edit_unit(id, |u| {
@@ -597,10 +585,7 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
         if learned {
             state
                 .world_mut(&mut context)
-                .player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Mathematics.index());
+                .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mathematics.index()));
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         for (id, mp) in units.into_iter().zip(moves) {

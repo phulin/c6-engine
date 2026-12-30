@@ -86,8 +86,8 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     w.set_turn(499);
     ages::record(&mut w, A, ages::Moment::First(MomentKey::FirstShip));
     w.set_active_player(last);
-    w.player_mut(B).unwrap().set_faith(100000);
-    w.player_facts_mut(C).unwrap().ages.era_score = 1000;
+    w.edit_player(B, |player| player.set_faith(100000));
+    w.edit_player_facts(C, |facts| facts.ages.era_score = 1000);
     let mut sim = restore(&s);
     sim.execute(last, Command::EndTurn).unwrap();
     assert_eq!((sim.state().turn(), sim.state().active_player()), (500, A));
@@ -212,7 +212,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let holy = capital(&mut w, A);
     let foreign = capital(&mut w, B);
     let minor = capital(&mut w, C);
-    w.player_mut(A).unwrap().set_faith(100000);
+    w.edit_player(A, |player| player.set_faith(100000));
     let mut sim = restore(&s);
     patronize(&mut sim, A);
     let mut s = sim.snapshot();
@@ -281,9 +281,10 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let techs = w.state().technology_node(tech).prereqs;
     let civics = w.state().civic_node(civic).prereqs;
-    let p = w.player_mut(B).unwrap();
-    p.set_techs(techs);
-    p.set_civics(civics);
+    w.edit_player(B, |p| {
+        p.set_techs(techs);
+        p.set_civics(civics);
+    });
 
     let base = lifecycle::live_score(r, w.state(), B);
     let first = ages::Moment::First(MomentKey::FirstShip);
@@ -296,8 +297,8 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     );
     w.set_world_era(Era::Future);
     for n in 1..=3 {
-        w.player_mut(B).unwrap().set_current_tech(Some(tech.kind));
-        w.player_mut(B).unwrap().set_current_civic(Some(civic.kind));
+        w.edit_player(B, |player| player.set_current_tech(Some(tech.kind)));
+        w.edit_player(B, |player| player.set_current_civic(Some(civic.kind)));
         assert_eq!(
             progression::credit_science(&mut w, B, 260000),
             Some(tech.kind)
@@ -335,30 +336,24 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         w.set_active_player(last_seat(&base));
         w.set_met(A, B);
         for id in [A, B] {
-            w.player_facts_mut(id).unwrap().ages.era_score = 0;
+            w.edit_player_facts(id, |facts| facts.ages.era_score = 0);
         }
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Archery.index());
-        w.player_facts_mut(B)
-            .unwrap()
-            .civics
-            .insert(c6_core::CivicKind::CodeOfLaws.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Archery.index()));
+        w.edit_player_facts(B, |facts| {
+            facts.civics.insert(c6_core::CivicKind::CodeOfLaws.index())
+        });
         ages::record(&mut w, B, ages::Moment::Village);
         if extra {
             ages::record(&mut w, B, ages::Moment::Village);
         }
         let rival = if host == A { B } else { A };
-        w.player_mut(rival).unwrap().set_lifetime_culture(10_000);
-        w.player_mut(rival).unwrap().tourism.departed = 1;
-        let p = w.player_mut(host).unwrap();
-        p.tourism.from.resize(2, Default::default());
-        p.tourism.from[rival.index()].visitors = 1;
+        w.edit_player(rival, |player| player.set_lifetime_culture(10_000));
+        w.edit_player(rival, |player| player.tourism.departed = 1);
+        w.edit_player(host, |p| {
+            p.tourism.from.resize(2, Default::default());
+            p.tourism.from[rival.index()].visitors = 1;
+        });
         let mut sim = restore(&s);
         assert_eq!(
             c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),

@@ -51,11 +51,12 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
-        let p = w.player_mut(A).unwrap();
-        p.tech_progress[robotics.index()] =
-            progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1;
-        p.set_current_tech(Some(robotics));
-        p.set_current_civic(Some(globalization));
+        w.edit_player(A, |p| {
+            p.tech_progress[robotics.index()] =
+                progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1;
+            p.set_current_tech(Some(robotics));
+            p.set_current_civic(Some(globalization));
+        });
         assert_eq!(
             progression::credit_culture(w, A, 500000),
             Some(globalization)
@@ -68,7 +69,7 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         assert!(!progression::boost_tech(w, A, robotics));
         for &(tech, civic) in &r.boosts.as_ref().unwrap().technology {
             if tech != robotics {
-                w.player_mut(A).unwrap().set_current_tech(Some(tech));
+                w.edit_player(A, |player| player.set_current_tech(Some(tech)));
                 assert_eq!(progression::credit_science(w, A, 500000), Some(tech));
             }
             assert!(
@@ -91,10 +92,12 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            let p = w.player_facts_mut(A).unwrap();
-            p.civics.insert(gov.prereq_civic.unwrap().index());
-            let p = w.player_mut(A).unwrap();
-            p.policy_unlocked_this_turn = true;
+            w.edit_player_facts(A, |p| {
+                p.civics.insert(gov.prereq_civic.unwrap().index());
+            });
+            w.edit_player(A, |p| {
+                p.policy_unlocked_this_turn = true;
+            });
         });
         sim.execute(
             A,
@@ -142,15 +145,17 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
                 plot: plot(10),
             },
         );
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(500000);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(
-            r.building(BuildingKind::Market)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
+        w.edit_player(A, |p| {
+            p.set_gold(500000);
+        });
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(
+                r.building(BuildingKind::Market)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+        });
         city
     });
     assert!(!inspiration(sim.state(), "guilds"));
@@ -175,7 +180,7 @@ fn specialty_counts_distinct_completed_types_and_university_uses_replacement_cam
         let leader = Some(Leader::Seondeok);
         let campus = r.leader(leader).unwrap().district(DistrictKind::Campus);
         assert_ne!(campus, DistrictKind::Campus);
-        w.player_facts_mut(A).unwrap().leader = leader;
+        w.edit_player_facts(A, |facts| facts.leader = leader);
         complete(
             w,
             first,
@@ -257,10 +262,7 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
             w.set_resource(plot(4), ResourceKind::Iron);
             w.set_resource(plot(5), ResourceKind::Wheat);
             w.set_terrain(plot(4), Terrain::Grassland, true);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Mining.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
             (
                 spawn(w, A, UnitKind::Builder, 2),
                 spawn(w, A, UnitKind::Builder, 4),
@@ -289,9 +291,9 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_improvement_pillaged(plot(4), pillaged);
-        w.player_mut(A)
-            .unwrap()
-            .set_current_tech(Some(TechKind::BronzeWorking));
+        w.edit_player(A, |player| {
+            player.set_current_tech(Some(TechKind::BronzeWorking))
+        });
         progression::credit_science(&mut w, A, 50000);
         assert_eq!(eureka(w.state(), "iron_working"), !pillaged);
         assert!(!eureka(w.state(), "wheel"));
@@ -351,11 +353,8 @@ fn upgrade_counts_existing_and_replacement_units_once() {
             for x in 0..existing {
                 spawn(w, A, UnitKind::Archer, 5 + x);
             }
-            w.player_mut(A).unwrap().set_gold(100000);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Archery.index());
+            w.edit_player(A, |player| player.set_gold(100000));
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Archery.index()));
             spawn(w, A, UnitKind::Slinger, 4)
         });
         sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
@@ -385,7 +384,7 @@ fn a_single_galley_never_suffices_and_unique_ship_replacements_count() {
             w.set_terrain(plot(9), Terrain::Coast, false);
             let a = found(w, A, 3);
             let b = found(w, A, 10);
-            w.player_facts_mut(A).unwrap().leader = leader;
+            w.edit_player_facts(A, |facts| facts.leader = leader);
             complete(w, a, ProductionItem::Unit(kind));
             assert!(!eureka(w.state(), "shipbuilding"));
             complete(w, b, ProductionItem::Unit(kind));
@@ -402,14 +401,16 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 18);
-                w.player_facts_mut(A).unwrap().civics.insert(
-                    (if army {
-                        CivicKind::Mobilization
-                    } else {
-                        CivicKind::Nationalism
-                    })
-                    .index(),
-                );
+                w.edit_player_facts(A, |facts| {
+                    facts.civics.insert(
+                        (if army {
+                            CivicKind::Mobilization
+                        } else {
+                            CivicKind::Nationalism
+                        })
+                        .index(),
+                    )
+                });
                 let kind = if sea {
                     UnitKind::Galley
                 } else {
@@ -459,7 +460,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 w.set_war(A, C, true);
                 let hero = spawn(w, A, hoplite, 6);
                 let barb = spawn(w, C, UnitKind::Warrior, 7);
-                w.player_mut(A).unwrap().barbarians_killed = 2;
+                w.edit_player(A, |player| player.barbarians_killed = 2);
                 w.edit_unit(barb, |u| u.hp = 1);
                 if defense { barb } else { hero }
             },
@@ -524,10 +525,7 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
     let (mut sim, (city, builders)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(t("satellites").index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(t("satellites").index()));
         w.add_city_building(city, BuildingKind::ResearchLab);
         (
             city,
@@ -573,7 +571,7 @@ fn retired_people_still_count_for_enlightenment_and_each_class_grants_its_own_bo
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
-        w.player_mut(A).unwrap().set_gold(20_000_000);
+        w.edit_player(A, |player| player.set_gold(20_000_000));
         progression::great_people::initialize(w);
     });
     for class in [Scientist, Merchant, Artist] {
@@ -606,11 +604,10 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             found(w, B, 15);
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Mining.index());
-            w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 100;
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+            w.edit_player(A, |player| {
+                player.strategic_stock[ResourceKind::Coal.index()] = 100
+            });
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));
             }

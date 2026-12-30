@@ -152,10 +152,7 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
     if !groups.is_empty() {
         let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
         let reward = choices[weighted(w, choices, |c| c.weight)].reward;
-        w.player_mut(owner)
-            .unwrap()
-            .village_history
-            .record(*category);
+        w.edit_player(owner, |player| player.village_history.record(*category));
         ages::record(w, owner, ages::Moment::Village);
         progression::archaeology::remember(
             w,
@@ -207,22 +204,25 @@ fn apply(
     let speed = s.game_speed();
     let grant = |n: u16| i64::from(speed.adjust(i32::from(n))) * 100;
     match reward {
-        Reward::Gold(n) => w.player_mut(owner).unwrap().gold += grant(n),
-        Reward::Faith(n) => w.player_mut(owner).unwrap().faith += grant(n),
-        Reward::Favor(n) => w.player_mut(owner).unwrap().change_diplomatic_favor(n),
+        Reward::Gold(n) => w.edit_player(owner, |player| player.gold += grant(n)),
+        Reward::Faith(n) => w.edit_player(owner, |player| player.faith += grant(n)),
+        Reward::Favor(n) => w.edit_player(owner, |player| player.change_diplomatic_favor(n)),
         Reward::Envoy => {
-            let player = w.player_mut(owner).unwrap();
-            player.set_envoys_available(player.envoys_available + 1);
+            w.edit_player(owner, |player| {
+                player.set_envoys_available(player.envoys_available + 1);
+            });
         }
         Reward::GovernorTitle => {
-            let player = w.player_mut(owner).unwrap();
-            player.set_governor_titles(player.governor_titles + 1);
+            w.edit_player(owner, |player| {
+                player.set_governor_titles(player.governor_titles + 1);
+            });
         }
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {
-                w.player_mut(owner).unwrap().strategic_stock[resource.index()] +=
-                    speed.adjust(i32::from(n));
+                w.edit_player(owner, |player| {
+                    player.strategic_stock[resource.index()] += speed.adjust(i32::from(n))
+                });
                 crate::economy::allocate_luxuries(w, owner);
             }
         }
@@ -365,10 +365,7 @@ pub(crate) fn meteor(
     let weight = category.weight(p.village_history.count(category), r.content);
     w.gameplay_rng().draw_index(weight as usize);
     w.gameplay_rng().draw_index(100);
-    w.player_mut(owner)
-        .unwrap()
-        .village_history
-        .record(category);
+    w.edit_player(owner, |player| player.village_history.record(category));
     // The granted unit can itself land on this plot during placement.
     // Consume before the creation callback to prevent a second draw.
     w.take_goody(plot);

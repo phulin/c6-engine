@@ -63,13 +63,15 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
             w.set_war(A, B, true);
             w.set_route(plot(4), tier);
             w.set_route(plot(5), tier);
-            *w.player_mut(A).unwrap().active_policies_mut() = vec![
-                r.policies
-                    .iter()
-                    .find(|p| p.key == "logistics")
-                    .unwrap()
-                    .kind,
-            ];
+            w.edit_player(A, |player| {
+                *player.active_policies_mut() = vec![
+                    r.policies
+                        .iter()
+                        .find(|p| p.key == "logistics")
+                        .unwrap()
+                        .kind,
+                ]
+            });
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             if full {
                 w.edit_unit(gun, |u| {
@@ -330,10 +332,9 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             found(w, A, if city { 5 } else { 1 });
             found(w, B, 16);
             w.set_war(A, B, true);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(c6_core::TechKind::Shipbuilding.index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
+            });
             w.set_terrain(plot(4), Terrain::Coast, false);
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             w.edit_unit(gun, |u| {

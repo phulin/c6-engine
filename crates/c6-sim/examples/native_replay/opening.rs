@@ -148,7 +148,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
                 }
             }
         }
-        w.climate_mut().disasters.rivers[i].named = named;
+        w.edit_climate(|climate| climate.disasters.rivers[i].named = named);
     }
     let mut rng = StockRng::from_seed(cfg.seed);
     for _ in 0..frame["random"][1].as_u64().unwrap() {

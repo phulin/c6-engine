@@ -75,15 +75,15 @@ fn stage<T>(
         BuildingKind::MedievalWalls,
         BuildingKind::RenaissanceWalls,
     ];
-    w.player_facts_mut(B)
-        .unwrap()
-        .techs
-        .insert(c6_core::TechKind::BronzeWorking.index());
+    w.edit_player_facts(B, |facts| {
+        facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
+    });
     for wall in walls {
-        w.player_facts_mut(B)
-            .unwrap()
-            .techs
-            .insert(r.building(wall).prereq_tech.unwrap().index());
+        w.edit_player_facts(B, |facts| {
+            facts
+                .techs
+                .insert(r.building(wall).prereq_tech.unwrap().index())
+        });
     }
     economy::complete_item(&mut w, city, Building(walls[0]));
     economy::complete_item(
@@ -320,7 +320,7 @@ fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
         w.edit_city(f.city, |c| c.outer_hp -= 40);
         w.edit_district(f.fort, |d| d.outer_hp -= 125);
         let tech = r.urban_defenses.unwrap().0;
-        w.player_mut(B).unwrap().set_current_tech(Some(tech));
+        w.edit_player(B, |player| player.set_current_tech(Some(tech)));
         assert_eq!(
             c6_sim::progression::credit_science(w, B, 1_000_000),
             Some(tech)

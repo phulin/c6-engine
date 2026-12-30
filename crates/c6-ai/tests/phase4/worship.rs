@@ -34,7 +34,7 @@ fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
     let city = found(w, A, 2);
     found(w, B, 18);
     temple(w, city, 3);
-    w.player_mut(A).unwrap().set_faith(200_000);
+    w.edit_player(A, |player| player.set_faith(200_000));
     let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
     let id = c6_sim::progression::religion::apply_found_religion(
         w,
@@ -57,7 +57,7 @@ fn set_gov(w: &mut WorldMut<'_>, key: &str) {
         .find(|g| g.key == key)
         .unwrap()
         .kind;
-    w.player_mut(A).unwrap().set_government(kind);
+    w.edit_player(A, |player| player.set_government(kind));
 }
 fn buy(city: CityId, key: &str) -> Command {
     Command::City(CityOrder::Purchase {
@@ -192,13 +192,13 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Saladin);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Saladin));
         let foreign = w.state().players().get(B).unwrap().capital;
         temple(w, foreign, 17);
         w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));
         found(w, B, 8);
         found(w, B, 13);
-        w.player_mut(B).unwrap().set_faith(10_000);
+        w.edit_player(B, |player| player.set_faith(10_000));
         (home, foreign)
     });
     let kind = worship("pagoda");
@@ -366,12 +366,9 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Writing.index());
-            w.player_mut(A).unwrap().set_gold(200000);
-            w.player_mut(A).unwrap().set_faith(200000);
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+            w.edit_player(A, |player| player.set_gold(200000));
+            w.edit_player(A, |player| player.set_faith(200000));
             set_gov(w, gov);
             title(w, city, title_kind, 4);
             city
@@ -406,7 +403,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let original = w.state().districts().get(did).unwrap().construction_cost;
         w.edit_governors(A, |g, _| g.sites[0].2 = 5);
         for t in &r.techs[..16] {
-            w.player_facts_mut(A).unwrap().techs.insert(t.kind.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(t.kind.index()));
         }
         // BuildQueue uses the city's first Campus even on an alternate
         // owned plot. Gold and Faith use the current player cost instead.
@@ -548,11 +545,13 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
-            let p = w.player_facts_mut(A).unwrap();
-            p.techs.insert(TechKind::Pottery.index());
-            let p = w.player_mut(A).unwrap();
-            p.set_gold(20_000);
-            p.set_faith(0);
+            w.edit_player_facts(A, |p| {
+                p.techs.insert(TechKind::Pottery.index());
+            });
+            w.edit_player(A, |p| {
+                p.set_gold(20_000);
+                p.set_faith(0);
+            });
             city
         });
     sim.execute(
@@ -575,16 +574,18 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
         title(w, city, Title::Contractor, 5);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::Writing.index());
-        p.techs.insert(
-            r.district(DistrictKind::HolySite)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(200000);
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::Writing.index());
+            p.techs.insert(
+                r.district(DistrictKind::HolySite)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+        });
+        w.edit_player(A, |p| {
+            p.set_gold(200000);
+        });
         city
     });
     let item = District {

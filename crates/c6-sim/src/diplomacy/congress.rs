@@ -92,36 +92,34 @@ pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
 
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     let cost = vote.cost(world.state().game_speed());
-    world
-        .player_mut(actor)
-        .unwrap()
-        .change_diplomatic_favor(-cost);
+    world.edit_player(actor, |player| player.change_diplomatic_favor(-cost));
     let turn = world.state().turn();
     {
-        let session = world.congress_mut();
-        session.set_ballot(actor, vote);
-        if session.pending(actor).next().is_none() {
-            let d = session.delegate_mut(actor);
-            d.submitted = true;
-            d.completed = Some(turn);
-        }
+        world.edit_congress(|session| {
+            session.set_ballot(actor, vote);
+            if session.pending(actor).next().is_none() {
+                let d = session.delegate_mut(actor);
+                d.submitted = true;
+                d.completed = Some(turn);
+            }
+        })
     };
 }
 
 pub(crate) fn resolve(world: &mut WorldMut<'_>) {
     let rules = world.rules();
     let speed = world.state().game_speed();
-    let mut ballots = Vec::new();
-    std::mem::swap(&mut ballots, &mut world.congress_mut().ballots);
+    let mut ballots = world.edit_congress(|c| std::mem::take(&mut c.ballots));
     operations::defaults(rules, world.state(), &mut ballots);
     let mut agenda = Vec::new();
     {
-        let session = world.congress_mut();
-        session.selections.clear();
-        for (_, d) in &mut session.delegates {
-            d.submitted = false;
-        }
-        std::mem::swap(&mut agenda, &mut session.agenda);
+        world.edit_congress(|session| {
+            session.selections.clear();
+            for (_, d) in &mut session.delegates {
+                d.submitted = false;
+            }
+            std::mem::swap(&mut agenda, &mut session.agenda);
+        });
     };
     ballots.retain(|(id, _)| major(world.state(), *id));
     if matches!(agenda.first(), Some(Issue::Emergency(_))) {
@@ -174,20 +172,21 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
                 } else {
                     0
                 };
-            let p = world.player_mut(id).unwrap();
-            if v.choice == winner {
-                p.change_diplomatic_favor(refund);
-                p.change_diplomatic_victory_points(1);
-            } else {
-                let refund = if v.choice.support == winner.support {
-                    v.cost(speed) / 2
+            world.edit_player(id, |p| {
+                if v.choice == winner {
+                    p.change_diplomatic_favor(refund);
+                    p.change_diplomatic_victory_points(1);
                 } else {
-                    v.cost(speed)
-                };
-                p.change_diplomatic_favor(refund);
-            }
+                    let refund = if v.choice.support == winner.support {
+                        v.cost(speed) / 2
+                    } else {
+                        v.cost(speed)
+                    };
+                    p.change_diplomatic_favor(refund);
+                }
+            })
         }
-        world.congress_mut().record_decision(turn, winner, &ballots);
+        world.edit_congress(|congress| congress.record_decision(turn, winner, &ballots));
     }
     crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
@@ -221,21 +220,23 @@ pub fn advance(world: &mut WorldMut<'_>) {
     selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {
         let kinds = targets::map_luxuries(rules, world.state()).collect();
-        world.congress_mut().luxury_targets = Some(kinds);
+        world.edit_congress(|congress| congress.luxury_targets = Some(kinds));
     }
     {
-        let session = world.congress_mut(); // Regular stage one removes old, failed and completed discussions.
-        // A still-running proposal continues to reserve the sender/target pair.
-        session.begin_regular(turn);
-        session.proposals.clear();
-        session.decided_proposals.retain(|(_, key)| {
-            session
-                .emergencies
-                .iter()
-                .any(|e| e.key == *key && e.accepting_scores())
+        world.edit_congress(|session| {
+            // Regular stage one removes old, failed and completed discussions.
+            // A still-running proposal continues to reserve the sender/target pair.
+            session.begin_regular(turn);
+            session.proposals.clear();
+            session.decided_proposals.retain(|(_, key)| {
+                session
+                    .emergencies
+                    .iter()
+                    .any(|e| e.key == *key && e.accepting_scores())
+            });
+            session.next_session = turn + interval;
+            session.agenda = selection;
         });
-        session.next_session = turn + interval;
-        session.agenda = selection;
     };
     store_favor(world);
 }
@@ -249,9 +250,10 @@ fn store_favor(w: &mut WorldMut<'_>) {
         .map(|(id, p)| (id, p.diplomatic_favor))
         .collect();
     {
-        let c = w.congress_mut();
-        for (id, favor) in balances {
-            c.delegate_mut(id).entering_favor = favor;
-        }
+        w.edit_congress(|c| {
+            for (id, favor) in balances {
+                c.delegate_mut(id).entering_favor = favor;
+            }
+        })
     };
 }

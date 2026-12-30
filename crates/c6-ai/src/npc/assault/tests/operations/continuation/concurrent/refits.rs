@@ -49,10 +49,12 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             .unwrap();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            let p = w.player_facts_mut(actor).unwrap();
-            p.techs.insert(TechKind::Archery.index());
-            let p = w.player_mut(actor).unwrap();
-            p.set_gold(0);
+            w.edit_player_facts(actor, |p| {
+                p.techs.insert(TechKind::Archery.index());
+            });
+            w.edit_player(actor, |p| {
+                p.set_gold(0);
+            });
 
             w.edit_unit(unit, |u| {
                 u.kind = UnitKind::Slinger;
@@ -73,10 +75,11 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         // priority-three tree starts and fails to find any free unit.
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.player_facts_mut(actor)
-                .unwrap()
-                .civics
-                .insert(c6_core::CivicKind::Craftsmanship.index());
+            w.edit_player_facts(actor, |facts| {
+                facts
+                    .civics
+                    .insert(c6_core::CivicKind::Craftsmanship.index())
+            });
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
@@ -90,7 +93,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         let mut sim = edit(&sim, |w| {
             w.set_active_player(QIN);
             w.add_envoys(QIN, actor, 5);
-            w.player_mut(QIN).unwrap().set_gold(500_000);
+            w.edit_player(QIN, |player| player.set_gold(500_000));
             c6_sim::visibility::refresh_all(w);
         });
         sim.execute(
@@ -125,11 +128,13 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
         let mut pair = Vec::new();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            let p = w.player_facts_mut(actor).unwrap();
-            p.techs.insert(TechKind::Archery.index());
-            p.techs.insert(TechKind::Machinery.index());
-            let p = w.player_mut(actor).unwrap();
-            p.set_gold(0);
+            w.edit_player_facts(actor, |p| {
+                p.techs.insert(TechKind::Archery.index());
+                p.techs.insert(TechKind::Machinery.index());
+            });
+            w.edit_player(actor, |p| {
+                p.set_gold(0);
+            });
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
@@ -216,10 +221,12 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
         let mut old = UnitId::NONE;
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 2);
-            let p = w.player_facts_mut(actor).unwrap();
-            p.techs.insert(TechKind::Archery.index());
-            let p = w.player_mut(actor).unwrap();
-            p.set_gold(50000);
+            w.edit_player_facts(actor, |p| {
+                p.techs.insert(TechKind::Archery.index());
+            });
+            w.edit_player(actor, |p| {
+                p.set_gold(50000);
+            });
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);

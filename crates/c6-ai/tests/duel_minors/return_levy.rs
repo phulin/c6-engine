@@ -16,7 +16,7 @@ fn contract() -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.add_envoys(QIN, ZANZIBAR, 2);
-    w.player_mut(QIN).unwrap().set_gold(16_001);
+    w.edit_player(QIN, |player| player.set_gold(16_001));
     assign(&mut w, QIN, AYUTTHAYA, Quest::TrainUnit(UnitKind::Warrior));
     let mut sim = restore(&s);
     assert!(c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok());

@@ -36,10 +36,7 @@ fn card(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    w.player_mut(actor)
-        .unwrap()
-        .active_policies_mut()
-        .push(policy);
+    w.edit_player(actor, |player| player.active_policies_mut().push(policy));
 }
 fn name(unit: UnitId) -> Command {
     Command::Culture(CultureOrder::NameBand {
@@ -67,7 +64,7 @@ fn concert_at(s: &mut GameState, plot: PlotId) -> UnitId {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
-    w.player_mut(CHINA).unwrap().set_lifetime_culture(100_000);
+    w.edit_player(CHINA, |player| player.set_lifetime_culture(100_000));
     spawn_unit(&mut w, ROME, band(), plot, None)
 }
 fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
@@ -93,16 +90,16 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     });
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_faith(130_000);
+    w.edit_player(ROME, |player| player.set_faith(130_000));
     assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
-    w.player_facts_mut(ROME)
-        .unwrap()
-        .civics
-        .insert(r.unit(band()).prereq_civic.unwrap().index());
-    w.player_facts_mut(CHINA)
-        .unwrap()
-        .civics
-        .insert(r.border_civic.unwrap().index());
+    w.edit_player_facts(ROME, |facts| {
+        facts
+            .civics
+            .insert(r.unit(band()).prereq_civic.unwrap().index())
+    });
+    w.edit_player_facts(CHINA, |facts| {
+        facts.civics.insert(r.border_civic.unwrap().index())
+    });
     card(&mut w, ROME, "future_victory_culture");
     let venue = tourism::theater(&mut w, host);
     let mut sim = ready(s);
@@ -539,7 +536,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
             plot,
         },
     );
-    w.player_mut(ROME).unwrap().competition_rewards.band_sales = 125;
+    w.edit_player(ROME, |player| player.competition_rewards.band_sales = 125);
     w.edit_unit(unit, |u| {
         u.level = 2;
         u.xp = 45;
@@ -636,7 +633,7 @@ fn concert_caps_are_independent_of_locked_promotion_experience() {
     replay(&mut sim, name(unit));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().tourism.bands[0].level = 4;
+    w.edit_player(ROME, |player| player.tourism.bands[0].level = 4);
     w.edit_unit(unit, |u| {
         u.level = 2;
         u.xp = 90;

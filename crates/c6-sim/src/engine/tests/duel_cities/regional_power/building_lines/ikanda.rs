@@ -7,9 +7,10 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let owner = w.player_mut(CHINA).unwrap();
-    owner.setup_facts().leader = Some(Leader::Shaka);
-    owner.set_human_difficulty(None);
+    w.edit_player(CHINA, |owner| {
+        owner.setup_facts().leader = Some(Leader::Shaka);
+        owner.set_human_difficulty(None);
+    });
     let kind = r
         .leader(Some(Leader::Shaka))
         .unwrap()
@@ -40,7 +41,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     }
     w.edit_district(site, |d| d.pillaged = true);
     let end = income(w.state());
-    w.player_facts_mut(CHINA).unwrap().leader = None;
+    w.edit_player_facts(CHINA, |facts| facts.leader = None);
     assert_eq!(income(w.state()), base);
     (end.0 - base.0, end.1 - base.1)
 }
@@ -62,8 +63,8 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_facts_mut(CHINA).unwrap().leader = Some(Leader::Shaka);
-    w.player_mut(CHINA).unwrap().set_human_difficulty(None);
+    w.edit_player_facts(CHINA, |facts| facts.leader = Some(Leader::Shaka));
+    w.edit_player(CHINA, |player| player.set_human_difficulty(None));
     let kind = r
         .leader(Some(Leader::Shaka))
         .unwrap()
@@ -86,7 +87,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     give(&mut w, ROME);
     give(&mut w, CHINA);
     assert_eq!(preview(w.state()), (0, 0, 0));
-    w.player_mut(CHINA).unwrap().set_policy_slots(&[]);
+    w.edit_player(CHINA, |player| player.set_policy_slots(&[]));
     assert_eq!(preview(w.state()), (-400, -200, -200));
     let income = |s: &GameState| economy::opening_yields(r, s, city).income;
     let before = income(w.state());

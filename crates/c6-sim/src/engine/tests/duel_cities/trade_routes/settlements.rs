@@ -5,11 +5,12 @@ use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
 
 fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
     {
-        let session = w.congress_mut();
-        session.resolutions.clear();
-        session.resolutions.push(Resolution {
-            target: Target::CityStates(CityState::MohenjoDaro.category()),
-            support,
+        w.edit_congress(|session| {
+            session.resolutions.clear();
+            session.resolutions.push(Resolution {
+                target: Target::CityStates(CityState::MohenjoDaro.category()),
+                support,
+            });
         });
     };
 }
@@ -45,7 +46,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let plot = w.state().cities().get(destination).unwrap().plot;
     let origin = capital(w.state(), ROME);
     w.set_met(ROME, minor);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     visibility::survey_world(&mut w, ROME);
     w.update_player_sight(ROME, |p, _, _| {
@@ -123,7 +124,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
         .kind;
     w.complete_wonder(k, destination, row(36));
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(32), None);
-    w.player_mut(ROME).unwrap().trade_capacity = 1;
+    w.edit_player(ROME, |player| player.trade_capacity = 1);
     policy(&mut w, ROME, "letters_of_marque");
     visibility::refresh_all(&mut w);
     let offer = trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)

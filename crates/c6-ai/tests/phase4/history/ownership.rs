@@ -53,11 +53,11 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
                 found(w, C, 19);
                 w.set_met(A, C);
                 w.set_met(B, C);
-                w.player_mut(A).unwrap().set_envoys_available(1);
-                w.player_mut(B).unwrap().set_envoys_available(2);
+                w.edit_player(A, |player| player.set_envoys_available(1));
+                w.edit_player(B, |player| player.set_envoys_available(2));
                 w.add_envoys(A, C, 2);
                 w.add_envoys(B, C, 2);
-                w.player_mut(A).unwrap().set_gold(20000);
+                w.edit_player(A, |player| player.set_gold(20000));
                 let warrior = spawn(w, C, UnitKind::Warrior, 18);
                 let start = score(w.state(), A);
                 apply_send_envoy(w, A, C);

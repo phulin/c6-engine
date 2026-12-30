@@ -149,12 +149,13 @@ impl Dispatch<'_> {
                     return Err("review requires a human seat".into());
                 }
                 self.edit(|w| {
-                    let player = w.player_mut(actor).unwrap();
-                    if matches!(command, Command::ConsiderGovernors) {
-                        player.consider_governors();
-                    } else {
-                        player.envoys_considered = true;
-                    }
+                    w.edit_player(actor, |player| {
+                        if matches!(command, Command::ConsiderGovernors) {
+                            player.consider_governors();
+                        } else {
+                            player.envoys_considered = true;
+                        }
+                    })
                 })
             }
             Command::EndTurn | Command::ForceEndTurn => {

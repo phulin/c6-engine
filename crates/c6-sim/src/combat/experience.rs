@@ -240,10 +240,10 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
         great_people::change_points(w, owner, GreatPersonClass::General, points * 100);
     }
     if gold > 0 {
-        w.player_mut(owner).unwrap().gold += i64::from(gold) * 100;
+        w.edit_player(owner, |player| player.gold += i64::from(gold) * 100);
     }
     if faith > 0 {
-        w.player_mut(owner).unwrap().faith += i64::from(faith) * 100;
+        w.edit_player(owner, |player| player.faith += i64::from(faith) * 100);
     }
     let s = w.state();
     if !s

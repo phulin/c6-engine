@@ -29,10 +29,9 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.player_facts_mut(C)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::Sailing.index());
+        w.edit_player_facts(C, |facts| {
+            facts.techs.insert(c6_core::TechKind::Sailing.index())
+        });
         w.set_terrain(plot(7), Terrain::Coast, false);
         let u = spawn(w, C, UnitKind::Galley, 7);
         w.edit_unit(u, |u| u.hp = hp);
@@ -214,7 +213,7 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
                 c.outer_max_hp = 100;
                 c.strikes_remaining = 0;
             });
-            w.player_mut(B).unwrap().highest_ranged_strength = 20;
+            w.edit_player(B, |player| player.highest_ranged_strength = 20);
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(unit, |u| u.hp = hp);

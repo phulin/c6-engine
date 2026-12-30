@@ -145,20 +145,22 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
             spawn(w, A, UnitKind::Scout, 10);
             spawn(w, B, UnitKind::Warrior, 9);
             for kind in [EmergencyKind::Military, EmergencyKind::Nuclear] {
-                w.congress_mut().emergencies.push(Emergency {
-                    key: EmergencyKey { kind, target: B },
-                    stage: Stage::Active,
-                    objective: Some(plot(20)),
-                    victim: Some(A),
-                    progress: 0,
-                    forced_failure: false,
-                    success: false,
-                    start: 0,
-                    end: 32,
-                    entrants: vec![Entrant {
-                        player: A,
-                        score: 0,
-                    }],
+                w.edit_congress(|congress| {
+                    congress.emergencies.push(Emergency {
+                        key: EmergencyKey { kind, target: B },
+                        stage: Stage::Active,
+                        objective: Some(plot(20)),
+                        victim: Some(A),
+                        progress: 0,
+                        forced_failure: false,
+                        success: false,
+                        start: 0,
+                        end: 32,
+                        entrants: vec![Entrant {
+                            player: A,
+                            score: 0,
+                        }],
+                    })
                 });
             }
             unit

@@ -7,14 +7,16 @@ use c6_sim::state::ProductionItem;
 fn setup(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Trajan)).unwrap();
-    let p = w.player_facts_mut(A).unwrap();
-    p.leader = Some(Leader::Trajan);
-    let p = w.player_mut(A).unwrap();
-    p.unique_units
-        .insert(leader.unit(UnitKind::Swordsman).index());
-    p.unique_districts
-        .insert(leader.district(DistrictKind::Aqueduct).index());
-    w.player_facts_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
+    w.edit_player_facts(A, |p| {
+        p.leader = Some(Leader::Trajan);
+    });
+    w.edit_player(A, |p| {
+        p.unique_units
+            .insert(leader.unit(UnitKind::Swordsman).index());
+        p.unique_districts
+            .insert(leader.district(DistrictKind::Aqueduct).index());
+    });
+    w.edit_player_facts(B, |facts| facts.leader = Some(Leader::QinShiHuang));
     w.update_player_sight(A, |p, b, _| {
         for i in 0..b.plot_count() {
             p.discovered.insert(i);
@@ -210,10 +212,7 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
                 plot: plot(4),
             };
             assert!(economy::can_produce(r, w.state(), city, site(bath)).is_err());
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Engineering.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Engineering.index()));
             assert!(
                 economy::can_produce(r, w.state(), city, site(DistrictKind::Aqueduct)).is_err()
             );
@@ -261,16 +260,21 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         found(w, A, 2);
         found(w, B, 17);
         let old = spawn(w, A, UnitKind::Warrior, 3);
-        let p = w.player_mut(A).unwrap();
-        p.set_gold(26000);
-        p.strategic_stock[ResourceKind::Iron.index()] = 10;
+        w.edit_player(A, |p| {
+            p.set_gold(26000);
+            p.strategic_stock[ResourceKind::Iron.index()] = 10;
+        });
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::IronWorking.index());
-        let p = w.player_mut(A).unwrap();
-        p.strategic_stock[ResourceKind::Iron.index()] = 9;
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::IronWorking.index());
+        });
+        w.edit_player(A, |p| {
+            p.strategic_stock[ResourceKind::Iron.index()] = 9;
+        });
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 10;
+        w.edit_player(A, |player| {
+            player.strategic_stock[ResourceKind::Iron.index()] = 10
+        });
         old
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: old }))
@@ -290,10 +294,9 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Apprenticeship.index());
+    w.edit_player_facts(A, |facts| {
+        facts.techs.insert(TechKind::Apprenticeship.index())
+    });
     let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let fort = r

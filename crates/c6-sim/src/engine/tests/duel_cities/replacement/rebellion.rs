@@ -87,11 +87,8 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
         .find(|p| p.key == "limitanei")
         .unwrap()
         .kind;
-    w.player_mut(CHINA)
-        .unwrap()
-        .active_policies_mut()
-        .push(policy);
-    w.player_mut(CHINA).unwrap().set_governor_titles(1);
+    w.edit_player(CHINA, |player| player.active_policies_mut().push(policy));
+    w.edit_player(CHINA, |player| player.set_governor_titles(1));
     w.assign_governor(CHINA, Victor, city);
     let rate = |s: &GameState| {
         loyalty::loyalty_per_turn_q8(
@@ -105,7 +102,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     w.edit_district(district, |d| d.pillaged = true);
     assert_eq!(rate(w.state()), baseline);
     let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, site, None);
-    w.player_mut(CHINA).unwrap().trade_capacity = 1;
+    w.edit_player(CHINA, |player| player.trade_capacity = 1);
     visibility::survey_world(&mut w, CHINA);
     w.set_active_player(CHINA);
     let mut sim = ready(s);
@@ -268,23 +265,24 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     // Duel never qualifies on its own. Inject an outstanding discussion
     // to exercise the same activation review after a loyalty transfer.
     {
-        let g = w.congress_mut();
-        g.emergencies.push(Emergency {
-            key,
-            stage: Stage::Proposed,
-            objective: Some(plot),
-            victim: Some(ROME),
-            progress: 0,
-            forced_failure: false,
-            success: false,
-            start: 1,
-            end: 0,
-            entrants: vec![Entrant {
-                player: ROME,
-                score: 0,
-            }],
+        w.edit_congress(|g| {
+            g.emergencies.push(Emergency {
+                key,
+                stage: Stage::Proposed,
+                objective: Some(plot),
+                victim: Some(ROME),
+                progress: 0,
+                forced_failure: false,
+                success: false,
+                start: 1,
+                end: 0,
+                entrants: vec![Entrant {
+                    player: ROME,
+                    score: 0,
+                }],
+            });
+            g.proposals.push((ROME, key));
         });
-        g.proposals.push((ROME, key));
     };
     crate::diplomacy::congress::emergency::review(&mut w, ROME);
     let g = w.state().congress();

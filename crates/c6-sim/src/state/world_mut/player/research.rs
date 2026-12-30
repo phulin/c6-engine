@@ -12,11 +12,10 @@ fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
 impl WorldMut<'_> {
     pub fn trigger_boost(&mut self, actor: PlayerId, reward: c6_rules::boosts::Reward) -> bool {
         use c6_rules::boosts::Reward::*;
-        let p = self.player_mut(actor).unwrap();
-        match reward {
+        self.edit_player(actor, |p| match reward {
             Eureka(t) => p.tech_boosts.insert(t.index()),
             Inspiration(c) => p.civic_boosts.insert(c.index()),
-        }
+        })
     }
 }
 impl Player {

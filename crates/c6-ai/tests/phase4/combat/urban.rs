@@ -7,7 +7,7 @@ fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     let r = stock_rules();
     let (tech, hp) = r.urban_defenses.unwrap();
     assert_eq!(hp, 400);
-    w.player_mut(owner).unwrap().set_current_tech(Some(tech));
+    w.edit_player(owner, |player| player.set_current_tech(Some(tech)));
     assert_eq!(
         c6_sim::progression::credit_science(w, owner, 1_000_000),
         Some(tech)
@@ -37,10 +37,11 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
             c.outer_hp = 37;
         });
         for wall in [BuildingKind::AncientWalls, BuildingKind::MedievalWalls] {
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(r.building(wall).prereq_tech.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts
+                    .techs
+                    .insert(r.building(wall).prereq_tech.unwrap().index())
+            });
         }
         steel(w, A);
         (city, found(w, A, 13))
@@ -178,12 +179,14 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         found(w, B, 20);
         let fort = ground::fort(w, city);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.player_facts_mut(A).unwrap().techs.insert(
-            r.building(BuildingKind::MedievalWalls)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(
+                r.building(BuildingKind::MedievalWalls)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            )
+        });
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 75;
@@ -266,7 +269,9 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
                 let city = found(w, B, 8);
                 steel(w, B);
                 w.set_war(A, B, true);
-                w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Akkad);
+                w.edit_player(C, |player| {
+                    player.city_state = Some(c6_rules::CityState::Akkad)
+                });
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 (city, spawn(w, A, kind, 7))

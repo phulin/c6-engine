@@ -33,7 +33,7 @@ impl WorldMut<'_> {
             return Err("missing ordinary volcano");
         }
         ordered.extend(remaining);
-        self.climate_mut().disasters.volcanoes = ordered;
+        self.edit_climate(|climate| climate.disasters.volcanoes = ordered);
         Ok(())
     }
 
@@ -45,45 +45,47 @@ impl WorldMut<'_> {
         use c6_rules::disasters::Source::*;
         let next = self.state.turn.saturating_add(1);
         {
-            let c = self.climate_mut(); // ClimateData::InitializeLists uses the upcoming turn, not
-            // the saved turn. Failed location searches have no OneOff.
-            let d = &mut c.disasters;
-            // XP2 keeps separate per-site histories. Rebuild their severity
-            // counts from the global archive before the next weighted draw.
-            // A protected flood still consumes the first-occurrence bonus.
-            for river in &mut d.rivers {
-                river.floods = [0; 3];
-            }
-            for volcano in &mut d.volcanoes {
-                volcano.eruptions = [0; 3];
-            }
-            d.active_fires.clear();
-            for (i, event) in d.history.iter().enumerate() {
-                match event.source {
-                    River => {
-                        if let Some(id) = event.river
-                            && let Ok(i) = d.rivers.binary_search_by_key(&id, |r| r.id)
-                        {
-                            d.rivers[i].floods[event.severity.index()] += 1;
-                        }
-                    }
-                    Volcano | Eyjafjallajokull | Kilimanjaro | Vesuvius => {
-                        if let Some(v) = d.volcanoes.iter_mut().find(|v| v.plot == event.plot) {
-                            v.eruptions[event.severity.index()] += 1;
-                        }
-                    }
-                    ForestFire | RainforestFire
-                        if event.plot.is_some() && event.end_turn > next =>
-                    {
-                        d.active_fires.push(i)
-                    }
-                    _ => {}
+            self.edit_climate(|c| {
+                // ClimateData::InitializeLists uses the upcoming turn, not
+                // the saved turn. Failed location searches have no OneOff.
+                let d = &mut c.disasters;
+                // XP2 keeps separate per-site histories. Rebuild their severity
+                // counts from the global archive before the next weighted draw.
+                // A protected flood still consumes the first-occurrence bonus.
+                for river in &mut d.rivers {
+                    river.floods = [0; 3];
                 }
-            }
-            c.power_emissions = 0;
-            c.project_emissions = 0;
-            c.route_emissions = 0;
-            c.unit_emissions = 0;
+                for volcano in &mut d.volcanoes {
+                    volcano.eruptions = [0; 3];
+                }
+                d.active_fires.clear();
+                for (i, event) in d.history.iter().enumerate() {
+                    match event.source {
+                        River => {
+                            if let Some(id) = event.river
+                                && let Ok(i) = d.rivers.binary_search_by_key(&id, |r| r.id)
+                            {
+                                d.rivers[i].floods[event.severity.index()] += 1;
+                            }
+                        }
+                        Volcano | Eyjafjallajokull | Kilimanjaro | Vesuvius => {
+                            if let Some(v) = d.volcanoes.iter_mut().find(|v| v.plot == event.plot) {
+                                v.eruptions[event.severity.index()] += 1;
+                            }
+                        }
+                        ForestFire | RainforestFire
+                            if event.plot.is_some() && event.end_turn > next =>
+                        {
+                            d.active_fires.push(i)
+                        }
+                        _ => {}
+                    }
+                }
+                c.power_emissions = 0;
+                c.project_emissions = 0;
+                c.route_emissions = 0;
+                c.unit_emissions = 0;
+            });
         };
     }
 

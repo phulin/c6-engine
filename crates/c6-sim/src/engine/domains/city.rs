@@ -120,11 +120,10 @@ impl Dispatch<'_> {
                 }
                 return self.edit(|w| {
                     economy::purchases::purchase_with_payment(w, city, item, |w| {
-                        let player = w.player_mut(actor).unwrap();
-                        match currency {
+                        w.edit_player(actor, |player| match currency {
                             Currency::Faith => player.change_faith(-cost),
                             Currency::Gold => player.change_gold(-cost),
-                        }
+                        })
                     });
                 });
             }

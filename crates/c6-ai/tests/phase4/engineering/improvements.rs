@@ -14,26 +14,30 @@ fn site(key: &str) -> ImprovementKind {
         .kind
 }
 fn grant_tech(w: &mut WorldMut<'_>, key: &str) {
-    w.player_facts_mut(A).unwrap().techs.insert(
-        stock_rules()
-            .techs
-            .iter()
-            .find(|t| t.key == key)
-            .unwrap()
-            .kind
-            .index(),
-    );
+    w.edit_player_facts(A, |facts| {
+        facts.techs.insert(
+            stock_rules()
+                .techs
+                .iter()
+                .find(|t| t.key == key)
+                .unwrap()
+                .kind
+                .index(),
+        )
+    });
 }
 fn grant_civic(w: &mut WorldMut<'_>, key: &str) {
-    w.player_facts_mut(A).unwrap().civics.insert(
-        stock_rules()
-            .civics
-            .iter()
-            .find(|c| c.key == key)
-            .unwrap()
-            .kind
-            .index(),
-    );
+    w.edit_player_facts(A, |facts| {
+        facts.civics.insert(
+            stock_rules()
+                .civics
+                .iter()
+                .find(|c| c.key == key)
+                .unwrap()
+                .kind
+                .index(),
+        )
+    });
 }
 fn legal(w: &WorldMut<'_>, builder: UnitId, kind: ImprovementKind) -> bool {
     economy::can_build_improvement(stock_rules(), w.state(), A, builder, kind).is_ok()
@@ -136,17 +140,15 @@ fn visible_resources_override_terrain_and_feature_rows_without_revealing_hidden_
         found(w, A, 3);
         let p = plot(4);
         let u = spawn(w, A, UnitKind::Builder, 4);
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Mining.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
         w.set_resource(p, ResourceKind::Iron);
         assert!(legal(w, u, ImprovementKind::Farm));
         assert!(!legal(w, u, ImprovementKind::Mine));
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts
+                .techs
+                .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index())
+        });
         assert!(!legal(w, u, ImprovementKind::Farm));
         assert!(legal(w, u, ImprovementKind::Mine));
         w.set_feature(p, Feature::Woods);
@@ -221,10 +223,7 @@ fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignm
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let original = tourism(w.state());
-    w.player_facts_mut(A)
-        .unwrap()
-        .techs
-        .insert(TechKind::Flight.index());
+    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Flight.index()));
     assert_eq!(tourism(w.state()), original + 4);
     w.unassign_governor(A, home);
     assert_eq!(amenities(w.state()), initial + 1);

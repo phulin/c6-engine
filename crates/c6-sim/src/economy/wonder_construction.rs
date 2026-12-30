@@ -269,7 +269,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
             // the plot. The list survives reuse and records duplicates.
             let whole = progress.unwrap_or(0) / 100;
             if whole > 0 {
-                w.player_mut(player).unwrap().wonders_lost_plots.push(plot);
+                w.edit_player(player, |player| player.wonders_lost_plots.push(plot));
                 salvage = whole * 50;
             }
             // SetWonderType destroys the internal district without a worker

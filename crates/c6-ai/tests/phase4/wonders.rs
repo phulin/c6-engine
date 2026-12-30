@@ -79,10 +79,11 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
-        let p = w.player_mut(A).unwrap();
-        p.set_science_overflow(200);
-        p.set_culture_overflow(300);
-        p.set_lifetime_culture(123);
+        w.edit_player(A, |p| {
+            p.set_science_overflow(200);
+            p.set_culture_overflow(300);
+            p.set_lifetime_culture(123);
+        });
         build(w, city, "oxford_university", 2);
         build(w, city, "bolshoi_theatre", 4);
     });
@@ -119,10 +120,9 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         };
         w.set_terrain(plot(3), Terrain::Desert, true);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(c6_core::TechKind::IronWorking.index());
+        w.edit_player_facts(A, |facts| {
+            facts.techs.insert(c6_core::TechKind::IronWorking.index())
+        });
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
             (Terrain::Desert, false, false),
@@ -182,10 +182,11 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         let foreign = found(w, B, 9);
         w.claim_plot_for_city(city, plot(4));
         w.claim_plot_for_city(foreign, plot(5));
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(r.wonder(kind).prereq_tech.unwrap().index());
+        w.edit_player_facts(A, |facts| {
+            facts
+                .techs
+                .insert(r.wonder(kind).prereq_tech.unwrap().index())
+        });
         let valid = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!valid(w));
         w.set_terrain(plot(4), Terrain::Coast, false);
@@ -585,10 +586,9 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             assert!(w.state().units().get(infantry).unwrap().can_promote());
             assert!(!w.state().units().get(robot).unwrap().can_promote());
             for p in [A, B] {
-                w.player_facts_mut(p)
-                    .unwrap()
-                    .civics
-                    .insert(CivicKind::EarlyEmpire.index());
+                w.edit_player_facts(p, |facts| {
+                    facts.civics.insert(CivicKind::EarlyEmpire.index())
+                });
             }
             w.edit_city(city, |c| c.hp = 1);
             (
@@ -805,7 +805,7 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
             .map(|k| r.civics[k].era)
             .collect::<Vec<_>>();
         assert_eq!(new, [Era::Atomic]);
-        w.player_mut(A).unwrap().set_gold(1_000_000);
+        w.edit_player(A, |player| player.set_gold(1_000_000));
         initialize(w);
     });
     let boosts = |sim: &Simulator| {

@@ -55,18 +55,20 @@ fn setup() -> GameState {
                 fraction: 0,
             })
         });
-        let p = w.player_facts_mut(owner).unwrap();
-        for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
-            p.civics.insert(civic.kind.index());
-        }
-        p.civics.insert(CivicKind::CivilService.index());
-        p.civics.insert(CivicKind::CodeOfLaws.index());
-        let p = w.player_mut(owner).unwrap();
-        p.active_policies_mut()
-            .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
-        p.set_current_tech(Some(TechKind::Rocketry));
-        p.set_current_civic(Some(r.civics.last().unwrap().kind));
-        p.set_gold(100000);
+        w.edit_player_facts(owner, |p| {
+            for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
+                p.civics.insert(civic.kind.index());
+            }
+            p.civics.insert(CivicKind::CivilService.index());
+            p.civics.insert(CivicKind::CodeOfLaws.index());
+        });
+        w.edit_player(owner, |p| {
+            p.active_policies_mut()
+                .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
+            p.set_current_tech(Some(TechKind::Rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            p.set_gold(100000);
+        });
         economy::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Spy));
     }
     c6_sim::visibility::refresh_all(&mut w);
@@ -103,10 +105,9 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
-        w.player_facts_mut(owner)
-            .unwrap()
-            .techs
-            .insert(TechKind::Printing.index());
+        w.edit_player_facts(owner, |facts| {
+            facts.techs.insert(TechKind::Printing.index())
+        });
         w.set_representation(
             owner,
             target,

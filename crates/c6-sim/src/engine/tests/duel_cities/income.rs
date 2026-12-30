@@ -31,10 +31,11 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
         });
         assert_eq!(economy::city_yields(r, w.state(), city).faith, 0);
     }
-    let p = w.player_mut(CHINA).unwrap();
-    p.set_current_tech(None);
-    p.set_science_overflow_precise(TICK);
-    p.set_faith(0);
+    w.edit_player(CHINA, |p| {
+        p.set_current_tech(None);
+        p.set_science_overflow_precise(TICK);
+        p.set_faith(0);
+    });
 
     let opening = economy::treasury::budget(r, w.state(), CHINA, |_, _| {});
     assert_eq!(opening.total.faith, 4);
@@ -60,7 +61,7 @@ fn a_single_tick_below_minus_nine_reaches_the_next_disband_line() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for (initial, penalty) in [(TICK, 1), (0, 2)] {
-        w.player_mut(CHINA).unwrap().set_gold_precise(initial);
+        w.edit_player(CHINA, |player| player.set_gold_precise(initial));
         economy::treasury::settle_precise(&mut w, CHINA, -900 * CENT - TICK, 0);
         let p = w.state().players().get(CHINA).unwrap();
         assert_eq!(p.bankruptcy_amenities, penalty);

@@ -360,9 +360,10 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(TechKind::Mining.index());
-        p.techs.insert(TechKind::Pottery.index());
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(TechKind::Mining.index());
+            p.techs.insert(TechKind::Pottery.index());
+        });
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), ResourceKind::Wheat);
         (
@@ -509,9 +510,10 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
                 w.add_city_building(city, BuildingKind::Factory);
             }
             w.add_city_building(home, plant);
-            let p = w.player_mut(A).unwrap();
-            p.strategic_stock[ResourceKind::Oil.index()] = 1;
-            p.strategic_stock[fuel.index()] += 1;
+            w.edit_player(A, |p| {
+                p.strategic_stock[ResourceKind::Oil.index()] = 1;
+                p.strategic_stock[fuel.index()] += 1;
+            });
             (home, near, far, spawn(w, A, UnitKind::Infantry, 2))
         });
         let mut state = sim.snapshot();
@@ -555,8 +557,12 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .map(|x| spawn(w, A, UnitKind::Infantry, x))
             .collect::<Vec<_>>();
         let minor = spawn(w, B, UnitKind::Infantry, 15);
-        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Oil.index()] = 4;
-        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Oil.index()] = 1;
+        w.edit_player(A, |player| {
+            player.strategic_stock[ResourceKind::Oil.index()] = 4
+        });
+        w.edit_player(B, |player| {
+            player.strategic_stock[ResourceKind::Oil.index()] = 1
+        });
         (army, minor)
     });
     let mut s = sim.snapshot();
@@ -578,7 +584,9 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     }
     let fresh = spawn(&mut w, A, UnitKind::Infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
-    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Oil.index()] = 6;
+    w.edit_player(A, |player| {
+        player.strategic_stock[ResourceKind::Oil.index()] = 6
+    });
     economy::power::settle(&mut w, A);
     assert!(
         army.iter()
@@ -638,10 +646,11 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         );
         w.add_city_building(city, building("stable"));
         w.set_terrain(plot(1), Terrain::Desert, false);
-        let p = w.player_facts_mut(A).unwrap();
-        for t in &rules.techs {
-            p.techs.insert(t.kind.index());
-        }
+        w.edit_player_facts(A, |p| {
+            for t in &rules.techs {
+                p.techs.insert(t.kind.index());
+            }
+        });
         city
     });
     let can = |item| {
@@ -688,7 +697,7 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
     for unlocked in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             if unlocked {
-                w.player_mut(A).unwrap().unique_units.insert(unique.index());
+                w.edit_player(A, |player| player.unique_units.insert(unique.index()));
             }
             found(w, A, 2)
         });
@@ -756,17 +765,21 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         found(w, A, 2);
         spawn(w, B, UnitKind::Settler, 20);
         w.set_world_era(Era::Classical);
-        let p = w.player_facts_mut(A).unwrap();
-        p.ages.age = Age::Dark;
-        let p = w.player_mut(A).unwrap();
-        p.set_government(gov("monarchy"));
-        p.influence_points = 14_500;
-        let p = w.player_facts_mut(A).unwrap();
-        p.civics.insert(CivicKind::PoliticalPhilosophy.index());
-        p.civics.insert(civic("suffrage").index());
-        let p = w.player_mut(A).unwrap();
-        *p.active_policies_mut() = vec![leader, monasticism];
-        p.set_current_civic(Some(civic("ideology")));
+        w.edit_player_facts(A, |p| {
+            p.ages.age = Age::Dark;
+        });
+        w.edit_player(A, |p| {
+            p.set_government(gov("monarchy"));
+            p.influence_points = 14_500;
+        });
+        w.edit_player_facts(A, |p| {
+            p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+            p.civics.insert(civic("suffrage").index());
+        });
+        w.edit_player(A, |p| {
+            *p.active_policies_mut() = vec![leader, monasticism];
+            p.set_current_civic(Some(civic("ideology")));
+        });
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let options = view.available_policies();
@@ -827,12 +840,15 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 20);
-        let p = w.player_mut(A).unwrap();
-        p.policy_unlocked_this_turn = true;
-        let p = w.player_facts_mut(A).unwrap();
-        p.civics.insert(CivicKind::PoliticalPhilosophy.index());
-        let p = w.player_mut(A).unwrap();
-        p.set_government(GovernmentKind::Oligarchy);
+        w.edit_player(A, |p| {
+            p.policy_unlocked_this_turn = true;
+        });
+        w.edit_player_facts(A, |p| {
+            p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+        });
+        w.edit_player(A, |p| {
+            p.set_government(GovernmentKind::Oligarchy);
+        });
         let plaza = r
             .buildings
             .iter()
@@ -962,13 +978,14 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         found(w, B, 18);
         w.edit_city(city, |c| c.population = 12);
         w.set_terrain(plot(2), Terrain::Coast, false);
-        let p = w.player_facts_mut(A).unwrap();
-        for t in &rules.techs {
-            p.techs.insert(t.kind.index());
-        }
-        for c in &rules.civics {
-            p.civics.insert(c.kind.index());
-        }
+        w.edit_player_facts(A, |p| {
+            for t in &rules.techs {
+                p.techs.insert(t.kind.index());
+            }
+            for c in &rules.civics {
+                p.civics.insert(c.kind.index());
+            }
+        });
         city
     });
     for reserved in [false, true] {

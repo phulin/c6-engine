@@ -171,7 +171,7 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
 fn category_five_hurricane_spares_japanese_units() {
     let (mut sim, unit) = prepared(|w, _| {
         use c6_sim::state::climate::Lowland;
-        w.player_facts_mut(A).unwrap().leader = Some(Leader::Hojo);
+        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Hojo));
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }
@@ -195,7 +195,7 @@ fn category_five_hurricane_spares_japanese_units() {
 fn late_drought_removes_guaranteed_whole_yields_and_rolls_the_fraction() {
     let (mut sim, _) = prepared(|w, _| {
         isolate(w, plot(3));
-        w.climate_mut().phase = 7;
+        w.edit_climate(|climate| climate.phase = 7);
         w.add_fertility(plot(3), Yields::whole(3, 0, 0, 0, 0, 0));
     });
     let d = roll_round(&mut sim, |rng| {

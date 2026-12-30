@@ -22,11 +22,13 @@ fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityI
 
 fn leaders(w: &mut WorldMut<'_>) {
     for (id, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        let p = w.player_facts_mut(id).unwrap();
-        p.leader = Some(leader);
-        let p = w.player_mut(id).unwrap();
-        p.set_human_difficulty(Some(Difficulty::Prince));
-        p.set_gold(300000);
+        w.edit_player_facts(id, |p| {
+            p.leader = Some(leader);
+        });
+        w.edit_player(id, |p| {
+            p.set_human_difficulty(Some(Difficulty::Prince));
+            p.set_gold(300000);
+        });
     }
 }
 

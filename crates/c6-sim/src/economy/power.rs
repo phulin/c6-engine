@@ -47,33 +47,40 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut penalties = [0i32; 64];
     let requested = demand;
     {
-        let Some(player) = world.player_mut(actor) else {
-            return;
-        };
-        // XP2 samples requests before capping payments. A unit created
-        // during production first contributes at the next activation.
-        super::stockpile::record_rates(&mut player.unit_demand, &requested);
-        if !pay {
+        if world
+            .try_edit_player(actor, |player| {
+                // XP2 samples requests before capping payments. A unit created
+                // during production first contributes at the next activation.
+                super::stockpile::record_rates(&mut player.unit_demand, &requested);
+                if !pay {
+                    return;
+                }
+                let mut shortages = BitMask64::EMPTY;
+                for (i, (stock, needed)) in
+                    player.strategic_stock.iter_mut().zip(demand).enumerate()
+                {
+                    if needed == 0 {
+                        continue;
+                    }
+                    // XP2 deducts signed availability, even if the hold exceeds
+                    // current stock. This restores the hold, increases the deficit
+                    // beyond 100%, and emits no CO2 for a negative payment.
+                    let paid = needed.min(*stock - held[i]);
+                    *stock -= paid;
+                    demand[i] = paid;
+                    if paid < needed {
+                        shortages.insert(i);
+                        penalties[i] = reduction(needed - paid, needed);
+                        needs_update = true;
+                    }
+                }
+                player.shortages = shortages;
+            })
+            .is_none()
+            || !pay
+        {
             return;
         }
-        let mut shortages = BitMask64::EMPTY;
-        for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
-            if needed == 0 {
-                continue;
-            }
-            // XP2 deducts signed availability, even if the hold exceeds
-            // current stock. This restores the hold, increases the deficit
-            // beyond 100%, and emits no CO2 for a negative payment.
-            let paid = needed.min(*stock - held[i]);
-            *stock -= paid;
-            demand[i] = paid;
-            if paid < needed {
-                shortages.insert(i);
-                penalties[i] = reduction(needed - paid, needed);
-                needs_update = true;
-            }
-        }
-        player.shortages = shortages;
     }
     for (i, paid) in demand.into_iter().enumerate() {
         if paid > 0 {
@@ -612,16 +619,17 @@ pub(crate) fn dispatch(
         before_conversion,
     } = evaluate(rules, world.state(), player, extraction);
     if !player.power_fuel.is_empty() || !deliveries.is_empty() {
-        let p = world.player_mut(actor).unwrap();
-        p.power_fuel.clear();
-        for d in deliveries.iter().filter(|d| d.units > 0) {
-            p.strategic_stock[d.fuel.index()] -= d.units;
-            if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == d.fuel) {
-                *n += d.units;
-            } else {
-                p.power_fuel.push((d.fuel, d.units));
+        world.edit_player(actor, |p| {
+            p.power_fuel.clear();
+            for d in deliveries.iter().filter(|d| d.units > 0) {
+                p.strategic_stock[d.fuel.index()] -= d.units;
+                if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == d.fuel) {
+                    *n += d.units;
+                } else {
+                    p.power_fuel.push((d.fuel, d.units));
+                }
             }
-        }
+        })
     }
     // Each conversion replaces the entire distribution. Only the final
     // callback survives. Recreate that point after resetting temporary

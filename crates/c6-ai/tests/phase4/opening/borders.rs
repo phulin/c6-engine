@@ -52,7 +52,7 @@ fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         let other = found(w, B, 14);
-        w.player_mut(A).unwrap().set_gold(100000);
+        w.edit_player(A, |player| player.set_gold(100000));
         w.set_resource(plot(12), ResourceKind::Wheat);
         let mut rng = w.state().rng().gameplay;
         activate(w, city);
@@ -154,7 +154,7 @@ fn minor_expansion_follows_the_largest_delegation_and_replaces_land_taken_by_ano
             found(w, B, 20);
             for id in [A, B] {
                 w.set_met(id, C);
-                w.player_mut(id).unwrap().set_envoys_available(10);
+                w.edit_player(id, |player| player.set_envoys_available(10));
                 w.add_envoys(id, C, 3);
             }
             let city = found(w, C, 10);
@@ -199,7 +199,7 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
         let a = found(w, A, 3);
         let b = found(w, A, 8);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_gold(7500);
+        w.edit_player(A, |player| player.set_gold(7500));
         (a, b)
     });
     let tile = plot(6);
@@ -279,9 +279,11 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
                 .unwrap()
                 .has_tech(c6_core::TechKind::Mining)
         );
-        w.congress_mut().resolutions.push(Resolution {
-            target: Target::Borders(A),
-            support: true,
+        w.edit_congress(|congress| {
+            congress.resolutions.push(Resolution {
+                target: Target::Borders(A),
+                support: true,
+            })
         });
         economy::complete_item(
             w,
@@ -320,7 +322,7 @@ fn enclosed_city_cannot_start_a_purchase_from_a_sister_city_border() {
         for p in ring {
             w.claim_plot_for_city(if p == plot(5) { b } else { other }, p);
         }
-        w.player_mut(A).unwrap().set_gold(7500);
+        w.edit_player(A, |player| player.set_gold(7500));
         (a, b)
     });
     let tile = plot(6);

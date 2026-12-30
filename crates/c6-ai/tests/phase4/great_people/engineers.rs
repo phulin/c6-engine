@@ -13,10 +13,7 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
         ("ada_lovelace", TechKind::Computers),
     ] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Writing.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
             economy::complete_item(
                 w,
                 city,
@@ -126,10 +123,9 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
     ] {
         let (mut sim, city, unit) = setup(key, None, |w, _| {
             w.set_river(plot(3), c6_core::Direction::East);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(r.wonder(k).prereq_tech.unwrap().index());
+            w.edit_player_facts(A, |facts| {
+                facts.techs.insert(r.wonder(k).prereq_tech.unwrap().index())
+            });
         });
         let item = ProductionItem::Wonder {
             kind: k,
@@ -204,10 +200,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         }
     }
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, _| {
-        w.player_facts_mut(A)
-            .unwrap()
-            .techs
-            .insert(TechKind::Rocketry.index());
+        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Rocketry.index()));
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -430,7 +423,9 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     let r = stock_rules();
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
         w.add_city_building(host, BuildingKind::CoalPowerPlant);
-        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Coal.index()] = 10;
+        w.edit_player(A, |player| {
+            player.strategic_stock[c6_core::ResourceKind::Coal.index()] = 10
+        });
         for x in [12, 13] {
             let c = found(w, A, x);
             w.add_city_building(c, BuildingKind::ResearchLab);
@@ -458,15 +453,17 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     use c6_rules::great_people::actions::Legacy;
     let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
-        let p = w.player_facts_mut(A).unwrap();
-        p.techs.insert(
-            r.project(ProjectKind::Exoplanet)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
-        let p = w.player_mut(A).unwrap();
-        p.space.space_stage = 3;
+        w.edit_player_facts(A, |p| {
+            p.techs.insert(
+                r.project(ProjectKind::Exoplanet)
+                    .prereq_tech
+                    .unwrap()
+                    .index(),
+            );
+        });
+        w.edit_player(A, |p| {
+            p.space.space_stage = 3;
+        });
         w.retire_person(A, Legacy::RocketEngineering);
         w.edit_city(c, |c| c.production_overflow = 100);
     });

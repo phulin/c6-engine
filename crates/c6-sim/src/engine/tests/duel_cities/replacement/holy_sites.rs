@@ -51,7 +51,9 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         .find(|b| b.worship_building.is_some())
         .unwrap()
         .id;
-    w.player_facts_mut(CHINA).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
+    w.edit_player_facts(CHINA, |facts| {
+        facts.pantheon = Some(BeliefId::ReligiousSettlements)
+    });
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, ring[0], None);
     let mut sim = ready(s);
     replay(
@@ -72,7 +74,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         c6_rules::ReligionKind::Taoism
     );
     post(&mut w, city, turns);
-    w.player_mut(ROME).unwrap().set_faith(200000);
+    w.edit_player(ROME, |player| player.set_faith(200000));
     w.begin_war(ROME, CHINA, WarCause::Formal);
     (s, city, ring, roman, qin)
 }

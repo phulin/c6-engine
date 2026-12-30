@@ -13,7 +13,7 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
             }
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            w.player_mut(A).unwrap().set_gold(20000);
+            w.edit_player(A, |player| player.set_gold(20000));
             (
                 spawn(w, C, UnitKind::Warrior, 18),
                 spawn(w, C, UnitKind::Archer, 17),
@@ -385,10 +385,7 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
             spawn(w, A, UnitKind::Settler, 2);
             spawn(w, B, UnitKind::Settler, 21);
             w.set_terrain(plot(11), c6_rules::Terrain::Coast, false);
-            w.player_facts_mut(A)
-                .unwrap()
-                .techs
-                .insert(TechKind::Archery.index());
+            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Archery.index()));
             spawn(w, C, UnitKind::Warrior, 10)
         },
     );

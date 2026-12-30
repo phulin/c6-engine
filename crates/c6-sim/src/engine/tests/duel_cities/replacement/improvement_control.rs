@@ -195,7 +195,7 @@ fn border_purchase_reconstructs_only_foreign_sites_and_reorders_portals() {
     let [remote] = sites(&s);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().set_gold(100_000);
+    w.edit_player(ROME, |player| player.set_gold(100_000));
     install(&mut w, t, ImprovementKind::MountainTunnel, CHINA);
     install(&mut w, a, ImprovementKind::Fort, ROME);
     install(&mut w, b, ImprovementKind::Airstrip, CHINA);

@@ -23,12 +23,12 @@ fn first_research_is_independent_by_tree_and_item_era_even_when_backfilling() {
         for (era, expected) in [(Ancient, 0), (Future, 4), (Classical, 8), (Medieval, 12)] {
             for id in [A, B] {
                 for t in r.techs.iter().filter(|t| t.era == era).take(2) {
-                    w.player_mut(id).unwrap().set_current_tech(Some(t.kind));
+                    w.edit_player(id, |player| player.set_current_tech(Some(t.kind)));
                     let cost = progression::scaled_research_cost(t.cost, era, Ancient);
                     assert_eq!(progression::credit_science(w, id, cost), Some(t.kind));
                 }
                 for c in r.civics.iter().filter(|c| c.era == era).take(2) {
-                    w.player_mut(id).unwrap().set_current_civic(Some(c.kind));
+                    w.edit_player(id, |player| player.set_current_civic(Some(c.kind)));
                     let cost = progression::scaled_research_cost(c.cost, era, Ancient);
                     assert_eq!(progression::credit_culture(w, id, cost), Some(c.kind));
                 }
@@ -49,18 +49,22 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
         |w| {
             let t = r.techs.iter().find(|t| t.era == Medieval).unwrap();
             let c = r.civics.iter().find(|c| c.era == Classical).unwrap();
-            w.player_facts_mut(B).unwrap().techs.insert(t.kind.index());
+            w.edit_player_facts(B, |facts| facts.techs.insert(t.kind.index()));
             w.set_alive(B, false);
-            w.player_facts_mut(C).unwrap().civics.insert(c.kind.index());
+            w.edit_player_facts(C, |facts| facts.civics.insert(c.kind.index()));
             w.edit_age(A, |age| {
                 age.dedications.insert(Dedication::FreeInquiry as usize);
                 age.dedications
                     .insert(Dedication::PenBrushAndVoice as usize);
             });
-            w.player_mut(A).unwrap().tech_progress[t.kind.index()] =
-                progression::scaled_research_cost(t.cost, t.era, Ancient) - 1;
-            w.player_mut(A).unwrap().civic_progress[c.kind.index()] =
-                progression::scaled_research_cost(c.cost, c.era, Ancient) - 1;
+            w.edit_player(A, |player| {
+                player.tech_progress[t.kind.index()] =
+                    progression::scaled_research_cost(t.cost, t.era, Ancient) - 1
+            });
+            w.edit_player(A, |player| {
+                player.civic_progress[c.kind.index()] =
+                    progression::scaled_research_cost(c.cost, c.era, Ancient) - 1
+            });
             assert!(progression::boost_tech(w, A, t.kind));
             assert_eq!(score(w.state(), A), 2);
             assert!(progression::boost_civic(w, A, c.kind));
@@ -81,10 +85,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
         w.set_world_era(Future);
         for id in [A, B] {
             for c in &r.civics {
-                w.player_facts_mut(id)
-                    .unwrap()
-                    .civics
-                    .insert(c.kind.index());
+                w.edit_player_facts(id, |facts| facts.civics.insert(c.kind.index()));
             }
         }
     });
@@ -114,7 +115,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
                 let turn = state.turn() + 1;
                 let mut w = state.world_mut(&mut context);
                 w.set_turn(turn);
-                w.player_mut(id).unwrap().policy_unlocked_this_turn = true;
+                w.edit_player(id, |player| player.policy_unlocked_this_turn = true);
                 sim = Simulator::from_snapshot(state);
                 sim.execute(
                     id,
@@ -153,7 +154,7 @@ fn appointment_and_promotion_moments_are_personal_and_only_the_first_full_tree_s
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, B, 17);
         let city = found(w, A, 2);
-        w.player_mut(A).unwrap().set_governor_titles(17);
+        w.edit_player(A, |player| player.set_governor_titles(17));
         w.set_world_era(Future);
         city
     });
@@ -189,7 +190,7 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
             age.dedications.insert(Dedication::SkyAndStars as usize);
         });
         let tech = r.techs.iter().find(|t| t.era == Industrial).unwrap();
-        w.player_mut(A).unwrap().set_current_tech(Some(tech.kind));
+        w.edit_player(A, |player| player.set_current_tech(Some(tech.kind)));
         progression::credit_science(
             w,
             A,

@@ -28,7 +28,7 @@ fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
     let city = capital(w.state(), minor);
     w.set_met(CHINA, minor);
     w.set_met(ROME, minor);
-    w.player_mut(CHINA).unwrap().set_governor_titles(4);
+    w.edit_player(CHINA, |player| player.set_governor_titles(4));
     w.assign_governor(CHINA, Amani, city);
     for _ in 1..Amani.turns_to_establish() {
         w.advance_governors(CHINA);
@@ -48,7 +48,7 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
             .sum_i32(TargetKind::City, Channel::SpyDefense)
     };
     let base = defense(w.state());
-    w.player_mut(ROME).unwrap().set_governor_titles(3);
+    w.edit_player(ROME, |player| player.set_governor_titles(3));
     w.assign_governor(ROME, Amani, city);
     for actor in [CHINA, ROME] {
         for promotion in [Emissary, LocalInformants] {
@@ -91,21 +91,24 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         }
         let plot = w.state().cities().get(city).unwrap().plot;
         spawn_unit(&mut w, minor, UnitKind::Warrior, plot, None);
-        w.player_mut(ROME).unwrap().set_gold(1_000_000);
+        w.edit_player(ROME, |player| player.set_gold(1_000_000));
         let cost = diplomacy::levy::cost(r, w.state(), ROME, minor).unwrap();
         diplomacy::levy::apply(&mut w, ROME, minor, cost);
-        w.player_mut(minor).unwrap().free_luxuries =
-            vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
-        w.congress_mut().emergency_rewards.push(EmergencyReward {
-            key: EmergencyKey {
-                kind: EmergencyKind::CityState,
-                target: ROME,
-            },
-            members: vec![Entrant {
-                player: CHINA,
-                score: 1,
-            }],
-            success: true,
+        w.edit_player(minor, |player| {
+            player.free_luxuries = vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)]
+        });
+        w.edit_congress(|congress| {
+            congress.emergency_rewards.push(EmergencyReward {
+                key: EmergencyKey {
+                    kind: EmergencyKind::CityState,
+                    target: ROME,
+                },
+                members: vec![Entrant {
+                    player: CHINA,
+                    score: 1,
+                }],
+                success: true,
+            })
         });
         // The staged capitals and the Roman levy are already on the
         // map before loading the start-of-turn checkpoint.
@@ -173,8 +176,9 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         (c.food_stored, c.food_fraction)
     };
     let base = food(w.state());
-    w.player_mut(MOHENJO).unwrap().free_luxuries =
-        vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
+    w.edit_player(MOHENJO, |player| {
+        player.free_luxuries = vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)]
+    });
     assert!(food(w.state()) > base);
 }
 
@@ -191,8 +195,8 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     w.set_met(ROME, CHINA);
     w.add_envoys(ROME, BOLOGNA, 3);
     w.add_envoys(CHINA, BOLOGNA, 2);
-    w.player_mut(CHINA).unwrap().set_envoys_available(2);
-    w.player_mut(ROME).unwrap().set_gold(1_000_000);
+    w.edit_player(CHINA, |player| player.set_envoys_available(2));
+    w.edit_player(ROME, |player| player.set_gold(1_000_000));
     let plot = w
         .state()
         .cities()
@@ -237,8 +241,9 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, MOHENJO);
     let home = capital(w.state(), CHINA);
-    w.player_mut(MOHENJO).unwrap().free_luxuries =
-        vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
+    w.edit_player(MOHENJO, |player| {
+        player.free_luxuries = vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)]
+    });
     w.add_envoys(CHINA, MOHENJO, 1);
     w.add_envoys(ROME, MOHENJO, 3);
     w.promote_governor(CHINA, Affluence);
