@@ -802,6 +802,10 @@ impl Simulator {
         {
             let mut w = self.world_mut();
             movement::placement::relocate(&mut w, unit, to);
+            #[cfg(test)]
+            if let Some(steps) = &mut w.runtime_mut().traced_steps {
+                steps.push(to);
+            }
 
             super::turn::align_minors(&mut w);
 

@@ -69,18 +69,6 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             }
             for event in report.events {
                 match event {
-                    GameEvent::EraCountdownStarted { transition_turn } => {
-                        assert_eq!(transition_turn, sim.state().turn() + 10);
-                        assert!((41..=61).contains(&transition_turn));
-                        assert!(announced.replace(transition_turn).is_none());
-                        assert_eq!(
-                            PlayerView::from_simulator(&sim, A)
-                                .unwrap()
-                                .era_transition_turn(),
-                            announced
-                        );
-                        replay = Some(reload(sim.state()));
-                    }
                     GameEvent::EraScoreAwarded {
                         player,
                         points,
@@ -91,38 +79,70 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                         totals[player.index()] += points;
                         assert_eq!(totals[player.index()], total);
                     }
-                    GameEvent::AgeStarted { player, age, era } => {
-                        assert_eq!(era, Era::Classical);
-                        assert_eq!(Some(sim.state().turn()), announced);
-                        let score = totals[player.index()];
-                        assert_eq!(
-                            age,
-                            match score {
-                                0..=10 => Age::Dark,
-                                11..=24 => Age::Normal,
-                                _ => Age::Golden,
-                            }
-                        );
-                        assert_eq!(
-                            sim.state()
-                                .players()
-                                .get(player)
-                                .unwrap()
-                                .ages
-                                .era_start_score,
-                            score
-                        );
-                        transitions.push(player);
-                    }
-                    GameEvent::DedicationStarted { player, dedication } => {
-                        assert_eq!(transitions, [A, B]);
-                        assert!(dedication.offered(Era::Classical));
-                        assert_eq!(dedication, Dedication::FreeInquiry);
-                        assert_eq!(sim.state().turn(), 61);
-                        choices.push(player);
-                    }
                     _ => {}
                 }
+            }
+            if announced.is_none()
+                && let Some(transition_turn) = PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .era_transition_turn()
+            {
+                assert_eq!(transition_turn, sim.state().turn() + 10);
+                assert!((41..=61).contains(&transition_turn));
+                assert!(announced.replace(transition_turn).is_none());
+                assert_eq!(
+                    PlayerView::from_simulator(&sim, A)
+                        .unwrap()
+                        .era_transition_turn(),
+                    announced
+                );
+                replay = Some(reload(sim.state()));
+            }
+            if transitions.is_empty() && sim.state().world_era() == Era::Classical {
+                for player in [A, B] {
+                    let age = sim.state().players().get(player).unwrap().ages.age;
+
+                    assert_eq!(Some(sim.state().turn()), announced);
+                    let score = totals[player.index()];
+                    assert_eq!(
+                        age,
+                        match score {
+                            0..=10 => Age::Dark,
+                            11..=24 => Age::Normal,
+                            _ => Age::Golden,
+                        }
+                    );
+                    assert_eq!(
+                        sim.state()
+                            .players()
+                            .get(player)
+                            .unwrap()
+                            .ages
+                            .era_start_score,
+                        score
+                    );
+                    transitions.push(player);
+                }
+            }
+            for player in [A, B] {
+                let dedication = Dedication::FreeInquiry;
+                if choices.contains(&player)
+                    || !sim
+                        .state()
+                        .players()
+                        .get(player)
+                        .unwrap()
+                        .ages
+                        .dedications
+                        .contains(dedication as usize)
+                {
+                    continue;
+                }
+                assert_eq!(transitions, [A, B]);
+                assert!(dedication.offered(Era::Classical));
+                assert_eq!(dedication, Dedication::FreeInquiry);
+                assert_eq!(sim.state().turn(), 61);
+                choices.push(player);
             }
         }
         assert!(driver.sim.state() == sim.state());
@@ -193,17 +213,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state).with_runtime_verification(true);
     let events = sim.execute(seat, Command::EndTurn).unwrap().events;
-    let pos = |e| events.iter().position(|event| event == &e).unwrap();
-    assert!(
-        pos(GameEvent::AgeStarted {
-            player: A,
-            age: Age::Dark,
-            era: Era::Classical
-        }) < pos(GameEvent::CivicCompleted {
-            player: A,
-            civic: CivicKind::PoliticalPhilosophy
-        })
-    );
+
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(qin.player().ages.age, Age::Golden);
     assert_eq!(qin.era_thresholds(), (50, 64));
@@ -243,17 +253,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.edit_age(A, |a| a.era_score = 33);
     let mut sim = reload(&s).with_runtime_verification(true);
     let events = sim.execute(seat, Command::EndTurn).unwrap().events;
-    let pos = |e| events.iter().position(|event| event == &e).unwrap();
-    assert!(
-        pos(GameEvent::DedicationEnded {
-            player: A,
-            dedication: d
-        }) < pos(GameEvent::AgeStarted {
-            player: A,
-            age: Age::Heroic,
-            era: Era::Medieval
-        })
-    );
+
     assert!(sim.state().players().get(A).unwrap().has_policy(card));
     super::super::congress::finish(&mut sim);
     let p = sim.state().players().get(A).unwrap();
@@ -282,21 +282,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
             .execute(seat, Command::EndTurn)
             .unwrap()
     );
-    let expired: Vec<_> = report
-        .events
-        .into_iter()
-        .filter_map(|event| match event {
-            GameEvent::DedicationEnded {
-                player: A,
-                dedication,
-            } => Some(dedication),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        expired,
-        [Dedication::Monumentality, d, Dedication::FreeInquiry]
-    );
+
     assert!(
         next.state()
             .players()
@@ -330,21 +316,7 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         let mut sim = reload(&s).with_runtime_verification(true);
         let events = sim.execute(seat, Command::EndTurn).unwrap().events;
         assert!(sim.state().victory().is_some(), "{events:?}");
-        let ended = events.iter().position(|e| {
-            matches!(
-                e,
-                GameEvent::DedicationEnded {
-                    player: A,
-                    dedication: Dedication::SkyAndStars
-                }
-            )
-        });
-        let victory = events
-            .iter()
-            .position(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
-            .unwrap();
-        assert_eq!(ended.is_some(), era == Era::Future);
-        assert!(ended.is_none_or(|i| i < victory));
+
         sim.execute(A, Command::OneMoreTurn).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.ages.era_score, 117);

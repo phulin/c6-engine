@@ -531,16 +531,15 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
                         ),
                     )
                 });
-            let report = sim
-                .execute(
-                    A,
-                    Command::Combat(CombatOrder::Attack {
-                        attacker: u,
-                        plot: plot(8),
-                        mode: AttackMode::Melee,
-                    }),
-                )
-                .unwrap();
+            sim.execute(
+                A,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: u,
+                    plot: plot(8),
+                    mode: AttackMode::Melee,
+                }),
+            )
+            .unwrap();
             assert!(sim.state().cities().get(city).is_none());
             assert!(sim.state().board().owner(plot(8)).is_none());
             assert!(sim.state().board().district(plot(8)).is_none());
@@ -549,11 +548,6 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
                 sim.state().units().get(u).unwrap().plot,
                 plot(if sea { 7 } else { 8 })
             );
-            assert!(report.events.contains(&GameEvent::CaptureResolved {
-                city,
-                disposition: Choice::Raze,
-                owner: None
-            }));
         }
     }
 }

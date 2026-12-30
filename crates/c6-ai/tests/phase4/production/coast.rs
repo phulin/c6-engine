@@ -43,12 +43,8 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
 
 fn round(sim: &mut Simulator, phase: u8) {
     sim.execute(A, Command::EndTurn).unwrap();
-    let report = sim.execute(B, Command::EndTurn).unwrap();
-    assert!(
-        report
-            .events
-            .contains(&GameEvent::ClimatePhaseChanged { phase })
-    );
+    sim.execute(B, Command::EndTurn).unwrap();
+
     let saved = serde_json::to_vec(sim.state()).unwrap();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);

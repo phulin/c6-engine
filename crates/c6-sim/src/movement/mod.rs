@@ -635,6 +635,10 @@ pub(crate) fn resolve_step(
     charge_formation: bool,
 ) -> Vec<UnitId> {
     let rules = world.rules();
+    #[cfg(test)]
+    if let Some(steps) = &mut world.runtime_mut().traced_steps {
+        steps.push(plan.to);
+    }
     if plan.parked {
         for ship in world.state().escort_group(plan.unit).others(plan.unit) {
             if rules

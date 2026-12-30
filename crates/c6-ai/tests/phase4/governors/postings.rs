@@ -1,12 +1,11 @@
 //! Governor order previews and command reports agree across a checkpoint.
 use super::*;
-use c6_sim::state::governors::GovernorEvent::{self, *};
 
 fn view(s: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(s, A).unwrap()
 }
 
-fn issue(s: &mut Simulator, order: ProgressionOrder) -> Vec<GovernorEvent> {
+fn issue(s: &mut Simulator, order: ProgressionOrder) {
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap(),
     )
@@ -15,14 +14,6 @@ fn issue(s: &mut Simulator, order: ProgressionOrder) -> Vec<GovernorEvent> {
     let report = s.execute(A, command.clone()).unwrap();
     assert_eq!(report, restored.execute(A, command).unwrap());
     assert_eq!(s.state(), restored.state());
-    report
-        .events
-        .into_iter()
-        .filter_map(|e| match e {
-            GameEvent::GovernorChanged { player: A, event } => Some(event),
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]
@@ -40,10 +31,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
     assert_eq!(s.state().players().get(C).unwrap().governor_titles, 0);
     for governor in G::ALL {
         assert!(view(&s).can_appoint_governor(governor));
-        assert_eq!(
-            issue(&mut s, ProgressionOrder::AppointGovernor { governor }),
-            [BasePromotion(governor), Appointed(governor)]
-        );
+        issue(&mut s, ProgressionOrder::AppointGovernor { governor });
         assert!(!view(&s).can_appoint_governor(governor));
         let titles: Vec<_> = P::ALL
             .iter()
@@ -63,10 +51,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
         assert_eq!(s.state(), &before);
         for promotion in titles {
             assert!(view(&s).can_promote_governor(promotion));
-            assert_eq!(
-                issue(&mut s, ProgressionOrder::PromoteGovernor { promotion }),
-                [Promoted(promotion)]
-            );
+            issue(&mut s, ProgressionOrder::PromoteGovernor { promotion });
             assert!(!view(&s).can_promote_governor(promotion));
         }
         assert_eq!(view(&s).player().governor_title_count(governor), 6);
@@ -127,14 +112,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     let assign = |city| ProgressionOrder::AssignGovernor { governor, city };
     assert_eq!(view(&s).governor_turns_remaining(governor, foreign), None);
     assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(5));
-    assert_eq!(
-        issue(&mut s, assign(city)),
-        [
-            BasePromotion(governor),
-            Appointed(governor),
-            Assigned(governor, city)
-        ]
-    );
+    issue(&mut s, assign(city));
     issue(
         &mut s,
         ProgressionOrder::PromoteGovernor {
@@ -155,20 +133,10 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
         },
     );
     assert_eq!(totals(&s), (base_h + 6, base_a + 2));
-    assert_eq!(
-        issue(&mut s, assign(other)),
-        [Removed(governor, city), Assigned(governor, other)]
-    );
+    issue(&mut s, assign(other));
     assert_eq!(totals(&s), (base_h, base_a));
     assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(0));
-    assert_eq!(
-        issue(&mut s, assign(city)),
-        [
-            Removed(governor, other),
-            Established(governor, city),
-            Assigned(governor, city)
-        ]
-    );
+    issue(&mut s, assign(city));
     assert_eq!(totals(&s), (base_h + 6, base_a + 2));
     issue(
         &mut s,

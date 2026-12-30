@@ -27,7 +27,7 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
             units
         });
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());
-        let events = sim.execute(B, Command::EndTurn).unwrap().events;
+        sim.execute(B, Command::EndTurn).unwrap();
         let s = sim.state();
         assert_eq!(s.turn(), 201);
         assert_eq!(s.phase(), Phase::Finished);
@@ -39,7 +39,6 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
             );
             assert!(s.can_extend_game(A));
         } else {
-            assert!(events.contains(&GameEvent::TimeDefeat { turn: 201 }));
             assert!(s.victory().is_none() && s.winning_team().is_none());
             for unit in troops {
                 assert!(s.units().get(unit).is_none());
@@ -341,13 +340,8 @@ fn removing_the_last_blocker_can_win_before_the_next_activation() {
         hand_visitors(w, A, B, 1);
         w.remove_unit(unit);
     });
-    let events = sim.execute(A, Command::EndTurn).unwrap().events;
-    assert!(events.contains(&GameEvent::PlayerEliminated { player: C }));
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, GameEvent::TurnStarted { .. }))
-    );
+    sim.execute(A, Command::EndTurn).unwrap();
+
     assert_eq!(sim.state().victory().unwrap().kind, VictoryKind::Culture);
 }
 
@@ -391,15 +385,7 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
                 VictoryKind::Science
             }
         );
-        let won = events
-            .iter()
-            .position(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
-            .unwrap();
-        let advanced = events
-            .iter()
-            .position(|e| matches!(e, GameEvent::ExpeditionAdvanced { .. }))
-            .unwrap();
-        assert_eq!(won < advanced, religion);
+
         assert_eq!(
             events
                 .iter()

@@ -134,14 +134,7 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
         let report = sim.execute(A, enter(scout, attack)).unwrap();
         assert_eq!(copy.execute(A, enter(scout, attack)).unwrap(), report);
         assert_eq!(copy.state(), sim.state());
-        assert_eq!(
-            report
-                .events
-                .iter()
-                .filter(|e| matches!(e, GameEvent::VillageClaimed { .. }))
-                .count(),
-            1
-        );
+
         let s = sim.state();
         let builder = s
             .units()

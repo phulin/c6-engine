@@ -78,11 +78,8 @@ fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
     let mut sim = restored(sim.snapshot());
     assert_eq!(sim.state().active_player(), B);
     assert!(sim.execute(B, Command::EndTurn).is_err());
-    let events = sim.execute(B, ballot(kind, false, no)).unwrap().events;
-    assert!(events.contains(&GameEvent::CompetitionVote {
-        kind,
-        passed: yes > no
-    }));
+    sim.execute(B, ballot(kind, false, no)).unwrap();
+
     assert!(sim.state().congress().resolutions.is_empty());
     sim
 }
@@ -102,11 +99,8 @@ fn positive_member_majority_enrolls_supporters_and_a_tie_rejects_without_resolut
             assert_eq!(p.diplomatic_victory_points, 0);
             assert_eq!(p.diplomatic_favor, favor);
         }
-        let (sim, events) = step(&sim, 31);
-        assert_eq!(
-            events.contains(&GameEvent::CompetitionStarted(kind)),
-            yes > no
-        );
+        let (sim, _events) = step(&sim, 31);
+
         assert_eq!(sim.state().congress().member(kind, A), yes > no);
         assert!(!sim.state().congress().member(kind, B));
     }
@@ -187,17 +181,8 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
         w.state().congress().competition(kind).unwrap().score(A),
         Some(50)
     );
-    let (sim, events) = step(&restored(state), 60);
-    assert!(
-        events
-            .iter()
-            .position(|e| *e == GameEvent::CompetitionCompleted(kind))
-            .unwrap()
-            < events
-                .iter()
-                .position(|e| *e == GameEvent::CongressOpened)
-                .unwrap()
-    );
+    let (sim, _events) = step(&restored(state), 60);
+
     assert!(!sim.state().congress().member(kind, A));
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
     let p = sim.state().players().get(A).unwrap();

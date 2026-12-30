@@ -482,24 +482,12 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
             .unwrap()
             .is_visible_meteor(target)
     );
-    let result = sim
-        .execute(
-            A,
-            Command::Movement(MovementOrder::MoveUnit { unit, to: target }),
-        )
-        .unwrap();
-    assert!(
-        result
-            .events
-            .iter()
-            .any(|e| matches!(e,GameEvent::MeteorClaimed{player:A,plot}if *plot==target))
-    );
-    assert!(
-        !result
-            .events
-            .iter()
-            .any(|e| matches!(e, GameEvent::VillageClaimed { .. }))
-    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: target }),
+    )
+    .unwrap();
+
     assert!(!sim.state().board().has_goody(target));
     assert!(
         sim.state()

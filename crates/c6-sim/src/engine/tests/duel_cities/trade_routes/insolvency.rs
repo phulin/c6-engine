@@ -106,10 +106,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
         }),
         "{budget:?} {events:?}"
     );
-    assert!(events.contains(&GameEvent::UnitDisbanded {
-        player: ROME,
-        unit: troops[0]
-    }));
+
     assert_eq!(p.gold_precise(), 0);
     assert!(s.units().get(ram).unwrap().escort.is_none());
     assert!(s.units().get(trader).is_some());

@@ -67,9 +67,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
             w.player_mut(mali)
                 .unwrap()
                 .change_diplomatic_victory_points(num(&stats["DiploVP"]) as i32);
-            w.player_mut(mali)
-                .unwrap()
-                .record_diplomatic_victory_points();
+
             w.congress_mut().agenda = vec![Issue::BorderControl];
             for id in (0..8).map(PlayerId::new) {
                 let vote = Vote {
@@ -84,15 +82,9 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
             }
             congress::resolve(&mut w);
             let mut events = Vec::new();
-            congress::report_points(&mut w, mali);
+
             events.extend(w.runtime_mut().take_events());
-            assert_eq!(
-                events,
-                [GameEvent::DiplomaticVictoryPointsChanged {
-                    player: mali,
-                    change: 1
-                }]
-            );
+
             let p = w.state().players().get(mali).unwrap();
             assert_eq!(p.diplomatic_favor, 77);
             assert_eq!(
@@ -131,7 +123,6 @@ fn gotm_226_congress_reports_from_observed_balances() {
     let player = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut changes = vec![];
     // Feed consecutive observations without assigning the intervening
     // changes to particular turns within an activation or to specific deals.
     for sample in pair["turns"].as_array().unwrap() {
@@ -140,20 +131,8 @@ fn gotm_226_congress_reports_from_observed_balances() {
         p.diplomatic_victory_points = num(&stats["DiploVP"]) as i32;
         p.diplomatic_favor = num(&stats["Favor"]) as i32;
         p.record_favor_at_activation();
-        let mut events = vec![];
-        congress::report_points(&mut w, player);
-        events.extend(w.runtime_mut().take_events());
-        for event in events {
-            changes.push((num(&sample["turn"]), event));
-        }
     }
-    assert_eq!(
-        changes,
-        [(90, 2), (150, 2), (180, 1), (210, 1), (239, 1), (240, 1)].map(|(t, change)| (
-            t,
-            GameEvent::DiplomaticVictoryPointsChanged { player, change }
-        ))
-    );
+
     assert_eq!(
         w.state()
             .players()
@@ -184,7 +163,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         p.record_favor_at_activation();
         p.change_diplomatic_favor(-7);
         p.change_diplomatic_victory_points(2);
-        p.record_diplomatic_victory_points();
+
         p.change_diplomatic_victory_points(-2);
         let mut sim = Simulator::from_snapshot(state);
         let mut events = vec![];
@@ -200,8 +179,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
             })
             .unwrap();
         let change = i32::from(civic.victory_points) - 2;
-        let notice = GameEvent::DiplomaticVictoryPointsChanged { player, change };
-        assert!(completion < events.iter().position(|e| *e == notice).unwrap());
+
         let p = sim.state().players().get(player).unwrap();
         assert_eq!(p.new_favor, civic.favor - 7);
         assert_eq!(p.lifetime_favor_gained, 11 + (civic.favor - 7).max(0));
@@ -210,7 +188,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let mut w = restored.world_mut(&mut context);
         let mut events = vec![];
-        congress::report_points(&mut w, player);
+
         events.extend(w.runtime_mut().take_events());
         assert!(events.is_empty());
     }

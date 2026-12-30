@@ -145,39 +145,36 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                         )
                     }
                 }
-                GameEvent::ExpeditionAdvanced {
-                    player,
-                    distance: now,
-                    speed,
-                } => {
-                    assert_eq!(player, ROME);
-                    assert_eq!(before.space_stage, 4);
-                    assert_eq!(distance, before.expedition_distance);
-                    distance += speed;
-                    assert_eq!(distance, now);
-                    accelerated |= speed > 1;
-                    if distance >= 50 {
-                        finish::check(
-                            &sim,
-                            &result.events,
-                            ROME,
-                            VictoryKind::Science,
-                            turn + u32::from(!voting),
-                            Some(ROME),
-                        );
-                    }
-                    assert_eq!(
-                        state.victory().is_some(),
-                        distance >= 50,
-                        "turn {}: {:?} after {distance} light-years",
-                        state.turn(),
-                        state.victory()
-                    );
-                }
                 _ => {}
             }
         }
-        assert_eq!(rome.space.expedition_distance, distance);
+        if rome.space.expedition_distance > distance {
+            let now = rome.space.expedition_distance;
+            let speed = now - distance;
+            assert_eq!(before.space_stage, 4);
+            assert_eq!(distance, before.expedition_distance);
+            distance += speed;
+            assert_eq!(distance, now);
+            accelerated |= speed > 1;
+            if distance >= 50 {
+                finish::check(
+                    &sim,
+                    &result.events,
+                    ROME,
+                    VictoryKind::Science,
+                    turn + u32::from(!voting),
+                    Some(ROME),
+                );
+            }
+            assert_eq!(
+                state.victory().is_some(),
+                distance >= 50,
+                "turn {}: {:?} after {distance} light-years",
+                state.turn(),
+                state.victory()
+            );
+        }
+
         if !restart && rome.space.space_stage == 4 {
             let snapshot = MatchSnapshot {
                 state: sim.snapshot(),

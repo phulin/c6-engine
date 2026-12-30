@@ -9,7 +9,6 @@ use c6_rules::{CompiledRules, Domain, UnitDef};
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Transfer {
     pub unit: UnitId,
-    pub from: PlotId,
     pub to: PlotId,
 }
 
@@ -134,7 +133,6 @@ impl<'a> Origin<'a> {
         }
         Ok(Transfer {
             unit: self.unit.id,
-            from: self.unit.plot,
             to,
         })
     }
@@ -195,7 +193,6 @@ pub(crate) fn retreat(
         .min_by_key(|d| board.geometry().distance(unit.plot, d.plot))
         .map(|d| Transfer {
             unit: unit.id,
-            from: unit.plot,
             to: d.plot,
         })
 }

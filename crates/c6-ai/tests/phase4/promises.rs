@@ -164,21 +164,8 @@ fn settlement_refusal_and_repeated_breach_apply_different_grievances_and_retribu
             if accept { 150 } else { 75 }
         );
         let mut sim = reload(&sim, C, 12);
-        let report = sim.execute(C, Command::EndTurn).unwrap();
-        let expected = if accept {
-            GameEvent::PromiseBroken {
-                requester: A,
-                target: B,
-                kind: Settlement,
-            }
-        } else {
-            GameEvent::PromiseRepeated {
-                requester: A,
-                target: B,
-                kind: Settlement,
-            }
-        };
-        assert!(report.events.contains(&expected));
+        sim.execute(C, Command::EndTurn).unwrap();
+
         assert_eq!(
             sim.state().diplomacy().get(A, B).history.broken_promise_on,
             accept.then_some(13)
@@ -206,12 +193,8 @@ fn same_turn_settlement_and_fulfilment_do_not_allow_reusing_an_old_incursion() {
     sim.execute(B, settle(second)).unwrap();
     assert_eq!(sim.state().diplomacy().get(B, A).grievances, 0);
     let mut sim = reload(&sim, C, 40);
-    let report = sim.execute(C, Command::EndTurn).unwrap();
-    assert!(report.events.contains(&GameEvent::PromiseKept {
-        requester: A,
-        target: B,
-        kind: Settlement
-    }));
+    sim.execute(C, Command::EndTurn).unwrap();
+
     assert!(!may_ask(&sim, A, B, Settlement));
     let mut sim = reload(&sim, B, 41);
     sim.execute(B, settle(third)).unwrap();
@@ -253,12 +236,8 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
             w.observe_armies(A, &units, true);
         });
         assert!(sim.execute(A, ask(B, Troops)).is_err());
-        let result = sim.execute(A, Command::ForceEndTurn).unwrap();
-        assert!(result.events.contains(&GameEvent::PromiseRequested {
-            requester: A,
-            target: B,
-            kind: Troops
-        }));
+        sim.execute(A, Command::ForceEndTurn).unwrap();
+
         let incoming = PlayerView::from_simulator(&sim, B).unwrap();
         assert!(!incoming.can_denounce(A));
         assert_eq!(

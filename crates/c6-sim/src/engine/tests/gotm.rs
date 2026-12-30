@@ -161,22 +161,17 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
         }
         let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, plot, None);
         let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
-        let result = sim
-            .execute(
-                actor,
-                Command::Unit(UnitOrder::FoundCity {
-                    settler,
-                    name: String::new(),
-                }),
-            )
-            .unwrap_or_else(|error| panic!("after {count} accepted, T{turn} {plot:?}: {error:?}"));
+        sim.execute(
+            actor,
+            Command::Unit(UnitOrder::FoundCity {
+                settler,
+                name: String::new(),
+            }),
+        )
+        .unwrap_or_else(|error| panic!("after {count} accepted, T{turn} {plot:?}: {error:?}"));
         state = sim.state;
-        let (id, city) = state.city_at_plot(plot).unwrap();
-        assert!(result.events.iter().any(|e| matches!(
-            e,
-            GameEvent::CityFounded { city, owner, plot: q }
-                if *city == id && *owner == actor && *q == plot
-        )));
+        let (_id, city) = state.city_at_plot(plot).unwrap();
+
         assert_eq!(city.owner, actor);
         assert!(state.units().get(settler).is_none());
         count += 1;

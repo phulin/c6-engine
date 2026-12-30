@@ -59,6 +59,8 @@ enum RuntimeMode {
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
     mode: RuntimeMode,
+    #[cfg(test)]
+    pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) output: crate::state::world_mut::Output,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
@@ -144,6 +146,8 @@ impl SimRuntime {
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
             mode: RuntimeMode::Snapshot,
+            #[cfg(test)]
+            traced_steps: None,
             output: Default::default(),
             camp_map: None,
             map: OnceLock::new(),

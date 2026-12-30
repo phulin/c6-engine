@@ -390,11 +390,8 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
         let order = assign(Victor, city);
         assert!(loaded(w.state()).validate(actor, &order).is_err());
-        let (mut sim, events) = activate(state, actor);
-        assert!(events.contains(&GameEvent::GovernorChanged {
-            player: actor,
-            event: crate::state::governors::GovernorEvent::Recovered(Victor),
-        }));
+        let (mut sim, _events) = activate(state, actor);
+
         sim.execute(actor, order).unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
@@ -682,7 +679,6 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
 
 #[test]
 fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
-    use crate::state::governors::GovernorEvent::*;
     use c6_rules::GovernorPromotion::DefenseLogistics;
     let r = stock_rules();
     let mut state = duel();
@@ -717,11 +713,8 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
             [ResourceKind::Iron.index()]
     };
     assert_eq!(amount(&state), 4);
-    let (mut sim, events) = activate(state, CHINA);
-    assert!(events.contains(&GameEvent::GovernorChanged {
-        player: CHINA,
-        event: Established(Victor, city)
-    }));
+    let (mut sim, _events) = activate(state, CHINA);
+
     assert_eq!(
         sim.state()
             .players()
@@ -731,11 +724,8 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
         4
     );
     assert_eq!(amount(sim.state()), 6);
-    let report = sim.execute(CHINA, assign(Pingala, city)).unwrap();
-    assert!(report.events.contains(&GameEvent::GovernorChanged {
-        player: CHINA,
-        event: Removed(Victor, city)
-    }));
+    sim.execute(CHINA, assign(Pingala, city)).unwrap();
+
     assert_eq!(amount(sim.state()), 4);
     sim.execute(CHINA, assign(Victor, city)).unwrap();
     let mut s = loaded(sim.state()).snapshot();

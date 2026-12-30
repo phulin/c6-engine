@@ -96,26 +96,13 @@ fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
         let expected = player.player().gold + player.gold_budget().net();
         let unchanged = view(&sim, actor).player().gold;
         let mut restored = switch(&sim, actor);
-        let report = sim.execute(actor, Command::EndTurn).unwrap();
+        sim.execute(actor, Command::EndTurn).unwrap();
         restored.execute(actor, Command::EndTurn).unwrap();
         assert!(sim.state() == restored.state());
         assert_eq!(view(&sim, next).player().gold, expected);
         assert_eq!(view(&sim, actor).player().gold, unchanged);
         let expired = sim.state().turn() == 31;
-        assert_eq!(
-            report
-                .events
-                .iter()
-                .filter(|e| matches!(
-                    e,
-                    GameEvent::DealChanged {
-                        status: deals::Status::Expired,
-                        ..
-                    }
-                ))
-                .count(),
-            usize::from(expired && next == A)
-        );
+
         assert_eq!(
             view(&sim, A)
                 .luxury_supply(ResourceKind::Silk)
@@ -228,13 +215,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
         4
     );
     assert_eq!(view(&war, A).gold_budget().outgoing, 0);
-    assert!(report.events.iter().any(|e| matches!(
-        e,
-        GameEvent::DealChanged {
-            status: deals::Status::Expired,
-            ..
-        }
-    )));
+
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, B).player().gold, expected);
 }

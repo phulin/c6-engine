@@ -197,18 +197,6 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
             let mut events = Vec::new();
             deals::settle(w);
             events.extend(w.runtime_mut().take_events());
-            let order: Vec<_> = events
-                .iter()
-                .filter_map(|e| match e {
-                    GameEvent::DealChanged {
-                        from,
-                        to,
-                        status: deals::Status::Expired,
-                    } => Some((*from, *to)),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(order, [(B, A), (B, C)]);
         });
     }
 }

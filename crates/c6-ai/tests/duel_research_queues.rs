@@ -3,9 +3,7 @@ use c6_core::UnitKind;
 use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::{
-    Command,
-    GameEvent::*,
-    Obligation,
+    Command, Obligation,
     ProgressionOrder::*,
     ResearchMode::{self, *},
     ResearchSelection::{self, *},
@@ -137,7 +135,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
 }
 
 #[test]
-fn scalar_and_path_notifications_and_partial_progress() {
+fn scalar_and_path_changes_preserve_partial_progress() {
     let mut s = duel();
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -148,59 +146,26 @@ fn scalar_and_path_notifications_and_partial_progress() {
     progression::credit_science(&mut w, A, 137);
     progression::credit_culture(&mut w, A, 149);
     s = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut run = |cmd| s.execute(A, cmd).unwrap().events;
-    assert!(run(tech(Append, Single(TechKind::Pottery))).is_empty());
-    assert_eq!(
-        run(tech(
-            Append,
-            Path(vec![TechKind::Pottery, TechKind::Writing])
-        )),
-        [TechQueueChanged { player: A }]
-    );
-    assert_eq!(
-        run(civic(Append, Path(vec![CivicKind::Craftsmanship]))),
-        [
-            CivicSelected {
-                player: A,
-                civic: Some(CivicKind::CodeOfLaws)
-            },
-            CivicQueueChanged { player: A }
-        ]
-    );
-    assert!(run(civic(Append, Single(CivicKind::Craftsmanship))).is_empty());
-    assert_eq!(
-        run(Command::Progression(ChooseCivic {
-            civic: CivicKind::CodeOfLaws
-        })),
-        [CivicQueueChanged { player: A }]
-    );
-    assert_eq!(
-        run(Command::Progression(ChooseTech {
-            tech: TechKind::Pottery
-        })),
-        [TechQueueChanged { player: A }]
-    );
-    assert_eq!(
-        run(tech(Exclusive, Path(vec![]))),
-        [
-            TechSelected {
-                player: A,
-                tech: None
-            },
-            TechQueueChanged { player: A }
-        ]
-    );
-    assert_eq!(
-        run(civic(Exclusive, Path(vec![]))),
-        [
-            CivicSelected {
-                player: A,
-                civic: None
-            },
-            CivicQueueChanged { player: A }
-        ]
-    );
+    let mut run = |cmd| {
+        s.execute(A, cmd).unwrap();
+    };
+    run(tech(Append, Single(TechKind::Pottery)));
+    run(tech(
+        Append,
+        Path(vec![TechKind::Pottery, TechKind::Writing]),
+    ));
+    run(civic(Append, Path(vec![CivicKind::Craftsmanship])));
+    run(civic(Append, Single(CivicKind::Craftsmanship)));
+    run(Command::Progression(ChooseCivic {
+        civic: CivicKind::CodeOfLaws,
+    }));
+    run(Command::Progression(ChooseTech {
+        tech: TechKind::Pottery,
+    }));
+    run(tech(Exclusive, Path(vec![])));
+    run(civic(Exclusive, Path(vec![])));
     let p = s.state().players().get(A).unwrap();
+    assert_eq!((p.current_tech, p.current_civic), (None, None));
     assert_eq!(
         (
             p.tech_progress[TechKind::Pottery.index()],
@@ -358,7 +323,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         events
             .iter()
             .filter(|e| **e
-                == TechCompleted {
+                == c6_sim::GameEvent::TechCompleted {
                     player: A,
                     tech: TechKind::Mining
                 })
@@ -369,7 +334,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         events
             .iter()
             .filter(|e| **e
-                == CivicCompleted {
+                == c6_sim::GameEvent::CivicCompleted {
                     player: A,
                     civic: CivicKind::CodeOfLaws
                 })

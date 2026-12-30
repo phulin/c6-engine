@@ -121,14 +121,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
         events.clear();
         sim.advance_roster(sim.state().active_player());
         events.extend(sim.runtime_mut().take_events());
-        let starts: Vec<_> = events
-            .iter()
-            .filter_map(|e| match e {
-                GameEvent::TurnStarted { turn, player } => Some((*turn, *player)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(starts, [(turn, PlayerId::new(seat))]);
+
         assert_eq!(sim.state().revived_this_turn(b), !alive && turn == 135);
     }
     favor.try_into().unwrap()

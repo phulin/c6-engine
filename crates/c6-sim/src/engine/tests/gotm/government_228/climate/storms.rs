@@ -143,7 +143,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
             .into_iter();
         let mut current = active.next();
         let mut steps = Vec::new();
-        let mut expected = Vec::new();
+        let expected = Vec::new();
         resume_with_wind(&mut w, |w, p, preview| {
             let i = current.unwrap();
             let dir = if preview {

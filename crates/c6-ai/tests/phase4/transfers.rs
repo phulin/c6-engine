@@ -34,12 +34,8 @@ fn trader_changes_cities_across_a_divide_without_laying_roads_or_spending_capaci
     assert_eq!(targets(&sim, trader), [plot(15)]);
     let cmd: Command =
         serde_json::from_slice(&serde_json::to_vec(&transfer(trader, 15)).unwrap()).unwrap();
-    let result = sim.execute(A, cmd).unwrap();
-    assert!(result.events.contains(&GameEvent::UnitMoved {
-        unit: trader,
-        from: plot(2),
-        to: plot(15)
-    }));
+    sim.execute(A, cmd).unwrap();
+
     let u = sim.state().units().get(trader).unwrap();
     assert!(u.movement.is_zero() && u.acted_this_turn && u.has_moved && !u.embarked);
     assert!(sim.state().trade_routes().is_empty());

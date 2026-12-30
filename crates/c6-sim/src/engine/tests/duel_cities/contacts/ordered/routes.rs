@@ -1,8 +1,8 @@
 //! Formation::Movement on the seed-one Duel. Classical roads remove
 //! river costs without changing the price of a flat grassland edge.
 use super::*;
+use crate::movement::SpatialQueries;
 use crate::movement::search::MovementPolicy as Policy;
-use crate::{GameEvent, movement::SpatialQueries};
 use c6_core::UnitKind;
 use c6_core::{Direction, RouteTier};
 
@@ -22,18 +22,12 @@ fn leg(sim: &mut Simulator, command: Command) -> Vec<PlotId> {
     let actor = sim.state.active_player();
     let mut cold = replay(sim);
     sim.validate(actor, &command).unwrap();
+    sim.runtime.traced_steps = Some(Vec::new());
     let report = sim.execute(actor, command.clone()).unwrap();
     assert_eq!(report, cold.execute(actor, command).unwrap());
     assert_eq!(sim.state, cold.state);
     sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
-    report
-        .events
-        .iter()
-        .filter_map(|e| match e {
-            GameEvent::UnitMoved { to, .. } => Some(*to),
-            _ => None,
-        })
-        .collect()
+    sim.runtime.traced_steps.take().unwrap()
 }
 
 #[test]

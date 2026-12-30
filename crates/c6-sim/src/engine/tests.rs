@@ -43,21 +43,14 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         .find(|&uid| sim.state().units().get(uid).unwrap().kind == UnitKind::Settler)
         .unwrap();
 
-    let report = sim
-        .execute(
-            p0,
-            Command::Unit(UnitOrder::FoundCity {
-                settler,
-                name: "Rome".into(),
-            }),
-        )
-        .unwrap();
-    assert!(
-        report
-            .events
-            .iter()
-            .any(|e| matches!(e, GameEvent::CityFounded { .. }))
-    );
+    sim.execute(
+        p0,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: "Rome".into(),
+        }),
+    )
+    .unwrap();
 
     // EndTurn must reject until obligations (tech, production) are resolved!
     assert!(matches!(

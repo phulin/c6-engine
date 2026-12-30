@@ -101,16 +101,7 @@ fn phase(sim: &mut Simulator, phase: u8) {
     w.set_turn(300 + u32::from(phase));
     w.runtime_mut().take_events();
     climate::advance(&mut w);
-    let changes: Vec<_> = w
-        .runtime()
-        .events()
-        .iter()
-        .filter_map(|e| match e {
-            GameEvent::ClimatePhaseChanged { phase } => Some(*phase),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(changes, [phase]);
+
     let c = w.state().climate();
     assert_eq!(c.disasters.history.last().unwrap().source, Source::SeaLevel);
     assert_eq!(

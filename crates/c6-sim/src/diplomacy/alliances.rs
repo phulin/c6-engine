@@ -164,7 +164,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
     for (a, b, kind, expires) in treaties {
         let s = w.state();
         if turn > expires {
-            let Some((index, deal)) = s.diplomacy().deals().iter().enumerate().find(|(_, d)| {
+            let Some(index) = s.diplomacy().deals().iter().position(|d| {
                 d.active
                     && d.between(a, b)
                     && d.terms.alliance == kind
@@ -172,7 +172,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
             }) else {
                 continue;
             };
-                let power = crate::economy::power::Cardiff::alliance(s, kind);
+            let power = crate::economy::power::Cardiff::alliance(s, kind);
             w.remove_deal(index);
             if kind == Some(Alliance::Economic) {
                 for id in [a, b] {
@@ -187,7 +187,6 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
                 crate::movement::borders::closed(w, b, a);
                 crate::movement::borders::closed(w, a, b);
             }
-
         } else if kind == Some(Alliance::Research)
             && turn > period
             && turn == expires

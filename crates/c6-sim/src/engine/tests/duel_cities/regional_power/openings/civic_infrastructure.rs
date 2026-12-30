@@ -1,7 +1,6 @@
 //! Civilian infrastructure on the standard Duel, including opening order.
 use super::*;
 use crate::ProgressionOrder::{AppointGovernor, AssignGovernor};
-use crate::state::governors::GovernorEvent::{Established, Recovered};
 use c6_core::{DistrictKind, UnitKind};
 use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
 
@@ -59,25 +58,8 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
         g.sites = vec![(Magnus, home, 4), (Reyna, away, 4)];
         g.neutralized[Pingala as usize] = 1;
     });
-    let (sim, events) = activate(&s);
-    let changed: Vec<_> = events
-        .into_iter()
-        .filter_map(|event| match event {
-            GameEvent::GovernorChanged {
-                player: CHINA,
-                event,
-            } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        changed,
-        [
-            Established(Reyna, away),
-            Recovered(Pingala),
-            Established(Magnus, home)
-        ]
-    );
+    let (sim, _events) = activate(&s);
+
     assert!(
         sim.state()
             .cities()

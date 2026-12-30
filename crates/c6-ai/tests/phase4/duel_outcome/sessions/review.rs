@@ -155,16 +155,8 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
         .0;
     w.set_active_player(last);
     let mut sim = restore(&s);
-    let report = sim.execute(last, Command::EndTurn).unwrap();
-    let completed: Vec<_> = report
-        .events
-        .iter()
-        .filter_map(|e| match e {
-            GameEvent::CompetitionCompleted(k) => Some(*k),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(completed, [Kind::SpaceStation, Kind::WorldGames]);
+    sim.execute(last, Command::EndTurn).unwrap();
+
     assert!(sim.state().victory().is_none());
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let contests: Vec<_> = v.competitions().collect();

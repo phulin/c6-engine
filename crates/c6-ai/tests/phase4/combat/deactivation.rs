@@ -109,18 +109,10 @@ fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cl
             .unwrap()
             .can_delete(carrier)
     );
-    let events = sim.execute(C, disperse()).unwrap().events;
-    let deleted = events
-        .iter()
-        .filter_map(|e| {
-            if let GameEvent::UnitDisbanded { unit, .. } = e {
-                Some(*unit)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(deleted, [carrier, ship]);
+    sim.execute(C, disperse()).unwrap();
+    for id in [carrier, ship] {
+        assert!(sim.state().units().get(id).is_none());
+    }
     let mut s = sim.snapshot();
     assert!(s.flight(plane).is_none() && s.units().get(plane).is_none());
     let mut context = c6_sim::SimRuntime::setup();
@@ -322,26 +314,10 @@ fn a_later_member_resolves_the_new_conflict_in_formation_order() {
         let previous = spawn(w, C, UnitKind::Builder, 10);
         (guard, worker, previous)
     });
-    let events = sim.execute(C, disperse()).unwrap().events;
-    let moved = events
-        .iter()
-        .filter_map(|e| {
-            if let GameEvent::UnitMoved { unit, from, to } = e {
-                Some((*unit, *from, *to))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        moved,
-        [
-            (guard, plot(11), plot(10)),
-            (worker, plot(11), plot(10)),
-            (guard, plot(10), plot(9)),
-            (worker, plot(10), plot(9))
-        ]
-    );
+    sim.execute(C, disperse()).unwrap();
+    for id in [guard, worker] {
+        assert_eq!(sim.state().units().get(id).unwrap().plot, plot(9));
+    }
     assert_eq!(sim.state().units().get(previous).unwrap().plot, plot(10));
     assert!(sim.validate(C, &disperse()).is_err());
 }

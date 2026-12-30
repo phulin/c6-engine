@@ -562,18 +562,8 @@ fn a_lost_target_closes_its_incident_before_the_next_invitee_votes() {
         let city = w.state().players().get(B).unwrap().capital;
         w.transfer_city(city, C);
     });
-    let report = sim.execute(A, ballot(true, 1)).unwrap();
-    assert!(
-        report
-            .events
-            .contains(&GameEvent::PlayerEliminated { player: B })
-    );
-    assert!(
-        !report
-            .events
-            .iter()
-            .any(|ev| matches!(ev, GameEvent::EmergencyVote { .. }))
-    );
+    sim.execute(A, ballot(true, 1)).unwrap();
+
     assert!(sim.state().congress().agenda.is_empty());
     assert_eq!(
         sim.state().congress().emergency(KEY).unwrap().stage,

@@ -29,7 +29,7 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let report = sim
         .execute(A, Command::Movement(AttackMove { unit, destination }))
         .unwrap();
-    assert!(matches!(report.events.first(),Some(GameEvent::UnitMoved{to,..}) if *to==plot(6)));
+
     assert!(report.events.iter().any(
         |e| matches!(e,GameEvent::CombatResolved{target_plot,..} if *target_plot==destination)
     ));

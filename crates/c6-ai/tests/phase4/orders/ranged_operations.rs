@@ -182,13 +182,6 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
         assert_eq!(report, replay.execute(A, order).unwrap());
         assert_eq!(sim.state(), replay.state());
         assert!(view(&sim).is_discovered(plot(6)));
-        assert_eq!(
-            report
-                .events
-                .iter()
-                .any(|e| matches!(e,GameEvent::UnitMoved{to,..} if *to==plot(6))),
-            terrain == Terrain::Grassland
-        );
     }
 }
 

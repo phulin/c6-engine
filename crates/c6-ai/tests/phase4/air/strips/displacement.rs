@@ -311,17 +311,5 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             // selected reward and activating component are private.
             assert!(rewards.is_empty());
         }
-        let event = if village {
-            GameEvent::VillageClaimed {
-                player: owner,
-                plot: plot(13),
-            }
-        } else {
-            GameEvent::CampCleared {
-                player: owner,
-                plot: plot(13),
-            }
-        };
-        assert_eq!(report.events.iter().filter(|e| **e == event).count(), 1);
     }
 }

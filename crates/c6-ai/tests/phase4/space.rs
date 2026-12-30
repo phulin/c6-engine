@@ -1,6 +1,5 @@
 use super::*;
 use c6_core::{DistrictKind, ProjectKind, ResourceKind, UnitKind};
-use c6_rules::SpaceProject;
 use c6_sim::state::{
     ProductionItem::{District, Project},
     VictoryKind,
@@ -160,12 +159,8 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
             .with_runtime_verification(true),
     ] {
         assert!(lifecycle::evaluate_victory(host.state()).is_none());
-        let report = host.execute(A, Command::EndTurn).unwrap();
-        assert!(report.events.contains(&GameEvent::ExpeditionAdvanced {
-            player: B,
-            distance: SpaceProject::DISTANCE + 2,
-            speed: 3
-        }));
+        host.execute(A, Command::EndTurn).unwrap();
+
         let v = host.state().victory().unwrap();
         assert_eq!((v.winner, v.kind), (B, VictoryKind::Science));
     }

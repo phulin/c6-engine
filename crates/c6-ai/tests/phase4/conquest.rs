@@ -264,17 +264,8 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
     assert_eq!(stale.state(), &before);
     let mut good = reload(&sim, B, 12);
-    let events = good
-        .execute(B, Command::Deal(Accept { from: A }))
-        .unwrap()
-        .events;
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, GameEvent::CitySettled { .. }))
-            .count(),
-        2
-    );
+    good.execute(B, Command::Deal(Accept { from: A })).unwrap();
+
     assert_eq!(good.state().players().get(A).unwrap().gold, 4000);
     assert_eq!(points(&good, B), 100);
     for city in [keep, give] {

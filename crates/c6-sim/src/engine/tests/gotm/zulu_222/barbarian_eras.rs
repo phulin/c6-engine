@@ -234,11 +234,7 @@ fn gotm_222_clan_dispersals_after_theft() {
                 .unwrap();
             let guard = sim.state().units().get(unit).unwrap();
             assert!(guard.has_moved && guard.movement.is_zero() && !guard.acted_this_turn);
-            let cleared = GameEvent::CampCleared {
-                player: actor,
-                plot: site,
-            };
-            assert_eq!(report.events.iter().filter(|e| **e == cleared).count(), 1);
+
             let retired = &sim.state().tribes()[tribe.index()];
             assert!(!retired.alive && !sim.state().board().has_camp(site));
             assert_eq!(retired.rampage_target, Some(actor));

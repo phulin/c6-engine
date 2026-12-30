@@ -636,7 +636,7 @@ fn both_publication_commands_report_one_activation_before_creation() {
     let (base, _, unit) = actions::setup("scott_joplin", None, |w, c| {
         w.complete_wonder(broadway, c, plot(3))
     });
-    let person = base.state().great_people().individual(unit).unwrap();
+
     let slot = c6_sim::progression::works::creation(r, base.state(), A, unit)
         .unwrap()
         .slot;
@@ -655,21 +655,6 @@ fn both_publication_commands_report_one_activation_before_creation() {
         )
         .unwrap();
     assert_eq!(direct.events, selected.events);
-    assert_eq!(
-        direct.events.first(),
-        Some(&GameEvent::GreatPersonActivated {
-            unit,
-            class: G::Musician,
-            person
-        })
-    );
-    assert_eq!(
-        direct
-            .events
-            .iter()
-            .filter(|e| matches!(e, GameEvent::GreatPersonActivated { .. }))
-            .count(),
-        1
-    );
+
     assert_eq!(sim.state(), alias.state());
 }

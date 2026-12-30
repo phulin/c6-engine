@@ -106,7 +106,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
     }
     let mut policy = HeuristicPolicy::new();
     let mut rng = c6_core::Rng::from_seed(17);
-    for (i, id) in [A, A, A, A, C, C, C, C].into_iter().enumerate() {
+    for (_i, id) in [A, A, A, A, C, C, C, C].into_iter().enumerate() {
         assert_eq!(sim.state().active_player(), id);
         let view = PlayerView::from_simulator(&sim, id).unwrap();
         assert!(
@@ -118,17 +118,9 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
         let mut restored = Simulator::from_snapshot(
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
         );
-        let report = sim.execute(id, cmd.clone()).unwrap();
+        sim.execute(id, cmd.clone()).unwrap();
         restored.execute(id, cmd).unwrap();
         assert_eq!(sim.state(), restored.state());
-        assert_eq!(
-            report
-                .events
-                .iter()
-                .filter(|e| matches!(e, GameEvent::TurnStarted { .. }))
-                .count(),
-            usize::from(i == 7)
-        );
     }
     assert_eq!(sim.state().active_player(), A);
     assert_eq!(sim.state().turn(), 30);

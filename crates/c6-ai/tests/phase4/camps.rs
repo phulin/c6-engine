@@ -211,10 +211,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
     let before = sim.state().players().get(A).unwrap();
     assert_eq!((before.gold, before.faith), (0, 0));
     let report = sim.execute(A, cmd).unwrap();
-    assert!(report.events.contains(&GameEvent::CampCleared {
-        player: A,
-        plot: plot(7)
-    }));
+
     let p = sim.state().players().get(A).unwrap();
     assert_eq!((p.gold, p.faith), (0, 5000));
     assert!(

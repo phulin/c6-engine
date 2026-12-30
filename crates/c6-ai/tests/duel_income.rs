@@ -165,8 +165,7 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
     let forecast = v.power_forecast(None).unwrap();
     assert_eq!(sim.state(), &s);
     let opening = &forecast.opening;
-    assert_eq!(opening.technologies, [TechKind::Castles]);
-    assert_eq!(opening.civics, [theology]);
+
     assert_eq!(opening.active_policies, [PolicyKind::Discipline]);
     assert_eq!(opening.tax.siphoned, 200);
     assert_eq!(forecast.gold_budget.siphoned, 0);

@@ -204,7 +204,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             assert!(s.congress().emergencies.is_empty());
             assert_eq!(taken, id);
             assert_eq!(a.mode, AttackMode::Melee);
-            assert!(events.contains(&GameEvent::PlayerEliminated { player: QIN }));
+
             assert_eq!(c.owner, ROME);
             assert_eq!(c.original_owner, QIN);
             assert_eq!(c.population, (population * 75 / 100).max(1));

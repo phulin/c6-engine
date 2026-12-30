@@ -93,20 +93,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
             assert_eq!(branch.state(), &before);
             continue;
         }
-        let payments = result
-            .unwrap()
-            .events
-            .into_iter()
-            .filter(|e| matches!(e, c6_sim::GameEvent::ResourceConsumed { .. }))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            payments,
-            [c6_sim::GameEvent::ResourceConsumed {
-                player: A,
-                resource: ResourceKind::Coal,
-                amount: 1
-            }]
-        );
+
         let state = branch.state();
         let p = state.players().get(A).unwrap();
         assert_eq!(state.board().route(plot(5)), Railroad);

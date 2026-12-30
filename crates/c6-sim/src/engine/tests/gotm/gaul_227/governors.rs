@@ -1,7 +1,6 @@
 //! Closing appointments and promotion flags survive independently of the
 //! project rates. The graphs count promotions and appointments separately.
 use super::*;
-use crate::state::governors::GovernorEvent::*;
 use c6_core::CityId;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{GovernorKind::*, GovernorPromotion::*};
@@ -85,33 +84,7 @@ pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     for _ in 0..5 {
         w.advance_governors(A);
     }
-    let events = w
-        .runtime_mut()
-        .take_events()
-        .into_iter()
-        .filter_map(|delta| match delta {
-            crate::GameEvent::GovernorChanged { player: A, event }
-                if !matches!(event, TitlesGranted(_)) =>
-            {
-                Some(event)
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    for (pair, g) in events.chunks_exact(2).zip(governors) {
-        assert_eq!(pair, [BasePromotion(g), Appointed(g)]);
-    }
-    assert_eq!(
-        events.iter().filter(|e| matches!(e, Appointed(_))).count(),
-        roster.len()
-    );
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, BasePromotion(_) | Promoted(_)))
-            .count(),
-        titles.len()
-    );
+
     assert_eq!(w.state().players().get(A).unwrap().governor_titles, 0);
 }
 

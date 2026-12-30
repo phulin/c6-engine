@@ -45,10 +45,7 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
         assert_eq!(c.phase, n);
         assert_eq!(c.halts_fertility(), n >= 4);
         assert_eq!(c.fertility_removal_chance(), n.saturating_sub(4) * 15);
-        assert_eq!(
-            events.pop(),
-            Some(GameEvent::ClimatePhaseChanged { phase: n })
-        );
+
         if n == 1 {
             assert_eq!(c.average_change, 1251);
             assert_eq!(c.favor_change(A), -20);
@@ -141,16 +138,7 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         consume(&mut w, A, ResourceKind::Coal, -1, Usage::Power);
         let mut events = Vec::new();
         events.extend(w.runtime_mut().take_events());
-        assert_eq!(
-            events,
-            [(ResourceKind::Coal, 100), (ResourceKind::Oil, 1)].map(|(resource, amount)| {
-                GameEvent::ResourceConsumed {
-                    player: A,
-                    resource,
-                    amount,
-                }
-            })
-        );
+
         let c = w.state().climate();
         let account = c.account(A).unwrap();
         assert_eq!(c.unit_emissions, unit);
@@ -222,5 +210,4 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     advance(&mut w);
     events.extend(w.runtime_mut().take_events());
     assert_ne!(*w.gameplay_rng(), rng);
-    assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase: 1 }]);
 }

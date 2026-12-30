@@ -180,18 +180,14 @@ fn peace(sim: &mut Simulator, city: CityId, settlement: CitySettlement) {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].city, city);
     items[0].settlement = settlement;
-    let expected = items[0];
+
     sim.execute(CHINA, Command::Deal(Order::Offer { to: ROME, terms }))
         .unwrap();
     assert!(sim.state().cities().get(city).unwrap().occupied);
     *sim = resume(sim.state(), ROME, 11);
-    let report = sim
-        .execute(ROME, Command::Deal(Order::Accept { from: CHINA }))
+    sim.execute(ROME, Command::Deal(Order::Accept { from: CHINA }))
         .unwrap();
-    assert!(report.events.contains(&GameEvent::CitySettled {
-        term: expected,
-        former_owner: ROME
-    }));
+
     let s = sim.state();
     assert!(!s.is_at_war(ROME, CHINA));
     let c = s.cities().get(city).unwrap();

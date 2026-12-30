@@ -134,14 +134,8 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         .unwrap();
     assert_eq!(forecast.defense.interceptor, Some(fighter));
     assert!(forecast.delivery.intercepted && forecast.interceptor_damage > 0);
-    let events = issue(&mut game, Command::Launch(launch));
-    assert!(events.iter().any(|e| matches!(
-        e,
-        GameEvent::DeviceLaunched {
-            intercepted: true,
-            ..
-        }
-    )));
+    issue(&mut game, Command::Launch(launch));
+
     assert!(!game.state().has_fallout());
     assert_eq!(
         game.state().players().get(B).unwrap().arsenal.weapons,

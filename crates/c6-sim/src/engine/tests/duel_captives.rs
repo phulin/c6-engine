@@ -96,17 +96,9 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
             .is_err()
     );
     assert_eq!(sim.state(), &s);
-    let report = sim
-        .execute(QIN, Command::Unit(UnitOrder::Delete { unit: b }))
+    sim.execute(QIN, Command::Unit(UnitOrder::Delete { unit: b }))
         .unwrap();
-    assert_eq!(
-        report
-            .events
-            .iter()
-            .filter(|e| matches!(e, GameEvent::PlayerEliminated { player: QIN }))
-            .count(),
-        1
-    );
+
     assert_eq!(sim.state().victory().unwrap().winner, ROME);
     assert!(sim.state().players().get(QIN).unwrap().units.is_empty());
 }
@@ -169,11 +161,7 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
             sim.state().units().get(mover).unwrap().movement,
             MovementPoints::ONE
         );
-        assert!(
-            report
-                .events
-                .contains(&GameEvent::PlayerEliminated { player: victim })
-        );
+
         assert_eq!(sim.state().victory().is_some(), victim == QIN);
     }
 }

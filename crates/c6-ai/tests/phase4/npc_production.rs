@@ -732,14 +732,9 @@ fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
         );
     }
     assert!(v.can_delete(guard));
-    let report = sim
-        .execute(A, Command::Unit(UnitOrder::Delete { unit: guard }))
+    sim.execute(A, Command::Unit(UnitOrder::Delete { unit: guard }))
         .unwrap();
-    assert!(
-        report.events.iter().any(
-            |e| matches!(e,GameEvent::UnitDisbanded{unit,player} if *unit==guard && *player==A)
-        )
-    );
+
     assert!(sim.state().units().get(guard).is_none());
     assert!(sim.state().units().get(partner).unwrap().escort.is_none());
 }

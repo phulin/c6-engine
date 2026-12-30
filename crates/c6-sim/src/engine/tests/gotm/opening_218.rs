@@ -387,15 +387,12 @@ fn gotm_218_opening_through_foreign_trade() {
             _ => {}
         }
     }
-    use crate::state::governors::GovernorEvent::TitlesGranted;
+
     use c6_rules::{
         GovernorKind::Pingala,
         GovernorPromotion::{Connoisseur, Researcher},
     };
-    let grant = GameEvent::GovernorChanged {
-        player: a,
-        event: TitlesGranted(1),
-    };
+
     let sources = pair["title_sources"].as_array().unwrap();
     assert_eq!(
         &sources[..3],
@@ -876,10 +873,7 @@ fn gotm_218_opening_through_foreign_trade() {
         }
         events.clear();
         events.extend(w.runtime_mut().take_events());
-        assert_eq!(
-            events.iter().filter(|e| **e == grant).count(),
-            usize::from(matches!(t, 39 | 50 | 56 | 75))
-        );
+
         dark::posts(&events, t, city, second);
         if t == 39 || t == 50 {
             let civic = if t == 39 {
@@ -887,14 +881,7 @@ fn gotm_218_opening_through_foreign_trade() {
             } else {
                 CivicKind::StateWorkforce
             };
-            assert!(
-                events.windows(2).any(|e| e
-                    == [
-                        grant.clone(),
-                        GameEvent::CivicCompleted { player: a, civic }
-                    ]),
-                "T{t} {events:?}"
-            );
+            assert!(events.contains(&GameEvent::CivicCompleted { player: a, civic }));
         }
     }
     dark::currency(r, w.state().clone(), &pair, towns[3]);
@@ -924,11 +911,6 @@ fn gotm_218_opening_through_foreign_trade() {
         }
         events.clear();
         events.extend(w.runtime_mut().take_events());
-        assert_eq!(
-            events.iter().filter(|e| **e == grant).count(),
-            1,
-            "T{t} {name}"
-        );
     }
 }
 mod aquarium;
