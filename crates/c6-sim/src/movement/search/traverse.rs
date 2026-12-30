@@ -70,8 +70,7 @@ impl Query<'_> {
             if active.lead.denied(edge) {
                 return;
             }
-            let raw = costs[a.plot.index()]
-                .get_or_init(|| self.nav.map.row(self.geom, active.lead, a.plot))[edge.dir];
+            let raw = costs[a.plot.index()][edge.dir];
             if raw == u16::MAX {
                 return;
             }

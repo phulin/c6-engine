@@ -1283,6 +1283,13 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
+    fn include_movement_class(&mut self, id: UnitId) {
+        if let Some(map) = self.runtime.map.get_mut()
+            && let Some(u) = self.state.units().get(id)
+        {
+            crate::movement::navigation::LiveMap::include_unit(map, self.rules, self.state, u);
+        }
+    }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
         self.operation(|this| {
             let rt = &mut *this.runtime;
@@ -1295,6 +1302,7 @@ impl WorldMut<'_> {
                 return;
             }
             this.settle();
+            this.include_movement_class(id);
             let u = *this.unit(id);
             crate::engine::arrivals::arrive(this, Some((id, u.owner)), from, to);
             visibility::units::unit(this, u, from.is_some_and(|p| p.is_some()), true, scout);

@@ -15,20 +15,18 @@ fn stamp() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-use super::super::profile::{Edge, Member, MoveClass};
-use std::sync::{Arc, Mutex, OnceLock};
-pub(in crate::movement) type Costs = Arc<Vec<OnceLock<[u16; 6]>>>;
-#[derive(Default, Debug)]
-struct Prices(Mutex<Vec<(MoveClass, Costs)>>);
-impl Clone for Prices {
-    fn clone(&self) -> Self {
-        Self(Mutex::new(self.0.lock().unwrap().clone()))
-    }
+use super::super::profile::{Edge, Member};
+use std::sync::Arc;
+
+#[derive(Clone, Debug)]
+struct EntryCosts {
+    member: Member,
+    rows: Arc<Vec<[u16; 6]>>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct LiveMap {
-    prices: Prices,
+    prices: Vec<EntryCosts>,
     tiles: Vec<TileNav>,
     sites: Vec<Site>,
     /// Sites with a zone of control or a tunnel, in plot order.
@@ -46,22 +44,38 @@ fn is_source(s: Site) -> bool {
 }
 
 impl LiveMap {
-    pub(in crate::movement) fn costs(&self, m: Member) -> Costs {
-        let mut prices = self.prices.0.lock().unwrap();
-        let class = m.movement_class();
-        if let Some((_, rows)) = prices.iter().find(|(c, _)| *c == class) {
-            return rows.clone();
-        }
-        let rows = Arc::new(vec![OnceLock::new(); self.plot_count()]);
-        prices.push((class, rows.clone()));
-        rows
+    pub(in crate::movement) fn costs(&self, m: Member) -> Option<&[[u16; 6]]> {
+        self.prices
+            .iter()
+            .find(|p| p.member.movement_class() == m.movement_class())
+            .map(|p| p.rows.as_slice())
     }
-    pub(in crate::movement) fn row(
-        &self,
-        g: &c6_core::HexGeometry,
-        m: Member,
-        p: PlotId,
-    ) -> [u16; 6] {
+
+    fn add_class(&mut self, s: &GameState, member: Member) {
+        let rows = (0..self.plot_count())
+            .map(|i| self.row(s.board().geometry(), member, PlotId::from_index(i)))
+            .collect();
+        self.prices.push(EntryCosts {
+            member,
+            rows: Arc::new(rows),
+        });
+    }
+
+    pub(crate) fn include_unit(
+        map: &mut Arc<Self>,
+        r: &CompiledRules,
+        s: &GameState,
+        unit: &crate::state::Unit,
+    ) {
+        if unit.plot.is_some()
+            && let Ok(m) = Member::resolve(r, s, unit)
+            && map.costs(m).is_none()
+        {
+            Arc::make_mut(map).add_class(s, m);
+        }
+    }
+
+    fn row(&self, g: &c6_core::HexGeometry, m: Member, p: PlotId) -> [u16; 6] {
         let from = self.tile(p);
         let mut costs = [u16::MAX; 6];
         for (dir, to) in g.neighbors_raw(p).into_iter().enumerate() {
@@ -88,7 +102,7 @@ impl LiveMap {
     pub fn build(r: &CompiledRules, s: &GameState) -> Self {
         let plots = (0..s.board().plot_count()).map(PlotId::from_index);
         let mut map = Self {
-            prices: Prices::default(),
+            prices: Vec::new(),
             tiles: plots.clone().map(|p| TileNav::live(r, s, p)).collect(),
             sites: plots.clone().map(|p| Site::live(r, s, p)).collect(),
             sources: Vec::new(),
@@ -101,6 +115,14 @@ impl LiveMap {
         map.sources = plots.filter(|&p| is_source(map.site(p))).collect();
         map.rescan_minimum();
         map.link(r, s);
+        for (_, unit) in s.units().iter() {
+            if unit.plot.is_some()
+                && let Ok(m) = Member::resolve(r, s, unit)
+                && map.costs(m).is_none()
+            {
+                map.add_class(s, m);
+            }
+        }
         map
     }
 
@@ -116,15 +138,6 @@ impl LiveMap {
         let mut reshaped = false;
         for &p in plots {
             let i = p.index();
-            for (_, rows) in self.prices.0.get_mut().unwrap() {
-                let rows = Arc::make_mut(rows);
-                rows[i].take();
-                for n in s.board().geometry().neighbors_raw(p) {
-                    if n.is_some() {
-                        rows[n.index()].take();
-                    }
-                }
-            }
             let (tile, site) = (TileNav::live(r, s, p), Site::live(r, s, p));
             let old = std::mem::replace(&mut self.tiles[i], tile);
             let was = std::mem::replace(&mut self.sites[i], site);
@@ -138,6 +151,15 @@ impl LiveMap {
             }
             raised |= old.minimum().q8() == self.minimum && tile.minimum() > old.minimum();
             self.minimum = self.minimum.min(tile.minimum().q8());
+        }
+        let g = s.board().geometry();
+        for &p in plots {
+            for n in g.neighborhood(p, 1) {
+                for j in 0..self.prices.len() {
+                    let row = self.row(g, self.prices[j].member, n);
+                    Arc::make_mut(&mut self.prices[j].rows)[n.index()] = row;
+                }
+            }
         }
         self.version = stamp();
         if raised {
@@ -207,6 +229,11 @@ impl LiveMap {
                     fresh.tiles[i],
                     fresh.sites[i]
                 ));
+            }
+        }
+        for class in &fresh.prices {
+            if self.costs(class.member) != Some(class.rows.as_slice()) {
+                return Err("live entry costs drifted".into());
             }
         }
         if self.tiles.len() != fresh.tiles.len()

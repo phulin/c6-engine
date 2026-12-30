@@ -13,7 +13,6 @@ use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, Pl
 use c6_rules::{CompiledRules, Domain};
 
 mod live;
-pub(super) use live::Costs;
 pub(crate) use live::LiveMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
