@@ -1,6 +1,6 @@
 //! Production eligibility, pricing, completion and builder improvements.
 
-mod improvements;
+pub(super) mod improvements;
 mod products;
 mod projects;
 use super::{queue, stockpile};

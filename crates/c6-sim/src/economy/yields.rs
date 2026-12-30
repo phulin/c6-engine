@@ -18,14 +18,39 @@ use income::{rate, ticks};
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
-// Appeal is a prerequisite of some yields. Separate cells allow that read
-// without entering the yield calculation again.
 #[derive(Default, Clone)]
 pub(crate) struct TileDerived {
-    pub(crate) appeal: std::sync::OnceLock<i32>,
-    pub(super) adjacency: std::sync::OnceLock<Yields>,
-    pub(super) jobs: std::sync::OnceLock<super::citizens::Jobs>,
-    natural: std::sync::OnceLock<Yields>,
+    pub(crate) appeal: i32,
+    pub(super) adjacency: Yields,
+    pub(super) jobs: super::citizens::Jobs,
+    natural: Yields,
+}
+
+impl TileDerived {
+    pub(crate) fn build(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+        let b = s.board();
+        let actor = b.owner(p);
+        let jobs = if b.wonder(p).is_some() || b.wonder_site(p).is_some() || b.is_impassable(p) {
+            Default::default()
+        } else {
+            super::citizens::specialists(r, s, p).unwrap_or_else(|| super::citizens::Jobs {
+                capacity: 1,
+                yields: tile::<false>(r, s, p, actor),
+            })
+        };
+        let adjacency = b
+            .district(p)
+            .and_then(|id| s.districts().get(id))
+            .map_or(Yields::ZERO, |d| {
+                super::adjacency::at_event(r, s, d.kind, p, None)
+            });
+        Self {
+            appeal: s.tile(p).appeal,
+            jobs,
+            adjacency,
+            natural: tile::<true>(r, s, p, actor),
+        }
+    }
 }
 
 /// Plot output in hundredths. The observer supplies technology on neutral land.
@@ -36,7 +61,7 @@ pub fn plot_yields(
     observer: Option<PlayerId>,
 ) -> Yields {
     if state.board().owner(plot).is_some() {
-        return harvest(rules, state, plot, observer).yields;
+        return state.tile(plot).jobs.yields;
     }
     tile::<false>(rules, state, plot, observer)
 }
@@ -51,29 +76,11 @@ pub(crate) fn developed_yields(
 ) -> Yields {
     let natural = || tile::<true>(r, s, p, Some(actor));
     let base = if s.board().owner(p).is_some() {
-        *s.tile(p).natural.get_or_init(natural)
+        s.tile(p).natural
     } else {
         natural()
     };
     plot_yields(r, s, p, Some(actor)) - base
-}
-
-pub(super) fn harvest(
-    r: &CompiledRules,
-    s: &GameState,
-    p: PlotId,
-    actor: Option<PlayerId>,
-) -> super::citizens::Jobs {
-    *s.tile(p).jobs.get_or_init(|| {
-        let b = s.board();
-        if b.wonder(p).is_some() || b.wonder_site(p).is_some() || b.is_impassable(p) {
-            return Default::default();
-        }
-        super::citizens::specialists(r, s, p).unwrap_or_else(|| super::citizens::Jobs {
-            capacity: 1,
-            yields: tile::<false>(r, s, p, actor),
-        })
-    })
 }
 
 fn tile<const NATURAL: bool>(
@@ -604,19 +611,20 @@ fn opening_for_item(
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
     };
-    let parts = parts(rules, state, city);
+    let parts = parts(state, city);
     finish(rules, state, city, parts, item)
 }
 
 pub(crate) struct CityParts {
-    pub(crate) owner: PlayerId,
     fixed: Yields,
     worked: Yields,
     routes: trade::RouteYieldsQ8,
     envoys: super::envoys::Schedule,
 }
-fn parts<'a>(r: &CompiledRules, s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
-    s.derived().parts[c.id.index()].get_or_init(|| std::sync::Arc::new(build_parts(r, s, c)))
+fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
+    s.derived().parts[c.id.index()]
+        .as_deref()
+        .expect("settled city")
 }
 fn worked(r: &CompiledRules, s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> Yields {
     let mut y = Yields::ZERO;
@@ -627,7 +635,11 @@ fn worked(r: &CompiledRules, s: &GameState, c: &crate::state::City, workers: &[P
     }
     y
 }
-fn build_parts(rules: &CompiledRules, state: &GameState, city: &crate::state::City) -> CityParts {
+pub(crate) fn build_parts(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &crate::state::City,
+) -> CityParts {
     let city_id = city.id;
     let output = |p| plot_yields(rules, state, p, Some(city.owner));
     let mut y = output(city.plot);
@@ -711,7 +723,6 @@ fn build_parts(rules: &CompiledRules, state: &GameState, city: &crate::state::Ci
     }
 
     CityParts {
-        owner: city.owner,
         fixed: y,
         worked: worked(rules, state, city, &city.worked_plots),
         routes: trade::city_income(rules, state, city_id),
@@ -725,7 +736,7 @@ pub(super) fn food_surplus(
     c: &crate::state::City,
     workers: &[PlotId],
 ) -> i64 {
-    let part = parts(r, s, c);
+    let part = parts(s, c);
     let ctx = Evaluation::for_city(r, s, c.owner, c.id);
     let (envoys, kilwa, _) = part.envoys.yields(r, c, c.active_order().map(|o| o.item));
     let food = part.fixed.food + worked(r, s, c, workers).food + envoys.food;

@@ -60,7 +60,7 @@ fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     {
         return None;
     }
-    let jobs = super::yields::harvest(r, s, p, Some(c.owner));
+    let jobs = s.tile(p).jobs;
     let y = jobs.yields;
     (jobs.capacity > 0
         && [y.food, y.production, y.gold, y.science, y.culture, y.faith]

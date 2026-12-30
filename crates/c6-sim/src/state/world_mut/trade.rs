@@ -245,11 +245,13 @@ impl WorldMut<'_> {
             if let Some(route) = this.state.trade_routes.get_mut(id) {
                 let old = (route.owner, route.path.clone());
                 edit(route);
+                let owner = route.owner;
                 if route.owner != old.0 || route.path != old.1 {
                     let new = (route.owner, route.path.clone());
                     this.update_trade_traffic(old.0, &old.1, false);
                     this.update_trade_traffic(new.0, &new.1, true);
                 }
+                this.state.changed(Change::Trade(owner));
             }
         })
     }

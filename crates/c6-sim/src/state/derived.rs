@@ -5,7 +5,10 @@ use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
-pub(super) struct Cache(OnceLock<Arc<Derived>>, Vec<Change>);
+pub(super) struct Cache {
+    values: OnceLock<Arc<Derived>>,
+    pending: Vec<Change>,
+}
 
 // Storage and initialization history are never part of simulation identity.
 impl PartialEq for Cache {
@@ -46,17 +49,19 @@ pub(crate) struct Derived {
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
     pub(crate) floods: crate::economy::trade::Floods,
-    pub(crate) neighbors: Vec<OnceLock<Vec<(CityId, u32)>>>,
-    pub(crate) supply: Vec<[OnceLock<Arc<[crate::economy::luxuries::Supply; 64]>>; 2]>,
-    tiles: OnceLock<Arc<Vec<crate::economy::TileDerived>>>,
+    pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
+    pub(crate) supply: Arc<Vec<[[crate::economy::luxuries::Supply; 64]; 2]>>,
+    tiles: Arc<Vec<crate::economy::TileDerived>>,
 
-    pub(crate) sites: Vec<OnceLock<Arc<crate::economy::sites::Sites>>>,
-    pub(crate) parts: Vec<OnceLock<Arc<crate::economy::CityParts>>>,
+    pub(crate) sites: Vec<Option<Arc<crate::economy::sites::Sites>>>,
+    pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
 #[derive(Clone, Copy)]
 pub(super) enum Change {
     Kind(UnitId),
+    Account(PlayerId),
+    Chart(PlotId),
     Tile(PlotId),
     UnitStats(PlotId),
     Climate,
@@ -97,50 +102,50 @@ impl Derived {
 }
 impl GameState {
     pub(crate) fn derived(&self) -> &Derived {
-        self.derived.0.get_or_init(|| {
+        self.derived.values.get_or_init(|| {
             // During bootstrap the later phases read earlier ones through
             // ordinary GameState accessors. Publish the completed store once.
             let mut work = self.clone();
             work.derived = Cache::default();
             work.derived
-                .0
+                .values
                 .set(Arc::new(Derived {
                     branch: Branch::new(),
                     tick: 0,
                     diplomacy: 0,
                     economy: 0,
                     blocks: vec![0; self.board().plot_count().div_ceil(64)],
-                    sites: vec![OnceLock::new(); self.cities().slot_count()],
-                    parts: vec![OnceLock::new(); self.cities().slot_count()],
-                    tiles: OnceLock::new(),
+                    sites: Vec::new(),
+                    parts: Vec::new(),
+                    tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
                     effects: Default::default(),
                     tile_tick: vec![0; self.board().plot_count()],
                     player_tick: vec![0; self.players().slot_count()],
                     city_tick: vec![0; self.cities().slot_count()],
                     units: Arc::new(UnitIndex::new(self)),
                     floods: Default::default(),
-                    neighbors: vec![OnceLock::new(); self.cities().slot_count()],
-                    supply: vec![Default::default(); self.players().slot_count()],
+                    neighbors: Vec::new(),
+                    supply: Default::default(),
                 }))
                 .ok();
             work.rebuild(true, &[]);
-            work.derived.0.take().unwrap()
+            work.derived.values.take().unwrap()
         })
     }
     fn derived_mut(&mut self) -> &mut Derived {
-        Arc::make_mut(self.derived.0.get_mut().unwrap())
+        Arc::make_mut(self.derived.values.get_mut().unwrap())
     }
 
     pub(super) fn settle(&mut self) {
-        if self.derived.1.is_empty() {
+        if self.derived.pending.is_empty() {
             return;
         }
-        let mut changes = std::mem::take(&mut self.derived.1);
+        let mut changes = std::mem::take(&mut self.derived.pending);
         if self.derived.warm() {
             self.rebuild(false, &changes);
         }
         changes.clear();
-        self.derived.1 = changes;
+        self.derived.pending = changes;
     }
 
     fn rebuild(&mut self, initial: bool, changes: &[Change]) {
@@ -167,91 +172,146 @@ impl GameState {
             );
             self.derived_mut().effects = effects;
         }
+
+        if !initial && changes.iter().all(|c| matches!(c, Kind(_))) {
+            return;
+        }
+        let r = self.content.compiled();
+        let topology = initial || changes.iter().any(|c| matches!(c, Cities));
+        let climate = changes.iter().any(|c| matches!(c, Climate));
+        let trade = changes.iter().any(|c| matches!(c, Trade(_) | Posts));
+        let global = all || climate;
+        let changed: Vec<_> = changes
+            .iter()
+            .filter_map(|c| if let Tile(p) = c { Some(*p) } else { None })
+            .collect();
+        let geom = self.board().geometry();
+        let mut plots = BitSet::new(self.board().plot_count());
+        let mut mark = |p: PlotId| {
+            if self.board().owner(p).is_some() {
+                plots.insert(p.index());
+            }
+        };
+        if global {
+            for i in 0..self.board().plot_count() {
+                mark(PlotId::from_index(i));
+            }
+        } else {
+            for &p in &changed {
+                for n in geom.neighborhood(p, r.modifiers.plot_radius) {
+                    mark(n);
+                }
+            }
+            for (id, c) in self.cities().iter() {
+                if !players.contains(&c.owner) && !cities.contains(&id) {
+                    continue;
+                }
+                for &p in &c.territory {
+                    mark(p);
+                    for n in geom
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                    {
+                        if self.board().city_owner(n) != Some(id) {
+                            mark(n);
+                        }
+                    }
+                }
+            }
+        }
+        // Appeal is an input to yields and district adjacency.
+        for i in plots.iter_ones() {
+            let appeal =
+                crate::progression::parks::calculate_appeal(r, self, PlotId::from_index(i));
+            Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
+        }
+        for i in plots.iter_ones() {
+            let tile = crate::economy::TileDerived::build(r, self, PlotId::from_index(i));
+            Arc::make_mut(&mut self.derived_mut().tiles)[i] = tile;
+        }
+
+        let slots = self.cities().slot_count();
+        let d = self.derived_mut();
+        d.parts.resize(slots, None);
+        d.sites.resize(slots, None);
+        d.neighbors.resize_with(slots, Vec::new);
+        for i in 0..slots {
+            let id = CityId::from_index(i);
+            let Some(c) = self.cities().get(id) else {
+                let d = self.derived_mut();
+                d.parts[i] = None;
+                d.sites[i] = None;
+                d.neighbors[i].clear();
+                continue;
+            };
+            // Routes can depend on either endpoint. Regional buildings
+            // and power can change production beyond the host city.
+            if global
+                || trade
+                || !cities.is_empty()
+                || !players.is_empty()
+                || c.territory.iter().any(|p| plots.contains(p.index()))
+                || changes
+                    .iter()
+                    .any(|ch| matches!(ch,Workers(city) if *city==id))
+            {
+                let part = crate::economy::build_parts(r, self, c);
+                self.derived_mut().parts[i] = Some(Arc::new(part));
+            }
+        }
+
+        for i in 0..slots {
+            let id = CityId::from_index(i);
+            let Some(c) = self.cities().get(id) else {
+                continue;
+            };
+            let full = global || cities.contains(&id) || players.contains(&c.owner);
+            if !full
+                && !changed.iter().any(|&p| {
+                    self.board().geometry().distance(c.plot, p) <= 5
+                        || self.board().city_owner(p) == Some(id)
+                })
+            {
+                continue;
+            }
+            let mut sites = self.derived_mut().sites[i].take();
+            let c = self.cities().get(id).unwrap();
+            let sites = sites
+                .get_or_insert_with(|| Arc::new(crate::economy::sites::Sites::new(r, self, c)));
+            Arc::make_mut(sites).update(self, c, full, &changed);
+            self.derived_mut().sites[i] = Some(Arc::clone(sites));
+        }
+        if topology {
+            for i in 0..slots {
+                if let Some(c) = self.cities().get(CityId::from_index(i)) {
+                    let neighbors = crate::diplomacy::loyalty::nearby(self, c);
+                    self.derived_mut().neighbors[i] = neighbors;
+                }
+            }
+        }
+        if global || trade || !players.is_empty() || !cities.is_empty() || !changed.is_empty() {
+            let mut supply = vec![
+                [[crate::economy::luxuries::Supply::default(); 64]; 2];
+                self.players().slot_count()
+            ];
+            for (id, p) in self.players().iter() {
+                supply[id.index()] =
+                    [false, true].map(|bonus| crate::economy::luxuries::count(r, self, p, bonus));
+            }
+            self.derived_mut().supply = Arc::new(supply);
+        }
     }
 
     pub(crate) fn tile(&self, p: PlotId) -> &crate::economy::TileDerived {
-        &self
-            .derived()
-            .tiles
-            .get_or_init(|| Arc::new(vec![Default::default(); self.board.plot_count()]))[p.index()]
+        &self.derived().tiles[p.index()]
     }
 
     pub(super) fn changed(&mut self, change: Change) {
-        if let Some(d) = self.derived.0.get_mut()
-            && matches!(
-                change,
-                Change::Player(_) | Change::City(_) | Change::Tile(_)
-            )
+        if let Change::Tile(p) | Change::Chart(p) = change
+            && let Some(d) = self.derived.values.get_mut()
         {
-            let d = Arc::make_mut(d);
-            match change {
-                Change::Tile(p) => {
-                    d.floods.tile(self.board.geometry(), p);
-                    for cell in &mut d.sites {
-                        if let Some(sites) = cell.get_mut()
-                            && self.board.geometry().distance(sites.center, p) <= 5
-                        {
-                            Arc::make_mut(sites).tile_changed(self.board.geometry(), p);
-                        }
-                    }
-                }
-                Change::Player(id) => {
-                    for cell in &mut d.sites {
-                        if cell.get().is_some_and(|sites| sites.owner == id) {
-                            cell.take();
-                        }
-                    }
-                }
-                Change::City(id) if id.is_some() => {
-                    if d.sites.len() <= id.index() {
-                        d.sites.resize_with(id.index() + 1, OnceLock::new);
-                    }
-                    d.sites[id.index()].take();
-                }
-                _ => {}
-            }
-            if let Some(tiles) = d.tiles.get_mut() {
-                let tiles = Arc::make_mut(tiles);
-                let geom = self.board.geometry();
-                let mut clear = |p: PlotId| tiles[p.index()] = Default::default();
-                match change {
-                    Change::Tile(p) => {
-                        let radius = self.content.compiled().modifiers.plot_radius;
-                        for n in geom.neighborhood(p, radius) {
-                            clear(n);
-                        }
-                    }
-                    Change::City(id) => {
-                        if let Some(c) = self.cities.get(id) {
-                            for &p in &c.territory {
-                                clear(p);
-                            }
-                        }
-                    }
-                    Change::Player(id) => {
-                        if let Some(player) = self.players.get(id) {
-                            for &city in &player.cities {
-                                if let Some(c) = self.cities.get(city) {
-                                    for &p in &c.territory {
-                                        clear(p);
-                                        // Adjacent foreign tiles can receive forestry and appeal.
-                                        for n in geom
-                                            .neighbors_raw(p)
-                                            .into_iter()
-                                            .filter_map(PlotId::into_option)
-                                        {
-                                            if self.board.owner(n) != Some(id) {
-                                                clear(n);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            Arc::make_mut(d).floods.tile(self.board.geometry(), p);
         }
         self.derived.changed(change);
     }
@@ -374,19 +434,25 @@ impl UnitIndex {
 
 impl Cache {
     pub(super) fn warm(&self) -> bool {
-        self.0.get().is_some()
+        self.values.get().is_some()
     }
     pub(super) fn changed(&mut self, change: Change) {
         if !matches!(
             change,
-            Change::Unit { .. } | Change::UnitStats(_) | Change::CityStatus(_)
+            Change::Unit { .. }
+                | Change::UnitStats(_)
+                | Change::CityStatus(_)
+                | Change::Account(_)
+                | Change::Chart(_)
         ) {
-            self.1.push(change);
+            self.pending.push(change);
         }
         if matches!(change, Change::Kind(_)) {
             return;
         }
-        let Some(d) = self.0.get_mut() else { return };
+        let Some(d) = self.values.get_mut() else {
+            return;
+        };
         let d = Arc::make_mut(d);
         d.tick += 1;
         let tick = d.tick;
@@ -410,77 +476,21 @@ impl Cache {
             d.economy = tick;
         }
 
-        if !matches!(
-            change,
-            Unit { .. } | UnitStats(_) | Workers(_) | CityStatus(_)
-        ) {
-            for pair in &mut d.supply {
-                for cell in pair {
-                    cell.take();
-                }
-            }
-        }
         if matches!(change, Relations(..) | Posts | Cities | Climate) {
             d.floods = Default::default();
         }
 
         match change {
-            Unit { .. } | UnitStats(_) | CityStatus(_) => {}
-            Workers(id) => {
-                d.parts[id.index()].take();
-            }
-            Player(id) => {
-                for cell in &mut d.parts {
-                    if cell.get().is_some_and(|p| p.owner == id) {
-                        cell.take();
-                    }
-                }
-            }
-            _ => {
-                if let City(id) = change
-                    && id.is_some()
-                    && id.index() >= d.parts.len()
-                {
-                    d.parts.resize_with(id.index() + 1, OnceLock::new);
-                }
-                for cell in &mut d.parts {
-                    cell.take();
-                }
-            }
-        }
-        match change {
             Tile(p) => {
                 mark(p);
             }
             UnitStats(p) => mark(p),
-            Player(id) => {
-                touch(&mut d.player_tick, id.index());
-                d.supply.resize_with(d.player_tick.len(), Default::default);
-            }
-            Workers(id) | CityStatus(id) => touch(&mut d.city_tick, id.index()),
-            Kind(_) | Posts => {}
-            Cities => {
-                d.neighbors.resize_with(d.city_tick.len(), OnceLock::new);
-                for cell in &mut d.neighbors {
-                    cell.take();
-                }
-            }
-            Trade(id) => touch(&mut d.player_tick, id.index()),
-            City(id) => {
-                touch(&mut d.city_tick, id.index());
-            }
-            Climate | Congress => {
-                for site in &mut d.sites {
-                    site.take();
-                }
-                d.tiles.take();
-            }
+            Player(id) | Trade(id) | Account(id) => touch(&mut d.player_tick, id.index()),
+            Workers(id) | CityStatus(id) | City(id) => touch(&mut d.city_tick, id.index()),
+            Chart(p) => mark(p),
+            Kind(_) | Posts | Climate | Congress | Cities => {}
             Relations(a, b) => {
                 d.diplomacy = tick;
-                for site in &mut d.sites {
-                    site.take();
-                }
-                d.tiles.take();
                 for id in [a, b] {
                     if id.is_some() {
                         touch(&mut d.player_tick, id.index());

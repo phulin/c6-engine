@@ -297,7 +297,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_treasury_precise(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
         self.operation(|this| {
-            this.state.changed(Change::Player(player));
+            this.state.changed(Change::Account(player));
             let Some(p) = this.state.players.get_mut(player) else {
                 return;
             };
@@ -371,7 +371,7 @@ impl<'a> WorldMut<'a> {
                         this.state.changed(Change::UnitStats(plot));
                     }
                     for plot in changed {
-                        this.state.changed(Change::Tile(plot));
+                        this.state.changed(Change::Chart(plot));
                     }
                 }
                 this.reconcile_post_reports(player, false);
@@ -390,7 +390,7 @@ impl<'a> WorldMut<'a> {
                 p.surveyed_without_resources.remove(plot.index());
                 p.remembered[plot.index()] = snapshot;
                 if discovered {
-                    this.state.changed(Change::Tile(plot));
+                    this.state.changed(Change::Chart(plot));
                 }
             }
         })

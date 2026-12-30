@@ -146,6 +146,19 @@ pub fn captured_identity_pressure_q8(
     pressure_for_owner(rules, state, city, captor, |_, _, _| {}).delta()
 }
 
+pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
+    let geom = state.board().geometry();
+
+    state
+        .cities()
+        .iter()
+        .filter_map(|(id, source)| {
+            let dist = geom.distance(city.plot, source.plot);
+            (dist <= LOYALTY_RADIUS + 1).then_some((id, dist))
+        })
+        .collect::<Vec<_>>()
+}
+
 fn pressure_for_owner(
     rules: &CompiledRules,
     state: &GameState,
@@ -194,26 +207,15 @@ fn pressure_for_owner(
         }
     }
 
-    let geom = state.board().geometry();
-    let nearby = || {
-        state
-            .cities()
-            .iter()
-            .filter_map(|(id, source)| {
-                let dist = geom.distance(city.plot, source.plot);
-                (dist <= LOYALTY_RADIUS + 1).then_some((id, dist))
-            })
-            .collect::<Vec<_>>()
-    };
     let hypothetical;
     let neighbors = if state
         .cities()
         .get(city.id)
         .is_some_and(|c| c.plot == city.plot)
     {
-        state.derived().neighbors[city.id.index()].get_or_init(nearby)
+        &state.derived().neighbors[city.id.index()]
     } else {
-        hypothetical = nearby();
+        hypothetical = nearby(state, city);
         &hypothetical
     };
     for &(id, dist) in neighbors {

@@ -14,13 +14,14 @@ pub fn district_adjacency_yields(
     plot: PlotId,
 ) -> Yields {
     let calculate = || at_event(rules, state, district_kind, plot, None);
-    if state
-        .board()
-        .district(plot)
-        .and_then(|id| state.districts().get(id))
-        .is_some_and(|d| d.kind == district_kind)
+    if state.board().owner(plot).is_some()
+        && state
+            .board()
+            .district(plot)
+            .and_then(|id| state.districts().get(id))
+            .is_some_and(|d| d.kind == district_kind)
     {
-        *state.tile(plot).adjacency.get_or_init(calculate)
+        state.tile(plot).adjacency
     } else {
         calculate()
     }

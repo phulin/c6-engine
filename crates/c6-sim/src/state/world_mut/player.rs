@@ -103,8 +103,29 @@ impl WorldMut<'_> {
         edit: impl FnOnce(&mut Player) -> R,
     ) -> Option<R> {
         self.operation(|this| {
-            let result = edit(this.state.players.get_mut(id)?);
-            this.state.changed(super::Change::Player(id));
+            let p = this.state.players.get_mut(id)?;
+            let inputs = |p: &Player| {
+                (
+                    p.facts.clone(),
+                    p.kind,
+                    p.alive,
+                    p.team,
+                    p.city_state,
+                    p.government_legacies,
+                    p.policy_adjacencies.clone(),
+                    p.transferred_bonuses.clone(),
+                    p.free_luxuries.clone(),
+                    p.cities.clone(),
+                )
+            };
+            let before = inputs(p);
+            let result = edit(p);
+            let change = if inputs(p) == before {
+                super::Change::Account(id)
+            } else {
+                super::Change::Player(id)
+            };
+            this.state.changed(change);
             Some(result)
         })
     }
