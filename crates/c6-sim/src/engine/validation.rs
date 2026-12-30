@@ -4,6 +4,7 @@ use crate::engine::{CommandError, Simulator};
 use crate::state::Phase;
 use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
+use progression::works;
 
 impl Simulator {
     // Only the preceding order can open an off-turn research or policy choice.
@@ -154,9 +155,15 @@ impl Dispatch<'_> {
                 crate::espionage::validate(r, s, actor, *order)?;
                 self.edit(|w| crate::espionage::apply(w, actor, *order))
             }
-            Command::GreatWork(order) => {
-                let prepared = progression::works::prepare(r, s, actor, *order)?;
-                self.edit(|w| progression::works::apply(w, prepared))
+            Command::GreatWork(works::Order::Create { creator, slot }) => {
+                let work = works::creation(r, s, actor, *creator)
+                    .filter(|work| work.slot == *slot)
+                    .ok_or("no compatible creation here")?;
+                self.edit(|w| works::create(w, work))
+            }
+            Command::GreatWork(works::Order::Move { from, to }) => {
+                let transfer = works::prepare_move(r, s, actor, *from, *to)?;
+                self.edit(|w| transfer.apply(w))
             }
             Command::Congress(order) => {
                 let op = diplomacy::congress::operations::prepare(r, s, actor, *order)?;

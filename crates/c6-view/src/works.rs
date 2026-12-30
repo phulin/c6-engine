@@ -44,12 +44,6 @@ impl PlayerView<'_> {
 
     /// Stock player choices include the art creation lock on both sides of a swap.
     pub fn can_move_work(&self, from: Slot, to: Slot) -> bool {
-        works::prepare(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            works::Order::Move { from, to },
-        )
-        .is_ok()
+        works::prepare_move(self.rules(), self.world.state(), self.actor, from, to).is_ok()
     }
 }

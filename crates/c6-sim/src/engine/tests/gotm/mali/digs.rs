@@ -212,12 +212,10 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
     // One possible swap of works 75 and 83. Only 2708's final grouping
     // and the change in city Tourism are known, not the transaction date.
     w.set_turn(195);
-    let swap = works::Order::Move {
-        from: last(a),
-        to: last(b),
-    };
-    let prepared = works::prepare(r, w.state(), MALI, swap).unwrap();
-    works::apply(&mut w, prepared);
+    let swap = (last(a), last(b));
+    works::prepare_move(r, w.state(), MALI, swap.0, swap.1)
+        .unwrap()
+        .apply(&mut w);
     assert_eq!(w.state().archaeology().excavations, before);
     assert_eq!([a, b].map(|city| output(w.state(), city)), [18, 9]);
     let row = pair["city_entities"]

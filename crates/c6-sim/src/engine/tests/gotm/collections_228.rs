@@ -819,21 +819,20 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
     for &from in &slots {
         for &to in &slots {
             assert_eq!(
-                works::prepare(r, w.state(), actor, works::Order::Move { from, to }).is_ok(),
+                works::prepare_move(r, w.state(), actor, from, to).is_ok(),
                 from != to
             );
         }
     }
     // Counterfactual at the finish. Removing the repeated origin at 3329
     // makes both Ancient artifacts count, despite the intervening Industrial one.
-    let order = works::Order::Move {
-        from: slots[1],
-        to: slots[10],
-    };
-    let prepared = works::prepare(r, w.state(), actor, order).unwrap();
-    works::apply(&mut w, prepared);
+    let order = (slots[1], slots[10]);
+    works::prepare_move(r, w.state(), actor, order.0, order.1)
+        .unwrap()
+        .apply(&mut w);
     assert_eq!(progress(w.state(), 3329, museum).matching, 2);
-    let prepared = works::prepare(r, w.state(), actor, order).unwrap();
-    works::apply(&mut w, prepared);
+    works::prepare_move(r, w.state(), actor, order.0, order.1)
+        .unwrap()
+        .apply(&mut w);
     assert_eq!(progress(w.state(), 3329, museum).matching, 1);
 }

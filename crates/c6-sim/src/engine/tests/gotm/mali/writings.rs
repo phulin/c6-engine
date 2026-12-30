@@ -133,14 +133,14 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             turn: 235
         })
     );
-    let transfer = works::Order::Move {
-        from: first.slot,
-        to: Slot {
+    let transfer = (
+        first.slot,
+        Slot {
             city: first_display,
             venue: Venue::Building(broadcast),
             index: 0,
         },
-    };
+    );
     // Isolate the two writings displayed at 2708 at submission. Their
     // creation dates and origins are known. Earlier display dates are not.
     let display = |w: &mut crate::WorldMut<'_>, city, index, key: &str, origin, turn| {
@@ -207,8 +207,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     // Retain the T234 musician. Supply Wells's arrival at his final venue.
     w.set_turn(240);
     culture::settle_tourism(&mut w, actor);
-    let prepared = works::prepare(r, w.state(), actor, transfer).unwrap();
-    works::apply(&mut w, prepared);
+    works::prepare_move(r, w.state(), actor, transfer.0, transfer.1)
+        .unwrap()
+        .apply(&mut w);
     refresh(&mut w);
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
@@ -498,15 +499,16 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
-            let transfer = works::Order::Move {
-                from: palace,
-                to: Slot {
+            let transfer = (
+                palace,
+                Slot {
                     index: ordinal,
                     ..first
                 },
-            };
-            let prepared = works::prepare(r, w.state(), actor, transfer).unwrap();
-            works::apply(&mut w, prepared);
+            );
+            works::prepare_move(r, w.state(), actor, transfer.0, transfer.1)
+                .unwrap()
+                .apply(&mut w);
             assert!(works::creation(r, w.state(), actor, composer).is_none());
         }
     }

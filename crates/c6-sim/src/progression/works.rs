@@ -576,21 +576,19 @@ fn at(state: &GameState, slot: Slot) -> Option<Work> {
         .copied()
 }
 
-pub enum Placement {
-    Create(Work),
-    Move {
-        work: Work,
-        to: Slot,
-        swap: Option<Work>,
-    },
+pub struct Transfer {
+    work: Work,
+    to: Slot,
+    swap: Option<Work>,
 }
 
-pub fn prepare(
+pub fn prepare_move(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
-    order: Order,
-) -> Result<Placement, &'static str> {
+    from: Slot,
+    to: Slot,
+) -> Result<Transfer, &'static str> {
     let owned = |slot: Slot| {
         state
             .cities()
@@ -598,73 +596,63 @@ pub fn prepare(
             .filter(|c| c.owner == actor)
             .ok_or("unavailable collection")
     };
-    match order {
-        Order::Create { creator, slot } => creation(rules, state, actor, creator)
-            .filter(|work| work.slot == slot)
-            .map(Placement::Create)
-            .ok_or("no compatible creation here"),
-        Order::Move { from, to } => {
-            let source = owned(from)?;
-            let dest = owned(to)?;
-            if from.index >= capacity(rules, source, from.venue) {
-                return Err("unavailable source slot");
-            }
-            let work = at(state, from).ok_or("no work here")?;
-            let status = overview::status(rules, source, work, state.turn());
-            if status == MoveStatus::IncompleteMuseum
-                || (work.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
-            {
-                return Err("artifacts require full museums");
-            }
-            if from == to
-                || status != MoveStatus::Available
-                || !accepts(rules, state, dest, to, work.kind, art(&work))
-            {
-                return Err("cannot move this work");
-            }
-            let swap = at(state, to);
-            if swap.is_some_and(|w| {
-                overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
-                    || !accepts(rules, state, source, from, w.kind, art(&w))
-            }) {
-                return Err("cannot swap these works");
-            }
-            Ok(Placement::Move { work, to, swap })
-        }
+    let source = owned(from)?;
+    let dest = owned(to)?;
+    if from.index >= capacity(rules, source, from.venue) {
+        return Err("unavailable source slot");
     }
+    let work = at(state, from).ok_or("no work here")?;
+    let status = overview::status(rules, source, work, state.turn());
+    if status == MoveStatus::IncompleteMuseum
+        || (work.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
+    {
+        return Err("artifacts require full museums");
+    }
+    if from == to
+        || status != MoveStatus::Available
+        || !accepts(rules, state, dest, to, work.kind, art(&work))
+    {
+        return Err("cannot move this work");
+    }
+    let swap = at(state, to);
+    if swap.is_some_and(|w| {
+        overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
+            || !accepts(rules, state, source, from, w.kind, art(&w))
+    }) {
+        return Err("cannot swap these works");
+    }
+    Ok(Transfer { work, to, swap })
 }
 
 /// Commit the selected work once for either activation command.
-pub(super) fn create(world: &mut WorldMut<'_>, work: Work) {
+pub(crate) fn create(world: &mut WorldMut<'_>, work: Work) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
     world.great_people_mut().created.push(id);
     world.edit_works(slot.city, |v| v.push(work));
-    inspire_if_themed(world,slot);
+    inspire_if_themed(world, slot);
     super::great_people::activated(world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
     super::great_people::finish_activation(world, creator, expended);
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
-    match placement {
-        Placement::Create(work) => create(world, work),
-        Placement::Move { work, to, swap } => {
-            let from = work.slot;
-            world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
-            // MOVE_GREAT_WORK checks the source collection while the
-            // destination is still empty, even within one building.
-            if let Some(b) = swap {
-                world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
-                let work = Work { slot: from, ..b };
-                world.edit_works(from.city, |v| v.push(work));
-                inspire_if_themed(world,from);
-            }
-            let work = Work { slot: to, ..work };
-            world.edit_works(to.city, |v| v.push(work));
-            inspire_if_themed(world,to);
+impl Transfer {
+    pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
+        let Self { work, to, swap } = self;
+        let from = work.slot;
+        world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
+        // MOVE_GREAT_WORK checks the source collection while the
+        // destination is still empty, even within one building.
+        if let Some(b) = swap {
+            world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
+            let work = Work { slot: from, ..b };
+            world.edit_works(from.city, |v| v.push(work));
+            inspire_if_themed(world, from);
         }
+        let work = Work { slot: to, ..work };
+        world.edit_works(to.city, |v| v.push(work));
+        inspire_if_themed(world, to);
     }
 }
 
@@ -831,17 +819,14 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     };
     world.edit_works(city, |v| v.push(work));
     world.set_turn(turn + 3);
-    let order = Order::Move { from, to };
-    assert!(prepare(rules, world.state(), actor, order).is_err());
+    assert!(prepare_move(rules, world.state(), actor, from, to).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    apply(
-        &mut world,
-        Placement::Move {
-            work,
-            to,
-            swap: None,
-        },
-    );
+    Transfer {
+        work,
+        to,
+        swap: None,
+    }
+    .apply(&mut world);
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }
