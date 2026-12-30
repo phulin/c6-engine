@@ -642,7 +642,7 @@ pub(super) fn run<const SINGLE: bool>(
             let Some(player) = state.players().get(u.owner) else {
                 return false;
             };
-            if policy == MovementPolicy::PREVIEW
+            if policy.attack == AttackPermission::Preview
                 && goal.is_none_or(|p| {
                     p.index() >= state.board().plot_count() || !player.visible.contains(p.index())
                 })
@@ -714,7 +714,12 @@ pub(super) fn run<const SINGLE: bool>(
     if let Some(g) = goal
         && landing.is_none()
         && g != start
-        && if policy.is_some_and(|p| p != MovementPolicy::MOVE) {
+        && if policy.is_some_and(|p| {
+            MovementPolicy {
+                danger: Danger::Ignore,
+                ..p
+            } != MovementPolicy::MOVE
+        }) {
             !regions.connected_terrain(geom, &nav, &profile, start, g)
         } else {
             !regions.connected(geom, &nav, &profile, start, g) || nav.conflict(&profile, g)
