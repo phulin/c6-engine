@@ -59,12 +59,9 @@ pub struct SightEdit<'a> {
 #[derive(Default, Debug, Clone)]
 pub(crate) struct Changes {
     pub eliminated: bool,
-
     pub supply_changed: bool,
     pub roster_changed: bool,
-
     pub random_access: bool,
-
     pub diplomacy: c6_core::BitMask64,
 }
 

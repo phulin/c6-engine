@@ -609,6 +609,9 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
     let before = player.tourism.dominant_over;
     settle_tourism(world, actor);
     let (s, rt) = world.split();
+    let Some(recipient) = rt.recipient else {
+        return;
+    };
     let progress = &s.players().get(actor).unwrap().tourism;
     for i in progress
         .dominant_over
@@ -616,7 +619,7 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
         .filter(|&i| !before.contains(i))
     {
         let rival = PlayerId::new(i as u32);
-        for recipient in [actor, rival] {
+        if recipient == actor || recipient == rival {
             rt.notify(
                 recipient,
                 Notice::CulturalDominanceNotice {
@@ -631,7 +634,7 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
     if let Some(turns @ 0..=10) = turns_until_culture_victory(s, actor) {
         // Teammates do not constrain the estimate, but receive the warning.
-        for recipient in std::iter::once(actor).chain(rivals(s, actor).map(|p| p.id)) {
+        if recipient == actor || rivals(s, actor).any(|p| p.id == recipient) {
             rt.notify(
                 recipient,
                 Notice::CultureVictorySoon {

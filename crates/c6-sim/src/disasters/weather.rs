@@ -108,7 +108,14 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
             lose_fertility(w, p, phase, &mut record);
         }
         impact.report(w, &mut record);
-        notice(w, history, record, &plots);
+        super::reports::notify(
+            w,
+            &plots,
+            Notice::WeatherNotice {
+                history,
+                event: record,
+            },
+        );
     } else {
         record.direction = placement::wind(w, center, true);
         let name = placement::name(w, center);
@@ -123,11 +130,13 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         });
         let mut affected = Vec::new();
         effects(w, event, &mut record, &mut affected, phase, 100);
-        notice(
+        super::reports::notify(
             w,
-            history,
-            record,
             &footprint(w.state().board(), center, event.hexes),
+            Notice::WeatherNotice {
+                history,
+                event: record,
+            },
         );
     }
     w.climate_mut().disasters.history.push(record);
@@ -203,11 +212,13 @@ pub(crate) fn resume_with_wind(
         if last {
             today.direction = None;
         }
-        notice(
+        super::reports::notify(
             w,
-            index,
-            today,
             &footprint(w.state().board(), record.current, event.hexes),
+            Notice::WeatherNotice {
+                history: index,
+                event: today,
+            },
         );
         {
             let c = w.climate_mut();
@@ -222,19 +233,6 @@ pub(crate) fn resume_with_wind(
 
 // IsStormRevealed and IsDroughtRevealed test any revealed plot in
 // the current footprint. Neither requires live visibility of the center.
-fn notice(w: &mut crate::WorldMut<'_>, history: usize, event: Occurrence, plots: &[PlotId]) {
-    let (s, rt) = w.split();
-
-    for (recipient, p) in s.players().iter() {
-        if p.alive
-            && p.kind == crate::state::PlayerKind::Major
-            && plots.iter().any(|q| p.discovered.contains(q.index()))
-        {
-            rt.notify(recipient, Notice::WeatherNotice { history, event });
-        }
-    }
-}
-
 fn effects(
     w: &mut WorldMut<'_>,
     event: Weather,

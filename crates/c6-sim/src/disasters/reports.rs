@@ -6,7 +6,7 @@ use crate::state::{
     GameState, PlayerKind,
     disasters::{EventLocation, Occurrence},
 };
-use c6_core::{CityId, PlayerId, PlotId};
+use c6_core::{CityId, PlotId};
 use c6_rules::{disasters::Source, weather::STORMS};
 use serde::{Deserialize, Serialize};
 
@@ -83,88 +83,44 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
     cities
 }
 
-fn revealed_majors(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlayerId> + '_ {
-    s.players().iter().filter_map(move |(id, p)| {
-        (p.alive && p.kind == PlayerKind::Major && p.discovered.contains(plot.index()))
-            .then_some(id)
-    })
-}
-
-pub(super) fn activity(w: &mut crate::WorldMut<'_>, plot: PlotId, active: bool) {
+pub(super) fn notify(w: &mut crate::WorldMut<'_>, plots: &[PlotId], notice: Notice) {
     let (s, rt) = w.split();
-    for recipient in revealed_majors(s, plot) {
-        rt.notify(recipient, Notice::VolcanoActivityNotice { plot, active });
+    if let Some(id) = rt.recipient
+        && let Some(p) = s.players().get(id)
+        && p.alive
+        && p.kind == PlayerKind::Major
+        && plots.iter().any(|q| p.discovered.contains(q.index()))
+    {
+        rt.notify(id, notice);
     }
 }
 
 pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
     let (s, rt) = w.split();
+    if rt.recipient.is_none() {
+        return;
+    }
     // Stop on the first rim revealed to anyone, even if the issuer only knows another rim.
-    for anchor in std::iter::once(event.plot).chain(events::other_rims(s.board(), event.plot)) {
-        let mut recipients = revealed_majors(s, anchor).peekable();
-        if recipients.peek().is_none() {
-            continue;
-        }
-        for recipient in recipients {
-            rt.notify(
-                recipient,
-                Notice::EruptionNotice {
-                    anchor,
-                    event: Occurrence {
-                        plot: anchor,
-                        current: anchor,
-                        ..event
-                    },
+    let anchor = std::iter::once(event.plot)
+        .chain(events::other_rims(s.board(), event.plot))
+        .find(|plot| {
+            s.players().iter().any(|(_, p)| {
+                p.alive && p.kind == PlayerKind::Major && p.discovered.contains(plot.index())
+            })
+        });
+    if let Some(anchor) = anchor {
+        notify(
+            w,
+            &[anchor],
+            Notice::EruptionNotice {
+                anchor,
+                event: Occurrence {
+                    plot: anchor,
+                    current: anchor,
+                    ..event
                 },
-            );
-        }
-        break;
-    }
-}
-
-/// A flood's summary is anchored on the first bank, but discovery
-/// of any floodplain on this river is enough to receive it.
-pub(super) fn flood(
-    w: &mut crate::WorldMut<'_>,
-    event: Occurrence,
-    banks: &[PlotId],
-    prevention: Option<PlotId>,
-) {
-    let (s, rt) = w.split();
-
-    for (recipient, player) in s.players().iter() {
-        if player.alive
-            && player.kind == PlayerKind::Major
-            && banks.iter().any(|p| player.discovered.contains(p.index()))
-        {
-            rt.notify(recipient, Notice::FloodNotice { event, prevention });
-        }
-    }
-}
-
-/// XP2 reports only the first avoided bank and checks that plot alone.
-pub(super) fn avoidance(
-    w: &mut crate::WorldMut<'_>,
-    plot: PlotId,
-    owner: PlayerId,
-    severity: c6_rules::disasters::Severity,
-) {
-    let (s, rt) = w.split();
-
-    for (recipient, player) in s.players().iter() {
-        if player.alive
-            && player.kind == PlayerKind::Major
-            && player.discovered.contains(plot.index())
-        {
-            rt.notify(
-                recipient,
-                Notice::FloodAvoided {
-                    plot,
-                    owner,
-                    severity,
-                },
-            );
-        }
+            },
+        );
     }
 }
 
@@ -276,7 +232,7 @@ mod tests {
             (PlayerKind::CityState, first),
         ] {
             let id = w.add_player(Player::new(
-                PlayerId::NONE,
+                c6_core::PlayerId::NONE,
                 String::new(),
                 kind,
                 96,

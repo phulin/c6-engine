@@ -71,7 +71,14 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
     let plot = s.climate().disasters.volcanoes[chosen].plot;
     let turn = s.turn();
     w.climate_mut().disasters.volcanoes[chosen].active_since = activate.then_some(turn);
-    super::reports::activity(w, plot, activate);
+    super::reports::notify(
+        w,
+        &[plot],
+        crate::Notice::VolcanoActivityNotice {
+            plot,
+            active: activate,
+        },
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -376,7 +383,16 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
                 {
                     if !notified {
                         let id = owner.id;
-                        super::reports::avoidance(w, bank, id, event.severity);
+                        // Only discovery of the first avoided bank counts.
+                        super::reports::notify(
+                            w,
+                            &[bank],
+                            crate::Notice::FloodAvoided {
+                                plot: bank,
+                                owner: id,
+                                severity: event.severity,
+                            },
+                        );
                         notified = true;
                     }
                 } else {
@@ -403,7 +419,15 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             + eruption_yields(w, event, &targets[split..])) as i32
     };
     if river.is_some() {
-        super::reports::flood(w, record, &targets, prevention);
+        // Any discovered floodplain on this river qualifies.
+        super::reports::notify(
+            w,
+            &targets,
+            crate::Notice::FloodNotice {
+                event: record,
+                prevention,
+            },
+        );
     } else {
         super::reports::eruption(w, record);
     }
