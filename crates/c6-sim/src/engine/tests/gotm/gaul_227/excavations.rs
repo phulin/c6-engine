@@ -110,7 +110,7 @@ fn gotm_227_excavation_reports_and_museum() {
         assert_eq!(artifact.origin, actor);
 
         assert!(matches!(
-            events[2],
+            events[1],
             GameEvent::EraScoreAwarded {
                 player: A,
                 points: 1,
@@ -257,10 +257,12 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         if actor == minor {
             assert!(news.is_empty());
         }
-        events.clear();
         archaeology::choose(&mut w, actor, actor).unwrap();
-        events.extend(w.runtime_mut().take_events());
-        if q == 26 {}
+        if q == 26 {
+            for id in [older, newer] {
+                assert!(w.state().units().get(id).is_none());
+            }
+        }
     }
 }
 

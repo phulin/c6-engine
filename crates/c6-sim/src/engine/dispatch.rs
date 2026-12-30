@@ -104,7 +104,13 @@ impl Simulator {
             | GameEvent::CultureVictorySoon { recipient, .. } => *recipient == actor,
             GameEvent::VillageReward(reward) => reward.player == actor,
             GameEvent::CityPlot(report) => report.player == actor,
-            GameEvent::ResearchBoosted { player, .. }
+            GameEvent::CityUnpowered { owner, .. } => *owner == actor,
+            GameEvent::Bankruptcy { player, .. }
+            | GameEvent::CoastalFloodMitigated { player, .. }
+            | GameEvent::NewBarbarianCamp { player, .. }
+            | GameEvent::SpyEscapeRequired { player, .. }
+            | GameEvent::SpyMissionResolved { player, .. }
+            | GameEvent::ResearchBoosted { player, .. }
             | GameEvent::CityLosingLoyalty { player, .. }
             | GameEvent::ArtifactChoiceRequired { player }
             | GameEvent::EnterpriseOpportunity { player, .. }
@@ -118,7 +124,20 @@ impl Simulator {
             GameEvent::CityReligion(report) => report.player == actor,
             GameEvent::CityGrowth(report) => report.player == actor,
             GameEvent::WonderNotice(report) => report.player == actor,
-            _ => true,
+            // Outcomes used to reconcile simulations, including off-turn actions.
+            GameEvent::Disaster(_)
+            | GameEvent::ConcertPerformed { .. }
+            | GameEvent::CityRebelled { .. }
+            | GameEvent::CombatResolved { .. }
+            | GameEvent::ProductionCompleted { .. }
+            | GameEvent::TechCompleted { .. }
+            | GameEvent::CivicCompleted { .. }
+            | GameEvent::WarDeclared { .. }
+            | GameEvent::PeaceMade { .. }
+            | GameEvent::VictoryAchieved { .. }
+            | GameEvent::UnitUpgraded { .. }
+            | GameEvent::EraScoreAwarded { .. }
+            | GameEvent::ProductionCredited { .. } => true,
         });
         Ok(CommandReport { events })
     }

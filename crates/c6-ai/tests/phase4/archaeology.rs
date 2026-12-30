@@ -175,7 +175,6 @@ fn purchase_dig_resume_choose_and_theme() {
             Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
         )
         .unwrap();
-        if i == 2 {}
         let city = sim.state().cities().get(city).unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let progress = view.museum_progress(city.id, d.museum).unwrap();

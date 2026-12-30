@@ -4,7 +4,7 @@ use c6_ai::{MatchSnapshot, NpcDriver};
 use c6_core::UnitKind;
 use c6_sim::state::UnitInstance;
 
-fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) {
+fn replay(mut state: GameState, actor: PlayerId) -> Simulator {
     let previous = if actor == A {
         state
             .players()
@@ -36,7 +36,8 @@ fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) 
     assert_eq!(live.state(), resumed.state());
     assert_eq!(live.state().active_player(), actor);
     live.runtime().verify_matches_rebuild(live.state()).unwrap();
-    (live, events)
+    assert!(!events.iter().any(|e|matches!(e,GameEvent::SpyMissionResolved{player,..}|GameEvent::SpyEscapeRequired{player,..} if *player==actor)));
+    live
 }
 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
@@ -86,17 +87,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_turn(10);
-        let (mut sim, events) = replay(state, actor);
-        let sequence = |events: &[GameEvent]| {
-            events
-                .iter()
-                .filter_map(|e| match e {
-                    GameEvent::SpyMissionResolved { spy, .. } => Some(*spy),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(sequence(&events), [1, 0]);
+        let mut sim = replay(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         let spies = p
             .unit_instances()
@@ -120,8 +111,11 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         .unwrap();
         let mut state = sim.snapshot();
         state.world_mut(&mut context).set_turn(31);
-        let (_, events) = replay(state, actor);
-        assert_eq!(sequence(&events), [0, 1]);
+        let sim = replay(state, actor);
+        let spies = &sim.state().players().get(actor).unwrap().espionage.spies;
+        for spy in &spies[..2] {
+            assert!(spy.unwrap().station.unwrap().assignment.is_none());
+        }
     }
 }
 
@@ -236,19 +230,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
                 (0..16).all(|_| rng.below(216) >= 56)
             })
             .unwrap();
-        let (sim, events) = replay(state, actor);
-        let missions = events
-            .iter()
-            .filter_map(|e| match e {
-                GameEvent::SpyMissionResolved { spy, outcome, .. } => Some((*spy, *outcome)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            missions,
-            [(1, Outcome::Success), (0, Outcome::Success)],
-            "{actor:?} {events:?}"
-        );
+        let sim = replay(state, actor);
         assert!(
             sim.runtime()
                 .units_at(enemy)

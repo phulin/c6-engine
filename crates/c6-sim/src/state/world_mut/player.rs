@@ -333,9 +333,7 @@ impl Player {
                 .into_iter()
                 .map(|g| self.governor_title_count(g))
                 .sum();
-            // ChangeGovernorPoints reports the requested delta and reopens
-            // title review even when the lifetime limit absorbs the award.
-
+            // Reopen review even when the lifetime limit absorbs the award.
             self.governors.considered = false;
             count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
         } else {

@@ -62,7 +62,7 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
 }
 
 #[test]
-fn direct_commands_resume_once_and_rejected_orders_do_not_resume() {
+fn barbarian_activation_waits_for_research_or_end_turn() {
     let (mut s, actor) = opening();
     let before = bincode::serialize(s.state()).unwrap();
     let invalid = Command::Movement(MovementOrder::SkipUnit { unit: UnitId::NONE });
@@ -73,6 +73,14 @@ fn direct_commands_resume_once_and_rejected_orders_do_not_resume() {
     direct.execute(actor, Command::EndTurn).unwrap();
     assert_eq!(direct.state().camps().len(), 1);
     let command = Command::Progression(ProgressionOrder::QueueCivic {
+        selection: ResearchSelection::Path(Vec::new()),
+        mode: ResearchMode::Exclusive,
+    });
+    let pending = c6_sim::CommandError::PendingObligation(c6_sim::Obligation::ChooseTech);
+    assert_eq!(s.validate(actor, &command), Err(pending.clone()));
+    assert_eq!(s.execute(actor, command), Err(pending));
+    assert_eq!(before, bincode::serialize(s.state()).unwrap());
+    let command = Command::Progression(ProgressionOrder::QueueTech {
         selection: ResearchSelection::Path(Vec::new()),
         mode: ResearchMode::Exclusive,
     });

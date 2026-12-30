@@ -91,22 +91,15 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     opening_orders(&mut sim);
     issue(&mut sim, Command::EndTurn);
     opening_orders(&mut sim);
-    let budget = economy::treasury::gold_budget(r, sim.state(), ROME);
-    let mut events = issue(&mut sim, Command::EndTurn);
+    let budget = economy::treasury::budget(r, sim.state(), ROME, |_, _| {});
+    issue(&mut sim, Command::EndTurn);
     while sim.state().active_player() != ROME {
-        events.extend(issue(&mut sim, Command::EndTurn));
+        issue(&mut sim, Command::EndTurn);
     }
     let s = sim.state();
     let p = s.players().get(ROME).unwrap();
-    assert!(
-        events.contains(&GameEvent::Bankruptcy {
-            player: ROME,
-            deficit: -budget.net(),
-            amenity_loss: 2
-        }),
-        "{budget:?} {events:?}"
-    );
-
+    assert_eq!(p.bankruptcy_amenities, 2);
+    assert_eq!(p.treasury_income.net, budget.net_precise());
     assert_eq!(p.gold_precise(), 0);
     assert!(s.units().get(ram).unwrap().escort.is_none());
     assert!(s.units().get(trader).is_some());

@@ -144,11 +144,13 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
         (0, 200, 0)
     );
     let report = sim.execute(B, Command::EndTurn).unwrap();
-    assert!(report.events.contains(&GameEvent::Bankruptcy {
-        player: A,
-        deficit: 200,
-        amenity_loss: 1
-    }));
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|ev| matches!(ev, GameEvent::Bankruptcy { player: A, .. }))
+    );
+    assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     assert_eq!(view(&sim, A).player().gold, 0);
     let tax = view(&sim, A).player().treasury_income;
     assert_eq!(tax.net, -2 * 6400);
@@ -174,11 +176,13 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     let due = -view(&sim, A).gold_budget().net();
     assert!(due > 0);
     let report = sim.execute(B, Command::EndTurn).unwrap();
-    assert!(report.events.contains(&GameEvent::Bankruptcy {
-        player: A,
-        deficit: due,
-        amenity_loss: 1
-    }));
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|ev| matches!(ev, GameEvent::Bankruptcy { player: A, .. }))
+    );
+    assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     let mut war = switch(&sim, A);
     war.execute(
         A,
