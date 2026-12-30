@@ -147,7 +147,7 @@ fn war_recalls_the_trader_without_establishing_posts() {
 }
 
 pub(super) fn allowed(sim: &Simulator, trader: UnitId, destination: CityId) -> bool {
-    let v = PlayerView::new(sim.rules(), sim.stock_ids(), sim.state(), sim.runtime(), A).unwrap();
+    let v = PlayerView::new(sim.world(), sim.stock_ids(), A).unwrap();
     let shown = v.legal_trade_destinations(trader).contains(&destination);
     assert_eq!(
         shown,

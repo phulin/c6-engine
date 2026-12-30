@@ -84,7 +84,8 @@ pub(super) fn activate(
     w.move_unit(unit, plot);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
-    let action = gp::actions::prepare(i, r, w.state(), &rt, A, unit).unwrap();
+    let action =
+        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit).unwrap();
     let start = w.state().cities().get(city).unwrap().building_eras.len();
     action.apply(i, w, A, &mut Vec::new());
     let c = w.state().cities().get(city).unwrap();
@@ -335,7 +336,8 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     assert_eq!(w.state().units().get(yi).unwrap().plot, PlotId::new(3513));
     w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
-    let action = gp::actions::prepare(i, r, w.state(), &rt, A, yi).unwrap();
+    let action =
+        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, yi).unwrap();
     action.apply(i, &mut w, A, &mut Vec::new());
     assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);

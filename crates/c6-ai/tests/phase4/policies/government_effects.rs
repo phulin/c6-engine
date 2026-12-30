@@ -257,9 +257,7 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
             let from = w.state().units().get(id).unwrap().plot;
             let to = plot(5);
             c6_sim::combat::evaluate_unit_strength(
-                r,
-                w.state(),
-                &SimRuntime::rebuild(w.state()),
+                c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
                 id,
                 attack,
                 AttackMode::Melee,

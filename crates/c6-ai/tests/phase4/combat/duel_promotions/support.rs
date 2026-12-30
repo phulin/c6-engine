@@ -231,9 +231,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
             let site = Some(combat::CombatTarget::City(city));
             [
                 combat::evaluate_unit_strength(
-                    r,
-                    s,
-                    &rt,
+                    c6_sim::World::from_parts(r, s, &rt),
                     unit,
                     false,
                     AttackMode::Ranged,
@@ -242,9 +240,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    r,
-                    s,
-                    &rt,
+                    c6_sim::World::from_parts(r, s, &rt),
                     invader,
                     true,
                     AttackMode::Melee,
@@ -253,9 +249,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    r,
-                    s,
-                    &rt,
+                    c6_sim::World::from_parts(r, s, &rt),
                     ranged,
                     true,
                     AttackMode::Ranged,

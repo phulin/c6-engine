@@ -179,7 +179,12 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
         w.remove_envoys(ROME, minor, 3);
         w.add_envoys(CHINA, minor, 1);
         let forecast = |s: &GameState| {
-            economy::power::forecast(r, ids, s, &SimRuntime::rebuild(s), CHINA, None)
+            economy::power::forecast(
+                crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+                ids,
+                CHINA,
+                None,
+            )
         };
         assert!(forecast(w.state()).is_none());
         *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];

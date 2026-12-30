@@ -496,12 +496,13 @@ pub(crate) fn can_teleport(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId
 /// A forced retreat needs both a legal location for the intact formation
 /// and a path. TestMoveTo permits a path that starts next turn.
 pub(crate) fn retreat(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &crate::SimRuntime,
+    world: crate::World<'_>,
     u: &Unit,
     candidates: [PlotId; 3],
 ) -> Option<PlotId> {
+    let r = world.rules;
+    let s = world.state;
+    let rt = world.runtime;
     use super::{NavView, search};
     let mut nav = Default::default();
     let mut paths = Default::default();

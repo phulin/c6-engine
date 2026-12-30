@@ -3,8 +3,8 @@ use c6_sim::espionage::MissionDetail;
 use c6_sim::state::espionage::{NoticeKind, SpyNotice};
 
 fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
-    let (rules, ids) = stock_rules();
-    let detached = PlayerView::new(rules, ids, sim.state(), sim.runtime(), A).unwrap();
+    let (_, ids) = stock_rules();
+    let detached = PlayerView::new(sim.world(), ids, A).unwrap();
     let brief = view(sim, A).spy_mission_briefing(0, mission);
     assert_eq!(brief, detached.spy_mission_briefing(0, mission));
     brief?.detail

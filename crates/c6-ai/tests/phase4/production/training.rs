@@ -4,7 +4,7 @@ use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
 fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_own_hill() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for (wonder, kind_id, grant) in [
         ("Matterhorn", ids.warrior, Some(Training::Alpine)),
         ("Matterhorn", ids.missionary, None),
@@ -26,9 +26,7 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
         });
         let strength = |sim: &Simulator| {
             combat::evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 u,
                 true,
                 AttackMode::Melee,
@@ -46,17 +44,7 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
             }),
         )
         .unwrap();
-        let step = movement::evaluate_step(
-            r,
-            sim.state(),
-            sim.runtime(),
-            u,
-            plot(6),
-            plot(7),
-            false,
-            false,
-        )
-        .unwrap();
+        let step = movement::evaluate_step(sim.world(), u, plot(6), plot(7), false, false).unwrap();
         assert_eq!(
             step.cost,
             MovementPoints::from_whole(if grant.is_some() { 1 } else { 2 }),

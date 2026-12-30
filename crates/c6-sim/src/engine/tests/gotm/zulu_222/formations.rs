@@ -525,7 +525,11 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         );
         if slot == 37 || slot == 38 {
             assert_eq!(
-                combat::attack_range(r, s, sim.runtime(), u, AttackMode::Bombard),
+                combat::attack_range(
+                    crate::World::from_parts(r, s, sim.runtime()),
+                    u,
+                    AttackMode::Bombard
+                ),
                 num(&saved["reach"])
             );
         }

@@ -4,11 +4,11 @@ mod blast;
 mod delivery;
 use super::air::{self, required_hp};
 use crate::WorldMut;
+use crate::diplomacy;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::state::{GameState, Player};
-use crate::{SimRuntime, diplomacy};
+use crate::state::Player;
 use c6_core::{PlayerId, PlotId, UnitId};
-use c6_rules::{AttackMode, CompiledRules, Device, Domain};
+use c6_rules::{AttackMode, Device, Domain};
 pub use delivery::{Forecast, Projection, forecast, project};
 use serde::{Deserialize, Serialize};
 
@@ -33,25 +33,22 @@ pub fn maintenance(p: &Player) -> i32 {
 }
 
 pub fn validate(
-    rules: &CompiledRules,
+    world: crate::World<'_>,
     ids: c6_rules::StockIds,
-    state: &GameState,
-    runtime: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
-    check_range(rules, state, runtime, actor, strike)?;
-    permitted(rules, ids, state, runtime, actor, strike, false)
+    check_range(world, actor, strike)?;
+    permitted(world, ids, actor, strike, false)
 }
 
 fn check_range(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
-    let (origin, range) = source(rules, state, runtime, actor, strike.launcher, strike.device)?;
+    let state = world.state;
+    let (origin, range) = source(world, actor, strike.launcher, strike.device)?;
     let b = state.board();
     if strike.target.index() >= b.plot_count()
         || !state
@@ -71,13 +68,13 @@ fn check_range(
 }
 
 fn source(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     launcher: Launcher,
     device: Device,
 ) -> Result<(PlotId, u32), &'static str> {
+    let rules = world.rules;
+    let state = world.state;
     let p = state.players().get(actor).ok_or("unknown player")?;
     if p.arsenal.weapons[device as usize] == 0 {
         return Err("no device available");
@@ -102,7 +99,7 @@ fn source(
                 // ordinary strike, it also works after a change of owner.
                 (
                     air::position(rules, state, unit),
-                    super::attack_range(rules, state, runtime, unit, AttackMode::Bombard),
+                    super::attack_range(world, unit, AttackMode::Bombard),
                 )
             } else {
                 (unit.plot, device.range())
@@ -131,15 +128,14 @@ fn source(
 /// Target highlights use the last surveyed borders in fog and only detected
 /// occupants. Execution checks the actual map again, including hidden units.
 pub fn projected_targets<'a>(
-    rules: &'a CompiledRules,
+    world: crate::World<'a>,
     ids: c6_rules::StockIds,
-    state: &'a GameState,
-    runtime: &'a SimRuntime,
     actor: PlayerId,
     launcher: Launcher,
     device: Device,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    source(rules, state, runtime, actor, launcher, device)
+    let state = world.state;
+    source(world, actor, launcher, device)
         .into_iter()
         .flat_map(move |(origin, range)| {
             let p = state.players().get(actor).unwrap();
@@ -151,10 +147,8 @@ pub fn projected_targets<'a>(
                     (dist > device.radius()
                         && p.discovered.contains(target.index())
                         && permitted(
-                            rules,
+                            world,
                             ids,
-                            state,
-                            runtime,
                             actor,
                             Strike {
                                 launcher,
@@ -170,14 +164,14 @@ pub fn projected_targets<'a>(
 }
 
 fn permitted(
-    rules: &CompiledRules,
+    world: crate::World<'_>,
     ids: c6_rules::StockIds,
-    state: &GameState,
-    runtime: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
     observed: bool,
 ) -> Result<(), &'static str> {
+    let rules = world.rules;
+    let state = world.state;
     let b = state.board();
     let p = state.players().get(actor).unwrap();
     // XP2 checks only the center and the perimeter. The eventual blast
@@ -209,7 +203,8 @@ fn permitted(
         } else {
             b.owner(plot)
         };
-        let mut occupants = runtime
+        let mut occupants = world
+            .runtime
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).on_primary_layer());

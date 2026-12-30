@@ -1,22 +1,24 @@
 //! Religious combat uses the normal damage rolls and an independent strength stat.
 use super::modifiers;
 use crate::WorldMut;
-use crate::state::{GameState, Unit};
+use crate::state::Unit;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules};
+use c6_rules::Channel;
 
 /// Filter by carried faith before comparing base religious strength.
 /// Equal strengths keep arrival order. A plot-only query has no attacker.
 pub(super) fn target(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &crate::SimRuntime,
+    world: crate::World<'_>,
     actor: c6_core::PlayerId,
     plot: c6_core::PlotId,
     attacker: Option<&Unit>,
 ) -> Option<super::CombatTarget> {
+    let r = world.rules;
+    let s = world.state;
     let observer = s.players().get(actor)?;
-    rt.units_at(plot)
+    world
+        .runtime
+        .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .filter(|u| {
             u.owner != actor
@@ -33,31 +35,30 @@ pub(super) fn target(
 /// A hypothetical exchange ignores range and movement but still selects
 /// a visible religious rival of the attacking unit's carried faith.
 pub fn projected_target(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &crate::SimRuntime,
+    world: crate::World<'_>,
     unit: &Unit,
     plot: PlotId,
 ) -> Option<super::CombatTarget> {
     unit.religion?;
-    target(r, s, rt, unit.owner, plot, Some(unit))
+    target(world, unit.owner, plot, Some(unit))
 }
 
 /// Defensive terrain is determined by the city's territory and the
 /// strongest nearby Holy Site following this faith, even across borders.
 fn terrain(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
+    world: crate::World<'_>,
     unit: &Unit,
     plot: PlotId,
     viewer: Option<&crate::state::Player>,
 ) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
     // GetReligiousTerrainBonus reads the first religious occupant. It can
     // differ from the selected defender on a temporarily crowded tile.
     // A projected arrival is last in stack order. A hidden occupant
     // cannot supply the first faith for that comparison.
-    let Some(faith) = runtime
+    let Some(faith) = world
+        .runtime
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .find(|u| {
@@ -111,15 +112,15 @@ fn terrain(
 }
 
 pub(super) fn strength(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
+    world: crate::World<'_>,
     unit: &Unit,
     attacker_plot: PlotId,
     defender_plot: PlotId,
     attacking: bool,
     observer: Option<c6_core::PlayerId>,
 ) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
     let base = rules.unit(unit.kind).religious_strength as i32;
     let viewer = observer.and_then(|id| state.players().get(id));
     let memory = viewer
@@ -133,8 +134,7 @@ pub(super) fn strength(
         } else {
             crate::movement::placement::defenses(rules, state, defender_plot, memory).1
         };
-        terrain(rules, state, runtime, unit, defender_plot, viewer)
-            + super::strength::fortification(turns)
+        terrain(world, unit, defender_plot, viewer) + super::strength::fortification(turns)
     };
     // Both flanking and support count the religious layer around the
     // defender by faith, regardless of ownership or Military Tradition.
@@ -144,7 +144,7 @@ pub(super) fn strength(
         .neighbors_raw(defender_plot)
         .into_iter()
         .filter_map(c6_core::PlotId::into_option)
-        .flat_map(|plot| runtime.units_at(plot))
+        .flat_map(|plot| world.runtime.units_at(plot))
         .filter_map(|id| state.units().get(id))
         .filter(|u| {
             u.id != unit.id

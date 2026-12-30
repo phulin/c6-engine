@@ -31,9 +31,7 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
     let mut context = c6_sim::SimRuntime::setup();
     let strength = |s: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
-            s.rules(),
-            s.state(),
-            s.runtime(),
+            s.world(),
             unit,
             true,
             AttackMode::Melee,

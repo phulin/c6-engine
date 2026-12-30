@@ -529,15 +529,19 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
         u.acted_this_turn = false;
     });
     let rt = SimRuntime::rebuild(w.state());
-    let activation =
-        crate::progression::great_people::actions::prepare(i, r, w.state(), &rt, actor, merchant)
-            .unwrap_or_else(|| {
-                panic!(
-                    "T{turn} {tile:?} {:?} {:?}",
-                    w.state().board().owner(tile),
-                    w.state().cities().get(city).unwrap().territory
-                )
-            });
+    let activation = crate::progression::great_people::actions::prepare(
+        i,
+        crate::World::from_parts(r, w.state(), &rt),
+        actor,
+        merchant,
+    )
+    .unwrap_or_else(|| {
+        panic!(
+            "T{turn} {tile:?} {:?} {:?}",
+            w.state().board().owner(tile),
+            w.state().cities().get(city).unwrap().territory
+        )
+    });
     let gold = w.state().players().get(actor).unwrap().gold;
     activation.apply(i, w, actor, &mut Vec::new());
     assert_eq!(w.state().board().city_owner(tile), Some(city));

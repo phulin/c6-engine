@@ -1,10 +1,10 @@
 //! Fixed human auto-explore operation. The region scan is private to
 //! command execution and eligibility. It cannot be used as a map query.
 use super::{SpatialQueries, placement, profile::Member};
-use crate::state::{Board, GameState, Unit};
-use crate::{SimRuntime, visibility};
+use crate::state::{Board, Unit};
+use crate::visibility;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, RouteTier, UnitId};
-use c6_rules::{CompiledRules, Domain, FormationClass};
+use c6_rules::{Domain, FormationClass};
 
 /// Local comparison common to assigned scouts and the explicit human
 /// order. Callers supply only their own projected sight counts.
@@ -57,26 +57,22 @@ pub(super) fn area(b: &Board, origin: PlotId) -> BitSet {
     seen
 }
 
-pub fn can_automate_explore(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    actor: PlayerId,
-    id: UnitId,
-) -> bool {
+pub fn can_automate_explore(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
+    let s = world.state;
     let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
         return false;
     };
-    destination(r, s, rt, u, &[]).is_some_and(|p| !s.board().has_goody(p))
+    destination(world, u, &[]).is_some_and(|p| !s.board().has_goody(p))
 }
 
 pub(crate) fn destination(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     u: &Unit,
     forbidden: &[PlotId],
 ) -> Option<PlotId> {
+    let r = world.rules;
+    let s = world.state;
+    let rt = world.runtime;
     let player = s.players().get(u.owner)?;
     let d = r.unit(u.kind);
     if player.human_difficulty.is_none()
@@ -152,18 +148,18 @@ pub(crate) fn destination(
     if best.is_some() || !forbidden.is_empty() {
         return best;
     }
-    regional_goal(&mut q, r, s, rt, u, &m, current_area).or(fallback)
+    regional_goal(&mut q, world, u, &m, current_area).or(fallback)
 }
 
 pub(super) fn regional_goal(
     q: &mut SpatialQueries<'_>,
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     u: &Unit,
     m: &Member,
     mut current_area: Option<BitSet>,
 ) -> Option<PlotId> {
+    let r = world.rules;
+    let s = world.state;
     let b = s.board();
     let player = s.players().get(u.owner)?;
     // For a segment's first move test exactly one closest plot per
@@ -201,7 +197,8 @@ pub(super) fn regional_goal(
             }
             let dist = b.geometry().distance(u.plot, p);
             if dist >= distance
-                || rt
+                || world
+                    .runtime
                     .units_at(p)
                     .filter_map(|id| s.units().get(id))
                     .any(|other| {

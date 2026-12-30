@@ -489,16 +489,16 @@ pub(crate) fn alliance_trait(
 
 /// A patrol's base may be in fog while its deployed tile is visible, or vice versa.
 pub fn observed_units<'a>(
-    rules: &'a CompiledRules,
-    state: &'a GameState,
-    runtime: &'a SimRuntime,
+    world: crate::World<'a>,
     player: &'a Player,
 ) -> impl Iterator<Item = (&'a crate::state::Unit, PlotId)> + 'a {
-    runtime
+    let state = world.state;
+    world
+        .runtime
         .visible_units(&player.visible)
         .filter_map(move |id| {
             let u = state.units().get(id)?;
-            sees_unit(rules, state, player, u).then_some((u, u.plot))
+            sees_unit(world.rules, state, player, u).then_some((u, u.plot))
         })
 }
 
@@ -840,12 +840,10 @@ fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: Pl
 }
 
 /// Cross-check both the cached path multiplicities and the published view.
-pub(crate) fn verify_sight(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    mask: BitMask64,
-) {
+pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
+    let rules = world.rules;
+    let state = world.state;
+    let runtime = world.runtime;
     let mut expected = BitSet::new(state.board().plot_count());
     let mut paths = vec![SightCount::default(); expected.len()];
     let mut detection = BitSet::new(expected.len());

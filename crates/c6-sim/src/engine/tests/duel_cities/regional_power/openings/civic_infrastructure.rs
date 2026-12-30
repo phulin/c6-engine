@@ -111,7 +111,10 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     policy(&mut w, "retainers");
     let net = |s: &GameState| economy::city_net_amenities(r, s, town);
     let rate = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
+        diplomacy::loyalty::loyalty_per_turn_q8(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            town,
+        )
     };
     let (base, pressure) = (net(w.state()), rate(w.state()));
     let guard = spawn_unit(&mut w, CHINA, i.archer, plot, None);
@@ -173,10 +176,8 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
         assert_ne!(trend(w.state()), LoyaltyTrend::Stable);
         assert!(
             power::forecast(
-                r,
+                crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
                 stock_rules().1,
-                w.state(),
-                &SimRuntime::rebuild(w.state()),
                 CHINA,
                 None
             )
@@ -332,7 +333,10 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
     });
     let growth = |s: &GameState, id| economy::growth_forecast(r, s, id).unwrap();
     let pressure = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
+        diplomacy::loyalty::loyalty_per_turn_q8(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            town,
+        )
     };
     let initial = growth(w.state(), town);
     assert!(initial.surplus_q8 > 0);
@@ -432,7 +436,10 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
 
     assert_eq!(net(sim.state()), base + 1);
     let rate = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
+        diplomacy::loyalty::loyalty_per_turn_q8(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            town,
+        )
     };
     let before = rate(sim.state());
     sim.world_mut().edit_city(town, |c| c.occupied = true);

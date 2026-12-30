@@ -251,7 +251,11 @@ fn gotm_218_opening_hurricane_exploration() {
     }
     let next = |s: &GameState| {
         let rt = crate::SimRuntime::rebuild(s);
-        crate::movement::exploration::destination(r, s, &rt, s.units().get(ship).unwrap(), &[start])
+        crate::movement::exploration::destination(
+            crate::World::from_parts(r, s, &rt),
+            s.units().get(ship).unwrap(),
+            &[start],
+        )
     };
     assert_eq!(next(w.state()), None);
     w.edit_climate(|c| c.disasters.storms[1].active = false);

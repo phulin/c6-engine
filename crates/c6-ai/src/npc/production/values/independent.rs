@@ -90,7 +90,7 @@ fn independent(
     }
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
     test(&v, &s, first, second, major);
 }
 

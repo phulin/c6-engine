@@ -163,12 +163,7 @@ impl Simulator {
         }
 
         if self.verify_runtime {
-            visibility::verify_sight(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                BitMask64(!self.runtime.cold.0),
-            );
+            visibility::verify_sight(self.world(), BitMask64(!self.runtime.cold.0));
             self.runtime
                 .verify_matches_rebuild(&self.state)
                 .and_then(|()| self.runtime.verify_navigation(&self.rules, &self.state))
@@ -314,7 +309,11 @@ impl Simulator {
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
             spy.damage
-                - super::healing::rate(&self.rules, s, &self.runtime, &unit).clamp(0, spy.damage)
+                - super::healing::rate(
+                    crate::World::from_parts(&self.rules, s, &self.runtime),
+                    &unit,
+                )
+                .clamp(0, spy.damage)
         } else {
             return;
         };
@@ -386,7 +385,7 @@ impl Simulator {
 
                 continue;
             }
-            let heal = super::healing::recovery(w.rules(), w.state(), w.runtime(), u);
+            let heal = super::healing::recovery(w.as_world(), u);
             if heal > 0 {
                 w.edit_unit(uid, |u| {
                     u.hp += heal;
@@ -434,7 +433,7 @@ impl Simulator {
                 if !eligible && !(center && reports) {
                     continue;
                 }
-                if crate::combat::besieged(&self.rules, &self.state, &self.runtime, id) {
+                if crate::combat::besieged(self.world(), id) {
                     if center {
                         sieges.push(city);
                     }

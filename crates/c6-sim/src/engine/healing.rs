@@ -1,9 +1,9 @@
 //! End-of-round healing. Religious units use a separate health modifier
 //! group and never inherit ordinary unit auras or territory base rates.
+use crate::economy;
 use crate::modifiers::{self, EvalContext};
 use crate::movement::borders::{Territory, territory};
 use crate::state::{GameState, Unit};
-use crate::{SimRuntime, economy};
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
 
@@ -15,7 +15,8 @@ pub(crate) fn after_action(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
 
 /// Health restored at the current position if no more orders or changes
 /// to territory, support, fallout or resources intervene this round.
-pub fn recovery(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
+pub fn recovery(world: crate::World<'_>, u: &Unit) -> i16 {
+    let s = world.state;
     if !u.eligible_to_heal
         || u.hp <= 0
         || u.hp >= Unit::MAX_HP
@@ -23,11 +24,11 @@ pub fn recovery(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> 
             .get(u.owner)
             .is_none_or(|p| p.kind == crate::state::PlayerKind::Barbarian)
         || (s.has_fallout() && s.fallout(u.plot) > 0)
-        || !resource_available(r, s, u)
+        || !resource_available(world.rules, s, u)
     {
         return 0;
     }
-    rate(r, s, rt, u).clamp(0, Unit::MAX_HP - u.hp)
+    rate(world, u).clamp(0, Unit::MAX_HP - u.hp)
 }
 
 fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
@@ -108,7 +109,9 @@ pub(crate) fn resource_available(r: &CompiledRules, s: &GameState, u: &Unit) -> 
     })
 }
 
-pub(crate) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
+pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
+    let r = world.rules;
+    let s = world.state;
     let ground = territory(s, u.owner, u.plot);
     if crate::movement::orders::healing_blocked(r, s, u) {
         return 0;
@@ -178,7 +181,8 @@ pub(crate) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) 
         {
             landmark = landmark.max(site.healing);
         }
-        for source in rt
+        for source in world
+            .runtime
             .units_at(plot)
             .filter_map(|id| s.units().get(id))
             .filter(|source| source.owner == u.owner)

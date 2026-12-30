@@ -249,7 +249,15 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     assert!(!b.center_sea_access(center));
     let ship = spawn_unit(&mut w, owner, i.galley, coast, None);
     let rt = SimRuntime::rebuild(w.state());
-    assert!(crate::movement::prepare_step(r, w.state(), &rt, owner, ship, plot).is_err());
+    assert!(
+        crate::movement::prepare_step(
+            crate::World::from_parts(r, w.state(), &rt),
+            owner,
+            ship,
+            plot
+        )
+        .is_err()
+    );
     assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
     w.player_mut(owner)
         .unwrap()
@@ -289,11 +297,25 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     assert!(s.board().center_sea_access(center));
     let rt = SimRuntime::rebuild(s);
     for (a, b) in [(coast, plot), (plot, extension), (extension, center)] {
-        crate::movement::evaluate_step(r, s, &rt, ship, a, b, false, false).unwrap();
+        crate::movement::evaluate_step(
+            crate::World::from_parts(r, s, &rt),
+            ship,
+            a,
+            b,
+            false,
+            false,
+        )
+        .unwrap();
     }
     let soldier = spawn_unit(&mut w, owner, i.warrior, plot, None);
     let rt = SimRuntime::rebuild(w.state());
-    let step = crate::movement::prepare_step(r, w.state(), &rt, owner, soldier, extension).unwrap();
+    let step = crate::movement::prepare_step(
+        crate::World::from_parts(r, w.state(), &rt),
+        owner,
+        soldier,
+        extension,
+    )
+    .unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(!step.next_embarked);
 

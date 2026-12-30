@@ -1,17 +1,12 @@
 //! Heathen Conversion acts on every primary-layer barbarian around the apostle.
-use crate::SimRuntime;
 use crate::WorldMut;
-use crate::state::{GameState, PlayerKind};
+use crate::state::PlayerKind;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, RuleFlag};
+use c6_rules::RuleFlag;
 
-pub fn targets(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Vec<UnitId> {
+pub fn targets(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Vec<UnitId> {
+    let r = world.rules;
+    let s = world.state;
     let Some(u) = s.units().get(unit) else {
         return Vec::new();
     };
@@ -28,7 +23,7 @@ pub fn targets(
         .into_iter()
         .filter_map(PlotId::into_option)
         .chain(std::iter::once(u.plot))
-        .flat_map(|plot| rt.units_at(plot))
+        .flat_map(|plot| world.runtime.units_at(plot))
         .filter(|&id| {
             s.units().get(id).is_some_and(|v| {
                 r.unit(v.kind).on_primary_layer()

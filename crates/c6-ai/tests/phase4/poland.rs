@@ -339,9 +339,15 @@ fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
         });
         let s = sim.state();
         use c6_sim::combat::*;
-        let plan =
-            prepare_unit_attack(r, s, sim.runtime(), A, a, AttackMode::Melee, plot(8)).unwrap();
-        let forecast = forecast_attack(r, s, sim.runtime(), plan);
+        let plan = prepare_unit_attack(
+            c6_sim::World::from_parts(r, s, sim.runtime()),
+            A,
+            a,
+            AttackMode::Melee,
+            plot(8),
+        )
+        .unwrap();
+        let forecast = forecast_attack(c6_sim::World::from_parts(r, s, sim.runtime()), plan);
         let mut rng = s.rng().gameplay;
         let first = rng.below(12);
         rng.below(12);

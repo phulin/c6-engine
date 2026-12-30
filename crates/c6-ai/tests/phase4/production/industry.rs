@@ -273,7 +273,7 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
 
 #[test]
 fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, (regular, exempt)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
@@ -285,9 +285,7 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     });
     let strength = |sim: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
-            r,
-            sim.state(),
-            sim.runtime(),
+            sim.world(),
             exempt,
             true,
             AttackMode::Melee,

@@ -581,7 +581,10 @@ fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
         let second = found(w, A, 9);
         found(w, B, 19);
         let strength = |w: &WorldMut<'_>, id| {
-            c6_sim::combat::evaluate_city_defense(r, w.state(), &SimRuntime::rebuild(w.state()), id)
+            c6_sim::combat::evaluate_city_defense(
+                c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                id,
+            )
         };
         let base = strength(w, second);
         assert_eq!(strength(w, first), base + 3);

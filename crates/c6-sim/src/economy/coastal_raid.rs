@@ -2,7 +2,7 @@
 use super::actions::{self, PillagePlan};
 use crate::WorldMut;
 use crate::state::{GameState, StandingOrder};
-use crate::{SimRuntime, modifiers, movement, world::activate_site};
+use crate::{modifiers, movement, world::activate_site};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, FormationClass, RuleFlag};
@@ -27,13 +27,13 @@ pub(crate) struct Plan {
 }
 
 pub(crate) fn prepare(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     player: PlayerId,
     unit: UnitId,
     plot: PlotId,
 ) -> Option<Plan> {
+    let r = world.rules;
+    let s = world.state;
     let ship = s.units().get(unit)?;
     let def = r.unit(ship.kind);
     let b = s.board();
@@ -70,7 +70,7 @@ pub(crate) fn prepare(
     // occupant anywhere on this layer vetoes the raid.
     let mut first = None;
     let mut capturable = false;
-    for id in rt.units_at(plot) {
+    for id in world.runtime.units_at(plot) {
         let other = s.units().get(id)?;
         let od = r.unit(other.kind);
         if od.layer_mask() != def.layer_mask() {
@@ -187,12 +187,11 @@ impl Plan {
 /// The target list excludes neutral territory even for an explicit
 /// civilian capture that would otherwise be legal there.
 pub fn targets<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    rt: &'a SimRuntime,
+    world: crate::World<'a>,
     player: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
+    let s = world.state;
     s.units()
         .get(unit)
         .filter(|u| u.owner == player)
@@ -206,6 +205,6 @@ pub fn targets<'a>(
                 && s.board()
                     .owner(p)
                     .is_none_or(|owner| s.is_at_war(player, owner))
-                && prepare(r, s, rt, player, unit, p).is_some()
+                && prepare(world, player, unit, p).is_some()
         })
 }

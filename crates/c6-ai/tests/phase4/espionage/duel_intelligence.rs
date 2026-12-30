@@ -137,9 +137,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         let (unit, u) = warrior(owner);
         let (other, v) = warrior(enemy);
         evaluate_unit_strength(
-            r,
-            s.state(),
-            s.runtime(),
+            s.world(),
             unit,
             true,
             AttackMode::Melee,

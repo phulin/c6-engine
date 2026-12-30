@@ -66,24 +66,23 @@ pub(crate) fn can_garrison(rules: &CompiledRules, u: &Unit, include_air: bool) -
 }
 
 pub(crate) fn garrison<'a>(
-    rules: &CompiledRules,
-    s: &'a GameState,
-    rt: &SimRuntime,
+    world: crate::World<'a>,
     plot: PlotId,
     include_air: bool,
 ) -> Option<&'a Unit> {
-    rt.units_at(plot)
+    let rules = world.rules;
+    let s = world.state;
+    world
+        .runtime
+        .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .filter(|u| can_garrison(rules, u, include_air))
         .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, s, u)))
 }
 
-pub(super) fn defenses(
-    rules: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    target: CombatTarget,
-) -> Defenses {
+pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defenses {
+    let rules = world.rules;
+    let s = world.state;
     let (city, plot, hp, max_hp, outer_hp) = match target {
         CombatTarget::City(id) => {
             let c = s.cities().get(id).unwrap();
@@ -106,7 +105,7 @@ pub(super) fn defenses(
     let mut base = 256 * militia_base;
     // Selection compares combat ratings first. Wounds affect only the
     // chosen garrison's contribution. Aircraft cannot supply that rating.
-    let ground = garrison(rules, s, rt, plot, false);
+    let ground = garrison(world, plot, false);
 
     if let Some(u) = ground {
         let rating = air::combat_base(rules, s, u) * 256
@@ -150,7 +149,7 @@ pub(super) fn defenses(
     let wound = if percent == 0 {
         0
     } else {
-        garrison(rules, s, rt, plot, true).map_or_else(
+        garrison(world, plot, true).map_or_else(
             || strength::damage_fraction_q8(percent) * 10,
             |u| strength::wound_q8(rules, s, u, percent),
         )
@@ -274,19 +273,17 @@ pub(super) fn garrison_damage(
 }
 
 pub(super) fn simulate(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     plan: AttackPlan,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
+    let r = world.rules;
+    let s = world.state;
     let u = s.units().get(plan.attacker).unwrap();
-    let site = defenses(r, s, rt, plan.target);
+    let site = defenses(world, plan.target);
     let melee = plan.mode == AttackMode::Melee;
     let attack = strength::unit_strength_q8(
-        r,
-        s,
-        rt,
+        world,
         u.id,
         true,
         plan.mode,
@@ -303,7 +300,7 @@ pub(super) fn simulate(
         defense += 5 * 256;
     }
     let (bypass, wall_percent) =
-        formations::siege_support(r, s, rt, u, plan.target_plot, site.capacity, plan.mode);
+        formations::siege_support(world, u, plan.target_plot, site.capacity, plan.mode);
     // The defender strikes first in close combat. Both district rolls are
     // taken even if there are no walls or the garrison has already fallen.
     let mut retaliation = if melee {
@@ -344,7 +341,9 @@ pub(super) fn simulate(
 
 /// Siege uses the domain of each approach. An embarked enemy can block
 /// its own hex even though it does not exert a zone of control.
-pub fn besieged(r: &CompiledRules, s: &GameState, rt: &SimRuntime, id: DistrictId) -> bool {
+pub fn besieged(world: crate::World<'_>, id: DistrictId) -> bool {
+    let r = world.rules;
+    let s = world.state;
     let Some(d) = s.districts().get(id) else {
         return false;
     };
@@ -359,14 +358,18 @@ pub fn besieged(r: &CompiledRules, s: &GameState, rt: &SimRuntime, id: DistrictI
     }
     let b = s.board();
     let occupied = |p| {
-        rt.units_at(p).filter_map(|id| s.units().get(id)).any(|u| {
-            let def = r.unit(u.kind);
-            u.hp > 0
-                && def.is_combat()
-                && def.on_primary_layer()
-                && s.is_at_war(c.owner, u.owner)
-                && crate::visibility::sees_unit(r, s, owner, u)
-        })
+        world
+            .runtime
+            .units_at(p)
+            .filter_map(|id| s.units().get(id))
+            .any(|u| {
+                let def = r.unit(u.kind);
+                u.hp > 0
+                    && def.is_combat()
+                    && def.on_primary_layer()
+                    && s.is_at_war(c.owner, u.owner)
+                    && crate::visibility::sees_unit(r, s, owner, u)
+            })
     };
     occupied(d.plot)
         || b.geometry().neighbors_raw(d.plot).into_iter().all(|p| {
@@ -380,6 +383,6 @@ pub fn besieged(r: &CompiledRules, s: &GameState, rt: &SimRuntime, id: DistrictI
             } else {
                 return true;
             };
-            occupied(p) || crate::movement::zoc::military(r, s, rt, c.owner, domain, p)
+            occupied(p) || crate::movement::zoc::military(world, c.owner, domain, p)
         })
 }

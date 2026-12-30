@@ -308,7 +308,9 @@ fn unrest_and_revolt_stop_growth_and_reduce_yields_and_loyalty() {
     let mut w = s.world_mut(&mut context);
     w.add_city_building(home, i.granary);
     let rt = SimRuntime::rebuild(w.state());
-    let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(r, s, &rt, home);
+    let loyalty = |s: &GameState| {
+        diplomacy::loyalty::loyalty_per_turn_q8(crate::World::from_parts(r, s, &rt), home)
+    };
     let base = loyalty(w.state());
     let mut last = economy::city_yields(r, w.state(), home);
     for deficit in [5, 7] {

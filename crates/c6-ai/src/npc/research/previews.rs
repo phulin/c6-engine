@@ -202,7 +202,7 @@ mod tests {
         lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, center, "Minor".into());
         let runtime = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let view = PlayerView::new(r, ids, &s, &runtime, me).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &runtime), ids, me).unwrap();
         test(&view);
     }
     #[test]

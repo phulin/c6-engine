@@ -235,7 +235,15 @@ fn random_wonder_reward_is_never_an_owner_oracle() {
     for seed in [1, 27] {
         *s.world_mut(&mut context).gameplay_rng() = c6_core::StockRng::from_seed(seed);
         let before = s.clone();
-        assert!(power::forecast(r, i, &s, &SimRuntime::rebuild(&s), CHINA, None).is_none());
+        assert!(
+            power::forecast(
+                crate::World::from_parts(r, &s, &SimRuntime::rebuild(&s)),
+                i,
+                CHINA,
+                None
+            )
+            .is_none()
+        );
         assert_eq!(s, before);
     }
     s.world_mut(&mut context)

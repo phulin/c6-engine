@@ -195,7 +195,7 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
 
 #[test]
 fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustments() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for remaining in [0, 100] {
         let (sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_terrain(plot(7), Terrain::Grassland, true);
@@ -211,8 +211,7 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
         });
         let v = view(&sim);
         let id = sim.state().board().district(plot(7)).unwrap();
-        let (q8, walls, shot) =
-            c6_sim::combat::district_ratings(r, sim.state(), sim.runtime(), id).unwrap();
+        let (q8, walls, shot) = c6_sim::combat::district_ratings(sim.world(), id).unwrap();
         let rating = q8 / 256;
         assert_eq!(walls, remaining > 0);
         assert_eq!(

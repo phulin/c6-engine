@@ -63,9 +63,7 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
             assert_eq!(exposed(game, guard), detector);
             assert_eq!(
                 combat::prepare_unit_attack(
-                    r,
-                    &game.state,
-                    &game.runtime,
+                    game.world(),
                     ROME,
                     shooter,
                     AttackMode::Ranged,

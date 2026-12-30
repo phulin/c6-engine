@@ -13,19 +13,10 @@ fn kind_for(key: &str) -> UnitKind {
 }
 
 fn prepare(sim: &Simulator, unit: UnitId, mode: AttackMode) -> AttackPlan {
-    combat::prepare_unit_attack(
-        stock_rules().0,
-        sim.state(),
-        sim.runtime(),
-        A,
-        unit,
-        mode,
-        plot(6),
-    )
-    .unwrap()
+    combat::prepare_unit_attack(sim.world(), A, unit, mode, plot(6)).unwrap()
 }
 fn preview(sim: &Simulator, plan: AttackPlan) -> combat::CombatForecast {
-    combat::forecast_attack(stock_rules().0, sim.state(), sim.runtime(), plan)
+    combat::forecast_attack(sim.world(), plan)
 }
 fn execute(sim: &mut Simulator, plan: AttackPlan) {
     sim.execute(

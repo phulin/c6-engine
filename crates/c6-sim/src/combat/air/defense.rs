@@ -68,19 +68,20 @@ pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) ->
 }
 
 pub(in crate::combat) fn target(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     attacker: &Unit,
     plot: PlotId,
 ) -> Option<CombatTarget> {
+    let rules = world.rules;
+    let state = world.state;
     if let Some(target) = crate::combat::district::target(rules, state, attacker.owner, plot) {
         return Some(target);
     }
     let observer = state.players().get(attacker.owner)?;
     let plane = rules.unit(attacker.kind);
     let bomber = plane.bombard > plane.ranged;
-    let occupants = runtime
+    let occupants = world
+        .runtime
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| crate::visibility::sees_unit(rules, state, observer, u))
@@ -173,25 +174,24 @@ pub(in crate::combat) fn pillage(w: &mut WorldMut<'_>, attacker: c6_core::UnitId
 }
 
 pub(in crate::combat) fn choose_defense(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     source: CombatTarget,
     plot: PlotId,
     primary: Option<CombatTarget>,
 ) -> Defense {
-    select(rules, state, runtime, source, plot, primary, None)
+    select(world, source, plot, primary, None)
 }
 
 pub(in crate::combat) fn select(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     source: CombatTarget,
     plot: PlotId,
     primary: Option<CombatTarget>,
     projection: Option<Projection>,
 ) -> Defense {
+    let rules = world.rules;
+    let state = world.state;
+    let runtime = world.runtime;
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
             let u = state.units().get(id).unwrap();
@@ -222,9 +222,7 @@ pub(in crate::combat) fn select(
     };
     let score = |u: &Unit| {
         strength::observed_strength_q8(
-            rules,
-            state,
-            runtime,
+            world,
             u.id,
             false,
             AttackMode::Ranged,
@@ -309,13 +307,14 @@ pub(in crate::combat) fn anti_air_strength(
 }
 
 pub(in crate::combat) fn support_bonus(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     defender: &Unit,
     plot: PlotId,
     projection: Option<Projection>,
 ) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
+    let runtime = world.runtime;
     let air = rules.unit(defender.kind).domain == Domain::Air;
     let mut bonus = 0;
     if !air

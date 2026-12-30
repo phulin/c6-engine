@@ -201,9 +201,7 @@ fn gotm_226_knarr_and_berserker() {
     let rt = SimRuntime::rebuild(w.state());
     let strength = |attacking, method| {
         crate::combat::evaluate_unit_strength(
-            r,
-            w.state(),
-            &rt,
+            crate::World::from_parts(r, w.state(), &rt),
             unit,
             attacking,
             method,
@@ -225,7 +223,10 @@ fn gotm_226_knarr_and_berserker() {
         );
         let rt = SimRuntime::rebuild(w.state());
         assert_eq!(
-            crate::engine::healing::rate(r, w.state(), &rt, w.state().units().get(ship).unwrap()),
+            crate::engine::healing::rate(
+                crate::World::from_parts(r, w.state(), &rt),
+                w.state().units().get(ship).unwrap()
+            ),
             10
         );
     }

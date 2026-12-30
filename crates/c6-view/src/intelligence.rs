@@ -15,7 +15,7 @@ impl<'a> PlayerView<'a> {
         if other != self.actor && self.diplomatic_visibility(other)? < 2 {
             return None;
         }
-        self.state.players().get(other)?.opening_agenda
+        self.world.state().players().get(other)?.opening_agenda
     }
 
     /// RandomAgendasForCivic assigns Secret access independently of the Ancient draw.
@@ -23,25 +23,34 @@ impl<'a> PlayerView<'a> {
         if other != self.actor && self.diplomatic_visibility(other)? < 3 {
             return None;
         }
-        self.state.players().get(other)?.civic_agenda
+        self.world.state().players().get(other)?.civic_agenda
     }
 
     pub fn diplomatic_sources(&self, other: PlayerId) -> Option<Visibility> {
-        (self.has_met(other) && self.player.alive && self.state.players().get(other)?.alive).then(
-            || c6_sim::diplomacy::intelligence::sources(self.rules, self.state, self.actor, other),
-        )
+        (self.has_met(other) && self.player.alive && self.world.state().players().get(other)?.alive)
+            .then(|| {
+                c6_sim::diplomacy::intelligence::sources(
+                    self.rules(),
+                    self.world.state(),
+                    self.actor,
+                    other,
+                )
+            })
     }
     /// Last attribution as of our own deactivation. Live combat uses current sources.
     pub fn gossip_contact(&self, other: PlayerId) -> Option<Contact> {
-        self.state.intelligence().contact(self.actor, other)
+        self.world.state().intelligence().contact(self.actor, other)
     }
     pub fn gossip_reports(&self) -> &'a [Report] {
-        self.state.intelligence().reports(self.actor)
+        self.world.state().intelligence().reports(self.actor)
     }
 
     /// Band name at performance time, indexed by position in our own reports.
     pub fn gossip_band_name(&self, report: usize) -> Option<&'a str> {
-        self.state.intelligence().band_name(self.actor, report)
+        self.world
+            .state()
+            .intelligence()
+            .band_name(self.actor, report)
     }
 
     /// Surveyed city centers in plot order. Amani may be posted under fog.
@@ -118,7 +127,7 @@ impl PlayerView<'_> {
     /// A revealed banner is accessible in fog. A discovered tile alone
     /// is insufficient, including a city founded after the last survey.
     fn foreign_banner(&self, id: CityId) -> Option<&City> {
-        let city = self.state.cities().get(id)?;
+        let city = self.world.state().cities().get(id)?;
         let known = self.remembered_plot(city.plot)?;
         (city.owner != self.actor
             && self.player.alive
@@ -134,20 +143,24 @@ impl PlayerView<'_> {
     /// which can differ from the city's owner for an ambassador.
     pub fn foreign_governors(&self, id: CityId) -> impl Iterator<Item = GovernorIntelligence> + '_ {
         let city = self.foreign_banner(id);
-        self.state.players().iter().filter_map(move |(owner, p)| {
-            let city = city?;
-            let g = p.governor_at(id)?;
-            let access = self.diplomatic_visibility(owner)?;
-            if owner == self.actor || access == 0 {
-                return None;
-            }
-            let turns_remaining = (access >= 3).then(|| p.governor_turns_remaining(g, id));
-            Some(GovernorIntelligence {
-                owner,
-                governor: (access >= 2 && city.owner == owner).then_some(g),
-                turns_remaining,
+        self.world
+            .state()
+            .players()
+            .iter()
+            .filter_map(move |(owner, p)| {
+                let city = city?;
+                let g = p.governor_at(id)?;
+                let access = self.diplomatic_visibility(owner)?;
+                if owner == self.actor || access == 0 {
+                    return None;
+                }
+                let turns_remaining = (access >= 3).then(|| p.governor_turns_remaining(g, id));
+                Some(GovernorIntelligence {
+                    owner,
+                    governor: (access >= 2 && city.owner == owner).then_some(g),
+                    turns_remaining,
+                })
             })
-        })
     }
 
     fn observed_production(&self, city: &City) -> Option<ObservedProduction> {
@@ -159,7 +172,7 @@ impl PlayerView<'_> {
             }
             ProductionItem::District { kind, .. } => ProductionType::District(kind),
             ProductionItem::RepairDistrict(id) => {
-                ProductionType::District(self.state.districts().get(id)?.kind)
+                ProductionType::District(self.world.state().districts().get(id)?.kind)
             }
             ProductionItem::Wonder { kind, .. } => ProductionType::Wonder(kind),
             ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
@@ -175,7 +188,7 @@ impl PlayerView<'_> {
             ProductionItem::Formation { kind, .. } => ProductionItem::Unit(kind),
             ProductionItem::RepairBuilding(k) => ProductionItem::Building(k),
             ProductionItem::RepairDistrict(id) => {
-                let d = self.state.districts().get(id)?;
+                let d = self.world.state().districts().get(id)?;
                 ProductionItem::District {
                     kind: d.kind,
                     plot: d.plot,
@@ -183,12 +196,16 @@ impl PlayerView<'_> {
             }
             other => other,
         };
-        let price =
-            |item| economy::city_production_cost_hundredths(self.rules, self.state, city, item);
+        let price = |item| {
+            economy::city_production_cost_hundredths(self.rules(), self.world.state(), city, item)
+        };
         let total = match item {
-            ProductionItem::Wonder { .. } => {
-                economy::production_cost_hundredths(self.rules, self.state, city.owner, item)
-            }
+            ProductionItem::Wonder { .. } => economy::production_cost_hundredths(
+                self.rules(),
+                self.world.state(),
+                city.owner,
+                item,
+            ),
             _ => price(meter),
         };
         let credit = match item {
@@ -204,7 +221,13 @@ impl PlayerView<'_> {
         Some(ObservedProduction {
             progress_basis_points,
             kind,
-            turns_remaining: economy::forecast_turns(self.rules, self.state, city, item, 0),
+            turns_remaining: economy::forecast_turns(
+                self.rules(),
+                self.world.state(),
+                city,
+                item,
+                0,
+            ),
         })
     }
 
@@ -212,40 +235,42 @@ impl PlayerView<'_> {
     /// Top Secret access to all known cities. This grants no plot sight.
     pub fn city_intelligence(&self, id: CityId) -> Option<CityIntelligence> {
         let c = self.foreign_banner(id)?;
-        let owner = self.state.players().get(c.owner)?;
+        let owner = self.world.state().players().get(c.owner)?;
         match self.diplomatic_visibility(c.owner)? {
             4 => (),
             3 if owner.capital == id => (),
             _ => return None,
         }
-        let net_amenities = economy::city_net_amenities(self.rules, self.state, id);
+        let net_amenities = economy::city_net_amenities(self.rules(), self.world.state(), id);
         let amenities_needed = economy::amenities_needed(c.population);
         Some(CityIntelligence {
             production: self.observed_production(c),
             population: c.population,
-            housing: economy::city_housing(self.rules, self.state, id),
+            housing: economy::city_housing(self.rules(), self.world.state(), id),
             amenities: net_amenities + amenities_needed,
             amenities_needed,
             net_amenities,
             loyalty: c.loyalty,
             // The banner reads current requirements and all available
             // supply. Dispatch stored only the part used at that time.
-            power_demand: c.required_power(self.rules),
-            power_supplied: (economy::power::free_power(self.rules, self.state, c)
+            power_demand: c.required_power(self.rules()),
+            power_supplied: (economy::power::free_power(self.rules(), self.world.state(), c)
                 + i32::from(c.temporary_power()))
             .clamp(0, i32::from(u16::MAX)) as u16,
             districts: self.district_icons(c),
             buildings: self
-                .rules
+                .rules()
                 .buildings
                 .iter()
                 .filter_map(|b| c.buildings.contains(b.kind.index()).then_some(b.kind))
                 .collect(),
             wonders: self
-                .rules
+                .rules()
                 .wonders
                 .iter()
-                .filter_map(|w| (self.state.wonder_city(w.kind) == Some(id)).then_some(w.kind))
+                .filter_map(|w| {
+                    (self.world.state().wonder_city(w.kind) == Some(id)).then_some(w.kind)
+                })
                 .collect(),
             trading_posts: c
                 .trading_posts

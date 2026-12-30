@@ -81,7 +81,13 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     w.edit_city(id, |c| c.queue[0].progress = c.queue[0].cost - 100);
     let rt = SimRuntime::rebuild(w.state());
     let before = economy::city_net_amenities(r, w.state(), id);
-    let f = economy::power::forecast(r, ids, w.state(), &rt, owner, None).unwrap();
+    let f = economy::power::forecast(
+        crate::World::from_parts(r, w.state(), &rt),
+        ids,
+        owner,
+        None,
+    )
+    .unwrap();
     let previous = Some(Previous::District(kind));
     assert_eq!(f.activation[0].previous_production, previous);
     assert_eq!(f.gold_budget.districts - f.opening.tax.districts, 100);

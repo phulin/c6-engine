@@ -138,7 +138,7 @@ impl Dispatch<'_> {
         command: &MovementOrder,
     ) -> Result<(), CommandError> {
         let sim = self.sim();
-        let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
+        let (r, s) = (sim.rules(), &sim.state);
         let step = match *command {
             MovementOrder::FinishMoves { unit } => {
                 if !movement::orders::can_finish_moves(r, s, actor, unit) {
@@ -151,7 +151,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::DisperseStacks => {
-                if !movement::orders::needs_dispersion(r, s, rt, actor) {
+                if !movement::orders::needs_dispersion(sim.world(), actor) {
                     return Err("no AI stacking conflict".into());
                 }
                 return self.apply(|sim, events| sim.disperse_stacks(actor, events));
@@ -190,7 +190,7 @@ impl Dispatch<'_> {
             }
             MovementOrder::SwapUnits { first, second } => {
                 let movement::SwapPlan { units, steps } =
-                    movement::prepare_swap_order(r, s, rt, actor, first, second)?;
+                    movement::prepare_swap_order(sim.world(), actor, first, second)?;
                 return self.edit(|w, events| {
                     for (unit, step) in units.into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
@@ -221,7 +221,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::TransferToCity { unit, to } => {
-                let plan = movement::transfer::prepare(r, s, rt, actor, unit, to)?;
+                let plan = movement::transfer::prepare(sim.world(), actor, unit, to)?;
                 return self.edit(|w, events| {
                     plan.apply(w);
                     events.push(GameEvent::UnitMoved {
@@ -343,7 +343,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::AutomateExplore { unit } => {
-                if !movement::exploration::can_automate_explore(r, s, rt, actor, unit) {
+                if !movement::exploration::can_automate_explore(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.apply(|sim, events| {
@@ -358,7 +358,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::Alert { unit } => {
-                if !movement::orders::can_alert(r, s, rt, actor, unit) {
+                if !movement::orders::can_alert(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -367,7 +367,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::FortifyUnit { unit } => {
-                if !movement::orders::can_fortify(r, s, rt, actor, unit) {
+                if !movement::orders::can_fortify(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -375,7 +375,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::SkipUnit { unit } => {
-                if !movement::orders::can_skip(r, s, rt, actor, unit) {
+                if !movement::orders::can_skip(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -386,7 +386,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::Sleep { unit } => {
-                if !movement::orders::can_sleep(r, s, rt, actor, unit) {
+                if !movement::orders::can_sleep(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -394,7 +394,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::RestRepair { unit } => {
-                if !movement::orders::can_rest_repair(r, s, rt, actor, unit) {
+                if !movement::orders::can_rest_repair(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -402,7 +402,7 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::FortifyUntilHealed { unit } => {
-                if !movement::orders::can_heal(r, s, rt, actor, unit) {
+                if !movement::orders::can_heal(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w, _| {
@@ -410,10 +410,10 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::MoveUnit { unit, to } => {
-                movement::prepare_step(r, s, rt, actor, unit, to)?
+                movement::prepare_step(sim.world(), actor, unit, to)?
             }
             MovementOrder::CrossTunnel { unit, to } => {
-                movement::infrastructure::crossing(r, s, rt, actor, unit, to)?
+                movement::infrastructure::crossing(sim.world(), actor, unit, to)?
             }
             MovementOrder::Airlift { unit, to } | MovementOrder::Paradrop { unit, to } => {
                 let lift = matches!(command, MovementOrder::Airlift { .. });
@@ -422,10 +422,12 @@ impl Dispatch<'_> {
                 } else {
                     movement::airlift::Flight::Paradrop
                 };
-                kind.prepare(r, s, rt, actor, unit, to)?
+                kind.prepare(sim.world(), actor, unit, to)?
             }
-            MovementOrder::Jump { unit, to } => movement::prepare_jump(r, s, rt, actor, unit, to)
-                .map_err(|m| CommandError::Move(m.into()))?,
+            MovementOrder::Jump { unit, to } => {
+                movement::prepare_jump(sim.world(), actor, unit, to)
+                    .map_err(|m| CommandError::Move(m.into()))?
+            }
         };
 
         let ordinary = matches!(
@@ -499,7 +501,10 @@ impl Simulator {
             let Some(u) = s.units().get(unit) else {
                 continue;
             };
-            if !movement::orders::must_disperse(&self.rules, s, &self.runtime, u) {
+            if !movement::orders::must_disperse(
+                crate::World::from_parts(&self.rules, s, &self.runtime),
+                u,
+            ) {
                 continue;
             }
             let from = u.plot;

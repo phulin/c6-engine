@@ -113,7 +113,11 @@ fn gotm_228_alerts_and_first_aircraft() {
         f["multiplier"]
     );
     assert_eq!(
-        combat::attack_range(r, s, sim.runtime(), u, AttackMode::Ranged),
+        combat::attack_range(
+            crate::World::from_parts(r, s, sim.runtime()),
+            u,
+            AttackMode::Ranged
+        ),
         f["reach"]
     );
     let mut seen = Vec::new();
@@ -153,7 +157,11 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     // Isolate order processing from victory checks on the tiny map.
     for id in [unit, held] {
-        assert!(orders::can_alert(r, &state, &rt, actor, id));
+        assert!(orders::can_alert(
+            crate::World::from_parts(r, &state, &rt),
+            actor,
+            id
+        ));
         state
             .world_mut(&mut context)
             .edit_unit(id, |u| orders::alert(r, u));
@@ -204,10 +212,10 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
         Command::Movement(MovementOrder::Alert { unit: plane }),
     )
     .unwrap();
-    assert!(combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true).is_err());
+    assert!(combat::plot_order(sim.world(), actor, plane, target, true).is_err());
     sim.world_mut().set_war(actor, rival, true);
     assert!(
-        combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true)
+        combat::plot_order(sim.world(), actor, plane, target, true)
             .unwrap()
             .is_some()
     );
@@ -309,14 +317,8 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     assert_eq!(u.fortified_turns, h["defense"]);
     assert_eq!(u.movement.q8(), h["moves"]);
     assert_eq!(u.attacks_remaining, h["attacks"]);
-    assert_eq!(
-        crate::engine::healing::rate(r, sim.state(), sim.runtime(), u),
-        15
-    );
-    assert_eq!(
-        crate::engine::healing::recovery(r, sim.state(), sim.runtime(), u),
-        4
-    );
+    assert_eq!(crate::engine::healing::rate(sim.world(), u), 15);
+    assert_eq!(crate::engine::healing::recovery(sim.world(), u), 4);
 }
 
 #[test]

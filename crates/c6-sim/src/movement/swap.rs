@@ -2,14 +2,12 @@ use super::*;
 
 /// A tactical preview requires a complete exchange.
 pub fn prepare_swap(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     first: UnitId,
     second: UnitId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    let plan = prepare_swap_order(rules, state, runtime, actor, first, second)?;
+    let plan = prepare_swap_order(world, actor, first, second)?;
     match plan.steps {
         [Some(outward), Some(back)] => Ok([outward, back]),
         [None, _] => Err(MoveError::InsufficientMovement),
@@ -23,13 +21,13 @@ pub(crate) struct SwapPlan {
 }
 
 pub(crate) fn prepare_swap_order(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     first: UnitId,
     second: UnitId,
 ) -> Result<SwapPlan, MoveError> {
+    let rules = world.rules;
+    let state = world.state;
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;
     if a.owner != actor || b.owner != actor {
@@ -68,7 +66,7 @@ pub(crate) fn prepare_swap_order(
     for (id, other, to) in [(first, second, b.plot), (second, first, a.plot)] {
         let incoming = state.escort_group(id);
         let leaving = state.escort_group(other);
-        for uid in runtime.units_at(to) {
+        for uid in world.runtime.units_at(to) {
             if leaving
                 .members()
                 .chain(incoming.members())
@@ -98,20 +96,18 @@ pub(crate) fn prepare_swap_order(
     // GetSwapUnit can find a legal path that starts next turn. Start
     // clears both queues but cannot move the partner into the issuer's
     // still-occupied plot (Standard seed 46, event 56785).
-    let outward = match prepare_directed_step(rules, state, runtime, actor, first, b.plot, true) {
+    let outward = match prepare_directed_step(world, actor, first, b.plot, true) {
         Ok(step) => Some(step),
         Err(MoveError::InsufficientMovement) => None,
         Err(e) => return Err(e),
     };
-    let back = match prepare_directed_step(rules, state, runtime, actor, second, a.plot, true) {
+    let back = match prepare_directed_step(world, actor, second, a.plot, true) {
         Ok(step) => Some(step),
         // Standard 45, 141572. The settler has moves but its escort
         // has finished. The return path can start next turn, so the
         // builder enters their plot and neither partner moves back.
         Err(MoveError::NoMovement) if b.escort.is_some() => {
-            evaluate_step(
-                rules, state, runtime, second, b.plot, a.plot, b.embarked, true,
-            )?;
+            evaluate_step(world, second, b.plot, a.plot, b.embarked, true)?;
             None
         }
         Err(e) => return Err(e),

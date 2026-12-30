@@ -111,7 +111,15 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
                 (plot, home)
             };
             let strength = |opponent| {
-                evaluate_unit_strength(r, &state, &rt, guard, attacking, mode, opponent, from, to)
+                evaluate_unit_strength(
+                    crate::World::from_parts(r, &state, &rt),
+                    guard,
+                    attacking,
+                    mode,
+                    opponent,
+                    from,
+                    to,
+                )
             };
             assert_eq!(
                 strength(Some(target)) - strength(None),
@@ -223,7 +231,15 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
         let id = spawn_unit(&mut w, A, kind, home, None);
         let before = SimRuntime::rebuild(w.state());
         let rating = |s: &GameState, rt: &SimRuntime, attacking| {
-            evaluate_unit_strength(r, s, rt, id, attacking, mode, None, home, home)
+            evaluate_unit_strength(
+                crate::World::from_parts(r, s, rt),
+                id,
+                attacking,
+                mode,
+                None,
+                home,
+                home,
+            )
         };
         let base = [true, false].map(|atk| rating(w.state(), &before, atk));
         spawn_unit(&mut w, A, i.scout, at(5, 7), None);

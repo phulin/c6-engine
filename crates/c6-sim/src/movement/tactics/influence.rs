@@ -82,7 +82,9 @@ impl SpatialQueries<'_> {
         };
         self.scratch.attackers.clear();
         self.scratch.attackers.resize(g.plot_count(), 0);
-        for (unit, plot) in crate::visibility::observed_units(r, s, rt, player) {
+        for (unit, plot) in
+            crate::visibility::observed_units(crate::World::from_parts(r, s, rt), player)
+        {
             let d = r.unit(unit.kind);
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
                 continue;
@@ -239,7 +241,8 @@ impl SpatialQueries<'_> {
                             priority: false,
                             defense: Default::default(),
                         };
-                        if combat::forecast_counter(r, s, rt, plan, actor).defender_damage
+                        if combat::forecast_counter(crate::World::from_parts(r, s, rt), plan, actor)
+                            .defender_damage
                             < i32::from(defender.hp)
                         {
                             if affordable
@@ -255,7 +258,7 @@ impl SpatialQueries<'_> {
                 occupied
             };
             let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
-                let range = reach.at(r, s, rt, &u, from, Some(actor));
+                let range = reach.at(crate::World::from_parts(r, s, rt), &u, from, Some(actor));
                 for (p, _) in g.in_radius(from, range) {
                     add(p)
                 }
@@ -397,7 +400,8 @@ impl SpatialQueries<'_> {
                         None
                     };
                     if let Some(t) = target {
-                        let value = combat::site_strength(r, s, rt, t).max(0) as u16;
+                        let value = combat::site_strength(crate::World::from_parts(r, s, rt), t)
+                            .max(0) as u16;
                         let here = &mut out[plot.index()];
                         if friendly && value > 0 {
                             *here = 0

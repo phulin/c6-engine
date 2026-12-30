@@ -58,15 +58,7 @@ fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
         assert!(path[0].tunnel);
         assert_eq!(path[0].turn, 0);
         assert_eq!(path[0].remaining, Mp::from_whole(2) - cost);
-        let plan = movement::infrastructure::crossing(
-            stock_rules().0,
-            sim.state(),
-            sim.runtime(),
-            A,
-            u,
-            plot(10),
-        )
-        .unwrap();
+        let plan = movement::infrastructure::crossing(sim.world(), A, u, plot(10)).unwrap();
         assert_eq!(plan.cost, cost);
         bounds::compare(&sim, u);
         sim.execute(A, cross(u, 10)).unwrap();

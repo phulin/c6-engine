@@ -32,7 +32,7 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert_eq!(
-        prepare_step(r, sim.state(), sim.runtime(), A, unit, plot(5))
+        prepare_step(sim.world(), A, unit, plot(5))
             .unwrap()
             .cost
             .q8(),
@@ -189,7 +189,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
             spawn(w, B, ids.warrior, 11),
         )
     });
-    assert!(prepare_step(r, sim.state(), sim.runtime(), A, ship, plot(5)).is_ok());
+    assert!(prepare_step(sim.world(), A, ship, plot(5)).is_ok());
     let mut navigation = SimRuntime::rebuild(sim.state());
     let path = route(
         r,
@@ -215,7 +215,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     .unwrap();
     assert!(!bridge[0].embarked && bridge[0].remaining.is_zero());
     navigation.verify_navigation(r, sim.state()).unwrap();
-    let step = prepare_step(r, sim.state(), sim.runtime(), A, unit, plot(10)).unwrap();
+    let step = prepare_step(sim.world(), A, unit, plot(10)).unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(step.triggers_zoc && !step.next_embarked);
     let mut state = sim.snapshot();
@@ -248,17 +248,30 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     .unwrap();
     assert_eq!(bridge[0].remaining.q8(), 384);
     navigation.verify_navigation(r, &state).unwrap();
-    assert!(prepare_step(r, &state, &navigation, A, ship, plot(5)).is_err());
     assert!(
-        !prepare_step(r, &state, &navigation, A, unit, plot(10))
-            .unwrap()
-            .triggers_zoc
+        prepare_step(
+            c6_sim::World::from_parts(r, &state, &navigation),
+            A,
+            ship,
+            plot(5)
+        )
+        .is_err()
+    );
+    assert!(
+        !prepare_step(
+            c6_sim::World::from_parts(r, &state, &navigation),
+            A,
+            unit,
+            plot(10)
+        )
+        .unwrap()
+        .triggers_zoc
     );
 }
 
 #[test]
 fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, (builder, warrior, barb)) =
         scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
             w.player_mut(A).unwrap().insert_tech(ids.sailing);
@@ -277,7 +290,7 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
         (barb, B, 14, false),
     ] {
         assert_eq!(
-            prepare_step(rules, sim.state(), sim.runtime(), actor, unit, plot(x)).is_ok(),
+            prepare_step(sim.world(), actor, unit, plot(x)).is_ok(),
             allowed
         );
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -337,7 +350,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
 
 #[test]
 fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for entering in [true, false] {
         for active in [true, false] {
             let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -360,7 +373,7 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 unit
             });
             let dest = plot(if entering { 5 } else { 4 });
-            let step = prepare_step(r, sim.state(), sim.runtime(), A, unit, dest).unwrap();
+            let step = prepare_step(sim.world(), A, unit, dest).unwrap();
             assert_eq!(step.cost, MovementPoints::ONE);
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let mut q = v.spatial_queries();
@@ -474,7 +487,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
 #[test]
 fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_after_upgrade() {
     use c6_sim::DiplomacyOrder;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, old) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -530,7 +543,7 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             u.acted_this_turn = false;
         });
     let sim = Simulator::from_snapshot(s);
-    assert!(prepare_step(r, sim.state(), sim.runtime(), A, upgraded, plot(18)).is_ok());
+    assert!(prepare_step(sim.world(), A, upgraded, plot(18)).is_ok());
 }
 
 #[test]

@@ -6,14 +6,7 @@ impl PlayerView<'_> {
         attacker: UnitId,
         plot: PlotId,
     ) -> Option<combat::air::Forecast> {
-        combat::air::forecast(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            attacker,
-            plot,
-        )
+        combat::air::forecast(self.world, self.actor, attacker, plot)
     }
 
     /// Project an observed aircraft's exchange against an owned unit.
@@ -24,15 +17,7 @@ impl PlayerView<'_> {
         opponent: UnitId,
         origin: PlotId,
     ) -> Option<combat::air::DefenseForecast> {
-        combat::air::project_defense(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            unit,
-            opponent,
-            origin,
-        )
+        combat::air::project_defense(self.world, self.actor, unit, opponent, origin)
     }
 
     /// Hypothetical outgoing exchange, independent of action balance and range.
@@ -43,19 +28,13 @@ impl PlayerView<'_> {
         plot: PlotId,
     ) -> Option<AttackOption> {
         let u = self.own_unit(unit)?;
-        let def = self.rules.unit(u.kind);
+        let def = self.rules().unit(u.kind);
         if !def.supports_attack_mode(mode) {
             return None;
         }
         let mission = if def.domain == c6_rules::Domain::Air {
             Some(combat::air::project_strike(
-                self.rules,
-                self.state,
-                self.runtime,
-                self.actor,
-                unit,
-                mode,
-                plot,
+                self.world, self.actor, unit, mode, plot,
             )?)
         } else {
             None
@@ -66,14 +45,14 @@ impl PlayerView<'_> {
             if plot.index() >= self.plot_count() {
                 return None;
             }
-            combat::projected_target(self.rules, self.state, self.runtime, u, plot)?
+            combat::projected_target(self.world, u, plot)?
         } else {
             self.visible_target(mode, plot)?
         };
         let target_hp = match target {
-            combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
-            combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
-            combat::CombatTarget::District(id) => self.state.districts().get(id)?.hp,
+            combat::CombatTarget::Unit(id) => self.world.state().units().get(id)?.hp,
+            combat::CombatTarget::City(id) => self.world.state().cities().get(id)?.hp,
+            combat::CombatTarget::District(id) => self.world.state().districts().get(id)?.hp,
             combat::CombatTarget::Location(_) => 0,
         };
         let plan = combat::AttackPlan {
@@ -92,9 +71,9 @@ impl PlayerView<'_> {
             forecast: if let Some(f) = mission {
                 f.combat
             } else if mode == AttackMode::Theological {
-                combat::forecast_counter(self.rules, self.state, self.runtime, plan, self.actor)
+                combat::forecast_counter(self.world, plan, self.actor)
             } else {
-                combat::forecast_attack(self.rules, self.state, self.runtime, plan)
+                combat::forecast_attack(self.world, plan)
             },
         })
     }

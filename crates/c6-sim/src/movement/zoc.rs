@@ -1,6 +1,6 @@
 //! Same source rules for local step checks and batched navigation projection.
+use crate::modifiers;
 use crate::state::{GameState, Unit};
-use crate::{SimRuntime, modifiers};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
 
@@ -84,20 +84,16 @@ pub(super) fn crosses(city: bool, river: bool) -> bool {
 }
 
 pub(super) fn at(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     mover: &Unit,
     domain: Domain,
     to: PlotId,
     arrival: bool,
 ) -> bool {
     at_layer(
-        r,
-        s,
-        rt,
+        world,
         mover.owner,
-        (r.unit(mover.kind).layer_mask(), mover.religion),
+        (world.rules.unit(mover.kind).layer_mask(), mover.religion),
         domain,
         to,
         (arrival || mover.plot == to).then_some(mover),
@@ -105,17 +101,13 @@ pub(super) fn at(
 }
 
 pub(crate) fn military(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     domain: Domain,
     to: PlotId,
 ) -> bool {
     at_layer(
-        r,
-        s,
-        rt,
+        world,
         actor,
         (c6_rules::UnitDef::PRIMARY, None),
         domain,
@@ -125,15 +117,16 @@ pub(crate) fn military(
 }
 
 fn at_layer(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     (layer, religion): (u8, Option<c6_core::ReligionId>),
     domain: Domain,
     to: PlotId,
     arriving: Option<&Unit>,
 ) -> bool {
+    let r = world.rules;
+    let s = world.state;
+    let rt = world.runtime;
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
     let site = Site::live(r, s, to);
@@ -201,7 +194,7 @@ pub(crate) fn release_after_removal(
             if u.moved_into_zoc
                 && u.plot == p
                 && r.unit(u.kind).layer_mask() == layer
-                && !super::is_in_enemy_zoc(r, s, w.runtime(), other, p, u.embarked)
+                && !super::is_in_enemy_zoc(w.as_world(), other, p, u.embarked)
             {
                 w.edit_unit(other, |u| u.moved_into_zoc = false);
             }

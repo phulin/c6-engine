@@ -6,7 +6,6 @@ use crate::{
     diplomacy::loyalty,
     economy::{self, stockpile, treasury},
     engine, progression,
-    runtime::SimRuntime,
 };
 use c6_core::Q8;
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
@@ -256,14 +255,12 @@ pub struct PowerForecast {
 }
 
 pub fn forecast(
-    r: &CompiledRules,
+    world: crate::World<'_>,
     ids: StockIds,
-    state: &GameState,
-    runtime: &SimRuntime,
     actor: PlayerId,
     order: Option<(CityId, ProductionItem)>,
 ) -> Option<PowerForecast> {
-    project(r, ids, state, runtime, actor, order).map(|(result, _)| result)
+    project(world, ids, actor, order).map(|(result, _)| result)
 }
 
 /// Eligibility and prices at dispatch, before trader movement and unit orders.
@@ -280,14 +277,14 @@ pub struct OrderForecast {
 }
 
 pub fn forecast_order(
-    r: &CompiledRules,
+    world: crate::World<'_>,
     ids: StockIds,
-    state: &GameState,
-    runtime: &SimRuntime,
     actor: PlayerId,
     city: CityId,
     item: ProductionItem,
 ) -> Option<OrderForecast> {
+    let r = world.rules;
+    let state = world.state;
     use ProductionItem::*;
     if state.cities().get(city)?.owner != actor {
         return None;
@@ -305,7 +302,7 @@ pub fn forecast_order(
         Formation { kind, .. } | Unit(kind) if kind.index() >= r.units.len() => return None,
         _ => {}
     }
-    let (_, s) = project(r, ids, state, runtime, actor, None)?;
+    let (_, s) = project(world, ids, actor, None)?;
     if s.cities().get(city)?.owner != actor {
         return None;
     }
@@ -335,13 +332,13 @@ pub fn forecast_order(
 }
 
 fn project(
-    r: &CompiledRules,
+    world: crate::World<'_>,
     ids: StockIds,
-    state: &GameState,
-    runtime: &SimRuntime,
     actor: PlayerId,
     order: Option<(CityId, ProductionItem)>,
 ) -> Option<(PowerForecast, GameState)> {
+    let r = world.rules;
+    let state = world.state;
     if state.players().get(actor)?.kind != PlayerKind::Major {
         return None;
     }
@@ -385,7 +382,7 @@ fn project(
     // production categories and regional overlap from the same snapshot.
     // Keep all hypothetical writes (including random draws and reports) private.
     let mut projected = state.clone();
-    let mut projection = runtime.projection();
+    let mut projection = world.runtime.projection();
     let mut w = projected.world_with_rules(r, &mut projection);
     if let Some((city, item)) = order {
         let cost =
@@ -496,7 +493,7 @@ fn project(
         }
         // Include a newly trained garrison even for the last city.
         check_projection(state, &w, actor)?;
-        if !loyalty::can_project(r, state, w.state(), city, w.runtime(), step.output) {
+        if !loyalty::can_project(w.as_world(), w.state(), city, step.output) {
             return None;
         }
         let transfer = economy::finish_city(&mut w, city, step.output);

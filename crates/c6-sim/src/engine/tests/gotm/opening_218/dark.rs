@@ -342,9 +342,14 @@ pub(super) fn activate(
         let unit = *w.state().players().get(a).unwrap().units.last().unwrap();
         trained = Some(unit);
         let rt = SimRuntime::rebuild(w.state());
-        crate::movement::transfer::prepare(r, w.state(), &rt, a, unit, p(3653))
-            .unwrap()
-            .apply(w);
+        crate::movement::transfer::prepare(
+            crate::World::from_parts(r, w.state(), &rt),
+            a,
+            unit,
+            p(3653),
+        )
+        .unwrap()
+        .apply(w);
         order(w, city, ProductionItem::Unit(i.settler));
     }
     if t == 48 {

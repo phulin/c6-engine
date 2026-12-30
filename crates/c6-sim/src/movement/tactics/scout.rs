@@ -55,9 +55,7 @@ impl SpatialQueries<'_> {
         let member = Member::resolve(self.rules, self.state, u).ok()?;
         let goal = exploration::regional_goal(
             self,
-            self.rules,
-            self.state,
-            self.runtime,
+            crate::World::from_parts(self.rules, self.state, self.runtime),
             u,
             &member,
             None,

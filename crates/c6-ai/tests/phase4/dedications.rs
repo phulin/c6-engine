@@ -690,7 +690,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
         let restored: GameState = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(s, &restored);
         let rt = SimRuntime::rebuild(&restored);
-        let view = PlayerView::new(r, ids, &restored, &rt, A).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, &restored, &rt), ids, A).unwrap();
         assert_eq!(view.remembered_plot(sea).is_some(), surveyed);
         let m = restored.players().get(A).unwrap().remembered[sea.index()];
         if surveyed {

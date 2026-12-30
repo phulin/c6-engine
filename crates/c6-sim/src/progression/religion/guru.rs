@@ -1,17 +1,16 @@
 //! Religious healing is local and follows religion, even across borders.
-use crate::SimRuntime;
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, training::Training};
 
 pub(crate) fn targets(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     id: UnitId,
 ) -> Result<Vec<UnitId>, &'static str> {
+    let r = world.rules;
+    let s = world.state;
     let u = s.units().get(id).ok_or("unknown healer")?;
     let def = r.unit(u.kind);
     if u.owner != actor || def.religious_heal <= 0 || u.charges == 0 || u.movement.is_zero() {
@@ -27,7 +26,7 @@ pub(crate) fn targets(
                 .into_iter()
                 .filter_map(PlotId::into_option),
         )
-        .flat_map(|p| rt.units_at(p))
+        .flat_map(|p| world.runtime.units_at(p))
         .filter(|&target| {
             s.units().get(target).is_some_and(|t| {
                 let d = r.unit(t.kind);

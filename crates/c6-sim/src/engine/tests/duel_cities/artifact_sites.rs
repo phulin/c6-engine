@@ -59,9 +59,14 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         }
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let order =
-            combat::prepare_unit_attack(r, w.state(), &rt, ROME, attacker, AttackMode::Melee, plot)
-                .unwrap();
+        let order = combat::prepare_unit_attack(
+            crate::World::from_parts(r, w.state(), &rt),
+            ROME,
+            attacker,
+            AttackMode::Melee,
+            plot,
+        )
+        .unwrap();
         let result = combat::apply_unit_attack(&mut w, order);
         assert_eq!(result.defender_killed, water);
         let source = if water {

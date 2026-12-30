@@ -124,7 +124,9 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
         let rt = refresh(&mut w);
         let mut sim = restore(w.state());
         let mut replay = restore(w.state());
-        let plan = movement::prepare_step(r, w.state(), &rt, ROME, mover, TO).unwrap();
+        let plan =
+            movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, mover, TO)
+                .unwrap();
         assert!(plan.triggers_zoc);
         context.clear_reports();
         let mut w = s.world_mut(&mut context);
@@ -190,7 +192,13 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let raider = spawn_unit(&mut w, BARB, i.warrior, NEXT, None);
         let unit = spawn_unit(&mut w, rescue, i.warrior, FROM, None);
         let rt = refresh(&mut w);
-        let plan = movement::prepare_step(r, w.state(), &rt, BARB, raider, TO).unwrap();
+        let plan = movement::prepare_step(
+            crate::World::from_parts(r, w.state(), &rt),
+            BARB,
+            raider,
+            TO,
+        )
+        .unwrap();
         let prisoner = movement::apply_step(&mut w, plan).captured_civilians[0];
         assert!(w.state().units().get(old).is_none());
         assert_eq!(w.state().captured_from(prisoner), Some(QIN));
@@ -261,7 +269,12 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         });
         let rt = refresh(&mut w);
         assert!(matches!(
-            movement::prepare_step(r, w.state(), &rt, rescue, id, NEXT),
+            movement::prepare_step(
+                crate::World::from_parts(r, w.state(), &rt),
+                rescue,
+                id,
+                NEXT
+            ),
             Err(movement::MoveError::CannotEmbark)
         ));
     }
@@ -289,7 +302,8 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     w.edit_unit(old, |u| u.embarked = true);
     let rt = refresh(&mut w);
     let slots = w.state().units().slot_count();
-    let step = movement::prepare_step(r, w.state(), &rt, ROME, unit, TO).unwrap();
+    let step = movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, unit, TO)
+        .unwrap();
     let outcome = movement::apply_step(&mut w, step);
     assert!(outcome.captured_civilians.is_empty());
     assert_eq!(w.state().units().slot_count(), slots + 1);
@@ -307,7 +321,13 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     let raider = spawn_unit(&mut w, BARB, i.warrior, NEXT, None);
     let guard = spawn_unit(&mut w, ROME, i.warrior, FROM, None);
     let rt = refresh(&mut w);
-    let plan = movement::prepare_step(r, w.state(), &rt, BARB, raider, TO).unwrap();
+    let plan = movement::prepare_step(
+        crate::World::from_parts(r, w.state(), &rt),
+        BARB,
+        raider,
+        TO,
+    )
+    .unwrap();
     let prisoner = movement::apply_step(&mut w, plan).captured_civilians[0];
     assert!(!w.state().players().get(MINOR).unwrap().alive);
     assert!(w.state().units().get(original).is_none());

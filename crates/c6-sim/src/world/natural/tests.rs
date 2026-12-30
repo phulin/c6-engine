@@ -122,7 +122,7 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
             for (id, _) in state.players().iter() {
                 mask.insert(id.index());
             }
-            visibility::verify_sight(r, &state, &rt, mask);
+            visibility::verify_sight(crate::World::from_parts(r, &state, &rt), mask);
             let mut cold = SimRuntime::rebuild(&state);
             for (id, _) in state.units().iter() {
                 assert_eq!(

@@ -102,7 +102,10 @@ fn martial_law_needs_both_garrison_and_occupation() {
             .unwrap()
             .set_leader(None);
         let loyalty = |s: &GameState| {
-            c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(r, s, sim.runtime(), city)
+            c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
+                c6_sim::World::from_parts(r, s, sim.runtime()),
+                city,
+            )
         };
         assert_eq!(
             loyalty(sim.state()) - loyalty(&baseline),

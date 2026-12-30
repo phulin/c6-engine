@@ -26,15 +26,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
     // The minimum ranged record is three, so AA draws a damage roll even before training a ranged unit.
     let mut rng = sim.state().rng().gameplay;
     rng.below(12);
-    let preview = forecast(
-        sim.rules(),
-        sim.stock_ids(),
-        sim.state(),
-        sim.runtime(),
-        A,
-        strike,
-    )
-    .unwrap();
+    let preview = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
     assert_eq!(preview.damage, 100);
     assert!(preview.intercepted);
     launch(&mut sim, strike, true);
@@ -93,15 +85,7 @@ fn bomber_exchanges_fire_before_the_delivery_threshold_is_checked() {
         )
     });
     let mut rng = sim.state().rng().gameplay;
-    let average = forecast(
-        sim.rules(),
-        sim.stock_ids(),
-        sim.state(),
-        sim.runtime(),
-        A,
-        strike,
-    )
-    .unwrap();
+    let average = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
     assert_eq!(average.damage, 25 + 36);
     assert!(average.intercepted && !average.launcher_destroyed);
     assert_eq!(
@@ -156,15 +140,7 @@ fn submarine_ignores_patrol_and_loses_only_payload_to_air_defense() {
                 patrol,
             )
         });
-        let preview = forecast(
-            sim.rules(),
-            sim.stock_ids(),
-            sim.state(),
-            sim.runtime(),
-            A,
-            strike,
-        )
-        .unwrap();
+        let preview = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
         assert_eq!(preview.intercepted, defended);
         assert_eq!(preview.damage > 0, defended);
         assert!(!preview.launcher_destroyed);

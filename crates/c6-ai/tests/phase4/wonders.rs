@@ -598,8 +598,8 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             w.edit_city(city, |c| c.hp = 1);
             (worker, theirs, warrior, spawn(w, A, i.warrior, 7), city)
         });
-    assert!(prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(15)).is_err());
-    assert!(prepare_step(r, sim.state(), sim.runtime(), B, theirs, plot(3)).is_ok());
+    assert!(prepare_step(sim.world(), A, worker, plot(15)).is_err());
+    assert!(prepare_step(sim.world(), B, theirs, plot(3)).is_ok());
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -613,8 +613,8 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_war(A, B, false);
     let sim = Simulator::from_snapshot(state);
-    assert!(prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(15)).is_ok());
-    assert!(prepare_step(r, sim.state(), sim.runtime(), B, theirs, plot(3)).is_ok());
+    assert!(prepare_step(sim.world(), A, worker, plot(15)).is_ok());
+    assert!(prepare_step(sim.world(), B, theirs, plot(3)).is_ok());
 }
 
 #[test]

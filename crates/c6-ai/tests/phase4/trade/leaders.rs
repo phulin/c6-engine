@@ -204,9 +204,7 @@ fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_
     assert_eq!(u.plot, plot(17));
     let strength = |s: &GameState| {
         c6_sim::combat::evaluate_unit_strength(
-            r,
-            s,
-            &SimRuntime::rebuild(s),
+            c6_sim::World::from_parts(r, s, &SimRuntime::rebuild(s)),
             id,
             true,
             AttackMode::Melee,

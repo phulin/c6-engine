@@ -107,7 +107,9 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: CityId) -> bool {
+fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
+    let r = world.rules;
+    let s = world.state;
     let c = s.cities().get(city).unwrap();
     let b = s.board();
     let g = b.geometry();
@@ -120,7 +122,7 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
     // Targets::PrioritizeUnitsNearMyCities. Count only known combatants
     // that threaten one of our cities, within five of the repair site.
     let player = s.players().get(c.owner).unwrap();
-    !visibility::observed_units(r, s, rt, player).any(|(u, plot)| {
+    !visibility::observed_units(world, player).any(|(u, plot)| {
         let d = r.unit(u.kind);
         if g.distance(c.plot, plot) >= 6 || !d.is_combat() || !s.is_at_war(c.owner, u.owner) {
             return false;
@@ -136,14 +138,7 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
                 let distance = g.distance(district.plot, plot);
                 if d.ranged > 0 || d.bombard > 0 {
                     distance
-                        <= combat::observed_range(
-                            r,
-                            s,
-                            rt,
-                            u,
-                            c6_rules::AttackMode::Ranged,
-                            c.owner,
-                        )
+                        <= combat::observed_range(world, u, c6_rules::AttackMode::Ranged, c.owner)
                 } else {
                     distance * 256 < 2 * movement::max_movement(r, s, u.id).q8()
                 }
@@ -152,7 +147,6 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
 }
 
 pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let r = w.rules();
     // A retaliation controller can recruit across the player's cities.
     // Resolve losses before counting idle units at ANY source city.
     let cities = w.state().players().get(actor).unwrap().cities.clone();
@@ -234,7 +228,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
                 }
             }
             if idle < 6 {
-                let slot = if !builder && needs_repair(r, s, w.runtime(), id) {
+                let slot = if !builder && needs_repair(w.as_world(), id) {
                     3
                 } else {
                     w.gameplay_rng().draw_index(3)

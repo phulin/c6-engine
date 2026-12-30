@@ -6,7 +6,7 @@ impl<'a> PlayerView<'a> {
         unit: UnitId,
     ) -> Option<c6_rules::great_people::IndividualId> {
         self.own_unit(unit)?;
-        self.state.great_people().individual(unit)
+        self.world.state().great_people().individual(unit)
     }
 
     /// Remaining works even if the creator currently lacks a suitable slot.
@@ -16,17 +16,17 @@ impl<'a> PlayerView<'a> {
     ) -> impl Iterator<Item = c6_rules::works::WorkId> + '_ {
         self.great_person_identity(creator)
             .into_iter()
-            .flat_map(|id| progression::works::remaining_works(self.state, id))
+            .flat_map(|id| progression::works::remaining_works(self.world.state(), id))
     }
 
     pub fn can_name_unit(&self, id: UnitId) -> bool {
-        progression::can_name_unit(self.rules, self.state, self.actor, id)
+        progression::can_name_unit(self.rules(), self.world.state(), self.actor, id)
     }
 
     fn observed_unit(&self, id: UnitId) -> Option<&'a Unit> {
-        self.state.units().get(id).filter(|u| {
+        self.world.state().units().get(id).filter(|u| {
             u.owner == self.actor
-                || c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u)
+                || c6_sim::visibility::sees_unit(self.rules(), self.world.state(), self.player, u)
         })
     }
 
@@ -34,7 +34,7 @@ impl<'a> PlayerView<'a> {
     /// deliberately produce the same result.
     pub fn unit_name(&self, id: UnitId) -> Option<&'a str> {
         self.observed_unit(id)?;
-        self.state.unit_name(id)
+        self.world.state().unit_name(id)
     }
 
     pub fn archaeologist_citizen(
@@ -42,7 +42,7 @@ impl<'a> PlayerView<'a> {
         id: UnitId,
     ) -> Option<c6_sim::state::intelligence::CitizenId> {
         self.observed_unit(id)?;
-        Some(self.state.archaeology().assignment(id)?.citizen)
+        Some(self.world.state().archaeology().assignment(id)?.citizen)
     }
 
     /// Name of the archaeologist credited on a displayed artifact, including
@@ -57,7 +57,7 @@ impl<'a> PlayerView<'a> {
             .iter()
             .find(|work| work.slot == slot)?
             .artifact?;
-        let row = self.state.archaeology().excavation(artifact)?;
+        let row = self.world.state().archaeology().excavation(artifact)?;
         Some((row.excavator, row.citizen))
     }
 
@@ -66,7 +66,8 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn city_name(&self, id: CityId) -> Option<&'a str> {
-        self.state
+        self.world
+            .state()
             .cities()
             .get(id)
             .filter(|c| c.owner == self.actor || self.is_visible(c.plot))

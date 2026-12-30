@@ -236,9 +236,7 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
                 ]
                 .map(|target| {
                     evaluate_unit_strength(
-                        rules,
-                        s,
-                        &rt,
+                        c6_sim::World::from_parts(rules, s, &rt),
                         ours,
                         true,
                         AttackMode::Melee,

@@ -34,7 +34,7 @@ fn use_charge(w: &mut WorldMut<'_>, unit: UnitId, plot: PlotId) {
     let (r, i) = stock_rules();
     w.move_unit(unit, plot);
     let rt = SimRuntime::rebuild(w.state());
-    gp::actions::prepare(i, r, w.state(), &rt, ACTOR, unit)
+    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), ACTOR, unit)
         .unwrap()
         .apply(i, w, ACTOR, &mut vec![]);
 }

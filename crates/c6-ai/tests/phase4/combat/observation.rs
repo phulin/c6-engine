@@ -108,9 +108,7 @@ fn observer_tags_apply_once_per_eligible_weapon() {
                 let s = w.state();
                 (
                     combat::attack_range(
-                        r,
-                        s,
-                        &SimRuntime::rebuild(s),
+                        c6_sim::World::from_parts(r, s, &SimRuntime::rebuild(s)),
                         s.units().get(gun).unwrap(),
                         mode,
                     ),

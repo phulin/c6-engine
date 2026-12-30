@@ -302,7 +302,13 @@ fn check_opening(cards: Option<&Value>) {
             let mut trial = branch.world_mut(&mut context);
             trial.move_unit(unit, PlotId::new(1651));
             let rt = SimRuntime::rebuild(trial.state());
-            let action = gp::actions::prepare(i, r, trial.state(), &rt, actor, unit).unwrap();
+            let action = gp::actions::prepare(
+                i,
+                crate::World::from_parts(r, trial.state(), &rt),
+                actor,
+                unit,
+            )
+            .unwrap();
             action.apply(i, &mut trial, actor, &mut Vec::new());
             let p = trial.state().players().get(actor).unwrap();
             // Activating immediately would exceed T67's one non-moment point.
@@ -895,7 +901,7 @@ fn check_opening(cards: Option<&Value>) {
                     .1;
                 w.move_unit(unit, PlotId::new(1651));
                 let rt = SimRuntime::rebuild(w.state());
-                gp::actions::prepare(i, r, w.state(), &rt, actor, unit)
+                gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
                     .unwrap()
                     .apply(i, &mut w, actor, &mut Vec::new());
                 let p = w.state().players().get(actor).unwrap();

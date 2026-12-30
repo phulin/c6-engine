@@ -88,7 +88,7 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
 
 #[test]
 fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for tradition in [false, true] {
         let (sim, (infantry, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
@@ -103,9 +103,7 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
         });
         let strength = |attacking, target, x, y| {
             evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 infantry,
                 attacking,
                 AttackMode::Melee,
@@ -127,7 +125,7 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
 
 #[test]
 fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for (general, x, bonus) in [(A, 5, 0), (A, 6, 5), (A, 7, 5), (B, 8, 0)] {
         let (mut sim, cavalry) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
@@ -141,9 +139,7 @@ fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
         });
         assert_eq!(
             evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 cavalry,
                 true,
                 AttackMode::Melee,

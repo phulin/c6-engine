@@ -18,7 +18,15 @@ fn visible(s: &GameState) -> GameState {
 
 fn unavailable(s: &GameState) {
     let (r, i) = stock_rules();
-    assert!(power::forecast(r, i, s, &SimRuntime::rebuild(s), CHINA, None).is_none());
+    assert!(
+        power::forecast(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            i,
+            CHINA,
+            None
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -94,17 +102,39 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     let known = visible(&s);
     let prediction = predict(&known, None);
     assert!(economy::religious_purchase(r, &s, CHINA, edge, i.apostle).is_none());
-    assert!(power::forecast_order(r, i, &s, &rt, CHINA, edge, Unit(i.apostle)).is_none());
-    let apostle = power::forecast_order(r, i, &known, &rt, CHINA, edge, Unit(i.apostle))
-        .unwrap()
-        .religious_purchase
-        .unwrap();
+    assert!(
+        power::forecast_order(
+            crate::World::from_parts(r, &s, &rt),
+            i,
+            CHINA,
+            edge,
+            Unit(i.apostle)
+        )
+        .is_none()
+    );
+    let apostle = power::forecast_order(
+        crate::World::from_parts(r, &known, &rt),
+        i,
+        CHINA,
+        edge,
+        Unit(i.apostle),
+    )
+    .unwrap()
+    .religious_purchase
+    .unwrap();
     assert_eq!(
         (apostle.religion, apostle.charges, apostle.promotions),
         (faith, 3, 1)
     );
     assert!(apostle.affordable);
-    let quote = power::forecast_order(r, i, &known, &rt, CHINA, edge, item).unwrap();
+    let quote = power::forecast_order(
+        crate::World::from_parts(r, &known, &rt),
+        i,
+        CHINA,
+        edge,
+        item,
+    )
+    .unwrap();
     assert!(quote.producible && quote.affordable_faith);
     for a in &prediction.activation[1..] {
         assert_eq!(a.religion_before_production, Some(faith));
@@ -230,7 +260,16 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     assert_eq!(prediction.cities[0].missing, 2);
     assert!(prediction.deliveries.is_empty());
     assert_eq!(prediction.stock[i.coal.index()], 2);
-    assert!(power::forecast_order(r, i, &known, &rt, CHINA, home, Building(i.granary)).is_none());
+    assert!(
+        power::forecast_order(
+            crate::World::from_parts(r, &known, &rt),
+            i,
+            CHINA,
+            home,
+            Building(i.granary)
+        )
+        .is_none()
+    );
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut events = vec![];
     sim.finish_activation(ROME, &mut events);
@@ -266,14 +305,21 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
     visibility::refresh_all(&mut w);
     let settler = Unit(i.settler);
     assert!(economy::can_produce(r, &s, home, settler).is_err());
-    assert!(power::forecast_order(r, i, &s, &rt, CHINA, rome, settler).is_none());
+    assert!(
+        power::forecast_order(
+            crate::World::from_parts(r, &s, &rt),
+            i,
+            CHINA,
+            rome,
+            settler
+        )
+        .is_none()
+    );
     let foreign = s.cities().get(rome).unwrap().plot;
     assert!(
         power::forecast_order(
-            r,
+            crate::World::from_parts(r, &s, &rt),
             i,
-            &s,
-            &rt,
             CHINA,
             home,
             District {
@@ -283,7 +329,14 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
         )
         .is_none()
     );
-    let quote = power::forecast_order(r, i, &s, &rt, CHINA, home, settler).unwrap();
+    let quote = power::forecast_order(
+        crate::World::from_parts(r, &s, &rt),
+        i,
+        CHINA,
+        home,
+        settler,
+    )
+    .unwrap();
     assert!(quote.producible && quote.affordable_gold);
     assert_eq!(quote.faith, None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -321,10 +374,8 @@ fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() 
         unavailable(s);
         assert!(
             power::forecast_order(
-                r,
+                crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
                 i,
-                s,
-                &SimRuntime::rebuild(s),
                 CHINA,
                 home,
                 Unit(i.settler)

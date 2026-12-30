@@ -30,18 +30,9 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
     let [first, second] = [left[1], right[1]];
     assert!(view(&sim).can_swap_units(first, second));
     let costs = [(first, p.beach, p.inland), (second, p.inland, p.beach)].map(|(id, from, to)| {
-        c6_sim::movement::evaluate_step(
-            sim.rules(),
-            sim.state(),
-            sim.runtime(),
-            id,
-            from,
-            to,
-            false,
-            true,
-        )
-        .unwrap()
-        .cost
+        c6_sim::movement::evaluate_step(sim.world(), id, from, to, false, true)
+            .unwrap()
+            .cost
     });
     replay(
         &mut sim,

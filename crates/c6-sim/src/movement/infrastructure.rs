@@ -1,6 +1,5 @@
 //! Water crossings and engineer-built mountain passages.
 use super::{MoveError, StepPlan};
-use crate::SimRuntime;
 use crate::state::GameState;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Terrain};
@@ -149,17 +148,16 @@ pub(super) fn connected(
 }
 
 pub fn crossing(
-    rules: &CompiledRules,
-    state: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, MoveError> {
+    let state = world.state;
     let u = state.units().get(unit).ok_or(MoveError::UnknownUnit)?;
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let cursor = super::Cursor::new(rules, state, *u)?;
-    super::prepare_from(rules, state, rt, &cursor, to, false, true)
+    let cursor = super::Cursor::new(world.rules, state, *u)?;
+    super::prepare_from(world, &cursor, to, false, true)
 }

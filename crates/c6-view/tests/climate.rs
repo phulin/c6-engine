@@ -42,7 +42,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
         c.account_mut(b).captured = 50000;
     });
     let rt = SimRuntime::rebuild(w.state());
-    let v = PlayerView::new(r, i, w.state(), &rt, b).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), i, b).unwrap();
     assert_eq!(v.flooded(low), None);
     let forecast = v.climate_forecast();
     assert_eq!(forecast.flooded_tiles, 1);
@@ -75,7 +75,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     w.edit_climate(|c| c.phase = 7);
     w.submerge_lowland(low);
     let rt = SimRuntime::rebuild(w.state());
-    let v = PlayerView::new(r, i, w.state(), &rt, b).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), i, b).unwrap();
     assert_eq!(v.climate_contributors().next().unwrap().player, Some(a));
     assert_eq!(v.world_co2(), -47);
     assert_eq!(v.world_fuel_footprints().next().unwrap().co2, 1);

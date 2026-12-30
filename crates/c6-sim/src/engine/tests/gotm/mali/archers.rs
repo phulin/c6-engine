@@ -157,9 +157,7 @@ fn gotm_226_hulche_attack_and_capital_range() {
             let rt = SimRuntime::rebuild(w.state());
             let opponent = Some(combat::CombatTarget::Unit(target));
             let attack = combat::evaluate_unit_strength(
-                r,
-                w.state(),
-                &rt,
+                crate::World::from_parts(r, w.state(), &rt),
                 shooter,
                 true,
                 AttackMode::Ranged,
@@ -169,9 +167,7 @@ fn gotm_226_hulche_attack_and_capital_range() {
             );
             assert_eq!(attack, 28 + bonus + if hp < 100 { 5 } else { 0 });
             let defense = combat::evaluate_unit_strength(
-                r,
-                w.state(),
-                &rt,
+                crate::World::from_parts(r, w.state(), &rt),
                 shooter,
                 false,
                 AttackMode::Melee,

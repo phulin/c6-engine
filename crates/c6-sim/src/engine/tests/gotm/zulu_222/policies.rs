@@ -299,9 +299,12 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     assert!(cards.iter().all(|entry| p.has_enacted_policy(entry.policy)));
     let center = s.board().district(at).unwrap();
     let rating = |s: &GameState| {
-        combat::district_ratings(r, s, &SimRuntime::rebuild(s), center)
-            .unwrap()
-            .0
+        combat::district_ratings(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            center,
+        )
+        .unwrap()
+        .0
     };
     assert!(
         cards

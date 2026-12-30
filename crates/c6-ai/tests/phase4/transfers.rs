@@ -6,8 +6,7 @@ fn transfer(unit: UnitId, x: u32) -> Command {
 }
 
 fn targets(sim: &Simulator, unit: UnitId) -> Vec<PlotId> {
-    let view =
-        PlayerView::new(sim.rules(), sim.stock_ids(), sim.state(), sim.runtime(), A).unwrap();
+    let view = PlayerView::new(sim.world(), sim.stock_ids(), A).unwrap();
     let visible: Vec<_> = view.iter_transfer_destinations(unit).collect();
     for x in 0..24 {
         assert_eq!(

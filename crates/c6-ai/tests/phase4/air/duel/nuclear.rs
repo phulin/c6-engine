@@ -234,12 +234,7 @@ fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_pat
     });
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
-        assert_eq!(
-            forecast(r, i, game.state(), game.runtime(), A, strike)
-                .unwrap()
-                .damage,
-            0
-        );
+        assert_eq!(forecast(game.world(), i, A, strike).unwrap().damage, 0);
         launch(game, strike, false);
         assert_eq!(game.state().fallout(patrol), 0);
         for unit in [ship, fighter] {
@@ -297,7 +292,7 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
         },
     ] {
         let mut game = checkpoint(&sim);
-        let preview = forecast(r, i, game.state(), game.runtime(), A, strike).unwrap();
+        let preview = forecast(game.world(), i, A, strike).unwrap();
         assert!(preview.intercepted);
         launch(&mut game, strike, true);
         let s = game.state();

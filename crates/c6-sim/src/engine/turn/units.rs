@@ -72,9 +72,7 @@ impl Simulator {
                 u.hp >= Unit::MAX_HP
                     || movement::orders::healing_blocked(&self.rules, &self.state, u)
             }
-            _ if u.is_on_alert() => {
-                movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
-            }
+            _ if u.is_on_alert() => movement::orders::enemy_in_sight(self.world(), u),
             _ => false,
         };
         // Held moves wait for the controller to replace or continue them,
@@ -317,13 +315,7 @@ impl Simulator {
                 // A human Heal issued on zero movement is still unstarted.
                 // Only this pass checks the live stack before its first Update.
                 if human && u.standing_order == StandingOrder::HeldHeal {
-                    if movement::orders::can_heal(
-                        &self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                        id,
-                    ) {
+                    if movement::orders::can_heal(self.world(), actor, id) {
                         movement::orders::fortify(
                             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                             id,
@@ -366,9 +358,9 @@ impl Simulator {
     fn continue_alert(&mut self, id: UnitId) {
         let u = self.state.units().get(id).unwrap();
         let wake = if u.standing_order == StandingOrder::Alert {
-            movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
+            movement::orders::enemy_in_sight(self.world(), u)
         } else {
-            !movement::orders::can_alert(&self.rules, &self.state, &self.runtime, u.owner, id)
+            !movement::orders::can_alert(self.world(), u.owner, id)
         };
         self.state
             .world_with_rules(&self.rules, &mut self.runtime)
@@ -535,7 +527,7 @@ impl Simulator {
                     StandingOrder::HeldRestRepair => movement::orders::can_rest_repair,
                     _ => unreachable!(),
                 };
-                if !can_start(&self.rules, &self.state, &self.runtime, actor, id) {
+                if !can_start(self.world(), actor, id) {
                     continue;
                 }
             }
@@ -568,16 +560,7 @@ impl Simulator {
                         launcher: weapons::Launcher::Unit(id),
                         target: plot,
                     };
-                    if weapons::validate(
-                        &self.rules,
-                        self.stock_ids,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                        strike,
-                    )
-                    .is_ok()
-                    {
+                    if weapons::validate(self.world(), self.stock_ids, actor, strike).is_ok() {
                         self.launch_or_hold(actor, strike, events);
                     } else {
                         self.finish_front_operation(id);
@@ -705,16 +688,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     for mode in [Melee, Ranged, Bombard, Theological] {
         for approach in [Approach::Formation, Approach::Projected] {
             assert!(matches!(
-                combat::prepare_attack_from(
-                    sim.rules(),
-                    sim.state(),
-                    sim.runtime(),
-                    owner,
-                    u,
-                    mode,
-                    u.plot,
-                    approach,
-                ),
+                combat::prepare_attack_from(sim.world(), owner, u, mode, u.plot, approach,),
                 Err(CombatError::UnsupportedMode)
             ));
         }

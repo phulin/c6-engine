@@ -263,7 +263,7 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
 
 #[test]
 fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, (apostle, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 2);
@@ -273,13 +273,11 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         (spawn(w, A, ids.apostle, 6), spawn(w, A, ids.builder, 6))
     });
     assert_eq!(
-        prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(7))
-            .unwrap()
-            .cost,
+        prepare_step(sim.world(), A, worker, plot(7)).unwrap().cost,
         MovementPoints::from_whole(3)
     );
     for x in [7, 8] {
-        let plan = prepare_step(r, sim.state(), sim.runtime(), A, apostle, plot(x)).unwrap();
+        let plan = prepare_step(sim.world(), A, apostle, plot(x)).unwrap();
         let path = PlayerView::from_simulator(&sim, A)
             .unwrap()
             .spatial_queries()
@@ -325,9 +323,7 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
     });
     let strength = |s: &Simulator| {
         combat::evaluate_unit_strength(
-            r,
-            s.state(),
-            s.runtime(),
+            s.world(),
             guard,
             true,
             AttackMode::Ranged,

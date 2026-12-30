@@ -82,8 +82,13 @@ fn gotm_218_opening_person_actions() {
             })
         });
         let rt = SimRuntime::rebuild(w.state());
-        let plan =
-            progression::great_people::actions::prepare(i, r, w.state(), &rt, a, unit).unwrap();
+        let plan = progression::great_people::actions::prepare(
+            i,
+            crate::World::from_parts(r, w.state(), &rt),
+            a,
+            unit,
+        )
+        .unwrap();
         let before = w.state().players().get(a).unwrap().gold_precise();
         let mut events = Vec::new();
         crate::engine::turn::income::report_progress(&mut w, &mut events);
@@ -196,7 +201,12 @@ fn gotm_218_opening_admiral_retirements() {
     let other = world::spawn_unit(&mut w, a, jong, p(2629), None);
     w.edit_unit(other, |u| u.formation = Corps);
     let plan = |s: &GameState| {
-        progression::great_people::actions::prepare(i, r, s, &SimRuntime::rebuild(s), a, unit)
+        progression::great_people::actions::prepare(
+            i,
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            a,
+            unit,
+        )
     };
     assert!(plan(w.state()).is_none());
 

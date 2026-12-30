@@ -68,26 +68,24 @@ impl Flight {
 
     pub(crate) fn prepare(
         self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
+        world: crate::World<'_>,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
     ) -> Result<StepPlan, &'static str> {
-        self.plan(r, s, rt, actor, id, to, false)
+        self.plan(world, actor, id, to, false)
     }
 
     fn plan(
         self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
+        world: crate::World<'_>,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
         observed: bool,
     ) -> Result<StepPlan, &'static str> {
+        let r = world.rules;
+        let s = world.state;
         let u = s
             .units()
             .get(id)
@@ -117,7 +115,7 @@ impl Flight {
             Self::Paradrop => {
                 if !d.flags.paradrop
                     || u.movement < allowance(r, s, u, u.plot, u.embarked)
-                    || is_in_enemy_zoc(r, s, rt, id, u.plot, u.embarked)
+                    || is_in_enemy_zoc(world, id, u.plot, u.embarked)
                 {
                     return Err("paradrop requires full movement outside enemy control");
                 }
@@ -136,38 +134,30 @@ impl Flight {
                 }
             }
         }
-        jump::landing(r, s, rt, u, to, self == Self::Airlift, observed)
+        jump::landing(world, u, to, self == Self::Airlift, observed)
     }
 
     pub fn can_land(
         self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
+        world: crate::World<'_>,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
     ) -> bool {
+        let s = world.state;
         to.index() < s.board().plot_count()
             && s.players()
                 .get(actor)
                 .is_some_and(|p| p.visible.contains(to.index()))
-            && self.plan(r, s, rt, actor, id, to, true).is_ok()
+            && self.plan(world, actor, id, to, true).is_ok()
     }
 
-    pub fn listed(
-        self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
-        actor: PlayerId,
-        id: UnitId,
-        to: PlotId,
-    ) -> bool {
+    pub fn listed(self, world: crate::World<'_>, actor: PlayerId, id: UnitId, to: PlotId) -> bool {
+        let s = world.state;
         let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
             return false;
         };
-        self.can_land(r, s, rt, actor, id, to)
-            && (self != Self::Airlift || self.field(r, s, actor, to, Some(u.plot), true))
+        self.can_land(world, actor, id, to)
+            && (self != Self::Airlift || self.field(world.rules, s, actor, to, Some(u.plot), true))
     }
 }

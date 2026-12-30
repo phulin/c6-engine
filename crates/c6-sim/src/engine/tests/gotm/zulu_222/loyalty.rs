@@ -210,7 +210,10 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
     crate::diplomacy::loyalty::refresh_trend(&mut w, target);
     let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        crate::diplomacy::loyalty::loyalty_per_turn_q8(r, w.state(), &rt, target),
+        crate::diplomacy::loyalty::loyalty_per_turn_q8(
+            crate::World::from_parts(r, w.state(), &rt),
+            target
+        ),
         588
     );
     assert_eq!(
@@ -288,7 +291,7 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     let scout = crate::world::spawn_unit(&mut w, a, i.scout, PlotId::new(2601), None);
     let civilian = crate::world::spawn_unit(&mut w, a, i.builder, PlotId::new(2604), None);
     let mut sim = crate::Simulator::from_snapshot(s);
-    let rate = |sim: &crate::Simulator| loyalty_per_turn_q8(r, sim.state(), sim.runtime(), city);
+    let rate = |sim: &crate::Simulator| loyalty_per_turn_q8(sim.world(), city);
     let initial = rate(&sim);
     for (unit, q, extra) in [
         (guard, 2530, 0),

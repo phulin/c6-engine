@@ -66,7 +66,7 @@ impl Dispatch<'_> {
         command: &ReligionOrder,
     ) -> Result<(), CommandError> {
         let sim = self.sim();
-        let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
+        let (r, s) = (sim.rules(), &sim.state);
 
         let identity = |kind: c6_rules::ReligionKind, name: Option<&str>| {
             if !s.available_religions().any(|k| k == kind) {
@@ -172,7 +172,7 @@ impl Dispatch<'_> {
                 })
             }
             ReligionOrder::ConvertBarbarians { unit } => {
-                let targets = religion::conversion::targets(r, s, rt, actor, unit);
+                let targets = religion::conversion::targets(sim.world(), actor, unit);
                 if targets.is_empty() {
                     return Err("barbarian conversion unavailable".into());
                 }
@@ -181,7 +181,7 @@ impl Dispatch<'_> {
                 })
             }
             ReligionOrder::ReligiousHeal { unit } => {
-                let targets = religion::guru::targets(r, s, rt, actor, unit)?;
+                let targets = religion::guru::targets(sim.world(), actor, unit)?;
                 self.edit(|w, _| religion::guru::heal(w, unit, targets))
             }
             ReligionOrder::SpreadReligion { unit } => {

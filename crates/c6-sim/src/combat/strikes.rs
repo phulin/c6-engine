@@ -3,7 +3,6 @@ use super::{
     COMBAT_FORECAST_ROLL, COMBAT_MAX_EXTRA_DAMAGE, CombatError, CombatForecast, CombatOutcome,
     CombatTarget, city_strike_strength, damage, district, strength,
 };
-use crate::SimRuntime;
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
@@ -129,13 +128,13 @@ fn eligible_defender(r: &CompiledRules, u: &Unit) -> bool {
 }
 
 pub fn prepare(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     site: Site,
     target: UnitId,
 ) -> Result<StrikePlan, CombatError> {
+    let rules = world.rules;
+    let state = world.state;
     let (city, plot) = origin(rules, state, actor, site).ok_or(CombatError::CityCannotStrike)?;
     let defender = state
         .units()
@@ -155,8 +154,7 @@ pub fn prepare(
     // neither shoot through defenses nor single out a weaker passenger.
     // The district overload of GetBestDefender has no air exclusion.
     // TestRangedAttackInto and RangedAttackInto both use that overload.
-    if super::field_target(rules, state, runtime, actor, defender.plot)
-        != Some(CombatTarget::Unit(target))
+    if super::field_target(world, actor, defender.plot) != Some(CombatTarget::Unit(target))
         || !eligible_defender(rules, defender)
     {
         return Err(CombatError::NoValidTarget);
@@ -176,13 +174,13 @@ pub fn prepare(
 }
 
 fn numbers(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     plan: StrikePlan,
     roll: i32,
     projected: Option<PlotId>,
 ) -> CombatForecast {
+    let rules = world.rules;
+    let state = world.state;
     let defender = state.units().get(plan.target).unwrap();
     let c = state.cities().get(plan.city).unwrap();
     let (target, hp) = match plan.site {
@@ -193,7 +191,7 @@ fn numbers(
         ),
     };
     let percent = i32::from(c.outer_max_hp - hp) * 100 / i32::from(c.outer_max_hp);
-    let garrison = district::garrison(rules, state, runtime, plan.plot, true);
+    let garrison = district::garrison(world, plan.plot, true);
     let penalty = garrison.map_or_else(
         || strength::damage_fraction_q8(percent) * 10,
         |u| strength::wound_q8(rules, state, u, percent),
@@ -207,9 +205,7 @@ fn numbers(
             + state.congress().emergency_strike(c.owner, defender.owner))
         - penalty;
     let def = strength::unit_strength_q8(
-        rules,
-        state,
-        runtime,
+        world,
         plan.target,
         false,
         AttackMode::Ranged,
@@ -231,19 +227,14 @@ fn numbers(
     }
 }
 
-pub fn forecast(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    plan: StrikePlan,
-) -> CombatForecast {
-    numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL, None)
+pub fn forecast(world: crate::World<'_>, plan: StrikePlan) -> CombatForecast {
+    numbers(world, plan, COMBAT_FORECAST_ROLL, None)
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome {
     let rules = world.rules();
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let result = numbers(rules, world.state(), world.runtime(), plan, roll, None);
+    let result = numbers(world.as_world(), plan, roll, None);
     match plan.site {
         Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
         Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
@@ -314,14 +305,7 @@ pub fn apply_city_strike(
     city_id: CityId,
     target_unit: UnitId,
 ) -> Result<CombatOutcome, CombatError> {
-    let plan = prepare(
-        world.rules(),
-        world.state(),
-        world.runtime(),
-        actor,
-        Site::City(city_id),
-        target_unit,
-    )?;
+    let plan = prepare(world.as_world(), actor, Site::City(city_id), target_unit)?;
     Ok(apply(world, plan))
 }
 
@@ -378,13 +362,13 @@ pub fn assault_site(
 /// Reverse exchange in tactical planning, without a reach or cooldown
 /// check. This does not grant the site an actual ranged attack.
 pub fn projected_return(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     unit: UnitId,
     plot: PlotId,
     defender_plot: PlotId,
 ) -> Option<CombatForecast> {
+    let r = world.rules;
+    let s = world.state;
     let defender = s.units().get(unit)?;
     let info = assault_site(r, s, defender.owner, plot)?;
     if !info.armed || !eligible_defender(r, defender) {
@@ -396,9 +380,7 @@ pub fn projected_return(
         _ => return None,
     };
     Some(numbers(
-        r,
-        s,
-        rt,
+        world,
         StrikePlan {
             site,
             city,

@@ -1007,12 +1007,7 @@ impl Game {
             // The AI disperses crowded formations before deactivation,
             // outside the recorded unit operation calls.
             if active == actor
-                && c6_sim::movement::orders::needs_dispersion(
-                    self.sim.rules(),
-                    self.sim.state(),
-                    self.sim.runtime(),
-                    actor,
-                )
+                && c6_sim::movement::orders::needs_dispersion(self.sim.world(), actor)
             {
                 self.issue(actor, Command::Movement(Move::DisperseStacks))?;
             }
@@ -1316,13 +1311,9 @@ impl Game {
             "CITYCOMMAND_RANGE_ATTACK" => {
                 let city = city.ok_or("missing city")?;
                 let goal = plot(p);
-                let Some(c6_sim::combat::CombatTarget::Unit(target)) = c6_sim::combat::field_target(
-                    r,
-                    self.sim.state(),
-                    self.sim.runtime(),
-                    actor,
-                    goal,
-                ) else {
+                let Some(c6_sim::combat::CombatTarget::Unit(target)) =
+                    c6_sim::combat::field_target(self.sim.world(), actor, goal)
+                else {
                     return Err(format!("no city strike defender at {goal:?}"));
                 };
                 // The request names the city and target plot, even when

@@ -424,12 +424,9 @@ pub fn identity_pressure_q8(rules: &CompiledRules, state: &GameState, city: &Cit
     pressure(rules, state, city).delta()
 }
 
-pub fn loyalty_per_turn_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    city_id: CityId,
-) -> i32 {
+pub fn loyalty_per_turn_q8(world: crate::World<'_>, city_id: CityId) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
     let Some(c) = state.cities().get(city_id) else {
         return 0;
     };
@@ -442,7 +439,7 @@ pub fn loyalty_per_turn_q8(
         + local(
             rules,
             state,
-            Some(runtime),
+            Some(world.runtime),
             c,
             opening(rules, state, city_id),
         )
@@ -451,13 +448,8 @@ pub fn loyalty_per_turn_q8(
 pub use crate::state::entities::LoyaltyTrend;
 
 /// Whole points for display. Settlement retains the fractional balance.
-pub fn loyalty_per_turn(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    city_id: CityId,
-) -> i16 {
-    let raw = loyalty_per_turn_q8(rules, state, runtime, city_id);
+pub fn loyalty_per_turn(world: crate::World<'_>, city_id: CityId) -> i16 {
+    let raw = loyalty_per_turn_q8(world, city_id);
     ((raw + raw.signum() * 128) / ONE) as i16
 }
 
@@ -501,13 +493,13 @@ fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
 /// foreign inputs. Recalculating a ratio after a domestic population or
 /// project change could disclose the strength of an unseen rival city.
 pub(crate) fn can_project(
-    r: &CompiledRules,
-    before: &GameState,
+    world: crate::World<'_>,
     after: &GameState,
     city: CityId,
-    runtime: &SimRuntime,
     output: economy::OpeningYields,
 ) -> bool {
+    let r = world.rules;
+    let before = world.state;
     let c = before.cities().get(city).unwrap();
     let actor = c.owner;
     if !before.players().iter().any(|(id, p)| {
@@ -545,7 +537,7 @@ pub(crate) fn can_project(
     }
     .delta();
     minimum == 20 * ONE + new.friendly
-        || c.loyalty_q8() + minimum + local(r, after, Some(runtime), c, output) >= 100 * ONE
+        || c.loyalty_q8() + minimum + local(r, after, Some(world.runtime), c, output) >= 100 * ONE
 }
 
 /// AdjustCityAlwaysLoyal recalculates affected cities on both attachment

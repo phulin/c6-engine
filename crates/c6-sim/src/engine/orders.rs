@@ -96,17 +96,8 @@ impl Simulator {
             if !waypoint.tunnel && cursor.select(&self.rules, &self.state, to).is_err() {
                 return None;
             }
-            let prepare = |pass| {
-                movement::prepare_from(
-                    &self.rules,
-                    &self.state,
-                    &self.runtime,
-                    &cursor,
-                    to,
-                    pass,
-                    waypoint.tunnel,
-                )
-            };
+            let prepare =
+                |pass| movement::prepare_from(self.world(), &cursor, to, pass, waypoint.tunnel);
             match prepare(false) {
                 Ok(plan) => {
                     segment.push(plan);
@@ -250,15 +241,7 @@ impl Simulator {
     fn move_attack_target(&self, u: &Unit, goal: PlotId) -> bool {
         let mode = self.attack_mode(u);
         crate::combat::check_attack_readiness(&self.rules, &self.state, u, mode).is_ok()
-            && crate::combat::resolve_target_on_plot(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                u.owner,
-                mode,
-                goal,
-            )
-            .is_some()
+            && crate::combat::resolve_target_on_plot(self.world(), u.owner, mode, goal).is_some()
     }
 
     pub(super) fn advance_exploration(
@@ -280,13 +263,8 @@ impl Simulator {
                 return;
             }
             let from = u.plot;
-            let Some(target) = movement::exploration::destination(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                u,
-                &forbidden,
-            ) else {
+            let Some(target) = movement::exploration::destination(self.world(), u, &forbidden)
+            else {
                 // XP2 completes only if no target was attempted. After
                 // progress, danger or promotion pauses the operation with
                 // movement left. Exhausting local choices spends the rest.
@@ -493,14 +471,7 @@ impl Simulator {
                 .contains(next.plot.index())
             && let Some(&cursor) = self.state.units().get(unit)
         {
-            match movement::prepare_step(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                unit,
-                next.plot,
-            ) {
+            match movement::prepare_step(self.world(), actor, unit, next.plot) {
                 Ok(_) => steps.clear(),
                 Err(
                     reason @ (MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement),
@@ -607,9 +578,7 @@ impl Simulator {
             if !def.supports_attack_mode(self.attack_mode(&cursor))
                 && def.supports_attack_mode(AttackMode::Ranged)
                 && crate::combat::resolve_target_on_plot(
-                    &self.rules,
-                    &self.state,
-                    &self.runtime,
+                    self.world(),
                     actor,
                     AttackMode::Ranged,
                     destination,
@@ -856,7 +825,7 @@ impl Simulator {
         if let Some(to) = fallback
             && let Some(u) = self.state.units().get(unit)
             && u.owner == actor
-            && movement::orders::crowded(&self.rules, &self.state, &self.runtime, u)
+            && movement::orders::crowded(self.world(), u)
         {
             let from = u.plot;
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);

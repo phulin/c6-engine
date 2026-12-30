@@ -32,9 +32,7 @@ impl Projection<'_> {
         // already passed the projected stacking check.
         if from.plot == self.u.plot
             && crate::movement::orders::observed_crowded(
-                self.rules,
-                self.state,
-                self.runtime,
+                crate::World::from_parts(self.rules, self.state, self.runtime),
                 self.u,
             )
         {
@@ -69,9 +67,7 @@ impl Projection<'_> {
             crate::combat::Approach::Projected
         };
         crate::combat::prepare_attack_from(
-            self.rules,
-            self.state,
-            self.runtime,
+            crate::World::from_parts(self.rules, self.state, self.runtime),
             preview.owner,
             &preview,
             mode,

@@ -332,12 +332,18 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
         let captive = super::super::spawn_unit(&mut w, major, ids.builder, p, None);
         let rt = SimRuntime::rebuild(&s);
         if melee {
-            let plan =
-                combat::prepare_unit_attack(r, &s, &rt, BARB, unit, c6_rules::AttackMode::Melee, p)
-                    .unwrap();
+            let plan = combat::prepare_unit_attack(
+                crate::World::from_parts(r, &s, &rt),
+                BARB,
+                unit,
+                c6_rules::AttackMode::Melee,
+                p,
+            )
+            .unwrap();
             combat::apply_unit_attack(&mut s.world_with_rules(r, &mut log), plan);
         } else {
-            let plan = movement::prepare_step(r, &s, &rt, BARB, unit, p).unwrap();
+            let plan = movement::prepare_step(crate::World::from_parts(r, &s, &rt), BARB, unit, p)
+                .unwrap();
             movement::apply_step(&mut s.world_with_rules(r, &mut log), plan);
         }
         assert!(s.units().get(captive).is_none());

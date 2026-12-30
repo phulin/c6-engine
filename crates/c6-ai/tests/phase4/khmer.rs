@@ -67,9 +67,7 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
     )
     .unwrap();
     assert!(c6_sim::movement::is_in_enemy_zoc(
-        r,
-        sim.state(),
-        sim.runtime(),
+        sim.world(),
         enemy,
         plot(9),
         false

@@ -417,7 +417,8 @@ fn gotm_227_independent_treasury_and_defenders() {
             .all(|&id| w.state().units().get(id).unwrap().kind == i.infantry)
     );
     let rt = SimRuntime::rebuild(w.state());
-    let (strength, bonus) = combat::city_defense_profile(r, w.state(), &rt, city).unwrap();
+    let (strength, bonus) =
+        combat::city_defense_profile(crate::World::from_parts(r, w.state(), &rt), city).unwrap();
     assert_eq!(strength - bonus, 65);
     assert_eq!(combat::evaluate_city_ranged_strength(w.state(), city), 3);
     // Controlled branch with no opening reserves or receipts. The save

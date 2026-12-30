@@ -22,7 +22,7 @@ impl PlayerView<'_> {
         city.districts
             .iter()
             .filter_map(|&id| {
-                let d = self.state.districts().get(id)?;
+                let d = self.world.state().districts().get(id)?;
                 d.completed.then_some(d.kind)
             })
             .collect()
@@ -32,9 +32,9 @@ impl PlayerView<'_> {
         if !self.can_order_spy(Order::Dispatch { spy, city }) {
             return None;
         }
-        let time = espionage::travel_time(self.rules, self.state, self.actor, spy, city)?;
-        let city = self.state.cities().get(city)?;
-        let owner = self.state.players().get(city.owner)?;
+        let time = espionage::travel_time(self.rules(), self.world.state(), self.actor, spy, city)?;
+        let city = self.world.state().cities().get(city)?;
+        let owner = self.world.state().players().get(city.owner)?;
         Some(SpyDestination {
             owner: owner.id,
             name: &city.name,
@@ -48,22 +48,23 @@ impl PlayerView<'_> {
         if !self.can_order_spy(Order::Operate { spy, mission }) {
             return None;
         }
-        espionage::mission_briefing(self.rules, self.state, self.actor, spy, mission)
+        espionage::mission_briefing(self.rules(), self.world.state(), self.actor, spy, mission)
     }
 
     /// First operative covering one of our districts in unit order.
     pub fn guarding_spy(&self, district: DistrictId) -> Option<u16> {
-        espionage::guarding_spy(self.rules, self.state, self.actor, district)
+        espionage::guarding_spy(self.rules(), self.world.state(), self.actor, district)
     }
 
     /// Only a spy awaiting an escape choice can identify their pursuer.
     pub fn pursuing_spy(&self, spy: u16) -> Option<CitizenId> {
-        espionage::pursuing_spy(self.rules, self.state, self.actor, spy)
+        espionage::pursuing_spy(self.rules(), self.world.state(), self.actor, spy)
     }
 
     /// Only city identifiers accepted by the travel handler are exposed.
     pub fn spy_destinations(&self, spy: u16) -> impl Iterator<Item = CityId> + '_ {
-        self.state
+        self.world
+            .state()
             .players()
             .iter()
             .filter(|(_, p)| p.alive)
@@ -108,7 +109,7 @@ impl PlayerView<'_> {
     }
 
     pub fn spy_promotions(&self, spy: u16) -> impl Iterator<Item = PromotionKind> + '_ {
-        self.rules
+        self.rules()
             .promotions
             .iter()
             .map(|p| p.kind)
@@ -116,11 +117,11 @@ impl PlayerView<'_> {
     }
 
     pub fn spy_capacity(&self) -> usize {
-        c6_sim::espionage::capacity(self.rules, self.state, self.player)
+        c6_sim::espionage::capacity(self.rules(), self.world.state(), self.player)
     }
 
     pub fn spy_escape_routes(&self, spy: u16) -> impl Iterator<Item = c6_core::DistrictKind> + '_ {
-        c6_sim::espionage::escape_routes(self.rules, self.state, self.actor, spy)
+        c6_sim::espionage::escape_routes(self.rules(), self.world.state(), self.actor, spy)
             .filter(move |&route| self.can_order_spy(Order::Escape { spy, route }))
     }
 
@@ -129,12 +130,19 @@ impl PlayerView<'_> {
             return sim.validate(self.actor, &Command::Espionage(order)).is_ok();
         }
         // Detached views have the same turn and decision barriers as prepare.
-        self.state.phase() != Phase::Finished
-            && self.actor == self.state.active_player()
+        self.world.state().phase() != Phase::Finished
+            && self.actor == self.world.state().active_player()
             && self.player.alive
-            && self.state.pending_capture().is_none()
-            && self.state.congress().pending(self.actor).next().is_none()
-            && c6_sim::espionage::validate(self.rules, self.state, self.actor, order).is_ok()
+            && self.world.state().pending_capture().is_none()
+            && self
+                .world
+                .state()
+                .congress()
+                .pending(self.actor)
+                .next()
+                .is_none()
+            && c6_sim::espionage::validate(self.rules(), self.world.state(), self.actor, order)
+                .is_ok()
     }
 }
 
@@ -167,7 +175,8 @@ impl<'a> PlayerView<'a> {
         &self,
         owner: PlayerId,
     ) -> impl Iterator<Item = (u16, Option<CitizenId>)> + '_ {
-        self.state
+        self.world
+            .state()
             .players()
             .get(owner)
             .into_iter()
@@ -181,12 +190,18 @@ impl<'a> PlayerView<'a> {
     /// Revealed coordinates suffice even with a stale banner under fog.
     pub fn spy_city_activity(&self) -> impl Iterator<Item = SpyCityActivity<'_>> + '_ {
         std::iter::once(self.player)
-            .chain(self.state.players().iter().filter_map(move |(id, p)| {
-                (id != self.actor && p.kind == PlayerKind::Major).then_some(p)
-            }))
+            .chain(
+                self.world
+                    .state()
+                    .players()
+                    .iter()
+                    .filter_map(move |(id, p)| {
+                        (id != self.actor && p.kind == PlayerKind::Major).then_some(p)
+                    }),
+            )
             .flat_map(move |p| {
                 p.cities_in_slot_order().filter_map(move |city| {
-                    let c = self.state.cities().get(city)?;
+                    let c = self.world.state().cities().get(city)?;
                     if !self.player.discovered.contains(c.plot.index()) {
                         return None;
                     }
@@ -194,11 +209,14 @@ impl<'a> PlayerView<'a> {
                         .districts
                         .iter()
                         .filter_map(|&id| {
-                            let d = self.state.districts().get(id)?;
+                            let d = self.world.state().districts().get(id)?;
                             d.completed.then(|| SpyDistrictActivity {
                                 kind: d.kind,
                                 assignment: espionage::district_assignment(
-                                    self.rules, self.state, self.actor, id,
+                                    self.rules(),
+                                    self.world.state(),
+                                    self.actor,
+                                    id,
                                 ),
                             })
                         })
@@ -212,7 +230,7 @@ impl<'a> PlayerView<'a> {
                             .player
                             .espionage
                             .sources_until(p.id, city)
-                            .saturating_sub(self.state.turn()),
+                            .saturating_sub(self.world.state().turn()),
                         districts,
                     })
                 })

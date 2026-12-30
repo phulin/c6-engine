@@ -405,9 +405,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let initial = 50 * 256 + 7;
         w.edit_city(city, |c| c.set_loyalty_q8(initial));
         let before = diplomacy::loyalty::loyalty_per_turn_q8(
-            r,
-            w.state(),
-            &SimRuntime::rebuild(w.state()),
+            crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
             city,
         );
         let (sim, _) = activate(state, actor);

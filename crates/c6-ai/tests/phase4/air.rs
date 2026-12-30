@@ -70,7 +70,7 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
 
 #[test]
 fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, (plane, defender, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 17);
@@ -82,10 +82,9 @@ fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
         (plane, defender, aa)
     });
     let mode = AttackMode::Bombard;
-    let plan = combat::prepare_unit_attack(r, sim.state(), sim.runtime(), A, plane, mode, plot(6))
-        .unwrap();
+    let plan = combat::prepare_unit_attack(sim.world(), A, plane, mode, plot(6)).unwrap();
     assert_eq!(plan.defense.anti_air.unwrap(), aa);
-    let preview = combat::forecast_attack(r, sim.state(), sim.runtime(), plan);
+    let preview = combat::forecast_attack(sim.world(), plan);
     assert!(preview.attacker_damage >= 1);
     assert!(preview.defender_damage > 0);
     sim.execute(
@@ -143,16 +142,8 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for (i, attacker) in bombers.into_iter().enumerate() {
         let mode = AttackMode::Bombard;
-        let plan = combat::prepare_unit_attack(
-            r,
-            sim.state(),
-            sim.runtime(),
-            B,
-            attacker,
-            mode,
-            plot(7 - i as u32),
-        )
-        .unwrap();
+        let plan = combat::prepare_unit_attack(sim.world(), B, attacker, mode, plot(7 - i as u32))
+            .unwrap();
         assert_eq!(plan.defense.interceptor, Some(fighter));
         if i == 0 {
             sim.execute(
@@ -247,7 +238,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
 
 #[test]
 fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for hp in [0, 2] {
         let (mut sim, (city, plane)) = scenario(
             &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
@@ -262,10 +253,8 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
             },
         );
         let mode = AttackMode::Bombard;
-        let plan =
-            combat::prepare_unit_attack(r, sim.state(), sim.runtime(), A, plane, mode, plot(8))
-                .unwrap();
-        let preview = combat::forecast_attack(r, sim.state(), sim.runtime(), plan);
+        let plan = combat::prepare_unit_attack(sim.world(), A, plane, mode, plot(8)).unwrap();
+        let preview = combat::forecast_attack(sim.world(), plan);
         assert_eq!(preview.defender_damage, i32::from(hp) - 1);
         sim.execute(
             A,

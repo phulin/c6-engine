@@ -4,14 +4,14 @@
 use super::*;
 
 fn supported(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit: &Unit,
     plot: PlotId,
     observer: Option<PlayerId>,
     drone_only: bool,
 ) -> bool {
+    let rules = world.rules;
+    let state = world.state;
     let qualifies = |id| {
         let Some(source) = state.units().get(id) else {
             return false;
@@ -44,20 +44,19 @@ fn supported(
         .board()
         .geometry()
         .in_radius(plot, 1)
-        .any(|(p, _)| runtime.units_at(p).any(qualifies))
+        .any(|(p, _)| world.runtime.units_at(p).any(qualifies))
 }
 
 pub(super) fn targeting_bonus(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     u: &Unit,
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> i32 {
     // BOMBARD_STR_BUFF_FROM_DRONE adjusts combat strength, with no
     // restriction to attacks or to a particular combat method.
-    if r.unit(u.kind).flags.targeting_assist && supported(r, s, rt, u, plot, observer, true) {
+    if world.rules.unit(u.kind).flags.targeting_assist && supported(world, u, plot, observer, true)
+    {
         5
     } else {
         0
@@ -91,35 +90,24 @@ impl Reach {
     }
     pub(crate) fn at(
         self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
+        world: crate::World<'_>,
         u: &Unit,
         plot: PlotId,
         observer: Option<PlayerId>,
     ) -> u32 {
-        self.base
-            + u32::from(self.forward_observer && supported(r, s, rt, u, plot, observer, false))
+        self.base + u32::from(self.forward_observer && supported(world, u, plot, observer, false))
     }
 }
 
-pub fn attack_range(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    u: &Unit,
-    mode: AttackMode,
-) -> u32 {
-    Reach::new(r, s, u, mode).at(r, s, rt, u, u.plot, None)
+pub fn attack_range(world: crate::World<'_>, u: &Unit, mode: AttackMode) -> u32 {
+    Reach::new(world.rules, world.state, u, mode).at(world, u, u.plot, None)
 }
 
 pub fn observed_range(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     u: &Unit,
     mode: AttackMode,
     observer: PlayerId,
 ) -> u32 {
-    Reach::new(r, s, u, mode).at(r, s, rt, u, u.plot, Some(observer))
+    Reach::new(world.rules, world.state, u, mode).at(world, u, u.plot, Some(observer))
 }

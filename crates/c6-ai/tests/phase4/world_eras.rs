@@ -17,7 +17,10 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let pressure = |s: &GameState| {
-        c6_sim::diplomacy::loyalty::loyalty_per_turn(sim.rules(), s, sim.runtime(), city)
+        c6_sim::diplomacy::loyalty::loyalty_per_turn(
+            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
+            city,
+        )
     };
     assert_eq!(pressure(w.state()), 0);
     let (normal, golden) = ages::thresholds(w.state().players().get(A).unwrap());

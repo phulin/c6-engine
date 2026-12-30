@@ -2,8 +2,8 @@
 use super::*;
 
 fn check(sim: &Simulator, actor: PlayerId, order: Order, legal: bool) {
-    let (rules, ids) = stock_rules();
-    let detached = PlayerView::new(rules, ids, sim.state(), sim.runtime(), actor).unwrap();
+    let (_, ids) = stock_rules();
+    let detached = PlayerView::new(sim.world(), ids, actor).unwrap();
     assert_eq!(
         sim.validate(actor, &Command::Espionage(order)).is_ok(),
         legal,

@@ -289,8 +289,7 @@ impl SimRuntime {
         Ok(())
     }
 }
-/// Immutable paired view. Construction stays with the simulation so a query
-/// cannot accidentally mix indexes from two different forks.
+/// Immutable simulation state, catalog and spatial indexes for the same snapshot.
 #[derive(Clone, Copy)]
 pub struct World<'a> {
     pub(crate) rules: &'a CompiledRules,
@@ -298,6 +297,20 @@ pub struct World<'a> {
     pub(crate) runtime: &'a SimRuntime,
 }
 impl<'a> World<'a> {
+    /// For detached queries, supply indexes built from this snapshot.
+    /// Prefer Simulator::world or WorldMut::world during play.
+    pub fn from_parts(
+        rules: &'a CompiledRules,
+        state: &'a GameState,
+        runtime: &'a SimRuntime,
+    ) -> Self {
+        Self {
+            rules,
+            state,
+            runtime,
+        }
+    }
+
     pub fn rules(self) -> &'a CompiledRules {
         self.rules
     }

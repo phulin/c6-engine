@@ -821,7 +821,7 @@ pub(super) fn run<const SINGLE: bool>(
         // formation must leave it before refilling (Standard 46, 265946).
         can_stop: projection.is_none()
             || goal.is_none()
-            || !super::orders::crowded(r, state, rt, u),
+            || !super::orders::crowded(crate::World::from_parts(r, state, rt), u),
         land_remaining,
     };
     let capacity = maximum

@@ -418,11 +418,7 @@ impl Simulator {
         self.state.world_with_rules(&self.rules, &mut self.runtime)
     }
     pub fn world(&self) -> crate::World<'_> {
-        crate::World {
-            rules: &self.rules,
-            state: &self.state,
-            runtime: &self.runtime,
-        }
+        crate::World::from_parts(&self.rules, &self.state, &self.runtime)
     }
     pub fn runtime_mut(&mut self) -> &mut SimRuntime {
         &mut self.runtime

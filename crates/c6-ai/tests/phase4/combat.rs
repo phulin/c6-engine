@@ -110,9 +110,7 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
         assert!(unit.has_promotion(ids.battlecry) && unit.has_promotion(ids.tortoise));
         assert!(sim.state().units().get(b).is_none());
         let strength = c6_sim::combat::evaluate_unit_strength(
-            r,
-            sim.state(),
-            sim.runtime(),
+            sim.world(),
             a,
             true,
             AttackMode::Melee,

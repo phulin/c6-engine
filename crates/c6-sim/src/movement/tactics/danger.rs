@@ -61,9 +61,10 @@ impl SpatialQueries<'_> {
         // Danger adds distinct attackers, so grouping by owner preserves the
         // result and materializes each hostile occupancy/ZoC layer once.
         self.scratch.threats.clear();
-        for (u, _) in
-            crate::visibility::observed_units(self.rules, self.state, self.runtime, player)
-        {
+        for (u, _) in crate::visibility::observed_units(
+            crate::World::from_parts(self.rules, self.state, self.runtime),
+            player,
+        ) {
             if self.state.is_at_war(self.actor, u.owner) {
                 self.scratch.threats.push((u.owner, u.id));
             }
@@ -193,9 +194,7 @@ impl SpatialQueries<'_> {
                             return;
                         }
                         let range = reach.at(
-                            self.rules,
-                            self.state,
-                            self.runtime,
+                            crate::World::from_parts(self.rules, self.state, self.runtime),
                             u,
                             origin,
                             Some(self.actor),
@@ -246,9 +245,7 @@ impl SpatialQueries<'_> {
                 if mode == AttackMode::Melee
                     || !can_move
                     || !crate::movement::orders::crowded_for(
-                        self.rules,
-                        self.state,
-                        self.runtime,
+                        crate::World::from_parts(self.rules, self.state, self.runtime),
                         u,
                         self.actor,
                     )

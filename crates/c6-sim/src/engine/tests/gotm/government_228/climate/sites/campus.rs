@@ -128,9 +128,12 @@ fn gotm_228_second_campus() {
     assert_eq!(w.state().board().resource(plot), None);
     let id = w.state().board().district(plot).unwrap();
     let defense = |s: &GameState| {
-        combat::city_defense_profile(r, s, &SimRuntime::rebuild(s), boston)
-            .unwrap()
-            .1
+        combat::city_defense_profile(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            boston,
+        )
+        .unwrap()
+        .1
     };
     let before = defense(w.state());
     // Supply exactly the saved price. The split tests the last Q8 progress

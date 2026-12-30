@@ -289,18 +289,9 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
         .unwrap()[0];
         assert!(plan.remaining.is_zero());
         assert!(
-            evaluate_step(
-                sim.rules(),
-                sim.state(),
-                sim.runtime(),
-                ship,
-                from,
-                mid,
-                false,
-                false
-            )
-            .unwrap()
-            .triggers_zoc
+            evaluate_step(sim.world(), ship, from, mid, false, false)
+                .unwrap()
+                .triggers_zoc
         );
         (
             v.visible_threat(enemy).unwrap().max_movement,
@@ -346,18 +337,9 @@ fn a_visible_passenger_does_not_reveal_a_stronger_raider_until_contact() {
     .unwrap()[0];
     assert!(plan.remaining.is_zero());
     assert!(
-        evaluate_step(
-            sim.rules(),
-            sim.state(),
-            sim.runtime(),
-            ship,
-            from,
-            mid,
-            false,
-            false
-        )
-        .unwrap()
-        .triggers_zoc
+        evaluate_step(sim.world(), ship, from, mid, false, false)
+            .unwrap()
+            .triggers_zoc
     );
     issue(
         &mut sim,

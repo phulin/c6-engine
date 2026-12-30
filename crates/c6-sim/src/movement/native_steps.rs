@@ -2,6 +2,7 @@
 //! Set CIVVIS_ISOLATED_MOVEMENT to the original JSONL to verify the transcript
 //! and feed the actual isolated observations through the same command path.
 use super::*;
+use crate::SimRuntime;
 use crate::movement::search::MovementPolicy as Policy;
 use crate::state::{Board, Player, PlayerKind};
 use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
@@ -306,7 +307,13 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
         u.movement = Mp::ONE;
         u.has_moved = true;
     });
-    let steps = prepare_swap(r, &s, &SimRuntime::rebuild(&s), actor, first, second).unwrap();
+    let steps = prepare_swap(
+        crate::World::from_parts(r, &s, &SimRuntime::rebuild(&s)),
+        actor,
+        first,
+        second,
+    )
+    .unwrap();
     assert_eq!((steps[1].to, steps[1].cost), (reef, Mp::ONE));
 }
 
@@ -2096,7 +2103,7 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
 // Standard 42, 358929 spends a full turn leaving unclaimed water for grass.
 #[test]
 fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let [home, start, coast, land] = [49, 51, 52, 53].map(PlotId::new);
     for claimed in [false, true] {
@@ -2135,17 +2142,7 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         let u = sim.state().units().get(unit).unwrap();
         if claimed {
             assert_eq!((u.plot, u.movement, u.embarked), (land, Mp::ZERO, false));
-            let reverse = evaluate_step(
-                r,
-                sim.state(),
-                sim.runtime(),
-                unit,
-                land,
-                coast,
-                false,
-                false,
-            )
-            .unwrap();
+            let reverse = evaluate_step(sim.world(), unit, land, coast, false, false).unwrap();
             assert_eq!(reverse.cost, Mp::from_whole(3));
         } else {
             assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));

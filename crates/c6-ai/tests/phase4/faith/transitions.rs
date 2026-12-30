@@ -388,7 +388,7 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
 
 #[test]
 fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for (key, home, bonus) in [("defender_of_faith", true, 5), ("just_war", false, 10)] {
         let (sim, (unit, city, ours, theirs)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -408,9 +408,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
         let (from, to) = if home { (4, 5) } else { (5, 4) };
         let strength = |sim: &Simulator| {
             c6_sim::combat::evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 unit,
                 true,
                 AttackMode::Melee,

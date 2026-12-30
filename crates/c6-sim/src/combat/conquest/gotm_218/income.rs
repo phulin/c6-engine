@@ -114,7 +114,13 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     let old = w.state().players().get(actor).unwrap();
     let balance = old.faith_precise();
     let predict = |s: &GameState| {
-        economy::power::forecast(r, i, s, &SimRuntime::rebuild(s), actor, None).unwrap()
+        economy::power::forecast(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            i,
+            actor,
+            None,
+        )
+        .unwrap()
     };
     let prior = predict(w.state());
     assert_eq!(
@@ -263,8 +269,14 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
             ..Default::default()
         })
     };
-    let predict =
-        |s: &GameState| economy::power::forecast(r, ids, s, &SimRuntime::rebuild(s), owner, None);
+    let predict = |s: &GameState| {
+        economy::power::forecast(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            ids,
+            owner,
+            None,
+        )
+    };
     w.edit_spies(owner, |agents| agents.push(journey(post, other, 147)));
     assert!(predict(w.state()).is_none());
     w.update_player_sight(owner, |p, _, _| {
@@ -377,7 +389,9 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
         true,
     );
     let rt = SimRuntime::rebuild(w.state());
-    let predict = |s: &GameState| economy::power::forecast(r, i, s, &rt, actor, None).unwrap();
+    let predict = |s: &GameState| {
+        economy::power::forecast(crate::World::from_parts(r, s, &rt), i, actor, None).unwrap()
+    };
     // Campus, Library and a zero-progress project grant 2 + 10.
     w.change_person_points_precise(actor, Scientist, (107_280 - 12 * 256) * 25);
     let before = w.state().clone();

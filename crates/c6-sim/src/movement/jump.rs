@@ -2,34 +2,25 @@
 use super::*;
 
 pub fn prepare_jump(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     id: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, &'static str> {
-    plan(r, s, rt, actor, id, to, false)
+    plan(world, actor, id, to, false)
 }
-pub fn can_jump(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    actor: PlayerId,
-    id: UnitId,
-    to: PlotId,
-) -> bool {
-    plan(r, s, rt, actor, id, to, true).is_ok()
+pub fn can_jump(world: crate::World<'_>, actor: PlayerId, id: UnitId, to: PlotId) -> bool {
+    plan(world, actor, id, to, true).is_ok()
 }
 fn plan(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     id: UnitId,
     to: PlotId,
     observed: bool,
 ) -> Result<StepPlan, &'static str> {
+    let r = world.rules;
+    let s = world.state;
     let u = s
         .units()
         .get(id)
@@ -40,7 +31,7 @@ fn plan(
     if range <= 0 || u.movement.is_zero() || u.movement < max_movement(r, s, id) {
         return Err("jump requires full movement and a jump ability");
     }
-    if is_in_enemy_zoc(r, s, rt, id, u.plot, u.embarked) {
+    if is_in_enemy_zoc(world, id, u.plot, u.embarked) {
         return Err("jump blocked by zone of control");
     }
     if to.index() >= b.plot_count()
@@ -50,20 +41,20 @@ fn plan(
     {
         return Err("jump target outside visible range");
     }
-    landing(r, s, rt, u, to, false, observed)
+    landing(world, u, to, false, observed)
 }
 
 /// Jump and Paradrop check only the first unit on the layer. Airlift
 /// checks every occupant and reserves a slot for each formation member.
 pub(super) fn landing(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     u: &crate::state::Unit,
     to: PlotId,
     lift: bool,
     observed: bool,
 ) -> Result<StepPlan, &'static str> {
+    let r = world.rules;
+    let s = world.state;
     let actor = u.owner;
     let b = s.board();
     let member = profile::Member::resolve(r, s, u).map_err(|_| "invalid movement profile")?;
@@ -73,7 +64,8 @@ pub(super) fn landing(
         return Err("invalid landing terrain");
     }
     let def = r.unit(u.kind);
-    let mut layer = rt
+    let mut layer = world
+        .runtime
         .units_at(to)
         .filter_map(|other| s.units().get(other))
         .filter(|other| {

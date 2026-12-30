@@ -104,6 +104,9 @@ impl<'a> WorldMut<'a> {
     pub fn rules(&self) -> &'a c6_rules::CompiledRules {
         self.rules
     }
+    pub fn as_world(&self) -> crate::World<'_> {
+        crate::World::from_parts(self.rules, self.state, self.runtime)
+    }
     pub fn state(&self) -> &GameState {
         self.state
     }

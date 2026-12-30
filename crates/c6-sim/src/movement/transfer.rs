@@ -2,7 +2,7 @@
 use super::{MoveError, infrastructure};
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
-use crate::{SimRuntime, economy, visibility};
+use crate::{economy, visibility};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
 
@@ -70,12 +70,12 @@ impl<'a> Origin<'a> {
 
     fn check(
         &self,
-        rules: &CompiledRules,
-        state: &GameState,
-        runtime: &SimRuntime,
+        world: crate::World<'_>,
         to: PlotId,
         observed: bool,
     ) -> Result<Transfer, MoveError> {
+        let rules = world.rules;
+        let state = world.state;
         let b = state.board();
         if to == self.unit.plot || to.index() >= b.plot_count() {
             return Err(MoveError::InvalidTransfer);
@@ -102,7 +102,7 @@ impl<'a> Origin<'a> {
 
         // Placement counts the location layer first, then domain and
         // formation class. Traders never use a friendly stacking slot.
-        for id in runtime.units_at(to) {
+        for id in world.runtime.units_at(to) {
             let Some(other) = state.units().get(id) else {
                 continue;
             };
@@ -141,24 +141,21 @@ impl<'a> Origin<'a> {
 }
 
 pub(crate) fn prepare(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
     to: PlotId,
 ) -> Result<Transfer, MoveError> {
-    Origin::new(rules, state, actor, unit)?.check(rules, state, runtime, to, false)
+    Origin::new(world.rules, world.state, actor, unit)?.check(world, to, false)
 }
 
 pub fn destinations<'a>(
-    rules: &'a CompiledRules,
-    state: &'a GameState,
-    runtime: &'a SimRuntime,
+    world: crate::World<'a>,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    Origin::new(rules, state, actor, unit)
+    let state = world.state;
+    Origin::new(world.rules, state, actor, unit)
         .into_iter()
         .flat_map(move |origin| {
             state
@@ -168,10 +165,7 @@ pub fn destinations<'a>(
                 .flat_map(|p| p.districts_in_slot_order())
                 .filter_map(move |id| {
                     let plot = state.districts().get(id)?.plot;
-                    origin
-                        .check(rules, state, runtime, plot, true)
-                        .ok()
-                        .map(|p| p.to)
+                    origin.check(world, plot, true).ok().map(|p| p.to)
                 })
         })
 }

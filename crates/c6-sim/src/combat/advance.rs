@@ -2,10 +2,9 @@
 //! unit charges only the attacker. Defensible districts charge the group.
 use super::{AttackPlan, CombatTarget};
 use crate::WorldMut;
-use crate::state::GameState;
-use crate::{SimRuntime, movement};
+use crate::movement;
 use c6_core::MovementPoints;
-use c6_rules::{AttackMode, CompiledRules, Domain};
+use c6_rules::{AttackMode, Domain};
 
 #[derive(Clone, Copy)]
 pub(super) struct Advance {
@@ -14,12 +13,12 @@ pub(super) struct Advance {
     legal: bool,
 }
 impl Advance {
-    pub fn new(r: &CompiledRules, s: &GameState, rt: &SimRuntime, order: AttackPlan) -> Self {
+    pub fn new(world: crate::World<'_>, order: AttackPlan) -> Self {
         // Unit combat needs the pre-combat occupants. District combat
         // prices the approach after Capture has replaced the site.
         let (cost, legal) =
             if order.mode == AttackMode::Melee && matches!(order.target, CombatTarget::Unit(_)) {
-                movement::combat_edge(r, s, rt, order.attacker, order.target_plot)
+                movement::combat_edge(world, order.attacker, order.target_plot)
             } else {
                 (MovementPoints::ZERO, false)
             };
@@ -28,11 +27,12 @@ impl Advance {
         // (even a stationed plane) prevents both occupation and capture.
         let legal = legal
             && match order.target {
-                CombatTarget::Unit(defender) => !rt
+                CombatTarget::Unit(defender) => !world
+                    .runtime
                     .units_at(order.target_plot)
                     .filter(|&id| id != defender)
-                    .filter_map(|id| s.units().get(id))
-                    .any(|u| u.hp > 0 && r.unit(u.kind).is_combat()),
+                    .filter_map(|id| world.state.units().get(id))
+                    .any(|u| u.hp > 0 && world.rules.unit(u.kind).is_combat()),
                 _ => true,
             };
         Self { order, cost, legal }
@@ -58,7 +58,7 @@ impl Advance {
         let (cost, legal) = if matches!(target, CombatTarget::Unit(_)) {
             (self.cost, self.legal)
         } else {
-            movement::combat_edge(r, w.state(), w.runtime(), attacker, to)
+            movement::combat_edge(w.as_world(), attacker, to)
         };
         let group = w.state().escort_group(attacker);
         let defending = w
@@ -96,7 +96,7 @@ impl Advance {
         // have been resolved. The attempt still charges the approach.
         if advance && !combat_prize {
             let u = w.state().units().get(attacker).unwrap();
-            let zoc = movement::is_in_enemy_zoc(r, w.state(), w.runtime(), attacker, to, false);
+            let zoc = movement::is_in_enemy_zoc(w.as_world(), attacker, to, false);
             let plan = movement::StepPlan {
                 unit: attacker,
                 from: u.plot,
@@ -165,7 +165,7 @@ pub(super) fn civilian(
                     v,
                 )
         })
-        && let Ok(step) = movement::prepare_step(r, w.state(), w.runtime(), owner, attacker, to)
+        && let Ok(step) = movement::prepare_step(w.as_world(), owner, attacker, to)
     {
         let outcome = movement::apply_step(w, step);
         if outcome.cleared_camp {

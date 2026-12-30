@@ -14,7 +14,7 @@ impl PlayerView<'_> {
         {
             return None;
         }
-        let b = self.state.board();
+        let b = self.world.state().board();
         let mut seen = BitSet::new(b.plot_count());
         let mut pending = Vec::new();
         // An area twice as large as all explored plots cannot qualify.
@@ -67,7 +67,8 @@ impl PlayerView<'_> {
         plot.index() < self.plot_count()
             && self.is_discovered(plot)
             && self
-                .state
+                .world
+                .state()
                 .board()
                 .camp_regions()
                 .get(plot.index())
@@ -92,7 +93,7 @@ impl PlayerView<'_> {
         if !matches!(
             self.player.kind,
             PlayerKind::CityState | PlayerKind::FreeCities
-        ) || self.rules.unit(u.kind).promotion_class != UnitClass::Recon
+        ) || self.rules().unit(u.kind).promotion_class != UnitClass::Recon
         {
             return None;
         }
@@ -100,7 +101,7 @@ impl PlayerView<'_> {
         let mut sight = false;
         for m in self
             .iter_tactical_promotions(id)
-            .flat_map(|k| &self.rules.promotion(k).modifiers)
+            .flat_map(|k| &self.rules().promotion(k).modifiers)
         {
             match m.op {
                 ModifierOp::SetFlag(RuleFlag::IgnoreHills | RuleFlag::IgnoreWoods) => {
@@ -125,7 +126,7 @@ impl PlayerView<'_> {
 
     fn recon_area_revealed(&self, location: c6_core::PlotId) -> Option<f32> {
         use c6_core::{EntityId, PlotId};
-        let b = self.state.board();
+        let b = self.world.state().board();
         let regions = b.camp_regions();
         let mut seen = BitSet::new(b.plot_count());
         let mut component = Vec::new();

@@ -13,7 +13,10 @@ fn checkpoint(s: &GameState) -> Simulator {
 }
 
 fn rate(s: &GameState, id: CityId) -> i32 {
-    loyalty::loyalty_per_turn_q8(stock_rules().0, s, &SimRuntime::rebuild(s), id)
+    loyalty::loyalty_per_turn_q8(
+        crate::World::from_parts(stock_rules().0, s, &SimRuntime::rebuild(s)),
+        id,
+    )
 }
 
 #[test]

@@ -152,7 +152,7 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
 
 #[test]
 fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, (city, a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, B, 15);
@@ -169,9 +169,7 @@ fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
     for (hex, expected) in [(6, 25), (7, 20)] {
         assert_eq!(
             combat::evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 a,
                 true,
                 AttackMode::Melee,

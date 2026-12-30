@@ -25,9 +25,7 @@ pub(super) fn strength(
     let from = s.units().get(unit).unwrap().plot;
     let to = s.units().get(other).unwrap().plot;
     combat::evaluate_unit_strength(
-        stock_rules().0,
-        s,
-        &SimRuntime::rebuild(s),
+        c6_sim::World::from_parts(stock_rules().0, s, &SimRuntime::rebuild(s)),
         unit,
         attack,
         mode,
@@ -148,9 +146,7 @@ fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
         let unit = spawn(w, A, i.archer, 5);
         let scores = |w: &WorldMut<'_>| {
             combat::evaluate_unit_strength(
-                r,
-                w.state(),
-                &SimRuntime::rebuild(w.state()),
+                c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
                 unit,
                 true,
                 AttackMode::Ranged,
@@ -240,9 +236,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             }
             let cost = |w: &WorldMut<'_>| {
                 movement::evaluate_step(
-                    r,
-                    w.state(),
-                    &SimRuntime::rebuild(w.state()),
+                    c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
                     unit,
                     plot(4),
                     plot(5),

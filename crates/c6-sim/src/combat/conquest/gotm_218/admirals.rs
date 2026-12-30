@@ -147,9 +147,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     assert_eq!(maximum(w.state(), ship), Mp::from_whole(7));
     let strength = |s: &GameState| {
         evaluate_unit_strength(
-            r,
-            s,
-            &SimRuntime::rebuild(s),
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
             ship,
             true,
             AttackMode::Ranged,

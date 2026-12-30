@@ -329,7 +329,7 @@ pub(super) mod tests {
         setup(&mut w, actor, city);
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let v = PlayerView::new(r, ids, &state, &rt, actor).unwrap();
+        let v = PlayerView::new(c6_sim::World::from_parts(r, &state, &rt), ids, actor).unwrap();
         let c = v.own_city(city).unwrap();
         let mut prior = c6_core::BitMask128::default();
         for k in [ids.archer, ids.horseman] {

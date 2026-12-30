@@ -14,19 +14,19 @@ pub fn health_penalty(hp: i16, max_hp: i16) -> i32 {
 
 /// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
 fn count_adjacent_allies(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     owner: PlayerId,
     exclude: UnitId,
     around: PlotId,
     flanking: bool,
     observer: Option<PlayerId>,
 ) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
     let mut count = 0i32;
     for n in state.board().geometry().neighbors_raw(around) {
         let Some(n) = n.into_option() else { continue };
-        for uid in runtime.units_at(n) {
+        for uid in world.runtime.units_at(n) {
             if uid == exclude {
                 continue;
             }
@@ -101,9 +101,7 @@ fn defense_at(
 
 /// Single authoritative combat strength evaluator for a unit (used by BOTH forecast and resolution).
 pub fn evaluate_unit_strength(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     attacking: bool,
     method: AttackMode,
@@ -112,9 +110,7 @@ pub fn evaluate_unit_strength(
     defender_plot: PlotId,
 ) -> i32 {
     (unit_strength_q8(
-        rules,
-        state,
-        runtime,
+        world,
         unit_id,
         attacking,
         method,
@@ -250,9 +246,7 @@ pub(super) fn player_strength(
 // A support comparison has no target plot in XP2. Positional support and
 // local city air defense only enter the subsequent damage calculation.
 pub(super) fn unit_strength_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     attacking: bool,
     method: AttackMode,
@@ -262,9 +256,7 @@ pub(super) fn unit_strength_q8(
     role: StrengthRole,
 ) -> i32 {
     observed_strength_q8(
-        rules,
-        state,
-        runtime,
+        world,
         unit_id,
         attacking,
         method,
@@ -279,9 +271,7 @@ pub(super) fn unit_strength_q8(
 /// A supporting aircraft or battery defends the target plot from its
 /// actual position. Only the projected primary defender changes plots.
 pub(super) fn observed_strength_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     attacking: bool,
     method: AttackMode,
@@ -291,6 +281,9 @@ pub(super) fn observed_strength_q8(
     role: StrengthRole,
     projection: Option<air::Projection>,
 ) -> i32 {
+    let rules = world.rules;
+    let state = world.state;
+    let runtime = world.runtime;
     let Some(unit) = state.units().get(unit_id) else {
         return 0;
     };
@@ -365,9 +358,7 @@ pub(super) fn observed_strength_q8(
             });
         return 256
             * (theology::strength(
-                rules,
-                state,
-                runtime,
+                world,
                 unit,
                 attacker_plot,
                 defender_plot,
@@ -572,7 +563,7 @@ pub(super) fn observed_strength_q8(
                 .filter(|u| u.id != unit.id && u.owner == unit.owner && u.kind == unit.kind)
                 .count() as i32;
     }
-    total += observation::targeting_bonus(rules, state, runtime, unit, unit_plot, observer);
+    total += observation::targeting_bonus(world, unit, unit_plot, observer);
     // Combat proposals carry the target plot for both participants.
     // A standalone rating without a target uses the unit's own plot.
     total += state
@@ -711,8 +702,7 @@ pub(super) fn observed_strength_q8(
     } else {
         if air_defense || role == StrengthRole::SupportComparison {
             if role != StrengthRole::SupportComparison {
-                fractional +=
-                    air::support_bonus(rules, state, runtime, unit, defender_plot, projection);
+                fractional += air::support_bonus(world, unit, defender_plot, projection);
             }
             return total * 256 + fractional;
         }
@@ -758,9 +748,7 @@ pub(super) fn observed_strength_q8(
         })
     {
         let allies = count_adjacent_allies(
-            rules,
-            state,
-            runtime,
+            world,
             unit.owner,
             unit_id,
             defender_plot,
@@ -792,11 +780,10 @@ pub(super) fn observed_strength_q8(
 /// Intrinsic district ratings, including the fractional garrison
 /// contribution. A breached wall no longer supplies an outer rating or shot.
 pub fn district_ratings(
-    rules: &CompiledRules,
-    state: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     district_id: c6_core::DistrictId,
 ) -> Option<(i32, bool, i32)> {
+    let state = world.state;
     let d = state.districts().get(district_id)?;
     let city = state.cities().get(d.city)?;
     let (site, walls) = if d.plot == city.plot {
@@ -810,9 +797,9 @@ pub fn district_ratings(
             district::outer_hp(d, city.outer_max_hp) > 0,
         )
     };
-    let strength = district::defenses(rules, state, rt, site).strength;
+    let strength = district::defenses(world, site).strength;
     let shot = if walls {
-        city_strike_strength(rules, state, city.id)
+        city_strike_strength(world.rules, state, city.id)
     } else {
         0
     };
@@ -821,14 +808,12 @@ pub fn district_ratings(
 
 /// CityKnowledge prices a district without outer defenses ten points lower.
 pub fn observed_defense(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: c6_core::PlayerId,
     plot: c6_core::PlotId,
 ) -> Option<(i32, i32)> {
-    let site = district::target(r, s, actor, plot)?;
-    let d = district::defenses(r, s, rt, site);
+    let site = district::target(world.rules, world.state, actor, plot)?;
+    let d = district::defenses(world, site);
     Some((
         (d.strength / 256 - if d.walls { 0 } else { 10 }).max(0),
         d.base,
@@ -836,45 +821,25 @@ pub fn observed_defense(
 }
 
 /// Authoritative city defensive strength (Civ VI formula).
-pub(crate) fn site_strength(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    site: CombatTarget,
-) -> i32 {
-    district::defenses(r, s, rt, site).strength / 256
+pub(crate) fn site_strength(world: crate::World<'_>, site: CombatTarget) -> i32 {
+    district::defenses(world, site).strength / 256
 }
-pub fn evaluate_city_defense(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    city_id: CityId,
-) -> i32 {
-    city_defense_profile(rules, state, runtime, city_id).map_or(1, |(defense, _)| defense)
+pub fn evaluate_city_defense(world: crate::World<'_>, city_id: CityId) -> i32 {
+    city_defense_profile(world, city_id).map_or(1, |(defense, _)| defense)
 }
 
 /// Total defense and the base defense modifiers used in threat evaluation.
-pub fn city_defense_profile(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    city_id: CityId,
-) -> Option<(i32, i32)> {
-    state.cities().get(city_id)?;
-    let d = district::defenses(rules, state, runtime, CombatTarget::City(city_id));
+pub fn city_defense_profile(world: crate::World<'_>, city_id: CityId) -> Option<(i32, i32)> {
+    world.state.cities().get(city_id)?;
+    let d = district::defenses(world, CombatTarget::City(city_id));
     Some(((d.strength + 128) >> 8, d.bonus))
 }
 
 /// CityBuild compares pressure with the ungarrisoned district. Its
 /// separate excess-strength test does include the garrison, in Q8.
-pub fn city_threat_profile(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    city: CityId,
-) -> Option<(i32, i32)> {
-    s.cities().get(city)?;
-    let d = district::defenses(r, s, rt, CombatTarget::City(city));
+pub fn city_threat_profile(world: crate::World<'_>, city: CityId) -> Option<(i32, i32)> {
+    world.state.cities().get(city)?;
+    let d = district::defenses(world, CombatTarget::City(city));
     Some((d.base + d.bonus, d.strength - 256 * d.base))
 }
 
@@ -977,9 +942,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
             (away, home)
         };
         evaluate_unit_strength(
-            sim.rules(),
-            s,
-            sim.runtime(),
+            crate::World::from_parts(sim.rules(), s, sim.runtime()),
             unit,
             attacking,
             AttackMode::Melee,
@@ -1026,9 +989,7 @@ fn hojo_uses_the_tile_under_attack_for_the_coastal_bonus() {
         .unwrap();
     let attack = |from, to| {
         evaluate_unit_strength(
-            sim.rules(),
-            s,
-            sim.runtime(),
+            crate::World::from_parts(sim.rules(), s, sim.runtime()),
             warrior(0),
             true,
             AttackMode::Melee,

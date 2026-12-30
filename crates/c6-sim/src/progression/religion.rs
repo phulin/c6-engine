@@ -6,27 +6,19 @@ pub mod benefits;
 pub mod conversion;
 pub(crate) mod guru;
 
-pub fn can_religious_heal(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
-    actor: PlayerId,
-    unit: UnitId,
-) -> bool {
-    religious_healing(rules, state, runtime, actor, unit)
-        .next()
-        .is_some()
+pub fn can_religious_heal(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> bool {
+    religious_healing(world, actor, unit).next().is_some()
 }
 
 /// Visible targets and HP restored, including a wounded healer itself.
 pub fn religious_healing(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = (UnitId, i16)> {
-    let targets = guru::targets(rules, state, runtime, actor, unit).unwrap_or_default();
+    let rules = world.rules;
+    let state = world.state;
+    let targets = guru::targets(world, actor, unit).unwrap_or_default();
     targets.into_iter().filter_map(move |id| {
         let target = state.units().get(id)?;
         if target.owner != actor

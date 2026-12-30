@@ -659,9 +659,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         assert_eq!(completion(&sim), 16);
         let score = |id, opp, attacking| {
             evaluate_unit_strength(
-                rules,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 id,
                 attacking,
                 AttackMode::Melee,

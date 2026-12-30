@@ -561,9 +561,7 @@ impl<'a> SpatialQueries<'a> {
                 }
                 occupant = Some(other);
                 if let Ok([step, _]) = super::prepare_swap(
-                    self.rules,
-                    self.state,
-                    self.runtime,
+                    crate::World::from_parts(self.rules, self.state, self.runtime),
                     self.actor,
                     u.id,
                     other,
@@ -646,9 +644,7 @@ impl<'a> SpatialQueries<'a> {
                     .is_some_and(|a| a.land_remaining.is_none());
             let ready = |p: &Unit| {
                 combat::prepare_attack_from(
-                    self.rules,
-                    self.state,
-                    self.runtime,
+                    crate::World::from_parts(self.rules, self.state, self.runtime),
                     self.actor,
                     p,
                     mode,

@@ -74,7 +74,7 @@ impl Dispatch<'_> {
     ) -> Result<(), CommandError> {
         use CombatOrder::*;
         let sim = self.sim();
-        let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
+        let (r, s) = (sim.rules(), &sim.state);
         let (site, target) = match *command {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 return self
@@ -82,7 +82,7 @@ impl Dispatch<'_> {
                     .map(|_| ());
             }
             PriorityTarget { attacker, plot } => {
-                let plan = combat::prepare_priority_target(r, s, rt, actor, attacker, plot)?;
+                let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
                 return self.attack(actor, plan);
             }
             Attack {
@@ -90,7 +90,7 @@ impl Dispatch<'_> {
                 mode,
                 plot,
             } => {
-                let plan = combat::prepare_unit_attack(r, s, rt, actor, attacker, mode, plot)?;
+                let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
                 return self.attack(actor, plan);
             }
             CityStrike { city, target } => (Site::City(city), target),
@@ -102,11 +102,11 @@ impl Dispatch<'_> {
                 } else {
                     Action::Plunder
                 };
-                action.validate(r, s, rt, actor, unit)?;
+                action.validate(sim.world(), actor, unit)?;
                 return self.edit(|w, events| action.apply(w, actor, unit, events));
             }
             CoastalRaid { unit, plot } => {
-                let plan = economy::coastal_raid::prepare(r, s, rt, actor, unit, plot)
+                let plan = economy::coastal_raid::prepare(sim.world(), actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
                 return self.edit(|w, _| plan.apply(w));
             }
@@ -132,7 +132,7 @@ impl Dispatch<'_> {
                 });
             }
         };
-        let plan = strikes::prepare(r, s, rt, actor, site, target)?;
+        let plan = strikes::prepare(sim.world(), actor, site, target)?;
         self.edit(|w, events| {
             let target_plot = w.state().units().get(plan.target).unwrap().plot;
 
@@ -159,9 +159,7 @@ impl Dispatch<'_> {
         air: bool,
     ) -> Result<bool, CommandError> {
         let sim = self.sim();
-        if let Some(plan) =
-            combat::plot_order(&sim.rules, &sim.state, &sim.runtime, actor, unit, plot, air)?
-        {
+        if let Some(plan) = combat::plot_order(sim.world(), actor, unit, plot, air)? {
             self.attack(actor, plan)?;
             return Ok(true);
         }

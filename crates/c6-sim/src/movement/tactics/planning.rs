@@ -160,7 +160,12 @@ impl SpatialQueries<'_> {
         let range = if melee {
             0
         } else {
-            combat::observed_range(self.rules, self.state, self.runtime, u, mode, self.actor)
+            combat::observed_range(
+                crate::World::from_parts(self.rules, self.state, self.runtime),
+                u,
+                mode,
+                self.actor,
+            )
         };
         let radius = 2 * (self.scratch.paths.results[0].remaining.q8() / 256) + range;
         if map.distance(self.state.formation_plot(u), target) > radius
@@ -237,9 +242,7 @@ impl SpatialQueries<'_> {
                         combat::Approach::Projected
                     };
                 if combat::prepare_attack_from(
-                    self.rules,
-                    self.state,
-                    self.runtime,
+                    crate::World::from_parts(self.rules, self.state, self.runtime),
                     self.actor,
                     &preview,
                     mode,
@@ -339,16 +342,12 @@ impl SpatialQueries<'_> {
                 let origin = pos.parent;
                 let attack = *strike.get_or_insert_with(|| {
                     combat::forecast_attack(
-                        self.rules,
-                        s,
-                        self.runtime,
+                        crate::World::from_parts(self.rules, s, self.runtime),
                         forecast(unit, enemy.id, AttackMode::Melee, p),
                     )
                 });
                 let reply = combat::forecast_counter(
-                    self.rules,
-                    s,
-                    self.runtime,
+                    crate::World::from_parts(self.rules, s, self.runtime),
                     forecast(enemy.id, unit, mode, origin),
                     self.actor,
                 );

@@ -101,7 +101,8 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
     let mut log = SimRuntime::live(&s, r);
     let check = |s: &GameState, rt: &mut c6_sim::SimRuntime, expected: Mp| {
         rt.verify_matches_rebuild(s).unwrap();
-        let p = movement::prepare_step(r, s, &rt, A, u, plot(4)).unwrap();
+        let p =
+            movement::prepare_step(c6_sim::World::from_parts(r, s, &rt), A, u, plot(4)).unwrap();
         let reached = tactical_reach(r, s, rt, u, NavView::Actual, 1)
             .iter()
             .find(|a| a.plot == plot(4))
@@ -156,9 +157,14 @@ fn enumerate(sim: &Simulator, id: UnitId, turns: usize) -> Vec<Option<(u32, Mp)>
             if to.is_none() {
                 continue;
             }
-            let Ok(step) =
-                movement::evaluate_step(sim.rules(), s, sim.runtime(), id, p, to, false, true)
-            else {
+            let Ok(step) = movement::evaluate_step(
+                c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
+                id,
+                p,
+                to,
+                false,
+                true,
+            ) else {
                 continue;
             };
             if rem.can_enter(step.cost, u.movement) {
@@ -418,7 +424,13 @@ fn river_movement_capability_and_zoc_are_independent() {
     custom.rules.units[ids.warrior.index()].flags.ignores_rivers = true;
     let mut rt = SimRuntime::rebuild(sim.state());
     for (rules, cost) in [(r.as_ref(), 3), (&custom, 1)] {
-        let step = movement::prepare_step(rules, sim.state(), &rt, A, id, plot(4)).unwrap();
+        let step = movement::prepare_step(
+            c6_sim::World::from_parts(rules, sim.state(), &rt),
+            A,
+            id,
+            plot(4),
+        )
+        .unwrap();
         assert_eq!(step.cost, Mp::from_whole(cost));
         let path = route(
             rules,

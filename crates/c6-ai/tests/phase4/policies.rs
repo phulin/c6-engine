@@ -223,7 +223,9 @@ fn bastions_only_adds_defense_with_walls() {
         let c = found(w, A, 2);
         found(w, B, 18);
         let rt = SimRuntime::rebuild(w.state());
-        let defense = |w: &WorldMut<'_>| evaluate_city_defense(r, w.state(), &rt, c);
+        let defense = |w: &WorldMut<'_>| {
+            evaluate_city_defense(c6_sim::World::from_parts(r, w.state(), &rt), c)
+        };
         let unfortified = defense(w);
         slot(w, &["bastions"]);
         assert_eq!(defense(w), unfortified);
@@ -304,10 +306,13 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     )
     .unwrap();
     let rt = SimRuntime::rebuild(sim.state());
-    let before = loyalty_per_turn_q8(r, sim.state(), &rt, city);
+    let before = loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city);
     assert!(sim.validate(A, &promote(Embrasure)).is_err());
     sim.execute(A, promote(GarrisonCommander)).unwrap();
-    assert_eq!(loyalty_per_turn_q8(r, sim.state(), &rt, city), before + 256);
+    assert_eq!(
+        loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city),
+        before + 256
+    );
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
     sim.validate(A, &promote(Embrasure)).unwrap();
     let housing = economy::city_housing(r, sim.state(), city);

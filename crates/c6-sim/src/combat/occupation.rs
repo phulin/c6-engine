@@ -3,7 +3,7 @@
 use super::theology;
 use crate::WorldMut;
 use crate::state::{GameState, StandingOrder, Unit};
-use crate::{GameEvent, SimRuntime, economy::trade};
+use crate::{GameEvent, economy::trade};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
 
@@ -64,12 +64,12 @@ impl Action {
 
     pub fn validate(
         self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
+        world: crate::World<'_>,
         actor: PlayerId,
         id: UnitId,
     ) -> Result<(), &'static str> {
+        let r = world.rules;
+        let s = world.state;
         let u = s.units().get(id).ok_or("unknown unit")?;
         if u.owner != actor {
             return Err("unit not owned");
@@ -88,7 +88,9 @@ impl Action {
         {
             return Err("unit cannot act on this plot");
         }
-        rt.units_at(u.plot)
+        world
+            .runtime
+            .units_at(u.plot)
             .any(|other| {
                 s.units()
                     .get(other)

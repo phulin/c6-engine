@@ -41,7 +41,6 @@ pub use zoc::projects as exerts_control;
 
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
-use crate::runtime::SimRuntime;
 use crate::state::{GameState, StandingOrder};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
@@ -327,34 +326,23 @@ pub fn can_enter_territory(
 
 /// Checks whether `dest` is in enemy Zone of Control for `unit_id`.
 pub fn is_in_enemy_zoc(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
-    group_zoc(
-        rules,
-        state,
-        runtime,
-        unit_id,
-        dest,
-        next_embarked,
-        false,
-        false,
-    )
+    group_zoc(world, unit_id, dest, next_embarked, false, false)
 }
 fn group_zoc(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     dest: PlotId,
     next_embarked: bool,
     parked: bool,
     arrival: bool,
 ) -> bool {
+    let rules = world.rules;
+    let state = world.state;
     let Some(u) = state.units().get(unit_id) else {
         return false;
     };
@@ -391,21 +379,21 @@ fn group_zoc(
     } else {
         def.domain
     };
-    zoc::at(rules, state, runtime, u, domain, dest, arrival)
+    zoc::at(world, u, domain, dest, arrival)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`
 /// (ignoring current remaining MP; callers check `can_enter` or multi-turn budget).
 pub fn evaluate_step(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     from: PlotId,
     to: PlotId,
     embarked: bool,
     allow_pass_through_friendly: bool,
 ) -> Result<StepCost, MoveError> {
+    let rules = world.rules;
+    let state = world.state;
     let mut parked = false;
     let mut lead = unit_id;
     let mut water = embarked;
@@ -421,9 +409,7 @@ pub fn evaluate_step(
         }
     }
     group_step(
-        rules,
-        state,
-        runtime,
+        world,
         lead,
         from,
         to,
@@ -460,9 +446,7 @@ fn movement_edge(
 }
 
 fn group_step(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     unit_id: UnitId,
     from: PlotId,
     to: PlotId,
@@ -472,6 +456,8 @@ fn group_step(
     tunnel: bool,
     arrival: bool,
 ) -> Result<StepCost, MoveError> {
+    let rules = world.rules;
+    let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if !orders::accepts_move_to(rules, unit) {
         return Err(MoveError::CannotMoveTo);
@@ -489,7 +475,7 @@ fn group_step(
             .ok_or(MoveError::NotAdjacent)? as usize
     };
     let mut occupants = Occupants::default();
-    for id in runtime.units_at(to) {
+    for id in world.runtime.units_at(to) {
         if id != unit_id
             && let Some(other) = state.units().get(id)
         {
@@ -513,16 +499,7 @@ fn group_step(
         }
         profile.checked_step(edge, embarked, allow_pass_through_friendly)?
     };
-    step.triggers_zoc = group_zoc(
-        rules,
-        state,
-        runtime,
-        unit_id,
-        to,
-        step.next_embarked,
-        parked,
-        arrival,
-    );
+    step.triggers_zoc = group_zoc(world, unit_id, to, step.next_embarked, parked, arrival);
     Ok(step)
 }
 
@@ -538,14 +515,12 @@ pub struct StepPlan {
 }
 
 pub fn prepare_step(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit_id: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, MoveError> {
-    prepare_directed_step(rules, state, runtime, actor, unit_id, to, false)
+    prepare_directed_step(world, actor, unit_id, to, false)
 }
 
 mod swap;
@@ -553,32 +528,32 @@ pub use swap::prepare_swap;
 pub(crate) use swap::{SwapPlan, prepare_swap_order};
 
 fn prepare_directed_step(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit_id: UnitId,
     to: PlotId,
     swapping: bool,
 ) -> Result<StepPlan, MoveError> {
+    let rules = world.rules;
+    let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
     let mut cursor = Cursor::new(rules, state, *unit)?;
     cursor.select(rules, state, to)?;
-    prepare_from(rules, state, runtime, &cursor, to, swapping, false)
+    prepare_from(world, &cursor, to, swapping, false)
 }
 
 pub(crate) fn prepare_from(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     cursor: &Cursor,
     to: PlotId,
     pass: bool,
     tunnel: bool,
 ) -> Result<StepPlan, MoveError> {
+    let rules = world.rules;
+    let state = world.state;
     let unit = &cursor.current;
     let unit_id = unit.id;
     if unit.movement.is_zero() {
@@ -589,9 +564,7 @@ pub(crate) fn prepare_from(
             let boat = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
             if rules.unit(boat.kind).domain == Domain::Sea
                 && has_friendly_formation_conflict(
-                    rules,
-                    state,
-                    runtime,
+                    world,
                     unit.owner,
                     rules.unit(boat.kind),
                     mooring,
@@ -604,9 +577,7 @@ pub(crate) fn prepare_from(
     }
     let parked = cursor.mooring.is_some();
     let mut step = group_step(
-        rules,
-        state,
-        runtime,
+        world,
         unit_id,
         unit.plot,
         to,
@@ -621,16 +592,7 @@ pub(crate) fn prepare_from(
     let price_control = if unit.embarked == step.next_embarked {
         step.triggers_zoc
     } else {
-        group_zoc(
-            rules,
-            state,
-            runtime,
-            unit_id,
-            to,
-            unit.embarked,
-            parked,
-            false,
-        )
+        group_zoc(world, unit_id, to, unit.embarked, parked, false)
     };
     if price_control
         && !state.escort_group(unit_id).members().any(|id| {
@@ -700,14 +662,7 @@ pub(crate) fn resolve_step(
     let captured_civilians = capture::clear(world, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
-    plan.triggers_zoc = is_in_enemy_zoc(
-        rules,
-        world.state(),
-        world.runtime(),
-        plan.unit,
-        plan.to,
-        plan.next_embarked,
-    );
+    plan.triggers_zoc = is_in_enemy_zoc(world.as_world(), plan.unit, plan.to, plan.next_embarked);
     spend_move(world, plan, charge_formation, false);
     StepOutcome {
         captured_civilians,
@@ -816,18 +771,16 @@ pub(crate) fn activating_unit<'a>(
 /// Checks whether a unit can end on `plot` with same-formation friendly stacking check.
 #[inline]
 pub fn has_friendly_formation_conflict(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     owner: PlayerId,
     def: &c6_rules::UnitDef,
     plot: PlotId,
     ignore_unit: Option<UnitId>,
 ) -> bool {
-    runtime.units_at(plot).any(|uid| {
+    world.runtime.units_at(plot).any(|uid| {
         Some(uid) != ignore_unit
-            && state.units().get(uid).is_some_and(|u| {
-                u.owner == owner && rules.unit(u.kind).stack_bit() == def.stack_bit()
+            && world.state.units().get(uid).is_some_and(|u| {
+                u.owner == owner && world.rules.unit(u.kind).stack_bit() == def.stack_bit()
             })
     })
 }
@@ -921,16 +874,20 @@ pub(crate) fn religious_approach(
 /// Hostile occupants and defensive districts are resolved by combat. Other
 /// entry restrictions still decide whether the whole group can advance.
 pub(crate) fn combat_edge(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     id: UnitId,
     to: PlotId,
 ) -> (MovementPoints, bool) {
+    let r = world.rules;
+    let s = world.state;
     use profile::{Edge, Member, Occupants, TileNav};
     let u = s.units().get(id).unwrap();
     let mut occupants = Occupants::default();
-    for other in rt.units_at(to).filter_map(|id| s.units().get(id)) {
+    for other in world
+        .runtime
+        .units_at(to)
+        .filter_map(|id| s.units().get(id))
+    {
         // A captured district's former occupants may have retreated
         // since the runtime last indexed this plot.
         if other.plot == to && !s.is_at_war(u.owner, other.owner) {

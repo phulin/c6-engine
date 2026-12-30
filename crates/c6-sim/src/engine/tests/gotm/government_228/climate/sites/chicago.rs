@@ -79,7 +79,7 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     w.move_unit(unit, plot);
     let rt = SimRuntime::rebuild(w.state());
     let stock = w.state().players().get(A).unwrap().envoys_available;
-    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
         .apply(i, &mut w, A, &mut vec![]);
     let s = w.state();
@@ -146,7 +146,7 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         let cap = trade::trade_capacity(r, w.state(), A);
         let rt = SimRuntime::rebuild(w.state());
         let start = w.units().slot_count();
-        gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
             .apply(i, &mut w, A, &mut vec![]);
         assert_eq!(
@@ -321,7 +321,7 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     w.move_unit(unit, hub);
     w.set_fallout(hub, 5);
     let rt = SimRuntime::rebuild(w.state());
-    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
         .apply(i, &mut w, A, &mut vec![]);
     let venue = Venue::Building(i.bank);
@@ -412,7 +412,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         let player = w.state().players().get(A).unwrap();
         let (culture, built) = (player.culture_overflow, player.buildings_constructed);
         let gold = economy::city_yields(r, w.state(), host).gold;
-        gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
             .apply(i, &mut w, A, &mut vec![]);
         let s = w.state();
@@ -506,7 +506,7 @@ fn gotm_228_medici_bank_and_market() {
     w.move_unit(unit, site);
     let rt = SimRuntime::rebuild(w.state());
     let cap = trade::trade_capacity(r, w.state(), A);
-    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
         .apply(i, &mut w, A, &mut vec![]);
     let c = w.state().cities().get(host).unwrap();

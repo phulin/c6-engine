@@ -262,7 +262,7 @@ fn melee_danger_respects_land_and_water_boundaries() {
 #[test]
 fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
     use c6_sim::combat::strikes::{Site, prepare};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for blocked in [false, true] {
         let (sim, (city, target)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, B, 4);
@@ -301,7 +301,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             (city, spawn(w, A, ids.warrior, 6))
         });
         assert_eq!(
-            prepare(r, sim.state(), sim.runtime(), B, Site::City(city), target).is_ok(),
+            prepare(sim.world(), B, Site::City(city), target).is_ok(),
             !blocked
         );
         let viewer = PlayerView::from_simulator(&sim, A).unwrap();

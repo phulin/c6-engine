@@ -4,19 +4,21 @@ use super::*;
 use c6_rules::FormationClass;
 
 pub fn prepare_priority_target(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     id: UnitId,
     plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
-    let u = s.units().get(id).ok_or(CombatError::UnknownUnit)?;
+    let u = world
+        .state
+        .units()
+        .get(id)
+        .ok_or(CombatError::UnknownUnit)?;
     if u.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    let d = r.unit(u.kind);
-    if !d.flags.bypass_combat || crate::movement::orders::crowded(r, s, rt, u) {
+    let d = world.rules.unit(u.kind);
+    if !d.flags.bypass_combat || crate::movement::orders::crowded(world, u) {
         return Err(CombatError::CannotAttack);
     }
     let mode = if d.bombard > d.ranged {
@@ -24,16 +26,12 @@ pub fn prepare_priority_target(
     } else {
         AttackMode::Ranged
     };
-    prepare_attack_from(r, s, rt, actor, u, mode, plot, Approach::Priority)
+    prepare_attack_from(world, actor, u, mode, plot, Approach::Priority)
 }
 
-pub(super) fn target(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    u: &Unit,
-    p: PlotId,
-) -> Option<CombatTarget> {
+pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<CombatTarget> {
+    let r = world.rules;
+    let s = world.state;
     if district::target(r, s, u.owner, p).is_some() {
         return None;
     }
@@ -41,7 +39,8 @@ pub(super) fn target(
     let attacker = r.unit(u.kind);
     // The first support or vulnerable embarked unit short-circuits
     // GetBestDefender. A combat unit chosen that way fails the command.
-    let chosen = rt
+    let chosen = world
+        .runtime
         .units_at(p)
         .filter_map(|id| s.units().get(id))
         .find(|other| {

@@ -268,9 +268,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
         );
         let strength = |sim: &Simulator, u| {
             c6_sim::combat::evaluate_unit_strength(
-                r,
-                sim.state(),
-                sim.runtime(),
+                sim.world(),
                 u,
                 true,
                 AttackMode::Melee,

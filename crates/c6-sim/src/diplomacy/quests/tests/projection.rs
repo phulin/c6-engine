@@ -57,9 +57,13 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
     let mut projected = w.state().clone();
     let mut context = crate::SimRuntime::setup();
     religion::project_pressure(&mut projected.world_with_rules(r, &mut context), A).unwrap();
-    let prediction =
-        economy::power::forecast(r, ids, w.state(), &SimRuntime::rebuild(w.state()), A, None)
-            .unwrap();
+    let prediction = economy::power::forecast(
+        crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+        ids,
+        A,
+        None,
+    )
+    .unwrap();
     religion::settle_pressure(&mut w, A);
     assert_eq!(w.state(), &projected);
     assert_eq!(
@@ -98,8 +102,13 @@ fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visib
     for extra in [0, 400] {
         w.edit_city(home(&w, M), |c| c.add_religion_pressure(faith, extra));
         assert!(
-            economy::power::forecast(r, ids, w.state(), &SimRuntime::rebuild(w.state()), A, None)
-                .is_none()
+            economy::power::forecast(
+                crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                ids,
+                A,
+                None
+            )
+            .is_none()
         );
     }
 }
@@ -122,8 +131,13 @@ fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
             }
         }
         assert!(
-            economy::power::forecast(r, ids, w.state(), &SimRuntime::rebuild(w.state()), A, None)
-                .is_none()
+            economy::power::forecast(
+                crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                ids,
+                A,
+                None
+            )
+            .is_none()
         );
     }
 }

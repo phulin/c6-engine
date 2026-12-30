@@ -84,7 +84,12 @@ fn branch(
                 let at = |step: usize| paths[k][leg - leg.abs_diff(step)];
                 assert_eq!(w.state().units().get(unit).unwrap().plot, at(step));
                 assert!(matches!(
-                    movement::prepare_step(r, w.state(), &rt, a, unit, at(step + 1)),
+                    movement::prepare_step(
+                        crate::World::from_parts(r, w.state(), &rt),
+                        a,
+                        unit,
+                        at(step + 1)
+                    ),
                     Err(MoveError::CannotMoveTo)
                 ));
             }

@@ -1,10 +1,7 @@
 //! Air exchanges independent of current order availability. A defensive
 //! projection has no access to enemy orders, movement or hidden support.
 use super::*;
-use crate::{
-    SimRuntime,
-    combat::{AttackPlan, COMBAT_FORECAST_ROLL, CombatTarget},
-};
+use crate::combat::{AttackPlan, COMBAT_FORECAST_ROLL, CombatTarget};
 use c6_rules::{AttackMode, FormationClass};
 
 #[derive(Clone, Copy)]
@@ -50,14 +47,14 @@ pub struct DefenseForecast {
 }
 
 pub fn project_defense(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     viewer: PlayerId,
     primary: UnitId,
     attacker: UnitId,
     plot: PlotId,
 ) -> Option<DefenseForecast> {
+    let r = world.rules;
+    let s = world.state;
     let observer = s.players().get(viewer)?;
     let defender = s.units().get(primary).filter(|u| u.owner == viewer)?;
     let plane = s.units().get(attacker)?;
@@ -77,9 +74,7 @@ pub fn project_defense(
     }
     let target = CombatTarget::Unit(primary);
     let defense = defense::select(
-        r,
-        s,
-        rt,
+        world,
         CombatTarget::Unit(attacker),
         plot,
         Some(target),
@@ -98,7 +93,7 @@ pub fn project_defense(
         defense,
     };
     let (combat, exchange) =
-        strike::simulate_for(r, s, rt, plan, Some(projection), || COMBAT_FORECAST_ROLL);
+        strike::simulate_for(world, plan, Some(projection), || COMBAT_FORECAST_ROLL);
     let destroyed = combat.defender_damage >= i32::from(defender.hp);
     let lost_flights = if destroyed && d.air_slots > 0 {
         s.flights()
@@ -135,14 +130,14 @@ pub fn project_defense(
 /// Same target search and exchange as a live mission, without checking
 /// range, remaining movement or attacks. Do not expose the unfiltered plan.
 pub fn project_strike(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<Forecast> {
+    let r = world.rules;
+    let s = world.state;
     let p = s.players().get(actor)?;
     if plot.index() >= s.board().plot_count() || !p.visible.contains(plot.index()) {
         return None;
@@ -152,8 +147,8 @@ pub fn project_strike(
     if d.domain != Domain::Air || !d.supports_attack_mode(mode) {
         return None;
     }
-    let target = target(r, s, rt, u, plot)?;
-    let defense = choose_defense(r, s, rt, CombatTarget::Unit(unit), plot, Some(target));
+    let target = target(world, u, plot)?;
+    let defense = choose_defense(world, CombatTarget::Unit(unit), plot, Some(target));
     let plan = AttackPlan {
         priority: false,
         attacker: unit,
@@ -162,7 +157,7 @@ pub fn project_strike(
         target_plot: plot,
         defense,
     };
-    let (combat, exchange) = simulate(r, s, rt, plan, || COMBAT_FORECAST_ROLL);
+    let (combat, exchange) = simulate(world, plan, || COMBAT_FORECAST_ROLL);
     Some(Forecast::new(
         plan,
         combat,

@@ -1,5 +1,4 @@
 //! Army and fleet formation, adjacent siege support and damage allocation.
-use crate::SimRuntime;
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
@@ -213,14 +212,14 @@ impl SiegeSupport {
 /// A tower bypasses mitigation of the garrison hit. Wall damage still
 /// resolves separately, including the battering ram's full-strength hit.
 pub(super) fn siege_support(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
+    world: crate::World<'_>,
     attacker: &Unit,
     plot: PlotId,
     capacity: i16,
     mode: AttackMode,
 ) -> (bool, i32) {
+    let rules = world.rules;
+    let state = world.state;
     match mode {
         AttackMode::Bombard => return (false, 100),
         AttackMode::Ranged => {
@@ -273,7 +272,11 @@ pub(super) fn siege_support(
         .into_iter()
         .filter_map(PlotId::into_option)
     {
-        for u in runtime.units_at(p).filter_map(|id| state.units().get(id)) {
+        for u in world
+            .runtime
+            .units_at(p)
+            .filter_map(|id| state.units().get(id))
+        {
             if u.owner != attacker.owner || u.hp <= 0 {
                 continue;
             }

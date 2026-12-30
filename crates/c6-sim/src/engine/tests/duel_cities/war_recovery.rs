@@ -65,7 +65,7 @@ fn declare() -> (Simulator, CityId) {
 }
 
 fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -84,10 +84,8 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
     w.edit_city(city, |c| c.hp = hp);
     *sim = resume(&s, actor, s.turn());
     let mode = AttackMode::Melee;
-    let plan =
-        combat::prepare_unit_attack(r, sim.state(), sim.runtime(), actor, attacker, mode, plot)
-            .unwrap();
-    let preview = combat::forecast_attack(r, sim.state(), sim.runtime(), plan);
+    let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot).unwrap();
+    let preview = combat::forecast_attack(sim.world(), plan);
     assert_eq!(preview.defender_damage >= i32::from(hp), hp == 1);
     sim.execute(
         actor,
@@ -272,9 +270,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
         economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
     let expected = diplomacy::loyalty::loyalty_per_turn_q8(
-        r,
-        w.state(),
-        &SimRuntime::rebuild(w.state()),
+        crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
         city,
     );
     sim.finish_activation(ROME, &mut Vec::new());
@@ -393,7 +389,10 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     let (mut sim, city) = occupied();
     let r = stock_rules().0;
     let loyalty = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), city)
+        diplomacy::loyalty::loyalty_per_turn_q8(
+            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            city,
+        )
     };
     let net = |s: &GameState| economy::city_net_amenities(r, s, city);
     let wartime = loyalty(sim.state());

@@ -151,17 +151,7 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.can_declare_war_with_cause(B, WarCause::Formal));
     assert!(!v.can_declare_war_with_cause(B, WarCause::Surprise));
-    assert!(
-        c6_sim::combat::weapons::forecast(
-            sim.rules(),
-            sim.stock_ids(),
-            sim.state(),
-            sim.runtime(),
-            A,
-            strike
-        )
-        .is_err()
-    );
+    assert!(c6_sim::combat::weapons::forecast(sim.world(), sim.stock_ids(), A, strike).is_err());
     assert!(sim.execute(A, Command::Launch(strike)).is_err());
     sim.execute(
         A,

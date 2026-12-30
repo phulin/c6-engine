@@ -123,7 +123,12 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
             fill(w, city, first);
             city
         });
-        let value = |s: &GameState| loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), city);
+        let value = |s: &GameState| {
+            loyalty_per_turn_q8(
+                c6_sim::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+                city,
+            )
+        };
         let mut s = sim.snapshot();
         let full = value(&s);
         s.world_mut(&mut c6_sim::SimRuntime::setup())

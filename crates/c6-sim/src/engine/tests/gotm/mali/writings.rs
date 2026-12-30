@@ -89,7 +89,15 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     assert_eq!(u.plot, PlotId::new(3649));
     assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
     let rt = SimRuntime::rebuild(w.state());
-    assert!(crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).is_err());
+    assert!(
+        crate::movement::prepare_step(
+            crate::World::from_parts(r, w.state(), &rt),
+            actor,
+            composer,
+            music
+        )
+        .is_err()
+    );
     // Supply readiness and an adjacent publication site. The dates and
     // end displays are recorded, the site and transfer turn are open.
     let refresh = |w: &mut crate::WorldMut<'_>| {
@@ -102,12 +110,23 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     w.set_turn(235);
     refresh(&mut w);
     let rt = SimRuntime::rebuild(w.state());
-    let step = crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).unwrap();
+    let step = crate::movement::prepare_step(
+        crate::World::from_parts(r, w.state(), &rt),
+        actor,
+        composer,
+        music,
+    )
+    .unwrap();
     crate::movement::apply_step(&mut w, step);
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, r, w.state(), &rt, actor, composer)
-        .unwrap()
-        .apply(i, &mut w, actor, &mut vec![]);
+    actions::prepare(
+        i,
+        crate::World::from_parts(r, w.state(), &rt),
+        actor,
+        composer,
+    )
+    .unwrap()
+    .apply(i, &mut w, actor, &mut vec![]);
     let first = w.state().cities().get(joplin).unwrap().works[0];
     assert_eq!(
         first.authorship,
@@ -219,9 +238,14 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         assert_eq!(work.slot.city, destination);
         assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(i, r, w.state(), &rt, actor, creator)
-            .unwrap()
-            .apply(i, &mut w, actor, &mut vec![]);
+        actions::prepare(
+            i,
+            crate::World::from_parts(r, w.state(), &rt),
+            actor,
+            creator,
+        )
+        .unwrap()
+        .apply(i, &mut w, actor, &mut vec![]);
         assert!(
             w.state()
                 .cities()
@@ -230,7 +254,15 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 .works
                 .contains(&work)
         );
-        assert!(actions::prepare(i, r, w.state(), &rt, actor, creator).is_none());
+        assert!(
+            actions::prepare(
+                i,
+                crate::World::from_parts(r, w.state(), &rt),
+                actor,
+                creator
+            )
+            .is_none()
+        );
         let unit = w.state().units().get(creator).unwrap();
         assert_eq!(unit.charges, 0);
         assert!(unit.movement.is_zero());
@@ -365,7 +397,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
         assert_eq!(work.movable_on, 250 + u32::from(ordinal));
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(i, r, w.state(), &rt, actor, unit)
+        actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
             .unwrap()
             .apply(i, &mut w, actor, &mut vec![]);
         assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
@@ -432,7 +464,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         })
     });
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, r, w.state(), &rt, actor, unit)
+    actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
         .apply(i, &mut w, actor, &mut vec![]);
     // A Gold or Faith grant cannot publish on its recruitment turn.
@@ -485,9 +517,14 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
             });
         }
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(i, r, w.state(), &rt, actor, composer)
-            .unwrap()
-            .apply(i, &mut w, actor, &mut vec![]);
+        actions::prepare(
+            i,
+            crate::World::from_parts(r, w.state(), &rt),
+            actor,
+            composer,
+        )
+        .unwrap()
+        .apply(i, &mut w, actor, &mut vec![]);
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
@@ -729,7 +766,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
         other
     );
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, r, w.state(), &rt, actor, unit)
+    actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
         .apply(i, &mut w, actor, &mut vec![]);
     let s = w.state();

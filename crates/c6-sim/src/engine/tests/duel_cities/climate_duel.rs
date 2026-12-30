@@ -23,7 +23,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .with_runtime_verification(true);
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let hazards = &sim.state().climate().disasters;
     assert_eq!(hazards.rivers.len(), 7);
     assert_eq!(
@@ -79,7 +79,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     let mut replay = checkpoint(s);
     let mut w = replay.world_mut();
     visibility::refresh_all(&mut w);
-    visibility::verify_sight(r, w.state(), w.runtime(), BitMask64::bit(ROME.index()));
+    visibility::verify_sight(w.as_world(), BitMask64::bit(ROME.index()));
     assert_eq!(w.state().rng().gameplay, expected);
     w.remove_unit(id);
 

@@ -669,7 +669,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
 // The veteran returns to the slinger's plot and the recruit stays put.
 #[test]
 fn swap_into_a_crowded_plot_exchanges_both_units() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (_, target, _) = fork(&mut sim, start);
     let mut w = sim.world_mut();
@@ -680,9 +680,7 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     let second = sim
         .runtime
         .units_at(target)
-        .find(|&id| {
-            crate::movement::prepare_swap(r, &sim.state, &sim.runtime, ROME, first, id).is_ok()
-        })
+        .find(|&id| crate::movement::prepare_swap(sim.world(), ROME, first, id).is_ok())
         .unwrap();
     assert_eq!(second, veteran);
     assert_eq!(
@@ -1249,7 +1247,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
 // first builder's next stop after the first one has planned its route.
 #[test]
 fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for incoming in [ids.builder, ids.warrior] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
@@ -1280,8 +1278,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
                 })
                 .to_vec(),
         );
-        let plan = crate::movement::prepare_step(r, &sim.state, &sim.runtime, MOHENJO, other, next)
-            .unwrap();
+        let plan = crate::movement::prepare_step(sim.world(), MOHENJO, other, next).unwrap();
         crate::movement::apply_step(
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             plan,
@@ -1330,7 +1327,7 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
 // its escort has finished, but the formation cannot leave this turn.
 #[test]
 fn swap_with_a_spent_return_escort_moves_only_the_builder() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let hill = shift(start, 1);
     let mut w = sim.world_mut();
@@ -1350,9 +1347,7 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         }
     });
     let balance = sim.state.units().get(second).unwrap().movement;
-    assert!(
-        crate::movement::prepare_swap(r, &sim.state, &sim.runtime, ROME, first, second).is_err()
-    );
+    assert!(crate::movement::prepare_swap(sim.world(), ROME, first, second).is_err());
     assert_eq!(
         leg(
             &mut sim,

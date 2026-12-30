@@ -113,9 +113,7 @@ fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() 
         for (attack, from, to) in [(true, 10, 11), (false, 11, 10)] {
             assert_eq!(
                 evaluate_unit_strength(
-                    r,
-                    sim.state(),
-                    sim.runtime(),
+                    sim.world(),
                     unit,
                     attack,
                     AttackMode::Melee,

@@ -23,46 +23,42 @@ pub struct ReadyUnit {
 
 impl PlayerView<'_> {
     pub fn can_move_to_unit(&self, unit: UnitId, target: UnitId) -> bool {
-        movement::orders::can_target_unit(self.rules, self.state, self.actor, unit, target, false)
+        movement::orders::can_target_unit(
+            self.rules(),
+            self.world.state(),
+            self.actor,
+            unit,
+            target,
+            false,
+        )
     }
     pub fn can_wait_for(&self, unit: UnitId, target: UnitId) -> bool {
-        movement::orders::can_target_unit(self.rules, self.state, self.actor, unit, target, true)
+        movement::orders::can_target_unit(
+            self.rules(),
+            self.world.state(),
+            self.actor,
+            unit,
+            target,
+            true,
+        )
     }
 
     /// The ranged plot operation can be held when movement is spent.
     /// Immediate attacks and forecasts require movement now.
     pub fn can_queue_range_attack(&self, unit: UnitId, plot: PlotId) -> bool {
-        combat::plot_order(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            unit,
-            plot,
-            false,
-        )
-        .is_ok()
+        combat::plot_order(self.world, self.actor, unit, plot, false).is_ok()
     }
 
     pub fn can_queue_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {
-        combat::plot_order(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            unit,
-            plot,
-            true,
-        )
-        .is_ok()
+        combat::plot_order(self.world, self.actor, unit, plot, true).is_ok()
     }
     pub fn can_force_end_turn(&self) -> bool {
         self.player.alive
-            && self.state.active_player() == self.actor
-            && self.state.phase() == c6_sim::state::Phase::Decisions
-            && self.state.pending_capture().is_none()
-            && (self.state.congress().agenda.is_empty()
-                || self.state.congress().submitted(self.actor))
+            && self.world.state().active_player() == self.actor
+            && self.world.state().phase() == c6_sim::state::Phase::Decisions
+            && self.world.state().pending_capture().is_none()
+            && (self.world.state().congress().agenda.is_empty()
+                || self.world.state().congress().submitted(self.actor))
     }
 
     pub fn can_end_turn(&self) -> bool {
@@ -72,14 +68,13 @@ impl PlayerView<'_> {
     fn human_decisions(&self) -> bool {
         self.can_force_end_turn()
             && self.player.human_difficulty.is_some()
-            && self.state.congress().agenda.is_empty()
+            && self.world.state().congress().agenda.is_empty()
     }
 
     /// A temporary overstack restricts particular actions, not turn completion.
     pub fn is_overstacked(&self, unit: UnitId) -> bool {
-        self.own_unit(unit).is_some_and(|u| {
-            movement::orders::observed_crowded(self.rules, self.state, self.runtime, u)
-        })
+        self.own_unit(unit)
+            .is_some_and(|u| movement::orders::observed_crowded(self.world, u))
     }
 
     /// Awake human units in slot order, including partially moved formations.
@@ -93,7 +88,8 @@ impl PlayerView<'_> {
             .map(|unit| ReadyUnit {
                 unit,
                 formation_moved: self
-                    .state
+                    .world
+                    .state()
                     .escort_group(unit)
                     .members()
                     .any(|id| self.own_unit(id).is_some_and(|u| u.has_moved)),
@@ -114,7 +110,7 @@ impl PlayerView<'_> {
             reviews.push(Congress);
         }
 
-        if self.state.pantheon_founder() == Some(self.actor)
+        if self.world.state().pantheon_founder() == Some(self.actor)
             && p.pantheon.is_none()
             && p.religion.is_none()
             && p.faith >= self.pantheon_cost()
@@ -124,7 +120,8 @@ impl PlayerView<'_> {
         if !p.envoys_considered
             && p.envoys_available > 0
             && self
-                .state
+                .world
+                .state()
                 .players()
                 .iter()
                 .any(|(id, _)| self.can_send_envoy(id))
@@ -162,10 +159,10 @@ impl PlayerView<'_> {
         }
         if idle && assigned < p.cities.len()
             || envoy
-                && self.state.players().iter().any(|(id, minor)| {
+                && self.world.state().players().iter().any(|(id, minor)| {
                     minor.alive
                         && minor.kind == PlayerKind::CityState
-                        && self.state.diplomacy().has_met(self.actor, id)
+                        && self.world.state().diplomacy().has_met(self.actor, id)
                         && minor
                             .cities
                             .iter()

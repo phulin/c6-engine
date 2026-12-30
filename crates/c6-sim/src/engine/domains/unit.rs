@@ -81,7 +81,7 @@ impl Dispatch<'_> {
         command: &UnitOrder,
     ) -> Result<(), CommandError> {
         let sim = self.sim();
-        let (r, s, rt, ids) = (sim.rules(), &sim.state, &sim.runtime, sim.stock_ids);
+        let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
             dispatch.edit(|w, events| {
                 if let Some(item) = plan.apply(w) {
@@ -172,8 +172,9 @@ impl Dispatch<'_> {
                 })
             }
             UnitOrder::ActivateGreatPerson { unit } => {
-                let plan = progression::great_people::actions::prepare(ids, r, s, rt, actor, unit)
-                    .ok_or("cannot activate Great Person")?;
+                let plan =
+                    progression::great_people::actions::prepare(ids, sim.world(), actor, unit)
+                        .ok_or("cannot activate Great Person")?;
                 self.edit(|w, events| plan.apply(ids, w, actor, events))
             }
             UnitOrder::BuildRoute { engineer } => {

@@ -3,7 +3,7 @@ use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::{loyalty_per_turn_q8, settle_city_loyalty};
 
 fn delta(sim: &Simulator, id: CityId) -> i32 {
-    loyalty_per_turn_q8(sim.rules(), sim.state(), sim.runtime(), id)
+    loyalty_per_turn_q8(sim.world(), id)
 }
 
 #[test]
@@ -22,7 +22,10 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     // Four remote citizens at distance four exert 4 * 153 ticks against
     // 512 local ticks. The ratio is 306 and the interpolation factor is 25.
     assert_eq!(
-        loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), city),
+        loyalty_per_turn_q8(
+            c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
+            city
+        ),
         -500
     );
     w.edit_city(city, |c| c.loyalty = 2);
@@ -255,7 +258,12 @@ fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
+    let raw = |s: &GameState| {
+        loyalty_per_turn_q8(
+            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
+            city,
+        )
+    };
     let baseline = raw(w.state());
     w.add_grievances(A, B, 123);
     w.add_grievances(B, A, 100);
@@ -340,7 +348,12 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
+    let raw = |s: &GameState| {
+        loyalty_per_turn_q8(
+            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
+            city,
+        )
+    };
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
         w.edit_city(city, |c| {
@@ -423,7 +436,9 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 cost,
             });
         });
-        let raw = |s: &GameState| loyalty_per_turn_q8(rules, s, sim.runtime(), rival);
+        let raw = |s: &GameState| {
+            loyalty_per_turn_q8(c6_sim::World::from_parts(rules, s, sim.runtime()), rival)
+        };
         assert_eq!(raw(w.state()), 0);
         w.edit_city(local, |c| {
             c.queue.remove(0);
@@ -474,7 +489,10 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .advance_governors(A);
         for (city, points) in [(post, 4), (other, bonus)] {
-            let after = loyalty_per_turn_q8(sim.rules(), &state, sim.runtime(), city);
+            let after = loyalty_per_turn_q8(
+                c6_sim::World::from_parts(sim.rules(), &state, sim.runtime()),
+                city,
+            );
             assert_eq!(after - delta(&sim, city), points * 256);
         }
     }
@@ -518,12 +536,18 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         if mode == 2 {
             w.edit_city(city, |c| c.identity.liberator = Some(A));
         }
-        let after = loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), city);
+        let after = loyalty_per_turn_q8(
+            c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
+            city,
+        );
         let expected = if mode == 0 { 2 * 256 } else { 0 };
         assert_eq!(delta(&sim, city) - after, expected);
         // In the host city two virtual envoys give +4, Emissary gives -2.
         assert_eq!(
-            loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), post) - delta(&sim, post),
+            loyalty_per_turn_q8(
+                c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
+                post
+            ) - delta(&sim, post),
             2 * 256
         );
         settle_city_loyalty(&mut w, city);
@@ -652,10 +676,14 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     );
     let saved: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let visible = |s: &GameState, actor| {
-        PlayerView::new(sim.rules(), sim.stock_ids(), s, sim.runtime(), actor)
-            .unwrap()
-            .own_city(city)
-            .map(|c| c.identity.loyalty_warning)
+        PlayerView::new(
+            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
+            sim.stock_ids(),
+            actor,
+        )
+        .unwrap()
+        .own_city(city)
+        .map(|c| c.identity.loyalty_warning)
     };
     assert_eq!(visible(&saved, A), Some(true));
     assert_eq!(visible(&saved, B), None);

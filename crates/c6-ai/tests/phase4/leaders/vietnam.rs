@@ -119,9 +119,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
             let rt = SimRuntime::rebuild(state);
             let rating = |attacking, target| {
                 c6_sim::combat::evaluate_unit_strength(
-                    r,
-                    state,
-                    &rt,
+                    c6_sim::World::from_parts(r, state, &rt),
                     elephant,
                     attacking,
                     AttackMode::Ranged,
@@ -409,9 +407,7 @@ fn religious_and_military_proposals_use_the_target_while_movement_uses_the_origi
             for (target, bonus) in [(plot(3), 10), (plot(5), 0)] {
                 let state = w.state();
                 let rating = c6_sim::combat::evaluate_unit_strength(
-                    r,
-                    state,
-                    &SimRuntime::rebuild(state),
+                    c6_sim::World::from_parts(r, state, &SimRuntime::rebuild(state)),
                     u,
                     true,
                     mode,

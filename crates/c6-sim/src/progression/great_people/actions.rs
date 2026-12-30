@@ -1,7 +1,7 @@
 //! Great Person action validation, execution and effects on nearby units.
-use super::{CompiledRules, GameState, PlayerId, StockIds, Unit, UnitId, WorldMut};
+use super::{GameState, PlayerId, StockIds, Unit, UnitId, WorldMut};
 use crate::state::ProductionItem;
-use crate::{GameEvent, SimRuntime, economy, progression};
+use crate::{GameEvent, economy, progression};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
     DistrictRole, Feature, Terrain, WorkKind,
@@ -26,12 +26,12 @@ struct ChargedAction {
 
 pub fn prepare(
     ids: StockIds,
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
 ) -> Option<Activation> {
+    let r = world.rules;
+    let s = world.state;
     let u = s.units().get(unit)?;
     // ActivateGreatPerson uses the action counter to select its branch.
     // Creators (including Sun Tzu) have zero charges even before publication.
@@ -53,7 +53,7 @@ pub fn prepare(
         return None;
     }
     let def = r.unit(u.kind);
-    if crate::movement::orders::crowded(r, s, rt, u) {
+    if crate::movement::orders::crowded(world, u) {
         return None;
     }
     let mut district = None;
@@ -61,7 +61,9 @@ pub fn prepare(
     let mut count = 0;
     let mut target = None;
     let combat = || {
-        rt.units_at(plot)
+        world
+            .runtime
+            .units_at(plot)
             .filter_map(|id| s.units().get(id))
             .filter(|u| {
                 let d = r.unit(u.kind);
@@ -117,7 +119,7 @@ pub fn prepare(
             target = Some(military().next()?.id);
         }
         Site::Barbarians => {
-            if !super::military::barbarians(r, s, rt, plot).any(|u| u.plot != plot) {
+            if !super::military::barbarians(world, plot).any(|u| u.plot != plot) {
                 return None;
             }
         }

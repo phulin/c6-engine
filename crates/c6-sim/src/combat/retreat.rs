@@ -34,9 +34,7 @@ pub(super) fn prepare(
     let ring = g.neighbors_raw(d.plot);
     ring[away].into_option()?;
     if let Some(to) = placement::retreat(
-        r,
-        s,
-        w.runtime(),
+        w.as_world(),
         d,
         [ring[away], ring[(away + 1) % 6], ring[(away + 5) % 6]],
     ) {

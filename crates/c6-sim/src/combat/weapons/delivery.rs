@@ -12,15 +12,13 @@ pub struct Forecast {
 }
 
 pub fn forecast(
-    rules: &CompiledRules,
+    world: crate::World<'_>,
     ids: c6_rules::StockIds,
-    state: &GameState,
-    rt: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<Forecast, &'static str> {
-    validate(rules, ids, state, rt, actor, strike)?;
-    Ok(simulate(rules, state, rt, strike, None, || COMBAT_FORECAST_ROLL).0)
+    validate(world, ids, actor, strike)?;
+    Ok(simulate(world, strike, None, || COMBAT_FORECAST_ROLL).0)
 }
 
 /// Visible defenses and losses among the issuer's own units at average rolls.
@@ -35,14 +33,13 @@ pub struct Projection {
 }
 
 pub fn project(
-    r: &CompiledRules,
+    world: crate::World<'_>,
     ids: c6_rules::StockIds,
-    s: &GameState,
-    rt: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
 ) -> Option<Projection> {
-    check_range(r, s, rt, actor, strike).ok()?;
+    let s = world.state;
+    check_range(world, actor, strike).ok()?;
     let b = s.board();
     let p = s.players().get(actor)?;
     if !b
@@ -52,13 +49,13 @@ pub fn project(
     {
         return None;
     }
-    permitted(r, ids, s, rt, actor, strike, true).ok()?;
+    permitted(world, ids, actor, strike, true).ok()?;
     let observer = air::Projection {
         viewer: actor,
         primary: UnitId::NONE,
     };
     let (delivery, defense, exchange) =
-        simulate(r, s, rt, strike, Some(observer), || COMBAT_FORECAST_ROLL);
+        simulate(world, strike, Some(observer), || COMBAT_FORECAST_ROLL);
     let mut losses = Vec::new();
     if delivery.launcher_destroyed
         && let Launcher::Unit(id) = strike.launcher
@@ -69,7 +66,7 @@ pub fn project(
         for id in p.units_in_slot_order() {
             let u = s.units().get(id)?;
             if b.geometry().distance(u.plot, strike.target) <= strike.device.radius()
-                && u.hp <= blast::hits(100, r.unit(u.kind).blast_resistance)
+                && u.hp <= blast::hits(100, world.rules.unit(u.kind).blast_resistance)
             {
                 losses.push(id);
             }
@@ -93,19 +90,19 @@ pub fn project(
 }
 
 fn simulate(
-    rules: &CompiledRules,
-    state: &GameState,
-    rt: &SimRuntime,
+    world: crate::World<'_>,
     strike: Strike,
     projection: Option<air::Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (Forecast, air::Defense, air::Exchange) {
+    let rules = world.rules;
+    let state = world.state;
     let source = match strike.launcher {
         Launcher::Unit(id) => CombatTarget::Unit(id),
         Launcher::Silo(plot) => CombatTarget::City(state.board().city_owner(plot).unwrap()),
     };
     let target = strike.target;
-    let support = air::select(rules, state, rt, source, target, None, projection);
+    let support = air::select(world, source, target, None, projection);
     let unit = match source {
         CombatTarget::Unit(id) => state.units().get(id),
         _ => None,
@@ -116,9 +113,7 @@ fn simulate(
     let plane = unit.filter(|u| rules.unit(u.kind).domain == Domain::Air);
     let (damage, exchange) = if let Some(u) = plane {
         air::support_exchange(
-            rules,
-            state,
-            rt,
+            world,
             u,
             target,
             support,
@@ -131,9 +126,7 @@ fn simulate(
             CombatTarget::Unit(uid) => {
                 let origin = unit.unwrap().plot;
                 let attack = strength::observed_strength_q8(
-                    rules,
-                    state,
-                    rt,
+                    world,
                     uid,
                     true,
                     AttackMode::Ranged,
@@ -157,9 +150,7 @@ fn simulate(
             }
         };
         let defense = strength::observed_strength_q8(
-            rules,
-            state,
-            rt,
+            world,
             id,
             false,
             AttackMode::Ranged,
@@ -192,10 +183,9 @@ fn simulate(
 pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) -> Forecast {
     let rules = world.rules();
     let mut rng = world.state().rng().gameplay;
-    let (result, support, exchange) =
-        simulate(rules, world.state(), world.runtime(), strike, None, || {
-            rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
-        });
+    let (result, support, exchange) = simulate(world.as_world(), strike, None, || {
+        rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
+    });
     *world.gameplay_rng() = rng;
     world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
     match strike.launcher {

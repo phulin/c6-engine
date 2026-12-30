@@ -1,7 +1,7 @@
 //! Active commanders and effects attached to a particular military unit.
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
-use crate::{SimRuntime, economy, modifiers, world};
+use crate::{economy, modifiers, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
@@ -71,27 +71,24 @@ pub(crate) fn commanded_from(
 }
 
 pub(super) fn barbarians<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    rt: &'a SimRuntime,
+    world: crate::World<'a>,
     plot: PlotId,
 ) -> impl Iterator<Item = &'a Unit> {
+    let s = world.state;
     s.board()
         .geometry()
         .in_radius(plot, 1)
-        .flat_map(move |(p, _)| rt.units_at(p))
+        .flat_map(move |(p, _)| world.runtime.units_at(p))
         .filter_map(move |id| s.units().get(id))
         .filter(move |u| {
-            r.unit(u.kind).on_primary_layer() && modifiers::is_barbarian_player(s, u.owner)
+            world.rules.unit(u.kind).on_primary_layer()
+                && modifiers::is_barbarian_player(s, u.owner)
         })
 }
 
 pub(super) fn convert(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
-    let r = w.rules();
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
-    let ids: Vec<_> = barbarians(r, w.state(), w.runtime(), plot)
-        .map(|u| u.id)
-        .collect();
+    let ids: Vec<_> = barbarians(w.as_world(), plot).map(|u| u.id).collect();
     for id in ids {
         crate::movement::ownership::change(
             w,
@@ -188,7 +185,7 @@ pub(super) fn reinforce_districts(
         if !d.completed
             || r.district(d.kind).role == c6_rules::DistrictRole::Center
             || (d.max_hp > 0 && !d.pillaged)
-            || crate::combat::garrison(r, s, w.runtime(), d.plot, true).is_some()
+            || crate::combat::garrison(w.as_world(), d.plot, true).is_some()
         {
             continue;
         }

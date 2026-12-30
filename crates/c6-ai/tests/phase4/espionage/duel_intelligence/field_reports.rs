@@ -44,10 +44,7 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
         (city, dark)
     });
-    for v in [
-        view(&sim, A),
-        PlayerView::new(r, ids, sim.state(), sim.runtime(), A).unwrap(),
-    ] {
+    for v in [view(&sim, A), PlayerView::new(sim.world(), ids, A).unwrap()] {
         assert_eq!(v.remembered_plot(plot(10)).unwrap().district_city, None);
         assert!(!v.is_visible(plot(10)));
         assert_eq!(v.city_name(city), None);

@@ -198,9 +198,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
             [ship, guard]
         });
         for id in units {
-            let plan =
-                c6_sim::movement::prepare_step(r, sim.state(), sim.runtime(), A, id, p.beach)
-                    .unwrap();
+            let plan = c6_sim::movement::prepare_step(sim.world(), A, id, p.beach).unwrap();
             assert!(plan.triggers_zoc);
             let mut q = view(&sim).spatial_queries();
             let at = q.route(id, p.beach).unwrap()[0];

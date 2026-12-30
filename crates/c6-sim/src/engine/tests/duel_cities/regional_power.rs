@@ -50,7 +50,13 @@ fn found(w: &mut WorldMut<'_>, origin: PlotId, distance: u16) -> CityId {
 }
 fn predict(s: &GameState, order: Option<(CityId, ProductionItem)>) -> PowerForecast {
     let (r, i) = stock_rules();
-    power::forecast(r, i, s, &SimRuntime::rebuild(s), CHINA, order).unwrap()
+    power::forecast(
+        crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+        i,
+        CHINA,
+        order,
+    )
+    .unwrap()
 }
 fn promote(w: &mut WorldMut<'_>, city: CityId, title: Promotion) {
     let g = title.governor();

@@ -22,7 +22,7 @@ impl PlayerView<'_> {
     /// Only test the current operation's envelope, without returning an
     /// occupant or changing what ordinary observed path queries can see.
     pub fn allows_deployment_station(&self, stop: &ObservedStop<'_>) -> bool {
-        let Some((id, plot)) = stop.validated(self.state, self.actor) else {
+        let Some((id, plot)) = stop.validated(self.world.state(), self.actor) else {
             return false;
         };
         let Some(unit) = self.own_unit(id) else {
@@ -31,17 +31,17 @@ impl PlayerView<'_> {
         if unit.plot == plot || self.region_for_stop(stop).is_none() {
             return true;
         }
-        let layer = self.rules.unit(unit.kind).layer_mask();
-        !self.runtime.units_at(plot).any(|other| {
-            self.state.units().get(other).is_some_and(|other| {
-                let def = self.rules.unit(other.kind);
+        let layer = self.rules().unit(unit.kind).layer_mask();
+        !self.world.runtime().units_at(plot).any(|other| {
+            self.world.state().units().get(other).is_some_and(|other| {
+                let def = self.rules().unit(other.kind);
                 other.owner != self.actor && !def.flags.spy && def.layer_mask() == layer
             })
         })
     }
 
     fn region_for_stop(&self, stop: &ObservedStop<'_>) -> Option<DeploymentRegion> {
-        let (id, plot) = stop.validated(self.state, self.actor)?;
+        let (id, plot) = stop.validated(self.world.state(), self.actor)?;
         let unit = self.own_unit(id)?;
         if unit.movement.is_zero() || unit.hp <= 0 {
             return None;
@@ -91,7 +91,7 @@ impl PlayerView<'_> {
         if self.distance(plot, anchor) > radius {
             return None;
         }
-        let regions = self.state.board().camp_regions();
+        let regions = self.world.state().board().camp_regions();
         Some(
             match (
                 regions.get(anchor.index()).copied().unwrap_or(0),

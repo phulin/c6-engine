@@ -68,7 +68,13 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         target,
         device: Device::Nuclear,
     };
-    weapons::validate(r, i, w.state(), &rt, CHINA, attack).unwrap();
+    weapons::validate(
+        crate::World::from_parts(r, w.state(), &rt),
+        i,
+        CHINA,
+        attack,
+    )
+    .unwrap();
     assert!(!weapons::apply(i, w, CHINA, attack, &mut Vec::new()));
 }
 
