@@ -116,10 +116,14 @@ impl Dispatch<'_> {
                 return self.edit(|w| plan.apply(w));
             }
             RaidClan { unit } | DisperseClan { unit } => {
-                let plan =
-                    interaction::prepare(r, s, actor, unit, matches!(command, RaidClan { .. }))
-                        .ok_or("cannot perform clan action")?;
-                return self.edit(|w| plan.apply(w));
+                let options = interaction::clan_options(r, s, actor, unit)
+                    .ok_or("cannot perform clan action")?;
+                let raid = if matches!(command, RaidClan { .. }) {
+                    Some(options.raid.ok_or("cannot perform clan action")?)
+                } else {
+                    None
+                };
+                return self.edit(|w| interaction::apply(w, actor, unit, raid));
             }
             PillageRoute { unit } => {
                 let plan = economy::routes::pillage(r, s, actor, unit)?;

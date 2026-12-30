@@ -13,39 +13,26 @@ pub enum Order {
     Return { unit: UnitId },
 }
 
-pub struct Plan {
-    order: Order,
-    destination: PlotId,
-}
-
 /// Physical destination and reserved slot after a successful order.
 /// Rebase operations specify a plot through the requested base. A
 /// co-located district can take precedence over the named carrier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Placement {
+    pub unit: UnitId,
     pub base: Base,
     pub plot: PlotId,
     pub patrol: bool,
 }
 
-impl Plan {
-    fn placement(&self, r: &CompiledRules, s: &GameState) -> Placement {
-        let (base, patrol) = match self.order {
-            Order::Patrol { unit, .. } => (s.flight(unit).unwrap().base, true),
-            Order::Rebase { unit, .. } | Order::Return { unit } => {
-                let u = s.units().get(unit).unwrap();
-                (
-                    receiver(r, s, u, self.destination, None, true)
-                        .expect("validated rebase destination"),
-                    false,
-                )
-            }
-        };
-        Placement {
-            base,
-            plot: self.destination,
-            patrol,
-        }
+fn landing(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> Placement {
+    // The placement pass takes the first receiver on the validated plot,
+    // even when the order named another co-located base.
+    let base = receiver(r, s, u, plot, None, true).expect("validated rebase destination");
+    Placement {
+        unit: u.id,
+        base,
+        plot,
+        patrol: false,
     }
 }
 
@@ -55,7 +42,7 @@ pub fn forecast_order(
     actor: PlayerId,
     order: Order,
 ) -> Option<Placement> {
-    Some(plan(r, s, actor, order, true).ok()?.placement(r, s))
+    prepare(r, s, actor, order, true).ok()
 }
 
 pub fn available_base(
@@ -278,13 +265,8 @@ pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: 
         let u = s.units().get(f.unit).unwrap();
         let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
         if s.board().geometry().distance(plot, destination) > range {
-            apply(
-                w,
-                Plan {
-                    order: Order::Return { unit: f.unit },
-                    destination,
-                },
-            );
+            let placement = landing(r, s, u, destination);
+            apply(w, placement);
         }
     }
 }
@@ -307,29 +289,20 @@ pub fn patrol_targets<'a>(
                 .geometry()
                 .neighborhood(u.plot, range as u16)
                 .filter_map(move |plot| {
-                    plan(rules, state, actor, Order::Patrol { unit, plot }, true)
+                    prepare(rules, state, actor, Order::Patrol { unit, plot }, true)
                         .ok()
                         .map(|_| plot)
                 })
         })
 }
 
-pub fn prepare(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Result<Plan, &'static str> {
-    plan(rules, state, actor, order, false)
-}
-
-fn plan(
+pub(crate) fn prepare(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     order: Order,
     observed: bool,
-) -> Result<Plan, &'static str> {
+) -> Result<Placement, &'static str> {
     let id = match order {
         Order::Rebase { unit, .. } | Order::Patrol { unit, .. } | Order::Return { unit } => unit,
     };
@@ -419,7 +392,16 @@ fn plan(
             rebase(flight.base)?
         }
     };
-    Ok(Plan { order, destination })
+    Ok(if matches!(order, Order::Patrol { .. }) {
+        Placement {
+            unit: id,
+            base: flight.unwrap().base,
+            plot: destination,
+            patrol: true,
+        }
+    } else {
+        landing(rules, state, u, destination)
+    })
 }
 
 // ReBaseUnit tries the district, then carriers in plot arrival order,
@@ -477,29 +459,26 @@ fn arrival(w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
     crate::movement::placement::finish_placement(w, id);
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
     let rules = world.rules();
-    let (unit, from) = match plan.order {
-        Order::Rebase { unit, .. } | Order::Return { unit } => {
-            let s = world.state();
-            let u = s.units().get(unit).unwrap();
-            let base = plan.placement(rules, s).base;
-            let from = u.plot;
-            world.move_unit(unit, plan.destination);
-            world.base_aircraft(unit, base);
-            (unit, from)
-        }
-        Order::Patrol { unit, .. } => {
-            let from = world.state().units().get(unit).unwrap().plot;
-            world.patrol(unit, Some(plan.destination));
-            (unit, from)
-        }
-    };
+    let Placement {
+        unit,
+        base,
+        plot,
+        patrol,
+    } = placement;
+    let from = world.state().units().get(unit).unwrap().plot;
+    if patrol {
+        world.patrol(unit, Some(plot));
+    } else {
+        world.move_unit(unit, plot);
+        world.base_aircraft(unit, base);
+    }
     arrival(world, unit, from);
     // Only Formation::ChangeMovesRemaining resamples healing. FinishMoves
     // alone leaves the existing flag intact when MoveTo did not place a unit.
     let u = world.state().units().get(unit).unwrap();
-    let eligible = if from == plan.destination {
+    let eligible = if from == plot {
         u.eligible_to_heal
     } else {
         crate::engine::healing::after_action(rules, world.state(), u)

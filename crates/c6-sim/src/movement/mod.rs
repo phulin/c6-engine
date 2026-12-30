@@ -515,7 +515,7 @@ pub fn prepare_step(
 
 mod swap;
 pub use swap::prepare_swap;
-pub(crate) use swap::{SwapPlan, prepare_swap_order};
+pub(crate) use swap::prepare_swap_order;
 
 fn prepare_directed_step(
     world: crate::World<'_>,

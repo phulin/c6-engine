@@ -11,7 +11,7 @@ use c6_rules::{Channel, CompiledRules, Domain, FormationClass, RuleFlag};
 enum Target {
     Capture(UnitId),
     Destroy(UnitId),
-    Retreat(Option<movement::transfer::Transfer>),
+    Retreat(Option<(UnitId, PlotId)>),
     Site,
     Pillage(PillagePlan),
 }
@@ -93,7 +93,7 @@ pub(crate) fn prepare(
         } else if od.flags.capturable_civilian && movement::capture::compatible(r, s, unit, id) {
             Target::Capture(id)
         } else if od.retreats_when_captured() {
-            Target::Retreat(movement::transfer::retreat(r, s, other, None))
+            Target::Retreat(movement::transfer::retreat(r, s, other, None).map(|to| (id, to)))
         } else {
             Target::Retreat(None)
         }
@@ -155,8 +155,8 @@ impl Plan {
                 w.delay_unit_death(id);
             }
             Target::Retreat(dest) => {
-                if let Some(transfer) = dest {
-                    transfer.apply_retreat(w);
+                if let Some((id, to)) = dest {
+                    movement::transfer::place(w, id, to);
                 }
             }
             Target::Site => {

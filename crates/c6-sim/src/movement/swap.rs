@@ -7,17 +7,11 @@ pub fn prepare_swap(
     first: UnitId,
     second: UnitId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    let plan = prepare_swap_order(world, actor, first, second)?;
-    match plan.steps {
+    match prepare_swap_order(world, actor, first, second)? {
         [Some(outward), Some(back)] => Ok([outward, back]),
         [None, _] => Err(MoveError::InsufficientMovement),
         [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
     }
-}
-
-pub(crate) struct SwapPlan {
-    pub units: [UnitId; 2],
-    pub steps: [Option<StepPlan>; 2],
 }
 
 pub(crate) fn prepare_swap_order(
@@ -25,7 +19,7 @@ pub(crate) fn prepare_swap_order(
     actor: PlayerId,
     first: UnitId,
     second: UnitId,
-) -> Result<SwapPlan, MoveError> {
+) -> Result<[Option<StepPlan>; 2], MoveError> {
     let rules = world.rules;
     let state = world.state;
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
@@ -112,11 +106,8 @@ pub(crate) fn prepare_swap_order(
         }
         Err(e) => return Err(e),
     };
-    Ok(SwapPlan {
-        units: [first, second],
-        steps: [
-            outward,
-            back.filter(|_| outward.is_some() && !blocked_return),
-        ],
-    })
+    Ok([
+        outward,
+        back.filter(|_| outward.is_some() && !blocked_return),
+    ])
 }

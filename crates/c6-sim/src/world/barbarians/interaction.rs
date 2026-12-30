@@ -37,7 +37,12 @@ pub(crate) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClanOptions {
-    pub raid_gold: Option<i64>,
+    pub(crate) raid: Option<(TribeId, i64)>,
+}
+impl ClanOptions {
+    pub fn raid_gold(self) -> Option<i64> {
+        self.raid.map(|(_, gold)| gold)
+    }
 }
 
 /// None if Disperse is unavailable. Otherwise returns the optional Raid
@@ -75,64 +80,37 @@ pub fn clan_options(
         let human = (p.kind == PlayerKind::Major)
             .then_some(p.human_difficulty)
             .flatten();
-        Some(i64::from(
-            s.game_speed()
-                .adjust(c6_rules::barbarians::dispersal_gold(human) as i32),
+        Some((
+            id,
+            i64::from(
+                s.game_speed()
+                    .adjust(c6_rules::barbarians::dispersal_gold(human) as i32),
+            ),
         ))
     });
-    Some(ClanOptions { raid_gold: raid })
+    Some(ClanOptions { raid })
 }
 
-pub(crate) struct Plan {
+pub(crate) fn apply(
+    w: &mut WorldMut<'_>,
     actor: PlayerId,
     unit: UnitId,
-    plot: PlotId,
     raid: Option<(TribeId, i64)>,
-}
-
-pub(crate) fn prepare(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-    raid: bool,
-) -> Option<Plan> {
-    let gold = clan_options(r, s, actor, unit)?.raid_gold;
-    let plot = s.units().get(unit)?.plot;
-    Some(Plan {
-        actor,
-        unit,
-        plot,
-        raid: if raid {
-            Some((tribe(s, plot)?, gold?))
-        } else {
-            None
-        },
-    })
-}
-
-impl Plan {
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>) {
-        let Self {
-            actor,
-            unit,
-            plot,
-            raid,
-        } = self;
-        // Both clan commands finish only the issuer. Escort members
-        // share the moved flag and retain their individual balances.
-        crate::movement::finish_preserving_activity(w, unit);
-        if let Some((id, gold)) = raid {
-            w.player_mut(actor).unwrap().gold += 100 * gold;
-            let turn = w.state().turn();
-            w.edit_tribe(id, |t| {
-                let c = t.clan.as_mut().unwrap();
-                c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
-                t.clan_raids.push((actor, turn));
-            });
-        } else {
-            super::disperse(w, actor, plot, Some(unit));
-        }
+) {
+    // Both clan commands finish only the issuer. Escort members
+    // share the moved flag and retain their individual balances.
+    crate::movement::finish_preserving_activity(w, unit);
+    if let Some((id, gold)) = raid {
+        w.player_mut(actor).unwrap().gold += 100 * gold;
+        let turn = w.state().turn();
+        w.edit_tribe(id, |t| {
+            let c = t.clan.as_mut().unwrap();
+            c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
+            t.clan_raids.push((actor, turn));
+        });
+    } else {
+        let plot = w.state().units().get(unit).unwrap().plot;
+        super::disperse(w, actor, plot, Some(unit));
     }
 }
 
@@ -202,9 +180,8 @@ mod tests {
             let actor = PlayerId::new(1);
             let unit =
                 crate::world::spawn_unit(&mut w, actor, c6_core::UnitKind::Warrior, CAMP, None);
-            prepare(r, w.state(), actor, unit, true)
-                .unwrap()
-                .apply(&mut w);
+            let options = clan_options(r, w.state(), actor, unit).unwrap();
+            apply(&mut w, actor, unit, Some(options.raid.unwrap()));
             if leave {
                 w.move_unit(unit, PlotId::new(104));
             } else {

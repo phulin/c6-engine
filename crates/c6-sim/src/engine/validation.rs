@@ -149,8 +149,8 @@ impl Dispatch<'_> {
                 self.apply(|sim| sim.launch_or_hold(actor, *strike))
             }
             Command::Air(order) => {
-                let plan = combat::air::prepare(r, s, actor, *order)?;
-                self.edit(|w| combat::air::apply(w, plan))
+                let placement = combat::air::prepare(r, s, actor, *order, false)?;
+                self.edit(|w| combat::air::apply(w, placement))
             }
             Command::Espionage(order) => {
                 crate::espionage::validate(r, s, actor, *order)?;

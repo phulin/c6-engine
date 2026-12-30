@@ -186,10 +186,9 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::SwapUnits { first, second } => {
-                let movement::SwapPlan { units, steps } =
-                    movement::prepare_swap_order(sim.world(), actor, first, second)?;
+                let steps = movement::prepare_swap_order(sim.world(), actor, first, second)?;
                 return self.edit(|w| {
-                    for (unit, step) in units.into_iter().zip(steps) {
+                    for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
                         // including ships that detach during the exchange.
                         for member in w.state().escort_group(unit).members() {
@@ -201,9 +200,10 @@ impl Dispatch<'_> {
                 });
             }
             MovementOrder::TransferToCity { unit, to } => {
-                let plan = movement::transfer::prepare(sim.world(), actor, unit, to)?;
+                movement::transfer::validate(sim.world(), actor, unit, to)?;
                 return self.edit(|w| {
-                    plan.apply(w);
+                    movement::change_escort(w, unit, None);
+                    movement::transfer::place(w, unit, to);
                 });
             }
             MovementOrder::MoveToUnit { unit, target }

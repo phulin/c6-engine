@@ -172,14 +172,9 @@ fn evacuate(w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
         .flight(unit)
         .and_then(|f| f.base.plot(w.state()))
         .unwrap_or(u.plot);
-    if let Some((base, destination)) = destination(r, w.state(), u, origin, exclude) {
-        super::apply(
-            w,
-            Plan {
-                order: Order::Rebase { unit, base },
-                destination,
-            },
-        );
+    if let Some((_, destination)) = destination(r, w.state(), u, origin, exclude) {
+        let placement = landing(r, w.state(), u, destination);
+        super::apply(w, placement);
     } else {
         w.delay_unit_death(unit);
     }
@@ -350,14 +345,9 @@ pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
             w.base_aircraft(id, f.base);
         }
         crate::movement::orders::clear(w, id, true);
-    } else if let Some((base, destination)) = destination(r, s, u, position(r, s, u), None) {
-        super::apply(
-            w,
-            Plan {
-                order: Order::Rebase { unit: id, base },
-                destination,
-            },
-        );
+    } else if let Some((_, destination)) = destination(r, s, u, position(r, s, u), None) {
+        let placement = landing(r, w.state(), u, destination);
+        super::apply(w, placement);
     } else if kill {
         w.delay_unit_death(id);
     }

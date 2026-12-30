@@ -136,9 +136,9 @@ pub(crate) fn try_capture(
     let u = w.state().units().get(captive).expect("live target");
     let def = r.unit(u.kind);
     if def.retreats_when_captured()
-        && let Some(plan) = super::transfer::retreat(r, w.state(), u, offlimits)
+        && let Some(to) = super::transfer::retreat(r, w.state(), u, offlimits)
     {
-        plan.apply_retreat(w);
+        super::transfer::place(w, captive, to);
         Resolution::Retreated
     } else if def.flags.capturable_civilian && compatible(r, w.state(), captor, captive) {
         Resolution::Captured(replace(w, captor, captive))

@@ -6,31 +6,17 @@ use crate::{economy, visibility};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Transfer {
-    pub unit: UnitId,
-    pub to: PlotId,
-}
-
-impl Transfer {
-    pub fn apply(self, world: &mut WorldMut<'_>) {
-        super::change_escort(world, self.unit, None);
-        self.apply_retreat(world);
-    }
-
-    /// TryCaptureUnit places the individual and clears its operations.
-    /// Unlike a voluntary transfer it does not issue a formation split.
-    pub(crate) fn apply_retreat(self, world: &mut WorldMut<'_>) {
-        world.move_one(self.unit, self.to);
-        super::orders::clear(world, self.unit, true);
-        world.edit_unit(self.unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.has_moved = true;
-            u.acted_this_turn = true;
-            u.fortified_turns = 0;
-            u.embarked = false;
-        });
-    }
+/// Capture retreats preserve formations. An ordered transfer splits the escort first.
+pub(crate) fn place(world: &mut WorldMut<'_>, unit: UnitId, to: PlotId) {
+    world.move_one(unit, to);
+    super::orders::clear(world, unit, true);
+    world.edit_unit(unit, |u| {
+        u.movement = MovementPoints::ZERO;
+        u.has_moved = true;
+        u.acted_this_turn = true;
+        u.fortified_turns = 0;
+        u.embarked = false;
+    });
 }
 
 struct Origin<'a> {
@@ -67,12 +53,7 @@ impl<'a> Origin<'a> {
         Ok(Self { unit, def })
     }
 
-    fn check(
-        &self,
-        world: crate::World<'_>,
-        to: PlotId,
-        observed: bool,
-    ) -> Result<Transfer, MoveError> {
+    fn check(&self, world: crate::World<'_>, to: PlotId, observed: bool) -> Result<(), MoveError> {
         let rules = world.rules;
         let state = world.state;
         let b = state.board();
@@ -131,19 +112,16 @@ impl<'a> Origin<'a> {
                 }
             }
         }
-        Ok(Transfer {
-            unit: self.unit.id,
-            to,
-        })
+        Ok(())
     }
 }
 
-pub(crate) fn prepare(
+pub(crate) fn validate(
     world: crate::World<'_>,
     actor: PlayerId,
     unit: UnitId,
     to: PlotId,
-) -> Result<Transfer, MoveError> {
+) -> Result<(), MoveError> {
     Origin::new(world.rules, world.state, actor, unit)?.check(world, to, false)
 }
 
@@ -163,7 +141,8 @@ pub fn destinations<'a>(
                 .flat_map(|p| p.districts_in_slot_order())
                 .filter_map(move |id| {
                     let plot = state.districts().get(id)?.plot;
-                    origin.check(world, plot, true).ok().map(|p| p.to)
+                    origin.check(world, plot, true).ok()?;
+                    Some(plot)
                 })
         })
 }
@@ -175,7 +154,7 @@ pub(crate) fn retreat(
     state: &GameState,
     unit: &Unit,
     exclude: Option<CityId>,
-) -> Option<Transfer> {
+) -> Option<PlotId> {
     let sea = rules.unit(unit.kind).domain == Domain::Sea;
     let board = state.board();
     state
@@ -191,8 +170,5 @@ pub(crate) fn retreat(
                 && super::placement::valid_at(rules, state, unit, d.plot)
         })
         .min_by_key(|d| board.geometry().distance(unit.plot, d.plot))
-        .map(|d| Transfer {
-            unit: unit.id,
-            to: d.plot,
-        })
+        .map(|d| d.plot)
 }

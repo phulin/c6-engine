@@ -197,7 +197,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
             .unwrap()
             .clan_options(unit)
             .unwrap()
-            .raid_gold,
+            .raid_gold(),
         Some(50)
     );
     assert!(
@@ -305,7 +305,7 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
                 .unwrap()
                 .clan_options(fresh)
                 .unwrap()
-                .raid_gold
+                .raid_gold()
                 .is_some(),
             can_raid
         );

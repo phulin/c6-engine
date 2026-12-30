@@ -216,7 +216,7 @@ impl MinorSeat {
                     .owned_cities()
                     .map(|(_, c)| v.distance(c.plot, u.plot))
                     .min();
-                let order = if options.raid_gold.is_some() && nearest.is_some_and(|d| d >= 9) {
+                let order = if options.raid_gold().is_some() && nearest.is_some_and(|d| d >= 9) {
                     c6_sim::CombatOrder::RaidClan { unit }
                 } else {
                     c6_sim::CombatOrder::DisperseClan { unit }

@@ -330,14 +330,15 @@ pub(super) fn activate(w: &mut WorldMut<'_>, towns: &[CityId], t: usize) -> Opti
         let unit = *w.state().players().get(a).unwrap().units.last().unwrap();
         trained = Some(unit);
         let rt = SimRuntime::rebuild(w.state());
-        crate::movement::transfer::prepare(
+        crate::movement::transfer::validate(
             crate::World::from_parts(r, w.state(), &rt),
             a,
             unit,
             p(3653),
         )
-        .unwrap()
-        .apply(w);
+        .unwrap();
+        crate::movement::change_escort(w, unit, None);
+        crate::movement::transfer::place(w, unit, p(3653));
         order(w, city, ProductionItem::Unit(UnitKind::Settler));
     }
     if t == 48 {
