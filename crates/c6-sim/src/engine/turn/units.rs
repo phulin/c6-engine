@@ -137,6 +137,8 @@ impl Simulator {
 
     #[cfg(test)]
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
+        // Isolated unit scenarios can already have won on their one-city boards.
+        self.world_mut().set_phase(Phase::Decisions);
         while self.advance_order(actor).is_some() {}
     }
 
