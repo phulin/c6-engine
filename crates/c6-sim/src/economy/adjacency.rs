@@ -13,7 +13,17 @@ pub fn district_adjacency_yields(
     district_kind: DistrictKind,
     plot: PlotId,
 ) -> Yields {
-    at_event(rules, state, district_kind, plot, None)
+    let calculate = || at_event(rules, state, district_kind, plot, None);
+    if state
+        .board()
+        .district(plot)
+        .and_then(|id| state.districts().get(id))
+        .is_some_and(|d| d.kind == district_kind)
+    {
+        *state.tile(plot).adjacency.get_or_init(calculate)
+    } else {
+        calculate()
+    }
 }
 
 // During transfer the last construction signal precedes SetPillaged.

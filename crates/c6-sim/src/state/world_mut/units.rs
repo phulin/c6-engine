@@ -153,7 +153,7 @@ impl WorldMut<'_> {
             self.runtime.nav.reset();
             let new_order = u.standing_order;
             if old_plot.is_some() && (sight_changed || u.hp != old_hp || old_order != new_order) {
-                self.state.changed(super::Change::Tile(old_plot));
+                self.state.changed(super::Change::UnitStats(old_plot));
             }
 
             if sight_changed {
@@ -195,9 +195,6 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let prior = *self.state.units.get(id).expect("live unit");
-        if prior.plot.is_some() {
-            self.state.changed(super::Change::Tile(prior.plot));
-        }
         let (old_owner, plot, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
@@ -233,6 +230,14 @@ impl WorldMut<'_> {
                 new_p.attach_unit(id);
                 self.state.had_units.insert(new_owner.index());
             }
+            // Transfer keeps the slot alive. Remove it from the old stack
+            // before sight callbacks can query the intermediate position.
+            self.state.derived();
+            self.state.changed(super::Change::Unit {
+                id,
+                from: Some(plot),
+                to: None,
+            });
             self.unit_removed(prior);
             self.state.placements.arrive(id);
             self.unit_placed(id, None, plot, false);

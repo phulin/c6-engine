@@ -26,10 +26,13 @@ pub(crate) struct Derived {
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
+    tiles: OnceLock<Arc<Vec<crate::economy::TileDerived>>>,
+
     pub(crate) effects: crate::modifiers::Effects,
 }
 pub(super) enum Change {
     Tile(PlotId),
+    UnitStats(PlotId),
     Player(PlayerId),
     City(CityId),
     Unit {
@@ -46,6 +49,7 @@ impl GameState {
         self.derived.0.get_or_init(|| {
             Arc::new(Derived {
                 tick: 0,
+                tiles: OnceLock::new(),
                 effects: crate::modifiers::Effects::new(
                     self.players().slot_count(),
                     self.cities().slot_count(),
@@ -58,7 +62,63 @@ impl GameState {
         })
     }
 
+    pub(crate) fn tile(&self, p: PlotId) -> &crate::economy::TileDerived {
+        &self
+            .derived()
+            .tiles
+            .get_or_init(|| Arc::new(vec![Default::default(); self.board.plot_count()]))[p.index()]
+    }
+
     pub(super) fn changed(&mut self, change: Change) {
+        if let Some(d) = self.derived.0.get_mut()
+            && d.tiles.get().is_some()
+            && matches!(
+                change,
+                Change::Player(_) | Change::City(_) | Change::Tile(_)
+            )
+        {
+            let d = Arc::make_mut(d);
+            let tiles = Arc::make_mut(d.tiles.get_mut().unwrap());
+            let geom = self.board.geometry();
+            let mut clear = |p: PlotId| tiles[p.index()] = Default::default();
+            match change {
+                Change::Tile(p) => {
+                    let radius = self.content.compiled().modifiers.plot_radius;
+                    for n in geom.neighborhood(p, radius) {
+                        clear(n);
+                    }
+                }
+                Change::City(id) => {
+                    if let Some(c) = self.cities.get(id) {
+                        for &p in &c.territory {
+                            clear(p);
+                        }
+                    }
+                }
+                Change::Player(id) => {
+                    if let Some(player) = self.players.get(id) {
+                        for &city in &player.cities {
+                            if let Some(c) = self.cities.get(city) {
+                                for &p in &c.territory {
+                                    clear(p);
+                                    // Adjacent foreign tiles can receive forestry and appeal.
+                                    for n in geom
+                                        .neighbors_raw(p)
+                                        .into_iter()
+                                        .filter_map(PlotId::into_option)
+                                    {
+                                        if self.board.owner(n) != Some(id) {
+                                            clear(n);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         self.derived.changed(change);
     }
     /// Iterate units in order of arrival in O(k) time with zero allocations.
@@ -195,7 +255,7 @@ impl Cache {
         };
         use Change::*;
         match change {
-            Tile(p) => d.tile_tick[p.index()] = tick,
+            Tile(p) | UnitStats(p) => d.tile_tick[p.index()] = tick,
             Player(id) => {
                 d.effects.player_changed(id);
                 touch(&mut d.player_tick, id.index());
@@ -206,6 +266,7 @@ impl Cache {
                 touch(&mut d.city_tick, id.index());
             }
             Relations(a, b) => {
+                d.tiles.take();
                 for id in [a, b] {
                     if id.is_some() {
                         d.effects.player_changed(id);

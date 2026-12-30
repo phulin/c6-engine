@@ -9,7 +9,7 @@ use c6_rules::{CompiledRules, DistrictRole};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Jobs {
-    capacity: u8,
+    pub(super) capacity: u8,
     pub(super) yields: Yields,
 }
 
@@ -61,10 +61,7 @@ fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     {
         return None;
     }
-    let jobs = specialists(r, s, p).unwrap_or_else(|| Jobs {
-        capacity: 1,
-        yields: super::yields::plot_yields(r, s, p, Some(c.owner)),
-    });
+    let jobs = super::yields::harvest(r, s, p, Some(c.owner));
     let y = jobs.yields;
     (jobs.capacity > 0
         && [y.food, y.production, y.gold, y.science, y.culture, y.faith]

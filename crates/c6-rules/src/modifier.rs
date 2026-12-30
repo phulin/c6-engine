@@ -616,6 +616,7 @@ impl FlagSources {
 /// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
+    pub plot_radius: u16,
     // Section zero holds shared sources. Subsequent sections are indexed by
     // leader ID. Empty buckets occupy one offset, with no per-bucket capacity.
     entries: Vec<CompiledModifier>,
@@ -722,7 +723,23 @@ impl CompiledModifiers {
         {
             return Err((m.source, m.def.channel, m.def.op));
         }
+        fn radius(p: &Predicate) -> u32 {
+            use Predicate::*;
+            match p {
+                NearWonder(_, r) | NearHolySite(r) => *r,
+                All(list) | Any(list) => list.iter().map(radius).max().unwrap_or(0),
+                Not(inner) => radius(inner),
+                _ => 0,
+            }
+        }
+        let plot_radius = entries
+            .iter()
+            .map(|m| radius(&m.def.predicate))
+            .max()
+            .unwrap_or(0)
+            .max(1) as u16;
         Ok(Self {
+            plot_radius,
             entries,
             offsets,
             flag_sources,

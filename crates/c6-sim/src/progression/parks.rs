@@ -26,6 +26,12 @@ pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
 }
 
 pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+    *state
+        .tile(plot)
+        .appeal
+        .get_or_init(|| calculate_appeal(rules, state, plot))
+}
+fn calculate_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     let base = base_appeal(rules, state, plot);
     let b = state.board();
     if state.parks().is_empty() || (b.terrain(plot).is_water() && b.natural_wonder(plot).is_none())

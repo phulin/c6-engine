@@ -351,6 +351,9 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
         };
         counts[event.severity.index()] += 1;
     };
+    if river.is_some() {
+        w.weather_changed(&targets);
+    }
     let mut impact = damage::Impact::default();
     if !record.mitigated {
         if river.is_some() {

@@ -18,6 +18,16 @@ use income::{rate, ticks};
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
+// Appeal is a prerequisite of some yields. Separate cells allow that read
+// without entering the yield calculation again.
+#[derive(Default, Clone)]
+pub(crate) struct TileDerived {
+    pub(crate) appeal: std::sync::OnceLock<i32>,
+    pub(super) adjacency: std::sync::OnceLock<Yields>,
+    pub(super) jobs: std::sync::OnceLock<super::citizens::Jobs>,
+    natural: std::sync::OnceLock<Yields>,
+}
+
 /// Plot output in hundredths. The observer supplies technology on neutral land.
 pub fn plot_yields(
     rules: &CompiledRules,
@@ -25,6 +35,9 @@ pub fn plot_yields(
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> Yields {
+    if state.board().owner(plot).is_some() {
+        return harvest(rules, state, plot, observer).yields;
+    }
     tile::<false>(rules, state, plot, observer)
 }
 
@@ -36,7 +49,31 @@ pub(crate) fn developed_yields(
     p: PlotId,
     actor: PlayerId,
 ) -> Yields {
-    tile::<false>(r, s, p, Some(actor)) - tile::<true>(r, s, p, Some(actor))
+    let natural = || tile::<true>(r, s, p, Some(actor));
+    let base = if s.board().owner(p).is_some() {
+        *s.tile(p).natural.get_or_init(natural)
+    } else {
+        natural()
+    };
+    plot_yields(r, s, p, Some(actor)) - base
+}
+
+pub(super) fn harvest(
+    r: &CompiledRules,
+    s: &GameState,
+    p: PlotId,
+    actor: Option<PlayerId>,
+) -> super::citizens::Jobs {
+    *s.tile(p).jobs.get_or_init(|| {
+        let b = s.board();
+        if b.wonder(p).is_some() || b.wonder_site(p).is_some() || b.is_impassable(p) {
+            return Default::default();
+        }
+        super::citizens::specialists(r, s, p).unwrap_or_else(|| super::citizens::Jobs {
+            capacity: 1,
+            yields: tile::<false>(r, s, p, actor),
+        })
+    })
 }
 
 fn tile<const NATURAL: bool>(
@@ -59,7 +96,9 @@ fn tile<const NATURAL: bool>(
     if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() || b.is_impassable(plot) {
         return Yields::ZERO;
     }
-    if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
+    if (NATURAL || b.owner(plot).is_none())
+        && let Some(specialists) = super::citizens::specialists(rules, state, plot)
+    {
         // District workers contribute only to the developed plot. XP2
         // returns zero before reading citizen yields in the natural pass.
         return if NATURAL {

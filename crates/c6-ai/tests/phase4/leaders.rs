@@ -306,7 +306,7 @@ fn scoped_player_edits_serialize_nested_subsystems() {
     let bytes = serde_json::to_vec(player).unwrap();
     assert_eq!(serde_json::from_slice::<Player>(&bytes).unwrap(), *player);
     let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(json["ages"]["era_score"], 25);
+    assert_eq!(json["facts"]["ages"]["era_score"], 25);
     assert_eq!(json["space"]["space_stage"], 2);
     assert_eq!(json["arsenal"]["weapons"][0], 1);
 }
