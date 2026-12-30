@@ -711,11 +711,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
         if surveyed {
             assert_eq!(
                 m.resource,
-                if amount == 100 {
-                    fish
-                } else {
-                    ResourceKind::NONE
-                }
+                s.board().resource(sea).unwrap_or(ResourceKind::NONE)
             );
         } else {
             assert_eq!(m.owner_slot, c6_sim::state::RememberedPlot::NONE_OWNER);
@@ -731,8 +727,17 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
             amount
         );
         let district = restored.board().district(shore).unwrap();
-        let output = economy::district_output(r, &restored, district).unwrap();
+        let output = economy::district_output(r, s, district).unwrap();
         assert_eq!((output.gold, output.science), (amount, amount));
+        assert_eq!(
+            Some(output),
+            economy::district_output(r, &restored, district)
+        );
+        let city = s.board().city_owner(shore).unwrap();
+        assert_eq!(
+            economy::city_yields(r, s, city),
+            economy::city_yields(r, &restored, city)
+        );
     };
     check(&s, 0, false);
     s.world_mut(&mut context)
@@ -744,7 +749,14 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     check(&s, 100, true);
     let mut w = s.world_mut(&mut context);
     w.set_plot_visible(A, sea, false);
-    w.set_terrain(sea, Terrain::Grassland, false);
+    // A revised coastal report changes the Harbor even without new discovery.
+    w.set_remembered_terrain(A, sea, Terrain::Grassland);
+    check(&s, 0, true);
+    s.world_mut(&mut context)
+        .set_remembered_terrain(A, sea, Terrain::Coast);
+    check(&s, 100, true);
+    s.world_mut(&mut context)
+        .set_terrain(sea, Terrain::Grassland, false);
     check(&s, 100, true);
     // Resource removal updates the surveyed resource layer even in fog.
     s.world_mut(&mut context)
