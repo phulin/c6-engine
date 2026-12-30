@@ -126,7 +126,6 @@ impl Dispatch<'_> {
                             Currency::Gold => player.change_gold(-cost),
                         }
                     });
-                    w.observe(crate::Observation::ProductionCompleted { city, item });
                 });
             }
             CityOrder::MoveProduction { city, from, .. }

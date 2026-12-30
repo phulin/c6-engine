@@ -563,9 +563,7 @@ impl Activation {
                                 }
                                 _ => unreachable!(),
                             };
-                            if let Some(item) = economy::grant_production(w, city, amount) {
-                                w.observe(crate::Observation::ProductionCompleted { city, item });
-                            }
+                            economy::grant_production(w, city, amount);
                             if effect == PurchaseProduction {
                                 w.player_mut(actor)
                                     .unwrap()

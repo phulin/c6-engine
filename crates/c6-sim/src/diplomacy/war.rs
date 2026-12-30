@@ -210,10 +210,6 @@ fn begin(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     }
     crate::movement::borders::war_change(w, a, b);
     crate::economy::trade::cancel_routes_between(w, a, b);
-    w.observe(crate::Observation::WarDeclared {
-        aggressor: a,
-        target: b,
-    });
     // Each OnWarDeclared listener runs to completion before the next
     // city-state responds. Only majors can be patrons, so a declaration
     // between two minors ends this chain. Existing wars are legal here.
@@ -268,7 +264,6 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         w.change_weariness(owner, other, -2000);
         crate::lifecycle::ownership::reset_occupation(w, owner, Some(other));
     }
-    w.observe(crate::Observation::PeaceMade { a, b });
 }
 
 pub(crate) fn declare_with_cause(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {

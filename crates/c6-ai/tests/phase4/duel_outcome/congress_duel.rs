@@ -98,7 +98,7 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
         .unwrap();
     let before = sim.snapshot();
     for invalid in [ballot(plants[0], true), votes(Target::Player(A), true, 3)] {
-        assert!(sim.trace_decision(A, invalid).is_err());
+        assert!(sim.execute(A, invalid).is_err());
         assert_eq!(&before, sim.state());
     }
     sim.execute(A, votes(Target::Player(A), true, 2)).unwrap();
@@ -249,8 +249,8 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
                 assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(500));
                 let mut replay = restore(sim.state());
                 let command = ballot(target, true);
-                let report = sim.trace_decision(actor, command.clone()).unwrap();
-                assert_eq!(replay.trace_decision(actor, command).unwrap(), report);
+                sim.execute(actor, command.clone()).unwrap();
+                replay.execute(actor, command).unwrap();
                 assert_eq!(sim.state(), replay.state());
                 if !sim.state().congress().agenda.is_empty() {
                     assert!(sim.state().victory().is_none());

@@ -804,12 +804,7 @@ fn harvest_rewards(
     }
 }
 
-pub fn apply_builder_action(
-    world: &mut WorldMut<'_>,
-
-    actor: PlayerId,
-    mut plan: BuilderPlan,
-) -> Option<crate::state::ProductionItem> {
+pub fn apply_builder_action(world: &mut WorldMut<'_>, actor: PlayerId, mut plan: BuilderPlan) {
     let rules = world.rules();
     use super::construction::{LastCharge, spend_charge};
     let feature = world.state().board().feature(plan.plot);
@@ -827,7 +822,7 @@ pub fn apply_builder_action(
             if !plan.city.is_none() {
                 super::reassign_citizens(world, plan.city);
             }
-            return None;
+            return;
         }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
@@ -860,19 +855,16 @@ pub fn apply_builder_action(
         BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
     ) {
         crate::movement::finish_unit_moves(world, plan.builder);
-        return None;
+        return;
     }
     // Both XP2 RemoveFeature and HarvestResource settle yields before
     // spending the charge. A completed wonder can change the acting unit's
     // live charges. The rainforest production row precedes its food row.
-    let finished = if plan.yields.production > 0 {
-        super::credit_production(world, plan.city, plan.yields.production)
-    } else {
-        None
-    };
+    let finished = plan.yields.production > 0
+        && super::credit_production(world, plan.city, plan.yields.production).is_some();
     // RemoveFeature::ObtainYield computes each row at the time of credit.
     // Production can finish research via a district Eureka before Food.
-    if finished.is_some() && plan.action == BuilderAction::RemoveFeature && plan.yields.food > 0 {
+    if finished && plan.action == BuilderAction::RemoveFeature && plan.yields.food > 0 {
         let (_, harvest) = rules
             .feature_removal
             .iter()
@@ -901,5 +893,4 @@ pub fn apply_builder_action(
         LastCharge::Retire
     };
     spend_charge(world, plan.builder, last);
-    finished
 }

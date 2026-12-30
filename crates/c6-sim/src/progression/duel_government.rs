@@ -22,10 +22,10 @@ fn settle_qin(w: &mut WorldMut<'_>) -> CityId {
     w.state().players().get(QIN).unwrap().capital
 }
 
-fn activate_qin(state: GameState) -> (Simulator, Vec<crate::Observation>) {
+fn activate_qin(state: GameState) -> Simulator {
     let mut sim = Simulator::from_snapshot(state);
-    let events = sim.trace_decision(ROME, Command::EndTurn).unwrap();
-    (sim, events)
+    sim.execute(ROME, Command::EndTurn).unwrap();
+    sim
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
         .insert(TechKind::Castles.index());
     let after = rate(&expected);
     assert!(after > before);
-    let (sim, _) = activate_qin(s);
+    let sim = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
     assert!(p.has_tech(TechKind::Castles));
     assert_eq!(p.civic_progress[CivicKind::CodeOfLaws.index()], after);
@@ -91,7 +91,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     p.civic_progress[civic.index()] = 6800;
     p.set_culture_overflow(101);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;
-    let (sim, _) = activate_qin(s);
+    let sim = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.culture_overflow, 101 + rate);
     assert!(p.current_civic.is_none() && p.policy_unlocked_this_turn);
@@ -113,7 +113,7 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     let (gold, faith, envoys) = (p.gold, p.faith, p.envoys_available);
     let opening = economy::treasury::budget(r, w.state(), QIN, |_, _| {});
-    let (sim, _) = activate_qin(s);
+    let sim = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.gold, gold + opening.gold.net());
     assert_eq!(p.active_policies, [PolicyKind::Discipline]);
@@ -300,7 +300,7 @@ fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
     p.set_culture_overflow(0);
     p.active_policies_mut().push(card);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;
-    let (sim, _) = activate_qin(s);
+    let sim = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.civic_progress[CivicKind::ForeignTrade.index()], rate);
     assert!(!p.has_policy(card) && !p.policy_unlocked_this_turn);
@@ -379,13 +379,11 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         .techs
         .insert(TechKind::Masonry.index());
     let mut sim = Simulator::from_snapshot(s);
-    let report = sim
-        .trace_decision(
-            QIN,
-            Command::Unit(crate::UnitOrder::WonderProduction { unit }),
-        )
-        .unwrap();
-    assert!(report.contains(&crate::Observation::ProductionCompleted { city, item }));
+    sim.execute(
+        QIN,
+        Command::Unit(crate::UnitOrder::WonderProduction { unit }),
+    )
+    .unwrap();
     let old = sim.state().units().get(unit).unwrap();
     assert!(old.movement.is_zero());
     assert_eq!(old.charges, 1);

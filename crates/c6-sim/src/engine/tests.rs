@@ -53,7 +53,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
 
     // EndTurn must reject until obligations (tech, production) are resolved!
     assert!(matches!(
-        sim.trace_decision(p0, Command::EndTurn),
+        sim.execute(p0, Command::EndTurn),
         Err(CommandError::PendingObligation(_))
     ));
 
@@ -181,21 +181,15 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     assert!(fc.attacker_damage > fc.defender_damage);
     let _ = (p1, u1, p_atk);
 
-    let report = sim
-        .trace_decision(
-            p0,
-            Command::Combat(CombatOrder::Attack {
-                attacker: u0,
-                mode: AttackMode::Melee,
-                plot: p_def,
-            }),
-        )
-        .unwrap();
-    assert!(
-        report
-            .iter()
-            .any(|e| matches!(e, crate::Observation::CombatResolved { .. }))
-    );
+    sim.execute(
+        p0,
+        Command::Combat(CombatOrder::Attack {
+            attacker: u0,
+            mode: AttackMode::Melee,
+            plot: p_def,
+        }),
+    )
+    .unwrap();
 }
 
 #[test]

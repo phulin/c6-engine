@@ -116,14 +116,14 @@ fn joint_war_needs_foreign_trade_and_one_current_justification_but_both_must_be_
             if mode == 0 { vec![Formal] } else { vec![] }
         );
         for invalid in [Surprise, DefensivePact, Suzerain(A), Holy, GoldenAge] {
-            assert!(s.trace_decision(A, offer(joint(invalid))).is_err());
+            assert!(s.execute(A, offer(joint(invalid))).is_err());
         }
         for target in [E, B, A, PlayerId::NONE] {
             let mut terms = joint(Formal);
             terms.joint_war.as_mut().unwrap().target = target;
-            assert!(s.trace_decision(A, offer(terms)).is_err());
+            assert!(s.execute(A, offer(terms)).is_err());
         }
-        assert_eq!(s.trace_decision(A, offer(joint(Formal))).is_ok(), mode == 0);
+        assert_eq!(s.execute(A, offer(joint(Formal))).is_ok(), mode == 0);
     }
 }
 
@@ -146,21 +146,9 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
     let mut s = reload(&s, B, 10);
     assert!(!s.state().diplomacy().has_met(E, C));
     assert!(!s.state().diplomacy().has_met(E, D));
-    let events = s.trace_decision(B, accept()).unwrap();
+    s.execute(B, accept()).unwrap();
     for (a, b) in [(A, C), (B, C), (D, A), (D, B), (E, C), (E, D)] {
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| **e
-                    == c6_sim::Observation::WarDeclared {
-                        aggressor: a,
-                        target: b
-                    })
-                .count(),
-            // Each first meeting with the enemy minor runs both
-            // participants' Influence listeners before the original war.
-            if a == E { 3 } else { 1 }
-        );
+        assert!(s.state().is_at_war(a, b));
     }
     assert_eq!(s.state().diplomacy().war_starts(E), 2);
     for who in [A, B] {
@@ -216,14 +204,7 @@ fn requested_third_party_declaration_inherits_the_partners_cause_or_uses_formal(
         )
         .unwrap();
         let mut s = reload(&s, B, 10);
-        let outcome = s.trace_decision(B, accept()).unwrap();
-        assert_eq!(
-            outcome
-                .iter()
-                .filter(|e| matches!(e, c6_sim::Observation::WarDeclared { .. }))
-                .count(),
-            1
-        );
+        s.execute(B, accept()).unwrap();
         let d = s.state().diplomacy();
         assert_eq!(d.get(C, A).initiated_war, Some(existing));
         assert_eq!(d.get(B, C).initiated_war, Some(selected));
@@ -249,7 +230,7 @@ fn an_intervening_declaration_invalidates_consent_without_transferring_money() {
     )
     .unwrap();
     let before = s.snapshot();
-    assert!(s.trace_decision(B, accept()).is_err());
+    assert!(s.execute(B, accept()).is_err());
     assert_eq!(s.state(), &before);
 }
 
@@ -407,7 +388,7 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
             give: join(GoldenAge),
             ..Default::default()
         };
-        assert_eq!(s.trace_decision(A, offer(t)).is_ok(), met);
+        assert_eq!(s.execute(A, offer(t)).is_ok(), met);
         if met {
             let mut s = reload(&s, B, 10);
             s.execute(B, accept()).unwrap();

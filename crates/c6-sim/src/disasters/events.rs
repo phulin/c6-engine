@@ -225,8 +225,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     let mut ticket = roll(w, total);
     for choice in choices {
         if ticket < choice.weight {
-            let result = resolve_at(w, choice.event, choice.site);
-            w.observe(crate::Observation::Disaster(result));
+            resolve_at(w, choice.event, choice.site);
             return;
         }
         ticket -= choice.weight;
@@ -242,8 +241,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     }
     for accident in accidents {
         if ticket < accident.weight {
-            let record = accidents::trigger(w, accident);
-            w.observe(crate::Observation::Disaster(record));
+            accidents::trigger(w, accident);
             return;
         }
         ticket -= accident.weight;

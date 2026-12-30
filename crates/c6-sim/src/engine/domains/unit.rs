@@ -75,12 +75,7 @@ impl Dispatch<'_> {
         let (r, s) = (sim.rules(), &sim.state);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
             dispatch.edit(|w| {
-                if let Some(item) = plan.apply(w) {
-                    w.observe(crate::Observation::ProductionCompleted {
-                        city: plan.city,
-                        item,
-                    });
-                }
+                plan.apply(w);
             })
         };
         let improve = |dispatch: Self, builder, plot, improvement| {
@@ -162,10 +157,7 @@ impl Dispatch<'_> {
             UnitOrder::BuilderAction { builder, action } => {
                 let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
                 self.edit(|w| {
-                    let city = plan.city;
-                    if let Some(item) = economy::actions::apply_builder_action(w, actor, plan) {
-                        w.observe(crate::Observation::ProductionCompleted { city, item });
-                    }
+                    economy::actions::apply_builder_action(w, actor, plan);
                 })
             }
             UnitOrder::FoundCity { settler, ref name } => {
@@ -262,11 +254,7 @@ impl Dispatch<'_> {
             UnitOrder::UpgradeUnit { unit } => {
                 let up = economy::actions::prepare_upgrade(r, s, actor, unit)?;
                 self.edit(|w| {
-                    let replacement = economy::actions::apply_upgrade(w, actor, up);
-                    w.observe(crate::Observation::UnitUpgraded {
-                        previous: up.unit,
-                        replacement,
-                    });
+                    economy::actions::apply_upgrade(w, actor, up);
                 })
             }
             UnitOrder::EstablishTradeRoute {

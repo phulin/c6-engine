@@ -471,7 +471,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
             !c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
                 .is_some()
         );
-        assert!(sim.trace_decision(A, project_command(unit)).is_err());
+        assert!(sim.execute(A, project_command(unit)).is_err());
         assert_eq!(&prior, sim.state());
     }
 }
@@ -485,11 +485,7 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
             c.queue[0].progress = c.queue[0].cost - 1;
         });
     let mut sim = Simulator::from_snapshot(s);
-    let report = sim.trace_decision(A, project_command(unit)).unwrap();
-    assert!(report.contains(&c6_sim::Observation::ProductionCompleted {
-        city,
-        item: research()
-    }));
+    sim.execute(A, project_command(unit)).unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.used_project_charge && c.active_order().is_none());
     assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
@@ -518,10 +514,7 @@ fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
                 .is_some(),
             kind == toa
         );
-        assert_eq!(
-            sim.trace_decision(A, project_command(unit)).is_ok(),
-            kind == toa
-        );
+        assert_eq!(sim.execute(A, project_command(unit)).is_ok(), kind == toa);
         if kind == toa {
             assert!(sim.state().units().get(unit).is_none());
             assert!(sim.state().cities().get(city).unwrap().used_project_charge);

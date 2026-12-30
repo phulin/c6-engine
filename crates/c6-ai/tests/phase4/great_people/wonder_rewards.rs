@@ -250,19 +250,8 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
     .unwrap();
     let rate =
         economy::treasury::income_with_production(r, sim.state(), A, |_, _, _, _| {}).science;
-    let report = sim
-        .trace_decision(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(
-        report,
-        vec![
-            c6_sim::Observation::CivicCompleted {
-                player: A,
-                civic: CivicKind::CodeOfLaws
-            },
-            c6_sim::Observation::ProductionCompleted { city, item },
-        ]
-    );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(
         p.culture_overflow_precise(),

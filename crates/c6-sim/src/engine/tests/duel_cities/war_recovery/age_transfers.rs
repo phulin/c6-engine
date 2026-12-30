@@ -172,10 +172,8 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     for d in [ReformTheCoinage, HicSuntDracones, Monumentality] {
         let order = Command::Progression(ProgressionOrder::ChooseDedication { dedication: d });
         let mut replay = resume(sim.state(), ROME, 1);
-        assert_eq!(
-            sim.trace_decision(ROME, order.clone()).unwrap(),
-            replay.trace_decision(ROME, order).unwrap()
-        );
+        sim.execute(ROME, order.clone()).unwrap();
+        replay.execute(ROME, order).unwrap();
         assert_eq!(sim.state(), replay.state());
         assert!(
             sim.validate(

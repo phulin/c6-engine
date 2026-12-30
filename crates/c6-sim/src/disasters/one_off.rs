@@ -75,9 +75,6 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
         }
         d.history.push(record);
     };
-    if p.is_some() {
-        w.observe(crate::Observation::Disaster(record));
-    }
 }
 
 #[cfg(test)]
@@ -117,7 +114,6 @@ pub(super) fn resume_fires(w: &mut WorldMut<'_>, damage: &mut super::reports::Fi
             record.end_turn = original.end_turn;
             let from = w.state().climate().disasters.history.len();
             effects(w, &mut record);
-            w.observe(crate::Observation::Disaster(record));
             {
                 damage.new_occurrences(w.state(), from);
                 damage.add(w.state(), record);

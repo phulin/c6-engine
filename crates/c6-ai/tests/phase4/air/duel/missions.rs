@@ -4,15 +4,13 @@ use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::Device;
 use c6_sim::combat::weapons::{Launcher, Strike};
 
-pub(super) fn issue(game: &mut Simulator, cmd: Command) -> Vec<Observation> {
+pub(super) fn issue(game: &mut Simulator, cmd: Command) {
     let actor = game.state().active_player();
     let mut resumed = checkpoint(game);
-    let report = game
-        .trace_decision(actor, cmd.clone())
+    game.execute(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
     resumed.execute(actor, cmd).unwrap();
     assert_eq!(game.state(), resumed.state());
-    report
 }
 
 pub(super) fn pass_to(game: &mut Simulator, next: PlayerId) {
@@ -289,19 +287,8 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
     for _ in 0..3 {
         rng.below(12);
     }
-    let events = issue(&mut game, strike(bomber, target, AttackMode::Bombard));
+    issue(&mut game, strike(bomber, target, AttackMode::Bombard));
     assert_eq!(game.state().rng().gameplay, rng);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        c6_sim::Observation::CombatResolved {
-            outcome: c6_sim::combat::CombatOutcome {
-                attacker_killed: true,
-                defender_damage: 0,
-                ..
-            },
-            ..
-        }
-    )));
     let units = game.state().units();
     assert_eq!(units.get(battery).unwrap().xp, 0);
     assert!(units.get(jet).unwrap().xp > 0);
@@ -619,17 +606,12 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
     assert!(
         c6_sim::combat::plot_order(game.world(), view(&game).actor(), bomber, target, true).is_ok()
     );
-    let report = issue(
+    issue(
         &mut game,
         Command::Combat(CombatOrder::AirAttack {
             attacker: bomber,
             plot: target,
         }),
-    );
-    assert!(
-        !report
-            .iter()
-            .any(|e| matches!(e, c6_sim::Observation::CombatResolved { .. }))
     );
     assert!(
         view(&game).can_cancel(bomber)

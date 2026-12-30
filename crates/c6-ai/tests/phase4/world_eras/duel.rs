@@ -52,7 +52,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 let p = sim.state().players().get(id).unwrap();
                 (p.tech_boosts, p.civic_boosts)
             });
-            let report = sim.trace_decision(actor, decision.clone()).unwrap();
+            sim.execute_decision(actor, decision.clone()).unwrap();
             for (id, (techs, civics)) in [A, B].into_iter().zip(before) {
                 let p = sim.state().players().get(id).unwrap();
                 assert!(p.tech_boosts.is_superset(techs));
@@ -71,7 +71,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 }
             }
             if let Some(copy) = &mut replay {
-                assert_eq!(copy.trace_decision(actor, decision).unwrap(), report);
+                copy.execute_decision(actor, decision).unwrap();
             }
             for id in [A, B] {
                 let score = sim.state().players().get(id).unwrap().ages.era_score;
@@ -250,11 +250,8 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     assert!(sim.validate(A, &policy).is_err());
     let mut replay = reload(sim.state());
     for dedication in [Dedication::Monumentality, d, Dedication::FreeInquiry] {
-        let report = sim.trace_decision(A, choose(dedication)).unwrap();
-        assert_eq!(
-            replay.trace_decision(A, choose(dedication)).unwrap(),
-            report
-        );
+        sim.execute(A, choose(dedication)).unwrap();
+        replay.execute(A, choose(dedication)).unwrap();
         assert!(sim.validate(A, &choose(dedication)).is_err());
     }
     assert!(sim.state() == replay.state());
@@ -266,13 +263,10 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.set_turn(180);
     w.schedule_era_transition(181);
     let mut next = reload(&state);
-    let report = next.trace_decision(seat, Command::EndTurn).unwrap();
-    assert_eq!(
-        report,
-        Simulator::from_snapshot(state)
-            .trace_decision(seat, Command::EndTurn)
-            .unwrap()
-    );
+    next.execute(seat, Command::EndTurn).unwrap();
+    let mut direct = Simulator::from_snapshot(state);
+    direct.execute(seat, Command::EndTurn).unwrap();
+    assert_eq!(next.state(), direct.state());
 
     assert!(
         next.state()
@@ -305,8 +299,8 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         });
         w.edit_age(B, |a| a.age = Age::Dark);
         let mut sim = reload(&s);
-        let events = sim.trace_decision(seat, Command::EndTurn).unwrap();
-        assert!(sim.state().victory().is_some(), "{events:?}");
+        sim.execute(seat, Command::EndTurn).unwrap();
+        assert!(sim.state().victory().is_some());
 
         sim.execute(A, Command::OneMoreTurn).unwrap();
         let p = sim.state().players().get(A).unwrap();

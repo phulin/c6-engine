@@ -136,11 +136,7 @@ fn production_and_growth(
         },
     );
 
-    if let Some(item) = completed_item {
-        world.observe(crate::Observation::ProductionCompleted {
-            city: city_id,
-            item,
-        });
+    if completed_item.is_some() {
         // Connecting or repairing a resource changes allocations before
         // this city's growth and the next city's production.
         allocate(world, owner, false);

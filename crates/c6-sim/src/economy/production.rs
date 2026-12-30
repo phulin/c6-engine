@@ -429,7 +429,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
             return None;
         }
     };
-    let (state, rt) = w.split();
+    let state = w.state();
     let city = state.cities().get(id)?;
     let (incoming, overflow) = match gain {
         Credit::Turn {
@@ -506,15 +506,6 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         let order = *order;
         pause_after_credit(w, id, order, progress + credit);
         return None;
-    }
-    if let Credit::Turn { .. } = gain {
-        rt.observe(crate::Observation::ProductionCredited {
-            city: id,
-            item,
-            added: credit,
-            progress: progress + credit,
-            cost_hundredths: cost,
-        });
     }
     // XP2 charges ordinary orders before adding production. A zero
     // credit leaves them uninvested and chargeable again. The replacement

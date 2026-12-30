@@ -37,29 +37,18 @@ pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     w.set_active_player(actor);
     Simulator::from_snapshot(state)
 }
-pub(super) fn accept_peace(
-    sim: &mut Simulator,
-    from: PlayerId,
-    to: PlayerId,
-) -> Vec<c6_sim::Observation> {
+pub(super) fn accept_peace(sim: &mut Simulator, from: PlayerId, to: PlayerId) {
     assert!(sim.state().is_at_war(from, to));
     let turn = sim.state().turn();
     *sim = reload(sim, to, turn);
-    let result = sim
-        .trace_decision(to, Command::Deal(diplomacy::deals::Order::Accept { from }))
+    sim.execute(to, Command::Deal(diplomacy::deals::Order::Accept { from }))
         .unwrap();
     *sim = reload(sim, from, turn);
-    result
 }
-fn wars(sim: &mut Simulator, target: PlayerId) -> Vec<(PlayerId, PlayerId)> {
-    sim.trace_decision(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
-        .unwrap()
-        .into_iter()
-        .filter_map(|e| match e {
-            c6_sim::Observation::WarDeclared { aggressor, target } => Some((aggressor, target)),
-            _ => None,
-        })
-        .collect()
+fn declare(sim: &mut Simulator, target: PlayerId) {
+    sim.execute(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
+        .unwrap();
+    assert!(sim.state().is_at_war(A, target));
 }
 fn four(w: &mut WorldMut<'_>) -> [CityId; 4] {
     w.set_met(A, B);
@@ -80,7 +69,8 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
         agreement(w, A, D, Some(Alliance::Military));
     });
     assert!(!sim.state().diplomacy().has_met(A, C));
-    assert_eq!(wars(&mut sim, B), [(A, B), (C, A)]);
+    declare(&mut sim, B);
+    assert!(sim.state().is_at_war(A, C));
     let s = sim.state();
     let d = s.diplomacy();
     assert_eq!(d.get(A, B).initiated_war, Some(WarCause::Surprise));
@@ -113,7 +103,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     let mut early = reload(&sim, A, 10);
     assert!(
         early
-            .trace_decision(
+            .execute(
                 A,
                 Command::Diplomacy(DiplomacyOrder::MakePeace { target: C })
             )
@@ -131,7 +121,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     assert!(!ready.state().is_at_war(A, B));
     assert!(
         ready
-            .trace_decision(
+            .execute(
                 A,
                 Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
             )
@@ -159,7 +149,7 @@ fn pact_respects_friendship_alliance_peace_and_existing_war() {
             }
             w.set_turn(5);
         });
-        assert_eq!(wars(&mut sim, B), [(A, B)]);
+        declare(&mut sim, B);
         let d = sim.state().diplomacy();
         assert_eq!(d.at_war(A, C), mode == 3);
         if mode == 3 {
@@ -205,7 +195,7 @@ fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
         trader
     });
     assert!(sim.state().diplomacy().has_open_borders(C, A));
-    wars(&mut sim, B);
+    declare(&mut sim, B);
     let s = sim.state();
     assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(C).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
     assert_eq!(
@@ -251,8 +241,7 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
         w.set_war(C, B, true);
         w.set_war(C, B, false);
     });
-    let edges = wars(&mut sim, B);
-    assert_eq!(edges, [(A, B), (C, B), (D, C), (D, A), (C, D)]);
+    declare(&mut sim, B);
     let d = sim.state().diplomacy();
     for (a, b) in [(A, B), (C, B), (D, A), (C, D)] {
         assert!(d.at_war(a, b));
@@ -262,7 +251,7 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
     assert_eq!(d.get(A, D).grievances, 0);
     let mut sim = reload(&sim, A, 11);
     assert!(
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: D })
         )
@@ -273,14 +262,7 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
         Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
     )
     .unwrap();
-    let events = accept_peace(&mut sim, A, B);
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, c6_sim::Observation::PeaceMade { .. }))
-            .count(),
-        4
-    );
+    accept_peace(&mut sim, A, B);
     for id in [A, B, C, D] {
         assert!(sim.state().diplomacy().war_mask(id).is_empty());
     }
@@ -302,8 +284,8 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
         w.player_mut(C).unwrap().set_envoys_available(3);
         w.set_war(C, E, true);
     });
-    wars(&mut sim, F);
-    wars(&mut sim, B);
+    declare(&mut sim, F);
+    declare(&mut sim, B);
     assert!(sim.state().is_at_war(A, D));
     let mut sim = reload(&sim, C, 2);
     for minor in [D, F] {
@@ -343,12 +325,12 @@ fn only_the_aggressor_loses_envoy_access_until_peace() {
         w.add_envoys(B, D, 3);
         w.player_mut(A).unwrap().set_envoys_available(2);
     });
-    wars(&mut sim, E);
-    wars(&mut sim, B);
+    declare(&mut sim, E);
+    declare(&mut sim, B);
     let send = |city_state| Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state });
     assert!(sim.state().is_at_war(A, D));
     assert!(sim.state().is_at_war(A, E));
-    assert!(sim.trace_decision(A, send(E)).is_err());
+    assert!(sim.execute(A, send(E)).is_err());
     sim.execute(A, send(D)).unwrap();
     assert_eq!(sim.state().suzerain(D), None);
     assert!(!sim.state().is_at_war(A, D));
@@ -374,7 +356,7 @@ fn attack_on_minor_removes_attackers_envoys_and_grieves_met_stakeholders() {
         w.add_envoys(B, D, 3);
         w.add_envoys(C, D, 1);
     });
-    assert_eq!(wars(&mut sim, D), [(A, D)]);
+    declare(&mut sim, D);
     let d = sim.state().diplomacy();
     assert_eq!(d.get(A, D).envoys_sent, 0);
     assert_eq!(d.get(A, B).grievances, 100);
@@ -392,7 +374,7 @@ fn defensive_pact_weariness_uses_zero_declaration_modifier_on_both_sides() {
         spawn(w, C, UnitKind::Warrior, 5);
         spawn(w, A, UnitKind::Warrior, 4)
     });
-    wars(&mut sim, B);
+    declare(&mut sim, B);
     let mut sim = reload(&sim, A, 2);
     attack(&mut sim, unit, 5);
     let d = sim.state().diplomacy();
@@ -409,7 +391,7 @@ fn defensive_grievance_share_truncates_before_alliance_and_friendship_percentage
         agreement(w, B, D, None);
         w.add_grievances(A, B, 10);
     });
-    wars(&mut sim, B);
+    declare(&mut sim, B);
     let d = sim.state().diplomacy();
     assert_eq!(d.get(A, B).grievances, 160);
     assert_eq!(d.get(A, C).grievances, 18);
@@ -427,7 +409,7 @@ fn declaration_charges_the_victim_between_earlier_and_later_friends() {
             agreement(w, C, D, None);
             w.add_grievances(C, A, credit);
         });
-        wars(&mut sim, C);
+        declare(&mut sim, C);
         let d = sim.state().diplomacy();
         assert_eq!(
             d.grievance_history()

@@ -544,13 +544,8 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
         .unwrap();
     let mut sim = checkpoint(w.state());
     let mut w = sim.world_mut();
-    w.runtime_mut().trace = Some(vec![]);
-    let mut events = Vec::new();
     climate::advance(&mut w);
-    events.extend(w.runtime_mut().take_trace());
-    let [crate::Observation::Disaster(event)] = events.as_slice() else {
-        panic!("{events:?}")
-    };
+    let event = w.state().climate().disasters.history.last().unwrap();
     assert_eq!(
         (event.source, event.severity, event.plot),
         (Source::Volcano, Severity::Minor, volcano)
@@ -620,10 +615,8 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     assert!(sim.validate(ROME, &repair).is_err());
     let mut replay = checkpoint(sim.state());
     let route = Command::Unit(UnitOrder::RepairRoute { unit: builder });
-    assert_eq!(
-        sim.trace_decision(ROME, route.clone()).unwrap(),
-        replay.trace_decision(ROME, route).unwrap()
-    );
+    sim.execute(ROME, route.clone()).unwrap();
+    replay.execute(ROME, route).unwrap();
     assert_eq!(sim.state(), replay.state());
     assert!(sim.state().board().is_improvement_pillaged(plot));
     assert!(!sim.state().board().is_route_pillaged(plot));

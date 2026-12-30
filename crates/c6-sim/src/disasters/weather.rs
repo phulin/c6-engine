@@ -128,7 +128,6 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         );
     }
     w.climate_mut().disasters.history.push(record);
-    w.observe(crate::Observation::Disaster(record));
 }
 
 pub(crate) fn resume(w: &mut WorldMut<'_>) {
@@ -213,7 +212,6 @@ pub(crate) fn resume_with_wind(
             c.disasters.storms[i].active = !last;
             c.disasters.storms[i].affected = affected;
         };
-        w.observe(crate::Observation::Disaster(record));
     }
 }
 

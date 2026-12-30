@@ -117,8 +117,8 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     let decoded: Vec<Command> =
         serde_json::from_slice(&serde_json::to_vec(&orders).unwrap()).unwrap();
     for (cmd, restored) in orders.into_iter().zip(decoded) {
-        let result = sim.trace_decision(A, cmd).unwrap();
-        assert_eq!(replay.trace_decision(A, restored).unwrap(), result);
+        sim.execute(A, cmd).unwrap();
+        replay.execute(A, restored).unwrap();
         assert_eq!(sim.state(), replay.state());
     }
     let v = view(&sim);
@@ -232,7 +232,7 @@ fn invalid_reorders_and_missing_prerequisites_are_atomic() {
         civic(Append, Single(CivicKind::new(u16::MAX))),
     ] {
         assert!(s.validate(A, &cmd).is_err());
-        assert!(s.trace_decision(A, cmd).is_err());
+        assert!(s.execute(A, cmd).is_err());
         assert_eq!(s.state(), &before);
     }
 }
@@ -288,11 +288,8 @@ fn scalar_prepend_moves_one_duplicate_and_path_prepend_moves_all() {
             .tech_queue()
             .eq([TechKind::Pottery, TechKind::Mining, TechKind::Pottery])
     );
-    assert!(
-        s.trace_decision(A, tech(Prepend, Single(TechKind::Pottery)))
-            .unwrap()
-            .is_empty()
-    );
+    s.execute(A, tech(Prepend, Single(TechKind::Pottery)))
+        .unwrap();
     s.execute(A, tech(Prepend, Path(vec![TechKind::Pottery])))
         .unwrap();
     assert!(
@@ -336,15 +333,10 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let mut replay =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
     let mut live = Simulator::from_snapshot(s);
-    let mut events = Vec::new();
     for _ in 0..10 {
         let actor = live.state().active_player();
-        let report = live.trace_decision(actor, Command::ForceEndTurn).unwrap();
-        assert_eq!(
-            report,
-            replay.trace_decision(actor, Command::ForceEndTurn).unwrap()
-        );
-        events.extend(report);
+        live.execute(actor, Command::ForceEndTurn).unwrap();
+        replay.execute(actor, Command::ForceEndTurn).unwrap();
         if live.state().active_player() == A {
             break;
         }
@@ -357,17 +349,6 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
             .get(A)
             .unwrap()
             .has_tech(TechKind::Mining)
-    );
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| **e
-                == c6_sim::Observation::CivicCompleted {
-                    player: A,
-                    civic: CivicKind::CodeOfLaws
-                })
-            .count(),
-        1
     );
     let v = view(&live);
     assert!(v.tech_queue().eq([TechKind::Pottery]));

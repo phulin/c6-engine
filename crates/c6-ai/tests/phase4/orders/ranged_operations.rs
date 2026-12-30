@@ -27,12 +27,7 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     assert!(c6_sim::combat::plot_order(sim.world(), v.actor(), unit, plot(7), false).is_ok());
     assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
     assert!(!c6_sim::combat::plot_order(sim.world(), B, unit, plot(7), false).is_ok());
-    let report = sim.trace_decision(A, fire(unit)).unwrap();
-    assert!(
-        !report
-            .iter()
-            .any(|e| matches!(e, c6_sim::Observation::CombatResolved { .. }))
-    );
+    sim.execute(A, fire(unit)).unwrap();
     assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
     assert_eq!(
         view(&sim).own_unit(unit).unwrap().standing_order,
@@ -151,10 +146,8 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
         mode: option.mode,
         plot: plot(7),
     });
-    assert_eq!(
-        sim.trace_decision(A, fire(unit)).unwrap(),
-        other.trace_decision(A, direct).unwrap()
-    );
+    sim.execute(A, fire(unit)).unwrap();
+    other.execute(A, direct).unwrap();
     assert_eq!(sim.state(), other.state());
 }
 
@@ -190,8 +183,8 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
             unit,
             destination: plot(11),
         });
-        let report = sim.trace_decision(A, order.clone()).unwrap();
-        assert_eq!(report, replay.trace_decision(A, order).unwrap());
+        sim.execute(A, order.clone()).unwrap();
+        replay.execute(A, order).unwrap();
         assert_eq!(sim.state(), replay.state());
         assert!(view(&sim).is_discovered(plot(6)));
     }

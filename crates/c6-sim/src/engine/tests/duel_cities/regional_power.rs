@@ -131,20 +131,17 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     assert_eq!(live.state(), resumed.state());
     resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
-        let mut events = Vec::new();
-        sim.runtime_mut().trace = Some(vec![]);
+        let count = sim.state().climate().disasters.history.len();
         for _ in 0..sim.state().players().slot_count() {
             if sim.state().active_player() == ROME {
                 break;
             }
             sim.finish_activation(sim.state().active_player());
-            events.extend(sim.runtime_mut().take_trace());
         }
-
         assert!(
-            !events
+            sim.state().climate().disasters.history[count..]
                 .iter()
-                .any(|x| matches!(x, crate::Observation::Disaster(_)))
+                .all(|d| !d.plot.is_some())
         );
         assert!(sim.state().board().flooded_count() > 0);
         sim.finish_activation(ROME);

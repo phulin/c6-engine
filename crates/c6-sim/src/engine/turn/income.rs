@@ -121,13 +121,7 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     }
     w.runtime_mut().scratch.opening = roster;
     for (city, target) in rebellions {
-        if let Some(new_owner) = crate::lifecycle::ownership::rebel(w, city, target) {
-            w.observe(crate::Observation::CityRebelled {
-                city,
-                previous_owner: actor,
-                new_owner,
-            });
-        }
+        crate::lifecycle::ownership::rebel(w, city, target);
     }
     economy::power::dispatch(w, actor, Some(extracted));
 }

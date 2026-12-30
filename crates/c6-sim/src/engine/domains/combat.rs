@@ -65,13 +65,17 @@ impl Dispatch<'_> {
                 let air = matches!(command, AirAttack { .. });
                 let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
                 self.edit(|w| match plan {
-                    Some(plan) => plan.resolve(w),
+                    Some(plan) => {
+                        combat::apply_unit_attack(w, plan);
+                    }
                     None => w.hold_shot(attacker, plot, air),
                 })
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                self.edit(|w| plan.resolve(w))
+                self.edit(|w| {
+                    combat::apply_unit_attack(w, plan);
+                })
             }
             Attack {
                 attacker,
@@ -79,19 +83,14 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                self.edit(|w| plan.resolve(w))
+                self.edit(|w| {
+                    combat::apply_unit_attack(w, plan);
+                })
             }
             Strike(site, target) => {
                 let plan = strikes::prepare(sim.world(), actor, site, target)?;
                 self.edit(|w| {
-                    let target_plot = w.state().units().get(plan.target).unwrap().plot;
-
-                    let outcome = strikes::apply(w, plan);
-                    w.observe(crate::Observation::CombatResolved {
-                        attacker: UnitId::NONE,
-                        target_plot,
-                        outcome,
-                    });
+                    strikes::apply(w, plan);
                 })
             }
             Occupy(unit, action) => {
@@ -150,17 +149,6 @@ impl crate::WorldMut<'_> {
             } else {
                 StandingOrder::HeldRangeAttack { plot }
             }
-        });
-    }
-}
-
-impl combat::AttackPlan {
-    pub(in crate::engine) fn resolve(self, w: &mut crate::WorldMut<'_>) {
-        let outcome = combat::apply_unit_attack(w, self);
-        w.observe(crate::Observation::CombatResolved {
-            attacker: self.attacker,
-            target_plot: self.target_plot,
-            outcome,
         });
     }
 }

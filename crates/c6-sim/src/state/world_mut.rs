@@ -89,9 +89,6 @@ impl<'a> WorldMut<'a> {
         self.rules
     }
 
-    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
-        self.runtime.observe(outcome);
-    }
     pub fn as_world(&self) -> crate::World<'_> {
         crate::World::from_parts(self.rules, self.state, self.runtime)
     }

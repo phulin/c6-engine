@@ -9,35 +9,31 @@ use c6_sim::state::{
     diplomacy::{Deal, Payment, Terms},
     quests::Assignment,
 };
-use c6_sim::{
-    Obligation, Observation, ReligionOrder, progression::great_people::settle_great_people,
-};
+use c6_sim::{Obligation, ReligionOrder, progression::great_people::settle_great_people};
 
-fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
+fn replay(sim: &mut Simulator, cmd: Command) {
     let actor = sim.state().active_player();
     let mut copy = restore(sim.state());
-    let report = sim.trace_decision(actor, cmd.clone()).unwrap();
-    assert_eq!(copy.trace_decision(actor, cmd).unwrap(), report);
+    sim.execute(actor, cmd.clone()).unwrap();
+    copy.execute(actor, cmd).unwrap();
     assert_eq!(copy.state(), sim.state());
-    report
 }
 
-fn rollover(sim: &mut Simulator) -> Vec<Observation> {
+fn rollover(sim: &mut Simulator) {
     until(sim, ZANZIBAR);
     let before = sim.state().turn();
     for _ in 0..3 {
-        let events = replay(sim, Command::EndTurn);
+        replay(sim, Command::EndTurn);
         if sim.state().turn() != before {
             assert_eq!(sim.state().turn(), before + 1);
             assert_eq!(sim.state().active_player(), ROME);
-            return events;
+            return;
         }
     }
     panic!("roster did not wrap")
 }
 
-fn vote(sim: &mut Simulator) -> Vec<Observation> {
-    let mut events = vec![];
+fn vote(sim: &mut Simulator) {
     for _ in 0..8 {
         if sim.state().congress().agenda.is_empty() {
             break;
@@ -47,7 +43,7 @@ fn vote(sim: &mut Simulator) -> Vec<Observation> {
             panic!()
         };
         let target = v.congress_targets(issue)[0];
-        events.extend(replay(
+        replay(
             sim,
             Command::Vote(Vote {
                 choice: Resolution {
@@ -56,11 +52,9 @@ fn vote(sim: &mut Simulator) -> Vec<Observation> {
                 },
                 votes: 1,
             }),
-        ));
+        );
     }
     assert!(sim.state().congress().agenda.is_empty());
-
-    events
 }
 
 fn classical(w: &mut WorldMut<'_>) {
@@ -140,13 +134,9 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
         &mut sim,
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: ROME }),
     );
-    let events = rollover(&mut sim);
+    rollover(&mut sim);
 
     for minor in [AYUTTHAYA, ZANZIBAR] {
-        assert!(events.contains(&c6_sim::Observation::WarDeclared {
-            aggressor: minor,
-            target: QIN
-        }));
         let v = view(&sim, QIN);
         assert!(v.is_at_war(minor));
         assert_eq!(

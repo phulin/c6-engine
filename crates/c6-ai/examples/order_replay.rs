@@ -368,12 +368,9 @@ impl Report {
                 _ => None,
             };
             println!("  {cmd:?} native draws {:?}", &c.draws[o.before..o.after]);
-            let exchange = combat::Exchange::before(&sim, &cmd);
-            let result = sim
-                .trace_decision(actor, cmd)
+            combat::attack(&sim, &cmd, 0);
+            sim.execute(actor, cmd)
                 .map_err(|e| format!("rejected {e:?}, obligations {:?}", sim.obligations(actor)))?;
-            exchange.after(&result);
-            builds::credits(&sim, &result);
             self.major += 1;
             if let Some(unit) = moved {
                 let pos = sim.state().units().get(unit).map(|u| xy(&sim, u.plot));
@@ -413,12 +410,9 @@ impl Report {
                 if d.command() == &Command::EndTurn {
                     before_activation(&sim);
                 }
-                let exchange = combat::Exchange::before(&sim, d.command());
-                let result = sim
-                    .trace_decision(actor, d)
+                combat::attack(&sim, d.command(), d.draw_count());
+                sim.execute_decision(actor, d)
                     .map_err(|e| format!("NPC rejected {e:?}"))?;
-                exchange.after(&result);
-                builds::credits(&sim, &result);
                 self.npc += 1;
             }
             let boundary = c.boundaries[o.half];

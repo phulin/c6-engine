@@ -101,12 +101,12 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     for id in [A, B, C] {
         assert!(sim.obligations(id).is_empty());
         assert_eq!(
-            sim.trace_decision(id, Command::EndTurn),
+            sim.execute(id, Command::EndTurn),
             Err(CommandError::GameFinished)
         );
     }
     assert_eq!(
-        sim.trace_decision(C, Command::OneMoreTurn),
+        sim.execute(C, Command::OneMoreTurn),
         Err(CommandError::GameFinished)
     );
     assert_eq!(&before, sim.state());

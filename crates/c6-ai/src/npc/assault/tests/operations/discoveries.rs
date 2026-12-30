@@ -189,8 +189,8 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                 assert!(assault.units.is_empty());
                 upgrades.push(unit);
             }
-            let live = sim.trace_decision(actor, decision.clone()).unwrap();
-            assert_eq!(live, replay.sim.trace_decision(actor, decision).unwrap());
+            sim.execute_decision(actor, decision.clone()).unwrap();
+            replay.sim.execute_decision(actor, decision).unwrap();
             assert_eq!(sim.state(), replay.sim.state());
             if log.is_empty() {
                 assert!(matches!(

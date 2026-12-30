@@ -443,29 +443,7 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
     });
     let plan = prepare(&sim, plane, AttackMode::Ranged);
     assert_eq!(plan.defense.interceptor, Some(ace));
-    let result = sim
-        .trace_decision(
-            A,
-            Command::Combat(CombatOrder::Attack {
-                attacker: plane,
-                mode: plan.mode,
-                plot: plan.target_plot,
-            }),
-        )
-        .unwrap();
-    let damage = result
-        .iter()
-        .find_map(|e| match e {
-            c6_sim::Observation::CombatResolved {
-                outcome:
-                    c6_sim::combat::CombatOutcome {
-                        defender_damage, ..
-                    },
-                ..
-            } => Some(*defender_damage),
-            _ => None,
-        })
-        .unwrap();
+    let damage = combat::apply_unit_attack(&mut sim.world_mut(), plan).defender_damage;
     assert!(sim.state().units().get(plane).is_none());
     assert_eq!(
         sim.state().units().get(defender).unwrap().hp,

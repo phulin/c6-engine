@@ -803,7 +803,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     let atheist = target.pressure_q8(c6_core::ReligionId::NONE);
     let won = forecast.majority == Some(faith);
     let order = Command::Religion(ReligionOrder::SpreadReligion { unit });
-    let report = finish::replay(sim, order.clone());
+    finish::replay(sim, order.clone());
     let s = sim.state();
     let city = s.cities().get(forecast.city).unwrap();
     assert_eq!(city.owner, ROME);
@@ -828,7 +828,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     );
 
     if won {
-        finish::check(sim, &report, QIN, VictoryKind::Religion, turn, None);
+        finish::check(sim, QIN, VictoryKind::Religion, turn, None);
         assert_eq!(
             s.diplomacy().get(ROME, QIN).history.converted_on,
             Some(turn)

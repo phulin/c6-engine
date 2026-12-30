@@ -597,10 +597,6 @@ fn set_culture(
     }
     // A completion waives the price but leaves the last actual swap intact.
     p.policy_unlocked_this_turn = true;
-    world.observe(crate::Observation::CivicCompleted {
-        player: actor,
-        civic,
-    });
     Some(civic)
 }
 

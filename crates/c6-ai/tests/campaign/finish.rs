@@ -3,24 +3,22 @@
 //! from the published victory or a particular run's calendar date.
 use c6_core::PlayerId;
 use c6_sim::state::{Phase, Victory, VictoryKind};
-use c6_sim::{Decision, Observation, Simulator};
+use c6_sim::{Decision, Simulator};
 
-pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> Vec<Observation> {
+pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) {
     let actor = sim.state().active_player();
     let decision = decision.into();
     assert!(sim.state().victory().is_none());
     let bytes = bincode::serialize(sim.state()).unwrap();
     let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
-    let report = sim.trace_decision(actor, decision.clone()).unwrap();
-    assert_eq!(resumed.trace_decision(actor, decision).unwrap(), report);
+    sim.execute_decision(actor, decision.clone()).unwrap();
+    resumed.execute_decision(actor, decision).unwrap();
     assert_eq!(sim.state().rng(), resumed.state().rng());
     assert!(sim.state() == resumed.state());
-    report
 }
 
 pub fn check(
     sim: &Simulator,
-    _events: &[Observation],
     winner: PlayerId,
     kind: VictoryKind,
     turn: u32,

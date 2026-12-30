@@ -26,13 +26,9 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let mut direct = restore(&sim);
     issue(&mut direct, MoveUnit { unit, to: plot(6) });
     attack(&mut direct, unit, 7);
-    let report = sim
-        .trace_decision(A, Command::Movement(AttackMove { unit, destination }))
+    sim.execute(A, Command::Movement(AttackMove { unit, destination }))
         .unwrap();
 
-    assert!(report.iter().any(
-        |e| matches!(e,c6_sim::Observation::CombatResolved{target_plot,..} if *target_plot==destination)
-    ));
     assert_eq!(
         sim.state().units().get(enemy),
         direct.state().units().get(enemy)

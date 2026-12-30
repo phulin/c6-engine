@@ -326,37 +326,18 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
         let mut sim = Simulator::from_snapshot(state);
         let mut resumed = restore(&sim, A);
         let cmd = Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp });
-        let report = sim.trace_decision(A, cmd.clone()).unwrap();
-        assert_eq!(report, resumed.trace_decision(A, cmd).unwrap());
+        sim.execute(A, cmd.clone()).unwrap();
+        resumed.execute(A, cmd).unwrap();
         assert!(sim.state() == resumed.state());
         let s = sim.state();
         assert!(s.is_at_war(A, B));
         assert_eq!(s.diplomacy().get(A, C).influence_blocked, blocked);
         assert_eq!(s.diplomacy().get(A, C).peace_until, 0);
-        let transitions: Vec<_> = report
-            .into_iter()
-            .filter(|e| {
-                matches!(
-                    e,
-                    c6_sim::Observation::WarDeclared { .. } | c6_sim::Observation::PeaceMade { .. }
-                )
-            })
-            .collect();
         if blocked {
-            assert!(transitions.is_empty());
+            assert!(s.is_at_war(A, C));
             assert_eq!(s.suzerain(C), Some(B));
             assert_eq!(s.diplomacy().war_cause(C, A), Some(Suzerain(B)));
         } else {
-            assert_eq!(
-                transitions,
-                [
-                    c6_sim::Observation::PeaceMade { a: C, b: A },
-                    c6_sim::Observation::WarDeclared {
-                        aggressor: C,
-                        target: B
-                    }
-                ]
-            );
             assert_eq!(s.suzerain(C), Some(A));
             assert!(!s.is_at_war(A, C));
             assert_eq!(s.diplomacy().war_cause(C, B), Some(Suzerain(A)));

@@ -8,18 +8,18 @@ use c6_sim::state::{
 };
 
 fn upgrade(sim: &mut Simulator, unit: UnitId) -> UnitId {
-    let report = sim
-        .trace_decision(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+    let old = sim.state().players().get(A).unwrap().units.clone();
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
-    let new = report
+    let new = sim
+        .state()
+        .players()
+        .get(A)
+        .unwrap()
+        .units
         .iter()
-        .find_map(|e| match e {
-            c6_sim::Observation::UnitUpgraded {
-                previous,
-                replacement,
-            } if *previous == unit => Some(*replacement),
-            _ => None,
-        })
+        .copied()
+        .find(|id| !old.contains(id))
         .unwrap();
     assert!(sim.state().units().get(unit).is_none());
     assert_ne!(unit, new);

@@ -55,25 +55,23 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             (forecast.attacker_strength, forecast.defender_strength),
             (30, 23)
         );
-        let result = sim
-            .trace_decision(
-                barb,
-                Command::Combat(CombatOrder::Attack {
-                    attacker,
-                    plot,
-                    mode: AttackMode::Melee,
-                }),
-            )
-            .unwrap();
-        assert!(
-            result.iter().any(|e| matches!(
-                e,
-                crate::Observation::CombatResolved {outcome:crate::combat::CombatOutcome{attacker_damage,defender_damage,..},..} if (*attacker_damage, *defender_damage) == (retaliation, hit)
-            )),
-            "{:?}",
-            result
-        );
+        sim.execute(
+            barb,
+            Command::Combat(CombatOrder::Attack {
+                attacker,
+                plot,
+                mode: AttackMode::Melee,
+            }),
+        )
+        .unwrap();
         assert_eq!(sim.state().rng().gameplay.call_count(), calls + 3);
+        assert_eq!(
+            sim.state()
+                .units()
+                .get(attacker)
+                .map_or(0, |u| i32::from(u.hp)),
+            (100 - retaliation).max(0)
+        );
         let damage = |s: &GameState| {
             let c = s.cities().get(city).unwrap();
             (

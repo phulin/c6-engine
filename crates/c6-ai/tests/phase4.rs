@@ -7,8 +7,8 @@ use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_sim::{
-    CaptureDisposition as Choice, Command, CommandError, Obligation, Observation, SimRuntime,
-    Simulator, economy, lifecycle,
+    CaptureDisposition as Choice, Command, CommandError, Obligation, SimRuntime, Simulator,
+    economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_view::PlayerView;
@@ -165,14 +165,14 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
         sim.obligations(A)
     );
     assert_eq!(
-        sim.trace_decision(A, Command::EndTurn),
+        sim.execute(A, Command::EndTurn),
         Err(CommandError::PendingObligation(Obligation::ResolveCapture(
             city
         )))
     );
     for disposition in [Choice::Raze, Choice::Liberate] {
         assert!(
-            sim.trace_decision(
+            sim.execute(
                 A,
                 Command::City(CityOrder::ResolveCapture { city, disposition })
             )
@@ -262,14 +262,7 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
             cities
         },
     );
-    let report = sim.trace_decision(A, Command::EndTurn).unwrap();
-    assert_eq!(
-        report
-            .iter()
-            .filter(|e| matches!(e, c6_sim::Observation::CityRebelled { .. }))
-            .count(),
-        2
-    );
+    sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), C);
     let free = PlayerId::new(4);
     assert_eq!(sim.state().players().slot_count(), 5);
@@ -348,7 +341,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     assert_eq!(sim.runtime().units_at(plot(4)).next(), Some(first));
     let saved = sim.snapshot();
     assert!(
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Movement(MovementOrder::SwapUnits {
                 first: second,
@@ -390,22 +383,16 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
-    assert!(
-        sim.trace_decision(A, command(chopper, HarvestResource))
-            .is_err()
-    );
+    assert!(sim.execute(A, command(chopper, HarvestResource)).is_err());
     assert_eq!(&saved, sim.state());
     let reward = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .builder_action_yields(chopper, RemoveFeature)
         .unwrap();
-    let report = sim
-        .trace_decision(A, command(chopper, RemoveFeature))
-        .unwrap();
+    sim.execute(A, command(chopper, RemoveFeature)).unwrap();
     let cost = sim.rules().unit(UnitKind::Scout).cost * 100;
     let c = sim.state().cities().get(city).unwrap();
     if reward.production >= cost {
-        assert!(report.contains(&c6_sim::Observation::ProductionCompleted { city, item }));
         assert_eq!(c.production_overflow, reward.production - cost);
     } else {
         assert_eq!(c.active_order().unwrap().progress, reward.production);

@@ -84,7 +84,7 @@ fn changing_direct_sight_reaches_teammates_and_temporary_coalitions() {
         assert!(sim.state().diplomacy().has_open_borders(C, A));
         if team {
             assert!(
-                sim.trace_decision(
+                sim.execute(
                     A,
                     Command::Diplomacy(DiplomacyOrder::DeclareWar { target: C })
                 )
@@ -235,18 +235,17 @@ mod wars {
         w.set_met(A, B);
         w.set_turn(12);
     }
-    fn declare(sim: &mut Simulator) -> Vec<(PlayerId, PlayerId)> {
-        sim.trace_decision(
+    fn declare(sim: &mut Simulator) {
+        sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
         )
-        .unwrap()
-        .into_iter()
-        .filter_map(|e| match e {
-            c6_sim::Observation::WarDeclared { aggressor, target } => Some((aggressor, target)),
-            _ => None,
-        })
-        .collect()
+        .unwrap();
+        for red in [A, C] {
+            for blue in [B, D] {
+                assert!(sim.state().is_at_war(red, blue));
+            }
+        }
     }
     #[test]
     fn typed_alliance_is_bilateral_and_expiry_preserves_permanent_rights() {
@@ -279,7 +278,7 @@ mod wars {
         assert!(link.permanent_alliance && link.alliance);
         assert!(!sim.state().diplomacy().get(A, C).alliance);
         let mut attack = reload(&sim, A, 12);
-        assert_eq!(declare(&mut attack), [(A, B), (A, D), (C, B), (C, D)]);
+        declare(&mut attack);
         let mut expiry = reload(&sim, D, 30);
         expiry.execute(D, Command::EndTurn).unwrap();
         assert!(expiry.state().diplomacy().get(B, D).alliance);
@@ -309,7 +308,7 @@ mod wars {
                     .can_declare_war(B)
             );
             assert!(
-                sim.trace_decision(
+                sim.execute(
                     A,
                     Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
                 )
@@ -322,7 +321,7 @@ mod wars {
             agreement(w, B, E, Some(c6_rules::Alliance::Economic));
             agreement(w, C, F, None);
         });
-        assert_eq!(declare(&mut sim), [(A, B), (A, D), (C, B), (C, D)]);
+        declare(&mut sim);
         assert!(!sim.state().is_at_war(A, E));
     }
     #[test]
@@ -332,20 +331,7 @@ mod wars {
             agreement(w, B, E, Some(c6_rules::Alliance::Economic));
             agreement(w, D, F, Some(c6_rules::Alliance::Cultural));
         });
-        let declarations = declare(&mut sim);
-        assert_eq!(
-            declarations,
-            [
-                (A, B),
-                (E, A),
-                (E, C),
-                (F, A),
-                (F, C),
-                (A, D),
-                (C, B),
-                (C, D)
-            ]
-        );
+        declare(&mut sim);
         for red in [A, C] {
             for blue in [B, D] {
                 assert_eq!(
@@ -366,14 +352,7 @@ mod wars {
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
         )
         .unwrap();
-        let report = crate::pacts::accept_peace(&mut sim, D, C);
-        assert_eq!(
-            report
-                .iter()
-                .filter(|e| matches!(e, c6_sim::Observation::PeaceMade { .. }))
-                .count(),
-            4
-        );
+        crate::pacts::accept_peace(&mut sim, D, C);
         for red in [A, C] {
             for blue in [B, D] {
                 assert!(!sim.state().is_at_war(red, blue));
@@ -457,9 +436,7 @@ mod wars {
         assert!(!direct.state().is_at_war(E, F));
         assert!(!direct.state().is_at_war(A, D));
         let mut sim = create();
-        let wars = declare(&mut sim);
-        assert_eq!(wars.len(), 10);
-        assert!(wars.contains(&(E, F)) && wars.contains(&(F, E)));
+        declare(&mut sim);
         for red in [A, C, E] {
             for blue in [B, D, F] {
                 assert!(sim.state().is_at_war(red, blue));
@@ -468,7 +445,7 @@ mod wars {
         let mut early = reload(&sim, C, 21);
         assert!(
             early
-                .trace_decision(
+                .execute(
                     C,
                     Command::Diplomacy(DiplomacyOrder::MakePeace { target: D })
                 )
@@ -492,7 +469,7 @@ mod wars {
         for t in [31, 32] {
             let mut due = reload(&peace, A, t);
             assert_eq!(
-                due.trace_decision(
+                due.execute(
                     A,
                     Command::Diplomacy(DiplomacyOrder::DeclareWar { target: D })
                 )
@@ -529,16 +506,8 @@ mod wars {
         sim.execute(A, Command::Deal(Order::Offer { to: C, terms }))
             .unwrap();
         let mut sim = reload(&sim, C, 12);
-        let report = sim
-            .trace_decision(C, Command::Deal(Order::Accept { from: A }))
+        sim.execute(C, Command::Deal(Order::Accept { from: A }))
             .unwrap();
-        assert_eq!(
-            report
-                .iter()
-                .filter(|e| matches!(e, c6_sim::Observation::WarDeclared { .. }))
-                .count(),
-            2
-        );
         for red in [A, C] {
             assert_eq!(
                 sim.state().diplomacy().get(red, B).initiated_war,
@@ -607,9 +576,9 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
     let order = Order::Dispatch { spy: 0, city };
     assert!(!view.can_order_spy(order));
     let before = sim.snapshot();
-    assert!(sim.trace_decision(A, Command::Espionage(order)).is_err());
+    assert!(sim.execute(A, Command::Espionage(order)).is_err());
     assert!(
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Combat(CombatOrder::Attack {
                 attacker,

@@ -58,7 +58,6 @@ pub struct SimRuntime {
     #[cfg(test)]
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
-    pub(crate) trace: Option<Vec<crate::Observation>>,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
     /// Built by the first movement query, then updated on each plot edit.
@@ -95,27 +94,6 @@ impl SimRuntime {
         self.nav = nav;
         self.scratch.paths = paths;
         found.then_some(&self.scratch.paths.results)
-    }
-
-    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
-        if let Some(trace) = &mut self.trace {
-            trace.push(outcome);
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn trace(&self) -> &[crate::Observation] {
-        self.trace
-            .as_deref()
-            .expect("start trace before inspecting a simulation step")
-    }
-    #[cfg(test)]
-    pub(crate) fn take_trace(&mut self) -> Vec<crate::Observation> {
-        std::mem::take(
-            self.trace
-                .as_mut()
-                .expect("start trace before inspecting a simulation step"),
-        )
     }
 
     /// Build a scenario without running gameplay effects. The first world
@@ -299,7 +277,6 @@ impl SimRuntime {
             // Detached scenario builders can be reused between snapshots.
             *self = Self {
                 changes: std::mem::take(&mut self.changes),
-                trace: self.trace.take(),
                 ..Self::rebuild(state)
             };
             self.mode = RuntimeMode::Setup;

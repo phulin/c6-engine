@@ -48,18 +48,16 @@ fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Op
         .find(|r| accept(&mut r.clone()))
         .unwrap();
     let before = serde_json::to_vec(&state).unwrap();
+    let start = state.climate().disasters.history.len();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&before).unwrap());
-    let report = sim.trace_decision(B, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let restored: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(restored.climate(), sim.state().climate());
-    report.into_iter().find_map(|v| {
-        if let c6_sim::Observation::Disaster(d) = v {
-            Some(d)
-        } else {
-            None
-        }
-    })
+    sim.state().climate().disasters.history[start..]
+        .iter()
+        .find(|d| d.plot.is_some())
+        .copied()
 }
 
 #[test]

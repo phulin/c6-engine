@@ -93,7 +93,7 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
     assert!(s.players().get(ROME).unwrap().alive);
     let mut sim = restore(&s);
     assert!(
-        sim.trace_decision(QIN, Command::Unit(UnitOrder::Delete { unit: a }))
+        sim.execute(QIN, Command::Unit(UnitOrder::Delete { unit: a }))
             .is_err()
     );
     assert_eq!(sim.state(), &s);
@@ -154,9 +154,9 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
             unit: mover,
             to: TO,
         });
-        let report = sim.trace_decision(ROME, order.clone()).unwrap();
+        sim.execute(ROME, order.clone()).unwrap();
         assert_eq!(sim.state().units().get(mover).unwrap().plot, TO);
-        assert_eq!(replay.trace_decision(ROME, order).unwrap(), report);
+        replay.execute(ROME, order).unwrap();
         assert_eq!(sim.state(), replay.state());
         assert_eq!(
             sim.state().units().get(mover).unwrap().movement,
@@ -210,26 +210,15 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
             },
         );
         let mut sim = restore(w.state());
-        let report = sim
-            .trace_decision(
-                rescue,
-                Command::Combat(CombatOrder::Attack {
-                    attacker: unit,
-                    plot: TO,
-                    mode: AttackMode::Melee,
-                }),
-            )
-            .unwrap();
-        assert!(report.iter().any(|e| matches!(
-            e,
-            crate::Observation::CombatResolved {
-                outcome: crate::combat::CombatOutcome {
-                    defender_killed: false,
-                    ..
-                },
-                ..
-            }
-        )));
+        sim.execute(
+            rescue,
+            Command::Combat(CombatOrder::Attack {
+                attacker: unit,
+                plot: TO,
+                mode: AttackMode::Melee,
+            }),
+        )
+        .unwrap();
         let s = sim.state();
         let id = *s.players().get(rescue).unwrap().units.last().unwrap();
         assert_eq!(s.captured_from(id), Some(BARB));
@@ -246,7 +235,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
             settler: id,
             name: String::new(),
         });
-        assert!(sim.trace_decision(rescue, cmd).is_err());
+        assert!(sim.execute(rescue, cmd).is_err());
         assert_eq!(sim.state(), s);
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
@@ -348,8 +337,8 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
         settler: founder,
         name: String::new(),
     });
-    let report = live.trace_decision(ROME, order.clone()).unwrap();
-    assert_eq!(resumed.trace_decision(ROME, order).unwrap(), report);
+    live.execute(ROME, order.clone()).unwrap();
+    resumed.execute(ROME, order).unwrap();
     assert_eq!(live.state(), resumed.state());
     let s = live.state();
     assert_eq!(s.board().owner(TO), Some(ROME));

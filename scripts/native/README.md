@@ -111,9 +111,10 @@ discovered plots. RNG drift still fails the command even if these fields agree.
 
 Add `--combat` to `--rounds` to compare the opening Duel's unit attacks in
 order against the final run's userdata CombatLog.csv. Each check uses owner,
-local unit or district slot, type, base strength, modifier and actual damage received by
-each participant. Strength comes from the pre-command forecast. Damage and
-target plot come from the resolved event. The native log omits coordinates,
+local unit or district slot, type, base strength, modifier and damage. The
+example forecasts strength and resolves each direct attack on a copy of
+the pre-command state after advancing any NPC choice draws. It cannot see
+indirect attacks during a move. The native log omits coordinates,
 so this check uses the preceding snapshot for a defender yet to act and
 the last actual unit order for an earlier major. This assumes no intervening
 displacement. For unit attacks on city centers the target comes from the
@@ -139,8 +140,7 @@ sight, Chiefdom policy changes and unit upgrades. They launch no original game.
 
 ## Compare city production
 
-Use the final capture's userdata logs and any earlier snapshots in ascending
-order. For example, for the two-capital opening run
+Use complete round snapshots in ascending order. For example, for the two-capital opening run
 
 ```sh
 c=../c6-replay-found/artifacts
@@ -149,9 +149,7 @@ python3 -B scripts/native/build_replay.py replay.log "$c"/capitals-t{8,9,12,16,1
 ```
 
 For the scout replay, use the same capture list as `order_audit.py --rounds`
-above and generate the log with `policies-a/runtime.json`. The final
-City_BuildQueue.csv checks ordered credits, costs, completion and overflow
-at the log's one-decimal precision. Each snapshot checks the queue, all unit
+above and generate the log with `policies-a/runtime.json`. Each snapshot checks the queue, all unit
 and building progress including suspended work, overflow at full Q8
 precision and commissioned buildings. Earlier orders must match the final
 prefix. This supports the opening Duel with at most one city per seat and

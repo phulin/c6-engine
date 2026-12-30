@@ -1,16 +1,14 @@
-"""Compare opening Duel production credits and city snapshots against XP2.
+"""Compare opening Duel city snapshots against XP2.
 
 C6_AUDIT_BUILDS=1 cargo run -q -p c6-ai --example order_replay -- "$run/runtime.json" > replay.log
 python3 -B scripts/native/build_replay.py replay.log [earlier_runs ...] "$run"
 
-The final capture supplies City_BuildQueue.csv. Every supplied snapshot
+Every supplied snapshot
 checks all four participants after seat zero has entered its next activation.
 Supports the seed-one opening with one city per settled seat and a single
 unit or building order per queue.
 """
 import argparse
-import csv
-from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -18,32 +16,6 @@ import sqlite3
 import struct
 
 from map_replay import snapshot_reader
-
-CITIES = ["ROME", "XIAN", "AYUTTHAYA", "ZANZIBAR"]
-HEADER = ("Game Turn, City, Production Added, Current Item, Current Production, "
-          "Production Needed, Overflow").split(", ")
-
-
-def native(runtime):
-    userdata = Path(runtime["execution_paths"]["userdata"])
-    path, = userdata.glob("Sid*/Logs/City_BuildQueue.csv")
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        rows = csv.reader(stream, skipinitialspace=True)
-        if next(rows) != HEADER:
-            raise ValueError(f"unsupported columns in {path}")
-        for turn, city, added, key, progress, cost, overflow in rows:
-            seat = CITIES.index(city.removeprefix("LOC_CITY_NAME_"))
-            yield (int(turn), seat, added, key, progress, int(cost) * 100, overflow,
-                   float(progress) >= int(cost))
-
-
-def credit(row):
-    # XP2's logger prints Q8 values with %3.1f, even when exact player
-    # snapshots retain more precision. Match its display rounding here.
-    turn, seat, added, key, progress, cost, overflow, done = row
-    return (turn, seat, f"{added/6400:.1f}", key, f"{progress/6400:.1f}", cost,
-            f"{overflow/6400:.1f}", done)
-
 
 def array(keys, width, capture=False):
     # Serialized arrays include a count and a typed hash before every
@@ -132,21 +104,13 @@ def controls(runs):
         if cities.keys() != settled:
             raise ValueError(f"city blocks disagree with founding orders at {run}")
         snapshots[halves // 2] = cities
-    return list(native(final)), snapshots
+    return snapshots
 
 
-def compare(expected, snapshots, lines):
-    credits, rounds = [], []
-    for line in lines:
-        if line.startswith("C6_CREDIT "):
-            credits.append(credit(json.loads(line.removeprefix("C6_CREDIT "))))
-        if line.startswith("C6_BUILDS "):
-            rounds.append(json.loads(line.removeprefix("C6_BUILDS ")))
+def compare(snapshots, lines):
+    rounds = [json.loads(line.removeprefix("C6_BUILDS ")) for line in lines
+              if line.startswith("C6_BUILDS ")]
     errors = 0
-    for index, (a, b) in enumerate(zip_longest(expected, credits)):
-        if a != b:
-            errors += 1
-            print(f"credit {index} native={a} sim={b}")
     if [n for n, _ in rounds] != list(range(1, max(snapshots) + 1)):
         print("missing or out-of-order rounds, expected a complete C6_AUDIT_BUILDS=1 replay")
         errors += 1
@@ -167,7 +131,7 @@ def compare(expected, snapshots, lines):
             if a != b:
                 errors += 1
                 print(f"round={n} seat={seat} native={a} sim={b}")
-    print(f"{len(credits)}/{len(expected)} credits, {checked}/{len(snapshots)} snapshots, {errors} differences")
+    print(f"{checked}/{len(snapshots)} snapshots, {errors} differences")
     return errors == 0
 
 
@@ -177,4 +141,4 @@ if __name__ == "__main__":
     parser.add_argument("runs", nargs="+", type=Path)
     args = parser.parse_args()
     with args.log.open() as log:
-        raise SystemExit(0 if compare(*controls([run.resolve() for run in args.runs]), log) else 1)
+        raise SystemExit(0 if compare(controls([run.resolve() for run in args.runs]), log) else 1)

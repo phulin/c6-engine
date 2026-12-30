@@ -30,30 +30,20 @@ class Production(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(invalid)
 
-    def test_completion_with_bonus_and_no_overflow(self):
-        # A 9-point Builder credit reaches 54 but the city only produced
-        # three unmodified points, short of the five remaining.
-        row = [8, 3, 9*6400, "UNIT_BUILDER", 54*6400, 5000, 0, True]
-        self.assertEqual(builds.credit(row), (8, 3, "9.0", "UNIT_BUILDER", "54.0", 5000, "0.0", True))
-
     def test_rejects_wrong_timing_partial_and_sub_display_progress(self):
-        rows = [[2, seat, 16000, "BUILDING_MONUMENT", 16000, 6000, 0, False] for seat in (2, 3)]
-        expected = list(map(builds.credit, rows))
         state = {"queue": [], "progress": {"BUILDING_MONUMENT": 16000},
                  "overflow": 0, "buildings": ["BUILDING_PALACE"]}
-        credits = ["C6_CREDIT " + json.dumps(row) for row in rows]
         rounds = ["C6_BUILDS [1,[]]", "C6_BUILDS " + json.dumps([2, [dict(state, owner=2)]])]
 
         def compare(lines):
             with contextlib.redirect_stdout(io.StringIO()):
-                return builds.compare(expected, {2: {2: state}}, lines)
+                return builds.compare({2: {2: state}}, lines)
 
-        self.assertTrue(compare(credits + rounds))
-        self.assertFalse(compare(credits[::-1] + rounds))
-        self.assertFalse(compare(credits + rounds[:1]))
-        self.assertFalse(compare(credits + rounds + rounds))
+        self.assertTrue(compare(rounds))
+        self.assertFalse(compare(rounds[:1]))
+        self.assertFalse(compare(rounds + rounds))
         state["progress"]["BUILDING_MONUMENT"] += 25
-        self.assertFalse(compare(credits + rounds))
+        self.assertFalse(compare(rounds))
 
 
 if __name__ == "__main__":

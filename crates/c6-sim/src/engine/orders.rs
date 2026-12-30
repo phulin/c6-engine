@@ -579,7 +579,7 @@ impl Simulator {
                 self.attack_mode(&cursor),
                 destination,
             ) {
-                plan.resolve(&mut self.world_mut());
+                crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
                 return Transition::Complete;
             }
         }

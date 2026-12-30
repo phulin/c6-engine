@@ -370,18 +370,7 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
         }
         rng.below(12);
         rng.below(12);
-        let events = issue(&mut game, strike(id, center, AttackMode::Bombard));
-        assert!(events.iter().any(|e| matches!(
-            e,
-            c6_sim::Observation::CombatResolved {
-                outcome: c6_sim::combat::CombatOutcome {
-                    city_captured: None,
-                    defender_killed: false,
-                    ..
-                },
-                ..
-            }
-        )));
+        issue(&mut game, strike(id, center, AttackMode::Bombard));
         assert_eq!(rng, game.state().rng().gameplay);
         let c = game.state().cities().get(city).unwrap();
         assert_eq!((c.owner, c.hp, c.outer_hp), (B, hp, 0));
@@ -406,10 +395,7 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
     assert_eq!(relieved.state().cities().get(city).unwrap().hp, 20);
     pass_to(&mut game, A);
     assert_eq!(game.state().cities().get(city).unwrap().hp, 0);
-    let events = issue(&mut game, strike(infantry, center, AttackMode::Melee));
-    assert!(events.iter().any(
-        |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{city_captured:Some(id),..},..} if *id==city)
-    ));
+    issue(&mut game, strike(infantry, center, AttackMode::Melee));
     assert!(game.state().units().get(guard).is_none());
     assert_eq!(game.state().units().get(infantry).unwrap().plot, center);
     let c = game.state().cities().get(city).unwrap();

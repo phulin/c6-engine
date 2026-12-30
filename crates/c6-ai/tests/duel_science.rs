@@ -37,8 +37,6 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         ProjectKind::MarsColony,
         ProjectKind::Exoplanet,
     ];
-    let mut launches = vec![];
-    let mut port = None;
     let mut distance = 0u16;
     let mut accelerated = false;
     let mut zanzibar_imports = false;
@@ -85,13 +83,17 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                 }
                 Project(k) if v.rules().project(k).space.is_some() => {
                     let project = v.rules().project(k);
-                    assert_eq!(port, Some(city));
+                    assert_eq!(city, v.player().capital);
+                    assert!(s.cities().get(city).unwrap().districts.iter().any(|&id| {
+                        let d = s.districts().get(id).unwrap();
+                        d.kind == DistrictKind::Spaceport && d.completed
+                    }));
                     assert_eq!(project.district, DistrictKind::Spaceport);
                     assert!(v.player().has_tech(project.prereq_tech.unwrap()));
-                    if launches.len() < 4 {
-                        assert_eq!(k, missions[launches.len()]);
+                    if usize::from(before.space_stage) < 4 {
+                        assert_eq!(k, missions[usize::from(before.space_stage)]);
                     }
-                    Some([900, 1500, 1800, 2100, 600][launches.len().min(4)])
+                    Some([900, 1500, 1800, 2100, 600][usize::from(before.space_stage).min(4)])
                 }
                 _ => None,
             };
@@ -101,13 +103,13 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
             }
         }
         let voting = !s.congress().agenda.is_empty();
-        let result = if before.space_stage == 4
+        if before.space_stage == 4
             && matches!(cmd, Command::EndTurn | Command::Vote(_))
             && distance + c6_sim::progression::space::speed(sim.rules(), s, ROME) >= 50
         {
             finish::replay(&mut sim, decision)
         } else {
-            sim.trace_decision(a, decision)
+            sim.execute_decision(a, decision)
                 .unwrap_or_else(|e| panic!("{turn} {a:?} {cmd:?} {e:?}"))
         };
         let state = sim.state();
@@ -120,41 +122,14 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         {
             zanzibar_imports |= state.has_city_state_bonus(ROME, CityState::Zanzibar);
         }
-        for event in result.iter().cloned() {
-            match event {
-                c6_sim::Observation::ProductionCompleted {
-                    city,
-                    item: District { kind, .. },
-                } if kind == DistrictKind::Spaceport => {
-                    assert_eq!(city, rome.capital);
-                    assert!(port.replace(city).is_none());
-                    println!("Spaceport on turn {}", state.turn());
-                }
-                c6_sim::Observation::ProductionCompleted {
-                    city,
-                    item: Project(k),
-                } if sim.rules().project(k).space.is_some() => {
-                    assert_eq!(port, Some(city));
-                    assert_eq!(state.cities().get(city).unwrap().owner, ROME);
-                    println!("{} on turn {}", sim.rules().project(k).name, state.turn());
-                    if launches.len() < 4 {
-                        assert_eq!(missions[launches.len()], k);
-                        launches.push(k);
-                        assert_eq!(rome.space.space_stage as usize, launches.len());
-                        assert_eq!(rome.space.expedition_distance, 0);
-                        if k == ProjectKind::EarthSatellite {
-                            assert_eq!(
-                                rome.discovered.count_ones() as usize,
-                                state.board().plot_count()
-                            )
-                        }
-                    } else {
-                        assert!(
-                            k == ProjectKind::TerrestrialLaser || k == ProjectKind::LagrangeLaser
-                        )
-                    }
-                }
-                _ => {}
+        if rome.space.space_stage != before.space_stage {
+            assert_eq!(rome.space.space_stage, before.space_stage + 1);
+            assert_eq!(rome.space.expedition_distance, 0);
+            if rome.space.space_stage == 1 {
+                assert_eq!(
+                    rome.discovered.count_ones() as usize,
+                    state.board().plot_count()
+                );
             }
         }
         if rome.space.expedition_distance > distance {
@@ -168,7 +143,6 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
             if distance >= 50 {
                 finish::check(
                     &sim,
-                    &result,
                     ROME,
                     VictoryKind::Science,
                     turn + u32::from(!voting),
@@ -211,7 +185,10 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
     );
     assert!(victory.turn <= 500);
     assert!(s.players().get(QIN).unwrap().alive);
-    assert_eq!(launches, missions);
+    assert_eq!(
+        s.players().get(ROME).unwrap().space.space_stage as usize,
+        missions.len()
+    );
     assert!(restart && distance >= 50);
     assert!(accelerated);
     assert!(zanzibar_imports);

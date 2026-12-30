@@ -121,12 +121,12 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
     let before = sim.snapshot();
 
     // Wrong actor command must be rejected with zero mutation.
-    assert!(sim.trace_decision(p1, Command::EndTurn).is_err());
+    assert!(sim.execute(p1, Command::EndTurn).is_err());
     assert_eq!(sim.state(), &before);
 
     // Invalid declare war before meeting must be rejected with zero mutation.
     assert!(
-        sim.trace_decision(
+        sim.execute(
             p0,
             Command::Diplomacy(DiplomacyOrder::DeclareWar { target: p1 })
         )
@@ -272,22 +272,22 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     ));
 
     // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
-    let report = sim
-        .trace_decision(
-            p0,
-            Command::Unit(UnitOrder::UpgradeUnit { unit: u_warrior }),
-        )
-        .unwrap();
+    let old = sim.state().players().get(p0).unwrap().units.clone();
+    sim.execute(
+        p0,
+        Command::Unit(UnitOrder::UpgradeUnit { unit: u_warrior }),
+    )
+    .unwrap();
     assert!(sim.state().units().get(u_warrior).is_none());
-    let replacement = report
+    let replacement = sim
+        .state()
+        .players()
+        .get(p0)
+        .unwrap()
+        .units
         .iter()
-        .find_map(|e| match e {
-            c6_sim::Observation::UnitUpgraded {
-                previous,
-                replacement,
-            } if *previous == u_warrior => Some(*replacement),
-            _ => None,
-        })
+        .copied()
+        .find(|id| !old.contains(id))
         .unwrap();
     assert_eq!(
         sim.state().units().get(replacement).unwrap().kind,

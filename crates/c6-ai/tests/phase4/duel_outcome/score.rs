@@ -131,11 +131,8 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
             sim.state().players().get(actor).unwrap().kind,
             PlayerKind::Major
         );
-        let result = sim.trace_decision(actor, Command::EndTurn).unwrap();
-        assert_eq!(
-            result,
-            replay.trace_decision(actor, Command::EndTurn).unwrap()
-        );
+        sim.execute(actor, Command::EndTurn).unwrap();
+        replay.execute(actor, Command::EndTurn).unwrap();
         assert_eq!(sim.state(), replay.state());
         if actor != last {
             assert!(sim.state().victory().is_none());
@@ -150,7 +147,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     assert_eq!(sim.state().phase(), Phase::Finished);
     let mut sim = restore(sim.state());
     assert_eq!(
-        sim.trace_decision(A, Command::EndTurn),
+        sim.execute(A, Command::EndTurn),
         Err(CommandError::GameFinished)
     );
     sim.execute(B, Command::OneMoreTurn).unwrap();

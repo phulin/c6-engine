@@ -1,12 +1,11 @@
-//! Public actions, reports and internal plans.
+//! Public actions and obligations.
 use super::{
     CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
     RaidOrder, ReligionOrder, UnitOrder,
 };
 use crate::combat::CombatError;
 use crate::movement::MoveError;
-use crate::state::ProductionItem;
-use c6_core::{CityId, CivicKind, PlayerId, PlotId, UnitId};
+use c6_core::{CityId, PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
 impl Command {
@@ -167,50 +166,4 @@ impl From<CombatError> for CommandError {
     fn from(e: CombatError) -> Self {
         Self::Combat(format!("{e:?}"))
     }
-}
-
-/// Unfiltered outcomes for opt-in replay diagnostics. Never returned by ordinary commands.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Observation {
-    Disaster(crate::state::disasters::Occurrence),
-    CityRebelled {
-        city: CityId,
-        previous_owner: PlayerId,
-        new_owner: PlayerId,
-    },
-    CombatResolved {
-        attacker: UnitId,
-        target_plot: PlotId,
-        outcome: crate::combat::CombatOutcome,
-    },
-    ProductionCompleted {
-        city: CityId,
-        item: ProductionItem,
-    },
-    CivicCompleted {
-        player: PlayerId,
-        civic: CivicKind,
-    },
-    WarDeclared {
-        aggressor: PlayerId,
-        target: PlayerId,
-    },
-    PeaceMade {
-        a: PlayerId,
-        b: PlayerId,
-    },
-    UnitUpgraded {
-        previous: UnitId,
-        replacement: UnitId,
-    },
-    /// Activation credit including carried production and item multipliers.
-    /// Both amounts are in 1/6400 production. Progress includes this
-    /// credit before a completion clears the account and caps overflow.
-    ProductionCredited {
-        city: CityId,
-        item: ProductionItem,
-        added: i64,
-        progress: i64,
-        cost_hundredths: i32,
-    },
 }

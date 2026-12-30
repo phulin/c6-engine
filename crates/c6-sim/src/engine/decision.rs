@@ -109,16 +109,4 @@ impl Simulator {
         let cursor = decision.cursor(&self.state, actor)?;
         self.execute_with_draws(actor, decision.command, cursor)
     }
-
-    /// Trace one decision for deterministic replay. Ordinary play never collects these.
-    pub fn trace_decision(
-        &mut self,
-        actor: PlayerId,
-        decision: impl Into<Decision>,
-    ) -> Result<Vec<crate::Observation>, CommandError> {
-        self.runtime.trace = Some(Vec::new());
-        let result = self.execute_decision(actor, decision.into());
-        let trace = self.runtime.trace.take().unwrap();
-        result.map(|_| trace)
-    }
 }

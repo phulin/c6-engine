@@ -32,8 +32,6 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     let mut live = Simulator::from_snapshot(s);
     let mut resumed = checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
-        sim.runtime_mut().trace = Some(vec![]);
-        let mut events = Vec::new();
         let last = sim
             .state()
             .players()
@@ -42,14 +40,12 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             .unwrap()
             .0;
         sim.advance_roster(last);
-        events.extend(sim.runtime_mut().take_trace());
         let s = sim.state();
         let event = s.climate().disasters.history.last().unwrap();
         assert_eq!(
             (event.source, event.severity, event.river),
             (Source::River, Severity::Minor, Some(1))
         );
-        assert!(events.contains(&crate::Observation::Disaster(*event)));
         assert_eq!(event.tiles_damaged, 1);
         assert!(s.board().is_improvement_pillaged(farm));
         // One volcano activity roll, one ticket, two damage rows, three yield rows. Every row

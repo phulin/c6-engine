@@ -14,7 +14,7 @@ mod tests;
 pub(crate) mod turn;
 mod validation;
 
-pub use commands::{Command, CommandError, Obligation, Observation};
+pub use commands::{Command, CommandError, Obligation};
 
 use crate::progression;
 use crate::runtime::SimRuntime;

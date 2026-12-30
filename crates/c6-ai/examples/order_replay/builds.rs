@@ -1,6 +1,6 @@
 //! Opening Duel city production. Keep amounts in 1/6400 production.
+use c6_sim::Simulator;
 use c6_sim::state::ProductionItem;
-use c6_sim::{Observation, Simulator};
 use serde_json::json;
 
 fn name(sim: &Simulator, item: ProductionItem) -> String {
@@ -14,39 +14,6 @@ fn name(sim: &Simulator, item: ProductionItem) -> String {
 
 fn precise(value: i32, fraction: u8) -> i64 {
     i64::from(value) * 64 + i64::from(fraction)
-}
-
-pub(super) fn credits(sim: &Simulator, events: &[Observation]) {
-    if std::env::var_os("C6_AUDIT_BUILDS").is_none() {
-        return;
-    }
-    for event in events {
-        if let c6_sim::Observation::ProductionCredited {
-            city,
-            item,
-            added,
-            progress,
-            cost_hundredths,
-        } = *event
-        {
-            let s = sim.state();
-            let c = s.cities().get(city).unwrap();
-            let done = events.contains(&c6_sim::Observation::ProductionCompleted { city, item });
-            println!(
-                "C6_CREDIT {}",
-                json!([
-                    s.turn(),
-                    c.owner,
-                    added,
-                    name(sim, item),
-                    progress,
-                    cost_hundredths,
-                    precise(c.production_overflow, c.overflow_fraction),
-                    done
-                ])
-            );
-        }
-    }
 }
 
 pub(super) fn round(sim: &Simulator) {

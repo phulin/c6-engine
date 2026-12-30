@@ -156,15 +156,11 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
         assert_eq!(f.defender_strength, expected);
         let mut rng = sim.state().rng().gameplay;
         let hit = combat::compute_damage(85, expected, rng.below(12) as i32, 100);
-        let result = sim
-            .trace_decision(
-                A,
-                Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
-            )
-            .unwrap();
-        assert!(result.iter().any(
-            |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{defender_damage,..},..} if *defender_damage==hit)
-        ));
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
+        )
+        .unwrap();
         assert_eq!(sim.state().rng().gameplay, rng);
         assert!(
             sim.runtime()

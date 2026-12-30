@@ -366,42 +366,6 @@ fn warrior_trained_by_harvest_waits_until_next_turn() {
 }
 
 #[test]
-fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
-    let mut s = duel();
-    let city = capital(&s, CHINA);
-    let item = ProductionItem::Building(BuildingKind::Monument);
-    let mut context = crate::SimRuntime::setup();
-    s.world_mut(&mut context).edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
-            item,
-            cost: 6000,
-            progress: 5900,
-            fraction: 0,
-        });
-        c.production_overflow = 200;
-    });
-    let mut sim = Simulator::from_snapshot(s);
-    sim.runtime_mut().trace = Some(vec![]);
-    let mut events = vec![];
-    sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_trace());
-    let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(BuildingKind::Monument));
-    // The previous overflow is credited but cannot overflow a second time.
-    let added = (i64::from(c.production_overflow) + 300) * 64 + i64::from(c.overflow_fraction);
-    let receipt = crate::Observation::ProductionCredited {
-        city,
-        item,
-        added,
-        progress: 5900 * 64 + added,
-        cost_hundredths: 6000,
-    };
-    let done = crate::Observation::ProductionCompleted { city, item };
-    let positions = [receipt, done].map(|event| events.iter().position(|e| *e == event).unwrap());
-    assert!(positions[0] < positions[1]);
-}
-
-#[test]
 fn activation_refreshes_luxuries_before_production_and_growth() {
     let r = stock_rules();
     let mut s = duel();

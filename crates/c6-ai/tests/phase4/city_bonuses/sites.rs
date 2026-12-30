@@ -131,7 +131,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             .add_envoys(B, C, 3);
         let mut sim = Simulator::from_snapshot(state);
         assert!(!allowed(&sim, other));
-        assert!(sim.trace_decision(A, build(other, minor)).is_err());
+        assert!(sim.execute(A, build(other, minor)).is_err());
         assert_eq!(sim.state().board().improvement(plot(4)), Some(site(minor)));
         assert_eq!(tile(sim.state(), plot(4)), before);
     }
@@ -220,7 +220,7 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
         )
     });
     let step = |sim: &mut Simulator, unit, x| {
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) }),
         )

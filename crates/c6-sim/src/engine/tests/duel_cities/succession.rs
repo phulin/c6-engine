@@ -105,8 +105,8 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
             city,
             disposition: CaptureDisposition::Keep,
         });
-        let report = resumed.trace_decision(ROME, keep.clone()).unwrap();
-        assert_eq!(sim.trace_decision(ROME, keep).unwrap(), report);
+        resumed.execute(ROME, keep.clone()).unwrap();
+        sim.execute(ROME, keep).unwrap();
         assert_eq!(sim.state(), resumed.state());
         assert_eq!(
             resumed.state().victory().map(|v| (v.winner, v.kind)),

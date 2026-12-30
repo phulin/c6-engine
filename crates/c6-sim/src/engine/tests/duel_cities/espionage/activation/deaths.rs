@@ -50,13 +50,12 @@ fn allocations(s: &GameState, owner: PlayerId, n: usize) -> Vec<usize> {
         .collect()
 }
 
-fn issue(sim: &mut Simulator, command: Command) -> Vec<crate::Observation> {
+fn issue(sim: &mut Simulator, command: Command) {
     let owner = sim.state().active_player();
     let mut other = loaded(sim.state());
-    let report = sim.trace_decision(owner, command.clone()).unwrap();
-    assert_eq!(other.trace_decision(owner, command).unwrap(), report);
+    sim.execute(owner, command.clone()).unwrap();
+    other.execute(owner, command).unwrap();
     assert_eq!(sim.state(), other.state());
-    report
 }
 
 #[test]
@@ -82,16 +81,17 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
         issue(&mut sim, Command::Unit(UnitOrder::Delete { unit: free }));
         for (unit, expected) in [(source, free_slot), (second, last + 1)] {
             let command = Command::Unit(UnitOrder::UpgradeUnit { unit });
-            let events = issue(&mut sim, command.clone());
-            let new = events
+            let old = sim.state().players().get(actor).unwrap().units.clone();
+            issue(&mut sim, command.clone());
+            let new = sim
+                .state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .units
                 .iter()
-                .find_map(|e| match *e {
-                    crate::Observation::UnitUpgraded {
-                        previous,
-                        replacement,
-                    } if previous == unit => Some(replacement),
-                    _ => None,
-                })
+                .copied()
+                .find(|id| !old.contains(id))
                 .unwrap();
             assert!(sim.validate(actor, &command).is_err());
             assert!(sim.state().units().get(unit).is_none());

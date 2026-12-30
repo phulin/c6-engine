@@ -172,8 +172,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     let recorded: [Command; 4] = bincode::deserialize(&bytes).unwrap();
     let turn = direct.state().turn();
     for (i, (order, stored)) in commands.into_iter().zip(recorded).enumerate() {
-        let events = direct.trace_decision(A, order).unwrap();
-        assert_eq!(replay.trace_decision(A, stored).unwrap(), events);
+        direct.execute(A, order).unwrap();
+        replay.execute(A, stored).unwrap();
         assert_eq!(direct.state(), replay.state());
         let s = direct.state();
         assert_eq!(s.turn(), turn);
@@ -181,10 +181,6 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(s.is_at_war(A, B));
             assert!(s.pending_victory().is_none());
         } else if i == 2 {
-            assert!(events.iter().any(
-                |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{city_captured:Some(id),..},..} if *id==target)
-            ));
-
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
             assert_eq!(s.pending_capture().unwrap().city, target);
             assert!(s.victory().is_none());
@@ -209,7 +205,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     ..agent(A, home)
                 })
             );
-            assert!(replay.trace_decision(A, Command::EndTurn).is_err());
+            assert!(replay.execute(A, Command::EndTurn).is_err());
             replay = restore(&replay);
         } else {
             let win = s.victory().unwrap();

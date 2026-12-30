@@ -5,13 +5,12 @@ use crate::state::income::{CENT, TICK};
 use crate::{CityOrder, ProgressionOrder};
 use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 
-fn issue(sim: &mut Simulator, cmd: Command) -> Vec<crate::Observation> {
+fn issue(sim: &mut Simulator, cmd: Command) {
     let actor = sim.state().active_player();
     let mut replay = checkpoint(sim.state());
-    let report = sim.trace_decision(actor, cmd.clone()).unwrap();
-    assert_eq!(report, replay.trace_decision(actor, cmd).unwrap());
+    sim.execute(actor, cmd.clone()).unwrap();
+    replay.execute(actor, cmd).unwrap();
     assert_eq!(sim.state(), replay.state());
-    report
 }
 
 fn bill(state: &GameState) -> i64 {
@@ -177,16 +176,20 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     for _ in 1..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
     }
-    let events = issue(
+    let old = sim.state().players().get(ROME).unwrap().units.clone();
+    issue(
         &mut sim,
         Command::Unit(UnitOrder::UpgradeUnit { unit: slinger }),
     );
-    let replacement = events
+    let replacement = sim
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .units
         .iter()
-        .find_map(|ev| match ev {
-            crate::Observation::UnitUpgraded { replacement, .. } => Some(*replacement),
-            _ => None,
-        })
+        .copied()
+        .find(|id| !old.contains(id))
         .unwrap();
     assert!(sim.state().diplomacy().is_levied(replacement));
     assert_eq!(bill(sim.state()), 0);

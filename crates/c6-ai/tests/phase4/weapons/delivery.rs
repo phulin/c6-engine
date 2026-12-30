@@ -193,7 +193,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
         let before = sim.snapshot();
         for x in [5, 9, 11, 13, 14] {
             assert!(
-                sim.trace_decision(
+                sim.execute(
                     A,
                     Command::Launch(Strike {
                         target: plot(x),
@@ -253,6 +253,6 @@ fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
     assert!(targets.contains(&strike.target));
     assert!(!targets.contains(&plot(5)));
     assert!(c6_sim::combat::weapons::project(sim.world(), A, strike).is_none());
-    assert!(sim.trace_decision(A, Command::Launch(strike)).is_err());
+    assert!(sim.execute(A, Command::Launch(strike)).is_err());
     assert_eq!(sim.state(), &before);
 }

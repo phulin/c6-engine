@@ -26,8 +26,8 @@ pub use diplomacy::congress::Order as CongressOrder;
 pub use economy::actions::BuilderAction;
 pub use engine::{
     CityOrder, CombatOrder, Command, CommandError, CultureOrder, Decision, DecisionDraws,
-    DiplomacyOrder, MovementOrder, Obligation, Observation, ProgressionOrder, RaidOrder,
-    ReligionOrder, ResearchMode, ResearchSelection, Simulator, TeamMatchError, UnitOrder,
+    DiplomacyOrder, MovementOrder, Obligation, ProgressionOrder, RaidOrder, ReligionOrder,
+    ResearchMode, ResearchSelection, Simulator, TeamMatchError, UnitOrder,
 };
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;

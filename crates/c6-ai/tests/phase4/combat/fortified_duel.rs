@@ -179,21 +179,12 @@ fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
         );
         let hp = inner(rng.below(12) as i32);
         let wall = raw(rng.below(12) as i32) * pct / 100;
-        let events = sim.trace_decision(A, melee(unit, f.target)).unwrap();
-        let actual = events.iter().find_map(|e| match e {
-            c6_sim::Observation::CombatResolved {
-                outcome:
-                    c6_sim::combat::CombatOutcome {
-                        defender_damage,
-                        wall_damage,
-                        attacker_damage,
-                        ..
-                    },
-                ..
-            } => Some((*defender_damage, *wall_damage, *attacker_damage)),
-            _ => None,
-        });
-        assert_eq!(actual, Some((hp, wall, reply)));
+        let start = sim.state().units().get(unit).unwrap().hp;
+        sim.execute(A, melee(unit, f.target)).unwrap();
+        assert_eq!(
+            sim.state().units().get(unit).unwrap().hp,
+            start - reply as i16
+        );
         let s = sim.state();
         assert_eq!(s.rng().gameplay, rng);
         let d = s.districts().get(f.fort).unwrap();
@@ -255,11 +246,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
         .unwrap()
         .forecast;
     assert!(hit.pillaged && hit.wall_damage > 0);
-    let events = sim.trace_decision(A, melee(unit, f.target)).unwrap();
-    assert!(events.iter().any(|e| matches!(e,
-        c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{wall_damage,city_captured: None,..},..}
-            if *wall_damage > 0
-    )));
+    sim.execute(A, melee(unit, f.target)).unwrap();
     let s = sim.state();
     assert!(s.units().get(guard).is_none());
     assert_eq!(s.units().get(unit).unwrap().plot, f.target);
