@@ -50,7 +50,9 @@ fn setup() -> (Simulator, CityId, PlotId) {
     for id in [A, B] {
         w.set_lifetime_culture(id, 3_000_000);
     }
-    { w.set_congress_next_session(370); };
+    {
+        w.set_congress_next_session(370);
+    };
     {
         for t in &r.techs {
             if !t.repeatable {
@@ -66,7 +68,11 @@ fn setup() -> (Simulator, CityId, PlotId) {
     {
         w.set_current_civic(A, None);
         w.set_gold(A, 3_000_000);
-        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+            30,
+        );
     };
     let title = GovernorPromotion::Contractor;
     let g = title.governor();

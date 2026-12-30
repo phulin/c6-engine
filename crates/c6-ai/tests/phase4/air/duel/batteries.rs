@@ -43,7 +43,9 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
     w.set_feature(deck, Feature::None);
     let settler = spawn_at(w, A, UnitKind::Settler, site);
     let city = lifecycle::apply_found_city(w, A, settler, site, "Watch".into());
-    w.set_city_outer_max_hp(city, 400); w.set_city_outer_hp(city, 400); w.set_city_strikes_remaining(city, 1);;
+    w.set_city_outer_max_hp(city, 400);
+    w.set_city_outer_hp(city, 400);
+    w.set_city_strikes_remaining(city, 1);
     w.set_highest_ranged_strength(A, 85);
     (city, reef, deck)
 }

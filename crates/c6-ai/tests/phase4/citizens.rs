@@ -27,7 +27,8 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
             plot: plot(4),
         },
     );
-    w.set_city_population(city, population); w.set_city_food_stored(city, 1000);;
+    w.set_city_population(city, population);
+    w.set_city_food_stored(city, 1000);
     for building in [
         BuildingKind::Library,
         BuildingKind::University,
@@ -75,7 +76,13 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
         let mut vacant = sim.snapshot();
         let mut runtime = c6_sim::SimRuntime::setup();
         let mut world = vacant.world_mut(&mut runtime);
-        let mut worked = world.state().cities().get(city).unwrap().worked_plots.clone();
+        let mut worked = world
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .worked_plots
+            .clone();
         worked.retain(|&tile| tile != p);
         world.set_city_workers(city, worked, Vec::new());
         let (_, pct) = economy::amenity_modifiers(economy::city_net_amenities(r, &vacant, city));

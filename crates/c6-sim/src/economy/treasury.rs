@@ -263,7 +263,7 @@ pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]
         };
         let mut sample = p.treasury_income;
         sample.excluding_trade = excluding_trade(gross, incoming, outgoing);
-        world.edit_player(actor, |player| player.set_treasury_income(sample));
+        world.set_treasury_income(actor, sample);
     }
 }
 

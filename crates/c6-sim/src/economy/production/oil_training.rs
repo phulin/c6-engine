@@ -40,14 +40,8 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         w.claim_plot_for_city(city, well);
         w.set_resource(well, oil);
         w.set_improvement(well, r.resource(oil).improvement);
-        w.edit_player(owner, |p| {
-            p.setup_facts()
-                .techs
-                .insert(r.resource(oil).reveal_tech.unwrap().index());
-            p.setup_facts()
-                .techs
-                .insert(def.prereq_tech.unwrap().index());
-        });
+        w.grant_tech(owner, r.resource(oil).reveal_tech.unwrap());
+        w.grant_tech(owner, def.prereq_tech.unwrap());
         economy::stockpile::collect_strategic_resources(&mut w, owner);
         let stock = |s: &GameState| s.players().get(owner).unwrap().strategic_amount(oil);
         assert_eq!(stock(w.state()), 3);
@@ -145,17 +139,13 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             .unwrap()
             .kind;
         w.add_city_building(city, academy);
-        w.edit_player(owner, |p| {
-            for civic in leader.formation_unlocks.unwrap().1 {
-                p.setup_facts().civics.insert(civic.index());
-            }
-            for def in [trebuchet, unit("bombard")] {
-                p.setup_facts()
-                    .techs
-                    .insert(def.prereq_tech.unwrap().index());
-            }
-            p.strategic_stock[ResourceKind::Oil.index()] = oil;
-        });
+        for civic in leader.formation_unlocks.unwrap().1 {
+            w.grant_civic(owner, civic);
+        }
+        for def in [trebuchet, unit("bombard")] {
+            w.grant_tech(owner, def.prereq_tech.unwrap());
+        }
+        w.set_strategic_stock(owner, ResourceKind::Oil, oil);
         let initial = ProductionItem::Formation {
             kind: trebuchet.kind,
             rank,

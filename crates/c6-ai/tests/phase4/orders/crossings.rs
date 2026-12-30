@@ -31,10 +31,13 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         for (unit, partner) in [(first, worker), (second, charge)] {
             w.link_escort(unit, partner);
             {
-                w.set_unit_standing_order(partner, StandingOrder::MoveTo {
-                    destination: plot(9),
-                    allow_attack: false,
-                })
+                w.set_unit_standing_order(
+                    partner,
+                    StandingOrder::MoveTo {
+                        destination: plot(9),
+                        allow_attack: false,
+                    },
+                )
             };
             w.set_waypoints(
                 partner,

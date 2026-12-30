@@ -44,7 +44,12 @@ fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
         belief("tithe"),
         belief("warrior_monks"),
     );
-    w.set_religion_belief(id, c6_rules::BeliefKind::Worship, Some(belief(key))); w.set_religion_belief(id, c6_rules::BeliefKind::Enhancer, Some(belief("holy_order")));
+    w.set_religion_belief(id, c6_rules::BeliefKind::Worship, Some(belief(key)));
+    w.set_religion_belief(
+        id,
+        c6_rules::BeliefKind::Enhancer,
+        Some(belief("holy_order")),
+    );
     (city, id)
 }
 fn set_gov(w: &mut WorldMut<'_>, key: &str) {
@@ -105,7 +110,12 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
     assert!(c.queue.is_empty() && c.suspended.is_empty() && c.has_operating_building(mosque));
     assert!(sim.validate(A, &buy(city, "mosque")).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_religion_belief(c.majority_religion().unwrap(), c6_rules::BeliefKind::Worship, Some(belief("pagoda")));
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_religion_belief(
+            c.majority_religion().unwrap(),
+            c6_rules::BeliefKind::Worship,
+            Some(belief("pagoda")),
+        );
     assert!(
         Simulator::from_snapshot(s)
             .validate(A, &buy(city, "pagoda"))
@@ -326,7 +336,8 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
     assert_eq!(sim.state().unit_grants(id).stored_promotions, 1);
     super::pilgrimage::next(&mut sim, A);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp_to_next_level(id);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_xp_to_next_level(id);
     let mut sim = Simulator::from_snapshot(s);
     let promotion = PlayerView::from_simulator(&sim, A)
         .unwrap()
@@ -569,9 +580,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         title(w, city, Title::Contractor, 5);
         {
             w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         };
         {
             w.set_gold(A, 200000);

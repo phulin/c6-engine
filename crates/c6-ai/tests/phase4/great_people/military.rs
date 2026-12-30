@@ -190,7 +190,8 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
         });
         let id = sim.state().players().get(A).unwrap().units[0];
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_formation(id, Rank::Corps);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_formation(id, Rank::Corps);
         assert!(
             Simulator::from_snapshot(s)
                 .validate(
@@ -584,11 +585,11 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         .unwrap()
         .0;
     w.record_great_person_past(c6_sim::state::great_people::Past {
-            cost: 0,
-            person,
-            turn: 1,
-            recipient: Some((A, other)),
-        });
+        cost: 0,
+        person,
+        turn: 1,
+        recipient: Some((A, other)),
+    });
     let both = Simulator::from_snapshot(s);
     let ship = sim.state().players().get(A).unwrap().units[0];
     let land = sim.state().players().get(A).unwrap().units[1];
@@ -630,7 +631,8 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     let mut state = sim.snapshot();
     for id in [guard, charge] {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(id, MovementPoints::ZERO);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(id, MovementPoints::ZERO);
     }
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
@@ -709,7 +711,8 @@ fn nihang_uses_current_owner_era_for_commanders() {
         (Era::Renaissance, 0),
     ] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_era(A, era);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_era(A, era);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(

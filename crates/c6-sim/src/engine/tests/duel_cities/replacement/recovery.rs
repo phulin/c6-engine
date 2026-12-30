@@ -82,9 +82,10 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
         let mut branch = s.clone();
         if steel {
             {
-                    branch
-                .world_mut(&mut context).grant_tech(CHINA, r.urban_defenses.unwrap().0)
-                };
+                branch
+                    .world_mut(&mut context)
+                    .grant_tech(CHINA, r.urban_defenses.unwrap().0)
+            };
         }
         let mut sim = ready(branch);
         let mut terms = conquest::peace_terms(sim.state(), ROME, CHINA).unwrap();
@@ -182,12 +183,15 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     let defender = spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
     {
         for key in ["battlecry", "commando", "urban_warfare", "elite_guard"] {
-            w.grant_unit_promotion(guard, r.promotions
+            w.grant_unit_promotion(
+                guard,
+                r.promotions
                     .iter()
                     .find(|p| p.key == key)
                     .unwrap()
                     .kind
-                    .index());
+                    .index(),
+            );
         }
         w.set_unit_attacks_remaining(guard, 2);
     };

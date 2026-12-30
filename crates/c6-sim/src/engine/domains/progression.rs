@@ -88,7 +88,7 @@ impl Dispatch<'_> {
             if let Some(sim) = dispatch.commit() {
                 let mut w = sim.world_mut();
                 if let Some(edit) = edit {
-                    w.edit_player(actor, |player| player.set_tech_queue(&edit));
+                    w.set_tech_queue(actor, &edit);
                 }
                 if w.state().phase() == crate::state::Phase::BarbarianResearch
                     && w.state().active_player() == actor
@@ -96,11 +96,9 @@ impl Dispatch<'_> {
                     sim.resume_barbarians(actor);
                 } else {
                     // A discovery during a raid cannot replay the opening.
-                    w.edit_player(actor, |p| {
-                        if p.kind == crate::state::PlayerKind::Barbarian {
-                            p.research_reports.clear();
-                        }
-                    });
+                    if w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian {
+                        w.clear_research_reports(actor);
+                    }
                     sim.settle_order(false);
                 }
             }
@@ -109,7 +107,7 @@ impl Dispatch<'_> {
         let set_civic = |edit: Option<Vec<CivicKind>>, dispatch: Self| {
             dispatch.edit(|w| {
                 let Some(edit) = edit else { return };
-                w.edit_player(actor, |player| player.set_civic_queue(&edit));
+                w.set_civic_queue(actor, &edit);
             })
         };
         let loadout = match *command {
@@ -207,10 +205,8 @@ impl Dispatch<'_> {
                     return Err("cannot purchase a policy unlock".into());
                 }
                 return self.edit(|w| {
-                    w.edit_player(actor, |player| {
-                        player.gold -= price;
-                        player.policy_unlocked_this_turn = true;
-                    });
+                    w.change_gold(actor, -price);
+                    w.set_policy_unlocked_this_turn(actor, true);
                 });
             }
             ProgressionOrder::ConsiderGovernment => {
@@ -218,9 +214,7 @@ impl Dispatch<'_> {
                     return Err("no pending government review".into());
                 }
                 return self.edit(|w| {
-                    w.edit_player(actor, |player| {
-                        player.government_review = crate::state::GovernmentReview::Considered
-                    });
+                    w.set_government_review(actor, crate::state::GovernmentReview::Considered);
                 });
             }
             ProgressionOrder::SetPolicies { ref policies } => Loadout::Auto(policies),

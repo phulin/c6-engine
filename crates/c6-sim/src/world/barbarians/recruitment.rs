@@ -227,8 +227,10 @@ impl Activation<'_, '_> {
         super::clans::refresh_conversion(w);
         let defender = self.defender(id);
         let scout = self.spawn(id, kind.scout(), 3, true);
-        self.world.set_tribe_defender(id, defender.unwrap_or(UnitId::NONE));
-        self.world.set_tribe_scout(id, scout.unwrap_or(UnitId::NONE));
+        self.world
+            .set_tribe_defender(id, defender.unwrap_or(UnitId::NONE));
+        self.world
+            .set_tribe_scout(id, scout.unwrap_or(UnitId::NONE));
     }
 
     fn advance(&mut self, id: TribeId) {
@@ -266,7 +268,15 @@ impl Activation<'_, '_> {
             }
         }
         let w = &mut *self.world;
-        w.set_tribe_recruitment_state(id, needed, scout, scout_turns, military_count, military_turns, 2);
+        w.set_tribe_recruitment_state(
+            id,
+            needed,
+            scout,
+            scout_turns,
+            military_count,
+            military_turns,
+            2,
+        );
         super::raids::activate_queue(w, id);
     }
 }

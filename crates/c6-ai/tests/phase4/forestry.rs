@@ -17,10 +17,13 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     assert_eq!(&state, sim.state());
     {
-            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(builder);
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(builder, false);
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(builder);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(builder, false);
+    };
     Simulator::from_snapshot(state)
 }
 
@@ -214,7 +217,17 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         w.set_turn(2);
         {
             w.set_climate_map_size(Some(MapSize::Duel));
-            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{weighted_q8:256,raw_q8:256},turn:Consumption::default()});
+            w.add_carbon_fuel(
+                A,
+                Fuel {
+                    resource: ResourceKind::Coal,
+                    total: Consumption {
+                        weighted_q8: 256,
+                        raw_q8: 256,
+                    },
+                    turn: Consumption::default(),
+                },
+            );
         };
         {
             w.grant_tech(A, TechKind::Mining);

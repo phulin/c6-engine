@@ -133,7 +133,7 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
         denounced(w, B, C, 10);
         {
             w.set_age(B, Age::Golden);
-                w.set_dedication(B, Dedication::ToArms);
+            w.set_dedication(B, Dedication::ToArms);
         };
         agreement(w, C, D, Some(Alliance::Cultural));
         w.set_met(A, E);
@@ -377,7 +377,7 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
                 denounced(w, A, C, 5);
                 {
                     w.set_age(A, Age::Golden);
-                w.set_dedication(A, Dedication::ToArms);
+                    w.set_dedication(A, Dedication::ToArms);
                 };
             }
         });

@@ -158,7 +158,7 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
             {
                 w.add_active_policy(A, PolicyKind::Agoge)
             };
-            w.set_city_production_overflow(city, stored);
+            w.set_city_production_overflow_stored(city, stored);
         });
         let item = Train(UnitKind::Warrior);
         set(&mut sim, city, item);
@@ -172,7 +172,7 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         {
             w.add_active_policy(A, PolicyKind::Agoge)
         };
-        w.set_city_production_overflow(city, 200);
+        w.set_city_production_overflow_stored(city, 200);
     });
     set(&mut sim, city, Train(UnitKind::Warrior));
     credit(&mut sim, city, 100);
@@ -181,9 +181,7 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
 
 #[test]
 fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
-    let (mut sim, city) = setup(|w, _| {
-        w.set_leader(A, Some(c6_rules::Leader::MansaMusa))
-    });
+    let (mut sim, city) = setup(|w, _| w.set_leader(A, Some(c6_rules::Leader::MansaMusa)));
     let item = Building(BuildingKind::Monument);
     set(&mut sim, city, item);
     // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
@@ -271,7 +269,7 @@ fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
         {
             w.add_active_policy(A, PolicyKind::Agoge)
         };
-        w.set_city_production_overflow(city, 500);
+        w.set_city_production_overflow_stored(city, 500);
     });
     let unit = Train(UnitKind::Warrior);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -294,7 +292,7 @@ fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
         v.production_turns(city, unit),
         Some((31 * 256 + rate - 1) / rate)
     );
-    let (sim, city) = setup(|w, city| w.set_city_production_overflow(city, 5000));
+    let (sim, city) = setup(|w, city| w.set_city_production_overflow_stored(city, 5000));
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()

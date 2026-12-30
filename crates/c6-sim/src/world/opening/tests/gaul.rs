@@ -269,7 +269,8 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
         (UnitKind::BatteringRam, false, 13 * 256),
     ] {
         let mut s = opening();
-        s.world_mut(&mut crate::SimRuntime::setup()).grant_tech(A, TechKind::Masonry);
+        s.world_mut(&mut crate::SimRuntime::setup())
+            .grant_tech(A, TechKind::Masonry);
         assert_eq!(
             s.players()
                 .get(A)
@@ -305,10 +306,8 @@ fn training_adds_culture_to_existing_inspiration_progress() {
     let mut s = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(A, |p| {
-        p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
-        p.set_current_civic(Some(CivicKind::Craftsmanship));
-    });
+    w.grant_civic(A, CivicKind::CodeOfLaws);
+    w.set_current_civic(A, Some(CivicKind::Craftsmanship));
     assert!(crate::progression::boost_civic(
         &mut w,
         A,

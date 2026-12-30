@@ -324,7 +324,7 @@ pub(super) mod tests {
         w.set_improvement(d, c6_core::ImprovementKind::FishingBoats);
         w.set_feature(f, Feature::Marsh);
         w.set_resource(PlotId::new(57), c6_core::ResourceKind::Wheat);
-        w.clear_city_workers(city);;
+        w.clear_city_workers(city);
         setup(&mut w, actor, city);
         visibility::refresh_all(&mut w);
         let sim = c6_sim::Simulator::from_snapshot(state.clone());
@@ -601,7 +601,13 @@ pub(super) mod tests {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
                 {
-                    w.set_resource_stock(actor, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 20)
+                    w.set_resource_stock(
+                        actor,
+                        c6_core::ResourceKind::new(
+                            (c6_core::ResourceKind::Aluminum.index()) as u16,
+                        ),
+                        20,
+                    )
                 };
             },
             |eval| {

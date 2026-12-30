@@ -443,7 +443,7 @@ fn record_event(
             world_first,
             era_score: points + bonus,
         };
-        world.edit_player(actor, |player| player.tourism.first_concert = Some(debut));
+        world.set_first_concert(actor, Some(debut));
     }
     if matches!(moment, Moment::Park { .. }) {
         world.record_park_created(actor);

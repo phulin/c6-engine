@@ -179,7 +179,8 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         assert!(sim.execute(A, change.clone()).is_err());
         assert_eq!(sim.state(), &state);
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, expected * 100);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_gold(A, expected * 100);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, change).unwrap();
         let p = sim.state().players().get(A).unwrap();
@@ -220,7 +221,11 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
             );
             assert!(progression::boost_tech(w, A, TechKind::IronWorking));
             {
-                assert_eq!(w.state().players().get(A).unwrap().tech_progress[TechKind::IronWorking.index()], boost * 100);
+                assert_eq!(
+                    w.state().players().get(A).unwrap().tech_progress
+                        [TechKind::IronWorking.index()],
+                    boost * 100
+                );
                 w.set_current_tech(A, Some(TechKind::IronWorking));
                 w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
             };
@@ -352,7 +357,11 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 26);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    26,
+                );
                 w.set_gold(A, 7000);
             };
             (city, unit)

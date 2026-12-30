@@ -119,7 +119,12 @@ impl Dispatch<'_> {
                     _ => {}
                 }
                 return self.edit(|w| {
-                    economy::purchases::purchase_with_payment(w, city, item, Some((currency,cost)));
+                    economy::purchases::purchase_with_payment(
+                        w,
+                        city,
+                        item,
+                        Some((currency, cost)),
+                    );
                 });
             }
             CityOrder::MoveProduction { city, from, .. }

@@ -63,11 +63,14 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
             [(A, 2), (B, 18)].map(|(owner, x)| {
                 found(w, owner, x);
                 {
-                    w.grant_civic(owner, if army {
+                    w.grant_civic(
+                        owner,
+                        if army {
                             CivicKind::Mobilization
                         } else {
                             CivicKind::Nationalism
-                        })
+                        },
+                    )
                 };
                 let kind = if naval {
                     UnitKind::Galley
@@ -149,8 +152,18 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         for rank in [1, 2, 2] {
-            w.recruit_spy(A, c6_sim::state::espionage::Spy { rank, ..Default::default() });
-            w.add_spy_choice(A, w.state().players().get(A).unwrap().espionage.spies.len() - 1, promotion);
+            w.recruit_spy(
+                A,
+                c6_sim::state::espionage::Spy {
+                    rank,
+                    ..Default::default()
+                },
+            );
+            w.add_spy_choice(
+                A,
+                w.state().players().get(A).unwrap().espionage.spies.len() - 1,
+                promotion,
+            );
         }
     }
     for (spy, points) in [(0, 0), (1, 2), (2, 1)] {
@@ -199,11 +212,11 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                     x,
                 );
                 w.record_great_person_past(c6_sim::state::great_people::Past {
-                        cost: 0,
-                        person,
-                        turn: 1,
-                        recipient: Some((A, gp)),
-                    });
+                    cost: 0,
+                    person,
+                    turn: 1,
+                    recipient: Some((A, gp)),
+                });
             }
             let victim = spawn(
                 w,

@@ -214,7 +214,13 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             if kind == UnitKind::Fighter {
                 w.base_aircraft(u, Base::Center(home));
                 {
-                    w.set_resource_stock(A, c6_core::ResourceKind::new((r.unit(kind).prereq_resource.unwrap().index()) as u16), 20)
+                    w.set_resource_stock(
+                        A,
+                        c6_core::ResourceKind::new(
+                            (r.unit(kind).prereq_resource.unwrap().index()) as u16,
+                        ),
+                        20,
+                    )
                 };
             }
             learn(w, u, key);
@@ -224,7 +230,10 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             {
                 w.set_unit_hp(u, 50);
                 w.set_unit_acted(u, acted);
-                w.set_unit_eligible_to_heal(u, !acted || matches!(key, "deck_crews" | "ground_crews"));
+                w.set_unit_eligible_to_heal(
+                    u,
+                    !acted || matches!(key, "deck_crews" | "ground_crews"),
+                );
             };
             units.push((u, key, hp));
         }

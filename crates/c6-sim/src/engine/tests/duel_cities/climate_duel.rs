@@ -291,18 +291,18 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
     let venue = Venue::Wonder(writing);
     w.add_city_venue(city, venue);
     w.insert_work(Work {
-            authorship: None,
-            relic: None,
-            artifact: None,
-            kind: WorkKind::Writing,
-            creator: c6_core::UnitId::NONE,
-            slot: Slot {
-                city,
-                venue,
-                index: 0,
-            },
-            movable_on: 0,
-        });
+        authorship: None,
+        relic: None,
+        artifact: None,
+        kind: WorkKind::Writing,
+        creator: c6_core::UnitId::NONE,
+        slot: Slot {
+            city,
+            venue,
+            index: 0,
+        },
+        movable_on: 0,
+    });
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, pyramids, None);
     w.set_unit_charges(builder, 1);
     climate::consume(
@@ -517,8 +517,17 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     // With one active volcano the deactivation roll precedes the event
     // draw. Remove river eligibility and target the first eruption interval.
     {
-        let river_ids: Vec<_> = w.state().climate().disasters.rivers.iter().map(|river| river.id).collect();
-        for id in river_ids { w.set_river_named(id, false); }
+        let river_ids: Vec<_> = w
+            .state()
+            .climate()
+            .disasters
+            .rivers
+            .iter()
+            .map(|river| river.id)
+            .collect();
+        for id in river_ids {
+            w.set_river_named(id, false);
+        }
         let mut volcanoes = w.state().climate().disasters.volcanoes.clone();
         volcanoes.truncate(1);
         volcanoes[0].named = true;
@@ -579,7 +588,11 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
         .unwrap();
     {
         w.add_disaster_history(event);
-        w.add_drought_record(Drought {history:0,active:true,plots});
+        w.add_drought_record(Drought {
+            history: 0,
+            active: true,
+            plots,
+        });
     };
     let repair = Command::Unit(UnitOrder::BuilderAction {
         builder,

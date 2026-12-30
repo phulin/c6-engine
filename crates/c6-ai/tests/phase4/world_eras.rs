@@ -127,7 +127,8 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     assert_eq!(sim.state().era_transition_turn(), Some(41));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_era(A, Era::Ancient);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_era(A, Era::Ancient);
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );

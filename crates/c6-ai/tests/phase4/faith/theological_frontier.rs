@@ -121,7 +121,8 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
             + r.building(BuildingKind::Temple).yields.faith)
             / 100;
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_plot_visible(A, SITE, false);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_plot_visible(A, SITE, false);
     let fog = Simulator::from_snapshot(s);
     let v = PlayerView::from_simulator(&fog, A).unwrap();
     let restricted = v
@@ -201,7 +202,10 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
             w.clear_city_faiths(city);
             w.add_city_religion_pressure(city, theirs, 250);
             w.add_city_religion_pressure(city, ours, 200);
-            assert_eq!(w.state().cities().get(city).unwrap().majority_religion(), Some(theirs));
+            assert_eq!(
+                w.state().cities().get(city).unwrap().majority_religion(),
+                Some(theirs)
+            );
             let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
             {
                 w.grant_unit_promotion(a, promotion("pilgrim").index());

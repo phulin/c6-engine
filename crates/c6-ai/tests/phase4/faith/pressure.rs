@@ -14,7 +14,9 @@ fn tied_remainders_go_to_later_entries_and_half_is_a_majority() {
         for (pop, expected, majority) in [(4, [1, 1, 2], Some(b)), (5, [1, 2, 2], None)] {
             w.set_city_population(home, pop);
             w.clear_city_faiths(home);
-            for id in [none, a, b] { w.add_city_religion_pressure(home, id, 100); }
+            for id in [none, a, b] {
+                w.add_city_religion_pressure(home, id, 100);
+            }
             let city = w.state().cities().get(home).unwrap();
             assert_eq!([none, a, b].map(|id| city.followers(id)), expected);
             assert_eq!(city.majority_religion(), majority);
@@ -30,7 +32,14 @@ fn growth_uses_previous_majority_and_shrinkage_keeps_pressure() {
         let faith = ReligionId::new(0);
         let rival = ReligionId::new(1);
         w.set_city_population(home, 3);
-        assert_eq!(w.state().cities().get(home).unwrap().pressure_q8(ReligionId::NONE), 150 * 256);
+        assert_eq!(
+            w.state()
+                .cities()
+                .get(home)
+                .unwrap()
+                .pressure_q8(ReligionId::NONE),
+            150 * 256
+        );
         w.add_city_religion_pressure(home, rival, 500);
         w.found_city_religion(home, faith);
         let city = w.state().cities().get(home).unwrap();
@@ -42,9 +51,12 @@ fn growth_uses_previous_majority_and_shrinkage_keeps_pressure() {
         assert_eq!(city.pressure_q8(faith), 650 * 256);
         assert!(city.initiated(faith));
         w.add_city_religion_pressure(home, rival, 101);
-        w.remove_city_other_religions(home, faith, 75);
-        assert_eq!(w.state().cities().get(home).unwrap().pressure_q8(rival), 101 * 64);
-        w.remove_city_other_religions(home, rival, 100);
+        w.remove_city_religion_pressure(home, faith, 75);
+        assert_eq!(
+            w.state().cities().get(home).unwrap().pressure_q8(rival),
+            101 * 64
+        );
+        w.remove_city_religion_pressure(home, rival, 100);
         let city = w.state().cities().get(home).unwrap();
         assert_eq!(city.pressure_q8(ReligionId::NONE), 150 * 256);
         assert!(!city.initiated(faith));
@@ -73,7 +85,8 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                     },
                 );
                 let d = w.state().board().district(plot(x)).unwrap();
-                w.set_district_pillaged(d, city == other); w.set_district_completed(d, city != unfinished);;
+                w.set_district_pillaged(d, city == other);
+                w.set_district_completed(d, city != unfinished);
             }
             {
                 w.set_dedication(A, c6_rules::Dedication::ExodusOfTheEvangelists);

@@ -287,7 +287,8 @@ fn raffles_gift_preserves_fractional_loyalty() {
     let (sim, city, gp) = minor("stamford_raffles", 5);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_loyalty_q8(city, 18532);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_loyalty_q8(city, 18532);
     let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, gp);
     let c = sim.state().cities().get(city).unwrap();
@@ -379,7 +380,8 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
     for pillaged in [false, true] {
         let mut state = state.clone();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(camp, pillaged);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_district_pillaged(camp, pillaged);
         let mut sim = Simulator::from_snapshot(state);
         activate(&mut sim, gp);
         let sites: Vec<_> = sim

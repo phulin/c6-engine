@@ -25,7 +25,7 @@ fn wonder_loss(
 ) {
     let cities = w.state().players().get(actor).unwrap().cities.clone();
     for city in cities {
-        w.adjust_wonder_rounding(city, start,end,ticks);
+        w.adjust_wonder_rounding(city, start, end, ticks);
     }
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
                     base.kind
                 };
                 for id in player.cities.clone() {
-                    w.adjust_construction_rounding(id, row.channel,kind,ticks);
+                    w.adjust_construction_rounding(id, row.channel, kind, ticks);
                 }
                 continue;
             }
@@ -110,7 +110,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
             if Evaluation::for_city(r, w.state(), actor, id).matches(&row.predicate) {
-                w.adjust_production_rounding(id, row.channel,ticks);
+                w.adjust_production_rounding(id, row.channel, ticks);
             }
         }
     }
@@ -126,37 +126,41 @@ fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
         .sum()
 }
 
-fn site_loss(w: &mut WorldMut<'_>, city: CityId, before:i32,power:Option<i32>) {
+fn site_loss(w: &mut WorldMut<'_>, city: CityId, before: i32, power: Option<i32>) {
     let r = w.rules();
-    crate::economy::power::update_building_power(w,city,power);
+    crate::economy::power::update_building_power(w, city, power);
     if before != 0 {
         let lost = before - space_policy(r, w.state(), city);
         if lost != 0 {
-            w.adjust_production_rounding(city,Channel::SpaceProductionPercent,lost);
+            w.adjust_production_rounding(city, Channel::SpaceProductionPercent, lost);
         }
     }
 }
 
 pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     let r = w.rules();
-    let before=space_policy(r,w.state(),city);let power=crate::economy::power::building_power(w,city);
-        if w.state()
-            .cities()
-            .get(city)
-            .unwrap()
-            .has_operating_building(k)
-        {
-            w.pillage_building(city, k);
-            crate::diplomacy::agendas::structure(w, city);
-            let b = r.building(k);
-            if b.power_demand > 0 {
-                w.set_city_power_consumer_changed(city, k);
-            }
+    let before = space_policy(r, w.state(), city);
+    let power = crate::economy::power::building_power(w, city);
+    if w.state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .has_operating_building(k)
+    {
+        w.pillage_building(city, k);
+        crate::diplomacy::agendas::structure(w, city);
+        let b = r.building(k);
+        if b.power_demand > 0 {
+            w.set_city_power_consumer_changed(city, k);
         }
-    site_loss(w,city,before,power);
+    }
+    site_loss(w, city, before, power);
 }
 
 pub(crate) fn remove_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     crate::diplomacy::agendas::structure(w, city);
-    let before=space_policy(w.rules(),w.state(),city);let power=crate::economy::power::building_power(w,city);w.remove_city_building(city,k);site_loss(w,city,before,power);
+    let before = space_policy(w.rules(), w.state(), city);
+    let power = crate::economy::power::building_power(w, city);
+    w.remove_city_building(city, k);
+    site_loss(w, city, before, power);
 }

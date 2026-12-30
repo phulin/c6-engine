@@ -90,8 +90,8 @@ fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
         w.set_met(A, B);
         for (id, points) in [(A, 5), (B, 3)] {
             for x in 0..23 {
-                    w.set_plot_discovered(id, c6_core::PlotId::new((x) as u32), true);
-                };
+                w.set_plot_discovered(id, c6_core::PlotId::new((x) as u32), true);
+            }
             let scout = spawn(w, id, UnitKind::Scout, 5);
             refresh(w);
             assert_eq!(score(w.state(), id), 0);
@@ -156,8 +156,8 @@ fn circumnavigation_first_goes_to_the_direct_observer_before_an_earlier_seat() {
         w.set_alliance_points(A, B, 320);
         for id in [A, B] {
             for x in 0..23 {
-                    w.set_plot_discovered(id, c6_core::PlotId::new((x) as u32), true);
-                };
+                w.set_plot_discovered(id, c6_core::PlotId::new((x) as u32), true);
+            }
         }
         spawn(w, B, UnitKind::Scout, 22);
         refresh(w);

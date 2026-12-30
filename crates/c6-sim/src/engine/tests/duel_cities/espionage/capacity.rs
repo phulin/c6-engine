@@ -23,12 +23,8 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
     let r = stock_rules();
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let agency = building("gov_spies");
-    w.edit_player(ROME, |p| {
-        p.setup_facts()
-            .civics
-            .insert(CivicKind::StateWorkforce.index());
-        p.set_government(c6_core::GovernmentKind::Monarchy);
-    });
+    w.grant_civic(ROME, CivicKind::StateWorkforce);
+    w.set_government(ROME, c6_core::GovernmentKind::Monarchy);
     let s = w.state();
     let p = s.players().get(ROME).unwrap();
     assert!(!p.has_civic(CivicKind::DiplomaticService));

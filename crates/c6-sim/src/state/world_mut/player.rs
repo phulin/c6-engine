@@ -80,39 +80,6 @@ impl WorldMut<'_> {
         true
     }
 
-    pub fn edit_player<R>(&mut self, id: PlayerId, edit: impl FnOnce(&mut Player) -> R) -> R {
-        self.try_edit_player(id, edit).expect("live player")
-    }
-
-    pub fn try_edit_player<R>(
-        &mut self,
-        id: PlayerId,
-        edit: impl FnOnce(&mut Player) -> R,
-    ) -> Option<R> {
-        let p = self.state.players.get_mut(id)?;
-        let inputs = |p: &Player| {
-            (
-                p.facts.clone(),
-                p.kind,
-                p.alive,
-                p.team,
-                p.city_state,
-                p.government_legacies,
-                p.policy_adjacencies.clone(),
-                p.transferred_bonuses.clone(),
-                p.free_luxuries.clone(),
-                p.cities.clone(),
-            )
-        };
-        let before = inputs(p);
-        let result = edit(p);
-        if inputs(p) == before {
-            self.state.touch_player(id);
-        } else {
-            self.refresh_player_effects(id);
-        }
-        Some(result)
-    }
     /// Losing or restoring a major can change imports and resource visibility for every minor.
     pub fn set_alive(&mut self, id: PlayerId, alive: bool) {
         let player = self.state.players.get_mut(id).unwrap();

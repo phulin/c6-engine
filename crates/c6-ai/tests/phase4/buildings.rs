@@ -366,11 +366,14 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
         let home = culture(w, city);
         let other = culture(w, nearby);
         {
-            w.grant_tech(A, r.techs
+            w.grant_tech(
+                A,
+                r.techs
                     .iter()
                     .find(|t| t.key == "electricity")
                     .unwrap()
-                    .kind)
+                    .kind,
+            )
         };
         assert_eq!(culture(w, city), home + 400);
         assert_eq!(culture(w, nearby), other);
@@ -552,7 +555,11 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
             }
             if let Some(res) = def.prereq_resource {
                 {
-                    w.set_resource_stock(A, c6_core::ResourceKind::new((res.index()) as u16), i32::from(def.resource_cost))
+                    w.set_resource_stock(
+                        A,
+                        c6_core::ResourceKind::new((res.index()) as u16),
+                        i32::from(def.resource_cost),
+                    )
                 };
             }
             let sites = if first == "hangar" {
@@ -677,10 +684,16 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         // and therefore is not one of the improved resource types.
         w.set_resource(plot(5), ResourceKind::Coal);
         {
-            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+            w.reveal_resource(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+            )
         };
         {
-            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16))
+            w.reveal_resource(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+            )
         };
         let collect = |w: &mut WorldMut<'_>| {
             w.clear_strategic_stock(A);
@@ -690,7 +703,10 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
                 .map(|k| p.strategic_amount(k))
         };
         assert_eq!(collect(w), [8, 0, 4]);
-        w.reveal_resource(A, c6_core::ResourceKind::new(ResourceKind::Horses.index() as u16));
+        w.reveal_resource(
+            A,
+            c6_core::ResourceKind::new(ResourceKind::Horses.index() as u16),
+        );
         assert_eq!(collect(w), [10, 4, 5]);
         w.set_improvement_pillaged(plot(7), true);
         assert_eq!(collect(w), [8, 0, 4]);
@@ -843,9 +859,10 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
         );
         w.add_city_building(city, BuildingKind::Library);
         {
-            w.grant_tech(A, r.building(BuildingKind::ResearchLab)
-                    .prereq_tech
-                    .unwrap())
+            w.grant_tech(
+                A,
+                r.building(BuildingKind::ResearchLab).prereq_tech.unwrap(),
+            )
         };
         assert!(
             economy::can_produce(r, w.state(), city, Building(BuildingKind::ResearchLab)).is_err()

@@ -187,7 +187,7 @@ fn first_move_explores_current_region_before_closer_other_land() {
             }
             let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, tile);
             w.set_remembered_plot(A, tile, m);
-                w.set_plot_discovered(A, tile, true);
+            w.set_plot_discovered(A, tile, true);
         }
         id
     });
@@ -241,9 +241,16 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
         spawn(w, A, UnitKind::Scout, 4);
         w.set_plot_discovered(A, c6_core::PlotId::new((3 * 24 + 12) as u32), true);
         for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
-            let mut event=Occurrence::new(1,source,Severity::Major,plot(x));event.end_turn=4;
-            let history=w.add_disaster_history(event);
-            w.add_storm_record(Storm{history,active:true,turn_end_plots:vec![event.plot],affected:vec![],name:None});
+            let mut event = Occurrence::new(1, source, Severity::Major, plot(x));
+            event.end_turn = 4;
+            let history = w.add_disaster_history(event);
+            w.add_storm_record(Storm {
+                history,
+                active: true,
+                turn_end_plots: vec![event.plot],
+                affected: vec![],
+                name: None,
+            });
         }
     });
     for s in [&sim, &restore(&sim)] {

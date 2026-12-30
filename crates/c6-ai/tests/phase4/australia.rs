@@ -24,7 +24,8 @@ fn australia(w: &mut WorldMut<'_>) {
 fn baseline(s: &GameState) -> GameState {
     let mut other = s.clone();
     other
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_leader(A, None);
     other
 }
 #[test]
@@ -67,7 +68,8 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
         );
         for (appeal, n) in [(1, 0), (2, 1), (3, 1), (4, 3)] {
             state
-                .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_engineer_appeal(city, appeal);
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_city_engineer_appeal(city, appeal);
             let delta = economy::city_yields(r, &state, city)
                 - economy::city_yields(r, &baseline(&state), city);
             let mut expected = Yields::ZERO;
@@ -216,11 +218,14 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
         .index();
     {
         w.grant_tech(A, c6_core::TechKind::new(steam as u16));
-        w.grant_civic(A, r.civics
+        w.grant_civic(
+            A,
+            r.civics
                 .iter()
                 .find(|c| c.key == "rapid_deployment")
                 .unwrap()
-                .kind);
+                .kind,
+        );
     };
     assert_eq!(y(&w), Yields::whole(6, 2, 0, 0, 0, 0));
     for &p in &ring[..2] {
@@ -305,7 +310,8 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
         let city = found(w, C, 8);
         w.transfer_city(city, B);
         w.set_alive(C, false);
-        w.set_city_hp(city, 1); w.set_city_original_capital(city, false);;
+        w.set_city_hp(city, 1);
+        w.set_city_original_capital(city, false);
         w.set_turn(2);
         w.set_war(B, A, true);
         w.set_turn(6);

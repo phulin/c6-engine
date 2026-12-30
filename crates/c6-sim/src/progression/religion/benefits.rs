@@ -97,26 +97,42 @@ pub(crate) fn nearby_pressure(
         let s = w.state();
         let protected = protected_religion(s, s.cities().get(id).unwrap());
         if let Some((faith, actor)) = loss.filter(|&(faith, _)| Some(faith) != protected) {
-            remove_pressure(w, id, Some(actor),faith,amount * 256);
+            remove_pressure(w, id, Some(actor), faith, amount * 256);
         }
         if let Some(faith) = gain.filter(|&faith| Some(faith) == protected || protected.is_none()) {
-            add_pressure(w, id,None,faith, amount.saturating_mul(256));
+            add_pressure(w, id, None, faith, amount.saturating_mul(256));
         }
     }
 }
 
-pub(crate) fn add_pressure(w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>,faith:ReligionId,amount:i32){
-    let Some(c)=w.cities().get(city) else {return};
-    let previous=Majority::of(c);
-    w.add_city_pressure_q8(city,faith,amount);
-    previous.spread(w,city,actor);
+pub(crate) fn add_pressure(
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    actor: Option<PlayerId>,
+    faith: ReligionId,
+    amount: i32,
+) {
+    let Some(c) = w.cities().get(city) else {
+        return;
+    };
+    let previous = Majority::of(c);
+    w.add_city_pressure_q8(city, faith, amount);
+    previous.spread(w, city, actor);
 }
 
-pub(crate) fn remove_pressure(w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>,faith:ReligionId,amount:i32){
-    let Some(c)=w.cities().get(city) else {return};
-    let previous=Majority::of(c);
-    w.remove_city_pressure_q8(city,faith,amount);
-    previous.spread(w,city,actor);
+pub(crate) fn remove_pressure(
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    actor: Option<PlayerId>,
+    faith: ReligionId,
+    amount: i32,
+) {
+    let Some(c) = w.cities().get(city) else {
+        return;
+    };
+    let previous = Majority::of(c);
+    w.remove_city_pressure_q8(city, faith, amount);
+    previous.spread(w, city, actor);
 }
 
 pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
@@ -130,7 +146,7 @@ pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     };
     let city = w.state().players().get(minor).unwrap().capital;
     if w.state().cities().get(city).is_some() {
-        add_pressure(w, city,Some(actor),rel,pressure.saturating_mul(256));
+        add_pressure(w, city, Some(actor), rel, pressure.saturating_mul(256));
     }
 }
 
@@ -164,11 +180,11 @@ fn population_signals(
 pub(crate) struct Majority(Option<ReligionId>, u16);
 
 impl Majority {
-    pub(crate) fn spread(self,w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>){
-        let before=(self.0,self.1);
-        self.changed(w,city);
-        if let Some(actor)=actor {
-            crate::diplomacy::statements::active_spread(w,city,actor,before);
+    pub(crate) fn spread(self, w: &mut WorldMut<'_>, city: CityId, actor: Option<PlayerId>) {
+        let before = (self.0, self.1);
+        self.changed(w, city);
+        if let Some(actor) = actor {
+            crate::diplomacy::statements::active_spread(w, city, actor, before);
         }
     }
     pub(crate) fn of(city: &crate::state::City) -> Self {

@@ -14,12 +14,15 @@ fn permit(w: &mut WorldMut<'_>) {
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
     let r = stock_rules();
-    w.append_city_order(city, ProductionOrder {
+    w.append_city_order(
+        city,
+        ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 100,
             fraction: 0,
-        });;
+        },
+    );
     {
         w.set_current_tech(A, Some(TechKind::Rocketry));
         w.set_current_civic(A, Some(r.civics.last().unwrap().kind));

@@ -31,10 +31,10 @@ fn reveal(w: &mut WorldMut<'_>, actor: PlayerId) {
         })
         .collect();
     for (i, memory) in memories.iter().copied().enumerate() {
-            w.set_plot_discovered(actor, c6_core::PlotId::new((i) as u32), true);
-            w.set_plot_visible(actor, c6_core::PlotId::new((i) as u32), true);
-            w.set_remembered_plot(actor, c6_core::PlotId::new((i) as u32), memory);
-        };
+        w.set_plot_discovered(actor, c6_core::PlotId::new((i) as u32), true);
+        w.set_plot_visible(actor, c6_core::PlotId::new((i) as u32), true);
+        w.set_remembered_plot(actor, c6_core::PlotId::new((i) as u32), memory);
+    }
 }
 
 fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) {
@@ -214,7 +214,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.transfer_city(dest, ROME);
-    w.set_city_trading_post_index(dest, ROME.index(), true);;
+    w.set_city_trading_post_index(dest, ROME.index(), true);
     let path = trade::prepare_route(r, w.state(), ROME, trader, dest)
         .unwrap()
         .path;

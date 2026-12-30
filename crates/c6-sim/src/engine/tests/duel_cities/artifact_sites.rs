@@ -92,8 +92,8 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         let plot = record.plot;
         let memory = visibility::snapshot_plot_for_player(r, w.state(), BOLOGNA, plot);
         w.set_plot_visible(BOLOGNA, plot, false);
-            w.set_plot_discovered(BOLOGNA, plot, true);
-            w.set_remembered_plot(BOLOGNA, plot, memory);
+        w.set_plot_discovered(BOLOGNA, plot, true);
+        w.set_remembered_plot(BOLOGNA, plot, memory);
     }
     for (i, (civic, resource)) in [(a.history, a.antiquity), (a.heritage, a.shipwreck)]
         .into_iter()
@@ -103,7 +103,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         let p = expected.plot;
         let mut memory = w.state().players().get(BOLOGNA).unwrap().remembered[p.index()];
         assert!(memory.resource.is_none());
-        w.edit_player(ROME, |player| player.set_current_civic(Some(civic)));
+        w.set_current_civic(ROME, Some(civic));
         assert_eq!(
             progression::credit_culture(&mut w, ROME, 1_000_000),
             Some(civic)

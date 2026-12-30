@@ -113,7 +113,8 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
     assert_eq!(sim.state().board().city_owner(plot(5)), Some(home));
     let mut baseline = sim.snapshot();
     baseline
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_leader(A, None);
     let diff =
         economy::city_yields(r, sim.state(), home) - economy::city_yields(r, &baseline, home);
     assert_eq!((diff.faith, diff.food), (200, 300));
@@ -125,7 +126,8 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .unwrap()
         .kind;
     doubled
-        .world_mut(&mut c6_sim::SimRuntime::setup()).add_active_policy(A, scripture);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .add_active_policy(A, scripture);
     let diff = economy::city_yields(r, &doubled, home) - economy::city_yields(r, sim.state(), home);
     assert_eq!((diff.faith, diff.food), (300, 300));
     assert_eq!(
@@ -173,7 +175,8 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     let aq = state.board().district(plot(4)).unwrap();
     let holy = state.board().district(plot(6)).unwrap();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(aq, true);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_district_pillaged(aq, true);
     assert_eq!(
         farm(sim.state()) - farm(&state),
         c6_core::Yields::whole(2, 0, 0, 0, 0, 0)
@@ -186,7 +189,8 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     );
     let before = farm(&state);
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(holy, true);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_district_pillaged(holy, true);
     assert_eq!(
         before - farm(&state),
         c6_core::Yields::whole(0, 0, 0, 0, 0, 1)
@@ -240,15 +244,18 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
     let base = tourism(&state);
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, 20);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_population(city, 20);
     assert_eq!(tourism(&state), base);
     {
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, c6_core::TechKind::Flight)
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_tech(A, c6_core::TechKind::Flight)
+    };
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, pop);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_city_population(city, pop);
         assert_eq!(tourism(&state) - base, extra);
         let culture = Evaluation::for_city(r, &state, A, city)
             .sum_yields(TargetKind::City, Channel::YieldFlat)
@@ -363,11 +370,9 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
 fn unique_unit_mask_preserves_word_boundaries_and_sorted_iteration_in_snapshots() {
     let bits = [0, 63, 64, 127, 128, 191];
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
-        {
-            for i in bits.into_iter().rev() {
-                assert!(w.grant_unique_unit_index(A, i));
-                assert!(!w.grant_unique_unit_index(A, i));
-            }
+        for i in bits.into_iter().rev() {
+            assert!(w.grant_unique_unit_index(A, i));
+            assert!(!w.grant_unique_unit_index(A, i));
         }
     });
     let json = serde_json::to_vec(sim.state()).unwrap();

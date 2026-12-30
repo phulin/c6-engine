@@ -100,7 +100,11 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), stock);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    stock,
+                );
             };
             (city, unit)
         });
@@ -139,14 +143,21 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                     w.grant_tech(A, TechKind::IronWorking);
                 };
                 {
-                    w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                    w.set_resource_stock(
+                        A,
+                        c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                        20,
+                    );
                 };
                 {
                     w.set_leader(A, Some(c6_rules::Leader::Matthias));
                 };
                 if let Some(key) = key {
                     {
-                        w.add_active_policy(A, r.policies.iter().find(|p| p.key == key).unwrap().kind);
+                        w.add_active_policy(
+                            A,
+                            r.policies.iter().find(|p| p.key == key).unwrap().kind,
+                        );
                     };
                 }
                 (unit, own, line)
@@ -168,7 +179,9 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         let mut context = c6_sim::SimRuntime::setup();
         for id in [unit, line] {
             {
-                state.world_mut(&mut context).set_unit_movement(id, MovementPoints::from_whole(2));
+                state
+                    .world_mut(&mut context)
+                    .set_unit_movement(id, MovementPoints::from_whole(2));
                 state.world_mut(&mut context).set_unit_acted(id, false);
             };
         }

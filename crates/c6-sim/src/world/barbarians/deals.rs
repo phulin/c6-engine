@@ -250,9 +250,18 @@ impl Plan {
                 crate::lifecycle::destroy_unit(w, old);
             }
         }
-        w.edit_player(actor, |player| player.gold -= 100 * i64::from(offer.gold));
+        w.change_gold(actor, -(100 * i64::from(offer.gold)));
         let turn = w.state().turn();
-        w.record_clan_transaction(tribe, ClanTransaction { player: actor, turn, deal: offer.deal, unit: offer.unit }, interval);
+        w.record_clan_transaction(
+            tribe,
+            ClanTransaction {
+                player: actor,
+                turn,
+                deal: offer.deal,
+                unit: offer.unit,
+            },
+            interval,
+        );
         if offer.deal == ClanDeal::Bribe {
             expel(w, barb, tribe, actor)
         }
@@ -312,7 +321,7 @@ mod tests {
             )
             .unwrap();
         clans::refresh_conversion(&mut w);
-        w.edit_player(actor, |player| player.gold = 50000);
+        w.set_gold(actor, 50000);
         let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
         w.set_turn(181);
         bribe(w.state()).unwrap().apply(&mut w);

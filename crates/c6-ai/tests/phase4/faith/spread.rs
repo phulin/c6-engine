@@ -47,7 +47,11 @@ fn moksha(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     {
         w.set_governor_assignment(owner, g, city);
 
-        w.set_governor_earned(owner, g, 1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit());
+        w.set_governor_earned(
+            owner,
+            g,
+            1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit(),
+        );
         w.add_governor_site(owner, g, city, g.turns_to_establish());
     };
 }
@@ -245,7 +249,8 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
         assert!(view.available_pantheons().is_empty());
         assert!(sim.validate(A, &cmd).is_err());
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_faith(A, price);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_faith(A, price);
         let mut sim = Simulator::from_snapshot(s);
         assert!(
             PlayerView::from_simulator(&sim, A)

@@ -95,15 +95,22 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
             w.add_unit_training(reinforcement, Training::JohnMonash);
         };
         {
-            w.grant_civic(A, r.civics
+            w.grant_civic(
+                A,
+                r.civics
                     .iter()
                     .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
                     .unwrap()
-                    .kind);
+                    .kind,
+            );
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 40);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                40,
+            );
             w.set_gold(A, 100_000);
         };
         (primary, reinforcement)
@@ -123,9 +130,11 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     assert_eq!(sim.state().unit_grants(reinforcement), Default::default());
     let mut s = sim.snapshot();
     {
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(primary, MovementPoints::ONE);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(primary, false);
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(primary, MovementPoints::ONE);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(primary, false);
+    };
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: primary }))
         .unwrap();

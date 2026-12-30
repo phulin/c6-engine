@@ -290,12 +290,20 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
             let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
             let duration = mission_duration(rules, state, actor, agent, mission);
             world.set_spy_moves_spent(actor, spy as usize, true);
-            world.set_spy_assignment(actor, spy as usize, Some(Assignment { siphon: 0, mission, completes: turn + duration }));
+            world.set_spy_assignment(
+                actor,
+                spy as usize,
+                Some(Assignment {
+                    siphon: 0,
+                    mission,
+                    completes: turn + duration,
+                }),
+            );
         }
         Order::Recall { spy } => {
             let player = world.state().players().get(actor).unwrap();
             let agent = player.espionage.spies[spy as usize].unwrap();
-            if let Some(mut post) = agent.station.filter(|s| s.assignment.is_some()) {
+            if agent.station.is_some_and(|s| s.assignment.is_some()) {
                 // Cancel clears the queue. Deactivate returns to the local
                 // center, dropping staged loot without refunding movement.
                 world.set_spy_assignment(actor, spy as usize, None);
@@ -333,7 +341,19 @@ fn dispatch(world: &mut WorldMut<'_>, actor: PlayerId, spy: u16, city: CityId) {
     let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
     let briefing::TravelTime { travel, establish } =
         briefing::journey(rules, state, actor, agent, target);
-    world.set_spy_station(actor, spy as usize, Some(Station { city, owner, assignment: Some(Assignment { siphon: 0, mission: Mission::Travel, completes: turn + travel + establish }) }));
+    world.set_spy_station(
+        actor,
+        spy as usize,
+        Some(Station {
+            city,
+            owner,
+            assignment: Some(Assignment {
+                siphon: 0,
+                mission: Mission::Travel,
+                completes: turn + travel + establish,
+            }),
+        }),
+    );
 }
 
 /// Deal::Item::Captive and ReturnAllCapturedSpies build a fresh returning
@@ -344,10 +364,18 @@ fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let capital = player.capital;
     let returning = player.espionage.spies[index].unwrap();
     restore_promotions(world, owner, returning);
-    world.set_spy_captured_by(owner,index,None);
-    world.set_spy_moves_spent(owner,index,false);
-    world.set_spy_choices(owner,index,Default::default());
-    world.set_spy_station(owner,index,Some(Station { city:capital, owner, assignment:None }));
+    world.set_spy_captured_by(owner, index, None);
+    world.set_spy_moves_spent(owner, index, false);
+    world.set_spy_choices(owner, index, Default::default());
+    world.set_spy_station(
+        owner,
+        index,
+        Some(Station {
+            city: capital,
+            owner,
+            assignment: None,
+        }),
+    );
 }
 
 fn effects(rules: &CompiledRules, spy: Spy) -> impl Iterator<Item = Effect> + '_ {
@@ -375,7 +403,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
         Mission::NeutralizeGovernor => {
             // Experience starts at level one, before this mission can earn a promotion.
             let turns = briefing::neutralization(world.state(), rank);
-            world.neutralize_governor(s.owner,s.city,turns);
+            world.neutralize_governor(s.owner, s.city, turns);
             crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }
         Mission::GreatWorkHeist => heist::transfer(world, actor, s),
@@ -387,15 +415,18 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                 .players()
                 .get(s.owner)
                 .is_some_and(|p| p.kind == PlayerKind::FreeCities);
-            {world.change_city_loyalty(s.city,briefing::loyalty_change(rank)*256);if free {world.accumulate_city_pressure(s.city,actor,i64::from(75+25*level)*256);}};
+            {
+                world.change_city_loyalty(s.city, briefing::loyalty_change(rank) * 256);
+                if free {
+                    world.accumulate_city_pressure(s.city, actor, i64::from(75 + 25 * level) * 256);
+                }
+            };
             crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }
         Mission::SiphonFunds => {
             if job.siphon > 0 {
                 {
-                    world.try_edit_player(actor, |p| {
-                        p.gold += i64::from(job.siphon) * 100;
-                    });
+                    world.change_gold(actor, i64::from(job.siphon) * 100);
                 }
                 world.add_city_siphoned_gold(s.city, job.siphon);
             }
@@ -466,7 +497,7 @@ pub(crate) fn promote_roster(world: &mut WorldMut<'_>, actor: PlayerId) {
         .collect();
     for index in eligible {
         let choices = progression::choices::spy(world, actor, kind);
-        world.set_spy_choices(actor,index,choices);
+        world.set_spy_choices(actor, index, choices);
     }
 }
 
@@ -523,7 +554,7 @@ pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
             if can_return {
                 return_captive(world, owner, i);
             } else {
-                world.remove_spy(owner,i);
+                world.remove_spy(owner, i);
             }
         }
     }
@@ -605,14 +636,24 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
                 );
             }
             if capital.is_some() {
-                world.set_spy_station(actor,index,Some(Station {city:capital,owner:actor,assignment:None}));
-            } else { world.remove_spy(actor,index); }
+                world.set_spy_station(
+                    actor,
+                    index,
+                    Some(Station {
+                        city: capital,
+                        owner: actor,
+                        assignment: None,
+                    }),
+                );
+            } else {
+                world.remove_spy(actor, index);
+            }
             continue;
         };
         restore_promotions(world, actor, spy);
         s.city = city;
         s.assignment = None;
-        world.set_spy_station(actor,index,Some(s));
+        world.set_spy_station(actor, index, Some(s));
     }
 }
 
@@ -628,7 +669,7 @@ pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index:
         && spy.escape.is_none()
         && spy.station.is_some_and(|s| s.assignment.is_some())
     {
-        world.set_spy_moves_spent(actor,index,true);
+        world.set_spy_moves_spent(actor, index, true);
     }
 }
 
@@ -647,7 +688,9 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     let restored = spy.moves_spent;
     spy.moves_spent = false;
     let Some((mut s, job)) = spy.station.and_then(|s| Some((s, s.assignment?))) else {
-        if restored { world.set_spy_moves_spent(actor,index,false); }
+        if restored {
+            world.set_spy_moves_spent(actor, index, false);
+        }
         return;
     };
     let mission = job.mission;
@@ -690,9 +733,11 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             }
         }
         if restored || spy.station != original_station {
-            world.set_spy_moves_spent(actor,index,false);
-            if spy.station != original_station { world.set_spy_station(actor,index,spy.station); }
-            world.set_spy_choices(actor,index,spy.choices);
+            world.set_spy_moves_spent(actor, index, false);
+            if spy.station != original_station {
+                world.set_spy_station(actor, index, spy.station);
+            }
+            world.set_spy_choices(actor, index, spy.choices);
         }
         return;
     }
@@ -758,18 +803,21 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         world.record_spy_mission(actor, record);
     }
     if escaping {
-        world.set_spy_escape(actor,index,spy.escape);
-        world.set_spy_moves_spent(actor,index,spy.moves_spent);
-        world.set_spy_choices(actor,index,spy.choices);
+        world.set_spy_escape(actor, index, spy.escape);
+        world.set_spy_moves_spent(actor, index, spy.moves_spent);
+        world.set_spy_choices(actor, index, spy.choices);
         return;
     }
-    if outcome == Outcome::Killed { world.remove_spy(actor,index); return; }
+    if outcome == Outcome::Killed {
+        world.remove_spy(actor, index);
+        return;
+    }
     let detected = matches!(outcome, Outcome::Captured);
-    world.set_spy_station(actor,index,(!detected).then_some(s));
-    world.set_spy_captured_by(actor,index,detected.then_some(s.owner));
-    world.set_spy_escape(actor,index,spy.escape);
-    world.set_spy_choices(actor,index,spy.choices);
-    world.set_spy_moves_spent(actor,index,spy.moves_spent);
+    world.set_spy_station(actor, index, (!detected).then_some(s));
+    world.set_spy_captured_by(actor, index, detected.then_some(s.owner));
+    world.set_spy_escape(actor, index, spy.escape);
+    world.set_spy_choices(actor, index, spy.choices);
+    world.set_spy_moves_spent(actor, index, spy.moves_spent);
 }
 
 /// Undetected successes deliberately leave the agent's civilization unknown.

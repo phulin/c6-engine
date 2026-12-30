@@ -213,8 +213,14 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
                 } else {
                     w.set_computer_difficulty(id, Some(difficulty));
                 }
-                assert_eq!(w.state().players().get(id).unwrap().human_difficulty, human.then_some(difficulty));
-                assert_eq!(w.state().players().get(id).unwrap().computer_difficulty(), (!human).then_some(difficulty));
+                assert_eq!(
+                    w.state().players().get(id).unwrap().human_difficulty,
+                    human.then_some(difficulty)
+                );
+                assert_eq!(
+                    w.state().players().get(id).unwrap().computer_difficulty(),
+                    (!human).then_some(difficulty)
+                );
             };
         }
         let s = w.state();
@@ -310,7 +316,9 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     let r = stock_rules();
     let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
-        w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_strikes_remaining(city, 1);
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 5))
     });
@@ -634,7 +642,8 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
     assert_eq!((city.owner, city.population), (B, 7));
     let mut control = restored.clone();
     control
-        .world_mut(&mut context).set_city_first_city_at_founding(replacement, false);
+        .world_mut(&mut context)
+        .set_city_first_city_at_founding(replacement, false);
     assert_eq!(
         economy::city_housing(r, restored, replacement)
             - economy::city_housing(r, &control, replacement),

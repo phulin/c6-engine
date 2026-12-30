@@ -89,7 +89,8 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
         let (sim, city, unit) = actions::setup("gustave_eiffel", None, harbor);
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_charges(unit, charges);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_charges(unit, charges);
         let mut sim = Simulator::from_snapshot(state);
         let item = ProductionItem::Wonder {
             kind: mausoleum(),
@@ -172,7 +173,8 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(unit, MovementPoints::ONE);
         let mut sim = Simulator::from_snapshot(s);
         actions::activate(&mut sim, unit);
         let item = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
@@ -263,7 +265,8 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                         500
                     );
                 }
-                s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
+                s.world_mut(&mut c6_sim::SimRuntime::setup())
+                    .set_unit_movement(unit, MovementPoints::ONE);
                 sim = Simulator::from_snapshot(s);
             }
         }

@@ -88,19 +88,7 @@ pub(crate) fn offer(w: &mut WorldMut<'_>, id: UnitId) {
 }
 
 pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: PromotionKind) {
-    {
-        w.try_edit_player(owner, |p| {
-            if let Some((_, n)) = p
-                .promotion_history
-                .iter_mut()
-                .find(|(k, _)| *k == promotion)
-            {
-                *n += 1;
-            } else {
-                p.promotion_history.push((promotion, 1));
-            }
-        });
-    }
+    w.record_promotion_choice(owner, promotion);
 }
 
 /// SetPromotion fires the same signal for a chosen promotion, a direct

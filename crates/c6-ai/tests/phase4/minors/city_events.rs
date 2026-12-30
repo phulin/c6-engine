@@ -109,7 +109,9 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
             w.set_war(A, C, true);
             w.set_city_walls(city, 100, 100);
             w.set_city_strikes(city, 1);
-            if kind == FreeCities { w.set_city_independent(city, Some(Box::new(FreeCity::default()))); }
+            if kind == FreeCities {
+                w.set_city_independent(city, Some(Box::new(FreeCity::default())));
+            }
             let unit = spawn(w, A, UnitKind::Warrior, 11);
             w.set_unit_hp(unit, 1);
             (city, unit)
@@ -173,7 +175,9 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
             strikes_remaining: 1,
             ..template
         });
-        w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
+        w.set_city_outer_max_hp(city, 100);
+        w.set_city_strikes_remaining(city, 1);
+        w.set_city_outer_hp(city, 100);
         w.set_war(C, A, true);
         let victim = spawn(w, A, UnitKind::Warrior, 8);
         let first = spawn(w, A, UnitKind::Warrior, 11);
@@ -226,7 +230,10 @@ fn free_city_assault_finishes_before_the_home_battery_is_visited() {
         found(w, B, 22);
         let city = found(w, C, 15);
         w.set_active_player(C);
-        w.set_city_independent(city, Some(Box::new(FreeCity::default()))); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1);;
+        w.set_city_independent(city, Some(Box::new(FreeCity::default())));
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
+        w.set_city_strikes_remaining(city, 1);
         let enemy = spawn(w, A, UnitKind::Warrior, 16);
         let captive = spawn(w, A, UnitKind::Builder, 8);
         spawn(w, C, UnitKind::Warrior, 9);

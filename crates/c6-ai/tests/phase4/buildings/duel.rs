@@ -6,10 +6,12 @@ use c6_rules::{CityState, Leader, great_people::actions::Legacy};
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
     {
-        w.set_active_policies(A, keys
-            .iter()
-            .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
-            .collect())
+        w.set_active_policies(
+            A,
+            keys.iter()
+                .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
+                .collect(),
+        )
     };
 }
 
@@ -159,7 +161,9 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             ] {
                 w.retire_person(A, legacy);
             }
-            w.set_city_population(city, population); w.set_city_luxury_amenities(city, 6); w.set_city_power_supplied(city, supplied);;
+            w.set_city_population(city, population);
+            w.set_city_luxury_amenities(city, 6);
+            w.set_city_power_supplied(city, supplied);
             cards(w, &["rationalism"]);
             let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
             let base = science(w);
@@ -243,9 +247,10 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         w.set_district_pillaged(id, true);
         let repair = RepairBuilding(BuildingKind::Amphitheater);
         {
-            w.grant_civic(A, r.building(BuildingKind::Amphitheater)
-                    .prereq_civic
-                    .unwrap())
+            w.grant_civic(
+                A,
+                r.building(BuildingKind::Amphitheater).prereq_civic.unwrap(),
+            )
         };
         assert!(economy::can_produce(r, w.state(), city, repair).is_err());
         assert_eq!(culture(w), baseline - 400);
@@ -281,12 +286,16 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         w.set_natural_wonder(plot(5), c6_core::NaturalWonderKind::new(volcano as u16));
         assert_eq!(center(w).production, production + 100);
         let ring = w.state().board().geometry().neighbors_raw(p);
-        w.clear_city_workers(city);;
+        w.clear_city_workers(city);
         let before = economy::city_yields(r, w.state(), city);
         {
             let mut plots = [p; 7];
             plots[1..].copy_from_slice(&ring);
-            w.add_drought_record(c6_sim::state::disasters::Drought {history:0,active:true,plots});
+            w.add_drought_record(c6_sim::state::disasters::Drought {
+                history: 0,
+                active: true,
+                plots,
+            });
         };
         assert_eq!(center(w).food, 100);
         assert_eq!(
@@ -321,12 +330,17 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
         w.complete_wonder(r.suzerainty_wonder.unwrap(), home, plot(2));
         w.retire_person(A, Legacy::Libraries);
         cards(w, &["rationalism"]);
-        w.set_city_population(home, 15); w.set_city_luxury_amenities(home, 6); w.set_city_queue(home, vec![c6_sim::state::ProductionOrder {
+        w.set_city_population(home, 15);
+        w.set_city_luxury_amenities(home, 6);
+        w.set_city_queue(
+            home,
+            vec![c6_sim::state::ProductionOrder {
                 item: Building(BuildingKind::Monument),
                 cost: 6000,
                 progress: 0,
                 fraction: 0,
-            }]);;
+            }],
+        );
         home
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -352,7 +366,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
         economy::city_yields(r, w.state(), home).production - base.production,
         575
     );
-    w.set_city_order_item(home, 0, Unit(UnitKind::Warrior));;
+    w.set_city_order_item(home, 0, Unit(UnitKind::Warrior));
     assert_eq!(
         economy::building_output(r, w.state(), home, BuildingKind::Factory)
             .unwrap()
@@ -435,12 +449,15 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     {
         w.set_current_civic(B, Some(c6_core::CivicKind::CodeOfLaws))
     };
-    w.set_city_queue(home, vec![c6_sim::state::ProductionOrder {
+    w.set_city_queue(
+        home,
+        vec![c6_sim::state::ProductionOrder {
             item: Unit(UnitKind::Builder),
             cost: 5000,
             progress: 0,
             fraction: 0,
-        }]);
+        }],
+    );
     let resume = |s: &GameState| {
         Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
     };

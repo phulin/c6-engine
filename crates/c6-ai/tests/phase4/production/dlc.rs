@@ -106,7 +106,8 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
     .unwrap();
     assert!(sim.state().units().get(u).unwrap().can_promote());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(u, 0);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_xp(u, 0);
     sim = Simulator::from_snapshot(s);
     for x in [6, 5] {
         sim.execute(

@@ -20,9 +20,9 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
         })
         .collect();
     for &(p, m) in &corridor {
-            w.set_plot_discovered(C, p, true);
-            w.set_remembered_plot(C, p, m);
-        };
+        w.set_plot_discovered(C, p, true);
+        w.set_remembered_plot(C, p, m);
+    }
     {
         w.set_current_tech(C, Some(c6_core::TechKind::Rocketry));
     };
@@ -62,24 +62,31 @@ fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_citi
             let one = found(w, C, 7);
             let two = found(w, C, 15);
             activate(w, 1);
-            w.set_city_queue(one, vec![ProductionOrder {
+            w.set_city_queue(
+                one,
+                vec![ProductionOrder {
                     item,
                     cost: 4000,
                     progress: 0,
                     fraction: 0,
-                }]);
+                }],
+            );
             (one, two)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.production_cost(one, item).is_some(), kind != FreeCities);
         assert!(v.production_cost(two, item).is_none());
         let sim = edit(&sim, 0, |w| {
-            w.insert_city_order(one, 0, ProductionOrder {
-                        item: ProductionItem::Unit(UnitKind::Warrior),
-                        cost: 4000,
-                        progress: 0,
-                        fraction: 0,
-                    });;
+            w.insert_city_order(
+                one,
+                0,
+                ProductionOrder {
+                    item: ProductionItem::Unit(UnitKind::Warrior),
+                    cost: 4000,
+                    progress: 0,
+                    fraction: 0,
+                },
+            );
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.production_cost(two, item).is_some(), kind != FreeCities);
@@ -125,9 +132,7 @@ fn restored_trader_revalidates_capacity_before_second_dispatch() {
             destination: west
         })
     );
-    let limited = edit(&sim, 0, |w| {
-        w.set_trade_capacity(C, 1)
-    });
+    let limited = edit(&sim, 0, |w| w.set_trade_capacity(C, 1));
     assert!(!matches!(
         choose(&limited, &mut restored),
         Command::Unit(UnitOrder::EstablishTradeRoute { .. })
@@ -281,10 +286,10 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
         (spawn(w, C, UnitKind::Trader, 8), city)
     });
     let restricted = edit(&sim, 0, |w| {
-        { w.push_congress_resolution(Resolution {
-                target: Target::Trade(A),
-                support: false,
-            }); }
+        w.push_congress_resolution(Resolution {
+            target: Target::Trade(A),
+            support: false,
+        });
     });
     let send = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader,
@@ -410,7 +415,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
         found(w, A, 2);
         found(w, A, 17);
         let origin = found(w, C, 12);
-        w.set_city_trading_post_index(old, C.index(), true);;
+        w.set_city_trading_post_index(old, C.index(), true);
         activate(w, 0);
         spawn(w, C, UnitKind::Warrior, 6);
         (target, origin, spawn(w, C, UnitKind::Trader, 12))

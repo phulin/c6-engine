@@ -54,8 +54,8 @@ pub(crate) fn answer(
         w.set_representation(sender, host, Representation::None);
         return false;
     }
-    w.edit_player(sender, |player| player.gold -= amount);
-    w.edit_player(host, |player| player.gold += amount);
+    w.change_gold(sender, -(amount));
+    w.change_gold(host, amount);
     w.set_representation(sender, host, Representation::Present(kind));
     use super::intelligence::gossip::{Gossip, notify};
     notify(

@@ -28,10 +28,13 @@ impl Simulator {
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
             {
-                world.set_unit_standing_order(id, crate::state::StandingOrder::HeldStrike {
-                    device: strike.device,
-                    plot: strike.target,
-                })
+                world.set_unit_standing_order(
+                    id,
+                    crate::state::StandingOrder::HeldStrike {
+                        device: strike.device,
+                        plot: strike.target,
+                    },
+                )
             };
             return;
         }

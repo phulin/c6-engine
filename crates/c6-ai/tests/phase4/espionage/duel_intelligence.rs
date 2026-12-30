@@ -45,12 +45,15 @@ fn setup() -> GameState {
         if owner == C || owner == ZANZIBAR {
             continue;
         }
-        w.append_city_order(city, ProductionOrder {
+        w.append_city_order(
+            city,
+            ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Spy),
                 cost: 22500,
                 progress: 0,
                 fraction: 0,
-            });;
+            },
+        );
         {
             for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
                 w.grant_civic(owner, civic.kind);
@@ -118,7 +121,9 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     };
     let third = promotion(SpyEffect::Escape(4));
     w.set_spy_rank(A, 0, 2);
-    for effect in [SpyEffect::GlobalDefense(1), SpyEffect::GlobalOffense(1)] { w.add_spy_promotion_choice(A, 0, promotion(effect)); }
+    for effect in [SpyEffect::GlobalDefense(1), SpyEffect::GlobalOffense(1)] {
+        w.add_spy_promotion_choice(A, 0, promotion(effect));
+    }
     w.add_spy_choice(A, 0, third);
     let mut s = restore(&state);
     dispatch(&mut s, A, B);

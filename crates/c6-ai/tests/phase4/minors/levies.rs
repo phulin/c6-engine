@@ -53,7 +53,8 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
     assert_eq!(sim.state(), &before);
     let mut state = before;
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, 2601);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_gold(A, 2601);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, borrow()).unwrap();
     let s = sim.state();
@@ -81,17 +82,23 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
             w.set_unit_hp(old, 48);
             w.set_unit_level(old, 1);
             w.set_unit_xp(old, w.unit(old).xp_for_next_level());
-            w.grant_unit_promotion(old, r.promotions
+            w.grant_unit_promotion(
+                old,
+                r.promotions
                     .iter()
                     .find(|p| p.unit_class == r.unit(UnitKind::Warrior).class)
                     .unwrap()
                     .kind
-                    .index());
+                    .index(),
+            );
             w.set_unit_fortified_turns(old, 2);
-            w.set_unit_standing_order(old, StandingOrder::MoveTo {
-                destination: plot(9),
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                old,
+                StandingOrder::MoveTo {
+                    destination: plot(9),
+                    allow_attack: false,
+                },
+            );
         };
         w.set_waypoints(
             old,
@@ -201,10 +208,13 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
     assert!(state.units().get(plane).is_none() && state.flight(new).is_none());
     assert_eq!(state.units().get(new).unwrap().plot, plot(10));
     {
-            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(new);
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(new, false);
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(new);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(new, false);
+    };
     let mut sim = Simulator::from_snapshot(state);
     let order = Order::Rebase {
         unit: new,
@@ -310,14 +320,20 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                20,
+            );
         };
         let old = spawn(w, C, UnitKind::Warrior, 13);
         {
             w.set_unit_hp(old, 72);
             w.set_unit_level(old, 1);
             w.set_unit_xp(old, 24);
-            w.grant_unit_promotion(old, r.promotions
+            w.grant_unit_promotion(
+                old,
+                r.promotions
                     .iter()
                     .find(|p| {
                         p.unit_class == r.unit(UnitKind::Warrior).promotion_class
@@ -325,17 +341,21 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
                     })
                     .unwrap()
                     .kind
-                    .index());
+                    .index(),
+            );
         };
     });
     sim.execute(A, borrow()).unwrap();
     let unit = sim.state().diplomacy().levies()[0].units[0];
     let mut state = sim.snapshot();
     {
-            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(unit);
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(unit, false);
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(unit);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(unit, false);
+    };
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();

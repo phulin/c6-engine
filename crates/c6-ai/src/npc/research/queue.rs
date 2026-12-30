@@ -398,7 +398,9 @@ mod tests {
             let mut state = sim.snapshot();
             let mut context = c6_sim::SimRuntime::setup();
             {
-                state.world_mut(&mut context).set_military_strength_without_gold(me, strength)
+                state
+                    .world_mut(&mut context)
+                    .set_military_strength_without_gold(me, strength)
             };
             let sim = Simulator::from_snapshot(state);
             let v = PlayerView::from_simulator(&sim, me).unwrap();

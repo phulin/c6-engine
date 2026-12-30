@@ -345,10 +345,7 @@ fn engineers_legions_and_toa_can_clear_woods_but_harvesting_needs_a_civilian() {
             found(w, B, 16);
             w.grant_tech(A, TechKind::Mining);
             {
-                w.grant_tech(A, r.resource(ResourceKind::Wheat)
-                        .harvest
-                        .unwrap()
-                        .tech)
+                w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech)
             };
             w.set_feature(plot(3), Feature::Woods);
             w.set_resource(plot(1), ResourceKind::Wheat);

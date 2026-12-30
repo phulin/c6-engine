@@ -13,12 +13,16 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
         let city = found(w, A, 2);
         let other = found(w, B, 17);
         for (id, owner) in [(city, A), (other, B)] {
-            w.set_city_population(id, 3); w.append_city_order(id, ProductionOrder {
+            w.set_city_population(id, 3);
+            w.append_city_order(
+                id,
+                ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                });;
+                },
+            );
             {
                 w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
                 w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
@@ -295,7 +299,9 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
                 },
             );
             w.add_city_building(city, BuildingKind::Library);
-            w.add_city_building_plot(city, (BuildingKind::Library, plot(3))); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+            w.add_city_building_plot(city, BuildingKind::Library, plot(3));
+            w.set_city_outer_hp(city, 100);
+            w.set_city_outer_max_hp(city, 100);
             if protected {
                 let promotion = c6_rules::GovernorPromotion::ReinforcedMaterials;
                 let g = promotion.governor();
@@ -339,7 +345,17 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.set_feature(plot(4), Feature::Volcano);
         {
             w.set_climate_map_size(Some(MapSize::Duel));
-            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
+            w.add_carbon_fuel(
+                A,
+                Fuel {
+                    resource: ResourceKind::Coal,
+                    total: Consumption {
+                        raw_q8: 256000,
+                        weighted_q8: 256000,
+                    },
+                    turn: Default::default(),
+                },
+            );
         };
     });
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) < 52), None);
@@ -368,7 +384,8 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
         );
         let fort = w.state().board().district(plot(3)).unwrap();
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         fort
     });
     let d = roll_round(&mut sim, |rng| (26..45).contains(&rng.below(2000))).unwrap();

@@ -31,7 +31,9 @@ fn setup(w: &mut WorldMut<'_>) {
     w.set_met(A, C);
     w.set_turn(30);
     w.set_world_era(Era::Medieval);
-    { w.set_congress_next_session(110); };
+    {
+        w.set_congress_next_session(110);
+    };
 }
 fn active(sim: &Simulator, kind: Kind) -> Simulator {
     let mut sim = branch(sim, A, |_| {});
@@ -225,7 +227,9 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
         w.add_city_religion_pressure(city, own, 10000);
-        { w.set_emergency_progress(k, 14); };
+        {
+            w.set_emergency_progress(k, 14);
+        };
     });
     let sim = step(&sim, 48);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
@@ -284,7 +288,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
     let sim = branch(&sim, B, |w| {
         w.set_turn(201);
         w.save_player_score(A, 201, initial);
-        w.change_city_population(b, 1);;
+        w.change_city_population(b, 1);
     });
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
     let sim = branch(&sim, A, |w| w.set_turn(202));
@@ -296,7 +300,7 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
     let (sim, ()) = scenario(&[MAJOR; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 14);
-        w.change_city_population(a, 1);;
+        w.change_city_population(a, 1);
         w.add_city_building(b, BuildingKind::Monument);
         w.set_turn(201);
     });

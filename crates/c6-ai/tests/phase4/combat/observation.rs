@@ -138,7 +138,8 @@ fn forward_observers_and_drone_combine_against_walls_at_four_hexes() {
         found(w, A, 1);
         let city = found(w, B, 9);
         w.set_war(A, B, true);
-        w.set_city_outer_max_hp(city, 200); w.set_city_outer_hp(city, 200);;
+        w.set_city_outer_max_hp(city, 200);
+        w.set_city_outer_hp(city, 200);
         let gun = spawn(w, A, kind("artillery"), 5);
         veteran(
             w,

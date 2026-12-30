@@ -66,10 +66,13 @@ fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new
         found(w, B, 21);
         let city = found(w, C, 10);
         let builder = spawn(w, C, UnitKind::Builder, 10);
-        w.set_city_identity_independent(city, Some(Box::new(c6_sim::state::entities::FreeCity {
+        w.set_city_identity_independent(
+            city,
+            Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![builder],
                 ..Default::default()
-            })));
+            })),
+        );
         w.set_improvement(plot(11), ImprovementKind::Farm);
         w.set_improvement_pillaged(plot(11), true);
         w.set_active_player(C);
@@ -224,7 +227,8 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             walls: vec![BuildingKind::AncientWalls],
             ..Default::default()
         };
-        w.set_city_independent(home, Some(Box::new(force))); w.set_city_identity_accumulated(home, vec![(A, 100), (B, 200)]);;
+        w.set_city_independent(home, Some(Box::new(force)));
+        w.set_city_identity_accumulated(home, vec![(A, 100), (B, 200)]);
         w.grant_tech(C, TechKind::Masonry);
         w.record_aggressor(plot(8), A);
         w.set_active_player(C);
@@ -303,10 +307,13 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
         let guard = spawn(w, B, UnitKind::Warrior, 10);
         let other = spawn(w, B, UnitKind::Warrior, 18);
         for (city, unit) in [(home, guard), (neighbor, other)] {
-            w.set_city_identity_independent(city, Some(Box::new(c6_sim::state::entities::FreeCity {
+            w.set_city_identity_independent(
+                city,
+                Some(Box::new(c6_sim::state::entities::FreeCity {
                     roster: vec![unit],
                     ..Default::default()
-                })));
+                })),
+            );
         }
         w.record_aggressor(plot(10), C);
         w.set_city_loyalty(home, 1);
@@ -415,10 +422,13 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
         found(w, B, 21);
         let home = found(w, C, 10);
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        w.set_city_identity_independent(home, Some(Box::new(c6_sim::state::entities::FreeCity {
+        w.set_city_identity_independent(
+            home,
+            Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![unit],
                 ..Default::default()
-            })));
+            })),
+        );
         w.set_active_player(C);
         (home, unit)
     });
@@ -556,12 +566,14 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             w.set_highest_ranged_strength(C, 40);
         };
 
-        { w.push_congress_resolution(c6_sim::state::congress::Resolution {
-                    target: c6_sim::state::congress::Target::District(
-                        c6_core::DistrictKind::CityCenter,
-                    ),
-                    support: true,
-                }); };
+        {
+            w.push_congress_resolution(c6_sim::state::congress::Resolution {
+                target: c6_sim::state::congress::Target::District(
+                    c6_core::DistrictKind::CityCenter,
+                ),
+                support: true,
+            });
+        };
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {
@@ -573,11 +585,20 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             w.add_city_building(id, BuildingKind::AncientWalls);
             w.add_city_building(id, BuildingKind::Granary);
             w.set_city_population(id, 4);
-            w.set_city_independent(id, Some(Box::new(FreeCity {
-                walls: if id == old { vec![BuildingKind::MedievalWalls] } else { vec![] },
-                ..Default::default()
-            })));
-            if id == new { w.set_city_inherited_urban_defenses(id, 400); }
+            w.set_city_independent(
+                id,
+                Some(Box::new(FreeCity {
+                    walls: if id == old {
+                        vec![BuildingKind::MedievalWalls]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                })),
+            );
+            if id == new {
+                w.set_city_inherited_urban_defenses(id, 400);
+            }
             let walls = if id == old { 100 } else { 400 };
             w.set_city_walls(id, walls, walls);
         }

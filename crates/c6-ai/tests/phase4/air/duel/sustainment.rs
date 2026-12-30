@@ -42,12 +42,15 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
             w.state().cities().get(qin).unwrap(),
             item,
         );
-        w.append_city_order(qin, c6_sim::state::ProductionOrder {
+        w.append_city_order(
+            qin,
+            c6_sim::state::ProductionOrder {
                 item,
                 cost,
                 progress: 1250,
                 fraction: 32,
-            });;
+            },
+        );
         nuclear::arm(w, target);
         (
             qin,
@@ -145,7 +148,11 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         let interceptor = plane(w, B, UnitKind::Fighter, strip);
         w.patrol(interceptor, Some(target));
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 0)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                0,
+            )
         };
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
@@ -225,7 +232,17 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
         w.patrol(fighter, Some(sector));
         {
             w.set_climate_phase(1);
-            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
+            w.add_carbon_fuel(
+                A,
+                Fuel {
+                    resource: ResourceKind::Coal,
+                    total: Consumption {
+                        raw_q8: 256000,
+                        weighted_q8: 256000,
+                    },
+                    turn: Default::default(),
+                },
+            );
         };
         (rome, base, fighter, site)
     });
@@ -284,7 +301,11 @@ fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consu
         w.set_unit_hp(ship, 50);
         w.set_fallout(port, 3);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 1)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                1,
+            )
         };
         (ship, deck, patrol, survivor)
     });

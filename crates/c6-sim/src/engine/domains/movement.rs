@@ -284,18 +284,24 @@ impl Dispatch<'_> {
                 return self.apply(|sim| {
                     let mut world = sim.world_mut();
                     {
-                        world.set_unit_avoid_capture(unit, projection.is_some_and(MovementPolicy::avoids_capture));
-                        world.set_unit_standing_order(unit, if world.unit(unit).movement.is_zero() {
-                            StandingOrder::HeldMoveTo {
-                                destination,
-                                allow_attack,
-                            }
-                        } else {
-                            StandingOrder::MoveTo {
-                                destination,
-                                allow_attack,
-                            }
-                        });
+                        world.set_unit_avoid_capture(
+                            unit,
+                            projection.is_some_and(MovementPolicy::avoids_capture),
+                        );
+                        world.set_unit_standing_order(
+                            unit,
+                            if world.unit(unit).movement.is_zero() {
+                                StandingOrder::HeldMoveTo {
+                                    destination,
+                                    allow_attack,
+                                }
+                            } else {
+                                StandingOrder::MoveTo {
+                                    destination,
+                                    allow_attack,
+                                }
+                            },
+                        );
                     };
                     world.set_waypoints(unit, steps);
                     sim.advance_unit_move_to(actor, unit, false, projection);

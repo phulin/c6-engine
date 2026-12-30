@@ -37,7 +37,13 @@ pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
             && kind.eligible(w.state().world_era(), nobel)
             && w.state().congress().competition(kind).is_none()
         {
-            w.propose_competition(Competition { kind, stage: Stage::Proposed, start: turn, end: 0, entrants: entrants.clone() });
+            w.propose_competition(Competition {
+                kind,
+                stage: Stage::Proposed,
+                start: turn,
+                end: 0,
+                entrants: entrants.clone(),
+            });
         }
     }
     let choices: Vec<_> = Kind::ALL
@@ -68,7 +74,14 @@ pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vot
     {
         w.resolve_competition(kind, turn, duration, entrants);
     };
-    w.record_congress_resolution(turn, crate::state::congress::Resolution { target: crate::state::congress::Target::Competition(kind), support: passed }, ballots);
+    w.record_congress_resolution(
+        turn,
+        crate::state::congress::Resolution {
+            target: crate::state::congress::Target::Competition(kind),
+            support: passed,
+        },
+        ballots,
+    );
     super::ballots::refund_discussion(w, issue, ballots, passed);
 }
 

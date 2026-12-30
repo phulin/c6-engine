@@ -93,7 +93,7 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     let p = ring[0];
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(CHINA, |player| player.set_gold(100000));
+    w.set_gold(CHINA, 100000);
     {
         w.grant_tech(CHINA, c6_core::TechKind::Archery)
     };
@@ -123,17 +123,12 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
     let mut w = s.world_mut(&mut context);
     let mut kind = UnitKind::Warrior;
     {
-        w.edit_player(CHINA, |player| {
-            player.set_gold(1000000);
-            while r.unit(kind).key != "line_infantry" {
-                kind = r.unit(kind).upgrade_to.unwrap();
-                player
-                    .setup_facts()
-                    .techs
-                    .insert(r.unit(kind).prereq_tech.unwrap().index());
-            }
-            player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 40;
-        });
+        w.set_gold(CHINA, 1000000);
+        while r.unit(kind).key != "line_infantry" {
+            kind = r.unit(kind).upgrade_to.unwrap();
+            w.grant_tech(CHINA, r.unit(kind).prereq_tech.unwrap());
+        }
+        w.set_strategic_stock(CHINA, r.unit(kind).prereq_resource.unwrap(), 40);
     }
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, p, None);
     {

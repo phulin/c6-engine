@@ -25,7 +25,7 @@ pub(crate) fn opening_income(
 
     let sample = opening.sample();
     let net_precise = sample.net;
-    world.edit_player(actor, |player| player.set_treasury_income(sample));
+    world.set_treasury_income(actor, sample);
     if opening.gold.siphoned > 0 {
         economy::treasury::apply_siphon_losses(world, cities);
     }
@@ -39,20 +39,19 @@ pub(crate) fn opening_income(
     progression::culture::sample_domestic(world, actor);
     // DoCulture resets the review target, but keeps the free change flag
     // from any earlier inspiration. Anarchy ends after taxation.
-    world.edit_player(actor, |player| {
-        player.government_review = GovernmentReview::None
-    });
+    world.set_government_review(actor, GovernmentReview::None);
     let restored = progression::government::restore(world, actor);
     let p = world.state().players().get(actor).unwrap();
     if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
         opening = budget(world.state(), cities);
     }
     let first_era_turn = world.state().turn() == world.state().era_start_turn();
-    world.edit_player(actor, |p| {
-        if p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal {
-            p.policy_unlocked_this_turn = true;
-        }
+    let should_unlock = world.state().players().get(actor).is_some_and(|p| {
+        p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal
     });
+    if should_unlock {
+        world.set_policy_unlocked_this_turn(actor, true);
+    }
     let completed = progression::credit_culture_q8(world, actor, opening.total.culture);
 
     progression::culture::settle_tourism(world, actor);
@@ -60,12 +59,14 @@ pub(crate) fn opening_income(
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
     }
-    world.edit_player(actor, |p| {
-        p.set_faith_precise(crate::state::income::balance_after(
-            p.faith_precise(),
+    let faith_before = world.state().players().get(actor).unwrap().faith_precise();
+    world.set_faith_precise(
+        actor,
+        crate::state::income::balance_after(
+            faith_before,
             opening.total.faith * crate::state::income::TICK,
-        ));
-    });
+        ),
+    );
 }
 
 pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {

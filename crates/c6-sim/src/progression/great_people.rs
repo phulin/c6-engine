@@ -98,10 +98,7 @@ fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Cl
     fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
     let earned = gains.map(|v| v * 25 / 64);
     if p.gp_earned != earned || p.gp_fractions != fractions {
-        world.edit_player(actor, |p| {
-            p.gp_earned = earned;
-            p.gp_fractions = fractions;
-        });
+        world.set_great_person_earnings(actor, earned, fractions);
     }
     Some(gains)
 }
@@ -258,12 +255,7 @@ pub(crate) fn project_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class
     if ctx.has_flag(RuleFlag::DisablePersonPoints) {
         return;
     }
-    {
-        w.try_edit_player(actor, |p| {
-            let amount = &mut p.gp_earned[class as usize];
-            *amount = amount.saturating_add(points);
-        });
-    }
+    w.add_great_person_earned(actor, class, points);
     change_precise(w, actor, class, i64::from(points) * CENT);
 }
 
@@ -604,10 +596,7 @@ impl Order {
                 let spent = points - p.free_person_points_at_speed(w.state().game_speed());
                 if recruit(w, actor, offer, method, spent) {
                     let payment = i64::from(cost) * 100;
-                    w.edit_player(actor, |p| match currency {
-                        Currency::Gold => p.change_gold(-payment),
-                        Currency::Faith => p.change_faith(-payment),
-                    })
+                    w.spend_currency(actor, currency, payment)
                 }
             }
         }
@@ -644,11 +633,14 @@ pub(crate) fn adjust_charges(w: &mut WorldMut<'_>, owner: PlayerId, class: Class
     for id in w.state().players().get(owner).unwrap().units.clone() {
         if w.state().units().get(id).is_some_and(|u| u.kind == kind) {
             {
-                w.set_unit_charges(id, if gained {
-                    w.unit(id).charges.saturating_add(1)
-                } else {
-                    w.unit(id).charges.saturating_sub(1)
-                })
+                w.set_unit_charges(
+                    id,
+                    if gained {
+                        w.unit(id).charges.saturating_add(1)
+                    } else {
+                        w.unit(id).charges.saturating_sub(1)
+                    },
+                )
             };
         }
     }
@@ -788,9 +780,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         .sum_i32(TargetKind::Player, Channel::GpFavor);
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
-        world.edit_player(actor, |p| {
-            p.change_diplomatic_favor(bonus);
-        });
+        world.change_diplomatic_favor(actor, bonus);
     }
     pool::check_guarantee(world);
     true

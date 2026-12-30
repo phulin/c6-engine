@@ -127,9 +127,7 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
         e.stage == Stage::Active && e.key.kind == Kind::CityState && e.objective == Some(plot)
     };
     if w.state().congress().emergencies.iter().any(matches) {
-        {
-            w.mark_liberation_emergency_success(plot)
-        }
+        { w.mark_liberation_emergency_success(plot) }
     }
 }
 
@@ -162,9 +160,7 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     });
     let Some(new) = c.majority_religion() else {
         if let Some(religion) = before {
-            {
-                w.record_congress_holy_majority(plot, religion)
-            }
+            { w.record_congress_holy_majority(plot, religion) }
         }
         return;
     };
@@ -299,9 +295,7 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     {
         return;
     }
-    {
-        w.score_armed_emergency(actor, target)
-    }
+    { w.score_armed_emergency(actor, target) }
 }
 
 pub(super) fn reward(
@@ -348,7 +342,11 @@ pub(super) fn reward(
     } else {
         record(w, key.target, Moment::EmergencyTarget);
     }
-    w.add_emergency_reward(EmergencyReward { key, members, success });
+    w.add_emergency_reward(EmergencyReward {
+        key,
+        members,
+        success,
+    });
 }
 
 pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
@@ -406,9 +404,9 @@ fn burst(
                 .get(city)
                 .is_some_and(|c| s.board().geometry().distance(plot, c.plot) <= 9)
             {
-                benefits::add_pressure(w,city,None,faith,250*256);
+                benefits::add_pressure(w, city, None, faith, 250 * 256);
                 for &other in &religions {
-                    benefits::remove_pressure(w,city,Some(target),other,250*256);
+                    benefits::remove_pressure(w, city, Some(target), other, 250 * 256);
                 }
             }
         }

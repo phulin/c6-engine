@@ -3,11 +3,7 @@
 use super::{events, weather};
 use crate::WorldMut;
 use crate::state::GameState;
-use crate::state::{
-    PlayerKind,
-    disasters::Occurrence,
-    intelligence::KnownDisaster,
-};
+use crate::state::{PlayerKind, disasters::Occurrence, intelligence::KnownDisaster};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{disasters::Source, weather::STORMS};
 
@@ -98,10 +94,25 @@ pub(super) fn remember(
         Source::ForestFire | Source::RainforestFire | Source::MeteorShower
     )
     .then(|| w.state().disaster_location(event.plot));
-    let observers: Vec<_> = (0..w.state().players().slot_count()).map(PlayerId::from_index)
-        .filter(|&id| w.state().players().get(id).is_some_and(|p| p.alive && p.kind == PlayerKind::Major && plots.iter().any(|q|p.discovered.contains(q.index())))).collect();
-    let fact=KnownDisaster { observed, event, prevention, location };
-    for id in observers { w.record_disaster_sighting(id, fact.clone()); }
+    let observers: Vec<_> = (0..w.state().players().slot_count())
+        .map(PlayerId::from_index)
+        .filter(|&id| {
+            w.state().players().get(id).is_some_and(|p| {
+                p.alive
+                    && p.kind == PlayerKind::Major
+                    && plots.iter().any(|q| p.discovered.contains(q.index()))
+            })
+        })
+        .collect();
+    let fact = KnownDisaster {
+        observed,
+        event,
+        prevention,
+        location,
+    };
+    for id in observers {
+        w.record_disaster_sighting(id, fact.clone());
+    }
 }
 pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
     let s = w.state();

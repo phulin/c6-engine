@@ -68,7 +68,7 @@ pub(crate) fn request(
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = true;
     if kind != PromiseKind::Troops {
-        w.edit_player(requester, |player| player.change_diplomatic_favor(-FAVOR));
+        w.change_diplomatic_favor(requester, -FAVOR);
     }
     w.set_promise(requester, target, kind, h);
 }
@@ -101,9 +101,7 @@ pub(crate) fn answer(
         if !accepted {
             w.record_grievances(target, requester, 25, GrievanceReason::PromiseRefused);
         }
-        w.edit_player(if accepted { target } else { requester }, |player| {
-            player.change_diplomatic_favor(FAVOR)
-        });
+        w.change_diplomatic_favor(if accepted { target } else { requester }, FAVOR);
     }
     w.set_promise(requester, target, kind, h);
 }
@@ -159,9 +157,7 @@ pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::Plot
         }
     }
     if n != 0 {
-        w.edit_player(actor, |player| {
-            player.primary_regions.extend_from_slice(&additions[..n])
-        });
+        w.add_primary_regions(actor, &additions[..n]);
     }
     if capital {
         return;

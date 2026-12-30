@@ -150,12 +150,15 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
         w.transfer_city(lost, B);
         let first = found(w, A, 14);
         for city in [second, first] {
-            w.append_city_order(city, ProductionOrder {
+            w.append_city_order(
+                city,
+                ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 4000,
                     progress: 3999,
                     fraction: 0,
-                });;
+                },
+            );
         }
         (home, first, second)
     });

@@ -6,10 +6,12 @@ use c6_sim::state::ProductionItem::{Project, RepairDistrict};
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
     {
-        w.set_active_policies(A, keys
-            .iter()
-            .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
-            .collect())
+        w.set_active_policies(
+            A,
+            keys.iter()
+                .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
+                .collect(),
+        )
     };
 }
 
@@ -191,7 +193,9 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
         ] {
             complete(w, city, Building(k));
         }
-        w.set_city_population(city, 2); w.set_city_worked_plots(city, vec![plot(5); 2]); w.set_city_locked_plots(city, c.worked_plots.clone());;
+        w.set_city_population(city, 2);
+        w.set_city_worked_plots(city, vec![plot(5); 2]);
+        w.set_city_locked_plots(city, w.cities().get(city).unwrap().worked_plots.clone());
         w.pillage_building(city, BuildingKind::ResearchLab);
         economy::reassign_citizens(w, city);
         (city, spawn(w, A, UnitKind::Builder, 5))
@@ -207,7 +211,8 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     .unwrap();
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_order_near_complete(city, 1);;
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_order_near_complete(city, 1);
     let saved = bincode::serialize(&state).unwrap();
     let mut live = Simulator::from_snapshot(state);
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());

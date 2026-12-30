@@ -89,7 +89,7 @@ pub(crate) fn check_pantheon_notification(world: &mut WorldMut<'_>, actor: Playe
     {
         let mut progress = p.religion_progress;
         progress.pantheon_notification = eligible;
-        world.edit_player(actor, |player| player.religion_progress = progress);
+        world.set_religion_progress(actor, progress);
     }
 }
 
@@ -133,11 +133,7 @@ pub(crate) fn found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: 
     check_pantheon_notification(world, actor);
     grant_pantheon_unit(world, actor);
     let cost = pantheon_cost(world.state());
-    {
-        world.try_edit_player(actor, |p| {
-            p.faith = p.faith.saturating_sub(cost);
-        });
-    }
+    world.change_faith(actor, -i64::from(cost));
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
     if let Some(b) = &world.rules().boosts {
         super::boost_civic(world, actor, b.pantheon);
@@ -186,7 +182,6 @@ fn secondary_slot(rules: &CompiledRules, belief: BeliefId, religion: Option<&Rel
         _ => false,
     }
 }
-
 
 pub fn can_earn_belief(
     rules: &CompiledRules,
@@ -275,7 +270,7 @@ pub(crate) fn earn_belief(world: &mut WorldMut<'_>, actor: PlayerId, apostle: Un
         .unwrap()
         .religion_progress;
     progress.unspent_beliefs += 1;
-    world.edit_player(actor, |player| player.religion_progress = progress);
+    world.set_religion_progress(actor, progress);
     world.delay_unit_death(apostle);
 }
 
@@ -291,7 +286,7 @@ pub(crate) fn add_belief(world: &mut WorldMut<'_>, id: ReligionId, belief: Belie
         .religion_progress;
     let earned = rel.belief_count() + progress.unspent_beliefs;
     progress.unspent_beliefs -= 1;
-    world.edit_player(founder, |player| player.religion_progress = progress);
+    world.set_religion_progress(founder, progress);
     world.set_religion_belief(id, rules.belief(belief).kind, Some(belief));
     // The moment dispatcher checks earned slots when a belief is attached.
     // Two apostles may retire before either choice is made.
@@ -456,12 +451,12 @@ pub(crate) fn activate_prophet(
         .unwrap()
         .religion_progress;
     progress.holy_plot = world.state().cities().get(holy_city).map(|c| c.plot);
-    world.edit_player(actor, |player| player.religion_progress = progress);
+    world.set_religion_progress(actor, progress);
     super::great_people::activated(world, prophet_id);
     super::great_people::finish_activation(world, prophet_id, true);
     progress.prophet = world.state().great_people().individual(prophet_id);
     progress.unspent_beliefs = 2;
-    world.edit_player(actor, |player| player.religion_progress = progress);
+    world.set_religion_progress(actor, progress);
 }
 
 pub fn can_define_religion(s: &GameState, actor: PlayerId) -> bool {
@@ -509,7 +504,9 @@ pub(crate) fn define_religion(
         .collect::<Vec<_>>();
     for city in cities {
         if Some(city) == checked_site || has_holy_site(rules, world.state(), city) {
-            let previous=benefits::Majority::of(world.cities().get(city).unwrap());world.apply_founding_pressure(city,id);previous.changed(world,city);
+            let previous = benefits::Majority::of(world.cities().get(city).unwrap());
+            world.apply_founding_pressure(city, id);
+            previous.changed(world, city);
         }
     }
     super::ages::record(world, actor, super::ages::Moment::Religion);
@@ -643,7 +640,9 @@ pub fn forecast_spread(
         return None;
     }
     let mut projected = city.clone();
-    let (remove,strength)=spread_effect(rules,state,unit,city);projected.remove_other_religions(religion,remove);projected.add_pressure_q8(religion,strength);
+    let (remove, strength) = spread_effect(rules, state, unit, city);
+    projected.remove_other_religions(religion, remove);
+    projected.add_pressure_q8(religion, strength);
     Some(SpreadForecast {
         city: id,
         religion,
@@ -668,7 +667,7 @@ fn spread_effect(
     state: &GameState,
     unit: &crate::state::Unit,
     city: &crate::state::City,
-) -> (i32,i32) {
+) -> (i32, i32) {
     let extra = if unit.owner != city.owner {
         modifiers::unit_bonus(rules, state, unit, Channel::SpreadStrength)
     } else {
@@ -682,7 +681,7 @@ fn spread_effect(
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, state, unit, Channel::PressureRemoval))
     .clamp(0, 100);
-    (remove,strength)
+    (remove, strength)
 }
 
 pub fn apply_spread_religion(
@@ -705,13 +704,15 @@ pub fn apply_spread(
     let city = world.state().cities().get(city_id).unwrap();
     let owner = unit.owner;
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
-    let (remove,strength) = spread_effect(rules,world.state(),unit,city);
+    let (remove, strength) = spread_effect(rules, world.state(), unit, city);
     let population = i32::from(city.population);
     // The unit checks the pre-spread initiation flag and the final majority.
     // The city-change callback can award envoys and change patronage between
     // those two reads. Resolve the population reward with the new patron.
     let initiated = city.initiated(religion);
-    let previous=benefits::Majority::of(city);world.spread_city_religion(city_id,religion,remove,strength);previous.spread(world,city_id,Some(owner));
+    let previous = benefits::Majority::of(city);
+    world.spread_city_religion(city_id, religion, remove, strength);
+    previous.spread(world, city_id, Some(owner));
     let initiated_now = !initiated
         && world
             .state()
@@ -727,9 +728,7 @@ pub fn apply_spread(
         super::instant_science(world, owner, science * 100);
     }
     if initiated_now && gold > 0 {
-        world.try_edit_player(owner, |player| {
-            player.gold += i64::from(gold) * 100;
-        });
+        world.change_gold(owner, i64::from(gold) * 100);
     }
     spend_charges(world, unit_id, 1);
 }

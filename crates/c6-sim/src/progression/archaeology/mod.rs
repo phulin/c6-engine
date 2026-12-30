@@ -66,7 +66,13 @@ pub(crate) fn assign(w: &mut WorldMut<'_>, city: c6_core::CityId, kind: UnitKind
     if let Some(def) = w.rules().archaeology.filter(|a| a.archaeologist == kind) {
         let owner = w.state().cities().get(city).unwrap().owner;
         let citizen = crate::diplomacy::intelligence::citizen(w, owner, false);
-        w.assign_archaeologist(Assignment { citizen, city, unit, museum: def.museum, pending:None });
+        w.assign_archaeologist(Assignment {
+            citizen,
+            city,
+            unit,
+            museum: def.museum,
+            pending: None,
+        });
     }
 }
 
@@ -200,11 +206,14 @@ pub(crate) fn extract(
     super::boost_tech(w, actor, def.combustion);
     {
         // ExtractArtifact completes in Start even when issued in HOLD.
-        w.set_unit_standing_order(unit, if w.unit(unit).movement.is_zero() {
-            StandingOrder::Skip
-        } else {
-            StandingOrder::None
-        });
+        w.set_unit_standing_order(
+            unit,
+            if w.unit(unit).movement.is_zero() {
+                StandingOrder::Skip
+            } else {
+                StandingOrder::None
+            },
+        );
     };
     // FinishMoves synchronizes the formation only for a nonzero debit.
     crate::movement::finish_unit_moves(w, unit);

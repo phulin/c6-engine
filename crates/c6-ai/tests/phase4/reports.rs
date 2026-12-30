@@ -23,12 +23,15 @@ fn ready(w: &mut WorldMut<'_>, city: CityId) {
         w.set_current_tech(A, Some(TechKind::Pottery));
         w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
     };
-    w.append_city_order(city, c6_sim::state::ProductionOrder {
+    w.append_city_order(
+        city,
+        c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
-        });;
+        },
+    );
 }
 
 #[test]
@@ -138,7 +141,11 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
             w.grant_tech(A, unlock.prereq_tech.unwrap());
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), 2 * device.cost());
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                2 * device.cost(),
+            );
         };
         city
     });

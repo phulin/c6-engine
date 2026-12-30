@@ -200,7 +200,8 @@ fn raze_and_liberation_branch_from_one_capture() {
         let city = found(w, C, 8);
         w.transfer_city(city, B);
         w.set_alive(C, false);
-        w.set_city_hp(city, 1); w.set_city_original_capital(city, false);;
+        w.set_city_hp(city, 1);
+        w.set_city_original_capital(city, false);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -508,7 +509,11 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             }
             w.add_city_building(home, plant);
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 1);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                    1,
+                );
                 w.change_resource_stock(A, c6_core::ResourceKind::new((fuel.index()) as u16), 1);
             };
             (home, near, far, spawn(w, A, UnitKind::Infantry, 2))
@@ -555,10 +560,18 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .collect::<Vec<_>>();
         let minor = spawn(w, B, UnitKind::Infantry, 15);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 4)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                4,
+            )
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 1)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                1,
+            )
         };
         (army, minor)
     });
@@ -582,7 +595,11 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     let fresh = spawn(&mut w, A, UnitKind::Infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
     {
-        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 6)
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+            6,
+        )
     };
     economy::power::settle(&mut w, A);
     assert!(

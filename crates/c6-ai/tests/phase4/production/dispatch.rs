@@ -38,10 +38,22 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
                 w.grant_tech(A, r.resource(ResourceKind::Coal).reveal_tech.unwrap());
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), coal);
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), oil);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                    coal,
+                );
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                    oil,
+                );
                 if reserve {
-                    w.change_reserved_resource(A, ResourceKind::Oil, i32::from(r.unit(UnitKind::Infantry).resource_cost));
+                    w.change_reserved_resource(
+                        A,
+                        ResourceKind::Oil,
+                        i32::from(r.unit(UnitKind::Infantry).resource_cost),
+                    );
                 }
             };
             economy::power::settle(w, A);
@@ -68,8 +80,16 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
         station(w, city, 3, BuildingKind::CoalPowerPlant);
         station(w, other, 7, BuildingKind::NuclearPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 40);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), 1);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                40,
+            );
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                1,
+            );
         };
         w.set_active_player(B);
         let capital = {
@@ -77,12 +97,15 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
             w.set_current_civic(B, Some(r.civics.last().unwrap().kind));
             w.state().players().get(B).unwrap().capital
         };
-        w.append_city_order(capital, c6_sim::state::ProductionOrder {
+        w.append_city_order(
+            capital,
+            c6_sim::state::ProductionOrder {
                 item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
-            });;
+            },
+        );
     });
     let checkpoint = serde_json::to_vec(sim.state()).unwrap();
     let mut restored = Simulator::from_snapshot(serde_json::from_slice(&checkpoint).unwrap());
@@ -113,7 +136,11 @@ fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cit
         w.add_city_building(first, BuildingKind::ResearchLab);
         w.add_city_building(far, BuildingKind::Factory);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 1)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                1,
+            )
         };
         economy::power::settle(w, A);
         (first, host, far)
@@ -124,7 +151,11 @@ fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cit
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     {
-        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 2)
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+            2,
+        )
     };
     economy::power::settle(&mut w, A);
     assert_eq!(w.state().cities().get(first).unwrap().power_supplied, 3);
@@ -155,7 +186,11 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
                 w.add_governor_site(A, g, city, g.turns_to_establish() - u8::from(!established));
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                    1,
+                );
             };
             economy::power::settle(w, A);
             (host, remote)
@@ -177,7 +212,11 @@ fn same_fuel_plants_dispatch_in_city_order_even_when_the_newer_plant_has_a_lower
         station(w, first, 12, BuildingKind::CoalPowerPlant);
         station(w, second, 3, BuildingKind::CoalPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                1,
+            )
         };
         economy::power::settle(w, A);
         (first, second)
@@ -205,7 +244,11 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
             w.add_governor_site(A, g, first, g.turns_to_establish());
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 2);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                2,
+            );
         };
         economy::power::settle(w, A);
         (first, host, last)
@@ -253,8 +296,16 @@ fn first_power_uses_station_priority_before_city_order() {
         station(w, capital, 3, BuildingKind::CoalPowerPlant);
         station(w, second, 7, BuildingKind::OilPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 2);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                1,
+            );
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                2,
+            );
         };
         economy::power::settle(w, A);
         assert_eq!(

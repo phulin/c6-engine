@@ -62,7 +62,8 @@ fn successive_member_removals_trigger_nested_incidents_and_break_only_the_respon
         w.set_active_player(D);
         // B(400) remains ahead on the unattributed +250. Removing B
         // first leads to C(350), then removing C leads to A(250).
-        w.add_city_religion_pressure(holy, b, 200); w.add_city_religion_pressure(holy, c, 350);;
+        w.add_city_religion_pressure(holy, b, 200);
+        w.add_city_religion_pressure(holy, c, 350);
         for victim in [B, C] {
             w.set_promise(
                 victim,
@@ -81,7 +82,9 @@ fn successive_member_removals_trigger_nested_incidents_and_break_only_the_respon
                 },
             );
         }
-        { w.push_emergency(incident(Kind::Religious, Some(plot(5)))); };
+        {
+            w.push_emergency(incident(Kind::Religious, Some(plot(5))));
+        };
         (a, b, c, holy)
     });
     replay(&mut sim, D, Command::EndTurn);
@@ -142,10 +145,12 @@ fn recycled_slots_order_sources_and_destinations_before_history_dispatch() {
                 w.transfer_city(left, B);
             }
             spawn(w, D, UnitKind::Settler, 21);
-            { w.push_emergency(incident(
+            {
+                w.push_emergency(incident(
                     Kind::Religious,
                     Some(if sources { plot(0) } else { plot(4) }),
-                )); };
+                ));
+            };
             (b, c)
         });
         let sim = step(&sim, 32);
@@ -170,7 +175,9 @@ fn new_target_settlement_reuses_each_expired_reward_only_for_the_new_source() {
         faith(w, B, 8);
         let (far, _) = faith(w, C, 17);
         spawn(w, D, UnitKind::Settler, 22);
-        { w.push_emergency(incident(Kind::Religious, Some(plot(8)))); };
+        {
+            w.push_emergency(incident(Kind::Religious, Some(plot(8))));
+        };
         (a, old, far)
     });
     let sim = step(&step(&sim, 32), 42);
@@ -230,7 +237,9 @@ fn liberation_latches_before_reoccupation_and_pays_only_the_scoring_member() {
             w.set_war(A, B, true);
             w.set_active_player(B);
             w.set_city_hp(city, 1);
-            { w.push_emergency(incident(Kind::CityState, Some(plot(8)))); };
+            {
+                w.push_emergency(incident(Kind::CityState, Some(plot(8))));
+            };
             (city, spawn(w, B, UnitKind::Warrior, 7))
         },
     );
@@ -276,7 +285,9 @@ fn overlapping_nuclear_and_betrayal_bonuses_share_sight_through_the_first_result
         nuclear.stage = Stage::Approved;
         nuclear.start = 32;
         nuclear.end = 93;
-        { w.push_emergency(nuclear); };
+        {
+            w.push_emergency(nuclear);
+        };
         w.set_open_borders(B, C, true);
     });
     let sim = step(&sim, 33);
@@ -316,7 +327,9 @@ fn a_pending_or_locked_discussion_suppresses_the_counter_emergency() {
             e.entrants[0].player = A;
             e.stage = stage;
             e.end = if stage == Stage::Proposed { 0 } else { 29 };
-            { w.push_emergency(e); };
+            {
+                w.push_emergency(e);
+            };
             spawn(w, A, UnitKind::Warrior, 7)
         });
         attack(&mut sim, unit, 8);
@@ -349,7 +362,9 @@ fn the_religious_goal_uses_half_the_adjusted_duration_plus_one() {
             e.start = 30;
             e.end = 31 + duration;
             e.progress = goal - 1;
-            { w.push_emergency(e); };
+            {
+                w.push_emergency(e);
+            };
         });
         let sim = step(&sim, 30 + duration);
         let e = sim
@@ -383,7 +398,8 @@ fn only_an_already_processed_lockout_releases_a_nested_holy_city_incident() {
             let (holy, b) = faith(w, B, 4);
             let (_, c) = faith(w, C, 17);
             spawn(w, D, UnitKind::Settler, 22);
-            w.add_city_religion_pressure(holy, b, 200); w.add_city_religion_pressure(holy, c, 350);;
+            w.add_city_religion_pressure(holy, b, 200);
+            w.add_city_religion_pressure(holy, c, 350);
             let current = incident(Kind::Religious, Some(plot(4)));
             let mut old = incident(Kind::Religious, Some(plot(4)));
             old.key = other;
@@ -391,11 +407,13 @@ fn only_an_already_processed_lockout_releases_a_nested_holy_city_incident() {
             old.entrants[1].player = A;
             old.start = 22;
             old.end = 22;
-            { w.set_emergencies(if expired_first {
+            {
+                w.set_emergencies(if expired_first {
                     vec![old, current]
                 } else {
                     vec![current, old]
-                }); };
+                });
+            };
         });
         let sim = step(&sim, 32);
         let g = sim.state().congress();
@@ -423,7 +441,9 @@ fn simultaneous_military_timeout_and_nuclear_success_settle_opposite_rewards() {
         let mut nuclear = incident(Kind::Nuclear, Some(plot(9)));
         nuclear.end = 62;
         nuclear.entrants[0].score = 5;
-        { w.push_emergencies([military, nuclear]); };
+        {
+            w.push_emergencies([military, nuclear]);
+        };
     });
     let mut sim = branch(&sim, D, |w| w.set_turn(31));
     replay(&mut sim, D, Command::EndTurn);
@@ -495,7 +515,9 @@ fn rejected_vote_does_not_call_another_session_for_a_fresh_incident() {
         renewed.start = 47;
         renewed.stage = Stage::Proposed;
         renewed.end = 0;
-        { w.push_emergency(renewed); };
+        {
+            w.push_emergency(renewed);
+        };
     });
     let sim = step(&sim, 48);
     assert!(sim.state().congress().agenda.is_empty());
@@ -521,7 +543,9 @@ fn religious_participation_updates_joint_opinion_without_armed_access() {
         e.stage = Stage::Approved;
         e.start = 30;
         e.end = 61;
-        { w.set_emergencies(vec![e]); };
+        {
+            w.set_emergencies(vec![e]);
+        };
     });
     let sim = step(&sim, 31);
     let s = sim.state();
@@ -537,7 +561,9 @@ fn religious_participation_updates_joint_opinion_without_armed_access() {
         aid.start = 31;
         aid.end = 62;
         aid.entrants.truncate(1);
-        { w.push_emergency(aid); };
+        {
+            w.push_emergency(aid);
+        };
     });
     let sim = step(&sim, 32);
     let s = sim.state();
@@ -555,7 +581,9 @@ fn simultaneous_proposals_rebuild_contacts_and_record_each_membership_once() {
         nuclear.stage = Stage::Proposed;
         nuclear.start = 30;
         nuclear.end = 0;
-        { w.push_emergency(nuclear); };
+        {
+            w.push_emergency(nuclear);
+        };
     });
     replay(&mut sim, B, proposal(k));
     assert!(sim.execute(B, proposal(n)).is_err());
@@ -638,7 +666,9 @@ fn special_vote_uses_the_current_city_state_on_the_objective_plot() {
             e.stage = Stage::Proposed;
             e.start = 30;
             e.end = 0;
-            { w.push_emergency(e); };
+            {
+                w.push_emergency(e);
+            };
         },
     );
     replay(&mut sim, B, proposal(Kind::CityState));

@@ -47,13 +47,16 @@ fn copied(
             w.grant_civic(actor, CivicKind::CodeOfLaws);
         };
         {
-            w.set_tech_queue(actor, &[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
+            w.set_tech_queue(
+                actor,
+                &[TechKind::Archery, TechKind::Mining, TechKind::Pottery],
+            );
             w.set_civic_queue(actor, &[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
             w.set_science_overflow(actor, 100);
             w.set_culture_overflow(actor, 100);
         };
 
-        w.clear_city_queue(p.capital);;
+        w.clear_city_queue(p.capital);
         for (id, u) in s.units().iter().filter(|(_, u)| u.owner == actor) {
             if u.plot == city.plot {
                 w.remove_unit(id);

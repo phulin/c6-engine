@@ -242,9 +242,7 @@ mod tests {
         assert_eq!(score(w.state(), PlotId::new(106), 4), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));
         assert_eq!(score(w.state(), PlotId::new(108), 7), Some(6));
-        w.edit_player(major, |player| {
-            player.set_human_difficulty(Some(Difficulty::Settler))
-        });
+        w.set_human_difficulty(major, Some(Difficulty::Settler));
         assert_eq!(score(w.state(), PlotId::new(108), 7), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));
     }
@@ -347,8 +345,8 @@ mod tests {
             ));
         }
         for i in 0..240 {
-                w.set_plot_visible(BARB, c6_core::PlotId::new((i) as u32), true);
-            };
+            w.set_plot_visible(BARB, c6_core::PlotId::new((i) as u32), true);
+        }
         run(&mut s, 1);
         assert!(s.camps().is_empty());
         s.world_mut(&mut context).clear_visible(BARB);

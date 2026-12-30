@@ -164,10 +164,13 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         });
         w.add_city_building(city, BuildingKind::Library);
         w.add_city_building(city, BuildingKind::University);
-        w.add_city_building_locations(city, [
+        w.add_city_building_locations(
+            city,
+            [
                 (BuildingKind::Library, plot(9)),
                 (BuildingKind::University, plot(9)),
-            ]);;
+            ],
+        );
         w.set_war(A, B, true);
         let unit = spawn(w, A, UnitKind::Warrior, 9);
         {

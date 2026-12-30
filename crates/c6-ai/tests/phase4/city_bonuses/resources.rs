@@ -84,12 +84,12 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         assert_eq!(amenities(w, B), 0);
         w.set_met(B, C);
         assert_eq!(amenities(w, B), 2);
-        { w.push_congress_resolution(c6_sim::state::congress::Resolution {
-                    target: c6_sim::state::congress::Target::CityStates(
-                        CityState::Zanzibar.category(),
-                    ),
-                    support: false,
-                }); };
+        {
+            w.push_congress_resolution(c6_sim::state::congress::Resolution {
+                target: c6_sim::state::congress::Target::CityStates(CityState::Zanzibar.category()),
+                support: false,
+            });
+        };
         assert_eq!(amenities(w, A), 0);
         assert_eq!(amenities(w, B), 0);
     });
@@ -140,7 +140,10 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
         for id in [A, B] {
             w.set_met(id, C);
             {
-                w.reveal_resource(id, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+                w.reveal_resource(
+                    id,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                )
             };
         }
         w.add_envoys(B, C, 3);
@@ -202,10 +205,17 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
             w.set_envoys_available(p, 1);
         }
         {
-            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+            w.reveal_resource(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+            )
         };
         {
-            w.set_resource_stock(C, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 7)
+            w.set_resource_stock(
+                C,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                7,
+            )
         };
         w.set_resource(plot(12), ResourceKind::Iron);
     });
@@ -243,7 +253,10 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     {
-        s.world_mut(&mut context).reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+        s.world_mut(&mut context).reveal_resource(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+        )
     };
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
@@ -270,7 +283,10 @@ fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
         w.set_envoys_available(A, 1);
         w.add_envoys(B, C, 3);
         {
-            w.reveal_resource(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+            w.reveal_resource(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+            )
         };
         w.set_resource(plot(12), ResourceKind::Iron);
     });

@@ -29,10 +29,7 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
         {
             w.grant_tech(A, TechKind::Writing);
             w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, r.resource(ResourceKind::Wheat)
-                    .harvest
-                    .unwrap()
-                    .tech);
+            w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
         };
         w.set_resource(p, ResourceKind::Wheat);
         w.set_feature(p, Feature::Woods);
@@ -135,9 +132,7 @@ fn changed_specialty_capacity_drops_the_plan_without_clearing_its_tile() {
     let (mut sim, city) = setup(|w, _| {
         {
             w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         };
         w.set_improvement(plot(1), ImprovementKind::Farm);
     });
@@ -188,7 +183,8 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     let quote = sim.state().cities().get(city).unwrap().queue[1].cost;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Mining);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_tech(A, TechKind::Mining);
     let mut sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = v
@@ -267,13 +263,17 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     let (mut sim, (city, warrior)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
-        w.set_city_hp(city, 1); w.set_city_population(city, 4);;
+        w.set_city_hp(city, 1);
+        w.set_city_population(city, 4);
         {
             w.grant_tech(B, TechKind::Writing);
-            w.grant_tech(B, stock_rules()
+            w.grant_tech(
+                B,
+                stock_rules()
                     .district(DistrictKind::HolySite)
                     .prereq_tech
-                    .unwrap());
+                    .unwrap(),
+            );
         };
         w.set_improvement(plot(9), ImprovementKind::Farm);
         w.set_war(A, B, true);
@@ -327,11 +327,10 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let (mut sim, city) = setup(|w, city| {
         {
             w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         };
-        w.clear_city_queue(city); w.set_city_population(city, 3);;
+        w.clear_city_queue(city);
+        w.set_city_population(city, 3);
     });
     let check = |sim: &Simulator, used, limit| {
         let view = PlayerView::from_simulator(sim, A).unwrap();
@@ -374,7 +373,8 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let mut state = sim.snapshot();
     let site = state.board().district(plot(3)).unwrap();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(site, true);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_district_pillaged(site, true);
     sim = Simulator::from_snapshot(state);
     check(&sim, 1, 1);
     set(&mut sim, city, ProductionItem::RepairDistrict(site));
@@ -382,8 +382,11 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     for (population, extras, limit) in [(4, 0, 2), (6, 1, 3), (7, 0, 3), (1, 0, 1)] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, population); state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_engineer_districts(city, extras);;
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_city_population(city, population);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_city_engineer_districts(city, extras);
         sim = Simulator::from_snapshot(state);
         check(&sim, 1, limit);
     }

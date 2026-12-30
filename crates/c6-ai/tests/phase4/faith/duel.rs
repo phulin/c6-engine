@@ -134,9 +134,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     );
     let next = sim.state().great_people().offer(Prophet).unwrap().person;
     let second = Command::GreatPerson(Order::Patronize(next, Currency::Faith));
-    let mut sim = resume(&sim, |w| {
-        w.set_faith(A, 100000)
-    });
+    let mut sim = resume(&sim, |w| w.set_faith(A, 100000));
     assert!(sim.validate(A, &second).is_err());
     sim = resume(&sim, |w| w.set_active_player(B));
     sim.execute(B, second).unwrap();
@@ -257,7 +255,8 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
                 BeliefId::WorkEthic,
             );
             w.found_city_religion(converted, faith);
-            w.set_city_population(target, population); w.set_city_hp(target, 1);;
+            w.set_city_population(target, population);
+            w.set_city_hp(target, 1);
             w.found_city_religion(target, faith);
             w.set_war(A, B, true);
             (target, spawn(w, A, UnitKind::Warrior, 7), faith)

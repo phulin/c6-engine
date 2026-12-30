@@ -134,7 +134,7 @@ fn melee_uses_the_post_combat_border_but_the_pre_combat_opponent() {
                 .find(|p| p.key == "defense_of_motherland")
                 .unwrap()
                 .kind;
-            w.edit_player(CHINA, |player| player.active_policies_mut().push(policy));
+            w.add_active_policy(CHINA, policy);
         }
         let mut branch = resume(&state, CHINA, 1);
         assault(&mut branch, CHINA, city, hp);
@@ -249,10 +249,8 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(CHINA, |p| {
-        p.set_current_tech(None);
-        p.set_science_overflow_precise(0);
-    });
+    w.set_current_tech(CHINA, None);
+    w.set_science_overflow_precise(CHINA, 0);
 
     let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     sim = resume(w.state(), ROME, 11);
@@ -407,9 +405,10 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = capital(w.state(), CHINA);
-    w.edit_player(CHINA, |player| {
-        player.free_luxuries = vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)]
-    });
+    w.set_free_luxuries(
+        CHINA,
+        vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)],
+    );
     economy::allocate_luxuries(&mut w, CHINA);
     w.set_met(CHINA, ROME);
     w.change_weariness(CHINA, ROME, 600);

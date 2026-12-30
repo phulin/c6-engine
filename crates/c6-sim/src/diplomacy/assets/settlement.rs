@@ -40,15 +40,15 @@ impl Ledger {
                 // favor transfers also cap the debit at the live item balance.
                 let n = n.min(deals::tradable_gold(w.state().players().get(from).unwrap()));
                 let cents = i64::from(n) * 100;
-                w.edit_player(from, |player| player.change_gold(-cents));
-                w.edit_player(to, |player| player.change_gold(cents));
+                w.change_gold(from, -cents);
+                w.change_gold(to, cents);
             }
             Item::Favor(n) => {
                 let n = n.min(deals::tradable_favor(
                     w.state().players().get(from).unwrap(),
                 ));
-                w.edit_player(from, |player| player.change_diplomatic_favor(-i32::from(n)));
-                w.edit_player(to, |player| player.change_diplomatic_favor(i32::from(n)));
+                w.change_diplomatic_favor(from, -i32::from(n));
+                w.change_diplomatic_favor(to, i32::from(n));
             }
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
@@ -110,7 +110,11 @@ impl Ledger {
                     if custom {
                         terms.exchange_order.push(kind);
                     }
-                    let payment = if from == d.from { &mut terms.give } else { &mut terms.request };
+                    let payment = if from == d.from {
+                        &mut terms.give
+                    } else {
+                        &mut terms.request
+                    };
                     match item {
                         Item::Income(n) => payment.gold_per_turn = n,
                         Item::Access => payment.open_borders = true,
@@ -144,11 +148,7 @@ pub(super) fn ship(
     kind: ResourceKind,
     amount: i32,
 ) {
-    w.edit_player(from, |payer| {
-        let stock = &mut payer.strategic_stock[kind.index()];
-        *stock = (*stock - amount).max(0);
-    });
-    w.edit_player(to, |player| player.strategic_stock[kind.index()] += amount);
+    w.transfer_strategic_stock(from, to, kind, amount);
     for owner in [from, to] {
         crate::economy::allocate_luxuries(w, owner);
     }

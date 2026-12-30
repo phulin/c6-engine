@@ -282,8 +282,23 @@ fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() 
     let mut w = state.world_mut(&mut context);
     let target = capital(w.state(), B);
     w.set_active_player(A);
-    for (i, mission) in [Mission::FomentUnrest, Mission::NeutralizeGovernor].into_iter().enumerate() {
-        w.set_spy_station(A, i, Some(Station { city: target, owner: B, assignment: Some(Assignment { mission, completes: 1, siphon: 0 }) }));
+    for (i, mission) in [Mission::FomentUnrest, Mission::NeutralizeGovernor]
+        .into_iter()
+        .enumerate()
+    {
+        w.set_spy_station(
+            A,
+            i,
+            Some(Station {
+                city: target,
+                owner: B,
+                assignment: Some(Assignment {
+                    mission,
+                    completes: 1,
+                    siphon: 0,
+                }),
+            }),
+        );
         w.set_spy_escape(A, i, Some(Escape::FailedMission));
     }
     let mut sim = restore(&state);
@@ -390,7 +405,14 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     let mut w = state.world_mut(&mut context);
     recruit(&mut w, B);
     w.set_spy_rank(B, 0, 2);
-    for promotion in stock_rules().promotions.iter().filter(|p| p.spy.is_some()).take(2) { w.add_spy_promotion_choice(B, 0, promotion.kind); }
+    for promotion in stock_rules()
+        .promotions
+        .iter()
+        .filter(|p| p.spy.is_some())
+        .take(2)
+    {
+        w.add_spy_promotion_choice(B, 0, promotion.kind);
+    }
     imprison(&mut w, B, 0, A);
     let mut sim = restore(&state);
     command(
@@ -402,7 +424,17 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
     let cities = w.state().players().get(A).unwrap().cities.clone();
-    for (i, city) in cities.into_iter().enumerate() { w.set_spy_station(B, i, Some(Station { city, owner: A, assignment: None })); }
+    for (i, city) in cities.into_iter().enumerate() {
+        w.set_spy_station(
+            B,
+            i,
+            Some(Station {
+                city,
+                owner: A,
+                assignment: None,
+            }),
+        );
+    }
     let mut sim = restore(&state);
     command(&mut sim, order(0, Mission::ListeningPost));
     assert_eq!(
@@ -463,8 +495,12 @@ fn deal_binds_the_citizen_and_returns_only_the_first_matching_prison_record() {
     command(&mut sim, offer(vec![0]));
     until(&mut sim, 1, B);
     let mut stale = sim.snapshot();
-    stale.world_mut(&mut context).set_spy_citizen(B, 1, Some(CitizenId(8)));
-    stale.world_mut(&mut context).set_spy_citizen(B, 0, Some(CitizenId(8)));
+    stale
+        .world_mut(&mut context)
+        .set_spy_citizen(B, 1, Some(CitizenId(8)));
+    stale
+        .world_mut(&mut context)
+        .set_spy_citizen(B, 0, Some(CitizenId(8)));
     let mut stale = restore(&stale);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());

@@ -19,12 +19,15 @@ fn policies(cards: &[PolicyKind]) -> Command {
 
 fn ready(w: &mut WorldMut<'_>, id: PlayerId, x: u32) -> CityId {
     let city = found(w, id, x);
-    w.append_city_order(city, ProductionOrder {
+    w.append_city_order(
+        city,
+        ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
-        });;
+        },
+    );
     {
         w.set_current_tech(id, Some(TechKind::Rocketry));
         w.set_current_civic(id, Some(CivicKind::ForeignTrade));
@@ -331,12 +334,15 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
         };
         {
             w.set_gold(A, 1000000);
-            w.set_active_policies(A, vec![
-                PolicyKind::Discipline,
-                PolicyKind::GodKing,
-                leader,
-                PolicyKind::UrbanPlanning,
-            ]);
+            w.set_active_policies(
+                A,
+                vec![
+                    PolicyKind::Discipline,
+                    PolicyKind::GodKing,
+                    leader,
+                    PolicyKind::UrbanPlanning,
+                ],
+            );
         };
     });
     let price = c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
@@ -619,7 +625,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         };
         {
             w.set_policy_unlocked(A, true);
-            w.enact_policy(A,ilkum.kind);
+            w.enact_policy(A, ilkum.kind);
             w.add_active_policy(A, ilkum.kind);
         };
         city

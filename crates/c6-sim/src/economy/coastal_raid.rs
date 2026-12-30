@@ -169,9 +169,7 @@ impl Plan {
             }
         }
         if matches!(target, Target::Site | Target::Pillage(_)) && bonus > 0 {
-            w.try_edit_player(player, |p| {
-                p.gold += 100 * i64::from(bonus);
-            });
+            w.change_gold(player, 100 * i64::from(bonus));
         }
         {
             w.set_unit_standing_order(unit, StandingOrder::None);

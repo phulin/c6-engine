@@ -152,7 +152,7 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
     if !groups.is_empty() {
         let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
         let reward = choices[weighted(w, choices, |c| c.weight)].reward;
-        w.edit_player(owner, |player| player.village_history.record(*category));
+        w.record_village_reward(owner, *category);
         ages::record(w, owner, ages::Moment::Village);
         progression::archaeology::remember(
             w,
@@ -204,35 +204,31 @@ fn apply(
     let speed = s.game_speed();
     let grant = |n: u16| i64::from(speed.adjust(i32::from(n))) * 100;
     match reward {
-        Reward::Gold(n) => w.edit_player(owner, |player| player.gold += grant(n)),
-        Reward::Faith(n) => w.edit_player(owner, |player| player.faith += grant(n)),
-        Reward::Favor(n) => w.edit_player(owner, |player| player.change_diplomatic_favor(n)),
+        Reward::Gold(n) => w.change_gold(owner, grant(n)),
+        Reward::Faith(n) => w.change_faith(owner, grant(n)),
+        Reward::Favor(n) => w.change_diplomatic_favor(owner, n),
         Reward::Envoy => {
-            w.edit_player(owner, |player| {
-                player.set_envoys_available(player.envoys_available + 1);
-            });
+            w.increase_envoys(owner, 1);
         }
         Reward::GovernorTitle => {
-            w.edit_player(owner, |player| {
-                player.set_governor_titles(player.governor_titles + 1);
-            });
+            w.add_governor_titles(owner, 1);
         }
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {
-                w.edit_player(owner, |player| {
-                    player.strategic_stock[resource.index()] += speed.adjust(i32::from(n))
-                });
+                w.change_strategic_stock(owner, resource, speed.adjust(i32::from(n)));
                 crate::economy::allocate_luxuries(w, owner);
             }
         }
         Reward::Experience(n) => experience::change(w, required_unit().id, n),
-        Reward::Heal { amount, .. } => {
-            w.heal_unit(required_unit().id, amount)
-        }
+        Reward::Heal { amount, .. } => w.heal_unit(required_unit().id, amount),
         Reward::Population { inspiration } => {
             let city = nearest(s, required_unit());
-            progression::religion::benefits::change_population(w, city,w.cities().get(city).unwrap().population + 1);
+            progression::religion::benefits::change_population(
+                w,
+                city,
+                w.cities().get(city).unwrap().population + 1,
+            );
             progression::boosts::empire_population(w, owner, inspiration);
             return Some(city);
         }
@@ -365,7 +361,7 @@ pub(crate) fn meteor(
     let weight = category.weight(p.village_history.count(category), r.content);
     w.draw_gameplay_index(weight as usize);
     w.draw_gameplay_index(100);
-    w.edit_player(owner, |player| player.village_history.record(category));
+    w.record_village_reward(owner, category);
     // The granted unit can itself land on this plot during placement.
     // Consume before the creation callback to prevent a second draw.
     w.take_goody(plot);

@@ -75,7 +75,7 @@ fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_
         effect(w, C, CityState::Venice);
         assert_eq!(gold(w), base + 200);
         for city in [from, to] {
-            w.set_city_trading_post_index(city, A.index(), true);;
+            w.set_city_trading_post_index(city, A.index(), true);
         }
         let post = gold(w);
         effect(w, PlayerId::new(3), CityState::BandarBrunei);

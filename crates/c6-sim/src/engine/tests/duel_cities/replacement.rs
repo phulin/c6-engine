@@ -148,7 +148,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     for kind in [BuildingKind::Shrine, BuildingKind::Temple] {
         economy::create_building(&mut w, city, kind);
     }
-    w.edit_player(CHINA, |player| player.trade_capacity = 1);
+    w.set_trade_capacity(CHINA, 1);
     {
         w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements))
     };
@@ -333,7 +333,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     for (x, y) in [(ROME, CHINA), (CHINA, minor), (ROME, minor)] {
         w.set_met(x, y);
     }
-    w.edit_player(CHINA, |player| player.set_envoys_available(1));
+    w.set_envoys_available(CHINA, 1);
     w.set_war(CHINA, minor, true);
     w.complete_wonder(WonderKind::Pyramids, city, monument);
     economy::wonders::set_damage(&mut w, monument, true);

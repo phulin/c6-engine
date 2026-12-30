@@ -106,7 +106,8 @@ fn martial_law_needs_both_garrison_and_occupation() {
         });
         let mut baseline = sim.snapshot();
         baseline
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_leader(A, None);
         let loyalty = |s: &GameState| {
             c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
                 c6_sim::World::from_parts(r, s, sim.runtime()),
@@ -128,7 +129,8 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     });
     let mut baseline = sim.snapshot();
     baseline
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_leader(A, None);
     let route = |to| {
         economy::trade::route_yields(r, sim.state(), home, to)
             - economy::trade::route_yields(r, &baseline, home, to)
@@ -140,8 +142,9 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     assert_eq!(capacity(&state), capacity(&baseline));
     for s in [&mut baseline, &mut state] {
         {
-                s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(A, CivicKind::PoliticalPhilosophy)
-            };
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
+                .grant_civic(A, CivicKind::PoliticalPhilosophy)
+        };
     }
     assert_eq!(capacity(&state), capacity(&baseline) + 1);
 }
@@ -183,7 +186,11 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         };
         {
             w.set_gold(A, 100000);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 10);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                10,
+            );
         };
         w.set_war(A, B, true);
         spawn(w, B, UnitKind::Warrior, 8);

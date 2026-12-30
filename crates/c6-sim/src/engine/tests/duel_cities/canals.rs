@@ -89,16 +89,14 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         }
     }
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
-    w.edit_player(ROME, |player| {
-        player.trade_capacity = 1;
-        for t in [
-            TechKind::SteamPower,
-            r.trader_embark_tech.unwrap(),
-            r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
-        ] {
-            player.setup_facts().techs.insert(t.index());
-        }
-    });
+    w.set_trade_capacity(ROME, 1);
+    for t in [
+        TechKind::SteamPower,
+        r.trader_embark_tech.unwrap(),
+        r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
+    ] {
+        w.grant_tech(ROME, t);
+    }
     (checkpoint(w.state()), city, port, trader)
 }
 

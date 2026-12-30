@@ -97,7 +97,8 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     ]));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::ONE);
     assert!(
         Simulator::from_snapshot(state)
             .validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -423,7 +424,11 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
         w.add_city_building(host, BuildingKind::CoalPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16), 10)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16),
+                10,
+            )
         };
         for x in [12, 13] {
             let c = found(w, A, x);
@@ -453,15 +458,13 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
         {
-            w.grant_tech(A, r.project(ProjectKind::Exoplanet)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
         };
         {
             w.set_space_stage(A, 3);
         };
         w.retire_person(A, Legacy::RocketEngineering);
-        w.set_city_production_overflow(c, 100);
+        w.set_city_production_overflow_stored(c, 100);
     });
     sim.execute(
         A,

@@ -240,9 +240,7 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         w.set_lowland(plot(3), Lowland::TwoMeters);
         {
             w.grant_tech(A, c6_core::TechKind::Computers);
-            w.grant_tech(A, r.building(BuildingKind::Barracks)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.building(BuildingKind::Barracks).prereq_tech.unwrap());
         };
         {
             w.set_faith(A, 20_000);
@@ -273,11 +271,14 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         assert_eq!(game.state().players().get(A).unwrap().faith, 20_000 - price);
     }
     let mut state = sim.snapshot();
-    { state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).push_congress_resolution(Resolution {
+    {
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .push_congress_resolution(Resolution {
                 target: Target::CityStates(CityState::Valletta.category()),
                 support: false,
-            }); };
+            });
+    };
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));
     let view = PlayerView::from_simulator(&game, A).unwrap();

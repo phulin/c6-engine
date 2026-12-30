@@ -403,7 +403,8 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
             }),
         );
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(a, 499);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_gold(a, 499);
         let mut sim = Simulator::from_snapshot(s);
         let accept = Accept { from: a };
         assert!(!c6_sim::diplomacy::deals::can_order(

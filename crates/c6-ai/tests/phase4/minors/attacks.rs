@@ -41,7 +41,9 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
             strikes_remaining: 1,
             ..template
         });
-        w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
+        w.set_city_outer_max_hp(city, 100);
+        w.set_city_strikes_remaining(city, 1);
+        w.set_city_outer_hp(city, 100);
         w.set_war(C, A, true);
         let other = spawn(w, A, UnitKind::Warrior, 8);
         let weak = spawn(w, A, UnitKind::Warrior, 11);
@@ -72,7 +74,9 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
             found(w, A, 2);
             found(w, B, 21);
             let city = found(w, C, 10);
-            w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_strikes_remaining(city, 1);
+            w.set_city_outer_hp(city, 100);
             w.set_war(C, A, true);
             let siege = spawn(w, A, UnitKind::Catapult, if siege_first { 8 } else { 12 });
             let weak = spawn(w, A, UnitKind::Warrior, if siege_first { 12 } else { 8 });
@@ -258,7 +262,9 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
         found(w, A, 2);
         found(w, B, 21);
         let city = found(w, C, 10);
-        w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
+        w.set_city_outer_max_hp(city, 100);
+        w.set_city_strikes_remaining(city, 1);
+        w.set_city_outer_hp(city, 100);
         w.set_war(C, A, true);
         w.set_terrain(plot(9), Terrain::Coast, false);
         let passenger = spawn(w, A, UnitKind::Warrior, 9);

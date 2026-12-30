@@ -83,9 +83,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
     }
     world.capture_carbon(owner, amount);
     {
-        world.try_edit_player(owner, |player| {
-            player.change_diplomatic_favor(favor);
-        });
+        world.change_diplomatic_favor(owner, favor);
     }
 }
 
@@ -214,24 +212,31 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
     };
 }
 
-pub(crate) fn advance_accounts(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, turn: u32, majors: &[PlayerId], observed: bool) {
-    let mut change=0;
-    c.worst_change=0;
+pub(crate) fn advance_accounts(
+    c: &mut Climate,
+    rules: &CompiledRules,
+    speed: GameSpeed,
+    turn: u32,
+    majors: &[PlayerId],
+    observed: bool,
+) {
+    let mut change = 0;
+    c.worst_change = 0;
     for &player in majors {
-        let account=c.account_mut(player);
-        account.previous=account.current;
-        account.current=account.co2(rules,speed,false);
-        let delta=account.current-account.previous;
-        change+=delta;
-        c.worst_change=c.worst_change.max(delta);
+        let account = c.account_mut(player);
+        account.previous = account.current;
+        account.current = account.co2(rules, speed, false);
+        let delta = account.current - account.previous;
+        change += delta;
+        c.worst_change = c.worst_change.max(delta);
     }
-    c.average_change=change/(majors.len() as i32).max(1);
-    if c.first_consumption.is_none() && c.accounts.iter().any(|a|!a.fuels.is_empty()) {
-        c.first_consumption=turn.checked_sub(1);
+    c.average_change = change / (majors.len() as i32).max(1);
+    if c.first_consumption.is_none() && c.accounts.iter().any(|a| !a.fuels.is_empty()) {
+        c.first_consumption = turn.checked_sub(1);
     }
-    if let Some(first)=c.first_consumption {
-        deforestation(c,turn-first,observed);
-        forecast(c,rules,speed,change);
+    if let Some(first) = c.first_consumption {
+        deforestation(c, turn - first, observed);
+        forecast(c, rules, speed, change);
     }
 }
 

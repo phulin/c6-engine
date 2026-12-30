@@ -65,7 +65,11 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
         effects(w, &mut record);
     }
     {
-        w.record_disaster(record, location, p.is_some() && source != Source::MeteorShower);
+        w.record_disaster(
+            record,
+            location,
+            p.is_some() && source != Source::MeteorShower,
+        );
     };
 }
 

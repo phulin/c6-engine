@@ -266,20 +266,26 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
             found(w, B, 10);
             found(w, C, 18);
             {
-                w.set_city_state_identity(C, CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Industrial))
+                w.set_city_state_identity(
+                    C,
+                    CityState::ALL
+                        .into_iter()
+                        .find(|s| s.category() == CityStateCategory::Industrial),
+                )
             };
             w.set_met(A, C);
             w.add_envoys(A, C, 1);
             district(w, city, DistrictKind::Encampment, 3);
             trained(w, &[BuildingKind::Barracks]);
             {
-                w.add_active_policy(A, r.policies
+                w.add_active_policy(
+                    A,
+                    r.policies
                         .iter()
                         .find(|p| p.key == "veterancy")
                         .unwrap()
-                        .kind)
+                        .kind,
+                )
             };
             city
         },

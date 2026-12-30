@@ -254,12 +254,15 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let mut w = state.world_mut(&mut context);
     w.set_gold(B, 10000);
     let home = w.state().players().get(A).unwrap().capital;
-    w.append_city_order(home, c6_sim::state::ProductionOrder {
+    w.append_city_order(
+        home,
+        c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
-        });;
+        },
+    );
     {
         {
             w.set_current_tech(A, Some(TechKind::Rocketry));
@@ -270,7 +273,8 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     assert!(income > 1);
     let activation = |mut state: GameState, owed: i32| {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_siphoned_gold(city, owed);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_city_siphoned_gold(city, owed);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::EndTurn).unwrap();
         (
@@ -519,14 +523,17 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.recruit_spy(B, Spy {
+    w.recruit_spy(
+        B,
+        Spy {
             station: Some(Station {
                 city,
                 owner: B,
                 assignment: None,
             }),
             ..Default::default()
-        });
+        },
+    );
     w.set_active_player(B);
     let mut sim = Simulator::from_snapshot(state);
     let district = sim.state().board().district(plot(15)).unwrap();

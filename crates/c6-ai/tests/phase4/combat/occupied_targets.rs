@@ -184,7 +184,8 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
         plot: to,
     });
     let mut fog = sim.snapshot();
-    fog.world_mut(&mut c6_sim::SimRuntime::setup()).clear_visible(A);
+    fog.world_mut(&mut c6_sim::SimRuntime::setup())
+        .clear_visible(A);
     let hidden = Simulator::from_snapshot(fog);
     let v = PlayerView::from_simulator(&hidden, A).unwrap();
     assert!(v.visible_field_target(to).is_none());
@@ -281,7 +282,11 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             let def = r.unit(UnitKind::Fighter);
             if let Some(k) = def.prereq_resource {
                 {
-                    w.change_resource_stock(A, c6_core::ResourceKind::new((k.index()) as u16), i32::from(def.resource_cost))
+                    w.change_resource_stock(
+                        A,
+                        c6_core::ResourceKind::new((k.index()) as u16),
+                        i32::from(def.resource_cost),
+                    )
                 };
             }
             economy::complete_item(

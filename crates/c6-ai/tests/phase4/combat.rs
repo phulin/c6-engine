@@ -95,7 +95,8 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             .unwrap()
             .kind;
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(A, unlock);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_civic(A, unlock);
         let mut sim = Simulator::from_snapshot(state);
         assert!(
             PlayerView::from_simulator(&sim, A)
@@ -150,7 +151,8 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
                         .kind,
                 );
             }
-            w.set_city_outer_hp(city, walls); w.set_city_outer_max_hp(city, walls);;
+            w.set_city_outer_hp(city, walls);
+            w.set_city_outer_max_hp(city, walls);
             w.set_war(A, B, true);
             spawn(w, A, support, 7);
             (city, spawn(w, A, troops, 7))

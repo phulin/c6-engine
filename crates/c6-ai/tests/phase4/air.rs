@@ -12,7 +12,11 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     if let Some(resource) = def.prereq_resource {
         let owner = w.state().cities().get(city).unwrap().owner;
         {
-            w.change_resource_stock(owner, c6_core::ResourceKind::new((resource.index()) as u16), i32::from(def.resource_cost))
+            w.change_resource_stock(
+                owner,
+                c6_core::ResourceKind::new((resource.index()) as u16),
+                i32::from(def.resource_cost),
+            )
         };
     }
     economy::complete_item(w, city, ProductionItem::Unit(kind));
@@ -214,7 +218,11 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             };
             {
                 w.set_gold(A, 1_000_000);
-                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 10);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16),
+                    10,
+                );
             };
             city
         });

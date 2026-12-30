@@ -52,7 +52,11 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let tech = r.tech(robotics);
         let globalization = c("globalization");
         {
-            w.set_tech_progress(A, robotics.index(), progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1);
+            w.set_tech_progress(
+                A,
+                robotics.index(),
+                progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1,
+            );
             w.set_current_tech(A, Some(robotics));
             w.set_current_civic(A, Some(globalization));
         };
@@ -148,9 +152,7 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
             w.set_gold(A, 500000);
         };
         {
-            w.grant_tech(A, r.building(BuildingKind::Market)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.building(BuildingKind::Market).prereq_tech.unwrap());
         };
         city
     });
@@ -398,11 +400,14 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
                 found(w, A, 2);
                 found(w, B, 18);
                 {
-                    w.grant_civic(A, if army {
+                    w.grant_civic(
+                        A,
+                        if army {
                             CivicKind::Mobilization
                         } else {
                             CivicKind::Nationalism
-                        })
+                        },
+                    )
                 };
                 let kind = if sea {
                     UnitKind::Galley
@@ -599,7 +604,11 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             w.set_resource(plot(2), ResourceKind::Coal);
             w.grant_tech(A, TechKind::Mining);
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 100)
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                    100,
+                )
             };
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));

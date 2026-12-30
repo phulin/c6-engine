@@ -746,7 +746,7 @@ mod assaults {
                             w.grant_tech(actor, c6_core::TechKind::Masonry)
                         };
                     }
-                    w.set_city_production_overflow(city, overflow);
+                    w.set_city_production_overflow_stored(city, overflow);
                 },
                 |eval| {
                     let ram = c6_core::UnitKind::BatteringRam;

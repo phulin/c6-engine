@@ -121,7 +121,13 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
         for id in [guard, charge, near] {
             w.set_unit_tribe(id, Some(t));
         }
-        w.launch_tribe_expedition(t, target(city), true, vec![guard, near, charge], c6_sim::state::ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            target(city),
+            true,
+            vec![guard, near, charge],
+            c6_sim::state::ExpeditionProgress::Recruited,
+        );
         for i in 0..192 {
             let p = PlotId::new(i);
             let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
@@ -160,7 +166,13 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             }
             let unit = spawn(w, C, spec, 15);
             w.set_unit_tribe(unit, Some(t));
-            w.launch_tribe_expedition(t, target(city), false, vec![unit], c6_sim::state::ExpeditionProgress::Recruited);
+            w.launch_tribe_expedition(
+                t,
+                target(city),
+                false,
+                vec![unit],
+                c6_sim::state::ExpeditionProgress::Recruited,
+            );
             for i in 0..192 {
                 let p = PlotId::new(i);
                 let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), C, p);
@@ -247,7 +259,13 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
         for id in [guard, charge, other] {
             w.set_unit_tribe(id, Some(t));
         }
-        w.launch_tribe_expedition(t, target(city), true, vec![guard, other, charge], c6_sim::state::ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            target(city),
+            true,
+            vec![guard, other, charge],
+            c6_sim::state::ExpeditionProgress::Recruited,
+        );
         (guard, charge)
     });
     let mut ai = NpcDriver::new();

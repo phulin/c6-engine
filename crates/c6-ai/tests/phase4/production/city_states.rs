@@ -60,7 +60,7 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         w.set_terrain(plot(2), Terrain::Coast, false);
         let base = economy::city_yields(r, w.state(), city).production;
         let extra = economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1;
-        w.add_city_worker(city, plot(4));;
+        w.add_city_worker(city, plot(4));
         // The plains hill adds two raw production; happiness and the
         // inherited penalty share a single yield percentage.
         assert_eq!(
@@ -166,7 +166,8 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         assert!(sim.validate(A, &command).is_err());
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, price);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_gold(A, price);
         sim = Simulator::from_snapshot(state);
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
@@ -198,14 +199,17 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             found(w, C, 19);
             w.claim_plot_for_city(city, plot(5));
             w.set_terrain(plot(2), Terrain::Coast, false);
-            w.clear_city_queue(city);;
+            w.clear_city_queue(city);
             {
-                w.set_city_state_identity(A, Some(
-                    c6_rules::CityState::ALL
-                        .into_iter()
-                        .find(|s| s.category() == category)
-                        .unwrap(),
-                ));
+                w.set_city_state_identity(
+                    A,
+                    Some(
+                        c6_rules::CityState::ALL
+                            .into_iter()
+                            .find(|s| s.category() == category)
+                            .unwrap(),
+                    ),
+                );
             };
             {
                 for kind in pairs

@@ -92,10 +92,13 @@ impl Simulator {
                         destination,
                         allow_attack,
                     } if !defer_start => {
-                        world.set_unit_standing_order(id, StandingOrder::MoveTo {
-                            destination,
-                            allow_attack,
-                        });
+                        world.set_unit_standing_order(
+                            id,
+                            StandingOrder::MoveTo {
+                                destination,
+                                allow_attack,
+                            },
+                        );
                     }
                     _ => {}
                 }
@@ -345,10 +348,13 @@ impl Simulator {
         } = self.state.units().get(id).unwrap().standing_order
         {
             {
-                self.world_mut().set_unit_standing_order(id, StandingOrder::MoveTo {
-                    destination,
-                    allow_attack,
-                });
+                self.world_mut().set_unit_standing_order(
+                    id,
+                    StandingOrder::MoveTo {
+                        destination,
+                        allow_attack,
+                    },
+                );
             };
         }
         self.advance_unit_move_to(actor, id, true, projection);
@@ -422,7 +428,8 @@ impl Simulator {
                     | StandingOrder::HeldHeal
                     | StandingOrder::HeldRestRepair
             ) {
-                self.world_mut().set_unit_standing_order(id, StandingOrder::None);
+                self.world_mut()
+                    .set_unit_standing_order(id, StandingOrder::None);
                 let can_start = match order {
                     StandingOrder::HeldFortify | StandingOrder::QueuedFortify => {
                         movement::orders::can_fortify
@@ -495,7 +502,8 @@ impl Simulator {
                     // The prior hold has expired. Keep the operation
                     // interruptible through this seat's decisions.
                     {
-                        self.world_mut().set_unit_standing_order(id, StandingOrder::FortifyUntilHealed);
+                        self.world_mut()
+                            .set_unit_standing_order(id, StandingOrder::FortifyUntilHealed);
                     };
                 }
                 StandingOrder::HeldFortify

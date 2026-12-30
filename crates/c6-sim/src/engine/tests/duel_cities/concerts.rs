@@ -36,7 +36,7 @@ fn card(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    w.edit_player(actor, |player| player.active_policies_mut().push(policy));
+    w.add_active_policy(actor, policy);
 }
 fn name(unit: UnitId) -> Command {
     Command::Culture(CultureOrder::NameBand {
@@ -64,7 +64,7 @@ fn concert_at(s: &mut GameState, plot: PlotId) -> UnitId {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
-    w.edit_player(CHINA, |player| player.set_lifetime_culture(100_000));
+    w.set_lifetime_culture(CHINA, 100_000);
     spawn_unit(&mut w, ROME, band(), plot, None)
 }
 fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
@@ -92,7 +92,7 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     });
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(ROME, |player| player.set_faith(130_000));
+    w.set_faith(ROME, 130_000);
     assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
     {
         w.grant_civic(ROME, r.unit(band()).prereq_civic.unwrap())
@@ -532,7 +532,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
             plot,
         },
     );
-    w.edit_player(ROME, |player| player.competition_rewards.band_sales = 125);
+    w.set_band_sales_reward(ROME, 125);
     {
         w.set_unit_level(unit, 2);
         w.set_unit_xp(unit, 45);
@@ -626,7 +626,7 @@ fn concert_caps_are_independent_of_locked_promotion_experience() {
     replay(&mut sim, name(unit));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(ROME, |player| player.tourism.bands[0].level = 4);
+    w.set_tourism_band_level(ROME, 0, 4);
     {
         w.set_unit_level(unit, 2);
         w.set_unit_xp(unit, 90);

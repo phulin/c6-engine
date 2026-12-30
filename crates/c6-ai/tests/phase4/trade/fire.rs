@@ -30,11 +30,11 @@ fn observe(sim: &Simulator, live: Feature, visible: bool) -> Simulator {
         w.remember_plot(A, p, memory);
     }
     for i in 0..192 {
-            w.set_plot_visible(A, c6_core::PlotId::new((i) as u32), true);
-        }
-        if !visible {
-            w.set_plot_visible(A, CROSSING, false);
-        };
+        w.set_plot_visible(A, c6_core::PlotId::new((i) as u32), true);
+    }
+    if !visible {
+        w.set_plot_visible(A, CROSSING, false);
+    };
     w.set_feature(CROSSING, live);
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
 }

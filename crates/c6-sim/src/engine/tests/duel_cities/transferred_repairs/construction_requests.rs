@@ -268,13 +268,9 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let other = r.building(k.excludes[0]);
     let (mut sim, city, [a, b, _]) = fixture(ROME);
     let mut w = sim.world_mut();
-    w.edit_player(ROME, |p| {
-        p.set_gold(500000);
-        p.setup_facts().techs.insert(k.prereq_tech.unwrap().index());
-        p.setup_facts()
-            .civics
-            .insert(other.prereq_civic.unwrap().index());
-    });
+    w.set_gold(ROME, 500000);
+    w.grant_tech(ROME, k.prereq_tech.unwrap());
+    w.grant_civic(ROME, other.prereq_civic.unwrap());
     for plot in [a, b] {
         economy::complete_item(
             &mut w,
@@ -365,9 +361,7 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
     let (mut sim, city, [a, _, _]) = fixture(ROME);
     let mut w = sim.world_mut();
     {
-        w.grant_tech(ROME, r.district(DistrictKind::Campus)
-                .prereq_tech
-                .unwrap())
+        w.grant_tech(ROME, r.district(DistrictKind::Campus).prereq_tech.unwrap())
     };
     economy::complete_item(
         &mut w,

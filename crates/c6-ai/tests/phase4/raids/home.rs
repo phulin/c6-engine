@@ -93,7 +93,9 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
         let guard = spawn(w, C, UnitKind::Spearman, 13);
         w.set_unit_tribe(scout, Some(t));
         w.set_unit_tribe(guard, Some(t));
-        w.set_tribe_defender(t, guard); w.set_tribe_scout(t, scout); w.set_tribe_report(t, Some(target(city)));;
+        w.set_tribe_defender(t, guard);
+        w.set_tribe_scout(t, scout);
+        w.set_tribe_report(t, Some(target(city)));
         w.set_raid_cooldown(A, 13);
         scout
     });
@@ -118,7 +120,13 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         let (t, _) = camp(w, 16, 17);
         let unit = spawn(w, C, UnitKind::Warrior, 7);
         w.set_unit_tribe(unit, Some(t));
-        w.launch_tribe_expedition(t, target(city), false, vec![unit], c6_sim::state::ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            target(city),
+            false,
+            vec![unit],
+            c6_sim::state::ExpeditionProgress::Recruited,
+        );
         (city, unit)
     });
     let mut ai = NpcDriver::new();
@@ -238,7 +246,8 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let mut context = c6_sim::SimRuntime::setup();
     for unit in [guard, charge] {
         {
-            s.world_mut(&mut context).set_unit_movement(unit, MovementPoints::from_whole(2));
+            s.world_mut(&mut context)
+                .set_unit_movement(unit, MovementPoints::from_whole(2));
             s.world_mut(&mut context).set_unit_has_moved(unit, false);
             s.world_mut(&mut context).set_unit_acted(unit, false);
         };
@@ -317,7 +326,8 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     assert_eq!(choose(&sim, &mut restored), next);
     assert_eq!(ai.state(), restored.state());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(second, 76);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_hp(second, 76);
     let mut fresh = NpcDriver::new();
     // The mover reached its camp before the two later sightings.
     // A fresh controller recovers that earlier trigger as well.

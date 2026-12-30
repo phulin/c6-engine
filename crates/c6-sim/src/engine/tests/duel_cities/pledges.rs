@@ -54,9 +54,7 @@ fn setup() -> GameState {
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_turn(10);
-    w.edit_player(ROME, |player| {
-        player.set_human_difficulty(Some(Difficulty::Prince))
-    });
+    w.set_human_difficulty(ROME, Some(Difficulty::Prince));
     state
 }
 fn start(w: &mut WorldMut<'_>, turn: u32) {
@@ -256,9 +254,7 @@ fn human_observer_and_recent_liberator_do_not_send_warnings() {
         let mut w = state.world_mut(&mut context);
         reported(&mut w, 3);
         if human {
-            w.edit_player(CHINA, |player| {
-                player.set_human_difficulty(Some(Difficulty::Prince))
-            });
+            w.set_human_difficulty(CHINA, Some(Difficulty::Prince));
         } else {
             opinion::incident(&mut w, CHINA, ROME, LiberatedCity);
         }
@@ -274,12 +270,8 @@ fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(CHINA, |player| {
-        player.set_government(GovernmentKind::Communism)
-    });
-    w.edit_player(ROME, |player| {
-        player.set_government(GovernmentKind::Oligarchy)
-    });
+    w.set_government(CHINA, GovernmentKind::Communism);
+    w.set_government(ROME, GovernmentKind::Oligarchy);
     progression::boosts::met(&mut w, ROME, CHINA);
     assert_eq!(score(&w, DifferentGovernment), -20);
     progression::government::adopt(&mut w, ROME, GovernmentKind::Communism);
@@ -336,12 +328,8 @@ fn different_governments_do_not_reapply_until_the_equality_requirement_changes()
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(CHINA, |player| {
-        player.set_government(GovernmentKind::Autocracy)
-    });
-    w.edit_player(ROME, |player| {
-        player.set_government(GovernmentKind::Oligarchy)
-    });
+    w.set_government(CHINA, GovernmentKind::Autocracy);
+    w.set_government(ROME, GovernmentKind::Oligarchy);
     progression::boosts::met(&mut w, CHINA, ROME);
     progression::government::adopt(&mut w, ROME, GovernmentKind::Communism);
     assert_eq!(score(&w, DifferentGovernment), 0);
@@ -372,9 +360,7 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_player(ROME, |player| {
-            player.set_human_difficulty(Some(Difficulty::Prince))
-        });
+        w.set_human_difficulty(ROME, Some(Difficulty::Prince));
         reported(&mut w, 3);
         if meeting {
             start(&mut w, 10);

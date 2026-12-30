@@ -188,8 +188,16 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
                 w.grant_tech(A, TechKind::HorsebackRiding);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), 20);
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
+                    20,
+                );
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    20,
+                );
                 w.set_gold(A, 100000);
             };
             city

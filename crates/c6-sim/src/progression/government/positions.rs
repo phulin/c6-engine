@@ -180,14 +180,7 @@ impl PolicyChange {
         let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
         let retract = |w: &mut WorldMut<'_>, k| {
             retract_policy_modifiers(w, actor, k);
-            w.edit_player(actor, |p| {
-                let index = p
-                    .active_policies
-                    .iter()
-                    .position(|&kind| kind == k)
-                    .unwrap();
-                p.remove_policy(index);
-            });
+            w.remove_active_policy(actor, k);
         };
         for k in self.clear {
             retract(w, k);
@@ -195,25 +188,18 @@ impl PolicyChange {
         }
         for entry in self.enact {
             let kind = entry.policy;
-            w.edit_player(actor, |player| player.enact_policy(kind));
+            w.enact_policy(actor, kind);
             if let Some(i) = active.iter().position(|a| a.position == entry.position) {
                 retract(w, active.remove(i).policy);
             }
             active.push(entry);
-            w.edit_player(actor, |player| player.set_policy_slots(&active));
+            w.set_policy_slots(actor, &active);
             crate::economy::building_policies::attach(w, actor, kind);
             if gossip::current(r, w.state(), actor, None, r.policy(kind).prereq_civic) {
                 gossip::notify(w, Gossip::Policy(kind), actor, None);
             }
         }
-        w.edit_player(actor, |p| {
-            if self.price > 0 {
-                p.gold -= self.price;
-                p.policy_unlocked_this_turn = true;
-            }
-            p.last_policy_change = Some(turn);
-            p.set_policy_slots(&self.slots);
-        });
+        w.apply_policy_change(actor, self.price, turn, &self.slots);
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);
     }

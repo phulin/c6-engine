@@ -93,7 +93,8 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     );
     let mut state = reload(&sim, B, 1).snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, 2499);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_gold(A, 2499);
     let mut broke = Simulator::from_snapshot(state);
     broke.execute(B, reply(A, true)).unwrap();
     assert_eq!(gold(&broke, B), 10000);

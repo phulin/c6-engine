@@ -226,10 +226,16 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
         .unwrap();
     // Both are still owned by a new operation in the same phase. The
     // reserve reaches the ram with fewer moves left on its planner.
-    w.cancel_tribe_expedition(tribe);;
+    w.cancel_tribe_expedition(tribe);
     expedition.members.push(other);
     w.set_unit_tribe(other, Some(tribe));
-    w.launch_tribe_expedition(tribe, expedition.target, expedition.assault, expedition.members, expedition.progress);
+    w.launch_tribe_expedition(
+        tribe,
+        expedition.target,
+        expedition.assault,
+        expedition.members,
+        expedition.progress,
+    );
     let replay = Simulator::from_snapshot(s);
     let next = checkpoint_order(&replay, &mut ai);
     assert_eq!(
@@ -261,12 +267,16 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
                 },
             )
             .unwrap();
-        w.set_tribe_boldness(tribe, 25); w.add_tribe_raid_report(tribe, c6_sim::state::ScoutReport {
+        w.set_tribe_boldness(tribe, 25);
+        w.add_tribe_raid_report(
+            tribe,
+            c6_sim::state::ScoutReport {
                 city,
                 plot: plot(2),
                 owner: A,
                 difficulty: c6_rules::Difficulty::Prince,
-            });
+            },
+        );
         let guard = spawn(w, C, UnitKind::Warrior, 14);
         let ram = spawn(w, C, UnitKind::BatteringRam, 14);
         w.link_escort(guard, ram);
@@ -329,10 +339,13 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
         let scout = spawn(w, C, UnitKind::Scout, 16);
         for id in [guard, scout] {
             {
-                w.set_unit_standing_order(id, StandingOrder::HeldMoveTo {
-                    destination: plot(6),
-                    allow_attack: false,
-                })
+                w.set_unit_standing_order(
+                    id,
+                    StandingOrder::HeldMoveTo {
+                        destination: plot(6),
+                        allow_attack: false,
+                    },
+                )
             };
         }
         (city, guard, scout)
@@ -343,7 +356,11 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_tribe_scout(tribe, scout);
-    let target = w.state().tribes()[tribe.index()].expedition.as_ref().unwrap().target;
+    let target = w.state().tribes()[tribe.index()]
+        .expedition
+        .as_ref()
+        .unwrap()
+        .target;
     w.set_tribe_expedition_progress(tribe, c6_sim::state::ExpeditionProgress::Recruited);
     w.set_tribe_report(tribe, Some(target));
     let mut sim = Simulator::from_snapshot(state);

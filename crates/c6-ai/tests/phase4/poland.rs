@@ -139,18 +139,18 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
             },
         );
         w.insert_work(Work {
-                slot: Slot {
-                    city,
-                    venue: Venue::Building(BuildingKind::Palace),
-                    index: 0,
-                },
-                authorship: None,
-                relic: Some(0),
-                artifact: None,
-                kind: WorkKind::Relic,
-                creator: UnitId::NONE,
-                movable_on: 0,
-            });
+            slot: Slot {
+                city,
+                venue: Venue::Building(BuildingKind::Palace),
+                index: 0,
+            },
+            authorship: None,
+            relic: Some(0),
+            artifact: None,
+            kind: WorkKind::Relic,
+            creator: UnitId::NONE,
+            movable_on: 0,
+        });
         city
     });
     let s = sim.state();
@@ -259,7 +259,11 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
             w.grant_civic(A, r.unit(k).prereq_civic.unwrap());
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 10);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                10,
+            );
         };
         (city, spawn(w, A, UnitKind::Knight, 3))
     });
@@ -481,9 +485,7 @@ fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged
         found(w, A, 3);
         found(w, B, 18);
         {
-            w.grant_tech(A, r.improvement(ImprovementKind::Fort)
-                    .prereq_tech
-                    .unwrap())
+            w.grant_tech(A, r.improvement(ImprovementKind::Fort).prereq_tech.unwrap())
         };
         (
             spawn(w, A, UnitKind::MilitaryEngineer, 6),

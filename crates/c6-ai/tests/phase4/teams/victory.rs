@@ -256,7 +256,8 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_tourism_flow_visitors(C, c6_core::PlayerId::new((B.index()) as u32), 3);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_tourism_flow_visitors(C, c6_core::PlayerId::new((B.index()) as u32), 3);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), d);
@@ -274,7 +275,11 @@ fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitor
     let n = w.state().players().slot_count();
     {
         w.resize_tourism_flows(host, n, Default::default());
-        w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((source.index()) as u32), visitors);
+        w.set_tourism_flow_visitors(
+            host,
+            c6_core::PlayerId::new((source.index()) as u32),
+            visitors,
+        );
     };
 }
 

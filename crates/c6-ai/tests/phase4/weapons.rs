@@ -38,7 +38,11 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), device.cost())
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                    device.cost(),
+                )
             };
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
             economy::complete_item(w, home, item);
@@ -46,7 +50,8 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
             assert_eq!(p.ages.era_score, 2);
-            w.set_city_population(city, 10); w.set_city_worked_plots(city, vec![plot(9), plot(11)]);;
+            w.set_city_population(city, 10);
+            w.set_city_worked_plots(city, vec![plot(9), plot(11)]);
             let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 4);
             spawn(w, A, UnitKind::Scout, 8);
             let inside = spawn(w, B, UnitKind::Warrior, 10 + device.radius());
@@ -103,8 +108,8 @@ fn kind(key: &str) -> UnitKind {
 fn arm(w: &mut WorldMut<'_>) {
     w.set_weapon_counts(A, [2, 1]);
     for x in 1..23 {
-            w.set_plot_discovered(A, plot(x), true);
-        };
+        w.set_plot_discovered(A, plot(x), true);
+    }
 }
 fn silo(w: &mut WorldMut<'_>) -> Strike {
     found(w, A, 3);

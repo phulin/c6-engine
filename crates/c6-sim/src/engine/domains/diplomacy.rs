@@ -178,14 +178,10 @@ impl Dispatch<'_> {
         let turn = s.turn();
         let (choice, count) = match order {
             IndicateDesire(wants) => {
-                return self.edit(|w| {
-                    w.set_congress_wants_meeting(id, wants)
-                });
+                return self.edit(|w| w.set_congress_wants_meeting(id, wants));
             }
             Consider => {
-                return self.edit(|w| {
-                    w.mark_congress_considered(id, turn)
-                });
+                return self.edit(|w| w.mark_congress_considered(id, turn));
             }
             SubmitTurn => {
                 let in_session = !s.congress().agenda.is_empty();
@@ -206,9 +202,7 @@ impl Dispatch<'_> {
                 }
                 let VoteResolution { votes, .. } = order else {
                     let votes = s.congress().ballot(id, issue).map_or(0, |v| v.votes);
-                    return self.edit(|w| {
-                        w.set_congress_ballot(id, Vote { choice, votes })
-                    });
+                    return self.edit(|w| w.set_congress_ballot(id, Vote { choice, votes }));
                 };
                 (choice, votes)
             }
@@ -240,7 +234,7 @@ impl Dispatch<'_> {
         }
 
         self.edit(|w| {
-            w.edit_player(id, |player| player.change_diplomatic_favor(-cost));
+            w.change_diplomatic_favor(id, -cost);
             w.set_congress_ballot(id, vote);
         })
     }

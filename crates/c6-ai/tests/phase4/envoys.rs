@@ -46,12 +46,15 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         };
         {
             w.set_envoys_available(A, 3);
-            w.add_active_policy(A, rules
+            w.add_active_policy(
+                A,
+                rules
                     .policies
                     .iter()
                     .find(|b| b.key == "diplomatic_league")
                     .unwrap()
-                    .kind);
+                    .kind,
+            );
         };
         other
     });
@@ -61,7 +64,8 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
     sim.execute(A, send.clone()).unwrap();
     assert_eq!(sim.state().effective_envoys(A, C), 5);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).add_city_religion_pressure(second, ReligionId::NONE, 2000);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .add_city_religion_pressure(second, ReligionId::NONE, 2000);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, send).unwrap();
     assert_eq!(sim.state().effective_envoys(A, C), 6);
@@ -230,12 +234,15 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         minor(w, C, CityState::Kabul);
         let prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
         let order = |w: &mut WorldMut<'_>, item| {
-            w.set_city_queue(city, vec![c6_sim::state::ProductionOrder {
+            w.set_city_queue(
+                city,
+                vec![c6_sim::state::ProductionOrder {
                     item,
                     progress: 0,
                     fraction: 0,
                     cost: 4000,
-                }])
+                }],
+            )
         };
         let base = prod(w);
         let boosted_ticks = (base + 100) * 256 / 100 * 115 / 100;
@@ -263,7 +270,7 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         assert_eq!(prod(w), boosted_ticks * 100 / 256);
         economy::credit_production(w, city, 100);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 100);
-        w.set_city_order_progress_only(city, 0, 3900);;
+        w.set_city_order_progress_only(city, 0, 3900);
         assert_eq!(economy::settle_city_activation(w, city), Some(train));
         assert_eq!(
             w.state().cities().get(city).unwrap().production_overflow,
@@ -345,17 +352,26 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
                 w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
             }
             w.add_active_policy(A, c6_core::PolicyKind::Agoge);
-            w.set_city_queue(city, vec![ProductionOrder {
+            w.set_city_queue(
+                city,
+                vec![ProductionOrder {
                     item: Item::Building(BuildingKind::Monument),
                     progress: 1001,
                     fraction: 49,
                     cost: 6000,
-                }]); w.set_city_suspended(city, vec![ProductionOrder {
+                }],
+            );
+            w.set_city_suspended(
+                city,
+                vec![ProductionOrder {
                     item: Item::Unit(UnitKind::Warrior),
                     progress: 333,
                     fraction: 17,
                     cost: 4000,
-                }]); w.set_city_production_overflow(city, 68); w.set_city_overflow_fraction(city, 21);;
+                }],
+            );
+            w.set_city_production_overflow_stored(city, 68);
+            w.set_city_overflow_fraction(city, 21);
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();

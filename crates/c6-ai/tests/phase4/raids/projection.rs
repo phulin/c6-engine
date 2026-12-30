@@ -173,12 +173,18 @@ fn expedition_issues_only_the_live_prefix_of_a_projected_route() {
         w.set_unit_tribe(u, Some(t));
         spawn(w, A, UnitKind::Warrior, 6);
         watcher(w, 5);
-        w.launch_tribe_expedition(t, ScoutReport {
-                    city: target,
-                    plot: plot(3),
-                    owner: A,
-                    difficulty: Difficulty::Prince,
-                }, false, vec![u], ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            ScoutReport {
+                city: target,
+                plot: plot(3),
+                owner: A,
+                difficulty: Difficulty::Prince,
+            },
+            false,
+            vec![u],
+            ExpeditionProgress::Recruited,
+        );
         reveal(w);
         u
     });

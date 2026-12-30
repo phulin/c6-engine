@@ -34,10 +34,13 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         );
         w.add_city_building(target, BuildingKind::Workshop);
         w.add_city_building(target, BuildingKind::Factory);
-        w.add_city_building_locations(target, [
+        w.add_city_building_locations(
+            target,
+            [
                 (BuildingKind::Workshop, plot(15)),
                 (BuildingKind::Factory, plot(15)),
-            ]);;
+            ],
+        );
         target
     })
 }
@@ -195,13 +198,17 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let mut state = sim.snapshot();
         if unlimited {
             {
-                    state
-                .world_mut(&mut c6_sim::SimRuntime::setup()).add_active_policy(A, r.policies
+                state
+                    .world_mut(&mut c6_sim::SimRuntime::setup())
+                    .add_active_policy(
+                        A,
+                        r.policies
                             .iter()
                             .find(|p| p.key == "future_counter_science")
                             .unwrap()
-                            .kind)
-                };
+                            .kind,
+                    )
+            };
         }
         let sim = (0..128)
             .find_map(|seed| {
@@ -302,7 +309,9 @@ fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_mission
             },
         );
         w.add_spy_promotion_choice_index(A, 0, promotion("spy_linguist"));
-        if disguise { w.add_spy_promotion_choice_index(A, 0, promotion("spy_disguise")); }
+        if disguise {
+            w.add_spy_promotion_choice_index(A, 0, promotion("spy_disguise"));
+        }
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
@@ -372,14 +381,17 @@ fn guard_district_changes_the_weighted_result_for_the_same_draw() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_gameplay_rng(roll_seed(181..196)); // total of fourteen
-    w.recruit_spy(B, Spy {
+    w.recruit_spy(
+        B,
+        Spy {
             station: Some(Station {
                 city,
                 owner: B,
                 assignment: None,
             }),
             ..Default::default()
-        });
+        },
+    );
     w.set_active_player(B);
     let mut defense = Simulator::from_snapshot(s.clone());
     defense
@@ -468,19 +480,19 @@ fn heist() -> (Simulator, CityId, CityId) {
         (BuildingKind::Amphitheater, 1, 91),
         (BuildingKind::Amphitheater, 0, 92),
     ] {
-            w.insert_work(Work {
-                relic: None,
-                authorship: None,
-                artifact: None,
-                kind: c6_rules::WorkKind::Writing,
-                creator: UnitId::new(creator),
-                slot: Slot {
-                    city,
-                    venue: c6_sim::state::works::Venue::Building(building),
-                    index,
-                },
-                movable_on: 60,
-            });
+        w.insert_work(Work {
+            relic: None,
+            authorship: None,
+            artifact: None,
+            kind: c6_rules::WorkKind::Writing,
+            creator: UnitId::new(creator),
+            slot: Slot {
+                city,
+                venue: c6_sim::state::works::Venue::Building(building),
+                index,
+            },
+            movable_on: 60,
+        });
     }
     (Simulator::from_snapshot(s), home, city)
 }
@@ -517,21 +529,24 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         if close_source {
-            w.remove_works_except_venue(city, c6_sim::state::works::Venue::Building(BuildingKind::Palace));
+            w.remove_works_except_venue(
+                city,
+                c6_sim::state::works::Venue::Building(BuildingKind::Palace),
+            );
         } else {
             w.insert_work(c6_sim::state::works::Work {
-                    relic: None,
-                    authorship: None,
-                    artifact: None,
-                    kind: c6_rules::WorkKind::Music,
-                    creator: UnitId::new(80),
-                    slot: c6_sim::state::works::Slot {
-                        city: home,
-                        venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
-                        index: 0,
-                    },
-                    movable_on: 0,
-                });
+                relic: None,
+                authorship: None,
+                artifact: None,
+                kind: c6_rules::WorkKind::Music,
+                creator: UnitId::new(80),
+                slot: c6_sim::state::works::Slot {
+                    city: home,
+                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
+                    index: 0,
+                },
+                movable_on: 0,
+            });
         }
         let mut after = advance(state, 9);
         assert_eq!(after.state().rng(), sim.state().rng());
@@ -573,7 +588,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         }
         w.grant_tech(B, TechKind::Printing);
         if post {
-            w.set_city_trading_post_index(target, A.index(), true);;
+            w.set_city_trading_post_index(target, A.index(), true);
         }
         w.set_spy_rank(A, 0, rank);
         let mut sim = Simulator::from_snapshot(s);
@@ -760,15 +775,18 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
         let (sim, city) = training();
         let mut state = sim.snapshot();
         {
-                state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_dedication(A, c6_rules::Dedication::BodyguardOfLies);
-                state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_age(A, if golden {
+            state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_dedication(A, c6_rules::Dedication::BodyguardOfLies);
+            state.world_mut(&mut c6_sim::SimRuntime::setup()).set_age(
+                A,
+                if golden {
                     c6_rules::Age::Golden
                 } else {
                     c6_rules::Age::Dark
-                });
-            };
+                },
+            );
+        };
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();

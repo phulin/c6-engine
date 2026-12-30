@@ -27,12 +27,15 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
         w.set_climate_map_size(Some(MapSize::Duel));
         for (owner, city) in [(A, home), (B, other)] {
-            w.append_city_order(city, ProductionOrder {
+            w.append_city_order(
+                city,
+                ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                });;
+                },
+            );
             {
                 w.set_current_tech(owner, Some(TechKind::Rocketry));
                 w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
@@ -40,8 +43,16 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         }
         spawn(w, A, UnitKind::Infantry, 4);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 2);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                2,
+            );
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                1,
+            );
         };
     });
     for turn in 1..=3 {
@@ -102,14 +113,21 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
         {
-            w.grant_tech(A, r.techs
+            w.grant_tech(
+                A,
+                r.techs
                     .iter()
                     .find(|t| t.key == "advanced_power_cells")
                     .unwrap()
-                    .kind);
+                    .kind,
+            );
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 4);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                4,
+            );
         };
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {

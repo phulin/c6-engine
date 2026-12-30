@@ -137,13 +137,9 @@ pub(super) fn participants(
         let owner = w.add_player(player);
         w.set_era(owner, era);
         if human {
-            w.edit_player(owner, |player| {
-                player.set_human_difficulty(Some(difficulty))
-            });
+            w.set_human_difficulty(owner, Some(difficulty));
         } else {
-            w.edit_player(owner, |player| {
-                player.set_computer_difficulty(Some(difficulty))
-            });
+            w.set_computer_difficulty(owner, Some(difficulty));
         }
         if let Some(def) = leader {
             crate::traits::initialize(w, owner, def);
@@ -253,7 +249,7 @@ pub(crate) fn founding(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
         for kind in rows.spend(&mut grants).into_iter().flatten() {
             construction::grant_founding(w, city, kind);
         }
-        w.edit_player(owner, |player| player.founding_grants = grants);
+        w.set_founding_grants(owner, grants);
     }
     if w.state().players().get(owner).is_some_and(|p| {
         p.kind == PlayerKind::CityState && p.difficulty().is_some_and(|d| d.ancient_minor().1)
@@ -340,12 +336,10 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
                 PlayerKind::Major | PlayerKind::CityState
             )
         {
-            w.edit_player(owner, |p| {
-                agenda |= d.grants_random_agenda;
-                p.trade_capacity = p.trade_capacity.saturating_add(d.trade_routes);
-                p.set_governor_titles(p.governor_titles.saturating_add(d.governor_titles));
-                p.set_envoys_available(p.envoys_available.saturating_add(u16::from(d.envoy_grant)));
-            });
+            agenda |= d.grants_random_agenda;
+            w.add_trade_capacity(owner, d.trade_routes);
+            w.add_governor_titles(owner, d.governor_titles);
+            w.increase_envoys(owner, u16::from(d.envoy_grant));
         }
     }
     if agenda {

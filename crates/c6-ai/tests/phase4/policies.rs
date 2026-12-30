@@ -20,11 +20,14 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
         found(w, A, 2);
         found(w, B, 20);
         {
-            w.set_government(A, r.governments
+            w.set_government(
+                A,
+                r.governments
                     .iter()
                     .find(|g| g.key == "democracy")
                     .unwrap()
-                    .kind);
+                    .kind,
+            );
         };
         for key in [
             "civil_service",
@@ -94,11 +97,14 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
             found(w, B, 20);
             c6_sim::progression::great_people::initialize(w);
             {
-                w.set_government(A, r.governments
+                w.set_government(
+                    A,
+                    r.governments
                         .iter()
                         .find(|g| g.key == government)
                         .unwrap()
-                        .kind);
+                        .kind,
+                );
             };
             {
                 w.grant_civic(A, inspiration.prereq_civic.unwrap());
@@ -114,10 +120,12 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
 fn slot(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
     {
-        w.set_active_policies(A, keys
-            .iter()
-            .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
-            .collect())
+        w.set_active_policies(
+            A,
+            keys.iter()
+                .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
+                .collect(),
+        )
     };
 }
 
@@ -217,7 +225,11 @@ fn military_upgrade_discounts_are_independent() {
                 w.grant_tech(A, r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    20,
+                );
             };
         }
         for (key, gold, iron) in [
@@ -249,7 +261,8 @@ fn bastions_only_adds_defense_with_walls() {
         assert_eq!(defense(w), unfortified);
         slot(w, &[]);
         w.add_city_building(c, BuildingKind::AncientWalls);
-        w.set_city_outer_max_hp(c, 100); w.set_city_outer_hp(c, 100);;
+        w.set_city_outer_max_hp(c, 100);
+        w.set_city_outer_hp(c, 100);
         let fortified = defense(w);
         let ranged = evaluate_city_ranged_strength(w.state(), c);
         slot(w, &["bastions"]);
@@ -386,7 +399,9 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 BeliefId::Tithe,
                 BeliefId::WorkEthic,
             );
-            w.clear_city_faiths(city); w.add_city_religion_pressure(city, rel, 1000); w.add_city_religion_pressure(city, other, 400);;
+            w.clear_city_faiths(city);
+            w.add_city_religion_pressure(city, rel, 1000);
+            w.add_city_religion_pressure(city, other, 400);
             if card {
                 slot(w, &["inquisition"]);
             }
@@ -433,7 +448,9 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         let purge = Command::Religion(ReligionOrder::RemoveHeresy { inquisitor });
         assert!(sim.validate(A, &purge).is_err());
         let mut state = sim.snapshot();
-        state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(inquisitor);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(inquisitor);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, purge).unwrap();
         let c = sim.state().cities().get(city).unwrap();

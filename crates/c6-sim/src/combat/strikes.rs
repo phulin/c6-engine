@@ -240,7 +240,13 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
         Site::District(id) => world.consume_district_strike(id),
     }
     {
-        world.set_unit_hp(plan.target, world.unit(plan.target).hp.saturating_sub(result.defender_damage as i16))
+        world.set_unit_hp(
+            plan.target,
+            world
+                .unit(plan.target)
+                .hp
+                .saturating_sub(result.defender_damage as i16),
+        )
     };
     let target = world.state().units().get(plan.target).unwrap();
     if super::experience::eligible(rules, target) && rules.unit(target.kind).is_combat() {

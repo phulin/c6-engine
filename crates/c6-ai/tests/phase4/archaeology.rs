@@ -92,7 +92,9 @@ fn purchase_dig_resume_choose_and_theme() {
     );
     assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
     let mut state = sim.snapshot();
-    state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(unit);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .reset_unit_movement(unit);
     sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
@@ -423,7 +425,11 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
         {
-            w.set_civic_progress(A, civic.index(), progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1)
+            w.set_civic_progress(
+                A,
+                civic.index(),
+                progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1,
+            )
         };
         assert!(progression::boost_civic(&mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
@@ -618,8 +624,8 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     for x in [10, 11, 13] {
-            w.set_plot_discovered(A, plot(x), true);
-        };
+        w.set_plot_discovered(A, plot(x), true);
+    }
     {
         w.grant_civic(B, r.border_civic.unwrap())
     };
@@ -635,8 +641,7 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut log).grant_civic(A, d.heritage);
+    state.world_mut(&mut log).grant_civic(A, d.heritage);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11), plot(13)]);
 }

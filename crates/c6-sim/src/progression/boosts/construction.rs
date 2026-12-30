@@ -228,11 +228,7 @@ pub(crate) fn improvement(w: &mut WorldMut<'_>, plot: PlotId, built: bool) {
         return;
     };
     if built && let Some(builder) = w.state().board().improvement_owner(plot) {
-        {
-            w.try_edit_player(builder, |p| {
-                p.improvements_built = p.improvements_built.saturating_add(1);
-            });
-        }
+        w.increment_improvements_built(builder);
         if r.improvement(kind).air_slots > 0
             && foreign(w.state(), builder, plot, false)
             && let Some(&(_, reward)) = b

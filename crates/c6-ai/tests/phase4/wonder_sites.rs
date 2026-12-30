@@ -83,11 +83,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         assert!(!legal(w.state(), city, k, 3));
         {
             w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, rules
-                    .resource(ResourceKind::Wheat)
-                    .harvest
-                    .unwrap()
-                    .tech);
+            w.grant_tech(A, rules.resource(ResourceKind::Wheat).harvest.unwrap().tech);
             w.grant_tech(A, TechKind::Writing);
         };
         (city, other)
@@ -328,11 +324,14 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
         {
-            w.grant_tech(A, stock_rules()
+            w.grant_tech(
+                A,
+                stock_rules()
                     .resource(ResourceKind::Wheat)
                     .harvest
                     .unwrap()
-                    .tech)
+                    .tech,
+            )
         };
         (home, neighbor, rival)
     });

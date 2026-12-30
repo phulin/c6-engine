@@ -165,9 +165,7 @@ fn pooled_capitals_and_individual_thresholds_report_a_team_representative() {
         })
         .is_none()
     );
-    let diplomatic =
-        team_result(|w, _| w.set_diplomatic_victory_points(C, 20))
-            .unwrap();
+    let diplomatic = team_result(|w, _| w.set_diplomatic_victory_points(C, 20)).unwrap();
     assert_eq!(
         (diplomatic.kind, diplomatic.winner),
         (VictoryKind::Diplomacy, A)
@@ -605,13 +603,21 @@ fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
             if nested {
                 let era = w.state().world_era();
                 {
-                    w.set_tech_progress(C, tech.index(), progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era)
-                            - 1);
-                    w.set_civic_progress(C, civic.index(), progression::scaled_research_cost(
-                        r.civic(civic).cost,
-                        r.civic(civic).era,
-                        era,
-                    ) - 1);
+                    w.set_tech_progress(
+                        C,
+                        tech.index(),
+                        progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era)
+                            - 1,
+                    );
+                    w.set_civic_progress(
+                        C,
+                        civic.index(),
+                        progression::scaled_research_cost(
+                            r.civic(civic).cost,
+                            r.civic(civic).era,
+                            era,
+                        ) - 1,
+                    );
                 };
             }
             {

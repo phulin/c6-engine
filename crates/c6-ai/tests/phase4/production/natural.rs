@@ -226,9 +226,7 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
         let unit = spawn(w, A, UnitKind::Warrior, 5);
         w.set_unit_hp(unit, 10);
         {
-            w.grant_tech(A, r.district(DistrictKind::Campus)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(A, r.district(DistrictKind::Campus).prereq_tech.unwrap());
         };
         {
             w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));

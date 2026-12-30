@@ -78,9 +78,7 @@ impl Dispatch<'_> {
                 if !crate::lifecycle::free_cities::can_mobilize(r, s, actor, city, &[unit]) {
                     return Err("invalid Free City recruit".into());
                 }
-                self.edit(|w| {
-                    w.set_city_independent_retaliation_waiting(city, Some(unit))
-                })
+                self.edit(|w| w.set_city_independent_retaliation_waiting(city, Some(unit)))
             }
             RaidOrder::MobilizeFreeCity { city, ref units } => {
                 if !(units.len() >= 2

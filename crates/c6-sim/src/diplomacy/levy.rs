@@ -123,7 +123,7 @@ pub(crate) fn apply(
 ) {
     let rules = world.rules();
     let units: Vec<_> = troops(rules, world.state(), city_state).collect();
-    world.edit_player(commander, |player| player.gold -= cost);
+    world.change_gold(commander, -(cost));
     let units = units
         .into_iter()
         .filter_map(|id| change(world, id, commander, Source::Levy))
@@ -145,10 +145,7 @@ pub(crate) fn apply(
     // Influence::LevyMilitary records the paid price after the transfer,
     // before dispatching the levy signal. Survivors and returns never reprice it.
     {
-        world.edit_player(commander, |p| {
-            let total = p.gold_spent_levying.wrapping_add((cost / 100) as i32);
-            p.gold_spent_levying = total;
-        });
+        world.add_gold_spent_levying(commander, (cost / 100) as i32);
     }
     super::influence::levied(world, commander, city_state);
 }

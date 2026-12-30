@@ -63,18 +63,24 @@ fn independent(
     w.grant_tech(actor, TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
-        w.push_congress_resolution(Resolution { target: Target::District(DistrictKind::CityCenter), support: true });
+        w.push_congress_resolution(Resolution {
+            target: Target::District(DistrictKind::CityCenter),
+            support: true,
+        });
         for (index, (id, kind)) in [(first, museum.kind), (second, BuildingKind::MedievalWalls)]
             .into_iter()
             .enumerate()
         {
             let ticks = saved[index]["progress"].as_i64().unwrap() as i32 * 25;
-            w.append_city_order(id, c6_sim::state::ProductionOrder {
+            w.append_city_order(
+                id,
+                c6_sim::state::ProductionOrder {
                     item: ProductionItem::Building(kind),
                     cost: r.building(kind).cost * 100,
                     progress: ticks / 64,
                     fraction: (ticks % 64) as u8,
-                });
+                },
+            );
         }
     }
     visibility::refresh_all(&mut w);

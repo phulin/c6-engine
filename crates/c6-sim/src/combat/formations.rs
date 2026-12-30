@@ -141,7 +141,10 @@ pub(crate) fn begin_merge(world: &mut WorldMut<'_>, plan: Merge) -> c6_core::Bit
     {
         let def = rules.unit(world.unit(plan.primary).kind);
         if def.build_charges || def.flags.can_create_park {
-            world.set_unit_charges(plan.primary, world.unit(plan.primary).charges.max(b.charges));
+            world.set_unit_charges(
+                plan.primary,
+                world.unit(plan.primary).charges.max(b.charges),
+            );
         }
         world.set_unit_level(plan.primary, world.unit(plan.primary).level.max(b.level));
         world.set_unit_xp(plan.primary, world.unit(plan.primary).xp.max(b.xp));

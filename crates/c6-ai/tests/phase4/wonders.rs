@@ -390,15 +390,14 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
     assert!(sim.validate(A, &heal(guru)).is_err());
     let mut s = sim.snapshot();
     let ready = |w: &mut WorldMut<'_>| {
-        {
-            w.set_unit_movement(guru, MovementPoints::ONE);
-            w.set_unit_charges(guru, 1);
-        }
+        w.set_unit_movement(guru, MovementPoints::ONE);
+        w.set_unit_charges(guru, 1);
     };
     ready(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     let mut healthy = s.clone();
     healthy
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(foreign, 100);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_hp(foreign, 100);
     assert!(
         Simulator::from_snapshot(healthy)
             .validate(A, &heal(guru))

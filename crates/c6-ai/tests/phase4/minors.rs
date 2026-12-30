@@ -98,7 +98,8 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let extra = spawn(w, C, UnitKind::Warrior, 12);
         let ranged = spawn(w, C, UnitKind::Archer, 13);
         let scout = spawn(w, C, UnitKind::Scout, 6);
-        w.set_tribe_scout(tribe, scout); w.set_tribe_boldness(tribe, 10);;
+        w.set_tribe_scout(tribe, scout);
+        w.set_tribe_boldness(tribe, 10);
         for uid in [guard, scout, extra, ranged] {
             w.set_unit_tribe(uid, Some(tribe));
         }
@@ -289,12 +290,18 @@ fn attach_expedition(
     for &id in &units {
         w.set_unit_tribe(id, Some(tribe));
     }
-    w.launch_tribe_expedition(tribe, c6_sim::state::ScoutReport {
-                city,
-                plot: target,
-                owner,
-                difficulty: c6_rules::Difficulty::Prince,
-            }, assault, units, c6_sim::state::ExpeditionProgress::AtTarget { since: 1 });
+    w.launch_tribe_expedition(
+        tribe,
+        c6_sim::state::ScoutReport {
+            city,
+            plot: target,
+            owner,
+            difficulty: c6_rules::Difficulty::Prince,
+        },
+        assault,
+        units,
+        c6_sim::state::ExpeditionProgress::AtTarget { since: 1 },
+    );
     *sim = Simulator::from_snapshot(s);
 }
 
@@ -549,7 +556,10 @@ fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
                 found(w, B, 14);
                 found(w, C, 21);
                 let city = found(w, B, 8);
-                w.set_city_hp(city, 0); w.set_city_original_owner(city, founder); w.set_city_occupied(city, previous != B); w.set_city_owner_before_occupation(city, Some(previous));;
+                w.set_city_hp(city, 0);
+                w.set_city_original_owner(city, founder);
+                w.set_city_occupied(city, previous != B);
+                w.set_city_owner_before_occupation(city, Some(previous));
                 w.set_met(B, C);
                 w.add_deal(Deal {
                     from: B,
@@ -642,7 +652,10 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
         let city = found(w, C, 8);
         found(w, C, 21);
         w.transfer_city(city, B);
-        w.set_city_original_capital(city, false); w.set_city_hp(city, 1); w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(C));;
+        w.set_city_original_capital(city, false);
+        w.set_city_hp(city, 1);
+        w.set_city_occupied(city, true);
+        w.set_city_owner_before_occupation(city, Some(C));
         w.set_war(A, B, true);
         w.set_war(A, C, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))

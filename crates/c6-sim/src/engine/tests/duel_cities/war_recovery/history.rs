@@ -167,7 +167,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     {
         w.grant_tech(ROME, c6_core::TechKind::Archery)
     };
-    w.edit_player(ROME, |player| player.set_gold(100000));
+    w.set_gold(ROME, 100000);
     assert_eq!(
         w.state()
             .players()
@@ -224,7 +224,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     // 37.92 Archer strength plus a Warrior and Galley. The fractional
     // treasury share survives until the combined score is truncated.
     for (gold, expected) in [(1200, 87), (1800, 88)] {
-        w.edit_player(ROME, |player| player.set_gold(gold));
+        w.set_gold(ROME, gold);
         crate::combat::history::snapshot(&mut w, ROME);
         assert_eq!(
             w.state()

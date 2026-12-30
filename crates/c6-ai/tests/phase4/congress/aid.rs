@@ -66,7 +66,9 @@ fn attack_at_speed(net: i32, known: bool, speed: c6_rules::GameSpeed) -> Simulat
         }
         w.set_turn(30);
         w.set_world_era(Era::Medieval);
-        { w.set_congress_next_session(90); };
+        {
+            w.set_congress_next_session(90);
+        };
         w.add_grievances(A, B, net + 10);
         w.add_grievances(B, A, 10);
     });
@@ -115,7 +117,9 @@ fn declaration_uses_existing_net_grievances_and_requires_two_other_contacts() {
     );
     for (last, eligible) in [(14, true), (15, false), (30, true)] {
         let mut sim = branch(&sim, B, |w| {
-            { w.set_congress_last_special_session(Some(last)); };
+            {
+                w.set_congress_last_special_session(Some(last));
+            };
             w.set_diplomatic_favor(B, 12);
         });
         assert_eq!(sim.execute(B, request()).is_ok(), eligible);
@@ -134,7 +138,10 @@ fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on
         support: true,
     };
     sim = branch(&sim, B, |w| {
-        { w.set_congress_next_session(31); w.push_congress_resolution(old); };
+        {
+            w.set_congress_next_session(31);
+            w.push_congress_resolution(old);
+        };
     });
     sim.execute(B, request()).unwrap();
     assert_eq!(sim.state().players().get(B).unwrap().diplomatic_favor, 70);
@@ -334,7 +341,9 @@ fn flood_qualification_counts_damage_per_owner_and_allows_later_contacts_to_vote
             w.set_met(A, C);
             w.set_turn(29);
             w.set_world_era(Era::Medieval);
-            { w.set_congress_next_session(90); };
+            {
+                w.set_congress_next_session(90);
+            };
         });
         let sim = branch(&sim, D, |w| {
             w.set_gameplay_rng(
@@ -379,7 +388,9 @@ fn disaster_aid_penalizes_only_excess_emissions_and_hostilities_with_the_target(
         sim.execute(player, ballot(true, 1)).unwrap();
     }
     let sim = branch(&sim, A, |w| {
-        { w.set_emergency_key_at(0, key); };
+        {
+            w.set_emergency_key_at(0, key);
+        };
         {
             w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
             w.set_carbon_account_current(A, -100);
@@ -463,7 +474,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
                 sim.state().players().get(key.target).unwrap().gold + 20000
             );
         }
-        {  };
+        {};
     });
     let sim = step(&sim, 62);
     let p = |id| sim.state().players().get(id).unwrap();
@@ -484,7 +495,9 @@ fn special_session_gate_uses_raw_turns_while_duration_scales() {
         let last = |turn| {
             branch(&sim, B, |w| {
                 w.set_turn(40);
-                { w.set_congress_last_special_session(Some(turn)); };
+                {
+                    w.set_congress_last_special_session(Some(turn));
+                };
             })
         };
         assert!(last(25).validate(B, &request()).is_err());
@@ -516,10 +529,10 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
         .kind;
     let item = ProductionItem::Project(kind);
     let mut sim = branch(&sim, C, |w| {
-            let mut emergency = w.state().congress().emergencies[0].clone();
-            emergency.key.kind = EmergencyKind::DisasterAid;
-            emergency.end = 63;
-            w.push_emergency(emergency);
+        let mut emergency = w.state().congress().emergencies[0].clone();
+        emergency.key.kind = EmergencyKind::DisasterAid;
+        emergency.end = 63;
+        w.push_emergency(emergency);
     });
     sim.execute(
         C,

@@ -292,7 +292,7 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
                 .find(|p| p.key == "logistics")
                 .unwrap()
                 .kind;
-            w.edit_player(actor, |player| player.active_policies_mut().push(policy));
+            w.add_active_policy(actor, policy);
         }
         assert!(!w.state().units().get(other).unwrap().has_moved);
         let park = prepare(r, w.state(), actor, unit, north).unwrap();

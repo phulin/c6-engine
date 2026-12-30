@@ -299,7 +299,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         if manual {
             human(&mut w, ROME);
         } else {
-            w.edit_player(ROME, |player| player.set_human_difficulty(None));
+            w.set_human_difficulty(ROME, None);
         }
         w.set_feature(east, Feature::BurningWoods);
         for p in [next, destination] {
@@ -611,9 +611,9 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         w.set_route(middle, road);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         sim.world_mut().set_plot_discovered(ROME, middle, false);
-            sim.world_mut().set_plot_visible(ROME, middle, false);
-            sim.world_mut().set_plot_discovered(ROME, goal, true);
-            sim.world_mut().set_plot_visible(ROME, goal, true);
+        sim.world_mut().set_plot_visible(ROME, middle, false);
+        sim.world_mut().set_plot_discovered(ROME, goal, true);
+        sim.world_mut().set_plot_visible(ROME, goal, true);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
@@ -640,7 +640,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
             let mut w = sim.world_mut();
             w.set_terrain(goal, Terrain::Coast, false);
             w.set_plot_discovered(ROME, goal, false);
-                w.set_plot_visible(ROME, goal, false);
+            w.set_plot_visible(ROME, goal, false);
             let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
             let second = q.ordered(unit, goal, Policy::ATTACK).unwrap()[1];
             assert_eq!(
@@ -837,10 +837,8 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
         if manual {
             human(&mut w, ROME);
         } else {
-            w.edit_player(ROME, |p| {
-                p.set_human_difficulty(None);
-                p.set_computer_difficulty(Some(Difficulty::Prince));
-            });
+            w.set_human_difficulty(ROME, None);
+            w.set_computer_difficulty(ROME, Some(Difficulty::Prince));
         }
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, true);
@@ -955,10 +953,13 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     let settler = spawn_unit(&mut w, MOHENJO, UnitKind::Settler, next, None);
     {
-        w.set_unit_standing_order(builder, StandingOrder::MoveTo {
-            destination,
-            allow_attack: false,
-        });
+        w.set_unit_standing_order(
+            builder,
+            StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            },
+        );
         w.set_unit_avoid_capture(builder, true);
         w.set_unit_has_moved(builder, true);
         w.set_unit_movement(builder, MovementPoints::ONE);
@@ -1004,10 +1005,13 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
         };
         let guard = spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, source, None);
         {
-            w.set_unit_standing_order(builder, StandingOrder::MoveTo {
-                destination,
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                builder,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack: false,
+                },
+            );
             w.set_unit_avoid_capture(builder, true);
             w.set_unit_has_moved(builder, true);
             w.set_unit_movement(builder, MovementPoints::ONE);
@@ -1073,10 +1077,13 @@ fn rejoin_civilian_route(rough: bool) {
     };
     let civilian = spawn_unit(&mut w, MOHENJO, kind, start, None);
     {
-        w.set_unit_standing_order(civilian, StandingOrder::MoveTo {
-            destination,
-            allow_attack: false,
-        });
+        w.set_unit_standing_order(
+            civilian,
+            StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            },
+        );
         w.set_unit_avoid_capture(civilian, true);
         w.set_unit_has_moved(civilian, true);
         w.set_unit_movement(civilian, MovementPoints::ONE);
@@ -1109,10 +1116,13 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
     w.set_terrain(next, Terrain::Grassland, true);
     let id = spawn_unit(&mut w, MOHENJO, UnitKind::GreatProphet, start, None);
     {
-        w.set_unit_standing_order(id, StandingOrder::MoveTo {
-            destination,
-            allow_attack: false,
-        });
+        w.set_unit_standing_order(
+            id,
+            StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            },
+        );
         w.set_unit_avoid_capture(id, true);
         w.set_unit_has_moved(id, true);
         w.set_unit_movement(id, MovementPoints::ONE);
@@ -1178,10 +1188,13 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         }
         let id = spawn_unit(&mut w, MOHENJO, kind, start, None);
         {
-            w.set_unit_standing_order(id, StandingOrder::MoveTo {
-                destination,
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                id,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack: false,
+                },
+            );
             w.set_unit_avoid_capture(id, civilian);
             w.set_unit_has_moved(id, true);
             w.set_unit_movement(id, MovementPoints::ONE);
@@ -1232,10 +1245,13 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         let waiting = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
         let other = spawn_unit(&mut w, MOHENJO, incoming, east, None);
         {
-            w.set_unit_standing_order(waiting, StandingOrder::MoveTo {
-                destination,
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                waiting,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack: false,
+                },
+            );
             w.set_unit_avoid_capture(waiting, true);
             w.set_unit_has_moved(waiting, true);
             w.set_unit_movement(waiting, MovementPoints::ONE);
@@ -1317,10 +1333,13 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         w.set_unit_standing_order(guard, StandingOrder::Fortify);
     };
     {
-        w.set_unit_standing_order(second, StandingOrder::MoveTo {
-            destination: shift(start, 2),
-            allow_attack: false,
-        })
+        w.set_unit_standing_order(
+            second,
+            StandingOrder::MoveTo {
+                destination: shift(start, 2),
+                allow_attack: false,
+            },
+        )
     };
     let balance = sim.state.units().get(second).unwrap().movement;
     assert!(crate::movement::prepare_swap(sim.world(), ROME, first, second).is_err());
@@ -1361,10 +1380,13 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             w.set_terrain(blocked, Terrain::Grassland, true);
         }
         {
-            w.set_unit_standing_order(id, StandingOrder::MoveTo {
-                destination,
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                id,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack: false,
+                },
+            );
             w.set_unit_has_moved(id, true);
         };
         sim.runtime.changes = Default::default();
@@ -1399,10 +1421,13 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     {
         w.set_unit_movement(unit, MovementPoints::ONE);
         w.set_unit_has_moved(unit, true);
-        w.set_unit_standing_order(unit, StandingOrder::MoveTo {
-            destination,
-            allow_attack: false,
-        });
+        w.set_unit_standing_order(
+            unit,
+            StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            },
+        );
     };
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
@@ -1509,10 +1534,13 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     spawn_unit(&mut w, MOHENJO, UnitKind::Settler, stack, None);
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     {
-        w.set_unit_standing_order(builder, StandingOrder::MoveTo {
-            destination,
-            allow_attack: false,
-        });
+        w.set_unit_standing_order(
+            builder,
+            StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            },
+        );
         w.set_unit_avoid_capture(builder, true);
         w.set_unit_has_moved(builder, true);
         w.set_unit_movement(builder, MovementPoints::ONE);

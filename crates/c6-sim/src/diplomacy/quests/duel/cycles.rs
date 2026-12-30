@@ -45,8 +45,8 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
     w.set_plot_discovered(MOHENJO, target, true);
     let plot = w.state().cities().get(capital(&w, BOLOGNA)).unwrap().plot;
     spawn_unit(&mut w, BOLOGNA, UnitKind::Archer, plot, None);
-    w.edit_player(ROME, |player| player.set_gold(1_000_000));
-    w.edit_player(ROME, |player| player.set_envoys_available(1));
+    w.set_gold(ROME, 1_000_000);
+    w.set_envoys_available(ROME, 1);
     w.schedule_era_transition(w.state().turn() + 1);
     let mut sim = Simulator::from_snapshot(state);
     step(

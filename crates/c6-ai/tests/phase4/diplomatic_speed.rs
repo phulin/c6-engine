@@ -224,9 +224,11 @@ fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
             w.change_weariness(A, B, 450);
             let gov = rules.government(c6_core::GovernmentKind::Chiefdom);
             {
-                w.set_influence_points(A, (speed.adjust(i32::from(gov.influence_threshold))
-                    - i32::from(gov.influence))
-                    * 100)
+                w.set_influence_points(
+                    A,
+                    (speed.adjust(i32::from(gov.influence_threshold)) - i32::from(gov.influence))
+                        * 100,
+                )
             };
         });
         sim.execute(A, Command::Diplomacy(Action::Levy { city_state: C }))
@@ -318,7 +320,9 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
                 w.set_diplomatic_favor(p, 100);
             }
             {
-                { w.add_congress_agenda_issue(Issue::Competition(WorldsFair)); w.propose_competition(Competition {
+                {
+                    w.add_congress_agenda_issue(Issue::Competition(WorldsFair));
+                    w.propose_competition(Competition {
                         kind: WorldsFair,
                         stage: Stage::Proposed,
                         start: period,
@@ -327,7 +331,8 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
                             .into_iter()
                             .map(|player| Entrant { player, score: 0 })
                             .collect(),
-                    }); };
+                    });
+                };
             };
         });
         let ballot = |support, votes| {

@@ -182,7 +182,7 @@ fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
             city,
             crate::state::espionage::SpyFact::Aborted { citizen, mission },
         );
-        w.set_spy_escape(player,i,None);
-        w.set_spy_assignment(player,i,None);
+        w.set_spy_escape(player, i, None);
+        w.set_spy_assignment(player, i, None);
     }
 }

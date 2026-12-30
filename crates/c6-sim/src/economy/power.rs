@@ -3,19 +3,14 @@
 use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{BitMask64, CityId, PlayerId, ResourceKind};
+use c6_core::{CityId, PlayerId, ResourceKind};
 use c6_rules::CompiledRules;
 
 mod harbors;
-pub(crate) use harbors::{Cardiff, building_power,update_building_power};
+pub(crate) use harbors::{Cardiff, building_power, update_building_power};
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.
-fn reduction(deficit: i32, demand: i32) -> i32 {
-    let percent = i64::from(deficit) * 100 / i64::from(demand);
-    ((percent * 256 / 100) * 20 / 256) as i32
-}
-
 pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = world.rules();
     let Some(player) = world.state().players().get(actor) else {
@@ -44,43 +39,16 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
             request(unit.kind);
         }
     }
-    let mut penalties = [0i32; 64];
     let requested = demand;
-    {
-        if world
-            .try_edit_player(actor, |player| {
-                // XP2 samples requests before capping payments. A unit created
-                // during production first contributes at the next activation.
-                super::stockpile::record_rates(&mut player.unit_demand, &requested);
-                if !pay {
-                    return;
-                }
-                let mut shortages = BitMask64::EMPTY;
-                for (i, (stock, needed)) in
-                    player.strategic_stock.iter_mut().zip(demand).enumerate()
-                {
-                    if needed == 0 {
-                        continue;
-                    }
-                    // XP2 deducts signed availability, even if the hold exceeds
-                    // current stock. This restores the hold, increases the deficit
-                    // beyond 100%, and emits no CO2 for a negative payment.
-                    let paid = needed.min(*stock - held[i]);
-                    *stock -= paid;
-                    demand[i] = paid;
-                    if paid < needed {
-                        shortages.insert(i);
-                        penalties[i] = reduction(needed - paid, needed);
-                        needs_update = true;
-                    }
-                }
-                player.shortages = shortages;
-            })
-            .is_none()
-            || !pay
-        {
-            return;
-        }
+    let Some((paid_penalties, short)) =
+        world.settle_unit_upkeep(actor, requested, held, &mut demand, pay)
+    else {
+        return;
+    };
+    let penalties = paid_penalties;
+    needs_update |= short;
+    if !pay {
+        return;
     }
     for (i, paid) in demand.into_iter().enumerate() {
         if paid > 0 {
@@ -141,26 +109,6 @@ struct Load {
     project: bool,
 }
 
-impl Load {
-    fn serve(&mut self, output: u16, remaining: &mut i32, extra: &mut u16) {
-        if self.project || self.demand == self.supplied {
-            return;
-        }
-        let reused = (*extra).min(self.demand - self.supplied);
-        *extra -= reused;
-        self.supplied += reused;
-        if self.demand == self.supplied || *remaining == 0 {
-            return;
-        }
-        let missing = u32::from(self.demand - self.supplied);
-        let rate = u32::from(output) + u32::from(self.industrialist);
-        let units = missing.div_ceil(rate).min(*remaining as u32);
-        *remaining -= units as i32;
-        let generated = units * rate;
-        self.supplied += generated.min(missing) as u16;
-        *extra = generated.saturating_sub(missing) as u16;
-    }
-}
 
 /// Green energy tourism counts all free power, including surplus from
 /// cities without consumers. Regional fuel and project power are temporary.
@@ -191,37 +139,36 @@ pub fn free_power(
 /// CityHasSpecificGovernorPromotion retests the host on establishment
 /// and removal, including immediate re-establishment at a retained post.
 /// A change without an attached improvement or dam leaves demand pending.
-pub(crate) fn renewable_host(w:&WorldMut<'_>, actor:PlayerId)->Option<CityId> {
-    let r=w.rules();
-    let s=w.state();
+pub(crate) fn renewable_host(w: &WorldMut<'_>, actor: PlayerId) -> Option<CityId> {
+    let r = w.rules();
+    let s = w.state();
     use c6_rules::{
         Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,
     };
-        let p = s.players().get(actor)?;
-        let city = p.governor_assignments[RenewableEnergy.governor() as usize];
-        if !p.has_established_promotion(city, RenewableEnergy) {
-            return None;
-        }
-        let c = s.cities().get(city)?;
-        let improvement = c.territory.iter().any(|&q| {
-            s.board().city_owner(q) == Some(city)
-                && s.board()
-                    .improvement(q)
-                    .is_some_and(|k| r.improvement(k).renewable_power > 0)
-                && eligible_sources(s.board(), c, q) > 0
-        });
-        let building = || {
-            r.modifiers
-                .slice(TargetKind::City, Channel::CityPower)
-                .iter()
-                .any(|m| {
-                    matches!(m.source, ModifierSource::Building(_))
-                        && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
-                        && crate::modifiers::Evaluation::for_city(r, s, actor, city).active(m)
-                })
-        };
-        (improvement || building()).then_some(city)
-
+    let p = s.players().get(actor)?;
+    let city = p.governor_assignments[RenewableEnergy.governor() as usize];
+    if !p.has_established_promotion(city, RenewableEnergy) {
+        return None;
+    }
+    let c = s.cities().get(city)?;
+    let improvement = c.territory.iter().any(|&q| {
+        s.board().city_owner(q) == Some(city)
+            && s.board()
+                .improvement(q)
+                .is_some_and(|k| r.improvement(k).renewable_power > 0)
+            && eligible_sources(s.board(), c, q) > 0
+    });
+    let building = || {
+        r.modifiers
+            .slice(TargetKind::City, Channel::CityPower)
+            .iter()
+            .any(|m| {
+                matches!(m.source, ModifierSource::Building(_))
+                    && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
+                    && crate::modifiers::Evaluation::for_city(r, s, actor, city).active(m)
+            })
+    };
+    (improvement || building()).then_some(city)
 }
 
 fn eligible_sources(
@@ -556,13 +503,6 @@ fn evaluate(
     }
 }
 
-impl Load {
-    fn apply(&self, c: &mut crate::state::City) {
-        c.power_demand = self.demand;
-        c.power_supplied = self.supplied;
-        c.free_power_at_dispatch = self.free;
-    }
-}
 
 pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = world.rules();
@@ -604,17 +544,8 @@ pub(crate) fn dispatch(
         before_conversion,
     } = evaluate(rules, world.state(), player, extraction);
     if !player.power_fuel.is_empty() || !deliveries.is_empty() {
-        world.edit_player(actor, |p| {
-            p.power_fuel.clear();
-            for d in deliveries.iter().filter(|d| d.units > 0) {
-                p.strategic_stock[d.fuel.index()] -= d.units;
-                if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == d.fuel) {
-                    *n += d.units;
-                } else {
-                    p.power_fuel.push((d.fuel, d.units));
-                }
-            }
-        })
+        let fuel: Vec<_> = deliveries.iter().map(|d| (d.fuel, d.units)).collect();
+        world.settle_power_fuel(actor, &fuel);
     }
     // Each conversion replaces the entire distribution. Only the final
     // callback survives. Recreate that point after resetting temporary

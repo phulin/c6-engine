@@ -367,7 +367,8 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
     let person = choice(&sim, A, G::Admiral).unwrap().person;
     for (population, expected) in [(1, 10), (2, 3)] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(older_city, population);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_city_population(older_city, population);
         let sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
         let unit = sim.state().great_people().past[0].recipient.unwrap().1;
         assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(expected));

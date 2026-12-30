@@ -35,7 +35,10 @@ fn on_arrival(w: &mut crate::WorldMut, id: UnitId, plot: PlotId) {
     if pilgrim {
         w.set_unit_deferred_charges(id, 0);
         {
-            w.set_unit_charges(id, w.unit(id).charges.saturating_add(grants.deferred_charges))
+            w.set_unit_charges(
+                id,
+                w.unit(id).charges.saturating_add(grants.deferred_charges),
+            )
         };
     }
     if next != current {
@@ -74,7 +77,7 @@ pub(crate) fn arrive(
             UnitId::NONE
         };
         if w.state().players().get(owner).unwrap().center_arrival != next {
-            w.edit_player(owner, |player| player.center_arrival = next);
+            w.set_center_arrival(owner, next);
         }
     }
     // Placement refreshes the receiving district's city first and
@@ -316,7 +319,8 @@ mod tests {
         crate::world::spawn_unit(&mut w, A, c6_core::UnitKind::Settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
         {
-            sim.world_mut().set_unit_movement(ship, c6_core::MovementPoints::from_whole(1))
+            sim.world_mut()
+                .set_unit_movement(ship, c6_core::MovementPoints::from_whole(1))
         };
 
         assert!(!sim.state.diplomacy().has_met(A, B));

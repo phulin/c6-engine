@@ -217,7 +217,8 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     );
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut context).grant_tech(A, TechKind::Writing);
+        .world_mut(&mut context)
+        .grant_tech(A, TechKind::Writing);
     let after = advance(state, due + 1);
     let after = restore(after.state());
     assert_eq!(

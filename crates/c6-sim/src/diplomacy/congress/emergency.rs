@@ -46,7 +46,18 @@ fn qualify(
         return;
     }
     let start = s.turn();
-    w.propose_emergency(Emergency { key, entrants, objective, victim, progress: 0, forced_failure: false, success: false, start, end: 0, stage: Stage::Proposed });
+    w.propose_emergency(Emergency {
+        key,
+        entrants,
+        objective,
+        victim,
+        progress: 0,
+        forced_failure: false,
+        success: false,
+        start,
+        end: 0,
+        stage: Stage::Proposed,
+    });
 }
 
 pub(crate) fn disaster(w: &mut WorldMut<'_>, target: PlayerId, damage_halves: u32) {
@@ -194,7 +205,7 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
 }
 
 pub(crate) fn submit(w: &mut WorldMut<'_>, actor: PlayerId, key: EmergencyKey) {
-    w.edit_player(actor, |player| player.change_diplomatic_favor(-30));
+    w.change_diplomatic_favor(actor, -30);
     w.submit_emergency_discussion(actor, key);
 }
 
@@ -251,7 +262,14 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
     {
         w.resolve_emergency(key, turn, duration, entrants);
     };
-    w.record_congress_resolution(turn, crate::state::congress::Resolution { target: crate::state::congress::Target::Emergency(key), support: passed }, ballots);
+    w.record_congress_resolution(
+        turn,
+        crate::state::congress::Resolution {
+            target: crate::state::congress::Target::Emergency(key),
+            support: passed,
+        },
+        ballots,
+    );
     super::ballots::refund_discussion(w, issue, ballots, passed);
 }
 
@@ -421,9 +439,7 @@ pub(super) fn signal(
     for m in members {
         roster.insert(m.player.index());
         if start {
-            w.edit_player(m.player, |player| {
-                player.emergencies_joined = player.emergencies_joined + 1;
-            });
+            w.increment_emergencies_joined(m.player);
         }
     }
     let hostile = key.is_some_and(|k| !k.kind.aid());
@@ -472,9 +488,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
             && e.score(actor).is_some()
         {
             let target = e.key.target;
-            w.edit_player(target, |p| {
-                p.gold = p.gold.saturating_add(i64::from(points) * 100);
-            });
+            w.change_gold(target, i64::from(points) * 100);
         }
     }
     credit(w, actor, None, points, 0);

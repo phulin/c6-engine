@@ -339,7 +339,11 @@ impl Activation {
                                 // performs the extra expulsion sweep over all plots.
                                 let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
                                 crate::lifecycle::ownership::transfer(w, id, actor, 100);
-                                {w.set_city_owner_before_occupation(id,Some(actor));w.set_city_loyalty_q8(id,loyalty);w.adjust_city_military_loyalty(id,amount);};
+                                {
+                                    w.set_city_owner_before_occupation(id, Some(actor));
+                                    w.set_city_loyalty_q8(id, loyalty);
+                                    w.adjust_city_military_loyalty(id, amount);
+                                };
                             }
                         }
                         AdjacencyTourism => {
@@ -383,10 +387,14 @@ impl Activation {
                             economy::construction::grant_building(w, city(), k);
                         }
                         ExtraDistrict => w.grant_extra_district(city()),
-                        HousingAmenities(h, a) => w.grant_engineer_housing(city(), h,a),
+                        HousingAmenities(h, a) => w.grant_engineer_housing(city(), h, a),
                         Appeal(a) => w.adjust_city_engineer_appeal(city(), a),
                         RegionalProduction | RegionalEntertainment => {
-                            if matches!(effect,RegionalProduction){w.add_district_regional_effect(district.unwrap(),3,2,0)}else{w.add_district_regional_effect(district.unwrap(),3,0,1)}
+                            if matches!(effect, RegionalProduction) {
+                                w.add_district_regional_effect(district.unwrap(), 3, 2, 0)
+                            } else {
+                                w.add_district_regional_effect(district.unwrap(), 3, 0, 1)
+                            }
                         }
                         Annex => {
                             let s = w.state();
@@ -400,23 +408,15 @@ impl Activation {
                                 crate::economy::borders::annex(w, id, plot);
                             }
                         }
-                        Gold(n) => w.edit_player(actor, |player| {
-                            player.change_gold(i64::from(speed.adjust(n)) * 100)
-                        }),
+                        Gold(n) => w.change_gold(actor, i64::from(speed.adjust(n)) * 100),
                         GovernorTitle => {
-                            w.edit_player(actor, |p| {
-                                p.set_governor_titles(p.governor_titles.saturating_add(1));
-                            });
+                            w.set_governor_titles(actor, p.governor_titles.saturating_add(1));
                         }
                         Envoys(n) => {
-                            w.edit_player(actor, |p| {
-                                p.set_envoys_available(p.envoys_available.saturating_add(n));
-                            });
+                            w.set_envoys_available(actor, p.envoys_available.saturating_add(n));
                         }
                         TradeCapacity => {
-                            w.edit_player(actor, |p| {
-                                p.trade_capacity = p.trade_capacity.saturating_add(1);
-                            });
+                            w.add_trade_capacity(actor, 1);
                         }
                         IncomingGold => w.add_city_trading_bonus(city(), 1),
                         Trader => {
@@ -440,7 +440,7 @@ impl Activation {
                                 CopyResource => (w.state().board().resource(plot).unwrap(), 1),
                                 _ => unreachable!(),
                             };
-                            w.edit_player(actor, |player| player.free_luxuries.push((k, n)));
+                            w.add_free_luxury(actor, k, n);
                             economy::allocate_luxuries(w, actor);
                         }
                         Retire(legacy) => {
@@ -484,16 +484,10 @@ impl Activation {
                         Spawn(kind, promote) => {
                             super::military::reinforce(w, actor, plot, kind, promote)
                         }
-                        Faith(n) => w.edit_player(actor, |player| {
-                            player.change_faith(i64::from(speed.adjust(n)) * 100)
-                        }),
-                        AdjacencyScience => {
-                            w.grant_holy_science(district.unwrap())
-                        }
+                        Faith(n) => w.change_faith(actor, i64::from(speed.adjust(n)) * 100),
+                        AdjacencyScience => w.grant_holy_science(district.unwrap()),
                         RevealOil => {
-                            if w.edit_player(actor, |player| {
-                                player.revealed_resources.insert(ResourceKind::Oil.index())
-                            }) {
+                            if w.reveal_resource_to_player(actor, ResourceKind::Oil) {
                                 crate::visibility::reveal_resource(
                                     w,
                                     actor,
@@ -541,9 +535,7 @@ impl Activation {
                             };
                             economy::grant_production(w, city, amount);
                             if effect == PurchaseProduction {
-                                w.edit_player(actor, |player| {
-                                    player.change_gold(-200 * i64::from(amount))
-                                });
+                                w.change_gold(actor, -200 * i64::from(amount));
                             }
                         }
                     }

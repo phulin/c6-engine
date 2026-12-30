@@ -237,9 +237,7 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let base = tourism(w.state());
         let before = parks::appeal(r, w.state(), p);
         {
-            w.grant_civic(A, r.building(building("sanctuary"))
-                    .prereq_civic
-                    .unwrap())
+            w.grant_civic(A, r.building(building("sanctuary")).prereq_civic.unwrap())
         };
         assert_eq!(parks::appeal(r, w.state(), p), before + 1);
         assert_eq!(tourism(w.state()), base + 1);

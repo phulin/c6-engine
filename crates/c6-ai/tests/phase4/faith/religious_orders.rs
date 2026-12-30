@@ -408,7 +408,11 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
             let rome = w.state().religions().get(ours).unwrap().holy_city;
             w.transfer_city(rome, B);
             w.set_war(A, B, true);
-            w.set_religion_belief(ours, c6_rules::BeliefKind::Enhancer, Some(belief("monastic_isolation")));
+            w.set_religion_belief(
+                ours,
+                c6_rules::BeliefKind::Enhancer,
+                Some(belief("monastic_isolation")),
+            );
             let site = PlotId::new(697);
             let a = religious(w, A, UnitKind::Apostle, PlotId::new(741), theirs, 100);
             if !first_is_rival {

@@ -64,14 +64,12 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         return false;
     }
     {
-        w.edit_player(actor, |p| {
-            let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
-            grants.sort_unstable_by_key(|t| t.collection_index);
-            for grant in grants {
-                p.grant_barbarian_tech(grant.kind);
-                p.change_diplomatic_victory_points(i32::from(grant.victory_points));
-            }
-        });
+        let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
+        grants.sort_unstable_by_key(|t| t.collection_index);
+        for grant in grants {
+            w.grant_barbarian_tech(actor, grant.kind);
+            w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));
+        }
         // AcquireTechsAndCivics dispatches SetCivic after the last SetTech.
         // Governor titles are major-only. Influence and trade capacity are
         // granted even to recipients who cannot send envoys or traders.
@@ -79,7 +77,10 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
             w.grant_civic(actor, grant.kind);
-            w.edit_player(actor, |p| crate::progression::civic_grants(p, grant));
+            w.increase_envoys(actor, u16::from(grant.envoy_grant));
+            w.add_trade_capacity(actor, grant.trade_routes);
+            w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));
+            w.change_diplomatic_favor(actor, grant.favor);
         }
     }
     // Direct SetTech / SetCivic grants keep research progress, but still
@@ -153,9 +154,7 @@ pub(super) fn disperse(
         gold = i64::from(world.state().game_speed().adjust(gold as i32));
     }
     if !clan_clear {
-        world.try_edit_player(actor, |p| {
-            p.gold += 100 * gold;
-        });
+        world.change_gold(actor, 100 * gold);
     }
     if major
         && let Some(kind) = unit
@@ -229,9 +228,9 @@ mod tests {
         w.set_resource(PlotId::new(2), c6_core::ResourceKind::Horses);
         w.set_resource(PlotId::new(3), c6_core::ResourceKind::Iron);
         for j in 1..=2 {
-                w.set_plot_discovered(BARB, c6_core::PlotId::new((j) as u32), true);
-                w.set_resource_survey(BARB, c6_core::PlotId::new((j) as u32), true);
-            };
+            w.set_plot_discovered(BARB, c6_core::PlotId::new((j) as u32), true);
+            w.set_resource_survey(BARB, c6_core::PlotId::new((j) as u32), true);
+        }
         share_research(&mut w, BARB);
         let p = w.state().players().get(BARB).unwrap();
         assert_eq!(p.remembered[1].resource, c6_core::ResourceKind::Iron);
@@ -266,17 +265,16 @@ mod tests {
         let mut state = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_player(PlayerId::new(1), |major| {
-            let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
-            major.setup_facts().techs.insert(seasteads.index());
-            for d in r
-                .civics
-                .iter()
-                .filter(|d| d.victory_points > 0 || d.favor > 0)
-            {
-                major.setup_facts().civics.insert(d.kind.index());
-            }
-        });
+        let major = PlayerId::new(1);
+        let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
+        w.grant_tech(major, seasteads);
+        for d in r
+            .civics
+            .iter()
+            .filter(|d| d.victory_points > 0 || d.favor > 0)
+        {
+            w.grant_civic(major, d.kind);
+        }
         for _ in 0..2 {
             share_research(&mut w, BARB);
             let p = w.state().players().get(BARB).unwrap();
@@ -319,15 +317,9 @@ mod tests {
         let dead = add(PlayerKind::Major);
         for id in [a, minor, dead] {
             w.set_alive(id, id != dead);
-            w.edit_player(id, |p| {
-                p.setup_facts()
-                    .techs
-                    .insert(c6_core::TechKind::Writing.index());
-                p.setup_facts()
-                    .civics
-                    .insert(c6_core::CivicKind::ForeignTrade.index());
-                p.district_discounts = None;
-            });
+            w.grant_tech(id, c6_core::TechKind::Writing);
+            w.grant_civic(id, c6_core::CivicKind::ForeignTrade);
+            w.set_district_discounts(id, None);
         }
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();

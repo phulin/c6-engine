@@ -379,9 +379,10 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
         false,
         None,
     );
-    w.edit_player(CHINA, |player| {
-        player.free_luxuries = vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)]
-    });
+    w.set_free_luxuries(
+        CHINA,
+        vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)],
+    );
     let before = economy::city_yields(r, w.state(), id);
     let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME);

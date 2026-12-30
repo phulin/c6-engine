@@ -11,11 +11,7 @@ fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
 
 impl WorldMut<'_> {
     pub fn trigger_boost(&mut self, actor: PlayerId, reward: c6_rules::boosts::Reward) -> bool {
-        use c6_rules::boosts::Reward::*;
-        self.edit_player(actor, |p| match reward {
-            Eureka(t) => p.tech_boosts.insert(t.index()),
-            Inspiration(c) => p.civic_boosts.insert(c.index()),
-        })
+        self.trigger_player_boost(actor, reward)
     }
 }
 impl Player {
@@ -102,5 +98,16 @@ impl Player {
             self.current_civic =
                 advance(&mut self.queued_civics, |item| known.contains(item.index()));
         }
+    }
+}
+
+impl WorldMut<'_>{
+    pub fn set_tech_boosts(&mut self, id:c6_core::PlayerId, boosts:c6_core::BitMask128){
+        self.state.players.get_mut(id).unwrap().tech_boosts=boosts;
+        self.state.touch_player(id);
+    }
+    pub fn set_civic_boosts(&mut self, id:c6_core::PlayerId, boosts:c6_core::BitMask128){
+        self.state.players.get_mut(id).unwrap().civic_boosts=boosts;
+        self.state.touch_player(id);
     }
 }

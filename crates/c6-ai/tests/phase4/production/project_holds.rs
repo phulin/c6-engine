@@ -23,7 +23,11 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
         }
         {
             w.set_space_stage(A, 4);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), stock);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                stock,
+            );
         };
         for k in [ProjectKind::LagrangeLaser, ProjectKind::TerrestrialLaser] {
             {
@@ -152,7 +156,8 @@ fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
     queue(&mut sim, a, Building(BuildingKind::Monument));
     let mut s = sim.snapshot();
     let spaceport = s.board().district(plot(3)).unwrap();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(spaceport, true);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_district_pillaged(spaceport, true);
     sim = Simulator::from_snapshot(s);
     assert_eq!(credit(&mut sim, a, 1300), None);
     check(&sim, 30, 30);
@@ -221,7 +226,11 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
                 }
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), amount);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                    amount,
+                );
             };
             let mut game = Simulator::from_snapshot(state);
             set(&mut game, city, item);
@@ -263,12 +272,17 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
             w.set_space_stage(B, 4);
         };
         {
-            w.grant_tech(B, r.project(ProjectKind::LagrangeLaser)
-                    .prereq_tech
-                    .unwrap());
+            w.grant_tech(
+                B,
+                r.project(ProjectKind::LagrangeLaser).prereq_tech.unwrap(),
+            );
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                30,
+            );
         };
         w.set_city_hp(city, 1);
         w.set_war(A, B, true);

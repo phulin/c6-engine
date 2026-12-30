@@ -1895,7 +1895,7 @@ impl WorldMut<'_> {
 }
 
 impl WorldMut<'_> {
-    fn prune_construction_requests(&mut self, id: CityId) {
+    pub(super) fn prune_construction_requests(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.construction_requests
                 .retain(|req| c.queue.iter().any(|o| req.matches(o.item)));

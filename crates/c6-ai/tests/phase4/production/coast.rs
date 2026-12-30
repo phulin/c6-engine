@@ -13,12 +13,15 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
     let city = found(w, A, 2);
     let other = found(w, B, 17);
     for (id, owner) in [(city, A), (other, B)] {
-        w.append_city_order(id, ProductionOrder {
+        w.append_city_order(
+            id,
+            ProductionOrder {
                 item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
-            });;
+            },
+        );
         {
             w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
             w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
@@ -26,7 +29,17 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
     }
     {
         w.set_climate_fixture(phase, Some(MapSize::Duel), 0);
-        w.add_carbon_fuel(A, Fuel {resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
+        w.add_carbon_fuel(
+            A,
+            Fuel {
+                resource: ResourceKind::Coal,
+                total: Consumption {
+                    raw_q8: 256000,
+                    weighted_q8: 256000,
+                },
+                turn: Default::default(),
+            },
+        );
     };
     city
 }
@@ -275,7 +288,9 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
             (B, Mission::SiphonFunds),
             (A, Mission::Counterspy),
         ] {
-            w.recruit_spy(actor, Spy {
+            w.recruit_spy(
+                actor,
+                Spy {
                     station: Some(Station {
                         city,
                         owner: A,
@@ -286,7 +301,8 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
                         }),
                     }),
                     ..Default::default()
-                });
+                },
+            );
         }
         city
     });

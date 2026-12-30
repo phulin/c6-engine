@@ -46,9 +46,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         w.set_terrain(plot(4), Terrain::Coast, false);
         city
     });
-    let ordinary = edit(&sim, |w| {
-        w.set_leader(A, None)
-    });
+    let ordinary = edit(&sim, |w| w.set_leader(A, None));
     assert!(economy::can_produce(r, ordinary.state(), city, item).is_err());
     let steam = edit(&ordinary, |w| {
         w.grant_tech(A, TechKind::SteamPower);
@@ -245,7 +243,7 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     assert_eq!(engineer.charges, 1);
     assert!(engineer.movement.is_zero() && sim.validate(A, &cmd(unit)).is_err());
     let mut sim = edit(&sim, |w| {
-        w.set_city_order_near_complete(city, 100);;
+        w.set_city_order_near_complete(city, 100);
         w.set_unit_movement(unit, MovementPoints::ONE);
     });
     sim.execute(A, cmd(unit)).unwrap();
@@ -313,12 +311,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
         if !valid {
             continue;
         }
-        check(
-            &edit(&sim, |w| {
-                w.set_leader(A, None)
-            }),
-            false,
-        );
+        check(&edit(&sim, |w| w.set_leader(A, None)), false);
         check(&edit(&sim, |w| w.set_unit_charges(unit, 0)), false);
         start(&mut sim, city, Item::Building(BuildingKind::Monument));
         check(&sim, false);
@@ -343,7 +336,7 @@ fn finishing_charge_draws_tech_then_civic_from_prerequisite_era_and_keeps_standa
     };
     let mut sim = edit(&sim, |w| {
         w.set_unit_charges(unit, 1);
-        w.set_city_order_near_complete(city, 100);;
+        w.set_city_order_near_complete(city, 100);
     });
     let mut rng = sim.state().rng().gameplay;
     // Completing the wonder draws two border annexations before the era grants.
@@ -414,7 +407,7 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
             }
         }
         w.set_unit_charges(unit, 1);
-        w.set_city_order_near_complete(city, 100);;
+        w.set_city_order_near_complete(city, 100);
     });
     let mut rng = sim.state().rng().gameplay;
     // The only draws are the two wonder border tiles.

@@ -148,7 +148,14 @@ fn clan(w: &mut WorldMut<'_>, x: u32) {
         )
         .unwrap();
     w.set_clan_conversion_points(id, 13);
-    for tech in [TechKind::Archery, TechKind::Sailing, TechKind::Shipbuilding, TechKind::BronzeWorking] { w.record_clan_stolen_tech(id, tech); }
+    for tech in [
+        TechKind::Archery,
+        TechKind::Sailing,
+        TechKind::Shipbuilding,
+        TechKind::BronzeWorking,
+    ] {
+        w.record_clan_stolen_tech(id, tech);
+    }
 }
 
 #[test]
@@ -559,7 +566,7 @@ fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
                 w.grant_unit_promotion(scout, spyglass.index());
             };
             w.set_tribe_scout(tribe, scout);
-            w.set_tribe_bribe(tribe, B, 20);;
+            w.set_tribe_bribe(tribe, B, 20);
             (scout, city)
         },
     );

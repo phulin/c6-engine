@@ -300,7 +300,11 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         civic(w, "mobilization");
         w.grant_tech(A, TechKind::IronWorking);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 45)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                45,
+            )
         };
         city
     });
@@ -388,7 +392,11 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), iron);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    iron,
+                );
             };
             city
         });

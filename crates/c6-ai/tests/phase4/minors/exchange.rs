@@ -182,7 +182,8 @@ fn district_reply_uses_the_projected_battery_position() {
     let (sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 8);
         found(w, B, 21);
-        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         w.set_highest_ranged_strength(A, 35);
         w.set_terrain(plot(9), Terrain::Grassland, true);
         // The hill blocks sight from the firing unit. Observe the opponent independently.

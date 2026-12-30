@@ -81,14 +81,12 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
         cities.push(city);
     }
     let embark = r.trader_embark_tech.or(r.embark_tech).unwrap();
-    w.edit_player(PlayerId::new(0), |p| {
-        p.setup_facts().techs.insert(embark.index());
-    });
+    w.grant_tech(PlayerId::new(0), embark);
     for i in 0..SIZE as usize {
-            if noise(seed, 5000 + i as u32) % 40 != 0 {
-                w.set_plot_discovered(PlayerId::new(0), c6_core::PlotId::new((i) as u32), true);
-            }
-        };
+        if noise(seed, 5000 + i as u32) % 40 != 0 {
+            w.set_plot_discovered(PlayerId::new(0), c6_core::PlotId::new((i) as u32), true);
+        }
+    }
     (s, cities)
 }
 

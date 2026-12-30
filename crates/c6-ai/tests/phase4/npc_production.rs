@@ -12,7 +12,7 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
             found(w, A, 2);
             found(w, B, 21);
             let city = found(w, C, 11);
-            w.clear_city_queue(city);;
+            w.clear_city_queue(city);
             {
                 {
                     w.set_current_tech(C, Some(TechKind::Rocketry));
@@ -116,9 +116,12 @@ fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
         {
-            w.set_city_state_identity(C, CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific));
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Scientific),
+            );
         };
         {
             w.grant_tech(C, TechKind::Writing);
@@ -140,10 +143,15 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
         w.set_war(C, A, true);
         spawn(w, A, UnitKind::Knight, 12);
         w.damage_city_hp(city, 20);
-        w.append_city_order(city, c6_sim::state::ProductionOrder {
-            item: ProductionItem::Building(c6_core::BuildingKind::Monument),
-            cost: 6000, progress: 200, fraction: 0,
-        });
+        w.append_city_order(
+            city,
+            c6_sim::state::ProductionOrder {
+                item: ProductionItem::Building(c6_core::BuildingKind::Monument),
+                cost: 6000,
+                progress: 200,
+                fraction: 0,
+            },
+        );
         w.set_gold(C, 16000);
     });
     let mut ai = NpcDriver::new();
@@ -250,9 +258,12 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
         spawn(w, C, UnitKind::Builder, 11);
         w.set_improvement(plot(12), c6_core::ImprovementKind::Farm);
         {
-            w.set_city_state_identity(C, CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific));
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Scientific),
+            );
         };
         {
             w.grant_tech(C, TechKind::Writing);
@@ -283,9 +294,15 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
         spawn(w, A, UnitKind::Knight, 12);
         w.damage_city_hp(city, 20);
         for k in [UnitKind::Builder, UnitKind::Warrior] {
-            w.append_city_order(city, c6_sim::state::ProductionOrder {
-                item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
-            });
+            w.append_city_order(
+                city,
+                c6_sim::state::ProductionOrder {
+                    item: ProductionItem::Unit(k),
+                    cost: 5000,
+                    progress: 0,
+                    fraction: 0,
+                },
+            );
         }
     });
     let mut ai = NpcDriver::new();
@@ -355,9 +372,12 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
         {
-            w.set_city_state_identity(C, CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific));
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Scientific),
+            );
         };
         {
             w.grant_tech(C, TechKind::Pottery);
@@ -414,15 +434,21 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             let invader = spawn(w, A, UnitKind::Knight, 8);
             w.set_resource(plot(18), ResourceKind::Wheat);
             for city in [capital, next_city, worker_city] {
-                w.clear_city_queue(city);;
+                w.clear_city_queue(city);
             }
             w.damage_city_hp(capital, 20);
             w.set_city_walls(capital, 100, 100);
             w.set_city_strikes(capital, 1);
             for k in [UnitKind::Builder, UnitKind::Warrior] {
-                w.append_city_order(capital, c6_sim::state::ProductionOrder {
-                    item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
-                });
+                w.append_city_order(
+                    capital,
+                    c6_sim::state::ProductionOrder {
+                        item: ProductionItem::Unit(k),
+                        cost: 5000,
+                        progress: 0,
+                        fraction: 0,
+                    },
+                );
             }
             for (id, gold) in [(C, 16000), (D, 50000)] {
                 {
@@ -561,9 +587,12 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
             }
             w.set_terrain(plot(11), Terrain::Plains, true);
             {
-                w.set_city_state_identity(C, CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Scientific));
+                w.set_city_state_identity(
+                    C,
+                    CityState::ALL
+                        .into_iter()
+                        .find(|s| s.category() == CityStateCategory::Scientific),
+                );
             };
             {
                 w.grant_tech(C, TechKind::Writing);
@@ -605,7 +634,7 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     let (sim, first) = minor(|w, _| {
         w.set_resource(plot(12), ResourceKind::Wheat);
         let second = found(w, C, 16);
-        w.clear_city_queue(second);;
+        w.clear_city_queue(second);
         w.set_resource(plot(17), ResourceKind::Wheat);
     });
     let mut driver = NpcDriver::new();
@@ -655,9 +684,12 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
             w.set_terrain(plot(10), Terrain::Plains, true);
             w.set_city_worked_plots(city, vec![plot(10)]);
             {
-                w.set_city_state_identity(C, CityState::ALL
-                    .into_iter()
-                    .find(|k| k.category() == category));
+                w.set_city_state_identity(
+                    C,
+                    CityState::ALL
+                        .into_iter()
+                        .find(|k| k.category() == category),
+                );
             };
             {
                 for (_, kind) in choices {
@@ -888,15 +920,21 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let mut second = CityId::NONE;
     let (mut sim, city) = minor(|w, city| {
         second = found(w, C, 16);
-        w.clear_city_queue(second);;
+        w.clear_city_queue(second);
         w.set_met(C, A);
         w.set_war(C, A, true);
         spawn(w, A, UnitKind::Knight, 10);
         w.damage_city_hp(city, 20);
         for k in [UnitKind::Builder, UnitKind::Warrior] {
-            w.append_city_order(city, c6_sim::state::ProductionOrder {
-                item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
-            });
+            w.append_city_order(
+                city,
+                c6_sim::state::ProductionOrder {
+                    item: ProductionItem::Unit(k),
+                    cost: 5000,
+                    progress: 0,
+                    fraction: 0,
+                },
+            );
         }
     });
     let mut ai = NpcDriver::new();

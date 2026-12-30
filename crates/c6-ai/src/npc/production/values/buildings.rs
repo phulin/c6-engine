@@ -174,9 +174,12 @@ mod tests {
                 };
                 {
                     w.grant_tech(p, c6_core::TechKind::Writing);
-                    w.grant_tech(p, r.building(c6_core::BuildingKind::University)
+                    w.grant_tech(
+                        p,
+                        r.building(c6_core::BuildingKind::University)
                             .prereq_tech
-                            .unwrap());
+                            .unwrap(),
+                    );
                 };
 
                 let center = w.state().cities().get(city).unwrap().plot;
@@ -187,7 +190,9 @@ mod tests {
                     w.set_feature(plot, c6_rules::Feature::None);
                     w.set_improvement(plot, c6_core::ImprovementKind::NONE);
                 }
-                w.set_city_population(city, 6); w.clear_city_queue(city); w.set_city_worked_plots(city, plots.to_vec());;
+                w.set_city_population(city, 6);
+                w.clear_city_queue(city);
+                w.set_city_worked_plots(city, plots.to_vec());
             },
             |eval| {
                 let base = eval

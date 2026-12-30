@@ -48,14 +48,14 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
         index: 0,
     };
     w.insert_work(Work {
-            relic: None,
-            authorship: None,
-            artifact: None,
-            kind: WorkKind::Writing,
-            creator: UnitId::new(51),
-            slot,
-            movable_on: 15,
-        });
+        relic: None,
+        authorship: None,
+        artifact: None,
+        kind: WorkKind::Writing,
+        creator: UnitId::new(51),
+        slot,
+        movable_on: 15,
+    });
 }
 
 #[test]
@@ -137,12 +137,15 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     let attacker = spawn(&mut w, A, UnitKind::Horseman, 0);
     w.move_unit(attacker, start);
     w.set_met(A, B);
-    w.set_city_hp(target, 20); w.set_city_siphoned_gold(target, 72);;
+    w.set_city_hp(target, 20);
+    w.set_city_siphoned_gold(target, 72);
     palace(&mut w, target);
     w.assign_governor(B, GovernorKind::Victor, target);
     w.add_spy_sources(A, B, target, 20);
-    w.recruit_spy(A, agent(B, target)); w.recruit_spy(A, captive(B));
-    w.recruit_spy(B, agent(A, home)); w.recruit_spy(B, captive(A));
+    w.recruit_spy(A, agent(B, target));
+    w.recruit_spy(A, captive(B));
+    w.recruit_spy(B, agent(A, home));
+    w.recruit_spy(B, captive(A));
     c6_sim::visibility::refresh_all(&mut w);
     let mut direct = Simulator::from_snapshot(state);
     let mut replay = restore(&direct);
@@ -218,7 +221,9 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         let capital = found(w, B, 8);
         let successor = found(w, B, 14);
         let occupied = found(w, B, 20);
-        w.set_city_occupied(occupied, true); w.set_city_population(occupied, 7); w.set_city_owner_before_occupation(occupied, Some(A));;
+        w.set_city_occupied(occupied, true);
+        w.set_city_population(occupied, 7);
+        w.set_city_owner_before_occupation(occupied, Some(A));
         w.set_city_population(successor, 3);
         palace(w, capital);
         w.recruit_spy(B, agent(B, capital));
@@ -312,7 +317,9 @@ fn only_off_map_agents_resume_after_liberation() {
             completes: 4,
             siphon: 0,
         });
-        w.recruit_spy(B, agent(A, home)); w.recruit_spy(B, captive(C)); w.recruit_spy(B, traveling);
+        w.recruit_spy(B, agent(A, home));
+        w.recruit_spy(B, captive(C));
+        w.recruit_spy(B, traveling);
         w.recruit_spy(A, captive(B));
         w.transfer_city(capital, C);
         assert_eq!(lifecycle::reconcile_defeats(w), [B]);
@@ -358,7 +365,9 @@ fn wartime_recovery_of_own_foundation_is_automatic_until_cession() {
             let city = found(w, A, 8);
             found(w, B, 14);
             w.transfer_city(city, B);
-            w.set_city_hp(city, 1); w.set_city_owner_before_occupation(city, Some(A)); w.set_city_occupied(city, true);;
+            w.set_city_hp(city, 1);
+            w.set_city_owner_before_occupation(city, Some(A));
+            w.set_city_occupied(city, true);
             w.set_occupation_claim(B, A, true);
             w.set_war(A, B, true);
             if ceded {

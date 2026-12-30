@@ -15,22 +15,28 @@ fn site(key: &str) -> ImprovementKind {
 }
 fn grant_tech(w: &mut WorldMut<'_>, key: &str) {
     {
-        w.grant_tech(A, stock_rules()
+        w.grant_tech(
+            A,
+            stock_rules()
                 .techs
                 .iter()
                 .find(|t| t.key == key)
                 .unwrap()
-                .kind)
+                .kind,
+        )
     };
 }
 fn grant_civic(w: &mut WorldMut<'_>, key: &str) {
     {
-        w.grant_civic(A, stock_rules()
+        w.grant_civic(
+            A,
+            stock_rules()
                 .civics
                 .iter()
                 .find(|c| c.key == key)
                 .unwrap()
-                .kind)
+                .kind,
+        )
     };
 }
 fn legal(w: &WorldMut<'_>, builder: UnitId, kind: ImprovementKind) -> bool {

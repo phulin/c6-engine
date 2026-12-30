@@ -57,10 +57,18 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
                 w.set_dedication(A, Dedication::PenBrushAndVoice);
             };
             {
-                w.set_tech_progress(A, t.kind.index(), progression::scaled_research_cost(t.cost, t.era, Ancient) - 1)
+                w.set_tech_progress(
+                    A,
+                    t.kind.index(),
+                    progression::scaled_research_cost(t.cost, t.era, Ancient) - 1,
+                )
             };
             {
-                w.set_civic_progress(A, c.kind.index(), progression::scaled_research_cost(c.cost, c.era, Ancient) - 1)
+                w.set_civic_progress(
+                    A,
+                    c.kind.index(),
+                    progression::scaled_research_cost(c.cost, c.era, Ancient) - 1,
+                )
             };
             assert!(progression::boost_tech(w, A, t.kind));
             assert_eq!(score(w.state(), A), 2);

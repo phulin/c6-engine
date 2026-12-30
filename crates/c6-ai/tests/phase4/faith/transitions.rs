@@ -178,10 +178,18 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 },
             );
             let faith = register(w, A, home);
-            w.set_religion_belief(faith, c6_rules::BeliefKind::Founder, Some(belief("religious_unity")));
+            w.set_religion_belief(
+                faith,
+                c6_rules::BeliefKind::Founder,
+                Some(belief("religious_unity")),
+            );
             w.found_city_religion(relay, faith);
             w.add_city_religion_pressure(jerusalem, faith, 48);
-            w.assign_quest(Assignment { actor: A, minor: C, objective: Quest::ConvertCapital(faith) });
+            w.assign_quest(Assignment {
+                actor: A,
+                minor: C,
+                objective: Quest::ConvertCapital(faith),
+            });
             assert_eq!(
                 religion::city_pressure_q8(r, w.state(), relay, last),
                 Some((faith, 512))
@@ -245,7 +253,8 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     let faith = register(&mut w, A, ostia);
-    w.set_city_food_stored(china, 1000); w.add_city_religion_pressure(china, faith, 245);;
+    w.set_city_food_stored(china, 1000);
+    w.add_city_religion_pressure(china, faith, 245);
     w.set_trade_capacity(A, 1);
     let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
@@ -332,7 +341,11 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
             let b = found(w, B, 7);
             let ours = register(w, A, a);
             let theirs = register(w, B, b);
-            w.set_religion_belief(ours, c6_rules::BeliefKind::Follower, Some(belief("warrior_monks")));
+            w.set_religion_belief(
+                ours,
+                c6_rules::BeliefKind::Follower,
+                Some(belief("warrior_monks")),
+            );
             let (city, victim, site, faith) = if builder == A {
                 (a, b, 4, theirs)
             } else {
@@ -392,7 +405,8 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
         let before = strength(&sim);
         let mut s = sim.snapshot();
         for (faith, expected) in [(theirs, before - bonus), (ours, before)] {
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).found_city_religion(city, faith);
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
+                .found_city_religion(city, faith);
             let sim = Simulator::from_snapshot(s);
             assert_eq!(strength(&sim), expected, "{key}");
             s = sim.snapshot();

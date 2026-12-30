@@ -81,7 +81,8 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
         (2, true, false),
         (3, false, false),
     ] {
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_lifetime_culture(B, citizens * 10000);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_lifetime_culture(B, citizens * 10000);
         settle(&mut s, A);
         let restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(s, restored);
@@ -124,12 +125,15 @@ fn fractional_tourism_survives_reload_and_applies_government_and_border_modifier
     let mut w = s.world_mut(&mut context);
     w.set_open_borders(B, A, false);
     {
-        w.set_government(B, rules
+        w.set_government(
+            B,
+            rules
                 .governments
                 .iter()
                 .find(|g| g.key == "democracy")
                 .unwrap()
-                .kind)
+                .kind,
+        )
     };
     settle(&mut s, A);
     let p = s.players().get(A).unwrap();
@@ -194,7 +198,8 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         .unwrap()
         .kind;
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(A, civic);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_civic(A, civic);
     assert_eq!(player_tourism_per_turn(rules, &state, A), 3);
 }
 
@@ -231,7 +236,8 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
         .find(|c| c.key == "the_enlightenment")
         .unwrap()
         .kind;
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(B, civic);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_civic(B, civic);
     assert_eq!(gained(&mut s), 2);
     let cristo = rules
         .wonders
@@ -257,7 +263,8 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         assert_eq!(visiting_tourists(&s, A), 0);
         assert_eq!(domestic_tourists(&s, B), 1);
         assert!(evaluate_culture_victory(&s).is_none());
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 1);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 1);
         settle(&mut s, A);
         assert_eq!(visiting_tourists(&s, A), 1);
         assert_eq!(domestic_tourists(&s, B), 0);

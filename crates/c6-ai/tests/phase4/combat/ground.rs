@@ -145,7 +145,8 @@ fn melee_district_rolls_retaliation_then_garrison_then_walls() {
         let site = fort(w, city);
         w.set_war(A, B, true);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         spawn(w, A, UnitKind::SiegeTower, 5);
         (site, spawn(w, A, UnitKind::Warrior, 5))
     });
@@ -199,7 +200,8 @@ fn capturing_a_center_clears_its_fort_garrison_and_removes_walls() {
         fort(w, city);
         w.set_war(A, B, true);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.set_city_hp(city, 1); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_hp(city, 1);
+        w.set_city_outer_max_hp(city, 100);
         (
             city,
             spawn(w, A, UnitKind::Infantry, 8),
@@ -229,12 +231,18 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             let site = fort(w, city);
             found(w, B, 15);
             w.set_war(A, B, true);
-            w.set_city_hp(city, 120); w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 50); w.append_city_order(city, ProductionOrder {
+            w.set_city_hp(city, 120);
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_outer_hp(city, 50);
+            w.append_city_order(
+                city,
+                ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 100000,
                     progress: 500,
                     fraction: 0,
-                });;
+                },
+            );
             w.set_district_hp(site, 60);
             {
                 {
@@ -315,8 +323,11 @@ fn city_and_district_strikes_use_live_outer_damage_and_only_trained_ranged_stren
             let site = fort(w, city);
             found(w, B, 16);
             w.set_war(A, B, true);
-            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 0);;
-            w.set_district_outer_max_hp(site, 100); w.set_district_strikes_remaining(site, 1); w.set_district_outer_hp(site, if ranged == 0 { 100 } else { 50 });;
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_outer_hp(city, 0);
+            w.set_district_outer_max_hp(site, 100);
+            w.set_district_strikes_remaining(site, 1);
+            w.set_district_outer_hp(site, if ranged == 0 { 100 } else { 50 });
             w.set_highest_melee_strength(A, 75);
             w.set_highest_ranged_strength(A, ranged);
             (city, site, spawn(w, B, UnitKind::Warrior, 5))
@@ -363,7 +374,8 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
         w.set_district_strikes_remaining(site, 1);
         let enemy = found(w, B, 14);
         w.set_war(A, B, true);
-        w.set_city_outer_max_hp(home, 100); w.set_city_outer_hp(home, 100);;
+        w.set_city_outer_max_hp(home, 100);
+        w.set_city_outer_hp(home, 100);
         w.set_terrain(plot(5), Terrain::Coast, false);
         let boat = spawn(w, B, UnitKind::Galley, 5);
         w.set_unit_hp(boat, 1);
@@ -429,13 +441,16 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
             let unit = spawn(w, A, UnitKind::Catapult, origin);
             if logistics {
                 {
-                    w.set_active_policies(A, vec![
-                        r.policies
-                            .iter()
-                            .find(|p| p.key == "logistics")
-                            .unwrap()
-                            .kind,
-                    ])
+                    w.set_active_policies(
+                        A,
+                        vec![
+                            r.policies
+                                .iter()
+                                .find(|p| p.key == "logistics")
+                                .unwrap()
+                                .kind,
+                        ],
+                    )
                 };
             }
             if expert {

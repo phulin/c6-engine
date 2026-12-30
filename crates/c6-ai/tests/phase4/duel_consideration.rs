@@ -209,9 +209,7 @@ fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
             },
         })
     });
-    let mut short = change(&loaded, B, |w| {
-        w.set_gold(B, 999)
-    });
+    let mut short = change(&loaded, B, |w| w.set_gold(B, 999));
     check(&mut short, Accept { from: A }, false);
     check(&mut loaded, Accept { from: A }, true);
     assert_eq!(view(&loaded, A).player().diplomatic_favor, 62);
@@ -231,9 +229,7 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
     terms.request.gold = 10;
     check(&mut s, offer(terms), true);
     let mut s = change(&s, B, |_| {});
-    let mut short = change(&s, B, |w| {
-        w.set_diplomatic_favor(B, 30)
-    });
+    let mut short = change(&s, B, |w| w.set_diplomatic_favor(B, 30));
     check(&mut short, Accept { from: A }, false);
     assert!(short.state().is_at_war(A, B));
     check(&mut s, Accept { from: A }, true);

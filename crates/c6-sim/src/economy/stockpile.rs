@@ -73,7 +73,7 @@ pub(super) fn reserve_front(w: &mut WorldMut<'_>, city: CityId, item: Production
         return false;
     }
     let owner = p.id;
-    w.edit_player(owner, |player| player.change_reserved_resource(resource, n));
+    w.change_reserved_resource(owner, resource, n);
     true
 }
 
@@ -104,9 +104,7 @@ pub(super) fn release(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) 
         && p.kind == PlayerKind::Major
         && let Some((resource, amount)) = cost(rules, s, p, city, item)
     {
-        w.edit_player(owner, |player| {
-            player.change_reserved_resource(resource, -amount)
-        });
+        w.change_reserved_resource(owner, resource, -amount);
     }
 }
 
@@ -188,9 +186,7 @@ pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: Pro
     {
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
-        w.edit_player(owner, |player| {
-            player.strategic_stock[resource.index()] = remaining
-        });
+        w.set_stockpile_amount(owner, resource, remaining);
         consume(w, owner, resource, n, Usage::Unit);
     }
 }
@@ -212,20 +208,13 @@ pub(super) fn spend(
         return;
     };
     if let Some((resource, amount)) = cost(rules, world.state(), player, city, item) {
-        if !world
-            .try_edit_player(owner, |player| {
-                if player.kind != PlayerKind::Major && item.unit().is_some() {
-                    return false;
-                }
-                if matches!(source, Funding::FirstCredit) {
-                    player.change_reserved_resource(resource, -amount);
-                }
-                let stock = &mut player.strategic_stock[resource.index()];
-                *stock = (*stock - amount).max(0);
-                true
-            })
-            .unwrap_or(false)
-        {
+        if !world.spend_stockpile_cost(
+            owner,
+            resource,
+            amount,
+            matches!(source, Funding::FirstCredit),
+            item.unit().is_some(),
+        ) {
             return;
         }
         let usage = if item.unit().is_some() {
@@ -272,13 +261,7 @@ pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
     {
         return;
     }
-    {
-        w.try_edit_player(actor, |player| {
-            for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
-                *amount = (*amount).min(cap + reserved);
-            }
-        });
-    }
+    w.cap_stockpile(actor, cap, held);
     super::allocate_luxuries(w, actor);
 }
 
@@ -292,24 +275,11 @@ pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Later production and ownership changes cannot alter that counter.
 pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let extracted = increment(world, actor);
-    {
-        world.try_edit_player(actor, |p| {
-            record_rates(&mut p.extracted_resources, &extracted);
-        });
-    }
+    world.record_resource_rates(actor, true, extracted);
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
     // strategic gains. New cities can still lack their share at tax time.
     super::allocate_luxuries(world, actor);
     extracted
-}
-
-pub(super) fn record_rates(rows: &mut Vec<(ResourceKind, i32)>, rates: &[i32; 64]) {
-    rows.clear();
-    for (i, &amount) in rates.iter().enumerate() {
-        if amount != 0 {
-            rows.push((ResourceKind::new(i as u16), amount));
-        }
-    }
 }
 
 fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
@@ -373,13 +343,7 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
         }
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        {
-            world.try_edit_player(id, |player| {
-                for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
-                    *amount += gain;
-                }
-            });
-        }
+        world.add_stockpile_rates(id, gains);
         if id != actor {
             super::allocate_luxuries(world, id);
         }

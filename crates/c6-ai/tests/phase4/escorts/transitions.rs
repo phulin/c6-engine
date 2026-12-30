@@ -221,7 +221,8 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
     let (mut sim, p, (guard, ram, defender, city)) = duel(|w, p| {
         let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
         let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
-        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         let defender = spawn_at(w, B, UnitKind::Swordsman, p.inland);
         let worker = spawn_at(w, B, UnitKind::Builder, p.inland);
         w.link_escort(worker, defender);
@@ -267,10 +268,13 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
             for id in [guard, builder] {
                 if id == guard || pending {
                     {
-                        w.set_unit_standing_order(id, StandingOrder::MoveTo {
-                            destination: plot(6),
-                            allow_attack: false,
-                        })
+                        w.set_unit_standing_order(
+                            id,
+                            StandingOrder::MoveTo {
+                                destination: plot(6),
+                                allow_attack: false,
+                            },
+                        )
                     };
                 }
             }
@@ -358,18 +362,21 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         w.set_unit_charges(builder, 1);
         w.link_escort(guard, builder);
         {
-            w.set_policy_slots(A, &[PolicyPlacement {
-                policy: r
-                    .policies
-                    .iter()
-                    .find(|p| p.key == "logistics")
-                    .unwrap()
-                    .kind,
-                position: PolicyPosition {
-                    slot: c6_rules::PolicySlotKind::Military,
-                    index: 0,
-                },
-            }])
+            w.set_policy_slots(
+                A,
+                &[PolicyPlacement {
+                    policy: r
+                        .policies
+                        .iter()
+                        .find(|p| p.key == "logistics")
+                        .unwrap()
+                        .kind,
+                    position: PolicyPosition {
+                        slot: c6_rules::PolicySlotKind::Military,
+                        index: 0,
+                    },
+                }],
+            )
         };
         (guard, builder)
     });

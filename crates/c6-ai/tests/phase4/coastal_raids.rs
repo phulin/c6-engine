@@ -288,10 +288,13 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
         });
         w.add_city_building(city, BuildingKind::Library);
         w.add_city_building(city, BuildingKind::University);
-        w.add_city_building_locations(city, [
+        w.add_city_building_locations(
+            city,
+            [
                 (BuildingKind::Library, plot(9)),
                 (BuildingKind::University, plot(9)),
-            ]);;
+            ],
+        );
         let trader = spawn(w, A, UnitKind::Trader, 9);
         let unit = ship(w, "ottoman_barbary_corsair");
         w.set_unit_movement(unit, MovementPoints::ZERO);

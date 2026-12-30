@@ -250,7 +250,7 @@ pub(super) fn complete_immediate(
 
     city_id: CityId,
     item: ProductionItem,
-    payment: Option<(super::purchases::Currency,i64)>,
+    payment: Option<(super::purchases::Currency, i64)>,
 ) -> Option<UnitId> {
     let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
@@ -285,7 +285,12 @@ pub(super) fn complete_immediate(
     if let Some(kind) = item.unit() {
         super::settlement::unit_creation_population(world, city_id, kind);
     }
-    if let Some((currency, cost))=payment {match currency {super::purchases::Currency::Faith=>world.change_faith(owner,-cost),super::purchases::Currency::Gold=>world.change_gold(owner,-cost)}}
+    if let Some((currency, cost)) = payment {
+        match currency {
+            super::purchases::Currency::Faith => world.change_faith(owner, -cost),
+            super::purchases::Currency::Gold => world.change_gold(owner, -cost),
+        }
+    }
     if let ProductionItem::District { kind, plot } = item {
         queue::start_district(world, city_id, kind, plot);
     }
@@ -393,9 +398,7 @@ pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i3
         let faith = Evaluation::for_city(rules, s, owner, city)
             .sum_i32(TargetKind::City, Channel::FaithOnBuildingPercent);
         if faith > 0 {
-            world.edit_player(owner, |player| {
-                player.change_faith(i64::from(cost) * i64::from(faith))
-            });
+            world.change_faith(owner, i64::from(cost) * i64::from(faith));
         }
     }
     if percent > 0 {
@@ -449,7 +452,7 @@ fn post_create_building(
     // PostCreateBuilding also fires for grants, including the new Palace
     // when a capital falls. Ordinary repairs bypass this signal.
     if constructed {
-        world.edit_player(owner, |player| player.record_building_construction());
+        world.record_building_construction(owner);
         crate::progression::ages::quests::building(world, owner, d);
         crate::progression::ages::settlement::building(world, city, kind);
     }
@@ -521,7 +524,9 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
         .unwrap()
         .pillaged_buildings
         .contains(kind.index());
-    let power=super::power::building_power(world,city); world.add_city_building(city,kind); super::power::update_building_power(world,city,power);
+    let power = super::power::building_power(world, city);
+    world.add_city_building(city, kind);
+    super::power::update_building_power(world, city, power);
     if repaired {
         crate::diplomacy::agendas::structure(world, city);
     }
@@ -567,14 +572,7 @@ pub(super) fn finish_funded(
                 grant_exact_in_city(world, city_id, unit);
             }
             if first_build && bdef.government_tier > 0 {
-                world.try_edit_player(owner, |mut p| {
-                    p.grant_plaza_title(Some(kind));
-                    crate::progression::government::unlock_legacy(
-                        rules,
-                        &mut p,
-                        bdef.government_tier,
-                    );
-                });
+                world.grant_building_government_legacy(owner, kind, bdef.government_tier);
             }
         }
         ProductionItem::District { kind, plot } => {
@@ -597,7 +595,7 @@ pub(super) fn finish_funded(
                 return None;
             }
             super::wonder_construction::finish(world, city_id, kind, plot);
-            world.edit_player(owner, |player| player.record_wonder_construction());
+            world.record_wonder_construction(owner);
             let def = rules.wonder(kind);
             if gossip::current(
                 rules,
@@ -664,9 +662,7 @@ pub(super) fn finish_district(
         gossip::notify(world, Gossip::District(city_id, kind), owner, None);
     }
     if rules.district(kind).role == c6_rules::DistrictRole::Government {
-        world.try_edit_player(owner, |p| {
-            p.grant_plaza_title(None);
-        });
+        world.grant_plaza_title(owner, None);
     }
     if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
         && world
@@ -678,9 +674,7 @@ pub(super) fn finish_district(
             .filter_map(PlotId::into_option)
             .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
     {
-        world.try_edit_player(owner, |p| {
-            p.set_envoys_available(p.envoys_available.saturating_add(1));
-        });
+        world.increase_envoys(owner, 1);
     }
     // Instance::SetComplete dispatches OnDistrictConstructed synchronously.
     // Its boosts and rewards resolve before City::Manager installs the road.
@@ -688,7 +682,7 @@ pub(super) fn finish_district(
     crate::progression::boosts::district(world, owner, kind, plot);
     crate::traits::first_district(world, owner, city_id, kind);
     if d.specialty {
-        world.edit_player(owner, |player| player.record_specialty_district());
+        world.record_specialty_district(owner);
         crate::progression::ages::record(
             world,
             owner,
@@ -726,9 +720,7 @@ pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId
     // Stock training and free grants update only Player::Stats afterward.
     // Those counters drive prices, but cannot qualify a unit for news.
     {
-        world.try_edit_player(owner, |p| {
-            p.record_training(kind);
-        });
+        world.record_training(owner, kind);
     }
     // A purchase or a completed copy raises the live price in every
     // city, including another city's already funded order.

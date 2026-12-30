@@ -90,8 +90,8 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
         .find(|p| p.key == "limitanei")
         .unwrap()
         .kind;
-    w.edit_player(CHINA, |player| player.active_policies_mut().push(policy));
-    w.edit_player(CHINA, |player| player.set_governor_titles(1));
+    w.add_active_policy(CHINA, policy);
+    w.set_governor_titles(CHINA, 1);
     w.assign_governor(CHINA, Victor, city);
     let rate = |s: &GameState| {
         loyalty::loyalty_per_turn_q8(
@@ -105,7 +105,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     w.set_district_pillaged(district, true);
     assert_eq!(rate(w.state()), baseline);
     let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, site, None);
-    w.edit_player(CHINA, |player| player.trade_capacity = 1);
+    w.set_trade_capacity(CHINA, 1);
     visibility::survey_world(&mut w, CHINA);
     w.set_active_player(CHINA);
     let mut sim = ready(s);

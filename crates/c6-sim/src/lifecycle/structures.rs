@@ -54,7 +54,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
             // GameSummary counts SetComplete even when original construction
             // is false. Transfer restores pillage after this signal.
             if rules.district(kind).specialty {
-                w.edit_player(owner, |player| player.record_specialty_district());
+                w.record_specialty_district(owner);
             }
             kept.insert(kind.index());
             w.forget_district_grants(id);
@@ -121,18 +121,7 @@ fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
     for minor in bonuses {
         w.retain_district_bonus(owner, city, minor);
     }
-    w.edit_player(owner, |p| {
-    let requires = |m: &c6_rules::ModifierDef| matches!(m.predicate, Predicate::SpecialtyDistricts(n) if n == threshold);
-    let government = p.government;
-    if government.is_some() && rules.government(government).modifiers.iter().any(requires) {
-        p.retain_specialty_requirement(city, ModifierSource::Government(government), threshold);
-    }
-    for i in 0..p.active_policies.len() {
-        let card = p.active_policies[i];
-        if p.has_policy_effects(card) && rules.policy(card).modifiers.iter().any(requires) {
-            p.retain_specialty_requirement(city, ModifierSource::Policy(card), threshold);
-        }
-    }})
+    w.retain_city_specialty_requirements(owner, city, threshold);
 }
 
 fn building(w: &WorldMut<'_>, city: CityId, kind: BuildingKind) -> Option<BuildingKind> {
@@ -159,10 +148,7 @@ fn relocate(w: &mut WorldMut<'_>, from: CityId, building: BuildingKind, targets:
     {
         return;
     }
-    let mut moving = w.remove_works_in_venue(
-        from,
-        crate::state::works::Venue::Building(building),
-    );
+    let mut moving = w.remove_works_in_venue(from, crate::state::works::Venue::Building(building));
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
         if let Some(slot) = targets.iter().find_map(|&id| {

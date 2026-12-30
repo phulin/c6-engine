@@ -144,7 +144,11 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
         w.grant_tech(A, TechKind::IronWorking);
     };
     let warrior = {
-        w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+            20,
+        );
         w.set_gold(A, 100000);
         w.state().players().get(A).unwrap().units[0]
     };
@@ -198,7 +202,8 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
     });
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, Some(Leader::Tomyris));
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_leader(A, Some(Leader::Tomyris));
     let mut enhanced = Simulator::from_snapshot(state);
     let forecast = |s: &Simulator| {
         PlayerView::from_simulator(s, A)

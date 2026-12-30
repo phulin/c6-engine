@@ -83,7 +83,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
         // history or major AI strategy. Validate against this turn's pool.
         let valid =
             pool(s).contains(&input) && first != Some(input) && input.compatible(leader, first);
-        w.edit_player(owner, |player| player.pending_civic_agenda = None);
+        w.set_pending_civic_agenda(owner, None);
         valid.then_some(input)
     } else if let Some(leader) = leader
         && p.human_difficulty.is_some()
@@ -95,7 +95,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
     let Some(agenda) = chosen else {
         return;
     };
-    w.edit_player(owner, |player| player.civic_agenda = Some(agenda));
+    w.set_civic_agenda(owner, Some(agenda));
     // Attaching new effects tests their requirements once. Do not
     // invalidate existing traits or resample other observers.
     let ours = (agenda == RandomAgenda::FunLoving).then(|| happiness(r, w.state(), owner));

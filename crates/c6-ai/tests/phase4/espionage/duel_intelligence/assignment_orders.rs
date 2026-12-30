@@ -131,7 +131,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     district(&mut w, DistrictKind::CommercialHub);
     let site = district(&mut w, DistrictKind::IndustrialZone);
     w.add_city_building(city, BuildingKind::Workshop);
-    w.add_city_building_plot(city, (BuildingKind::Workshop, site));;
+    w.add_city_building_plot(city, BuildingKind::Workshop, site);
     let policy = rules
         .policies
         .iter()
@@ -306,7 +306,9 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
         .unwrap()
         .kind;
     let mut state = sim.snapshot();
-    state.world_mut(&mut c6_sim::SimRuntime::setup()).add_spy_choice(A, 0, promotion);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .add_spy_choice(A, 0, promotion);
     let mut ready = restore(&state);
     let promote = Order::Promote { spy: 0, promotion };
     check(&ready, A, promote, false);

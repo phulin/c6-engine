@@ -38,9 +38,9 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             .map(|(p, _)| p)
             .collect();
         for plot in &nearby {
-                w.set_plot_visible(actor, *plot, true);
-                w.set_plot_discovered(actor, *plot, true);
-            };
+            w.set_plot_visible(actor, *plot, true);
+            w.set_plot_discovered(actor, *plot, true);
+        }
         let mut nav = Navigation::default();
         for mp in [256, 257, 512, 768, 1024] {
             {
@@ -98,11 +98,14 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         {
-            w.replace_unit_kind(id, if seed % 4 == 0 {
-                c6_core::UnitKind::Galley
-            } else {
-                c6_core::UnitKind::Scout
-            });
+            w.replace_unit_kind(
+                id,
+                if seed % 4 == 0 {
+                    c6_core::UnitKind::Galley
+                } else {
+                    c6_core::UnitKind::Scout
+                },
+            );
             w.set_unit_movement(id, Mp::from_whole(seed % 4));
         };
         if seed % 3 == 0 {
@@ -125,8 +128,8 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
         for radius in [2, 5, 9] {
             let seen: Vec<_> = geom.in_radius(start, radius).map(|(p, _)| p).collect();
             for plot in &seen {
-                    w.set_plot_discovered(actor, *plot, true);
-                };
+                w.set_plot_discovered(actor, *plot, true);
+            }
             let s = w.state();
             let rt = SimRuntime::rebuild(s);
             let u = s.units().get(id).unwrap();

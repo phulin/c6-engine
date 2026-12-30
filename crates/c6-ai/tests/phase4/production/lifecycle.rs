@@ -106,12 +106,15 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.set_city_state_identity(B, Some(CityState::Brussels));
         w.set_met(A, B);
         w.add_envoys(A, B, 1);
-        w.set_city_queue(city, vec![ProductionOrder {
+        w.set_city_queue(
+            city,
+            vec![ProductionOrder {
                 item: Building(c6_core::BuildingKind::Monument),
                 cost: 6000,
                 progress: 101,
                 fraction: 17,
-            }]);
+            }],
+        );
         w.set_fallout(plot(2), 1);
         city
     });

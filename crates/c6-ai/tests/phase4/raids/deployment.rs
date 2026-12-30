@@ -43,7 +43,15 @@ fn recruited_galley_returns_to_the_raid_after_a_blocked_report() {
         let (t, city) = naval(w);
         let scout = spawn(w, C, UnitKind::Galley, 15);
         w.set_unit_tribe(scout, Some(t));
-        w.set_tribe_scout(t, scout); w.set_tribe_report(t, Some(report(city))); w.launch_tribe_expedition(t, report(city), false, vec![scout], ExpeditionProgress::Recruited);
+        w.set_tribe_scout(t, scout);
+        w.set_tribe_report(t, Some(report(city)));
+        w.launch_tribe_expedition(
+            t,
+            report(city),
+            false,
+            vec![scout],
+            ExpeditionProgress::Recruited,
+        );
         for x in 3..=16 {
             remember(w, plot(x));
         }
@@ -103,7 +111,8 @@ fn overlapping_naval_ranged_and_siege_tags_do_not_recruit_the_same_class_twice()
             members.push(u);
         }
         let reserve = members.pop().unwrap();
-        w.set_tribe_boldness(t, 40); w.add_tribe_raid_report(t, report(city));
+        w.set_tribe_boldness(t, 40);
+        w.add_tribe_raid_report(t, report(city));
         (t, members, reserve)
     });
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -235,7 +244,8 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         w.claim_plot_for_city(other, plot(16));
         let scout = spawn(w, C, UnitKind::Galley, 12);
         w.set_unit_tribe(scout, Some(from));
-        w.set_tribe_scout(from, scout); w.set_tribe_report(from, Some(report(city)));;
+        w.set_tribe_scout(from, scout);
+        w.set_tribe_report(from, Some(report(city)));
         for x in 2..=16 {
             remember(w, plot(x));
         }
@@ -263,8 +273,10 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.set_tribe_scout(from, UnitId::NONE); w.set_tribe_report(from, None);;
-    w.set_tribe_scout(to, scout); w.set_tribe_report(to, Some(report(city)));;
+    w.set_tribe_scout(from, UnitId::NONE);
+    w.set_tribe_report(from, None);
+    w.set_tribe_scout(to, scout);
+    w.set_tribe_report(to, Some(report(city)));
     w.set_unit_tribe(scout, Some(to));
     let mut sim = resume(s);
     let cmd = choose(&sim, &mut restored);
@@ -285,7 +297,14 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
         let unit = spawn(w, C, UnitKind::Galley, 6);
         w.set_unit_tribe(unit, Some(tribe));
         let turn = w.state().turn();
-        w.set_tribe_last_recruit(tribe, Some(turn)); w.launch_tribe_expedition(tribe, report(city), false, vec![unit], ExpeditionProgress::Recruited);
+        w.set_tribe_last_recruit(tribe, Some(turn));
+        w.launch_tribe_expedition(
+            tribe,
+            report(city),
+            false,
+            vec![unit],
+            ExpeditionProgress::Recruited,
+        );
         for x in 3..=16 {
             remember(w, plot(x));
         }
@@ -353,10 +372,17 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
                 w.set_unit_movement_start(unit, w.unit(unit).movement);
             };
             let turn = w.state().turn();
-            w.set_tribe_last_recruit(tribe, fresh.then_some(turn)); w.launch_tribe_expedition(tribe, ScoutReport {
-                        plot: plot(2),
-                        ..report(city)
-                    }, false, vec![unit], ExpeditionProgress::Recruited);
+            w.set_tribe_last_recruit(tribe, fresh.then_some(turn));
+            w.launch_tribe_expedition(
+                tribe,
+                ScoutReport {
+                    plot: plot(2),
+                    ..report(city)
+                },
+                false,
+                vec![unit],
+                ExpeditionProgress::Recruited,
+            );
             spawn(w, B, UnitKind::Warrior, 14);
             if contact {
                 // A spent team member can spot an opponent even though only the
@@ -411,7 +437,13 @@ fn first_contact_on_the_march_is_not_a_war_declaration() {
         w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, UnitKind::Archer, 10);
         w.set_unit_tribe(unit, Some(tribe));
-        w.launch_tribe_expedition(tribe, report(city), false, vec![unit], ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            tribe,
+            report(city),
+            false,
+            vec![unit],
+            ExpeditionProgress::Recruited,
+        );
         spawn(w, A, UnitKind::Warrior, 7);
         for x in 3..=10 {
             remember(w, plot(x));
@@ -484,7 +516,13 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
         w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, UnitKind::Warrior, 9);
         w.set_unit_tribe(unit, Some(t));
-        w.launch_tribe_expedition(t, report(city), false, vec![unit], ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            report(city),
+            false,
+            vec![unit],
+            ExpeditionProgress::Recruited,
+        );
         let mut labels = vec![2; 192];
         labels[plot(3).index()] = 1;
         labels[plot(3 + 24).index()] = 1;
@@ -554,7 +592,13 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
         let unit = spawn(w, C, archer, 11);
         w.set_unit_tribe(unit, Some(t));
         spawn(w, A, UnitKind::Builder, 4);
-        w.launch_tribe_expedition(t, report(city), false, vec![unit], ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            t,
+            report(city),
+            false,
+            vec![unit],
+            ExpeditionProgress::Recruited,
+        );
         w.set_map_regions(vec![1; 192], vec![false]);
         for x in 3..=18 {
             remember(w, plot(x));
@@ -623,7 +667,9 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                 w.grant_tech(C, TechKind::Shipbuilding)
             };
             let unit = spawn(w, C, UnitKind::Warrior, 9);
-            w.set_city_identity_independent(home, Some(Box::new(FreeCity {
+            w.set_city_identity_independent(
+                home,
+                Some(Box::new(FreeCity {
                     roster: vec![unit],
                     retaliation: Some(Retaliation {
                         sequence: 1,
@@ -635,7 +681,8 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                         members: Some(vec![unit]),
                     }),
                     ..Default::default()
-                })));
+                })),
+            );
             w.set_terrain(plot(10), Terrain::Coast, false);
             for x in 3..=15 {
                 remember(w, plot(x));
@@ -677,7 +724,13 @@ fn projected_arrival_executes_the_march_before_pillage_even_after_reload() {
         let (tribe, city) = naval(w);
         let unit = spawn(w, C, UnitKind::Galley, 6);
         w.set_unit_tribe(unit, Some(tribe));
-        w.launch_tribe_expedition(tribe, report(city), false, vec![unit], ExpeditionProgress::Recruited);
+        w.launch_tribe_expedition(
+            tribe,
+            report(city),
+            false,
+            vec![unit],
+            ExpeditionProgress::Recruited,
+        );
         for x in 3..=16 {
             remember(w, plot(x));
         }

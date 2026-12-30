@@ -330,7 +330,9 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
         let second = plane(w, A, UnitKind::Bomber, base);
         let guard = spawn_at(w, B, UnitKind::Warrior, center);
         w.add_city_building(city, c6_core::BuildingKind::AncientWalls);
-        w.set_city_hp(city, 2); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_hp(city, 2);
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         let mut infantry = None;
         for p in w
             .state()

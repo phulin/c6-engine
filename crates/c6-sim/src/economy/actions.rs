@@ -199,9 +199,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     // ChangeOwner, it restores levy status only after setting the rank.
     crate::progression::unit_created(world, id);
     crate::movement::placement::finish_placement(world, id);
-    world.edit_player(actor, |player| {
-        player.change_gold(-plan.gold_cost_hundredths)
-    });
+    world.change_gold(actor, -plan.gold_cost_hundredths);
 
     {
         world.set_unit_embarked(id, old.embarked);
@@ -213,13 +211,16 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
         world.set_unit_level(id, old.level);
         world.set_unit_promotion_choices(id, old.promotion_choices);
         use crate::state::StandingOrder as Order;
-        world.set_unit_standing_order(id, match old.standing_order {
-            Order::AlertSentry | Order::Sentry => Order::Sentry,
-            Order::Fortify if old.is_waiting() => Order::Sentry,
-            Order::Sleep => Order::Sleep,
-            _ if old.is_waiting() => Order::Skip,
-            _ => Order::None,
-        });
+        world.set_unit_standing_order(
+            id,
+            match old.standing_order {
+                Order::AlertSentry | Order::Sentry => Order::Sentry,
+                Order::Fortify if old.is_waiting() => Order::Sentry,
+                Order::Sleep => Order::Sleep,
+                _ if old.is_waiting() => Order::Skip,
+                _ => Order::None,
+            },
+        );
     };
     for i in old.promotions.iter_ones() {
         crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
@@ -248,9 +249,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     {
         let amount = plan.resource.map_or(0, |(_, amount)| amount);
         if amount > 0 {
-            world.edit_player(actor, |player| {
-                player.strategic_stock[resource.index()] -= amount
-            });
+            world.spend_strategic_stock(actor, resource, amount);
         }
         super::allocate_luxuries(world, actor);
         consume(world, actor, resource, amount, Usage::Unit);
@@ -492,9 +491,7 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
         world.heal_unit(plan.unit, plan.amount as i16);
     }
     if plan.bonus_faith > 0 {
-        world.edit_player(actor, |player| {
-            player.change_faith(i64::from(plan.bonus_faith) * 100)
-        });
+        world.change_faith(actor, i64::from(plan.bonus_faith) * 100);
     }
     award(world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {
@@ -505,10 +502,8 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
 fn award(world: &mut WorldMut<'_>, actor: PlayerId, kind: PlunderKind, n: i32) {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => world.edit_player(actor, |player| player.change_gold(i64::from(gain))),
-        PlunderKind::Faith => {
-            world.edit_player(actor, |player| player.change_faith(i64::from(gain)))
-        }
+        PlunderKind::Gold => world.change_gold(actor, i64::from(gain)),
+        PlunderKind::Faith => world.change_faith(actor, i64::from(gain)),
         PlunderKind::Science => {
             crate::progression::instant_science(world, actor, gain);
         }
@@ -875,12 +870,8 @@ pub fn apply_builder_action(world: &mut WorldMut<'_>, actor: PlayerId, mut plan:
     if plan.yields.food > 0 {
         super::settlement::credit_food(world, plan.city, plan.yields.food);
     }
-    {
-        world.try_edit_player(actor, |p| {
-            p.change_gold(i64::from(plan.yields.gold));
-            p.change_faith(i64::from(plan.yields.faith));
-        });
-    }
+    world.change_gold(actor, i64::from(plan.yields.gold));
+    world.change_faith(actor, i64::from(plan.yields.faith));
     let u = world.state().units().get(plan.builder).unwrap();
     // XP2 RemoveFeature checks combat status even while embarked.
     let last = if plan.action == BuilderAction::RemoveFeature && rules.unit(u.kind).is_combat() {

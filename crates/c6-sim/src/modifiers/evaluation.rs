@@ -294,19 +294,25 @@ mod tests {
             fn nth<T>(list: &[T], i: usize) -> &T {
                 &list[i % list.len()]
             }
-            {w.set_city_building_present(city,nth(&all.buildings,step).kind,true);if step%3==0 {w.set_city_building_pillaged(city,nth(&all.buildings,step/2).kind,true);}};
+            {
+                w.set_city_building_present(city, nth(&all.buildings, step).kind, true);
+                if step % 3 == 0 {
+                    w.set_city_building_pillaged(city, nth(&all.buildings, step / 2).kind, true);
+                }
+            };
             {
                 w.replace_unit_kind(uid, nth(&all.units, step).kind);
                 w.clear_unit_promotions(uid);
                 w.grant_unit_promotion(uid, nth(&all.promotions, step * 2).kind.index());
             };
-            w.edit_player(owner, |p| {
-                *p.active_policies_mut() = vec![
+            w.set_active_policies(
+                owner,
+                vec![
                     nth(&all.policies, step).kind,
                     nth(&all.policies, step * 3).kind,
-                ];
-                p.set_government(nth(&all.governments, step).kind);
-            });
+                ],
+            );
+            w.set_government(owner, nth(&all.governments, step).kind);
             w.claim_pantheon(owner, nth(&all.beliefs, step).id);
             let s = w.state();
             for ctx in [

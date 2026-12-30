@@ -106,11 +106,14 @@ fn replace_as(
         if previous.build_charges(r) > 0 && !r.unit(w.unit(id).kind).great_person {
             w.set_unit_charges(id, previous.build_charges(r));
         }
-        w.set_unit_hp(id, match convert {
-            Some(kind) if r.unit(kind).melee > 0 => crate::state::Unit::MAX_HP / 4,
-            Some(_) => crate::state::Unit::MAX_HP,
-            None => previous.hp,
-        });
+        w.set_unit_hp(
+            id,
+            match convert {
+                Some(kind) if r.unit(kind).melee > 0 => crate::state::Unit::MAX_HP / 4,
+                Some(_) => crate::state::Unit::MAX_HP,
+                None => previous.hp,
+            },
+        );
         w.set_unit_embarked(id, previous.embarked);
         w.set_unit_religion(id, previous.religion);
     };

@@ -22,7 +22,10 @@ fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     {
-        { w.set_congress_agenda(issues.to_vec()); assert!(w.state().congress().ballots.is_empty()); };
+        {
+            w.set_congress_agenda(issues.to_vec());
+            assert!(w.state().congress().ballots.is_empty());
+        };
     };
     Simulator::from_snapshot(s)
 }
@@ -145,7 +148,9 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
             found(w, id, x);
             w.set_diplomatic_favor(id, 10);
         }
-        { w.add_congress_agenda_issue(Issue::TradeTreaty); };
+        {
+            w.add_congress_agenda_issue(Issue::TradeTreaty);
+        };
     });
     for id in [A, B] {
         s.execute(id, vote(Trade(id), true, 1)).unwrap();
@@ -238,12 +243,15 @@ fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
 fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let rules = stock_rules();
     let (sim, city) = pair(|w, home, _| {
-        w.append_city_order(home, ProductionOrder {
+        w.append_city_order(
+            home,
+            ProductionOrder {
                 item: ProductionItem::Building(BuildingKind::CoalPowerPlant),
                 cost: 30000,
                 progress: 100,
                 fraction: 0,
-            });;
+            },
+        );
         home
     });
     let s = enact(
@@ -284,18 +292,18 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
     let r = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.insert_work(Work {
-                authorship: None,
-                relic: None,
-                artifact: None,
-                kind: c6_rules::WorkKind::Writing,
-                creator: UnitId::NONE,
-                slot: Slot {
-                    city: home,
-                    venue: Venue::Building(BuildingKind::Palace),
-                    index: 0,
-                },
-                movable_on: 0,
-            });
+            authorship: None,
+            relic: None,
+            artifact: None,
+            kind: c6_rules::WorkKind::Writing,
+            creator: UnitId::NONE,
+            slot: Slot {
+                city: home,
+                venue: Venue::Building(BuildingKind::Palace),
+                index: 0,
+            },
+            movable_on: 0,
+        });
         {
             w.set_government(A, GovernmentKind::Autocracy);
             w.add_active_policy(A, PolicyKind::Discipline);
@@ -633,7 +641,9 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
             w.set_diplomatic_favor(id, amount);
         }
         w.set_met(A, B);
-        { w.set_congress_agenda(vec![Issue::TradeTreaty, Issue::BorderControl]); };
+        {
+            w.set_congress_agenda(vec![Issue::TradeTreaty, Issue::BorderControl]);
+        };
     });
     for id in [A, B, C] {
         s.execute(
@@ -671,12 +681,15 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
                 w.grant_tech(id, TechKind::Mining);
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
                 let cost = economy::production_cost_hundredths(r, w.state(), id, item);
-                w.append_city_order(city, ProductionOrder {
+                w.append_city_order(
+                    city,
+                    ProductionOrder {
                         item,
                         cost,
                         progress: 100,
                         fraction: 0,
-                    });;
+                    },
+                );
                 (city, cost)
             })
         },

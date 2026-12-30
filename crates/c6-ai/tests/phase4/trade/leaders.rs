@@ -111,7 +111,8 @@ fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, origin), before);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Mining);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_tech(A, TechKind::Mining);
     let after = economy::trade::route_yields(r, &s, origin, dest);
     assert_eq!(before.science - after.science, 100);
 }
@@ -387,10 +388,10 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     // established before the recipient contributes visibility.
     w.transfer_city(dest, C);
     assert_eq!(scores(w.state()), [0, 0]);
-    w.set_city_trading_post_index(dest, A.index(), true);;
+    w.set_city_trading_post_index(dest, A.index(), true);
     assert_eq!(scores(w.state()), [0, 1]);
     let second = found(&mut w, C, 16);
-    w.set_city_trading_post_index(second, A.index(), true);;
+    w.set_city_trading_post_index(second, A.index(), true);
     assert_eq!(scores(w.state()), [0, 1]);
     w.transfer_city(dest, B);
     let saved = serde_json::to_vec(w.state()).unwrap();

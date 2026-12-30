@@ -11,7 +11,8 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         found(w, B, 20);
-        w.set_city_culture_stored(city, 777); w.set_city_next_culture_plot(city, Some(plot(8)));;
+        w.set_city_culture_stored(city, 777);
+        w.set_city_next_culture_plot(city, Some(plot(8)));
         // The unrevealed strategic deposit must not break a twelve-way tie.
         w.set_resource(plot(12), ResourceKind::Iron);
         let mut ring = vec![80, 105, 129, 57, 130, 33, 131, 34, 108, 35, 60, 84];
@@ -276,10 +277,12 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
                 .unwrap()
                 .has_tech(c6_core::TechKind::Mining)
         );
-        { w.push_congress_resolution(Resolution {
+        {
+            w.push_congress_resolution(Resolution {
                 target: Target::Borders(A),
                 support: true,
-            }); };
+            });
+        };
         economy::complete_item(
             w,
             a,

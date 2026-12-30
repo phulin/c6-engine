@@ -111,11 +111,15 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             {
                 let c = CivicKind::EarlyEmpire;
                 w.set_current_civic(B, Some(c));
-                w.set_civic_progress(B, c.index(), progression::scaled_research_cost(
-                    r.civic(c).cost,
-                    r.civic(c).era,
-                    c6_rules::Era::Ancient,
-                ) - 1);
+                w.set_civic_progress(
+                    B,
+                    c.index(),
+                    progression::scaled_research_cost(
+                        r.civic(c).cost,
+                        r.civic(c).era,
+                        c6_rules::Era::Ancient,
+                    ) - 1,
+                );
             };
             let u = spawn(w, A, UnitKind::Warrior, 11);
             w.set_unit_fortified_turns(u, 2);
@@ -413,11 +417,14 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
             enforce(w, A);
             enforce(w, B);
             {
-                w.set_government(A, r.governments
+                w.set_government(
+                    A,
+                    r.governments
                         .iter()
                         .find(|g| g.key == "democracy")
                         .unwrap()
-                        .kind);
+                        .kind,
+                );
             };
             {
                 w.grant_civic(A, card.prereq_civic.unwrap());
@@ -505,7 +512,8 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
             if access {
                 w.set_open_borders(B, C, true);
             }
-            w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(B));;
+            w.set_city_occupied(city, true);
+            w.set_city_owner_before_occupation(city, Some(B));
             w.set_turn(11);
             w.set_terrain(plot(12), Terrain::Coast, false);
             if !stranded {

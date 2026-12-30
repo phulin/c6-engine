@@ -16,7 +16,11 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
             w.grant_tech(A, TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), amount);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                amount,
+            );
             w.set_gold(A, 100_000);
         };
         (city, other, unit)
@@ -197,7 +201,11 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                 }
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), d.cost() + 1);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                    d.cost() + 1,
+                );
             };
         });
         set(&mut sim, city, item);
@@ -245,7 +253,11 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
         }
         {
             w.set_space_stage(A, stage);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                30,
+            );
         };
         for k in [
             ProjectKind::EarthSatellite,
@@ -349,7 +361,11 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
             w.grant_tech(A, TechKind::BronzeWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 80);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                80,
+            );
         };
         economy::collect_strategic_resources(w, A);
     });
@@ -470,11 +486,16 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
         let (sim, (_, _, warrior)) = iron(amount);
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
-        s.world_mut(&mut context).set_unit_formation(warrior, formation);
+        s.world_mut(&mut context)
+            .set_unit_formation(warrior, formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ResourceKind::Iron, amount)));
         {
-            s.world_mut(&mut context).change_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), -(1))
+            s.world_mut(&mut context).change_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                -(1),
+            )
         };
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
@@ -512,7 +533,11 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
                 };
             }
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), horses);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
+                    horses,
+                );
                 w.set_gold(A, 100_000);
             };
         });

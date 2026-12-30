@@ -28,7 +28,9 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                     plot: plot(15),
                 },
             );
-            if occupied { w.set_city_original_owner(city, A); }
+            if occupied {
+                w.set_city_original_owner(city, A);
+            }
             w.set_city_loyalty_q8(city, loyalty);
             let market = rules
                 .buildings
@@ -37,25 +39,28 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .kind;
             w.add_city_building(city, market);
-            w.add_city_building_plot_entry(city, (market, plot(15)));;
+            w.add_city_building_plot_entry(city, (market, plot(15)));
             {
-                w.grant_tech(B, rules
-                        .unit(c6_core::UnitKind::Spearman)
-                        .prereq_tech
-                        .unwrap())
+                w.grant_tech(
+                    B,
+                    rules.unit(c6_core::UnitKind::Spearman).prereq_tech.unwrap(),
+                )
             };
-            w.recruit_spy(A, Spy {
+            w.recruit_spy(
+                A,
+                Spy {
                     station: Some(Station {
                         owner: B,
                         city,
                         assignment: None,
                     }),
                     ..Default::default()
-                });
+                },
+            );
             if reveal {
                 for i in 0..192 {
-                        w.set_plot_discovered(C, c6_core::PlotId::new((i) as u32), true);
-                    };
+                    w.set_plot_discovered(C, c6_core::PlotId::new((i) as u32), true);
+                }
             }
             c6_sim::progression::research::initialize(w);
             c6_sim::progression::great_people::initialize(w);

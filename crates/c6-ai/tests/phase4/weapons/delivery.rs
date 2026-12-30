@@ -155,7 +155,11 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             arm(w);
             {
                 w.set_gold(A, 200_000);
-                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 40);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16),
+                    40,
+                );
             };
             w.set_met(A, B);
             w.add_deal(Deal {
@@ -175,11 +179,14 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
                 w.set_unit_attacks_remaining(plane, 0);
                 w.set_unit_movement(plane, MovementPoints::ZERO);
                 if advanced {
-                    w.grant_unit_promotion(plane, rules
+                    w.grant_unit_promotion(
+                        plane,
+                        rules
                             .promotions
                             .iter()
                             .position(|p| p.key == "superfortress")
-                            .unwrap());
+                            .unwrap(),
+                    );
                 }
             };
             spawn(w, B, UnitKind::Warrior, 11);

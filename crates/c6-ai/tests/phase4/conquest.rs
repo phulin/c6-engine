@@ -197,7 +197,9 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
         let give = found(w, B, 14);
         w.begin_war(A, B, WarCause::Formal);
         for (city, owner, prior) in [(keep, A, B), (give, B, A)] {
-            w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(prior)); w.set_city_occupation_grievances(city, vec![(prior, 50)]);;
+            w.set_city_occupied(city, true);
+            w.set_city_owner_before_occupation(city, Some(prior));
+            w.set_city_occupation_grievances(city, vec![(prior, 50)]);
             w.add_grievances(owner, prior, 50);
         }
         w.set_gold(A, 5000);
@@ -242,7 +244,8 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
     .unwrap();
     let mut state = reload(&sim, B, 12).snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_occupied(give, false);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_occupied(give, false);
     let mut stale = Simulator::from_snapshot(state);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
@@ -267,7 +270,9 @@ fn taking_the_final_major_city_charges_met_observers_and_cedes_earlier_occupatio
         found(w, C, 21);
         let prior = found(w, A, 14);
         w.set_city_hp(city, 1);
-        w.set_city_owner_before_occupation(prior, Some(B)); w.set_city_occupied(prior, true); w.set_city_occupation_grievances(prior, vec![(C, 17)]);;
+        w.set_city_owner_before_occupation(prior, Some(B));
+        w.set_city_occupied(prior, true);
+        w.set_city_occupation_grievances(prior, vec![(C, 17)]);
         w.set_met(A, C);
         w.begin_war(A, B, WarCause::Holy);
         w.begin_war(C, B, WarCause::Formal);
@@ -374,7 +379,9 @@ fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
         found(w, d, 22);
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.set_city_hp(city, 1); w.set_city_owner_before_occupation(city, Some(d)); w.set_city_occupied(city, true);;
+        w.set_city_hp(city, 1);
+        w.set_city_owner_before_occupation(city, Some(d));
+        w.set_city_occupied(city, true);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });

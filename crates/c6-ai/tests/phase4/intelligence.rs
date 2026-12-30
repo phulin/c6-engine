@@ -69,7 +69,8 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(sim.world().intelligence().contact(A, B).unwrap().level, 0);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Printing);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_tech(A, TechKind::Printing);
     let mut sim = Simulator::from_snapshot(s);
     assert_eq!(
         view(&sim, A)
@@ -168,7 +169,19 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     w.grant_tech(A, TechKind::Printing);
     w.set_representation(A, B, Representation::Present(Mission::Embassy));
     w.set_spy_rank(A, 0, 2);
-    w.set_spy_station(A, 0, Some(Station { city, owner: B, assignment: Some(Assignment { mission: Operation::ListeningPost, completes: 20, siphon: 0 }) }));
+    w.set_spy_station(
+        A,
+        0,
+        Some(Station {
+            city,
+            owner: B,
+            assignment: Some(Assignment {
+                mission: Operation::ListeningPost,
+                completes: 20,
+                siphon: 0,
+            }),
+        }),
+    );
     sim = Simulator::from_snapshot(s);
     let v = view(&sim, A);
     let sources = v
@@ -191,12 +204,15 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
-    w.append_city_order(home, c6_sim::state::ProductionOrder {
+    w.append_city_order(
+        home,
+        c6_sim::state::ProductionOrder {
             item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
-        });;
+        },
+    );
     w.set_current_tech(A, Some(TechKind::Archery));
     {
         w.set_current_civic(A, Some(CivicKind::Craftsmanship))
@@ -245,7 +261,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
             },
         );
         w.add_city_building(city, BuildingKind::Workshop);
-        w.add_city_building_plot(city, (BuildingKind::Workshop, plot(13)));;
+        w.add_city_building_plot(city, BuildingKind::Workshop, plot(13));
         let mut spy = Spy::default();
         w.recruit_spy(C, spy);
         w.add_spy_choice(C, 0, wrong);
@@ -265,7 +281,8 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     );
     assert!(sim.execute(C, Command::Espionage(order(wrong))).is_err());
     let mut cap = sim.snapshot();
-    cap.world_mut(&mut c6_sim::SimRuntime::setup()).set_spy_rank(C, 0, 3);
+    cap.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_spy_rank(C, 0, 3);
     // ESPIONAGE_MAX_LEVEL gates new mission awards in LevelUpSpy. An
     // external XP grant can still supply a valid offer at this rank.
     for (trained, rank) in [(false, 1), (true, 1), (true, 3)] {
@@ -281,7 +298,19 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         let city = w.state().players().get(B).unwrap().capital;
         w.set_spy_rank(C, 0, rank);
         w.set_spy_choices(C, 0, Default::default());
-        w.set_spy_station(C, 0, Some(Station { owner: B, city, assignment: Some(Assignment { mission: Operation::SabotageProduction, completes: 1, siphon: 0 }) }));
+        w.set_spy_station(
+            C,
+            0,
+            Some(Station {
+                owner: B,
+                city,
+                assignment: Some(Assignment {
+                    mission: Operation::SabotageProduction,
+                    completes: 1,
+                    siphon: 0,
+                }),
+            }),
+        );
         w.set_gameplay_rng(crate::espionage::roll_seed(108..135));
         c6_sim::espionage::settle(&mut w, C);
         if trained {

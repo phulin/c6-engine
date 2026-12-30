@@ -65,7 +65,8 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
             w.set_district_hp(fort, 70);
             w.set_terrain(plot(6), Terrain::Grassland, true);
             w.add_city_building(city, BuildingKind::AncientWalls);
-            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 20);;
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_outer_hp(city, 20);
             let infantry = spawn(w, B, UnitKind::Infantry, 6);
             w.set_unit_hp(infantry, 50);
             spawn(w, B, UnitKind::Builder, 6);
@@ -111,10 +112,13 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
         let district = site(w, city, false);
         w.add_city_building(city, BuildingKind::Library);
         w.add_city_building(city, BuildingKind::University);
-        w.add_city_building_locations(city, [
+        w.add_city_building_locations(
+            city,
+            [
                 (BuildingKind::Library, plot(6)),
                 (BuildingKind::University, plot(6)),
-            ]);;
+            ],
+        );
         (plane, city, district)
     });
     let rng = sim.state().rng().gameplay;

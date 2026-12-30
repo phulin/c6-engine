@@ -64,13 +64,16 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
             w.set_route(plot(4), tier);
             w.set_route(plot(5), tier);
             {
-                w.set_active_policies(A, vec![
-                    r.policies
-                        .iter()
-                        .find(|p| p.key == "logistics")
-                        .unwrap()
-                        .kind,
-                ])
+                w.set_active_policies(
+                    A,
+                    vec![
+                        r.policies
+                            .iter()
+                            .find(|p| p.key == "logistics")
+                            .unwrap()
+                            .kind,
+                    ],
+                )
             };
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             if full {
@@ -201,11 +204,11 @@ fn general(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> UnitId {
         .unwrap()
         .0;
     w.record_great_person_past(c6_sim::state::great_people::Past {
-            cost: 0,
-            person,
-            turn: 1,
-            recipient: Some((owner, id)),
-        });
+        cost: 0,
+        person,
+        turn: 1,
+        recipient: Some((owner, id)),
+    });
     id
 }
 

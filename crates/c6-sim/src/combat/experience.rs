@@ -231,18 +231,23 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
     if heal > 0 && victor.hp > 0 {
         {
-            w.set_unit_hp(winner, w.unit(winner).hp.saturating_add(heal as i16)
-                    .min(crate::state::Unit::MAX_HP))
+            w.set_unit_hp(
+                winner,
+                w.unit(winner)
+                    .hp
+                    .saturating_add(heal as i16)
+                    .min(crate::state::Unit::MAX_HP),
+            )
         };
     }
     if points > 0 && great_people::can_earn_class(r, w.state(), owner, GreatPersonClass::General) {
         great_people::change_points(w, owner, GreatPersonClass::General, points * 100);
     }
     if gold > 0 {
-        w.edit_player(owner, |player| player.gold += i64::from(gold) * 100);
+        w.change_gold(owner, i64::from(gold) * 100);
     }
     if faith > 0 {
-        w.edit_player(owner, |player| player.faith += i64::from(faith) * 100);
+        w.change_faith(owner, i64::from(faith) * 100);
     }
     let s = w.state();
     if !s

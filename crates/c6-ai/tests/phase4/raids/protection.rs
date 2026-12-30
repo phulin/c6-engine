@@ -5,16 +5,22 @@ use c6_sim::state::{District, Expedition, ExpeditionProgress};
 fn operation(w: &mut WorldMut<'_>, unit: UnitId, city: CityId, assault: bool) -> TribeId {
     let (id, _) = camp(w, 14, 15);
     w.set_unit_tribe(unit, Some(id));
-    w.launch_tribe_expedition(id, ScoutReport {
-                city,
-                owner: A,
-                plot: plot(3),
-                difficulty: Difficulty::Prince,
-            }, assault, vec![unit], if assault {
-                ExpeditionProgress::Recruited
-            } else {
-                ExpeditionProgress::AtTarget { since: 1 }
-            });
+    w.launch_tribe_expedition(
+        id,
+        ScoutReport {
+            city,
+            owner: A,
+            plot: plot(3),
+            difficulty: Difficulty::Prince,
+        },
+        assault,
+        vec![unit],
+        if assault {
+            ExpeditionProgress::Recruited
+        } else {
+            ExpeditionProgress::AtTarget { since: 1 }
+        },
+    );
     id
 }
 fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
@@ -29,7 +35,7 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         let u = spawn(w, C, UnitKind::Galley, 7);
         w.set_unit_hp(u, hp);
         let id = operation(w, u, city, assault);
-        w.set_tribe_kind(id, TribeKind::Naval);;
+        w.set_tribe_kind(id, TribeKind::Naval);
         camp(w, 18, 17);
         (id, u)
     })
@@ -199,7 +205,9 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
         let south = found(w, B, 9);
         w.set_improvement(plot(10), ImprovementKind::Farm);
         if battery {
-            w.set_city_outer_hp(south, 100); w.set_city_outer_max_hp(south, 100); w.set_city_strikes_remaining(south, 0);;
+            w.set_city_outer_hp(south, 100);
+            w.set_city_outer_max_hp(south, 100);
+            w.set_city_strikes_remaining(south, 0);
             w.set_highest_ranged_strength(B, 20);
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);
@@ -331,7 +339,11 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_unit_movement(unit, MovementPoints::ONE);
-        if let Some(p) = phase { w.set_tribe_expedition_progress(tribe, p); } else { w.cancel_tribe_expedition(tribe); }
+        if let Some(p) = phase {
+            w.set_tribe_expedition_progress(tribe, p);
+        } else {
+            w.cancel_tribe_expedition(tribe);
+        }
         let sim = resume(state);
         let mut restored = NpcDriver::from_state(bincode::deserialize(&saved).unwrap());
         let cmd = choose(&sim, &mut restored);

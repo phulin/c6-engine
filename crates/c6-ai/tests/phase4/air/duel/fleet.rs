@@ -395,7 +395,8 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             },
         );
         let fort = w.state().board().district(site).unwrap();
-        w.set_city_outer_max_hp(city, 200); w.set_city_outer_hp(city, 200);;
+        w.set_city_outer_max_hp(city, 200);
+        w.set_city_outer_hp(city, 200);
         let ship = spawn_at(w, A, kind("battleship"), port);
         for key in ["bombardment", "rolling_barrage"] {
             promote(w, ship, key);

@@ -11,11 +11,14 @@ fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let actor = w.state().cities().get(city).unwrap().owner;
     {
         w.set_governor_assignment(actor, Moksha, city);
-        w.set_governor_earned(actor, Moksha, 1
-            | GrandInquisitor.bit()
-            | CitadelOfGod.bit()
-            | LayingOnOfHands.bit()
-            | PatronSaint.bit());
+        w.set_governor_earned(
+            actor,
+            Moksha,
+            1 | GrandInquisitor.bit()
+                | CitadelOfGod.bit()
+                | LayingOnOfHands.bit()
+                | PatronSaint.bit(),
+        );
         w.add_governor_site(actor, Moksha, city, turns);
     };
 }
@@ -74,7 +77,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         c6_rules::ReligionKind::Taoism
     );
     post(&mut w, city, turns);
-    w.edit_player(ROME, |player| player.set_faith(200000));
+    w.set_faith(ROME, 200000);
     w.begin_war(ROME, CHINA, WarCause::Formal);
     (s, city, ring, roman, qin)
 }
@@ -381,7 +384,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     let plot = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    benefits::remove_pressure(&mut w,city,None,qin,i32::MAX);
+    benefits::remove_pressure(&mut w, city, None, qin, i32::MAX);
     assert!(
         w.state()
             .congress()

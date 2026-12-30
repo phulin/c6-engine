@@ -14,14 +14,21 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
         w.set_leader(seat, Some(leader));
     };
     {
-        w.grant_unique_unit_index(seat, r.leader(Some(leader))
+        w.grant_unique_unit_index(
+            seat,
+            r.leader(Some(leader))
                 .unwrap()
                 .unit(UnitKind::Crossbowman)
-                .index());
-        w.set_unique_district_index(seat, r.leader(Some(leader))
+                .index(),
+        );
+        w.set_unique_district_index(
+            seat,
+            r.leader(Some(leader))
                 .unwrap()
                 .district(DistrictKind::Encampment)
-                .index(), true);
+                .index(),
+            true,
+        );
     };
 }
 

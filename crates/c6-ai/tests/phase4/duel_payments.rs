@@ -15,12 +15,15 @@ fn setup(give: Payment, request: Payment) -> Simulator {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
             w.set_leader(id, Some(leader));
             let city = found(w, id, x);
-            w.append_city_order(city, ProductionOrder {
+            w.append_city_order(
+                city,
+                ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                });;
+                },
+            );
             {
                 w.set_current_tech(id, Some(TechKind::Rocketry));
                 w.set_current_civic(id, Some(r.civics.last().unwrap().kind));
@@ -32,7 +35,11 @@ fn setup(give: Payment, request: Payment) -> Simulator {
             w.add_free_luxury(B, ResourceKind::Silk, 1)
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 10)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                10,
+            )
         };
     });
     sim.execute(
@@ -129,7 +136,8 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let mut sim = edit(&sim, |w| {
         {
             w.set_gold(A, 0);
-            w.change_government(A,
+            w.change_government(
+                A,
                 GovernmentKind::NONE,
                 1,
                 Some(Anarchy {
@@ -269,7 +277,11 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 3)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                3,
+            )
         };
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(DistrictKind::IndustrialZone, 4), (DistrictKind::Campus, 2)] {

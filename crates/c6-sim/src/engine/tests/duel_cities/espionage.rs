@@ -261,7 +261,7 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
         .find(|p| p.key == "machiavellianism")
         .unwrap()
         .kind;
-    w.edit_player(ROME, |player| player.active_policies_mut().push(card));
+    w.add_active_policy(ROME, card);
     let mut sim = loaded(w.state());
     for i in 0..2 {
         sim.execute(ROME, dispatch(i, city)).unwrap();
@@ -477,7 +477,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
     let city = contact(&mut w, minor);
     recruit(&mut w, ROME);
     w.set_met(CHINA, minor);
-    w.edit_player(CHINA, |player| player.set_governor_titles(1));
+    w.set_governor_titles(CHINA, 1);
     w.assign_governor(CHINA, Amani, city);
     for _ in 0..Amani.turns_to_establish() {
         w.advance_governors(CHINA);
@@ -507,10 +507,12 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
         };
         let base = preview(w.state());
-        { w.push_congress_resolution(crate::state::congress::Resolution {
-                    target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
-                    support: true,
-                }); };
+        {
+            w.push_congress_resolution(crate::state::congress::Resolution {
+                target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
+                support: true,
+            });
+        };
         let pact = preview(w.state());
         assert_eq!(pact.turns, 16);
         assert!(pact.chances.unwrap().success > base.chances.unwrap().success);
@@ -528,7 +530,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             .find(|p| p.key == "machiavellianism")
             .unwrap()
             .kind;
-        w.edit_player(ROME, |player| player.active_policies_mut().push(card));
+        w.add_active_policy(ROME, card);
         assert_eq!(preview(w.state()).turns, 8);
     }
     let mut sim = loaded(&state);
@@ -577,7 +579,7 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
-    w.edit_player(CHINA, |player| player.set_governor_titles(1));
+    w.set_governor_titles(CHINA, 1);
     w.set_active_player(CHINA);
     let mut sim = loaded(w.state());
     sim.execute(

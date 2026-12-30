@@ -44,11 +44,14 @@ fn setup<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId, CityId) -> T) -> (
     })
 }
 fn captive(w: &mut WorldMut<'_>, owner: PlayerId, jailer: PlayerId) {
-    w.recruit_spy(owner, Spy {
+    w.recruit_spy(
+        owner,
+        Spy {
             captured_by: Some(jailer),
             rank: 2,
             ..Default::default()
-        });
+        },
+    );
 }
 fn slot(city: CityId, building: BuildingKind, index: u8) -> Slot {
     Slot {
@@ -59,14 +62,14 @@ fn slot(city: CityId, building: BuildingKind, index: u8) -> Slot {
 }
 fn relic(w: &mut WorldMut<'_>, city: CityId, id: u8) -> WorkIdentity {
     w.insert_work(Work {
-            slot: slot(city, BuildingKind::Palace, 0),
-            authorship: None,
-            relic: Some(id),
-            artifact: None,
-            kind: WorkKind::Relic,
-            creator: UnitId::NONE,
-            movable_on: 0,
-        });
+        slot: slot(city, BuildingKind::Palace, 0),
+        authorship: None,
+        relic: Some(id),
+        artifact: None,
+        kind: WorkKind::Relic,
+        creator: UnitId::NONE,
+        movable_on: 0,
+    });
     WorkIdentity::Relic(id)
 }
 fn authored(w: &mut WorldMut<'_>, at: Slot, name: &str, i: u8) -> WorkIdentity {
@@ -74,18 +77,18 @@ fn authored(w: &mut WorldMut<'_>, at: Slot, name: &str, i: u8) -> WorkIdentity {
     let id = WorkId { person, ordinal: i };
     let owner = w.state().cities().get(at.city).unwrap().owner;
     w.insert_work(Work {
-            slot: at,
-            authorship: Some(Authorship {
-                id,
-                origin: owner,
-                turn: 1,
-            }),
-            relic: None,
-            artifact: None,
-            kind: id.object().unwrap().kind(),
-            creator: UnitId::NONE,
-            movable_on: 11,
-        });
+        slot: at,
+        authorship: Some(Authorship {
+            id,
+            origin: owner,
+            turn: 1,
+        }),
+        relic: None,
+        artifact: None,
+        kind: id.object().unwrap().kind(),
+        creator: UnitId::NONE,
+        movable_on: 11,
+    });
     WorkIdentity::Authored(id)
 }
 fn city_payment(id: CityId) -> Payment {
@@ -273,7 +276,7 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     let mut w = s.world_mut(&mut context);
     w.set_active_player(B);
     let id = w.state().board().district(plot(10)).unwrap();
-    w.damage_district_hp(id, 1);;
+    w.damage_district_hp(id, 1);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(B, accept(A)).unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
@@ -337,8 +340,9 @@ fn negotiating_peace_allows_a_damaged_city_but_never_a_second_occupation_term() 
         let occupied = found(w, B, 12);
         w.set_war(A, B, true);
         w.transfer_city(occupied, A);
-        w.damage_city_hp(ordinary, 10);;
-        w.set_city_occupied(occupied, true); w.set_city_owner_before_occupation(occupied, Some(B));;
+        w.damage_city_hp(ordinary, 10);
+        w.set_city_occupied(occupied, true);
+        w.set_city_owner_before_occupation(occupied, Some(B));
         (ordinary, occupied)
     });
     let mut sim = reload(&sim, A, 12);

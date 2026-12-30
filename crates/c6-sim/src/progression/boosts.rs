@@ -121,9 +121,7 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
                 c6_rules::Channel::TradeCapacityOnMeeting,
             );
             if bonus > 0 {
-                w.try_edit_player(owner, |p| {
-                    p.trade_capacity = p.trade_capacity.saturating_add(bonus as u8);
-                });
+                w.add_trade_capacity(owner, bonus as u8);
             }
             if let Some(def) = &r.boosts {
                 boost_tech(w, owner, def.writing);

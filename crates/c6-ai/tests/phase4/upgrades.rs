@@ -45,20 +45,26 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     w.set_unit_hp(old, 74);
                     w.set_unit_xp(old, 21);
                     w.set_unit_level(old, 1);
-                    w.grant_unit_promotion(old, r.promotions
+                    w.grant_unit_promotion(
+                        old,
+                        r.promotions
                             .iter()
                             .find(|d| d.unit_class == r.unit(UnitKind::Warrior).class)
                             .unwrap()
                             .kind
-                            .index());
+                            .index(),
+                    );
                     w.set_unit_has_moved(old, true);
                     w.set_unit_acted(old, true);
                     w.set_unit_eligible_to_heal(old, false);
                     w.set_unit_movement(old, MovementPoints::ONE);
-                    w.set_unit_standing_order(old, StandingOrder::MoveTo {
-                        destination: plot(5),
-                        allow_attack: false,
-                    });
+                    w.set_unit_standing_order(
+                        old,
+                        StandingOrder::MoveTo {
+                            destination: plot(5),
+                            allow_attack: false,
+                        },
+                    );
                 };
                 w.set_waypoints(
                     old,
@@ -76,7 +82,11 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     w.grant_tech(A, TechKind::IronWorking);
                 };
                 {
-                    w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                    w.set_resource_stock(
+                        A,
+                        c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                        20,
+                    );
                 };
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
@@ -139,7 +149,11 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
             w.grant_tech(A, next.prereq_tech.unwrap());
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((next.prereq_resource.unwrap().index()) as u16), 5);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((next.prereq_resource.unwrap().index()) as u16),
+                5,
+            );
         };
         (home, plane)
     });
@@ -176,7 +190,11 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    20,
+                );
             };
             let unit = spawn(w, A, UnitKind::Warrior, 3);
             {

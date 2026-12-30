@@ -151,18 +151,12 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     w.set_feature(site, Feature::Woods);
     w.set_resource(site, ResourceKind::Deer);
     magnus(&mut w, city);
-    w.edit_player(ROME, |p| {
-        p.setup_facts().techs.insert(TechKind::Mining.index());
-        p.setup_facts()
-            .techs
-            .insert(TechKind::AnimalHusbandry.index());
-        p.setup_facts()
-            .civics
-            .insert(c6_core::CivicKind::Craftsmanship.index());
-        p.active_policies_mut()
-            .extend([PolicyKind::Agoge, PolicyKind::GodKing]);
-        p.set_current_tech(Some(TechKind::Pottery));
-    });
+    w.grant_tech(ROME, TechKind::Mining);
+    w.grant_tech(ROME, TechKind::AnimalHusbandry);
+    w.grant_civic(ROME, c6_core::CivicKind::Craftsmanship);
+    w.add_active_policy(ROME, PolicyKind::Agoge);
+    w.add_active_policy(ROME, PolicyKind::GodKing);
+    w.set_current_tech(ROME, Some(TechKind::Pottery));
     let mut sim = load(&state);
     let item = ProductionItem::Unit(UnitKind::Warrior);
     sim.execute(

@@ -44,9 +44,9 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
     }
     // Isolate recruitment from placement. No additional land is hidden.
     for i in 0..240 {
-            w.set_plot_visible(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
-            w.set_plot_discovered(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
-        };
+        w.set_plot_visible(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
+        w.set_plot_discovered(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
+    }
     w.place_camp(CAMP, 1);
     s
 }
@@ -319,7 +319,7 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
         let mut w = s.world_mut(&mut log);
         w.set_war(BARB, major, true);
         w.set_plot_discovered(BARB, p, true);
-            w.set_plot_visible(BARB, p, true);
+        w.set_plot_visible(BARB, p, true);
         let unit =
             super::super::spawn_unit(&mut w, BARB, UnitKind::Warrior, PlotId::new(107), Some(ID));
         let captive = super::super::spawn_unit(&mut w, major, UnitKind::Builder, p, None);
@@ -360,9 +360,15 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.set_tribe_boldness(ID, 10);
-    w.add_tribe_delivered_report(ID, crate::state::ScoutReport {
-        owner: PlayerId::new(1), city: c6_core::CityId::new(0), plot: PlotId::new(10), difficulty,
-    });
+    w.add_tribe_delivered_report(
+        ID,
+        crate::state::ScoutReport {
+            owner: PlayerId::new(1),
+            city: c6_core::CityId::new(0),
+            plot: PlotId::new(10),
+            difficulty,
+        },
+    );
     s
 }
 
@@ -476,9 +482,7 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
     let owner = PlayerId::new(1);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.edit_player(owner, |player| {
-        player.set_computer_difficulty(Some(Emperor))
-    });
+    w.set_computer_difficulty(owner, Some(Emperor));
     let target = PlotId::new(153);
     let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, target, None);
     crate::lifecycle::apply_found_city(&mut w, owner, settler, target, "City".into());
@@ -498,23 +502,26 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     let owner = PlayerId::new(1);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.edit_player(owner, |player| player.set_computer_difficulty(Some(Deity)));
+    w.set_computer_difficulty(owner, Some(Deity));
     let plot = PlotId::new(153);
     let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
     let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, plot, "City".into());
-    w.set_tribe_report(ID, Some(crate::state::ScoutReport {
+    w.set_tribe_report(
+        ID,
+        Some(crate::state::ScoutReport {
             city,
             plot,
             owner,
             difficulty: Prince,
-        }));;
+        }),
+    );
     super::raids::deliver(&mut w, ID);
     let target = w.state().tribes()[0].delivered[0];
     assert_eq!(target.difficulty, Deity);
     w.clear_tribe_delivered_reports(ID);
     let defender = w.state().tribes()[ID.index()].defender;
     w.launch_tribe_expedition(ID, target, false, vec![defender], Default::default());
-    w.edit_player(owner, |player| player.set_human_difficulty(Some(Chieftain)));
+    w.set_human_difficulty(owner, Some(Chieftain));
     super::raids::return_raid(&mut w, ID);
     assert_eq!(w.state().tribes()[0].raided[0].difficulty, Chieftain);
 }
@@ -588,11 +595,12 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
     )
     .unwrap();
     w.set_plot_discovered(BARB, distant, true);
-    w.set_tribe_military_turns(ID, 9); w.set_tribe_scout_turns(ID, 0);;
+    w.set_tribe_military_turns(ID, 9);
+    w.set_tribe_scout_turns(ID, 0);
     run(&mut s, 1);
     assert_eq!(s.units().len(), 0);
     let mut w = s.world_mut(&mut log);
-    w.set_tribe_military_turns(ID, 9);;
+    w.set_tribe_military_turns(ID, 9);
     w.set_plot_discovered(BARB, coast, true);
     run(&mut s, 1);
     assert_eq!(s.units().len(), 1);
@@ -634,10 +642,10 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     w.set_alive(dead, false);
     for id in [major, dead, minor, free, BARB] {
         w.clear_visible(id);
-            for i in 0..240 {
-                w.set_plot_discovered(id, c6_core::PlotId::new((i) as u32), true);
-            }
-            w.fill_remembered(id, old);
+        for i in 0..240 {
+            w.set_plot_discovered(id, c6_core::PlotId::new((i) as u32), true);
+        }
+        w.fill_remembered(id, old);
     }
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
@@ -695,10 +703,15 @@ fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activatio
         ..lost
     };
     let mut log = crate::SimRuntime::setup();
-    { let mut w = s.world_mut(&mut log);
-      w.set_tribe_boldness(ID, 21);
-      for report in [lost, lost] { w.add_tribe_raid_report(ID, report); }
-      for report in [live, lost] { w.add_tribe_delivered_report(ID, report); }
+    {
+        let mut w = s.world_mut(&mut log);
+        w.set_tribe_boldness(ID, 21);
+        for report in [lost, lost] {
+            w.add_tribe_raid_report(ID, report);
+        }
+        for report in [live, lost] {
+            w.add_tribe_delivered_report(ID, report);
+        }
     }
     for (turn, assaults, raids) in [(2, 2, 2), (3, 1, 2), (4, 0, 2), (5, 0, 1), (6, 0, 0)] {
         s.world_mut(&mut log).set_turn(turn);
@@ -715,9 +728,7 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
     let mut s = reported(Prince);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.edit_player(PlayerId::new(1), |player| {
-        player.set_computer_difficulty(Some(Deity))
-    });
+    w.set_computer_difficulty(PlayerId::new(1), Some(Deity));
     w.set_tribe_raid_score(ID, 15);
     run(&mut s, 1);
     let t = &s.tribes()[0];
@@ -726,7 +737,11 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
     assert_eq!(t.muster.unwrap().target.difficulty, Deity);
     let slot = t.expedition_sequence;
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    { let mut w = s.world_mut(&mut log); w.set_tribe_boldness(ID, 0); w.change_tribe_raid_score(ID, 5); }
+    {
+        let mut w = s.world_mut(&mut log);
+        w.set_tribe_boldness(ID, 0);
+        w.change_tribe_raid_score(ID, 5);
+    }
     let (needed, members) = super::raids::muster(stock_rules(), &s, BARB, ID, &[]).unwrap();
     assert_eq!(needed, [3, 2, 0, 0]);
     super::raids::recruit(&mut s.world_mut(&mut log), ID, needed, members);
@@ -742,8 +757,14 @@ fn activation_pops_only_an_invalid_opposite_component_while_a_tree_is_busy() {
         let mut w = s.world_mut(&mut log);
         w.set_tribe_boldness(ID, 30);
         let target = w.pop_tribe_delivered_report(ID).unwrap();
-        let invalid = crate::state::ScoutReport { city: c6_core::CityId::NONE, ..target };
-        for report in [target, invalid] { w.add_tribe_delivered_report(ID, report); w.add_tribe_raid_report(ID, report); }
+        let invalid = crate::state::ScoutReport {
+            city: c6_core::CityId::NONE,
+            ..target
+        };
+        for report in [target, invalid] {
+            w.add_tribe_delivered_report(ID, report);
+            w.add_tribe_raid_report(ID, report);
+        }
         w.begin_tribe_muster(ID, target, 1, assault);
         for turn in [2, 3] {
             s.world_mut(&mut log).set_turn(turn);
@@ -799,12 +820,17 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
         let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
         let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, plot, "City".into());
         let turn = w.state().turn();
-        w.set_tribe_boldness(ID, 20); w.set_tribe_last_recruit(ID, busy.then_some(turn)); w.set_tribe_report(ID, Some(crate::state::ScoutReport {
+        w.set_tribe_boldness(ID, 20);
+        w.set_tribe_last_recruit(ID, busy.then_some(turn));
+        w.set_tribe_report(
+            ID,
+            Some(crate::state::ScoutReport {
                 city,
                 owner,
                 plot,
                 difficulty: c6_rules::Difficulty::Prince,
-            }));;
+            }),
+        );
         let scout = w.state().tribes()[0].scout;
         w.remove_camp(CAMP);
         w.set_turn(turn + 1);

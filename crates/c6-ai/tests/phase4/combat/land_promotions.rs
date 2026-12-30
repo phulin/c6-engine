@@ -159,7 +159,9 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
             let city = found(w, A, 3);
             found(w, B, 12);
             w.set_war(A, B, true);
-            w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+            w.set_city_strikes_remaining(city, 1);
+            w.set_city_outer_hp(city, 100);
+            w.set_city_outer_max_hp(city, 100);
             let target = spawn(w, B, UnitKind::Archer, 5);
             if promoted {
                 learn(w, target, "emplacement");
@@ -201,7 +203,8 @@ fn urban_and_garrison_bonuses_use_separate_attacker_and_defender_sites() {
         assert_eq!(scores(w), [a, d + 10]);
         w.set_improvement_pillaged(plot(5), true);
         assert_eq!(scores(w), [a, d]);
-        w.set_district_pillaged(site, false); w.set_district_kind(site, DistrictKind::Campus);;
+        w.set_district_pillaged(site, false);
+        w.set_district_kind(site, DistrictKind::Campus);
         assert!(!r.district(DistrictKind::Campus).defensible);
         assert_eq!(scores(w), [a + 10, d + 10]);
     });

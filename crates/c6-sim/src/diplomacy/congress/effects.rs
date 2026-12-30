@@ -32,7 +32,7 @@ pub(super) fn expire(w: &mut WorldMut<'_>) -> Vec<Resolution> {
         if let Target::Migration(owner) = resolution.target {
             // Both signs of the treaty pair +51 with -52 ticks.
             for city in w.state().players().get(owner).unwrap().cities.clone() {
-                w.adjust_city_growth_rounding(city, -1);;
+                w.adjust_city_growth_rounding(city, -1);
             }
         }
     }
@@ -46,9 +46,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
     let old = layouts(w, winner.target);
     match winner.target {
         Target::Player(id) => {
-            w.edit_player(id, |player| {
-                player.change_diplomatic_victory_points(if winner.support { 2 } else { -2 })
-            });
+            w.change_diplomatic_victory_points(id, if winner.support { 2 } else { -2 });
         }
         Target::Trade(id) if !winner.support => {
             let others: Vec<_> = w

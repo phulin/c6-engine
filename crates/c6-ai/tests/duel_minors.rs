@@ -489,7 +489,8 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     });
     s.world_mut(&mut context).set_gold(QIN, cost);
     assert!(restore(&s).validate(QIN, &levy).is_err());
-    s.world_mut(&mut context).set_gold_precise(QIN, cost * CENT + TICK);
+    s.world_mut(&mut context)
+        .set_gold_precise(QIN, cost * CENT + TICK);
     let mut sim = restore(&s);
     issue(&mut sim, levy);
     assert_eq!(view(&sim, QIN).player().gold_precise(), TICK);

@@ -84,7 +84,7 @@ mod tests {
         let before = city_yields(rules, w.state(), city);
         for pillaged in [false, true] {
             if pillaged {
-                w.set_city_building_pillaged(city,c6_core::BuildingKind::WaterMill,true);
+                w.set_city_building_pillaged(city, c6_core::BuildingKind::WaterMill, true);
             }
             let state = w.state();
             for i in 0..144 {

@@ -313,7 +313,7 @@ mod tests {
                 let center = w.state().units().get(units[0]).unwrap().plot;
                 if n == 0 {
                     w.clear_visible(actor);
-                        w.clear_discovered(actor);
+                    w.clear_discovered(actor);
                 }
                 let plots: Vec<_> = w
                     .state()
@@ -357,11 +357,14 @@ mod tests {
                 }
                 for &unit in &units {
                     {
-                        w.replace_unit_kind(unit, if seed % 4 == 0 {
-                            c6_core::UnitKind::Galley
-                        } else {
-                            c6_core::UnitKind::Scout
-                        });
+                        w.replace_unit_kind(
+                            unit,
+                            if seed % 4 == 0 {
+                                c6_core::UnitKind::Galley
+                            } else {
+                                c6_core::UnitKind::Scout
+                            },
+                        );
                         if seed > 12 {
                             // A fractional fresh pool can still enter an
                             // expensive first hex. Test below one quarter too.

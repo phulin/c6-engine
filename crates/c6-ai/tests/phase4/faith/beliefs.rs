@@ -64,7 +64,8 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 let mut state = sim.snapshot();
                 let mut context = c6_sim::SimRuntime::setup();
                 state
-                    .world_mut(&mut context).set_unit_religion(apostle, Some(id));
+                    .world_mut(&mut context)
+                    .set_unit_religion(apostle, Some(id));
                 sim = Simulator::from_snapshot(state);
                 assert!(
                     !sim.rules()

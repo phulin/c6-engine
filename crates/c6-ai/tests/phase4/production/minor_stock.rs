@@ -8,13 +8,18 @@ fn minor(stock: i32) -> (Simulator, CityId) {
             let city = found(w, A, 2);
             found(w, B, 14);
             found(w, C, 21);
-            w.clear_city_queue(city); w.set_city_population(city, 3);;
+            w.clear_city_queue(city);
+            w.set_city_population(city, 3);
             {
                 w.grant_tech(A, c6_core::TechKind::IronWorking);
             };
             {
                 w.set_gold(A, 150000);
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), stock);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    stock,
+                );
             };
             city
         },

@@ -120,7 +120,11 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
             w.grant_tech(A, c6_core::TechKind::BronzeWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), rate + 1);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                rate + 1,
+            );
         };
         (city, art)
     });
@@ -149,8 +153,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
     w.set_active_player(B);
     w.set_resource(plot(9), ResourceKind::Wine);
     let mut stale = state.clone();
-    stale
-        .world_mut(&mut context).clear_works(city);
+    stale.world_mut(&mut context).clear_works(city);
     reject(&mut Simulator::from_snapshot(stale), B, accept(A));
     let mut sim = Simulator::from_snapshot(state);
     replay(&mut sim, B, Command::Deal(AcceptOffer { proposal }));
@@ -290,7 +293,8 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
         let city = found(w, B, 9);
         w.set_war(A, B, true);
         w.transfer_city(city, A);
-        w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(B));;
+        w.set_city_occupied(city, true);
+        w.set_city_owner_before_occupation(city, Some(B));
         captive(w, B, A);
         w.set_gold(B, 3000);
         city
@@ -311,7 +315,8 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
     let mut sim = reload(&sim, A, 13);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_occupied(city, false);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_occupied(city, false);
     reject(&mut Simulator::from_snapshot(state), A, accept(B));
     let proposal = incoming(&sim, A);
     replay(&mut sim, A, Command::Deal(AcceptOffer { proposal }));

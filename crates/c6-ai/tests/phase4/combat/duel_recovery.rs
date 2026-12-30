@@ -133,7 +133,11 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
             };
             {
                 w.grant_unique_unit_index(A, legion.index());
-                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                    20,
+                );
                 w.set_gold(A, 100000);
             };
             found(w, A, 2);

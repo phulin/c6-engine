@@ -144,7 +144,8 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         u.movement
     });
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(soldier, 15);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_xp(soldier, 15);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
@@ -174,7 +175,11 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
             w.grant_tech(A, TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                20,
+            );
         };
     }
     let mut sim = Simulator::from_snapshot(s);
@@ -721,10 +726,13 @@ fn promotion_requires_no_queued_movement_operation() {
         let id = spawn(w, A, UnitKind::Warrior, 4);
         {
             w.set_unit_xp(id, 15);
-            w.set_unit_standing_order(id, StandingOrder::MoveTo {
-                destination: plot(11),
-                allow_attack: false,
-            });
+            w.set_unit_standing_order(
+                id,
+                StandingOrder::MoveTo {
+                    destination: plot(11),
+                    allow_attack: false,
+                },
+            );
         };
         id
     });

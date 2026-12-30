@@ -67,7 +67,7 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
         let mut w = s.world_mut(&mut context);
         w.set_active_player(actor);
         w.grant_tech(actor, TechKind::Archery);
-        w.edit_player(actor, |player| player.set_gold(100000));
+        w.set_gold(actor, 100000);
         let free = spawn_unit(&mut w, actor, UnitKind::Scout, sites[0], None);
         let source = spawn_unit(&mut w, actor, UnitKind::Slinger, sites[1], None);
         recruit(&mut w, actor);
@@ -215,7 +215,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
     let lost = slot(w.state(), CHINA, Unit(victim));
     let city = capital(w.state(), CHINA);
     w.set_city_hp(city, 110);
-    w.edit_player(CHINA, |player| player.policy_unlocked_this_turn = true);
+    w.set_policy_unlocked_this_turn(CHINA, true);
     let sim = activate(s, CHINA);
     assert_eq!(sim.state().units().get(victim).unwrap().hp, 50);
     assert_eq!(sim.state().cities().get(city).unwrap().hp, 110);
@@ -249,7 +249,7 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     let mut w = s.world_mut(&mut context);
     let _first = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[0], None);
     let second = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[1], None);
-    w.edit_player(CHINA, |player| player.set_gold(-5000));
+    w.set_gold(CHINA, -5000);
     let sim = activate(s, CHINA);
 
     assert!(sim.state().units().get(second).is_some());
@@ -283,8 +283,7 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
             issue(&mut sim, dispatch(0, target));
         }
         let mut s = sim.snapshot();
-        s.world_mut(&mut context)
-            .edit_player(CHINA, |player| player.set_gold(-5000));
+        s.world_mut(&mut context).set_gold(CHINA, -5000);
         let sim = activate(s, CHINA);
 
         let p = sim.state().players().get(CHINA).unwrap();
@@ -302,7 +301,7 @@ fn agent_exposure_uses_the_post_and_releases_the_slot_only_after_the_following_s
     let site = center(w.state(), CHINA);
     let lost = slot(w.state(), CHINA, Spy(0));
     w.set_fallout(site, 3);
-    w.edit_player(CHINA, |player| player.set_gold(100_000));
+    w.set_gold(CHINA, 100_000);
     let first = activate(state, ROME);
     assert_eq!(agent(first.state(), CHINA, 0).damage, 50);
     let second = activate(first.snapshot(), ROME);
@@ -321,7 +320,7 @@ fn home_agent_recovers_after_decay_and_travel_drops_wounds() {
     let city = contact(&mut w, CHINA);
     let site = center(w.state(), ROME);
     w.set_fallout(site, 1);
-    w.edit_player(ROME, |player| player.set_gold(100_000));
+    w.set_gold(ROME, 100_000);
     let first = activate(state, ROME);
     assert_eq!(agent(first.state(), ROME, 0).damage, 50);
     let mut second = activate(first.snapshot(), ROME);

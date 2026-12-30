@@ -10,16 +10,19 @@ use c6_rules::{Alliance, Channel, CityState, Predicate, TargetKind};
 /// A building can supply power through its own effects or through an
 /// external CityHasBuilding requirement. Commissioning a consumer alone
 /// must leave demand pending until the next power recalculation.
-pub(crate) fn building_power(w:&WorldMut<'_>,city:CityId)->Option<i32>{
-    let c=w.cities().get(city)?;
-    if c.ever_generated_power && c.pending_power_changes.is_empty(){
+pub(crate) fn building_power(w: &WorldMut<'_>, city: CityId) -> Option<i32> {
+    let c = w.cities().get(city)?;
+    if c.ever_generated_power && c.pending_power_changes.is_empty() {
         return None;
     }
-    Some(Evaluation::for_city(w.rules(),w.state(),c.owner,city).sum_i32(TargetKind::City,Channel::CityPower))
+    Some(
+        Evaluation::for_city(w.rules(), w.state(), c.owner, city)
+            .sum_i32(TargetKind::City, Channel::CityPower),
+    )
 }
-pub(crate) fn update_building_power(w:&mut WorldMut<'_>,city:CityId,previous:Option<i32>){
-    if previous.is_some() && previous!=building_power(w,city){
-        free_source_changed(w,city);
+pub(crate) fn update_building_power(w: &mut WorldMut<'_>, city: CityId, previous: Option<i32>) {
+    if previous.is_some() && previous != building_power(w, city) {
+        free_source_changed(w, city);
     }
 }
 

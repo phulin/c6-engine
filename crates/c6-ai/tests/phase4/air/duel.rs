@@ -38,7 +38,11 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                 }
             };
             {
-                w.set_resource_stock(actor, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 40);
+                w.set_resource_stock(
+                    actor,
+                    c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16),
+                    40,
+                );
                 w.set_gold(actor, 200_000);
             };
         }
@@ -49,7 +53,9 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    { w.set_congress_next_session(330); };
+    {
+        w.set_congress_next_session(330);
+    };
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), data)
@@ -281,7 +287,8 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
             .find(|&p| p != center && p != ground && w.state().board().is_passable_land(p))
             .unwrap();
         spawn_at(w, A, UnitKind::Scout, scout);
-        w.set_city_outer_max_hp(qin, 200); w.set_city_outer_hp(qin, 200);;
+        w.set_city_outer_max_hp(qin, 200);
+        w.set_city_outer_hp(qin, 200);
         (bomber, ace, aa, infantry, center, ground)
     });
     let mut city = checkpoint(&sim);

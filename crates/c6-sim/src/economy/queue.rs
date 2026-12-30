@@ -87,9 +87,7 @@ pub(super) fn reserve_district(
     if per_appeal != 0 {
         let appeal = crate::progression::parks::appeal(rules, world.state(), plot);
         if appeal > 0 {
-            world.edit_player(owner, |player| {
-                player.change_gold(i64::from(per_appeal) * i64::from(appeal) * 100)
-            });
+            world.change_gold(owner, i64::from(per_appeal) * i64::from(appeal) * 100);
         }
     }
     super::placement::clear_site(

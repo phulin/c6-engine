@@ -23,7 +23,11 @@ fn moksha(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let g = GovernorKind::Moksha;
     {
         w.set_governor_assignment(A, g, city);
-        w.set_governor_earned(A, g, 1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit());
+        w.set_governor_earned(
+            A,
+            g,
+            1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit(),
+        );
         w.add_governor_site(A, g, city, turns);
     };
 }
@@ -349,7 +353,11 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
         let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
         let majority =
             apply_found_religion(w, A, prophet, home, belief("tithe"), belief("work_ethic"));
-        w.set_religion_belief(majority, c6_rules::BeliefKind::Enhancer, Some(belief("holy_waters")));
+        w.set_religion_belief(
+            majority,
+            c6_rules::BeliefKind::Enhancer,
+            Some(belief("holy_waters")),
+        );
         let prophet = spawn(w, B, UnitKind::GreatProphet, 18);
         let minority = apply_found_religion(
             w,

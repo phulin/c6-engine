@@ -48,18 +48,18 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
             (WorkKind::Relic, BuildingKind::Palace),
         ] {
             w.insert_work(Work {
-                    authorship: None,
-                    artifact: None,
-                    relic: (kind == WorkKind::Relic).then_some(0),
-                    kind,
-                    creator: UnitId::NONE,
-                    slot: Slot {
-                        city,
-                        venue: Venue::Building(venue),
-                        index: 0,
-                    },
-                    movable_on: 0,
-                });
+                authorship: None,
+                artifact: None,
+                relic: (kind == WorkKind::Relic).then_some(0),
+                kind,
+                creator: UnitId::NONE,
+                slot: Slot {
+                    city,
+                    venue: Venue::Building(venue),
+                    index: 0,
+                },
+                movable_on: 0,
+            });
         }
         assert_eq!(income(w), 14);
         w.grant_tech(A, TechKind::Printing);

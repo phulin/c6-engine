@@ -102,7 +102,8 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
         let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
             let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
             let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
-            w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+            w.set_city_outer_hp(city, 100);
+            w.set_city_outer_max_hp(city, 100);
             w.set_highest_ranged_strength(B, 35);
             let warrior = spawn_at(
                 w,
@@ -353,7 +354,8 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     assert_group(&sim, &[ship, guard]);
     assert_group(&sim, &[admiral]);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(admiral);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .reset_unit_movement(admiral);
     let sim = Simulator::from_snapshot(s);
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
     assert_eq!(

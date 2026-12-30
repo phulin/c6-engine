@@ -51,7 +51,7 @@ fn capital(w: &WorldMut<'_>, id: PlayerId) -> CityId {
 }
 
 fn send(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId, n: u16) {
-    w.edit_player(major, |player| player.set_envoys_available(n));
+    w.set_envoys_available(major, n);
     for _ in 0..n {
         diplomacy::can_send_envoy(w.state(), major, minor).unwrap();
         diplomacy::apply_send_envoy(w, major, minor);

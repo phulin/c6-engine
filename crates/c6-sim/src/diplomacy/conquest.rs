@@ -76,14 +76,10 @@ pub(crate) fn capture(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId, raze
     // OnCityOccupied stamps every diplomacy listener before checking
     // contact. OnLastCityOccupied and OnCityRazed stamp only the captor.
     if raze || last || old.kind == PlayerKind::FreeCities {
-        w.edit_player(city_owner, |player| player.city_captured_turn = Some(turn));
+        w.set_captured_turn(city_owner, Some(turn));
     } else {
         for i in 0..w.state().players().slot_count() {
-            {
-                w.try_edit_player(PlayerId::from_index(i), |p| {
-                    p.city_captured_turn = Some(turn);
-                });
-            }
+            w.set_captured_turn(PlayerId::from_index(i), Some(turn));
         }
     }
     let s = w.state();
@@ -219,16 +215,13 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let foreign = c.original_owner != actor;
     super::congress::emergency::hostile::liberated(w, c.plot);
     let turn = w.state().turn();
-    w.edit_player(actor, |player| player.city_liberated_turn = Some(turn));
+    w.set_liberated_turn(actor, Some(turn));
     if foreign {
         let revive = !minor && w.state().players().get(recipient).unwrap().cities.len() == 1;
-        w.edit_player(actor, |liberator| {
-            liberator.change_diplomatic_favor(100);
-            if revive && !liberator.revived_players.contains(recipient.index()) {
-                liberator.revived_players.insert(recipient.index());
-                liberator.change_diplomatic_favor(200);
-            }
-        })
+        w.change_diplomatic_favor(actor, 100);
+        if revive && w.mark_player_revived(actor, recipient) {
+            w.change_diplomatic_favor(actor, 200);
+        }
     }
     for i in 0..w.state().players().slot_count() {
         let observer = PlayerId::from_index(i);

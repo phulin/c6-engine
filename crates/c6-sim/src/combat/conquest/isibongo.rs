@@ -275,9 +275,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     // Plot 1084 adds 5 * 153 ticks against 3652 foreign ticks. Dominance
     // raises just that source to 956 ticks while the plot is still foreign.
     assert_eq!(preview(w.state()), 2640);
-    w.edit_player(owner, |player| {
-        player.tourism.dominant_over.insert(defender.index())
-    });
+    w.set_tourism_dominance(owner, defender, true);
     assert_eq!(preview(w.state()), 2760);
     let unit = world::spawn_unit(&mut w, owner, UnitKind::Warrior, PlotId::new(1236), None);
     assert_eq!(super::take_city(&mut w, unit, city), Some(city));

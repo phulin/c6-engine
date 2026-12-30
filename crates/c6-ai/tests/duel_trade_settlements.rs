@@ -47,10 +47,10 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     w.set_trade_capacity(rome, 1);
     let memory = visibility::snapshot_plot_for_player(r, w.state(), rome, center);
     for i in 0..w.board().plot_count() {
-            w.set_plot_discovered(rome, c6_core::PlotId::new((i) as u32), true);
-            w.set_plot_visible(rome, c6_core::PlotId::new((i) as u32), true);
-        }
-        w.set_remembered_plot(rome, center, memory);
+        w.set_plot_discovered(rome, c6_core::PlotId::new((i) as u32), true);
+        w.set_plot_visible(rome, c6_core::PlotId::new((i) as u32), true);
+    }
+    w.set_remembered_plot(rome, center, memory);
     let route = trade::prepare_route(r, w.state(), rome, trader, dest).unwrap();
     for n in 0..w.state().board().plot_count() {
         let p = PlotId::new(n as u32);
@@ -93,8 +93,8 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     for damaged in [false, true] {
         w.set_route_pillaged(rail, damaged);
         for x in &route.path {
-                w.set_plot_visible(rome, *x, true);
-            };
+            w.set_plot_visible(rome, *x, true);
+        }
         let sim = Simulator::from_snapshot(w.state().clone());
         let view = PlayerView::from_simulator(&sim, rome).unwrap();
         let current = view.trade_search().bid(origin, dest, None).unwrap();
@@ -105,10 +105,12 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         assert_eq!(current.dispatched_q8.hundredths().gold > 300, !damaged);
     }
     w.set_plot_visible(rome, center, false);
-    { w.push_congress_resolution(Resolution {
+    {
+        w.push_congress_resolution(Resolution {
             target: Target::CityStates(CityState::Ayutthaya.category()),
             support: true,
-        }); };
+        });
+    };
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, rome).unwrap();
     assert!(view.foreign_market(origin, dest).is_none());

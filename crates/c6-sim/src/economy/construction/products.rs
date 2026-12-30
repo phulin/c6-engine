@@ -65,12 +65,12 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
     let index = w.draw_gameplay_index(pool.count_ones() as usize);
     let ordinal = (0..5).filter(|i| pool & (1 << i) != 0).nth(index).unwrap();
     w.insert_work(Work {
-            authorship: None,
-            relic: None,
-            artifact: None,
-            kind: WorkKind::Product(product, ordinal),
-            creator: UnitId::NONE,
-            slot,
-            movable_on: turn,
-        });
+        authorship: None,
+        relic: None,
+        artifact: None,
+        kind: WorkKind::Product(product, ordinal),
+        creator: UnitId::NONE,
+        slot,
+        movable_on: turn,
+    });
 }

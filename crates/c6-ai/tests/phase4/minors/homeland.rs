@@ -796,10 +796,13 @@ fn competing_free_cities_share_available_fighters_and_end_a_transferred_objectiv
         let units = [8, 9, 15, 16].map(|x| spawn(w, C, UnitKind::Warrior, x));
         w.set_active_player(C);
         for (city, roster) in [(first, vec![units[0]]), (second, units[1..].to_vec())] {
-            w.set_city_identity_independent(city, Some(Box::new(FreeCity {
+            w.set_city_identity_independent(
+                city,
+                Some(Box::new(FreeCity {
                     roster,
                     ..Default::default()
-                })));
+                })),
+            );
         }
         w.record_aggressor(plot(8), A);
         w.record_aggressor(plot(16), B);

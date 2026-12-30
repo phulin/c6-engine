@@ -90,7 +90,8 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
         );
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_leader(A, None);
         assert_eq!(
             economy::city_net_amenities(r, sim.state(), city)
                 - economy::city_net_amenities(r, &state, city),
@@ -188,16 +189,22 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     let mut w = state.world_mut(&mut context);
     {
         w.grant_tech(A, TechKind::Flight);
-        w.grant_tech(A, r.techs
+        w.grant_tech(
+            A,
+            r.techs
                 .iter()
                 .find(|d| d.key == "mass_production")
                 .unwrap()
-                .kind);
-        w.grant_civic(A, r.civics
+                .kind,
+        );
+        w.grant_civic(
+            A,
+            r.civics
                 .iter()
                 .find(|d| d.key == "civil_engineering")
                 .unwrap()
-                .kind);
+                .kind,
+        );
     };
     assert_eq!(tile(w.state()) - base, Yields::whole(1, 2, 0, 0, 0, 0));
     assert_eq!(economy::city_housing(r, w.state(), city), housing + 2);
@@ -632,11 +639,14 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         };
         {
             w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
-            w.grant_civic(A, r.civics
+            w.grant_civic(
+                A,
+                r.civics
                     .iter()
                     .find(|c| c.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
                     .unwrap()
-                    .kind);
+                    .kind,
+            );
         };
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Coast, false);

@@ -51,9 +51,7 @@ fn replay(sim: &Simulator) -> Simulator {
 }
 
 fn human(w: &mut WorldMut<'_>, id: PlayerId) {
-    w.edit_player(id, |player| {
-        player.set_human_difficulty(Some(Difficulty::Prince))
-    });
+    w.set_human_difficulty(id, Some(Difficulty::Prince));
 }
 
 fn writing(s: &GameState) {

@@ -464,18 +464,14 @@ fn populate(
             rules.resources.len(),
             c6_core::GovernmentKind::NONE,
         ));
-        world.edit_player(barbarian, |player| {
-            player.set_computer_difficulty(Some(setup.difficulty))
-        });
+        world.set_computer_difficulty(barbarian, Some(setup.difficulty));
         opening::previous_research(world, barbarian);
     }
 
     // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
     // The hidden computer seat has no starting plot or units.
     if let Some(free) = crate::lifecycle::ownership::free_player(world) {
-        world.edit_player(free, |player| {
-            player.set_computer_difficulty(Some(setup.difficulty))
-        });
+        world.set_computer_difficulty(free, Some(setup.difficulty));
     }
 }
 

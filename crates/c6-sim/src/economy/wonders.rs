@@ -23,9 +23,7 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
         .map(|d| d.envoys_per_local_wonder)
         .sum();
     if envoys != 0 {
-        world.edit_player(owner, |player| {
-            player.set_envoys_available(player.envoys_available.saturating_add(envoys));
-        });
+        world.increase_envoys(owner, envoys);
     }
     for &reward in &rules.wonder(kind).rewards {
         match reward {
@@ -84,34 +82,32 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                 }
             }
             GoldPercent(pct) => {
-                world.edit_player(owner, |p| {
-                    // MultiplyGoldBalance scales the entire Q8 treasury once.
-                    let ticks = p.gold_precise() / crate::state::income::TICK;
-                    let adjusted = (ticks.saturating_mul(100 + pct) / 100).min(i64::from(i32::MAX));
-                    p.set_gold_precise(adjusted * crate::state::income::TICK);
-                });
+                world.multiply_gold_balance_percent(owner, pct);
             }
             VictoryPoints(n) => {
-                world.edit_player(owner, |p| {
-                    p.change_diplomatic_victory_points(i32::from(n));
-                });
+                world.change_diplomatic_victory_points(owner, i32::from(n));
             }
             GovernorTitles(n) => {
-                world.edit_player(owner, |p| {
-                    p.set_governor_titles(p.governor_titles.saturating_add(n));
-                });
+                world.add_governor_titles(owner, n);
             }
             Envoys(n) => {
-                world.edit_player(owner, |p| {
-                    p.set_envoys_available(p.envoys_available.saturating_add(n));
-                });
+                world.increase_envoys(owner, n);
             }
             PopulationAllCities {
                 amount,
                 inspiration,
             } => {
                 for id in world.state().players().get(owner).unwrap().cities.clone() {
-                    progression::religion::benefits::change_population(world,id,world.cities().get(id).unwrap().population.saturating_add(amount));
+                    progression::religion::benefits::change_population(
+                        world,
+                        id,
+                        world
+                            .cities()
+                            .get(id)
+                            .unwrap()
+                            .population
+                            .saturating_add(amount),
+                    );
                 }
                 progression::boosts::empire_population(world, owner, inspiration);
             }

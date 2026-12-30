@@ -68,7 +68,14 @@ fn classical(w: &mut WorldMut<'_>) {
 pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
     {
-        if let Some(q) = w.state().quests().active().iter().find(|q| q.for_pair(actor, minor)).copied() {
+        if let Some(q) = w
+            .state()
+            .quests()
+            .active()
+            .iter()
+            .find(|q| q.for_pair(actor, minor))
+            .copied()
+        {
             w.finish_quest(q, false);
         }
         w.assign_quest(Assignment {
@@ -354,7 +361,9 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
     w.add_city_building(view(&sim, ROME).player().capital, BuildingKind::Library);
     let kind = CompetitionKind::WorldsFair;
     {
-        { w.set_congress_next_session(301); w.propose_competition(Competition {
+        {
+            w.set_congress_next_session(301);
+            w.propose_competition(Competition {
                 kind,
                 stage: Stage::Active,
                 start: 271,
@@ -369,7 +378,8 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
                         score: 9,
                     },
                 ],
-            }); };
+            });
+        };
     };
     let mut sim = restore(&state);
     rollover(&mut sim);

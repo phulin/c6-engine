@@ -125,9 +125,12 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
             {
                 w.set_government(A, GovernmentKind::Chiefdom);
-                w.set_active_policies(A, ["collectivism", "inspiration"]
-                    .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
-                    .to_vec());
+                w.set_active_policies(
+                    A,
+                    ["collectivism", "inspiration"]
+                        .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
+                        .to_vec(),
+                );
             };
             settle_great_people(w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
@@ -189,9 +192,26 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
             let (mut sim, city, u) = setup(name, Some(role), |w, c| {
                 w.set_city_production_overflow(c, 125, 50);
                 w.clear_city_queue(c);
-                let order = ProductionOrder { item: ProductionItem::Building(building), cost: 10000, progress: 200, fraction: 25 };
-                if queued { w.append_city_order(c, order); } else { w.append_city_suspended_order(c, order); }
-                w.append_city_order(c, ProductionOrder { item: ProductionItem::Unit(UnitKind::Warrior), cost: 4000, progress: 0, fraction: 0 });
+                let order = ProductionOrder {
+                    item: ProductionItem::Building(building),
+                    cost: 10000,
+                    progress: 200,
+                    fraction: 25,
+                };
+                if queued {
+                    w.append_city_order(c, order);
+                } else {
+                    w.append_city_suspended_order(c, order);
+                }
+                w.append_city_order(
+                    c,
+                    ProductionOrder {
+                        item: ProductionItem::Unit(UnitKind::Warrior),
+                        cost: 4000,
+                        progress: 0,
+                        fraction: 0,
+                    },
+                );
             });
             activate(&mut sim, u);
             let sim = restore(&sim, A);
@@ -218,10 +238,12 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);
-        { w.push_congress_resolution(Resolution {
+        {
+            w.push_congress_resolution(Resolution {
                 target: Target::District(DistrictKind::Campus),
                 support: false,
-            }); };
+            });
+        };
     });
     let other = sim.state().players().get(A).unwrap().cities[1];
     // Isolate the building bonus before the second city's amenity penalty.
@@ -247,12 +269,15 @@ fn newton_refunds_a_queued_repair_without_clearing_pillage() {
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, c| {
         w.add_city_building(c, BuildingKind::Library);
         w.pillage_building(c, BuildingKind::Library);
-        w.set_city_queue(c, vec![ProductionOrder {
+        w.set_city_queue(
+            c,
+            vec![ProductionOrder {
                 item: ProductionItem::RepairBuilding(BuildingKind::Library),
                 progress: 200,
                 fraction: 25,
                 cost: 2300,
-            }]);
+            }],
+        );
     });
     activate(&mut sim, u);
     let c = sim.state().cities().get(city).unwrap();

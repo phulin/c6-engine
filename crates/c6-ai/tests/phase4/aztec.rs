@@ -17,10 +17,14 @@ fn aztec(w: &mut WorldMut<'_>) {
     };
     {
         w.grant_unique_unit_index(A, eagle().index());
-        w.set_unique_building_index(A, r.leader(Some(Leader::Montezuma))
+        w.set_unique_building_index(
+            A,
+            r.leader(Some(Leader::Montezuma))
                 .unwrap()
                 .building(BuildingKind::Arena)
-                .index(), true);
+                .index(),
+            true,
+        );
     };
 }
 
@@ -164,7 +168,8 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
         w.set_unit_movement(unit, MovementPoints::ONE);
         w.set_unit_charges(unit, 1);
     };
-    w.set_city_order_progress_only(city, 0, cost - 100); w.set_city_production_overflow_stored(city, 100);;
+    w.set_city_order_progress_only(city, 0, cost - 100);
+    w.set_city_production_overflow_stored(city, 100);
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );
@@ -432,10 +437,12 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         {
             w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2)])
         };
-        { w.push_congress_resolution(Resolution {
+        {
+            w.push_congress_resolution(Resolution {
                 target: Target::Luxury(ResourceKind::Silk),
                 support: true,
-            }); };
+            });
+        };
         economy::reconcile_luxury_amenities(w);
         city
     });

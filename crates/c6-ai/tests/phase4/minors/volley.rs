@@ -87,8 +87,7 @@ fn unseen_target_is_not_a_projection_and_a_lost_spotter_cancels_queued_approach(
     sim.execute(C, cmd).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    state
-        .world_mut(&mut context).clear_visible(C);
+    state.world_mut(&mut context).clear_visible(C);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(
@@ -189,7 +188,8 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
         matches!(npc_order(&sim,&mut resume(&ai)),Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit)
     );
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(unit, 1);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_hp(unit, 1);
     let sim = Simulator::from_snapshot(s);
     // Survival is tested by PlanCombatMoves, before either command.
     // ExecuteAttack still attempts the assigned attack if it is legal.
@@ -264,9 +264,10 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         .kind;
     let mut state = sim.snapshot();
     {
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_unit_promotion(friend, elite.index());
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_unit_promotion(friend, elite.index());
+    };
     sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));

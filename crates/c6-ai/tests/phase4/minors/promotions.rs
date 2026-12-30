@@ -227,7 +227,8 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         sim.execute(C, cmd).unwrap();
         let mut stale = sim.snapshot();
         stale
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(unit, 0);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_xp(unit, 0);
         assert_ne!(
             npc_order(&Simulator::from_snapshot(stale), &mut saved.clone()),
             promote
@@ -254,10 +255,13 @@ fn homeland_promotions_do_not_issue_a_tactical_cancel() {
         let id = spawn(w, C, UnitKind::Scout, 10);
         ready(w, id, &[]);
         {
-            w.set_unit_standing_order(id, StandingOrder::MoveTo {
-                destination: plot(15),
-                allow_attack: false,
-            })
+            w.set_unit_standing_order(
+                id,
+                StandingOrder::MoveTo {
+                    destination: plot(15),
+                    allow_attack: false,
+                },
+            )
         };
         id
     });

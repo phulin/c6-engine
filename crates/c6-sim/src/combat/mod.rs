@@ -503,7 +503,10 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
     let eligible = crate::engine::healing::after_action(rules, world.state(), unit);
     {
         world.set_unit_eligible_to_heal(attacker, eligible);
-        world.set_unit_attacks_remaining(attacker, world.unit(attacker).attacks_remaining.saturating_sub(1));
+        world.set_unit_attacks_remaining(
+            attacker,
+            world.unit(attacker).attacks_remaining.saturating_sub(1),
+        );
         world.set_unit_acted(attacker, true);
         world.set_unit_standing_order(attacker, StandingOrder::None);
     };

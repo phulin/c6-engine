@@ -123,9 +123,12 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
         }
         w.set_improvement(plot(6), ImprovementKind::MountainTunnel);
         {
-            w.grant_tech(A, r.improvement(ImprovementKind::MountainTunnel)
+            w.grant_tech(
+                A,
+                r.improvement(ImprovementKind::MountainTunnel)
                     .prereq_tech
-                    .unwrap());
+                    .unwrap(),
+            );
         };
 
         w.set_plot_discovered(A, plot(7), true);
@@ -334,8 +337,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         ("combustion", 6),
     ] {
         if let Some(t) = rules.techs.iter().find(|t| t.key == key) {
-            state
-                .world_mut(&mut context).grant_tech(A, t.kind);
+            state.world_mut(&mut context).grant_tech(A, t.kind);
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         assert_eq!(
@@ -439,10 +441,13 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     let mut s = sim.snapshot();
     // Supply a fresh activation, including the formation's first step.
     {
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(id);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_has_moved(id, false);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(id, false);
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(id);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_has_moved(id, false);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(id, false);
+    };
     let before = Simulator::from_snapshot(s.clone());
     assert!(
         !PlayerView::from_simulator(&before, A)
@@ -502,7 +507,11 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                    20,
+                );
             };
             {
                 w.grant_tech(C, TechKind::Shipbuilding)
@@ -544,9 +553,11 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     assert_eq!(sim.state().captured_from(upgraded), Some(C));
     let mut s = sim.snapshot();
     {
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(upgraded);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(upgraded, false);
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .reset_unit_movement(upgraded);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(upgraded, false);
+    };
     let sim = Simulator::from_snapshot(s);
     assert!(prepare_step(sim.world(), A, upgraded, plot(18)).is_ok());
 }
@@ -576,7 +587,8 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
     for (learned, moves) in [(false, [4, 3, 2]), (true, [5, 4, 2])] {
         if learned {
             state
-                .world_mut(&mut context).grant_tech(A, TechKind::Mathematics);
+                .world_mut(&mut context)
+                .grant_tech(A, TechKind::Mathematics);
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         for (id, mp) in units.into_iter().zip(moves) {

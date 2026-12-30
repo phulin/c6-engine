@@ -116,11 +116,9 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
         (Age::Heroic, true, true),
     ] {
         let mut sim = pair(|w| {
-            {
-                w.set_age(A, age);
-                if dedication {
-                    w.set_dedication(A, Dedication::ToArms);
-                }
+            w.set_age(A, age);
+            if dedication {
+                w.set_dedication(A, Dedication::ToArms);
             }
         });
         assert!(sim.execute(A, war(GoldenAge)).is_err());

@@ -65,18 +65,18 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
         let venue = Venue::Wonder(k);
         w.add_city_venue(id, venue);
         w.insert_work(Work {
-                authorship: None,
-                relic: None,
-                artifact: None,
-                kind: WorkKind::Writing,
-                creator: UnitId::NONE,
-                slot: Slot {
-                    city: id,
-                    venue,
-                    index: 0,
-                },
-                movable_on: 0,
-            });
+            authorship: None,
+            relic: None,
+            artifact: None,
+            kind: WorkKind::Writing,
+            creator: UnitId::NONE,
+            slot: Slot {
+                city: id,
+                venue,
+                index: 0,
+            },
+            movable_on: 0,
+        });
     }
     let work = |s: &GameState| works::owner_output(r, s, s.cities().get(id).unwrap());
     let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, id).unwrap();

@@ -206,10 +206,13 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         w.link_escort(guard, charge);
         for (unit, x) in [(guard, 10), (charge, 11)] {
             {
-                w.set_unit_standing_order(unit, StandingOrder::MoveTo {
-                    destination: plot(x),
-                    allow_attack: false,
-                })
+                w.set_unit_standing_order(
+                    unit,
+                    StandingOrder::MoveTo {
+                        destination: plot(x),
+                        allow_attack: false,
+                    },
+                )
             };
             w.set_waypoints(
                 unit,
@@ -415,10 +418,13 @@ fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
     let (sim, unit) = fresh();
     let mut s = sim.snapshot();
     {
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(unit, 60);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_eligible_to_heal(unit, false);
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_hp(unit, 60);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(unit, MovementPoints::ZERO);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_eligible_to_heal(unit, false);
+    };
     let mut sim = Simulator::from_snapshot(s);
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(c6_sim::movement::orders::can_wake(

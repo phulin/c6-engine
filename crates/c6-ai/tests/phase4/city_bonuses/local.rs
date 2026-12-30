@@ -181,7 +181,11 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         assert_eq!(production(w), [p + 270, q]);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16), 10)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16),
+                10,
+            )
         };
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
@@ -209,15 +213,15 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         let local = economy::city_yields(r, w.state(), home).culture;
         for n in 0..20 {
             w.record_great_person_past(c6_sim::state::great_people::Past {
-                    cost: 0,
-                    person: c6_rules::great_people::IndividualId(n),
-                    turn: 1,
-                    recipient: match n {
-                        0 => None,
-                        1 => Some((B, UnitId::new(1))),
-                        _ => Some((A, UnitId::new(n.into()))),
-                    },
-                });
+                cost: 0,
+                person: c6_rules::great_people::IndividualId(n),
+                turn: 1,
+                recipient: match n {
+                    0 => None,
+                    1 => Some((B, UnitId::new(1))),
+                    _ => Some((A, UnitId::new(n.into()))),
+                },
+            });
             assert_eq!(pct(w), (2 * i32::from(n.saturating_sub(1))).min(30));
         }
         assert_eq!(economy::city_yields(r, w.state(), home).culture, local);

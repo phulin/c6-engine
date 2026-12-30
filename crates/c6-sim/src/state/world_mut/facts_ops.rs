@@ -229,7 +229,7 @@ impl WorldMut<'_> {
 #[derive(Clone, Copy)]
 pub(super) struct GovernorPosting {
     merchant_post: CityId,
-    renewable:Option<CityId>,
+    renewable: Option<CityId>,
     growth: Option<CityId>,
     protected: Option<CityId>,
     ambassador: Option<(CityId, i32, u8)>,
@@ -248,7 +248,7 @@ impl WorldMut<'_> {
             & (Affluence.bit() | ForeignInvestor.bit());
         Some(GovernorPosting {
             merchant_post,
-            renewable:crate::economy::power::renewable_host(self,player),
+            renewable: crate::economy::power::renewable_host(self, player),
             growth: p
                 .has_established_promotion(growth_city, SurplusLogistics)
                 .then_some(growth_city),
@@ -307,9 +307,9 @@ impl WorldMut<'_> {
             self.state.refresh_city(city);
         }
         self.refresh_player_effects(player);
-        if before.renewable!=after.renewable{
-            for id in [before.renewable,after.renewable].into_iter().flatten(){
-                crate::economy::power::free_source_changed(self,id);
+        if before.renewable != after.renewable {
+            for id in [before.renewable, after.renewable].into_iter().flatten() {
+                crate::economy::power::free_source_changed(self, id);
             }
         }
         if before.ambassador == after.ambassador {

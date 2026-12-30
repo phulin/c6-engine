@@ -44,7 +44,8 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     let (initial, (unit, enemy)) = encounter(UnitKind::Warrior, 7);
     let mut state = initial.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::ONE);
     let mut sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,
@@ -79,7 +80,8 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     let (sim, (unit, enemy)) = encounter(UnitKind::Warrior, 10);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::ZERO);
     let mut game = Simulator::from_snapshot(state);
     let destination = plot(10);
     let v = view(&game);
@@ -188,7 +190,8 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let (mut sim, (unit, enemy)) = encounter(UnitKind::Warrior, 6);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::ZERO);
     sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,

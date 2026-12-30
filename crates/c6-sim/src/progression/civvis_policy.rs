@@ -50,7 +50,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
+    w.set_policy_unlocked_this_turn(ROME, false);
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
@@ -66,7 +66,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
+    w.set_policy_unlocked_this_turn(ROME, false);
     w.set_turn(43);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
 }
@@ -88,7 +88,7 @@ fn recorded() {
             let mut w = s.world_mut(&mut context);
             w.set_turn(poll.turn);
             if poll.turn != previous.0 {
-                w.edit_player(ROME, |player| player.policy_unlocked_this_turn = false);
+                w.set_policy_unlocked_this_turn(ROME, false);
             }
             previous = key;
             w.set_world_era(match poll.world_era {
@@ -97,11 +97,14 @@ fn recorded() {
                 _ => panic!("unexpected era at {key:?}"),
             });
             {
-                w.set_age(ROME, if poll.dark_age {
-                    Age::Dark
-                } else {
-                    Age::Normal
-                })
+                w.set_age(
+                    ROME,
+                    if poll.dark_age {
+                        Age::Dark
+                    } else {
+                        Age::Normal
+                    },
+                )
             };
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
@@ -121,19 +124,22 @@ fn recorded() {
                 (17, 1) => s = install_opening(s),
                 // This excerpt begins mid-game. A raw Lua request bypassed
                 // the UI fee on 67/1. Seed its result, never execute the bypass.
-                (66, 0) | (67, 1) => w.edit_player(ROME, |p| {
-                    *p.active_policies_mut() = poll
-                        .policies
-                        .iter()
-                        .map(|key| {
-                            let name = key.strip_prefix("POLICY_").unwrap().to_ascii_lowercase();
-                            r.policies.iter().find(|d| d.key == name).unwrap().kind
-                        })
-                        .collect();
+                (66, 0) | (67, 1) => {
+                    w.set_active_policies(
+                        ROME,
+                        poll.policies
+                            .iter()
+                            .map(|key| {
+                                let name =
+                                    key.strip_prefix("POLICY_").unwrap().to_ascii_lowercase();
+                                r.policies.iter().find(|d| d.key == name).unwrap().kind
+                            })
+                            .collect(),
+                    );
                     if key == (67, 1) {
-                        p.last_policy_change = Some(67);
+                        w.set_last_policy_change(ROME, Some(67));
                     }
-                }),
+                }
                 _ => {}
             }
             let player = s.players().get(ROME).unwrap();

@@ -40,11 +40,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
         enhancer: None,
     });
     w.set_met(ROME, BOLOGNA);
-    w.edit_player(ROME, |player| {
-        player
-            .active_policies_mut()
-            .push(policy("diplomatic_league"))
-    });
+    w.add_active_policy(ROME, policy("diplomatic_league"));
     w.assign_governor(ROME, GovernorKind::Amani, city);
     let before = diplomacy::influence::Influence::ambassador(w.state(), ROME).unwrap();
     for _ in 0..5 {
@@ -61,7 +57,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(pressure(w.state()), 600 * 256);
-    w.edit_player(ROME, |player| player.set_envoys_available(1));
+    w.set_envoys_available(ROME, 1);
     assert!(diplomacy::can_send_envoy(w.state(), ROME, BOLOGNA).is_err());
 }
 
@@ -79,14 +75,10 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     send(&mut w, ROME, BOLOGNA, 3);
     send(&mut w, CHINA, BOLOGNA, 2);
     send(&mut w, CHINA, MOHENJO, 3);
-    w.edit_player(CHINA, |player| {
-        player.set_government(c6_core::GovernmentKind::Oligarchy)
-    });
-    w.edit_player(CHINA, |player| {
-        player.active_policies_mut().push(policy("containment"))
-    });
-    w.edit_player(CHINA, |player| player.set_envoys_available(1));
-    w.edit_player(ROME, |player| player.set_gold(100_000));
+    w.set_government(CHINA, c6_core::GovernmentKind::Oligarchy);
+    w.add_active_policy(CHINA, policy("containment"));
+    w.set_envoys_available(CHINA, 1);
+    w.set_gold(ROME, 100_000);
     let city = capital(&w, BOLOGNA);
     let plot = w.state().cities().get(city).unwrap().plot;
     for id in w.state().players().get(BOLOGNA).unwrap().units.clone() {
@@ -225,7 +217,7 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
     }
     let plot = w.state().cities().get(capital(&w, MOHENJO)).unwrap().plot;
     spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, plot, None);
-    w.edit_player(ROME, |player| player.set_gold(100_000));
+    w.set_gold(ROME, 100_000);
     sovereignty(&mut w, CityStateCategory::Cultural, false);
     assert_eq!((housing(&w), points(&mut w)), (base.0, base.1 + 100));
     let cost = levy::cost(r, w.state(), ROME, MOHENJO).unwrap();
@@ -293,7 +285,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             w.advance_governors(patron);
         }
         assert_eq!(w.state().suzerain(minor), None);
-        w.edit_player(patron, |player| player.set_governor_titles(1));
+        w.set_governor_titles(patron, 1);
         w.promote_governor(patron, c6_rules::GovernorPromotion::Puppeteer);
         assert_eq!(w.state().effective_envoys(patron, minor), 6);
     }

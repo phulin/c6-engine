@@ -27,19 +27,33 @@ impl WorldMut<'_> {
     }
 }
 
-impl WorldMut<'_>{
-    pub(crate) fn apply_founding_pressure(&mut self,id:CityId,faith:ReligionId){
-        self.state.cities.get_mut(id).unwrap().apply_founding_pressure(faith);
+impl WorldMut<'_> {
+    pub(crate) fn apply_founding_pressure(&mut self, id: CityId, faith: ReligionId) {
+        self.state
+            .cities
+            .get_mut(id)
+            .unwrap()
+            .apply_founding_pressure(faith);
         self.state.refresh_city(id);
     }
-    pub fn remove_city_pressure_q8(&mut self,id:CityId,faith:ReligionId,amount:i32){
-        self.state.cities.get_mut(id).unwrap().remove_pressure_q8(faith,amount);
+    pub fn remove_city_pressure_q8(&mut self, id: CityId, faith: ReligionId, amount: i32) {
+        self.state
+            .cities
+            .get_mut(id)
+            .unwrap()
+            .remove_pressure_q8(faith, amount);
         self.state.refresh_city(id);
     }
-    pub(crate) fn spread_city_religion(&mut self,id:CityId,faith:ReligionId,remove:i32,strength:i32){
-        let city=self.state.cities.get_mut(id).unwrap();
-        city.remove_other_religions(faith,remove);
-        city.add_pressure_q8(faith,strength);
+    pub(crate) fn spread_city_religion(
+        &mut self,
+        id: CityId,
+        faith: ReligionId,
+        remove: i32,
+        strength: i32,
+    ) {
+        let city = self.state.cities.get_mut(id).unwrap();
+        city.remove_other_religions(faith, remove);
+        city.add_pressure_q8(faith, strength);
         self.state.refresh_city(id);
     }
 }

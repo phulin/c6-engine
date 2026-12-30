@@ -54,17 +54,18 @@ fn foreign_replacements_and_hills() {
     let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(1);
     let oromo = unit(141);
-    w.edit_player(a, |p| {
-        assert!(!economy::trainable_unit_type(r, &p, oromo));
-        p.unique_units.insert(oromo.index());
-        assert!(!economy::trainable_unit_type(r, &p, unit(118)));
-        assert!(economy::trainable_unit_type(r, &p, oromo));
-        assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
-        p.setup_facts()
-            .techs
-            .insert(r.unit(oromo).prereq_tech.unwrap().index());
-        assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));
-    });
+    let p = w.state().players().get(a).unwrap();
+    assert!(!economy::trainable_unit_type(r, p, oromo));
+    w.add_unit_type_unlock(a, oromo);
+    let p = w.state().players().get(a).unwrap();
+    assert!(!economy::trainable_unit_type(r, p, unit(118)));
+    assert!(economy::trainable_unit_type(r, p, oromo));
+    assert_eq!(economy::available_upgrade(r, p, unit(34)), None);
+    w.grant_tech(a, r.unit(oromo).prereq_tech.unwrap());
+    assert_eq!(
+        economy::available_upgrade(r, w.state().players().get(a).unwrap(), unit(34)),
+        Some(oromo)
+    );
     let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
     assert!(crate::modifiers::has_ability(
         r,

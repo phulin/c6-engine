@@ -125,12 +125,15 @@ mod tests {
             w.set_unit_hp(scout, 70);
         };
         w.set_tribe_scout(tribe, scout);
-        w.set_tribe_report(tribe, Some(c6_sim::state::ScoutReport {
-            city,
-            plot: plot(18),
-            owner: enemy,
-            difficulty: c6_rules::Difficulty::Prince,
-        }));
+        w.set_tribe_report(
+            tribe,
+            Some(c6_sim::state::ScoutReport {
+                city,
+                plot: plot(18),
+                owner: enemy,
+                difficulty: c6_rules::Difficulty::Prince,
+            }),
+        );
         (s, guard, worker)
     }
 
@@ -217,7 +220,7 @@ mod tests {
                 let memory =
                     visibility::snapshot_plot_for_player(stock_rules(), w.state(), BARB, tile);
                 w.set_remembered_plot(BARB, tile, memory);
-                    w.set_plot_discovered(BARB, tile, true);
+                w.set_plot_discovered(BARB, tile, true);
             }
             w.collect_exploration_regions(BARB);
             let sim = restore(state);

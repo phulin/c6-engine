@@ -77,10 +77,8 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
 #[test]
 fn festival_scales_price_and_three_point_awards_independently() {
     let (mut sim, city, k) = project("theater_square_festival", |w, _| {
-        {
-            for i in 0..31 {
-                w.grant_civic(A, c6_core::CivicKind::new(i as u16));
-            }
+        for i in 0..31 {
+            w.grant_civic(A, c6_core::CivicKind::new(i as u16));
         }
     });
     let progress = 3100 / sim.rules().civics.len() as i32;
@@ -101,9 +99,8 @@ fn festival_scales_price_and_three_point_awards_independently() {
 #[test]
 fn carnivals_grant_an_amenity_only_while_active_and_five_point_awards() {
     for key in ["carnival", "water_carnival"] {
-        let (mut sim, city, k) = project(key, |w, _| {
-            w.set_leader(A, Some(c6_rules::Leader::Pedro))
-        });
+        let (mut sim, city, k) =
+            project(key, |w, _| w.set_leader(A, Some(c6_rules::Leader::Pedro)));
         let active = economy::city_net_amenities(sim.rules(), sim.state(), city);
         assert_eq!(credit(&mut sim, city, 2500), Some(Project(k)));
         assert_eq!(
@@ -125,7 +122,11 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
         w.add_city_building(city, BuildingKind::Factory);
         w.add_city_building(city, BuildingKind::CoalPowerPlant);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                1,
+            )
         };
     });
     let mut state = sim.snapshot();

@@ -33,14 +33,26 @@ fn duel() -> Simulator {
     change(&sim, A, |w| {
         w.set_met(A, B);
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 12);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                12,
+            );
             w.change_reserved_resource(A, ResourceKind::Iron, 2);
             w.add_free_luxury(A, ResourceKind::Silk, 2);
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 50);
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                50,
+            );
             w.change_reserved_resource(B, ResourceKind::Iron, 8);
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), 54);
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
+                54,
+            );
         };
     })
 }
@@ -127,9 +139,7 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     }
     let first = pending(&s);
     let mut s = change(&s, B, |w| {
-        {
-            w.change_reserved_resource(A, ResourceKind::Iron, 5)
-        }
+        { w.change_reserved_resource(A, ResourceKind::Iron, 5) }
     });
     let counter = |n| Counter {
         proposal: first.clone(),
@@ -172,7 +182,11 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
     };
     let mut full = change(&s, B, |w| {
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 52)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                52,
+            )
         };
     });
     check(&mut full, accept.clone(), false);
@@ -181,7 +195,11 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
             w.change_reserved_resource(A, ResourceKind::Iron, 1)
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 3)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                3,
+            )
         };
     });
     check(&mut s, accept, true);
@@ -241,7 +259,11 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
         );
         let mut s = change(&s, B, |w| {
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 1)
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    1,
+                )
             }
         });
         check(&mut s, Accept { from: A }, true);

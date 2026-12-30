@@ -61,10 +61,8 @@ fn equal_visitor_and_domestic_counts_do_not_grant_dominance_or_victory() {
     let mut w = s.world_mut(&mut context);
     writer(&mut w, city);
     w.set_met(ROME, CHINA);
-    w.edit_player(ROME, |player| player.set_lifetime_culture(20_000));
-    w.edit_player(CHINA, |player| {
-        player.cumulative_tourism[ROME.index()] = 398
-    });
+    w.set_lifetime_culture(ROME, 20_000);
+    w.set_cumulative_tourism(CHINA, ROME, 398);
     settle_tourism(&mut w, CHINA);
     let s = w.state();
     assert_eq!(visiting_tourists(s, CHINA), 1);
@@ -94,17 +92,12 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     assert_eq!(q.tourism.locations[0].lifetime, 2);
     w.set_met(ROME, CHINA);
     w.set_open_borders(ROME, CHINA, true);
-    w.edit_player(ROME, |roman| {
-        roman.set_lifetime_culture(9_999);
-        roman.set_current_civic(Some(CivicKind::CodeOfLaws));
-    });
+    w.set_lifetime_culture(ROME, 9_999);
+    w.set_current_civic(ROME, Some(CivicKind::CodeOfLaws));
     credit_culture(&mut w, ROME, 1);
     assert_eq!(domestic_tourists(w.state(), ROME), 1);
-    w.edit_player(CHINA, |q| {
-        q.cumulative_tourism[0] = 397;
-        q.tourism.from.resize(2, Default::default());
-        q.tourism.from[0].fraction_q8 = 128;
-    });
+    w.set_cumulative_tourism(CHINA, ROME, 397);
+    w.set_tourism_fraction_q8(CHINA, ROME, 128);
     let mut sim = checkpoint(&s);
     sim.finish_activation(ROME);
     let state = sim.state();
@@ -273,12 +266,10 @@ fn district_and_collection_round_separately_before_plot_distribution() {
         .unwrap()
         .kind;
     w.set_met(ROME, CHINA);
-    w.edit_player(ROME, |player| player.set_lifetime_culture(200_000));
-    w.edit_player(CHINA, |p| {
-        p.setup_facts().civics.insert(conservation.index());
-        p.setup_facts().techs.insert(TechKind::Computers.index());
-        p.cumulative_tourism[0] = 1994;
-    });
+    w.set_lifetime_culture(ROME, 200_000);
+    w.grant_civic(CHINA, conservation);
+    w.grant_tech(CHINA, TechKind::Computers);
+    w.set_cumulative_tourism(CHINA, ROME, 1994);
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     // The Palace and walls share one plot, but 2 * 1.25 and 3 * 1.25 round separately.
@@ -445,11 +436,9 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(ROME, |p| {
-        p.set_lifetime_culture(19_999);
-        p.set_current_civic(Some(CivicKind::CodeOfLaws));
-        p.set_culture_overflow(100);
-    });
+    w.set_lifetime_culture(ROME, 19_999);
+    w.set_current_civic(ROME, Some(CivicKind::CodeOfLaws));
+    w.set_culture_overflow(ROME, 100);
 
     opening_income(&mut w, ROME, &mut vec![]);
     assert_eq!(
@@ -467,15 +456,11 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_met(ROME, CHINA);
     // Two visitors, one last turn. With steady domestic counts of
     // eleven or ten, the estimated time is eleven or ten respectively.
-    w.edit_player(CHINA, |player| {
-        player.cumulative_tourism[ROME.index()] = 800
-    });
+    w.set_cumulative_tourism(CHINA, ROME, 800);
     for (domestic, estimate) in [(11, 11), (10, 10), (2, 10)] {
-        w.edit_player(ROME, |player| {
-            player.set_lifetime_culture(i64::from(domestic + 2) * 10_000)
-        });
-        w.edit_player(ROME, |player| player.tourism.last_domestic = domestic);
-        w.edit_player(CHINA, |player| player.tourism.last_visitors = 1);
+        w.set_lifetime_culture(ROME, i64::from(domestic + 2) * 10_000);
+        w.set_last_domestic_tourism(ROME, domestic);
+        w.set_last_visitors(CHINA, 1);
         settle_tourism(&mut w, CHINA);
         assert_eq!(
             turns_until_culture_victory(w.state(), CHINA),
@@ -487,7 +472,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         culture: false,
         ..options
     });
-    w.edit_player(ROME, |player| player.set_lifetime_culture(30_000));
+    w.set_lifetime_culture(ROME, 30_000);
     settle_tourism(&mut w, CHINA);
     w.set_victory_options(options);
     w.set_victory(evaluate_culture_victory(w.state()).unwrap());

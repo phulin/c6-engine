@@ -275,14 +275,10 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     w.set_era(CHINA, c6_rules::Era::Industrial);
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
-    w.edit_player(ROME, |player| {
-        player.setup_facts().techs.insert(
-            r.improvement(ImprovementKind::Fort)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
-    });
+    w.grant_tech(
+        ROME,
+        r.improvement(ImprovementKind::Fort).prereq_tech.unwrap(),
+    );
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -293,14 +289,9 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     )
     .unwrap();
     let mut w = sim.world_mut();
-    w.edit_player(ROME, |player| {
-        player
-            .setup_facts()
-            .techs
-            .insert(c6_core::TechKind::SteamPower.index());
-        player.strategic_stock[ResourceKind::Iron.index()] = 1;
-        player.strategic_stock[ResourceKind::Coal.index()] = 1;
-    });
+    w.grant_tech(ROME, c6_core::TechKind::SteamPower);
+    w.set_strategic_stock(ROME, ResourceKind::Iron, 1);
+    w.set_strategic_stock(ROME, ResourceKind::Coal, 1);
     w.set_unit_movement(other, c6_core::MovementPoints::ONE);
     let mut sim = checkpoint(w.state());
     sim.execute(

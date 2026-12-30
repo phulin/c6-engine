@@ -174,8 +174,10 @@ fn empire_building_grants_are_distinct_and_live_without_suzerainty() {
     }
     let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
     let home = s.players().get(A).unwrap().cities[0];
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_building_present(home, BuildingKind::Barracks, false);
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_building_present(home, stable, true);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_building_present(home, BuildingKind::Barracks, false);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_building_present(home, stable, true);
     assert_eq!(forecast(&Simulator::from_snapshot(s), id), 55);
 }
 

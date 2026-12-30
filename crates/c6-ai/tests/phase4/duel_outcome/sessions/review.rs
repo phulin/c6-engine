@@ -11,7 +11,9 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     w.set_turn(500);
     w.set_diplomatic_victory_points(A, 18);
     {
-        { w.set_congress_next_session(501); }
+        {
+            w.set_congress_next_session(501);
+        }
     };
     let r = stock_rules();
     for (kind, amount, actors) in [

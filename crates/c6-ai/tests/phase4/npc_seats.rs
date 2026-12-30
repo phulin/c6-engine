@@ -33,14 +33,17 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
         found(w, B, 22);
         for (actor, x, treasury) in [(C, 7, 900), (D, 16, 600)] {
             let city = found(w, actor, x);
-            w.clear_city_queue(city);;
+            w.clear_city_queue(city);
             spawn(w, actor, UnitKind::Builder, x);
             spawn(w, A, UnitKind::Warrior, x + 1);
             {
-                w.set_city_state_identity(actor, c6_rules::CityState::ALL
-                    .into_iter()
-                    .filter(|s| s.category() == CityStateCategory::Scientific)
-                    .nth(usize::from(actor == D)));
+                w.set_city_state_identity(
+                    actor,
+                    c6_rules::CityState::ALL
+                        .into_iter()
+                        .filter(|s| s.category() == CityStateCategory::Scientific)
+                        .nth(usize::from(actor == D)),
+                );
             };
             {
                 w.grant_tech(actor, TechKind::Pottery);

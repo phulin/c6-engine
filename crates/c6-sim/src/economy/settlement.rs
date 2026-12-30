@@ -338,10 +338,10 @@ pub(crate) fn allocate_with_bonus(
         }
     }
     if allocations != player.luxury_allocations {
-        world.edit_player(pid, |player| player.luxury_allocations = allocations);
+        world.set_luxury_allocations(pid, allocations);
     }
     if changed {
-        world.edit_player(pid, |player| player.allocation_resources = balances);
+        world.set_allocation_resources(pid, balances);
     }
     for (cid, _, received, previous) in recipients {
         if received != previous {
@@ -465,9 +465,7 @@ pub(super) fn apply_production(
             if let (Some(kind), Some(id)) = (item.unit(), trained)
                 && let Some(city) = world.state().cities().get(city_id)
             {
-                world.edit_player(city.owner, |player| {
-                    player.training_reports.push((city_id, kind, id))
-                });
+                world.add_training_report(city.owner, city_id, kind, id);
             }
         };
         report(world, trained);
@@ -615,29 +613,33 @@ fn change_food(world: &mut WorldMut<'_>, city_id: CityId, delta: i64) -> bool {
     let speed = world.state().game_speed();
     let threshold = |pop| i64::from(food_threshold_at_speed(pop, speed)) * CENT;
     let mut pop_changed = false;
-    let Some(c)=world.cities().get(city_id) else {return false};
+    let Some(c) = world.cities().get(city_id) else {
+        return false;
+    };
     let mut population = c.population;
-        let mut food = Precise::from_parts(c.food_stored, c.food_fraction).0 + delta;
-        if food >= threshold(population) {
-            food -= threshold(population);
-            population = population.saturating_add(1);
-            let next = threshold(population);
-            if food > next {
-                food = next - 100 * CENT;
-            }
-            pop_changed = true;
-        } else if food < 0 {
-            if population > 1 {
-                population -= 1;
-                // AddGrowth charges this turn's entire deficit to the new bar.
-                food = (threshold(population) + delta).max(0);
-                pop_changed = true;
-            } else {
-                food = 0;
-            }
+    let mut food = Precise::from_parts(c.food_stored, c.food_fraction).0 + delta;
+    if food >= threshold(population) {
+        food -= threshold(population);
+        population = population.saturating_add(1);
+        let next = threshold(population);
+        if food > next {
+            food = next - 100 * CENT;
         }
-    world.set_city_food(city_id,(food/CENT) as i32,(food%CENT) as u8);
-    if pop_changed { crate::progression::religion::benefits::change_population(world,city_id,population); }
+        pop_changed = true;
+    } else if food < 0 {
+        if population > 1 {
+            population -= 1;
+            // AddGrowth charges this turn's entire deficit to the new bar.
+            food = (threshold(population) + delta).max(0);
+            pop_changed = true;
+        } else {
+            food = 0;
+        }
+    }
+    world.set_city_food(city_id, (food / CENT) as i32, (food % CENT) as u8);
+    if pop_changed {
+        crate::progression::religion::benefits::change_population(world, city_id, population);
+    }
     pop_changed
 }
 
@@ -670,7 +672,7 @@ pub fn purchasable_plots<'a>(
 
 pub(crate) fn purchase_plot(world: &mut WorldMut<'_>, city: CityId, plot: PlotId, cost: i64) {
     let owner = world.state().cities().get(city).unwrap().owner;
-    world.edit_player(owner, |player| player.change_gold(-cost));
+    world.change_gold(owner, -cost);
     super::borders::annex(world, city, plot);
     crate::progression::boosts::improvement(world, plot, false);
 }

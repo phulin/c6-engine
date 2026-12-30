@@ -28,7 +28,11 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         }
         w.set_gold(A, 10000);
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                20,
+            )
         };
         (a, b)
     })

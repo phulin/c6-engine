@@ -131,7 +131,7 @@ pub(crate) fn purchase_with_payment(
     w: &mut WorldMut<'_>,
     city: CityId,
     item: ProductionItem,
-    payment: Option<(super::purchases::Currency,i64)>,
+    payment: Option<(super::purchases::Currency, i64)>,
 ) {
     super::stockpile::spend_minor_purchase(w, city, item);
     if let ProductionItem::Building(k) = item {

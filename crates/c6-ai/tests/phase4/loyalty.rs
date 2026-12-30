@@ -38,7 +38,8 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         let mut changed = saved.clone();
         let other = changed.players().get(B).unwrap().capital;
         changed
-            .world_mut(&mut context).set_city_population(other, 1);
+            .world_mut(&mut context)
+            .set_city_population(other, 1);
         let sim = Simulator::from_snapshot(changed);
         assert_eq!(
             sim.world()
@@ -134,7 +135,9 @@ fn accession(previous: i64) -> (Simulator, CityId) {
                 w.set_met(B, owner);
             }
             w.set_city_loyalty(city, 1);
-            if previous > 0 { w.add_city_identity_accumulated(city, C, previous); }
+            if previous > 0 {
+                w.add_city_identity_accumulated(city, C, previous);
+            }
             city
         },
     );
@@ -283,7 +286,8 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
             let other = found(w, B, 14);
             w.set_city_population(other, 30);
             w.set_met(A, B);
-            w.set_city_original_owner(city, founder); w.set_city_loyalty(city, 1);;
+            w.set_city_original_owner(city, founder);
+            w.set_city_loyalty(city, 1);
             city
         });
         let mut state = sim.snapshot();
@@ -333,7 +337,8 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     };
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
-        w.clear_city_faiths(city); w.add_city_religion_pressure(city, c6_core::ReligionId::new(id), 100);;
+        w.clear_city_faiths(city);
+        w.add_city_religion_pressure(city, c6_core::ReligionId::new(id), 100);
         assert_eq!(raw(w.state()), baseline + change * 256);
     }
     w.clear_city_faiths(city);
@@ -392,22 +397,29 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         economy::can_produce(rules, w.state(), local, item).unwrap();
         let cost = economy::production_cost_hundredths(rules, w.state(), A, item);
         assert_eq!(cost, 2500);
-        w.append_city_order(local, ProductionOrder {
+        w.append_city_order(
+            local,
+            ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Warrior),
                 progress: 0,
                 fraction: 0,
                 cost: 4000,
-            }); w.append_city_order(local, ProductionOrder {
+            },
+        );
+        w.append_city_order(
+            local,
+            ProductionOrder {
                 item,
                 progress: 0,
                 fraction: 0,
                 cost,
-            });;
+            },
+        );
         let raw = |s: &GameState| {
             loyalty_per_turn_q8(c6_sim::World::from_parts(rules, s, sim.runtime()), rival)
         };
         assert_eq!(raw(w.state()), 0);
-        w.remove_city_order(local, 0);;
+        w.remove_city_order(local, 0);
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
         w.grant_civic(A, CivicKind::new(0));

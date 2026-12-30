@@ -9,12 +9,15 @@ use c6_sim::state::{
 };
 
 fn queue(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    w.append_city_order(city, ProductionOrder {
+    w.append_city_order(
+        city,
+        ProductionOrder {
             item,
             cost: 100000,
             progress: 500,
             fraction: 0,
-        });;
+        },
+    );
 }
 
 #[test]
@@ -46,7 +49,9 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
                 plot: plot(11),
             },
         );
-        w.set_city_hp(city, 180); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
+        w.set_city_hp(city, 180);
+        w.set_city_outer_hp(city, 100);
+        w.set_city_outer_max_hp(city, 100);
         w.set_route(plot(9), RouteTier::Railroad);
         (strike, city, center, campus, site)
     });
@@ -81,7 +86,8 @@ fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_con
                 let strike = silo(w);
                 let city = found(w, B, 12);
                 w.set_war(A, B, true);
-                w.set_city_population(city, initial); w.set_city_worked_plots(city, vec![plot(11)]);;
+                w.set_city_population(city, initial);
+                w.set_city_worked_plots(city, vec![plot(11)]);
                 w.set_fallout(plot(9), 17);
                 w.set_improvement(plot(11), c6_core::ImprovementKind::Farm);
                 let robot = spawn(w, A, kind("giant_death_robot"), 10);
@@ -128,7 +134,21 @@ fn spies_at_ground_zero_die_or_return_to_friendly_capitals_and_travelers_are_una
         });
         for id in [A, B, C] {
             for mission in [Mission::Counterspy, Mission::Travel] {
-                w.recruit_spy(id, Spy { station: Some(Station { city, owner: B, assignment: Some(Assignment { mission, completes: 9, siphon: 0 }) }), ..Default::default() });
+                w.recruit_spy(
+                    id,
+                    Spy {
+                        station: Some(Station {
+                            city,
+                            owner: B,
+                            assignment: Some(Assignment {
+                                mission,
+                                completes: 9,
+                                siphon: 0,
+                            }),
+                        }),
+                        ..Default::default()
+                    },
+                );
             }
         }
         strike

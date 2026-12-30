@@ -97,9 +97,10 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         found(w, B, 18);
         w.add_city_building(city, c6_core::BuildingKind::CoalPowerPlant);
         {
-            w.grant_tech(A, r.project(ProjectKind::LagrangeLaser)
-                    .prereq_tech
-                    .unwrap())
+            w.grant_tech(
+                A,
+                r.project(ProjectKind::LagrangeLaser).prereq_tech.unwrap(),
+            )
         };
         city
     });
@@ -114,7 +115,11 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
     economy::complete_item(&mut w, city, Project(ProjectKind::Exoplanet));
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
     {
-        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 50)
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+            50,
+        )
     };
     economy::can_produce(r, w.state(), city, orbital).unwrap();
     economy::complete_item(&mut w, city, orbital);
@@ -133,7 +138,11 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
     }
     assert_eq!(speed(&w), 2);
     {
-        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 3)
+        w.set_resource_stock(
+            A,
+            c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+            3,
+        )
     };
     economy::power::settle(&mut w, A);
     assert_eq!(speed(&w), 4);
@@ -205,12 +214,19 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
         }
         {
             w.set_expedition_distance(B, 24);
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 60);
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                60,
+            );
         };
         {
-            w.grant_tech(B, r.project(ProjectKind::TerrestrialLaser)
+            w.grant_tech(
+                B,
+                r.project(ProjectKind::TerrestrialLaser)
                     .prereq_tech
-                    .unwrap());
+                    .unwrap(),
+            );
         };
         for city in [target, other] {
             economy::complete_item(w, city, Project(ProjectKind::LagrangeLaser));
@@ -402,7 +418,7 @@ fn satellite_shares_new_territory_contacts_but_keeps_old_fog_and_hidden_units() 
         w.set_alliance_points(A, B, 320);
         // A remembers the old terrain. B surveys this plot for the first time.
         w.set_plot_discovered(A, plot(14), true);
-            w.set_remembered_terrain(A, plot(14), Terrain::Grassland);
+        w.set_remembered_terrain(A, plot(14), Terrain::Grassland);
         w.set_terrain(plot(14), Terrain::Tundra, false);
         economy::complete_item(w, city, Project(ProjectKind::EarthSatellite));
         for (who, terrain) in [(A, Terrain::Grassland), (B, Terrain::Tundra)] {

@@ -119,7 +119,10 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     let mut sim = checkpoint(&sim, |w| {
         w.set_world_era(c6_rules::Era::Medieval);
         {
-            { w.set_congress_agenda(vec![WorldReligion]); w.set_congress_next_session(31); };
+            {
+                w.set_congress_agenda(vec![WorldReligion]);
+                w.set_congress_next_session(31);
+            };
         };
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -465,11 +468,11 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
             w.set_unit_movement_start(guard, c6_core::MovementPoints::from_whole(1))
         };
         w.record_great_person_past(c6_sim::state::great_people::Past {
-                person,
-                cost: 60,
-                turn: 25,
-                recipient: Some((A, prophet)),
-            });
+            person,
+            cost: 60,
+            turn: 25,
+            recipient: Some((A, prophet)),
+        });
     });
     for cmd in [
         Command::Religion(ReligionOrder::ActivateProphet { prophet }),

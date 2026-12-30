@@ -54,7 +54,9 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
         plot: plot(3),
         connections: [None; 2],
     });
-    w.set_city_queue(city, vec![ProductionOrder {
+    w.set_city_queue(
+        city,
+        vec![ProductionOrder {
             item: ProductionItem::Wonder {
                 kind,
                 plot: plot(3),
@@ -62,7 +64,8 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
             cost,
             progress: cost - 100,
             fraction: 0,
-        }]);
+        }],
+    );
 }
 
 #[test]
@@ -235,9 +238,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
         actions::setup("sergei_korolev", Some(DistrictRole::Spaceport), |w, _| {
             leaders(w);
             {
-                w.grant_tech(A, r.project(ProjectKind::MoonLanding)
-                        .prereq_tech
-                        .unwrap());
+                w.grant_tech(A, r.project(ProjectKind::MoonLanding).prereq_tech.unwrap());
             };
             {
                 w.set_space_stage(A, 1);

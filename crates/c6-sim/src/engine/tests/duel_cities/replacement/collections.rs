@@ -263,8 +263,8 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     let mut w = s.world_mut(&mut context);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, ROME);
-    w.edit_player(CHINA, |player| player.set_lifetime_culture(10_000));
-    w.edit_player(ROME, |player| player.cumulative_tourism[1] = 376);
+    w.set_lifetime_culture(CHINA, 10_000);
+    w.set_cumulative_tourism(ROME, CHINA, 376);
     culture::settle_tourism(&mut w, ROME);
     let s = w.state();
     let history = |owner, plot| {

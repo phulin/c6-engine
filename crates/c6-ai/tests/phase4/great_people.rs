@@ -344,10 +344,12 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             },
         );
         w.set_leader(A, Some(Leader::Mvemba));
-        { w.push_congress_resolution(Resolution {
+        {
+            w.push_congress_resolution(Resolution {
                 target: Target::GreatPeople(G::Artist),
                 support: false,
-            }); };
+            });
+        };
         settle_great_people(w, A);
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(

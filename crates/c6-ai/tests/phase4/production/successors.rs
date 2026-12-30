@@ -47,7 +47,11 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
                 w.grant_tech(A, TechKind::IronWorking);
             };
             {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), amount);
+                w.set_resource_stock(
+                    A,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    amount,
+                );
             };
             (city, other)
         });
@@ -104,9 +108,14 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
     credit(&mut sim, city, 514);
     let mut state = sim.snapshot();
     {
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20)
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                20,
+            )
+    };
     let mut sim = Simulator::from_snapshot(state);
     for i in 1..=2 {
         credit(&mut sim, city, 100);
@@ -154,7 +163,8 @@ fn a_replacement_finishing_on_first_credit_uses_the_original_overflow_limit() {
     credit(&mut sim, city, 1000);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Archery);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_tech(A, TechKind::Archery);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(credit(&mut sim, city, 5300), Some(Train(UnitKind::Archer)));
     let c = sim.state().cities().get(city).unwrap();

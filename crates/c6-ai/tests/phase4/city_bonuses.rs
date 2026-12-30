@@ -36,12 +36,14 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
         assert_eq!(science(w, home), 0);
         w.set_alliance_points(A, B, 960);
         assert_eq!(science(w, home), 15);
-        { w.push_congress_resolution(c6_sim::state::congress::Resolution {
-                    target: c6_sim::state::congress::Target::CityStates(
-                        c6_rules::CityStateCategory::Scientific,
-                    ),
-                    support: false,
-                }); };
+        {
+            w.push_congress_resolution(c6_sim::state::congress::Resolution {
+                target: c6_sim::state::congress::Target::CityStates(
+                    c6_rules::CityStateCategory::Scientific,
+                ),
+                support: false,
+            });
+        };
         assert_eq!(science(w, home), 0);
     });
 }
@@ -252,7 +254,10 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         effect(w, C, CityState::Johannesburg);
         assert_eq!(production(w, city) - before, 100);
         {
-            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+            w.reveal_resource(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+            )
         };
         assert_eq!(production(w, city) - before, 200);
         w.grant_tech(A, industrialization);

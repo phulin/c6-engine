@@ -33,7 +33,11 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
             };
         }
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), 30);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
+                30,
+            );
         };
         rome
     });
@@ -415,7 +419,9 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
         let second = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);
         w.set_fallout(worked, 15);
-        w.set_city_population(qin, 4); w.set_city_worked_plots(qin, vec![worked]); w.set_city_locked_plots(qin, vec![worked]);;
+        w.set_city_population(qin, 4);
+        w.set_city_worked_plots(qin, vec![worked]);
+        w.set_city_locked_plots(qin, vec![worked]);
         (
             [bomber, second].map(|unit| Strike {
                 device: Device::Nuclear,

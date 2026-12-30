@@ -91,7 +91,8 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let mut snapshot = sim.snapshot();
     let district = snapshot.board().district(plot(3)).unwrap();
     snapshot
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(district, true);
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_district_pillaged(district, true);
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();
     assert_eq!(

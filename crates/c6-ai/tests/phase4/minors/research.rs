@@ -32,7 +32,9 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
                         w.grant_tech(C, d.kind);
                     }
                 }
-                if before == w.state().players().get(C).unwrap().techs { break; }
+                if before == w.state().players().get(C).unwrap().techs {
+                    break;
+                }
             }
         };
         {
@@ -84,7 +86,8 @@ fn observer_ages_each_type_once_per_activation_and_keeps_an_empty_location() {
     npc_order(&sim, &mut ai);
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    s.world_mut(&mut context).replace_unit_kind(unit, UnitKind::Swordsman);
+    s.world_mut(&mut context)
+        .replace_unit_kind(unit, UnitKind::Swordsman);
     for i in 1..=23 {
         let mut w = s.world_mut(&mut context);
         w.set_turn(1 + 3 * i);

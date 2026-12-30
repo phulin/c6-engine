@@ -74,7 +74,9 @@ pub(super) fn observe(w: &mut WorldMut<'_>, ch: &Change, src: Source, views: &co
     // Preserve callback order for stable ties, with one edit per tribe.
     credits.sort_by_key(|v| v.0);
     for group in credits.chunk_by(|a, b| a.0 == b.0) {
-        for &(_, owner) in group { w.add_tribe_incite_target(group[0].0, owner); }
+        for &(_, owner) in group {
+            w.add_tribe_incite_target(group[0].0, owner);
+        }
     }
     if let Some(id) = scout {
         reports.apply(w, id);

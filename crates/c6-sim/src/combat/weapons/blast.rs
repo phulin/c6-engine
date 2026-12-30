@@ -119,8 +119,12 @@ fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
         }
     }
     for (owner, i, spy) in changes {
-        if let Some(spy)=spy { w.set_spy_escape(owner,i,None); w.set_spy_station(owner,i,spy.station); }
-        else { w.remove_spy(owner,i); }
+        if let Some(spy) = spy {
+            w.set_spy_escape(owner, i, None);
+            w.set_spy_station(owner, i, spy.station);
+        } else {
+            w.remove_spy(owner, i);
+        }
     }
 }
 
@@ -194,7 +198,11 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
                 .get(id)
                 .is_some_and(|c| c.population > count)
         {
-            crate::progression::religion::benefits::change_population(w, id,w.cities().get(id).unwrap().population - count);
+            crate::progression::religion::benefits::change_population(
+                w,
+                id,
+                w.cities().get(id).unwrap().population - count,
+            );
         }
         economy::reassign_citizens(w, id);
     }

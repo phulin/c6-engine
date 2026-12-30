@@ -39,9 +39,7 @@ fn repair_price_controls_credit_on_the_following_library() {
             let city = found(w, A, 7);
             found(w, B, 20);
             {
-                w.grant_tech(A, r.building(BuildingKind::Library)
-                        .prereq_tech
-                        .unwrap())
+                w.grant_tech(A, r.building(BuildingKind::Library).prereq_tech.unwrap())
             };
             economy::complete_item(
                 w,
@@ -52,7 +50,8 @@ fn repair_price_controls_credit_on_the_following_library() {
                 },
             );
             w.add_city_building(city, BuildingKind::AncientWalls);
-            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 70);;
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_outer_hp(city, 70);
             city
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -89,15 +88,22 @@ fn a_full_repair_releases_the_suspended_wall_upgrade() {
         let city = found(w, A, 7);
         found(w, B, 20);
         {
-            w.grant_tech(A, r.building(BuildingKind::MedievalWalls)
-                    .prereq_tech
-                    .unwrap())
+            w.grant_tech(
+                A,
+                r.building(BuildingKind::MedievalWalls).prereq_tech.unwrap(),
+            )
         };
         w.add_city_building(city, BuildingKind::AncientWalls);
         w.set_city_walls(city, 0, 100);
-        w.append_city_suspended_order(city, ProductionOrder {
-            item: upgrade, progress: 8900, cost: 11000, fraction: 0,
-        });
+        w.append_city_suspended_order(
+            city,
+            ProductionOrder {
+                item: upgrade,
+                progress: 8900,
+                cost: 11000,
+                fraction: 0,
+            },
+        );
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

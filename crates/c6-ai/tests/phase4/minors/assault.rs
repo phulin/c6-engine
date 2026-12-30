@@ -8,7 +8,9 @@ fn assault(sim: &mut Simulator, city: CityId, units: Vec<UnitId>) -> NpcDriver {
 fn walled(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 8);
     found(w, B, 21);
-    w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100); w.set_city_strikes_remaining(city, 0);;
+    w.set_city_outer_max_hp(city, 100);
+    w.set_city_outer_hp(city, 100);
+    w.set_city_strikes_remaining(city, 0);
     w.set_highest_ranged_strength(A, 35);
     w.set_active_player(C);
     city
@@ -202,7 +204,8 @@ fn medieval_walls_admit_the_tower_but_skip_the_ram_before_the_siege_volley() {
             let city = walled(w);
             w.add_city_building(city, BuildingKind::AncientWalls);
             w.add_city_building(city, BuildingKind::MedievalWalls);
-            w.set_city_outer_max_hp(city, 200); w.set_city_outer_hp(city, 200);;
+            w.set_city_outer_max_hp(city, 200);
+            w.set_city_outer_hp(city, 200);
             spawn(w, C, UnitKind::Warrior, 7);
             spawn(w, C, UnitKind::Warrior, 9);
             (

@@ -171,7 +171,7 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
     let next = edit(&sim, |w| {
         w.set_turn(sim.state().turn() + 1);
         // An active assault within five suppresses pressure until the garrison is wounded.
-        w.damage_city_hp(f.home, 1);;
+        w.damage_city_hp(f.home, 1);
         let mut u = *sim.state().units().get(old[0]).unwrap();
         u.kind = UnitKind::Catapult;
         u.owner = ROME;
@@ -190,7 +190,7 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
             u.plot = plot;
             w.spawn_unit(u);
             w.set_plot_discovered(actor, plot, true);
-                w.set_plot_visible(actor, plot, true);
+            w.set_plot_visible(actor, plot, true);
         }
     });
     observe(&mut npc, &next);
@@ -282,7 +282,8 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     let (mut npc, sim, id) = war(&duel(), actor);
     let siege = edit(&sim, |w| {
         w.set_turn(sim.state().turn() + 1);
-        w.set_city_outer_max_hp(id, 100); w.set_city_outer_hp(id, 100);;
+        w.set_city_outer_max_hp(id, 100);
+        w.set_city_outer_hp(id, 100);
     });
     let p = observe(&mut npc, &siege).proposal().unwrap();
     assert!(p.operation.siege());
@@ -372,7 +373,8 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
             {
                 w.grant_tech(actor, c6_core::TechKind::Masonry)
             };
-            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100);;
+            w.set_city_outer_max_hp(city, 100);
+            w.set_city_outer_hp(city, 100);
             w.replace_unit_kind(units[0], UnitKind::Archer);
         });
         assert!(
@@ -463,7 +465,7 @@ fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
     assault.proposal.plot = enemy;
     let ops = [NpcOperation::Assault(assault)];
     assert_eq!(reviews.review(&v, c, &reports, &ops).priority(), None);
-    let wounded = edit(&sim, |w| w.damage_city_hp(home, 1););
+    let wounded = edit(&sim, |w| w.damage_city_hp(home, 1));
     let v = PlayerView::from_simulator(&wounded, actor).unwrap();
     assert!(
         reviews

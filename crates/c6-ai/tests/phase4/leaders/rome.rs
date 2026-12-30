@@ -16,8 +16,8 @@ fn setup(w: &mut WorldMut<'_>) {
     };
     w.set_leader(B, Some(Leader::QinShiHuang));
     for i in 0..w.board().plot_count() {
-            w.set_plot_discovered(A, c6_core::PlotId::new((i) as u32), true);
-        };
+        w.set_plot_discovered(A, c6_core::PlotId::new((i) as u32), true);
+    }
 }
 
 #[test]
@@ -258,18 +258,30 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         let old = spawn(w, A, UnitKind::Warrior, 3);
         {
             w.set_gold(A, 26000);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 10);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                10,
+            );
         };
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
         {
             w.grant_tech(A, TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 9);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                9,
+            );
         };
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 10)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                10,
+            )
         };
         old
     });

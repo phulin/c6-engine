@@ -106,3 +106,9 @@ impl WorldMut<'_> {
         self.state.refresh_city(id);
     }
 }
+impl WorldMut<'_> {
+    pub fn set_city_identity_liberator(&mut self,id:CityId,liberator:Option<PlayerId>){
+        self.state.cities.get_mut(id).unwrap().identity.liberator=liberator;
+        self.state.touch_city(id);
+    }
+}

@@ -31,13 +31,7 @@ pub(crate) fn establish_post(
     }
     let owner = c.owner;
     let plot = c.plot;
-    {
-        w.try_edit_player(actor, |p| {
-            if !p.trading_post_reports.contains(&(city, plot)) {
-                p.trading_post_reports.push((city, plot));
-            }
-        });
-    }
+    w.record_trading_post_report(actor, city, plot);
     w.set_city_trading_post(city, actor, true);
     crate::progression::ages::exploration::post(w, actor, city, owner);
     Some(plot)

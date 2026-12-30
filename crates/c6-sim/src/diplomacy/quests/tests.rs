@@ -233,7 +233,7 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(A, |player| player.set_envoys_available(3));
+    w.set_envoys_available(A, 3);
     assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
     let city = home(&w, A);
     economy::construction::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Archer));
@@ -258,7 +258,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
-    w.edit_player(A, |player| player.trade_capacity = 1);
+    w.set_trade_capacity(A, 1);
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(&mut w, A);
@@ -279,7 +279,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     assert_eq!(pool[0], [Quest::ConvertCapital(religion)]);
     assert!(pool[1].is_empty());
     assign(&mut w, A, Quest::ConvertCapital(religion));
-    progression::religion::benefits::add_pressure(&mut w,dest,None,religion,500*256);
+    progression::religion::benefits::add_pressure(&mut w, dest, None, religion, 500 * 256);
     assert_eq!(w.state().effective_envoys(A, M), 2);
     assert_eq!(w.state().effective_envoys(B, M), 0);
 }
@@ -312,9 +312,7 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
     assign(&mut w, A, Quest::Eureka(TechKind::Writing));
     assign(&mut w, B, Quest::Inspiration(CivicKind::Craftsmanship));
     progression::grant_technology(&mut w, A, TechKind::Writing);
-    w.edit_player(B, |player| {
-        player.set_current_civic(Some(CivicKind::Craftsmanship))
-    });
+    w.set_current_civic(B, Some(CivicKind::Craftsmanship));
     progression::credit_culture(&mut w, B, 50000);
     assert!(w.state().quests().active().is_empty());
     assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
@@ -343,7 +341,7 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
             .contains(&Quest::SendTradeRoute)
     };
     for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
-        w.edit_player(actor, |player| player.trade_capacity = 1);
+        w.set_trade_capacity(actor, 1);
         crate::visibility::survey_world(&mut w, actor);
         let trader = spawn_unit(&mut w, actor, UnitKind::Trader, start, None);
         let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
@@ -430,7 +428,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
-    w.edit_player(A, |player| player.trade_capacity = 1);
+    w.set_trade_capacity(A, 1);
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();

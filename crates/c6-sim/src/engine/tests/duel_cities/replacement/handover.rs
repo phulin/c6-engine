@@ -417,10 +417,12 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     {
         w.grant_tech(ROME, TechKind::BronzeWorking)
     };
-    { w.push_congress_resolution(Resolution {
+    {
+        w.push_congress_resolution(Resolution {
             target: Target::Borders(ROME),
             support: true,
-        }); };
+        });
+    };
     economy::complete_item(
         &mut w,
         city,

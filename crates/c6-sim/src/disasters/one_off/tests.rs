@@ -123,9 +123,10 @@ fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
         w.set_climate_totals(None, 0, 768, 3280, 0);
         w.set_climate_account_totals(actor, 32, 19, 1000);
         for (turn, plot) in [(12, 10), (13, 11), (14, 12)] {
-            let mut event=Occurrence::new(turn,Source::ForestFire,Severity::Major,PlotId::new(plot));
-            event.end_turn=turn+9;
-            w.record_disaster(event,None,true);
+            let mut event =
+                Occurrence::new(turn, Source::ForestFire, Severity::Major, PlotId::new(plot));
+            event.end_turn = turn + 9;
+            w.record_disaster(event, None, true);
         }
     };
     w.set_feature(PlotId::new(12), Feature::Woods);

@@ -124,9 +124,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     w.set_era(owner, starting_era);
     // SetStartingEra dispatches even for an Ancient start. This signal
     // precedes founding and the first activation's research-based update.
-    w.edit_player(owner, |player| {
-        player.set_computer_difficulty(Some(difficulty))
-    });
+    w.set_computer_difficulty(owner, Some(difficulty));
 
     let mut foreign = Vec::new();
     let mut members = Vec::new();

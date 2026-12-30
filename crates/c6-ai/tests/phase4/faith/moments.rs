@@ -47,8 +47,17 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
         assert_eq!([score(w, A), score(w, B)], [2, 1]);
         let first = establish(w, A, a);
         let other = establish(w, B, b);
-        w.set_religion_belief(first, c6_rules::BeliefKind::Enhancer, Some(belief("scripture"))); w.set_religion_belief(first, c6_rules::BeliefKind::Worship, Some(belief("mosque")));
-        w.set_religion_belief(other, c6_rules::BeliefKind::Enhancer, Some(belief("holy_order")));
+        w.set_religion_belief(
+            first,
+            c6_rules::BeliefKind::Enhancer,
+            Some(belief("scripture")),
+        );
+        w.set_religion_belief(first, c6_rules::BeliefKind::Worship, Some(belief("mosque")));
+        w.set_religion_belief(
+            other,
+            c6_rules::BeliefKind::Enhancer,
+            Some(belief("holy_order")),
+        );
         w.set_active_player(B);
         let u = spawn(w, B, UnitKind::Apostle, 17);
         w.set_unit_religion(u, Some(other));
@@ -91,12 +100,17 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
     let mut w = state.world_mut(&mut context);
     w.set_war(A, B, true);
     for (evict, expected) in [(false, 9), (false, 9), (true, 11)] {
-        if evict { w.remove_city_religion_pressure(target, rival, 100); }
+        if evict {
+            w.remove_city_religion_pressure(target, rival, 100);
+        }
         w.add_city_religion_pressure(target, rival, 500);
         let city = w.state().cities().get(target).unwrap();
         let n = city.pressure_q8(rival) - city.pressure_q8(faith) - 256;
         w.add_city_pressure_q8(target, faith, n);
-        assert_eq!(w.state().cities().get(target).unwrap().majority_religion(), Some(rival));
+        assert_eq!(
+            w.state().cities().get(target).unwrap().majority_religion(),
+            Some(rival)
+        );
         religion::settle_passive_pressure(&mut w, A);
         assert_eq!(
             w.state().cities().get(target).unwrap().majority_religion(),
@@ -121,7 +135,10 @@ fn population_loss_can_initiate_a_faith_and_free_cities_give_no_war_moment() {
                 w.set_city_population(target, 5);
                 w.add_city_religion_pressure(target, second, 250);
                 w.add_city_religion_pressure(target, first, 250);
-                assert_eq!(w.state().cities().get(target).unwrap().majority_religion(), None);
+                assert_eq!(
+                    w.state().cities().get(target).unwrap().majority_religion(),
+                    None
+                );
                 assert!(economy::credit_food(w, target, -1));
                 assert_eq!(score(w, A), if age.is_golden() { 0 } else { 2 });
                 assert!(w.state().cities().get(target).unwrap().initiated(first));

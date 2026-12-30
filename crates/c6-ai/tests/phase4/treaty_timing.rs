@@ -99,7 +99,11 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
                 w.add_free_luxury(A, ResourceKind::Silk, 1)
             };
             {
-                w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 6)
+                w.set_resource_stock(
+                    B,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    6,
+                )
             };
             (city, spawn(w, A, UnitKind::Warrior, 11))
         });
@@ -351,7 +355,11 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
             w.add_free_luxury(A, ResourceKind::Silk, 1)
         };
         {
-            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 6)
+            w.set_resource_stock(
+                B,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                6,
+            )
         };
     });
     replay(
@@ -502,7 +510,9 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
         w.set_war(A, B, true);
         for (id, owner, previous) in [(b, B, A), (first, A, B), (last, A, B)] {
             w.transfer_city(id, owner);
-            w.set_city_occupied(id, true); w.set_city_owner_before_occupation(id, Some(previous)); w.set_city_occupation_grievances(id, vec![(previous, 20)]);;
+            w.set_city_occupied(id, true);
+            w.set_city_owner_before_occupation(id, Some(previous));
+            w.set_city_occupation_grievances(id, vec![(previous, 20)]);
         }
         [first, last, b]
     });
@@ -542,11 +552,7 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
 
 #[test]
 fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
-    let (mut sim, ()) = partners(|w| {
-        {
-            w.add_free_luxury(A, ResourceKind::Silk, 1)
-        }
-    });
+    let (mut sim, ()) = partners(|w| w.add_free_luxury(A, ResourceKind::Silk, 1));
     let give = Payment {
         gold: 3,
         resources: vec![(ResourceKind::Silk, 1)],

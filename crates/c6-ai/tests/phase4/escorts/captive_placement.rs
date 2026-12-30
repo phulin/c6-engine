@@ -181,7 +181,8 @@ fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_v
             let city = found(w, C, 8);
             w.transfer_city(city, B);
             w.set_alive(C, false);
-            w.set_city_hp(city, 1); w.set_city_original_capital(city, false);;
+            w.set_city_hp(city, 1);
+            w.set_city_original_capital(city, false);
             w.set_met(A, B);
             w.set_war(A, B, true);
             let escort = spawn(w, B, UnitKind::Warrior, 8);

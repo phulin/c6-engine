@@ -157,7 +157,11 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         w.set_unit_hp(flight, 70);
         {
             w.change_reserved_resource(A, ResourceKind::Aluminum, 30);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 10);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
+                10,
+            );
             w.set_gold(A, 100000);
         };
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
@@ -268,7 +272,11 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
             w.add_free_luxury(A, ResourceKind::Toys, 1)
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1)
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                1,
+            )
         };
         economy::power::settle(w, A);
         (home, near)

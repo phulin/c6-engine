@@ -215,7 +215,14 @@ pub(crate) fn grant_at_origin(
         && extra > 0
     {
         {
-            world.set_unit_stored_promotions(unit, world.state().unit_grants(unit).stored_promotions.saturating_add(extra))
+            world.set_unit_stored_promotions(
+                unit,
+                world
+                    .state()
+                    .unit_grants(unit)
+                    .stored_promotions
+                    .saturating_add(extra),
+            )
         };
     }
     if matches!(

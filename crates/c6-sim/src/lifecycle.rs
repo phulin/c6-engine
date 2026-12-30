@@ -215,7 +215,13 @@ pub(crate) fn create_city(
     crate::diplomacy::loyalty::refresh_trend(world, city_id);
     economy::district_cost::refresh_all(world, actor);
     if let Some(rel) = colonization {
-        let amount=world.cities().get(city_id).unwrap().pressure_needed_q8(rel).saturating_mul(2);crate::progression::religion::benefits::add_pressure(world,city_id,None,rel,amount);
+        let amount = world
+            .cities()
+            .get(city_id)
+            .unwrap()
+            .pressure_needed_q8(rel)
+            .saturating_mul(2);
+        crate::progression::religion::benefits::add_pressure(world, city_id, None, rel, amount);
     }
     gossip::notify(world, Gossip::Settled(city_id), actor, None);
     if first_acquisition {

@@ -4,7 +4,10 @@ use c6_rules::Era;
 
 fn neutral(w: &mut WorldMut<'_>, city: CityId) {
     let net = economy::city_net_amenities(stock_rules(), w.state(), city);
-    w.set_city_luxury_amenities(city, w.cities().get(city).unwrap().luxury_amenities - net as i16);
+    w.set_city_luxury_amenities(
+        city,
+        w.cities().get(city).unwrap().luxury_amenities - net as i16,
+    );
 }
 
 #[test]

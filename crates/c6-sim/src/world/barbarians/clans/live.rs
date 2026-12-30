@@ -143,8 +143,8 @@ pub(super) fn steal(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
                     // catches up. Drawing it again still restarts the clock.
                     let speed = w.state().game_speed();
                     let variance = speed.adjust(10) as u32;
-                    let cooldown = speed.adjust(20) - (variance / 2) as i32
-                        + w.draw_gameplay(variance) as i32;
+                    let cooldown =
+                        speed.adjust(20) - (variance / 2) as i32 + w.draw_gameplay(variance) as i32;
                     if !clan.stolen.contains(tech.index()) {
                         w.record_clan_technology_theft(id, tech, cooldown);
                     } else {

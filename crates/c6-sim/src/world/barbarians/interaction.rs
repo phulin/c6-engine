@@ -101,7 +101,7 @@ pub(crate) fn apply(
     // share the moved flag and retain their individual balances.
     crate::movement::finish_preserving_activity(w, unit);
     if let Some((id, gold)) = raid {
-        w.edit_player(actor, |player| player.gold += 100 * gold);
+        w.change_gold(actor, 100 * gold);
         let turn = w.state().turn();
         w.record_clan_raid(id, actor, turn);
     } else {
@@ -131,12 +131,7 @@ pub(super) fn rewards(w: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, tribe
             if r.tech(tech).has_boost {
                 boost_tech(w, actor, tech);
             } else {
-                w.try_edit_player(actor, |p| {
-                    if !p.has_tech(tech) {
-                        // Without a Boost row the flag is silent.
-                        p.tech_boosts.insert(tech.index());
-                    }
-                });
+                w.record_silent_tech_boost(actor, tech);
             }
         }
     }

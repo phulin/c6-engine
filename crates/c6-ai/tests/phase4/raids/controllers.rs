@@ -25,7 +25,15 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
             w.set_unit_tribe(id, Some(tribe));
         }
         spawn(w, A, UnitKind::Builder, 9);
-        w.launch_tribe_expedition(tribe, target(city), true, vec![guard, ally], ExpeditionProgress::Assembled); w.add_tribe_delivered_report(tribe, target(city)); w.set_tribe_boldness(tribe, 40);
+        w.launch_tribe_expedition(
+            tribe,
+            target(city),
+            true,
+            vec![guard, ally],
+            ExpeditionProgress::Assembled,
+        );
+        w.add_tribe_delivered_report(tribe, target(city));
+        w.set_tribe_boldness(tribe, 40);
         for x in 8..=12 {
             let m =
                 c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
@@ -161,7 +169,8 @@ fn assault_recruitment_precedes_a_report_and_the_messenger_exits_formation_first
         let worker = spawn(w, C, UnitKind::Builder, 11);
         w.link_escort(scout, worker);
         let (assault, _) = camp(w, 16, 17);
-        w.set_tribe_boldness(assault, 25); w.add_tribe_raid_report(assault, target(city));
+        w.set_tribe_boldness(assault, 25);
+        w.add_tribe_raid_report(assault, target(city));
         (scout, assault)
     });
     let mut ai = NpcDriver::new();
@@ -186,11 +195,18 @@ fn a_reporting_member_cannot_verify_a_raid_arrival_or_return() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (id, scout) = camp(w, 14, if returning { 13 } else { 5 });
-            w.set_tribe_report(id, Some(target(city))); w.launch_tribe_expedition(id, target(city), false, vec![scout], if returning {
-                        ExpeditionProgress::Returning
-                    } else {
-                        ExpeditionProgress::Recruited
-                    });
+            w.set_tribe_report(id, Some(target(city)));
+            w.launch_tribe_expedition(
+                id,
+                target(city),
+                false,
+                vec![scout],
+                if returning {
+                    ExpeditionProgress::Returning
+                } else {
+                    ExpeditionProgress::Recruited
+                },
+            );
             id
         });
         let cmd = Command::Raid(if returning {
@@ -215,11 +231,17 @@ fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threaten
             let archer = spawn(w, C, UnitKind::Archer, x);
             w.set_unit_tribe(archer, Some(id));
             spawn(w, A, UnitKind::Warrior, x + 1);
-            w.launch_tribe_expedition(id, target(city), assault, vec![archer], if assault {
-                        ExpeditionProgress::Assembled
-                    } else {
-                        ExpeditionProgress::Recruited
-                    });
+            w.launch_tribe_expedition(
+                id,
+                target(city),
+                assault,
+                vec![archer],
+                if assault {
+                    ExpeditionProgress::Assembled
+                } else {
+                    ExpeditionProgress::Recruited
+                },
+            );
             archer
         })
     });
@@ -299,7 +321,9 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
             w.record_capture(civilian, A);
             w.record_barbarian_capture(civilian, guard);
             w.link_escort(guard, civilian);
-            w.set_tribe_kind(tribe, TribeKind::Cavalry); w.add_tribe_raid_report(tribe, target(city)); w.set_tribe_boldness(tribe, 40);
+            w.set_tribe_kind(tribe, TribeKind::Cavalry);
+            w.add_tribe_raid_report(tribe, target(city));
+            w.set_tribe_boldness(tribe, 40);
             (tribe, civilian, recruits)
         });
         let guard = recruits[0];
@@ -361,7 +385,9 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         w.record_capture(civilian, A);
         w.record_barbarian_capture(civilian, guard);
         w.link_escort(guard, civilian);
-        w.set_tribe_kind(tribe, TribeKind::Cavalry); w.add_tribe_delivered_report(tribe, target(city)); w.set_tribe_boldness(tribe, 40);
+        w.set_tribe_kind(tribe, TribeKind::Cavalry);
+        w.add_tribe_delivered_report(tribe, target(city));
+        w.set_tribe_boldness(tribe, 40);
         (tribe, guard, civilian, horseman, archer)
     });
     let order = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe, recruits });
@@ -371,12 +397,16 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     for leader in [guard, civilian] {
         let mut state = sim.snapshot();
         {
-                state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_standing_order(leader, c6_sim::state::StandingOrder::MoveTo {
-                    destination: plot(12),
-                    allow_attack: false,
-                });
-            };
+            state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_unit_standing_order(
+                    leader,
+                    c6_sim::state::StandingOrder::MoveTo {
+                        destination: plot(12),
+                        allow_attack: false,
+                    },
+                );
+        };
         let mut marching = resume(state);
         marching.execute(C, order(vec![horseman, archer])).unwrap();
         let camp = &marching.state().tribes()[tribe.index()];
@@ -431,7 +461,8 @@ fn an_assault_cannot_recapture_a_newly_assigned_guard() {
         for &uid in available.iter().chain([&guard]) {
             w.set_unit_tribe(uid, Some(tribe));
         }
-        w.set_tribe_kind(tribe, TribeKind::Melee); w.begin_tribe_muster(tribe, target(city), 1, true);
+        w.set_tribe_kind(tribe, TribeKind::Melee);
+        w.begin_tribe_muster(tribe, target(city), 1, true);
         w.record_capture(civilian, A);
         w.record_barbarian_capture(civilian, guard);
         (tribe, guard, available)

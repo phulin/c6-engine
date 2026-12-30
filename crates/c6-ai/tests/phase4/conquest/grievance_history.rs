@@ -13,10 +13,12 @@ fn return_uses_current_resolution_on_original_penalty_then_clips_to_net() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        { w.push_congress_resolution(Resolution {
+        {
+            w.push_congress_resolution(Resolution {
                 target: Target::Grievances(B),
                 support,
-            }); };
+            });
+        };
         w.set_city_name(city, "Renamed".into());
         let sim = reload(&Simulator::from_snapshot(state), A, 11);
         let mut proposal = terms(&sim);
@@ -158,7 +160,10 @@ fn conquest_reports_the_defender_but_disposition_charges_the_preoccupation_owner
         }
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.set_city_hp(city, 1); w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(d)); w.set_city_occupation_grievances(city, vec![(C, 42)]);;
+        w.set_city_hp(city, 1);
+        w.set_city_occupied(city, true);
+        w.set_city_owner_before_occupation(city, Some(d));
+        w.set_city_occupation_grievances(city, vec![(C, 42)]);
         w.begin_war(A, B, WarCause::Formal);
         w.begin_war(A, d, WarCause::Holy);
         w.set_met(A, C);
@@ -211,7 +216,9 @@ fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_cit
         let later = found(w, B, 17);
         for (city, charge) in [(later, 34), (earlier, 11)] {
             w.transfer_city(city, A);
-            w.set_city_owner_before_occupation(city, Some(B)); w.set_city_occupied(city, true); w.set_city_occupation_grievances(city, vec![(B, charge)]);;
+            w.set_city_owner_before_occupation(city, Some(B));
+            w.set_city_occupied(city, true);
+            w.set_city_occupation_grievances(city, vec![(B, charge)]);
         }
         w.set_city_hp(capital, 1);
         w.begin_war(A, B, WarCause::Formal);

@@ -3,152 +3,6 @@ use super::WorldMut;
 use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
 use c6_rules::{CityState, Difficulty};
 impl WorldMut<'_> {
-    pub fn set_gold(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_gold(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_gold_precise(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_gold_precise(value);
-        self.state.touch_player(id);
-    }
-    pub fn change_gold(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .change_gold(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_faith(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_faith(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_faith_precise(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_faith_precise(value);
-        self.state.touch_player(id);
-    }
-    pub fn change_faith(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .change_faith(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_lifetime_culture(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_lifetime_culture(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_lifetime_culture_precise(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_lifetime_culture_precise(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_science_overflow(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_science_overflow(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_science_overflow_precise(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_science_overflow_precise(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_culture_overflow(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_culture_overflow(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_culture_overflow_precise(&mut self, id: PlayerId, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_culture_overflow_precise(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_tech_progress_precise(&mut self, id: PlayerId, kind: usize, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_tech_progress_precise(kind, value);
-        self.state.touch_player(id);
-    }
-    pub fn set_civic_progress_precise(&mut self, id: PlayerId, kind: usize, value: i64) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_civic_progress_precise(kind, value);
-        self.state.touch_player(id);
-    }
-    
-    
-    pub fn set_current_tech(&mut self, id: PlayerId, value: Option<TechKind>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_current_tech(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_current_civic(&mut self, id: PlayerId, value: Option<CivicKind>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_current_civic(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_tech_queue(&mut self, id: PlayerId, value: &[TechKind]) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_tech_queue(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_civic_queue(&mut self, id: PlayerId, value: &[CivicKind]) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_civic_queue(value);
-        self.state.touch_player(id);
-    }
     pub fn complete_tech(&mut self, id: PlayerId, value: TechKind) {
         self.state
             .players
@@ -165,28 +19,7 @@ impl WorldMut<'_> {
             .complete_civic(value);
         self.refresh_player_effects(id);
     }
-    pub fn set_government(&mut self, id: PlayerId, value: GovernmentKind) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_government(value);
-        self.refresh_player_effects(id);
-    }
-    pub fn set_active_policies(&mut self, id: PlayerId, value: Vec<PolicyKind>) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.active_policies_mut().clone_from(&value);
-        self.refresh_player_effects(id);
-    }
-    pub fn add_active_policy(&mut self, id: PlayerId, value: PolicyKind) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .active_policies_mut()
-            .push(value);
-        self.refresh_player_effects(id);
-    }
+
     pub fn extend_active_policies(
         &mut self,
         id: PlayerId,
@@ -200,15 +33,7 @@ impl WorldMut<'_> {
             .extend(value);
         self.refresh_player_effects(id);
     }
-    pub fn clear_active_policies(&mut self, id: PlayerId) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .active_policies_mut()
-            .clear();
-        self.refresh_player_effects(id);
-    }
+
     pub fn set_city_state_identity(&mut self, id: PlayerId, value: Option<CityState>) {
         self.state
             .players
@@ -217,22 +42,7 @@ impl WorldMut<'_> {
             .city_state = value;
         self.refresh_player_effects(id);
     }
-    pub fn set_diplomatic_favor(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .diplomatic_favor = value;
-        self.state.touch_player(id);
-    }
-    pub fn change_diplomatic_favor(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .change_diplomatic_favor(value);
-        self.state.touch_player(id);
-    }
+
     pub fn set_diplomatic_victory_points(&mut self, id: PlayerId, value: i32) {
         self.state
             .players
@@ -241,46 +51,7 @@ impl WorldMut<'_> {
             .diplomatic_victory_points = value;
         self.state.touch_player(id);
     }
-    pub fn set_envoys_available(&mut self, id: PlayerId, value: u16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_envoys_available(value);
-        self.state.touch_player(id);
-    }
-    pub fn set_governor_titles(&mut self, id: PlayerId, value: u8) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_governor_titles(value);
-        self.refresh_player_effects(id);
-    }
-    pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_human_difficulty(value);
-        self.refresh_player_effects(id);
-    }
-    pub fn set_computer_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_computer_difficulty(value);
-        self.refresh_player_effects(id);
-    }
-    pub fn set_trade_capacity(&mut self, id: PlayerId, value: u8) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .trade_capacity = value;
-        self.state.touch_player(id);
-    }
+
     pub fn set_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
         self.state
             .players
@@ -294,31 +65,7 @@ impl WorldMut<'_> {
         p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
         self.state.touch_player(id);
     }
-    pub fn change_reserved_resource(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .change_reserved_resource(kind, value);
-        self.state.touch_player(id);
-    }
-    pub fn set_free_luxuries(&mut self, id: PlayerId, value: Vec<(ResourceKind, u8)>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .free_luxuries = value;
-        self.refresh_player_effects(id);
-    }
-    pub fn add_free_luxury(&mut self, id: PlayerId, kind: ResourceKind, count: u8) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .free_luxuries
-            .push((kind, count));
-        self.refresh_player_effects(id);
-    }
+
     pub fn set_power_fuel(&mut self, id: PlayerId, value: Vec<(ResourceKind, i32)>) {
         self.state
             .players
@@ -359,16 +106,7 @@ impl WorldMut<'_> {
             .policy_unlocked_this_turn = value;
         self.refresh_player_effects(id);
     }
-    pub fn set_last_policy_change(&mut self, id: PlayerId, value: Option<u32>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .last_policy_change = value;
-        self.refresh_player_effects(id);
-    }
-    
-    
+
     pub fn set_start_plot(&mut self, id: PlayerId, value: Option<c6_core::PlotId>) {
         self.state
             .players
@@ -417,22 +155,7 @@ impl WorldMut<'_> {
         self.refresh_player_effects(id);
         inserted
     }
-    pub fn set_cumulative_tourism(&mut self, id: PlayerId, target: PlayerId, value: i64) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.cumulative_tourism
-            .resize(p.cumulative_tourism.len().max(target.index() + 1), 0);
-        p.cumulative_tourism[target.index()] = value;
-        self.state.touch_player(id);
-    }
-    pub fn set_space_stage(&mut self, id: PlayerId, value: u8) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .space
-            .space_stage = value;
-        self.state.touch_player(id);
-    }
+
     pub fn set_expedition_distance(&mut self, id: PlayerId, value: u16) {
         self.state
             .players
@@ -459,15 +182,7 @@ impl WorldMut<'_> {
             .save_score(turn, score);
         self.state.touch_player(id);
     }
-    pub fn clear_research_reports(&mut self, id: PlayerId) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .research_reports
-            .clear();
-        self.state.touch_player(id);
-    }
+
     pub fn enable_tech_boost(&mut self, id: PlayerId, index: usize) {
         self.state
             .players
@@ -501,23 +216,7 @@ impl WorldMut<'_> {
             .launched_inquisition = value;
         self.state.touch_player(id);
     }
-    pub fn record_training(&mut self, id: PlayerId, kind: c6_core::UnitKind) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .record_training(kind);
-        self.state.touch_player(id);
-    }
 
-    pub fn set_policy_slots(&mut self, id: PlayerId, value: &[crate::state::PolicyPlacement]) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .set_policy_slots(value);
-        self.refresh_player_effects(id);
-    }
     pub fn set_tech_progress(&mut self, id: PlayerId, index: usize, value: i32) {
         self.state
             .players
@@ -543,15 +242,7 @@ impl WorldMut<'_> {
             .last_domestic = value;
         self.state.touch_player(id);
     }
-    pub fn set_tourism_departed(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tourism
-            .departed = value;
-        self.state.touch_player(id);
-    }
+
     pub fn set_tourism_last_visitors(&mut self, id: PlayerId, value: i32) {
         self.state
             .players
@@ -644,11 +335,7 @@ impl WorldMut<'_> {
             p.cumulative_tourism[target.index()].saturating_add(value);
         self.state.touch_player(id);
     }
-    pub fn change_influence_points(&mut self, id: PlayerId, value: i32) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.influence_points = p.influence_points.saturating_add(value);
-        self.state.touch_player(id);
-    }
+
     pub fn set_revived_player_index(&mut self, id: PlayerId, index: usize, value: bool) {
         let p = self.state.players.get_mut(id).expect("live player");
         if value {
@@ -704,28 +391,7 @@ impl WorldMut<'_> {
             .resize(len, value);
         self.state.touch_player(id);
     }
-    pub fn change_government(
-        &mut self,
-        id: PlayerId,
-        gov: GovernmentKind,
-        turn: u32,
-        pending: Option<crate::state::Anarchy>,
-    ) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .change_government(gov, turn, pending);
-        self.refresh_player_effects(id);
-    }
-    pub fn enact_policy(&mut self, id: PlayerId, policy: PolicyKind) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .enact_policy(policy);
-        self.refresh_player_effects(id);
-    }
+
     pub fn clear_strategic_stock(&mut self, id: PlayerId) {
         self.state
             .players

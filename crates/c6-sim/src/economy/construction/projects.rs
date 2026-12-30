@@ -59,7 +59,13 @@ pub(super) fn register(world: &mut WorldMut<'_>, city: CityId, building: Buildin
         return;
     };
     let plot = plant.plot;
-    world.register_reactor(Reactor { city, building, plot, age: 0, last_accident_turn: None });
+    world.register_reactor(Reactor {
+        city,
+        building,
+        plot,
+        age: 0,
+        last_accident_turn: None,
+    });
 }
 
 pub(super) fn finish(
@@ -72,7 +78,7 @@ pub(super) fn finish(
     let rules = world.rules();
     // PostCreateProject increments the owner's count before dispatching
     // completion effects, including on repeated advances and free grants.
-    world.edit_player(owner, |player| player.record_project(kind));
+    world.record_project(owner, kind);
     let pdef = rules.project(kind);
     if let Some((_, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind)) {
         super::products::finish(world, city_id, product);
@@ -92,7 +98,7 @@ pub(super) fn finish(
         })
     {
         super::completion_yields(world, city_id, c6_rules::SpaceProject::ROCKET_COST, false);
-        world.edit_player(owner, |player| player.record_building_construction());
+        world.record_building_construction(owner);
         crate::diplomacy::agendas::structure(world, city_id);
     }
     if rules

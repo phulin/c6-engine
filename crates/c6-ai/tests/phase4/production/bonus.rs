@@ -92,16 +92,22 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     let yields = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(3), Some(A));
     assert_eq!(yields(&w), Yields::whole(1, 1, 2, 0, 0, 0));
     {
-        w.grant_civic(A, r.civics
+        w.grant_civic(
+            A,
+            r.civics
                 .iter()
                 .find(|c| c.key == "mercantilism")
                 .unwrap()
-                .kind);
-        w.grant_tech(A, r.techs
+                .kind,
+        );
+        w.grant_tech(
+            A,
+            r.techs
                 .iter()
                 .find(|t| t.key == "synthetic_materials")
                 .unwrap()
-                .kind);
+                .kind,
+        );
     };
     assert_eq!(yields(&w), Yields::whole(2, 2, 4, 0, 0, 0));
     w.set_improvement_pillaged(plot(3), true);

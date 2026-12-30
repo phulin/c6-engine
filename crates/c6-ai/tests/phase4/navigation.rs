@@ -73,7 +73,7 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
         w.remember_plot(A, plot(i), m);
     }
     w.clear_visible(A);
-        w.set_plot_visible(A, plot(3), true);
+    w.set_plot_visible(A, plot(3), true);
     w.set_terrain(plot(7), Terrain::Mountain, false);
     spawn(&mut w, B, UnitKind::Warrior, 5);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();

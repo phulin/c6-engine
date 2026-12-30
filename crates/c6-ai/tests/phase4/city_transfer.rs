@@ -231,18 +231,18 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         insert(w, id, DistrictKind::TheaterSquare, plot(9), true);
         w.add_city_building(id, BuildingKind::Amphitheater);
         w.insert_work(Work {
-                relic: None,
-                authorship: None,
-                artifact: None,
-                kind: WorkKind::Writing,
-                creator: UnitId::new(51),
-                slot: Slot {
-                    city: id,
-                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Amphitheater),
-                    index: 1,
-                },
-                movable_on: 15,
-            });
+            relic: None,
+            authorship: None,
+            artifact: None,
+            kind: WorkKind::Writing,
+            creator: UnitId::new(51),
+            slot: Slot {
+                city: id,
+                venue: c6_sim::state::works::Venue::Building(BuildingKind::Amphitheater),
+                index: 1,
+            },
+            movable_on: 15,
+        });
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
@@ -267,21 +267,22 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
     let (sim, city) = conquer(|w, id| {
         for (x, pop, occupied) in [(12, 9, true), (16, 5, false), (20, 5, false)] {
             let seat = found(w, B, x);
-            w.set_city_population(seat, pop); w.set_city_occupied(seat, occupied);;
+            w.set_city_population(seat, pop);
+            w.set_city_occupied(seat, occupied);
         }
         w.insert_work(Work {
-                relic: None,
-                authorship: None,
-                artifact: None,
-                kind: WorkKind::Art,
-                creator: UnitId::new(42),
-                slot: Slot {
-                    city: id,
-                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
-                    index: 0,
-                },
-                movable_on: 8,
-            });
+            relic: None,
+            authorship: None,
+            artifact: None,
+            kind: WorkKind::Art,
+            creator: UnitId::new(42),
+            slot: Slot {
+                city: id,
+                venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
+                index: 0,
+            },
+            movable_on: 8,
+        });
     });
     let s = sim.state();
     let former = s.cities().get(city).unwrap();

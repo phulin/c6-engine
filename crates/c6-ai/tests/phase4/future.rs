@@ -110,9 +110,10 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
         {
-                state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::new(idx as u16))
-            };
+            state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .grant_tech(A, TechKind::new(idx as u16))
+        };
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.technology_node(tech), Some(node));
@@ -251,7 +252,10 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
     let (favor, titles) = {
         w.set_techs(A, prereqs.0);
         w.set_civics(A, prereqs.1);
-        (w.state().players().get(A).unwrap().diplomatic_favor, w.state().players().get(A).unwrap().governor_titles)
+        (
+            w.state().players().get(A).unwrap().diplomatic_favor,
+            w.state().players().get(A).unwrap().governor_titles,
+        )
     };
     for n in 1..=3 {
         assert!(progression::can_research_tech(r, w.state(), A, tech.kind));
@@ -399,7 +403,8 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         let parent = &r.civics[index];
         assert_eq!(parent.era, Era::Future);
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(B, parent.kind);
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_civic(B, parent.kind);
         let restored = Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         );

@@ -559,9 +559,7 @@ fn automatic_theme_applies_to_full_two_slot_wonder_only() {
     });
     create(&mut s, writer);
     assert_eq!(output(&s), (800, 8));
-    s = advance(&s, s.state().turn() + 1, |w| {
-        w.set_leader(A, None)
-    });
+    s = advance(&s, s.state().turn() + 1, |w| w.set_leader(A, None));
     assert_eq!(output(&s), (400, 4));
 }
 
@@ -647,18 +645,18 @@ fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
             let id = WorkId { person, ordinal };
             w.record_created_work(id);
             w.insert_work(Work {
-                    authorship: Some(Authorship {
-                        id,
-                        origin: B,
-                        turn,
-                    }),
-                    slot: slot(index as u8),
-                    creator: UnitId::NONE,
-                    kind: WorkKind::Art,
-                    artifact: None,
-                    relic: None,
-                    movable_on: turn + 10,
-                });
+                authorship: Some(Authorship {
+                    id,
+                    origin: B,
+                    turn,
+                }),
+                slot: slot(index as u8),
+                creator: UnitId::NONE,
+                kind: WorkKind::Art,
+                artifact: None,
+                relic: None,
+                movable_on: turn + 10,
+            });
         }
         (slot(0), slot(1))
     });

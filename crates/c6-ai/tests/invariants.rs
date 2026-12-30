@@ -188,7 +188,11 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             {
                 w.set_faith(p0, 3000);
                 w.set_gold(p0, 30_000);
-                w.set_resource_stock(p0, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_resource_stock(
+                    p0,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    20,
+                );
                 w.set_governor_titles(p0, 1);
             };
         }
@@ -436,8 +440,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         let prophet = w.spawn_unit(mk(p0, UnitKind::GreatProphet, hs_plot, 1));
         w.set_met(p0, p1);
         for i in 0..w.board().plot_count() {
-                w.set_plot_discovered(p0, c6_core::PlotId::new((i) as u32), true);
-            };
+            w.set_plot_discovered(p0, c6_core::PlotId::new((i) as u32), true);
+        }
         (p0, p1, trader, prophet, c1)
     };
     let _ = p1;

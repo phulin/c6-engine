@@ -317,7 +317,9 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
             let building = r.archaeology.unwrap().museum;
             w.add_city_building(city, building);
             for index in 0..2 {
-                w.add_city_work(city, Work {
+                w.add_city_work(
+                    city,
+                    Work {
                         relic: None,
                         authorship: None,
                         artifact: Some(c6_sim::state::archaeology::Artifact {
@@ -340,7 +342,8 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
                             index,
                         },
                         movable_on: 0,
-                    });
+                    },
+                );
             }
         },
     );
@@ -367,12 +370,16 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     );
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_queue(city, vec![c6_sim::state::ProductionOrder {
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_queue(
+            city,
+            vec![c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(c6_core::ProjectKind::EarthSatellite),
                 progress: 0,
                 fraction: 0,
                 cost: 90000,
-            }]);
+            }],
+        );
     let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, unit);
     assert_eq!(sim.state().players().get(A).unwrap().space.space_stage, 1);
@@ -723,7 +730,10 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
             w.set_city_population(city, 1 + i as u16 * 2);
         }
         {
-            w.set_free_luxuries(A, vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)]);
+            w.set_free_luxuries(
+                A,
+                vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
+            );
         };
         economy::reconcile_luxury_amenities(w);
         economy::reconcile_luxury_amenities(w);

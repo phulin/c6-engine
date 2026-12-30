@@ -573,7 +573,10 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
             );
         }
         for wonder in &r.wonders {
-            w.clear_city_queue(city); w.append_city_order(city, c6_sim::state::ProductionOrder {
+            w.clear_city_queue(city);
+            w.append_city_order(
+                city,
+                c6_sim::state::ProductionOrder {
                     item: ProductionItem::Wonder {
                         kind: wonder.kind,
                         plot: plot(5),
@@ -581,7 +584,8 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
                     cost: 100000,
                     progress: 0,
                     fraction: 0,
-                });;
+                },
+            );
             let pct = c6_sim::modifiers::Evaluation::for_city(r, w.state(), A, city).sum_i32(
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WonderProductionPercent,
@@ -699,8 +703,9 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     let mut context = c6_sim::SimRuntime::setup();
     // Isolate the interval before the first survey of the adjacent hex.
     s.world_mut(&mut context).set_plot_visible(A, sea, false);
-        s.world_mut(&mut context).set_plot_discovered(A, sea, false);
-        s.world_mut(&mut context).set_remembered_plot(A, sea, Default::default());
+    s.world_mut(&mut context).set_plot_discovered(A, sea, false);
+    s.world_mut(&mut context)
+        .set_remembered_plot(A, sea, Default::default());
     let check = |s: &GameState, amount, surveyed| {
         let bytes = serde_json::to_vec(s).unwrap();
         let restored: GameState = serde_json::from_slice(&bytes).unwrap();

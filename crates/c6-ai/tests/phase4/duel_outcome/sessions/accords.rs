@@ -41,7 +41,9 @@ fn session() -> Simulator {
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
     {
-        { w.set_congress_next_session(391); w.propose_competition(Competition {
+        {
+            w.set_congress_next_session(391);
+            w.propose_competition(Competition {
                 kind: Kind::WorldGames,
                 stage: Stage::Completed,
                 start: 361,
@@ -56,7 +58,8 @@ fn session() -> Simulator {
                         score: 0,
                     },
                 ],
-            }); };
+            });
+        };
     };
     for actor in [A, B] {
         let city = capital(w.state(), actor);
@@ -90,19 +93,31 @@ fn session() -> Simulator {
             w.set_gold(actor, 1_000_000);
         };
         {
-            w.grant_tech(actor, r.building(BuildingKind::OilPowerPlant)
-                    .prereq_tech
-                    .unwrap());
-            w.grant_civic(actor, r.projects
+            w.grant_tech(
+                actor,
+                r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap(),
+            );
+            w.grant_civic(
+                actor,
+                r.projects
                     .iter()
                     .find(|d| d.recapture.is_some())
                     .unwrap()
                     .prereq_civic
-                    .unwrap());
+                    .unwrap(),
+            );
         };
         {
-            w.set_resource_stock(actor, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 50);
-            w.set_resource_stock(actor, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 50);
+            w.set_resource_stock(
+                actor,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                50,
+            );
+            w.set_resource_stock(
+                actor,
+                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
+                50,
+            );
         };
     }
     // Historical coal leaves the world just below phase I after the
@@ -112,7 +127,17 @@ fn session() -> Simulator {
     w.set_deforestation_points(-91);
     w.set_climate_totals(Some(300), 190 * 3280, 0, 0, 0);
     w.set_carbon_account_current(B, 623);
-    w.add_carbon_fuel(B, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:190*256,weighted_q8:190*256},turn:Consumption::default()});
+    w.add_carbon_fuel(
+        B,
+        Fuel {
+            resource: ResourceKind::Coal,
+            total: Consumption {
+                raw_q8: 190 * 256,
+                weighted_q8: 190 * 256,
+            },
+            turn: Consumption::default(),
+        },
+    );
     refresh(&mut w);
     congress::advance(&mut w);
     assert_eq!(

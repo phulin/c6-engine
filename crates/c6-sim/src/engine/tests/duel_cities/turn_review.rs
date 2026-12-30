@@ -17,9 +17,7 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         if human {
-            w.edit_player(ROME, |player| {
-                player.set_human_difficulty(Some(Difficulty::Prince))
-            });
+            w.set_human_difficulty(ROME, Some(Difficulty::Prince));
         }
         w.set_city_production_overflow(city, 707, 13);
         if assigned {
@@ -73,9 +71,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         if human {
-            w.edit_player(ROME, |player| {
-                player.set_human_difficulty(Some(Difficulty::Prince))
-            });
+            w.set_human_difficulty(ROME, Some(Difficulty::Prince));
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
@@ -142,9 +138,7 @@ fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
     let center = state.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(ROME, |player| {
-        player.set_human_difficulty(Some(Difficulty::Prince))
-    });
+    w.set_human_difficulty(ROME, Some(Difficulty::Prince));
     let item = ProductionItem::Unit(UnitKind::Builder);
     for _ in 0..2 {
         assert!(economy::construction::grant_in_city(

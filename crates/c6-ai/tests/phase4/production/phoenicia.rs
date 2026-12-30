@@ -71,18 +71,18 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
                 port(w, city, x, false)
             }
             w.insert_work(Work {
-                    relic: None,
-                    authorship: None,
-                    artifact: None,
-                    kind: WorkKind::Writing,
-                    creator: UnitId::new(80),
-                    slot: Slot {
-                        city: old,
-                        venue: Venue::Building(BuildingKind::Palace),
-                        index: 0,
-                    },
-                    movable_on: 11,
-                });
+                relic: None,
+                authorship: None,
+                artifact: None,
+                kind: WorkKind::Writing,
+                creator: UnitId::new(80),
+                slot: Slot {
+                    city: old,
+                    venue: Venue::Building(BuildingKind::Palace),
+                    index: 0,
+                },
+                movable_on: 11,
+            });
             w.assign_governor(A, G::Pingala, old);
             w.assign_governor(B, G::Amani, old);
             w.assign_governor(A, G::Victor, new);
@@ -208,12 +208,15 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
         };
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
-            w.append_city_order(city, c6_sim::state::ProductionOrder {
+            w.append_city_order(
+                city,
+                c6_sim::state::ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 4000,
                     progress: 0,
                     fraction: 0,
-                });;
+                },
+            );
             w.set_terrain(plot(x - 1), Terrain::Coast, false);
             if x != 15 {
                 port(w, city, x + 1, x == 9)

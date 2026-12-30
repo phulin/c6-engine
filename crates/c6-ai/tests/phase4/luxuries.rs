@@ -72,7 +72,10 @@ fn boundary(sim: &Simulator, turn: u32) -> Simulator {
 fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_boundary() {
     let (mut sim, ()) = setup(|w| {
         {
-            w.set_free_luxuries(A, vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)])
+            w.set_free_luxuries(
+                A,
+                vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
+            )
         };
         w.set_resource(plot(10), ResourceKind::Silk);
     });
@@ -121,11 +124,7 @@ fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_bounda
 
 #[test]
 fn proposals_recheck_both_sides_and_reject_oversubscribed_copies_atomically() {
-    let (mut sim, ()) = setup(|w| {
-        {
-            w.set_free_luxuries(A, vec![(ResourceKind::Toys, 2)])
-        }
-    });
+    let (mut sim, ()) = setup(|w| w.set_free_luxuries(A, vec![(ResourceKind::Toys, 2)]));
     for invalid in [
         vec![(ResourceKind::Toys, 0)],
         vec![(ResourceKind::Toys, 3)],

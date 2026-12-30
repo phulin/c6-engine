@@ -37,9 +37,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 1);
         assert!(!eligible(w, "gov_wide"));
         let tier = |w: &mut WorldMut<'_>, n| {
-            {
-                w.set_government(A, r.governments.iter().find(|g| g.tier == n).unwrap().kind)
-            }
+            { w.set_government(A, r.governments.iter().find(|g| g.tier == n).unwrap().kind) }
         };
         tier(w, 1);
         assert!(eligible(w, "gov_tall") && eligible(w, "gov_wide"));
@@ -401,8 +399,9 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
         {
-                s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, c6_core::TechKind::Writing)
-            };
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
+                .grant_tech(A, c6_core::TechKind::Writing)
+        };
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);
@@ -472,7 +471,8 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
 fn royal_society_completes_immediately_with_no_new_overflow() {
     let (sim, _, city, unit) = royal(None, UnitKind::Builder);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_order_near_complete(city, 1);;
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_city_order_near_complete(city, 1);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, project_command(unit)).unwrap();
     let c = sim.state().cities().get(city).unwrap();

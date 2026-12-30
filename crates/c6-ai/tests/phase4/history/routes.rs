@@ -47,7 +47,8 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
     }
     for charges in [1, 2] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_charges(engineer, charges);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_charges(engineer, charges);
         let mut branch = Simulator::from_snapshot(s);
         branch.execute(A, build(engineer)).unwrap();
         assert_eq!(branch.state().board().route(plot(5)), IndustrialRoad);
@@ -74,8 +75,16 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
             w.grant_tech(A, TechKind::SteamPower);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), iron);
-            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), coal);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                iron,
+            );
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                coal,
+            );
         };
         {
             w.grant_tech(A, TechKind::IronWorking);
@@ -131,8 +140,16 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
                 w.grant_tech(owner, TechKind::SteamPower);
             };
             {
-                w.set_resource_stock(owner, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 3);
-                w.set_resource_stock(owner, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 3);
+                w.set_resource_stock(
+                    owner,
+                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
+                    3,
+                );
+                w.set_resource_stock(
+                    owner,
+                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
+                    3,
+                );
             };
             for dx in [1, 3, 5, 7] {
                 w.set_route(plot(x + dx), Railroad);
@@ -174,7 +191,8 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             );
             let id = state.city_at_plot(plot(x)).unwrap().0;
             state
-                .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_name(id, "Renamed".into());
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_city_name(id, "Renamed".into());
         }
     }
 }

@@ -285,7 +285,9 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         let turn = if stage == Stage::Approved { 301 } else { 302 };
         w.set_turn(turn);
         {
-            { w.set_congress_next_session(331); w.propose_competition(Competition {
+            {
+                w.set_congress_next_session(331);
+                w.propose_competition(Competition {
                     kind,
                     stage,
                     start: 301,
@@ -294,7 +296,8 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
                         player: B,
                         score: 23,
                     }],
-                }); };
+                });
+            };
         };
         eliminate(&mut w, B);
         let sim = resume(boundary(state, turn + 1));
@@ -323,7 +326,10 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     w.set_world_era(Era::Information);
     w.set_turn(391);
     {
-        { w.set_congress_next_session(421); w.set_congress_agenda(vec![Issue::PublicWorks]); };
+        {
+            w.set_congress_next_session(421);
+            w.set_congress_agenda(vec![Issue::PublicWorks]);
+        };
     };
     {
         w.grant_tech(A, c6_core::TechKind::Rocketry)
@@ -365,7 +371,8 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         .unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
-        w.set_city_production_overflow(city, 0); w.set_city_overflow_fraction(city, 0);;
+        w.set_city_production_overflow_stored(city, 0);
+        w.set_city_overflow_fraction(city, 0);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             economy::production_turns(r, w.state(), c, item, 1000),

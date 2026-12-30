@@ -59,7 +59,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(ROME, |player| player.active_policies_mut().clear());
+    w.clear_active_policies(ROME);
     policy(&mut w, ROME, "trade_confederation");
     let revised = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&refreshed))

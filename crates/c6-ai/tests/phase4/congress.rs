@@ -12,11 +12,14 @@ fn session(era: Era) -> (Simulator, UnitId) {
         let unit = spawn(w, A, c6_core::UnitKind::Warrior, 4);
         w.set_world_era(era);
         {
-            { w.set_congress_agenda(if era >= Era::Modern {
+            {
+                w.set_congress_agenda(if era >= Era::Modern {
                     vec![Issue::DiplomaticVictory]
                 } else {
                     vec![Issue::MilitaryAdvisory, Issue::Patronage]
-                }); w.set_congress_next_session(31); };
+                });
+                w.set_congress_next_session(31);
+            };
         };
         w.set_met(A, B);
         w.set_met(A, C);

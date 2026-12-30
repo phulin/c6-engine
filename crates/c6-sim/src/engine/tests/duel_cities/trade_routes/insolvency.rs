@@ -76,10 +76,8 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
         .collect();
     let ram = spawn_unit(&mut w, ROME, UnitKind::BatteringRam, plots[0], None);
     w.link_escort(troops[0], ram);
-    w.edit_player(ROME, |player| {
-        player.strategic_stock[ResourceKind::Oil.index()] = 3
-    });
-    w.edit_player(ROME, |player| player.set_gold(0));
+    w.set_strategic_stock(ROME, ResourceKind::Oil, 3);
+    w.set_gold(ROME, 0);
     let mut sim = checkpoint(w.state());
     issue(
         &mut sim,
@@ -112,10 +110,8 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     }
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(ROME, |player| player.set_gold(10000));
-    w.edit_player(ROME, |player| {
-        player.strategic_stock[ResourceKind::Oil.index()] = 3
-    });
+    w.set_gold(ROME, 10000);
+    w.set_strategic_stock(ROME, ResourceKind::Oil, 3);
     let mut sim = checkpoint(w.state());
     for _ in 0..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
@@ -139,9 +135,7 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
         w.delay_unit_death(id);
     }
     let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[2], None);
-    w.edit_player(ROME, |player| {
-        player.strategic_stock[ResourceKind::Oil.index()] = 1
-    });
+    w.set_strategic_stock(ROME, ResourceKind::Oil, 1);
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(bill(w.state()), 600);
@@ -158,7 +152,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
-    w.edit_player(ROME, |player| player.set_gold(100000));
+    w.set_gold(ROME, 100000);
     w.grant_tech(ROME, TechKind::Archery);
     spawn_unit(&mut w, minor, UnitKind::Slinger, plot, None);
     visibility::refresh_all(&mut w);
@@ -198,7 +192,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     assert_eq!(bill(sim.state()), 0);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(ROME, |player| player.set_gold(0));
+    w.set_gold(ROME, 0);
     economy::treasury::settle(&mut w, ROME, -1000, 0);
     assert!(w.state().units().get(replacement).is_none());
     assert!(!w.state().diplomacy().is_levied(replacement));

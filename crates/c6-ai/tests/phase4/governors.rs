@@ -239,12 +239,16 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
     w.advance_governors(A);
     assert_eq!(strength(w.state()), strength(sim.state()) + 5);
     for p in &rules.projects {
-        w.clear_city_queue(city); w.append_city_order(city, c6_sim::state::ProductionOrder {
+        w.clear_city_queue(city);
+        w.append_city_order(
+            city,
+            c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(p.kind),
                 cost: 1000,
                 progress: 0,
                 fraction: 0,
-            });;
+            },
+        );
         let bonus = Evaluation::for_city(rules, w.state(), A, city)
             .sum_i32(TargetKind::City, ProjectProductionPercent);
         assert_eq!(bonus, if p.weapon.is_some() { 30 } else { 0 });
@@ -306,12 +310,15 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 {
                     w.set_governor_titles(A, 1);
                     w.set_envoys_available(A, 1);
-                    w.add_active_policy(A, rules
+                    w.add_active_policy(
+                        A,
+                        rules
                             .policies
                             .iter()
                             .find(|p| p.key == "diplomatic_league")
                             .unwrap()
-                            .kind);
+                            .kind,
+                    );
                 };
                 city
             },

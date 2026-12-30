@@ -1,28 +1,31 @@
-use c6_core::DistrictId;
 use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
+use c6_core::DistrictId;
 use std::sync::Arc;
 
 mod air;
-mod city_ops;
+mod archaeology_ops;
 mod city_combat;
 mod city_effects;
+mod city_ops;
 mod cityfixtures_ops;
-mod tribe_ops;
-mod espionage_ops;
-mod congress_ops;
-mod archaeology_ops;
-mod great_people_ops;
 mod climate_ops;
-mod religion_ops;
-mod works_ops;
-mod scenarios_ops;
-mod unit_ops;
-mod sight_ops;
+mod congress_ops;
+mod espionage_ops;
 mod facts_ops;
 mod grants;
+mod great_people_ops;
 mod grievances;
+mod player_ops;
+#[cfg(test)]
+mod player_tests;
+mod religion_ops;
+mod scenarios_ops;
+mod sight_ops;
+mod tribe_ops;
+mod unit_ops;
+mod works_ops;
 pub use grants::UnitGrants;
 mod archaeology;
 mod coast;
@@ -53,8 +56,8 @@ use crate::state::{
     reports::SightImprovement,
 };
 use c6_core::{
-    CityId, Direction, EntityId, PlayerId, PlotId, ReligionId, RouteTier, StockRng,
-    TradeRouteId, UnitId, WonderKind,
+    CityId, Direction, EntityId, PlayerId, PlotId, ReligionId, RouteTier, StockRng, TradeRouteId,
+    UnitId, WonderKind,
 };
 use c6_rules::Era;
 pub use war::TeamSetupError;
@@ -781,7 +784,6 @@ impl<'a> WorldMut<'a> {
         id
     }
 
-
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.emergency_access(a, b, open);
@@ -875,7 +877,7 @@ impl<'a> WorldMut<'a> {
                             && p.envoys_considered
                     })
                 {
-                    self.edit_player(major, |player| player.envoys_considered = false);
+                    self.set_envoys_considered(major, false);
                 }
             }
             self.state.waypoints.clear();

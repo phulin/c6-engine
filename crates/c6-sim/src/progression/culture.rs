@@ -543,7 +543,7 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     };
     let domestic = domestic_tourists(s, actor) as i32;
     if p.tourism.last_domestic != domestic {
-        world.edit_player(actor, |player| player.tourism.last_domestic = domestic);
+        world.set_last_domestic_tourism(actor, domestic);
     }
 }
 
@@ -606,7 +606,9 @@ fn apply_output(world: &mut WorldMut<'_>, actor: PlayerId, out: Output) {
         || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8)
     {
         world.add_tourism_location_records(actor, &out.records.entries);
-        if !targets.is_empty() { world.set_tourism_alliance(actor, shared_q8); }
+        if !targets.is_empty() {
+            world.set_tourism_alliance(actor, shared_q8);
+        }
     }
     for i in targets.iter_ones() {
         let s = world.state();
@@ -691,7 +693,6 @@ fn projected_flow(
 
 pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, gain: i64) {
     let s = world.state();
-    let i = id.index();
     let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
         return;
     };

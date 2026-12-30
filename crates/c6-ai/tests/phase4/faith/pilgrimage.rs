@@ -542,12 +542,15 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
                 w.set_unit_hp(unit, 73);
                 w.set_unit_charges(unit, 1);
                 if let Some(key) = promotion {
-                    w.grant_unit_promotion(unit, r.promotions
+                    w.grant_unit_promotion(
+                        unit,
+                        r.promotions
                             .iter()
                             .find(|p| p.key == key)
                             .unwrap()
                             .kind
-                            .index());
+                            .index(),
+                    );
                 }
             };
             (unit, city, faith, rival)

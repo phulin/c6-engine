@@ -35,22 +35,6 @@ impl Records {
             self.add(plot, value);
         }
     }
-
-    pub fn apply(&self, history: &mut Vec<TourismLocation>) {
-        for &(plot, amount) in &self.entries {
-            if let Some(row) = history.iter_mut().find(|row| row.plot == plot) {
-                row.lifetime = row.lifetime.wrapping_add(amount);
-            } else {
-                // Even an eligible zero-yield improvement participates in
-                // the minimum-one allocation when another plot earns tourism.
-                history.push(TourismLocation {
-                    plot,
-                    lifetime: amount,
-                    visitors: 0,
-                });
-            }
-        }
-    }
 }
 
 /// Combine all district changes before recording each district once. Holy
@@ -169,7 +153,7 @@ pub(super) fn districts(
     (total, enhanced)
 }
 
-pub(super) fn distribute(history: &mut [TourismLocation], visitors: i32) {
+pub(crate) fn distribute(history: &mut [TourismLocation], visitors: i32) {
     let mut total = 0i32;
     for row in history.iter_mut() {
         row.visitors = 0;
@@ -256,8 +240,8 @@ fn negative_alliance_share_borrows_from_whole_tourism() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     w.set_met(a, b);
-    w.edit_player(a, |player| player.cumulative_tourism[1] = 400);
-    w.edit_player(b, |player| player.set_lifetime_culture(20_000));
+    w.set_cumulative_tourism(a, b, 400);
+    w.set_lifetime_culture(b, 20_000);
     credit(&mut w, a, b, -51);
     let p = w.state().players().get(a).unwrap();
     assert_eq!(
@@ -305,14 +289,15 @@ fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
     let actor = PlayerId::new(0);
     let source = PlayerId::new(1);
     assert!(!w.state().diplomacy().has_met(actor, source));
-    w.edit_player(source, |player| player.set_lifetime_culture(10_000));
-    w.edit_player(actor, |player| {
-        player.tourism.locations.push(TourismLocation {
+    w.set_lifetime_culture(source, 10_000);
+    w.record_tourism_location(
+        actor,
+        TourismLocation {
             plot: PlotId::new(0),
             lifetime: 100,
             visitors: 0,
-        })
-    });
+        },
+    );
     let visits = |s: &GameState| s.players().get(actor).unwrap().tourism.locations[0].visitors;
     // A 50% Goes to 11 share of 1600. The source does not include
     // the unknown destination in its denominator until contact.

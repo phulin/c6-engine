@@ -117,7 +117,11 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
         {
-            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 40);
+            w.set_resource_stock(
+                A,
+                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
+                40,
+            );
             w.set_gold(A, 100_000);
         };
         spawn(w, B, UnitKind::Warrior, 4);
@@ -129,13 +133,16 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
     let unit = state.players().get(A).unwrap().units[0];
     assert_eq!(state.unit_grants(unit).experience_percent, 1);
     {
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::from_whole(2));
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_attacks_remaining(unit, 1);
-            state
-        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(unit, false);
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(unit, MovementPoints::from_whole(2));
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_attacks_remaining(unit, 1);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_acted(unit, false);
+    };
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
@@ -178,13 +185,22 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             ..Default::default()
         };
         travelling.promotions.insert(promo.index());
-        w.recruit_spy(A, Spy {
-                    rank: 3,
-                    ..Default::default()
-                }); w.recruit_spy(A, pending); w.recruit_spy(A, travelling); w.recruit_spy(A, Spy {
-                    captured_by: Some(B),
-                    ..Default::default()
-                });
+        w.recruit_spy(
+            A,
+            Spy {
+                rank: 3,
+                ..Default::default()
+            },
+        );
+        w.recruit_spy(A, pending);
+        w.recruit_spy(A, travelling);
+        w.recruit_spy(
+            A,
+            Spy {
+                captured_by: Some(B),
+                ..Default::default()
+            },
+        );
         let kind = r
             .wonders
             .iter()

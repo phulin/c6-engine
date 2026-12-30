@@ -272,14 +272,16 @@ impl Simulator {
                     self.world_mut().complete_operation(unit);
                     self.advance_teleports(unit);
                 } else if !paused {
-                    self.world_mut().set_unit_movement(unit, MovementPoints::ZERO);
+                    self.world_mut()
+                        .set_unit_movement(unit, MovementPoints::ZERO);
                 }
                 return;
             };
             forbidden.push(from);
             self.follow_route(actor, unit, target, MovementPolicy::EXPLORE);
             if self.state.units().get(unit).is_some_and(|u| u.plot == from) {
-                self.world_mut().set_unit_movement(unit, MovementPoints::ZERO);
+                self.world_mut()
+                    .set_unit_movement(unit, MovementPoints::ZERO);
                 return;
             }
         }
@@ -706,10 +708,13 @@ impl Simulator {
             if step.unit != unit {
                 unit = step.unit;
                 {
-                    self.world_mut().set_unit_standing_order(unit, StandingOrder::MoveTo {
-                        destination,
-                        allow_attack: attacking,
-                    })
+                    self.world_mut().set_unit_standing_order(
+                        unit,
+                        StandingOrder::MoveTo {
+                            destination,
+                            allow_attack: attacking,
+                        },
+                    )
                 };
             }
             if halt_on_contact && !interrupted {

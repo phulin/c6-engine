@@ -143,9 +143,9 @@ impl Template {
             macro_rules! account {
                 ($a:expr,$catalog:ident,$known:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
                     let a = &$a;
-                    let owned = w.edit_player(seat(raw), |p| {
+                    let actor = seat(raw);
                         let mut owned = c6_core::BitMask128::EMPTY;
-                        p.$boosts = Default::default();
+                        let mut boosts=c6_core::BitMask128::EMPTY;
                         let resolve = |name: &str| {
                             r.$catalog
                                 .iter()
@@ -161,27 +161,26 @@ impl Template {
                                 owned.insert(k.index());
                             }
                             if *boost {
-                                p.$boosts.insert(k.index());
+                                boosts.insert(k.index());
                             }
-                            p.$progress(k.index(), q8 * TICK);
+                            w.$progress(actor,k.index(), q8 * TICK);
                         }
                         if let Some(items) = a
                             .queue
                             .as_ref()
                             .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
                         {
-                            p.$queue(&items);
+                            w.$queue(actor,&items);
                         } else {
                             unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));
                         }
                         if let Some(value) = a.overflow {
-                            p.$overflow(value * TICK);
+                            w.$overflow(actor,value * TICK);
                         } else {
                             unknown
                                 .insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
                         }
-                        owned
-                    });
+                    w.$boosts(actor,boosts);
                     w.$known(seat(raw), owned);
                 };
             }
@@ -189,7 +188,7 @@ impl Template {
                 f.tech[i],
                 techs,
                 set_techs,
-                tech_boosts,
+                set_tech_boosts,
                 set_tech_progress_precise,
                 set_tech_queue,
                 set_science_overflow_precise
@@ -198,7 +197,7 @@ impl Template {
                 f.civic[i],
                 civics,
                 set_civics,
-                civic_boosts,
+                set_civic_boosts,
                 set_civic_progress_precise,
                 set_civic_queue,
                 set_culture_overflow_precise
@@ -287,9 +286,7 @@ impl Template {
         // after all cities exist, as a capital may have changed hands.
         for &raw in &self.owners {
             w.set_capital(seat(raw), CityId::NONE);
-            w.edit_player(seat(raw), |p| {
-                p.original_capital = CityId::NONE;
-            });
+            w.set_original_capital(seat(raw), CityId::NONE);
         }
         for &(_, _, raw, _, id, founder, current, original) in &f.cities {
             let city = cities[&(seat(raw), id)];
@@ -297,7 +294,7 @@ impl Template {
                 w.set_capital(seat(raw), city);
             }
             if original {
-                w.edit_player(seat(founder), |player| player.original_capital = city);
+                w.set_original_capital(seat(founder), city);
             }
         }
         if !territory.is_empty() {

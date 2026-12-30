@@ -106,7 +106,7 @@ pub(super) fn activate_queue(w: &mut WorldMut<'_>, id: TribeId) {
     if !t.alive || t.queue_checked == Some(turn) {
         return;
     }
-    let start=w.take_queued_tribe_assault(id,turn);
+    let start = w.take_queued_tribe_assault(id, turn);
     if let Some((target, assault)) = start {
         launch(w, id, refresh_target(w.state(), target), assault);
     }

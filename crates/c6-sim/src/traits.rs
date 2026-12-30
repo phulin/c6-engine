@@ -8,21 +8,7 @@ use c6_rules::{ModifierHook, ModifierOp};
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {
     w.set_leader(owner, Some(def.leader));
-    w.edit_player(owner, |p| {
-        for &u in &def.unlocks {
-            match u {
-                Unlock::Unit(k, _) => {
-                    p.unique_units.insert(k.index());
-                }
-                Unlock::Building(k, _) => {
-                    p.unique_buildings.insert(k.index());
-                }
-                Unlock::District(k, _) => {
-                    p.unique_districts.insert(k.index());
-                }
-            }
-        }
-    });
+    w.apply_unit_unlocks(owner, &def.unlocks);
     apply(w, owner, Event::Start);
 }
 
@@ -59,9 +45,7 @@ pub(crate) fn first_district(
     }
     if !def.specialty || def.role == DistrictRole::Government {
         {
-            w.try_edit_player(owner, |p| {
-                p.set_envoys_available(p.envoys_available.saturating_add(1));
-            });
+            w.increase_envoys(owner, 1);
         }
         return;
     }
@@ -278,9 +262,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
         match (event, grant) {
             (Event::GoldenAge, Grant::GoldenAgeTradeCapacity(n))
             | (Event::NewContinent(..), Grant::ForeignContinentTradeCapacity(n)) => {
-                w.edit_player(owner, |p| {
-                    p.trade_capacity = p.trade_capacity.saturating_add(n);
-                });
+                w.add_trade_capacity(owner, n);
             }
             (Event::NewContinent(city, plot), Grant::ForeignContinentUnit(class)) => {
                 crate::economy::construction::grant_best_unit(w, city, plot, |u| {
@@ -303,13 +285,19 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             (Event::Conquered(_), Grant::CaptureHeal(amount)) => {
                 for id in w.state().players().get(owner).unwrap().units.clone() {
                     {
-                        w.set_unit_hp(id, w.unit(id).hp.saturating_add(amount).min(crate::state::Unit::MAX_HP))
+                        w.set_unit_hp(
+                            id,
+                            w.unit(id)
+                                .hp
+                                .saturating_add(amount)
+                                .min(crate::state::Unit::MAX_HP),
+                        )
                     };
                 }
             }
             (Event::Start, Grant::StartTech(k)) => {
                 w.grant_tech(owner, k);
-                w.edit_player(owner, |player| player.district_discounts = None);
+                w.set_district_discounts(owner, None);
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
                 if d == required && w.state().world_era() == era {
@@ -383,7 +371,11 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                 crate::economy::construction::create_building(w, city, b)
             }
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
-                crate::progression::religion::benefits::change_population(w, city,w.cities().get(city).unwrap().population + n);
+                crate::progression::religion::benefits::change_population(
+                    w,
+                    city,
+                    w.cities().get(city).unwrap().population + n,
+                );
             }
             (Event::Found(city, true), Grant::CapitalUnit(UnitTrigger::CapitalFounded, kind)) => {
                 crate::economy::construction::grant_exact_in_city(w, city, kind);
@@ -392,7 +384,13 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             (Event::Kill(unit, ..), Grant::Heal(_, amount))
             | (Event::Camp(Some(unit), _), Grant::Heal(_, amount)) => {
                 {
-                    w.set_unit_hp(unit, w.unit(unit).hp.saturating_add(amount).min(crate::state::Unit::MAX_HP))
+                    w.set_unit_hp(
+                        unit,
+                        w.unit(unit)
+                            .hp
+                            .saturating_add(amount)
+                            .min(crate::state::Unit::MAX_HP),
+                    )
                 };
             }
             (
@@ -410,9 +408,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                 let amount = w.state().game_speed().adjust(strength * percent / 100) * 100;
                 match yield_kind {
                     RewardYield::Gold => {
-                        w.try_edit_player(owner, |p| {
-                            p.gold += i64::from(amount);
-                        });
+                        w.change_gold(owner, i64::from(amount));
                     }
                     RewardYield::Culture => {
                         crate::progression::instant_culture(w, owner, amount);
@@ -421,9 +417,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                         crate::progression::instant_science(w, owner, amount);
                     }
                     RewardYield::Faith => {
-                        w.try_edit_player(owner, |p| {
-                            p.faith += i64::from(amount);
-                        });
+                        w.change_faith(owner, i64::from(amount));
                     }
                 }
             }
@@ -434,7 +428,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                 } else {
                     n
                 };
-                w.edit_player(owner, |player| player.faith += i64::from(n) * 100)
+                w.change_faith(owner, i64::from(n) * 100)
             }
             _ => unreachable!("grant indexed under the wrong hook"),
         }

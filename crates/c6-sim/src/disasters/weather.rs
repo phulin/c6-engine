@@ -3,10 +3,7 @@
 mod placement;
 use super::{damage, events::roll};
 use crate::WorldMut;
-use crate::state::{
-    GameState,
-    disasters::Occurrence,
-};
+use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{PlotId, Yields};
 use c6_rules::{
     CompiledRules, DistrictRole,
@@ -154,8 +151,7 @@ pub(crate) fn resume_with_wind(
             .into_iter()
             .find(|e| e.source == record.source && e.severity == record.severity)
             .unwrap();
-        let mut affected =
-            w.take_storm_affected(i);
+        let mut affected = w.take_storm_affected(i);
         let last = turn + 1 >= record.end_turn;
         let mut points = 8;
         let mut steps = Vec::with_capacity(points);
