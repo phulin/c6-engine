@@ -122,7 +122,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.locked_plots = plots;
         }
-        self.state.refresh_workers(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_workers(&mut self, id: CityId, worked: Vec<PlotId>, locked: Vec<PlotId>) {
@@ -1187,7 +1187,6 @@ impl WorldMut<'_> {
             Vec::new()
         };
         self.state.refresh_city(id);
-        self.state.refresh_workers(id);
         faiths
     }
 
@@ -1240,7 +1239,6 @@ impl WorldMut<'_> {
             c.production_salvage = 0;
         }
         self.state.refresh_city(id);
-        self.state.refresh_workers(id);
     }
 
     pub fn set_city_replacement_center(
@@ -1299,18 +1297,29 @@ impl WorldMut<'_> {
         self.state.refresh_city(id);
     }
     pub fn apply_city_power_load(&mut self, id: CityId, demand: u16, supplied: u16, free: u16) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            c.power_demand = demand;
-            c.power_supplied = supplied;
-            c.free_power_at_dispatch = free;
+        let Some(c) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        if c.power_demand == demand
+            && c.power_supplied == supplied
+            && c.free_power_at_dispatch == free
+        {
+            return;
         }
+        c.power_demand = demand;
+        c.power_supplied = supplied;
+        c.free_power_at_dispatch = free;
         self.state.power_changed(id);
     }
     pub fn set_city_dispatch_power(&mut self, id: CityId, supplied: u16, free: u16) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            c.power_supplied = supplied;
-            c.free_power_at_dispatch = free;
+        let Some(c) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        if c.power_supplied == supplied && c.free_power_at_dispatch == free {
+            return;
         }
+        c.power_supplied = supplied;
+        c.free_power_at_dispatch = free;
         self.state.power_changed(id);
     }
     pub fn set_city_identity_independent(&mut self, id: CityId, free: Option<Box<FreeCity>>) {
@@ -1534,7 +1543,7 @@ impl WorldMut<'_> {
             c.locked_plots
                 .extend(std::iter::repeat_n(plot, count as usize));
         }
-        self.state.refresh_workers(id);
+        self.state.touch_city(id);
     }
 
     pub fn add_city_zoning_site(&mut self, id: CityId, district: DistrictId) {

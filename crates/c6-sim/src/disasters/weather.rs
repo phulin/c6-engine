@@ -89,7 +89,6 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         let location = w.state().disaster_location(center);
         w.start_drought(history, location, plots);
         let mut impact = damage::Impact::default();
-        w.weather_changed(&plots);
         for p in plots {
             damage::weather(w, p, event, 100, &mut record, &mut impact);
             lose_fertility(w, p, phase, &mut record);
@@ -134,8 +133,6 @@ pub(crate) fn resume(w: &mut WorldMut<'_>) {
         .collect();
     for i in ended {
         w.end_drought(i);
-        let plots = w.state().climate().disasters.droughts[i].plots;
-        w.weather_changed(&plots);
     }
     for (i, index, mut record) in active {
         let event = STORMS

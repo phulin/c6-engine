@@ -122,13 +122,12 @@ impl<'a> WorldMut<'a> {
         self.units().get(id).expect("live unit")
     }
 
-    pub(crate) fn weather_changed(&mut self, plots: &[PlotId]) {
-        for &p in plots {
-            self.state.refresh_plot(p);
-        }
+    fn plot_changed(&mut self, plot: PlotId, routes: bool) {
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, routes);
     }
 
-    fn plot_changed(&mut self, plot: PlotId, routes: bool) {
+    fn map_changed(&mut self, plot: PlotId, routes: bool) {
         self.state.refresh_plot(plot);
         if routes {
             self.invalidate_waypoints();
@@ -239,7 +238,7 @@ impl<'a> WorldMut<'a> {
         for i in 0..self.board().plot_count() {
             let p = PlotId::from_index(i);
             if self.board().natural_wonder(p).is_some() {
-                self.state.refresh_plot(p);
+                self.state.refresh_nearby_yields(p);
             }
         }
         self.state.era_start_turn = self.state.turn;
@@ -354,7 +353,7 @@ impl<'a> WorldMut<'a> {
             self.state.board.annex(p, owner);
             self.plot_sight(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
-            self.plot_changed(p, true);
+            self.map_changed(p, true);
         }
         if let Some(p) = self.state.players.get_mut(owner) {
             if matches!(
@@ -378,7 +377,6 @@ impl<'a> WorldMut<'a> {
         self.city_membership_changed(owner);
         self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
-        self.plot_changed(plot, true);
         id
     }
 
@@ -408,10 +406,11 @@ impl<'a> WorldMut<'a> {
             }
             city.territory.push(plot);
         }
-        self.state.refresh_city(city_id);
+        self.state.refresh_nearby_yields(plot);
+        self.state.refresh_city_trade(city_id);
         self.state.regional_power(city_id);
         self.plot_sight(plot, before, self.state.board.sight_owners(plot));
-        self.plot_changed(plot, true);
+        self.map_changed(plot, true);
     }
 
     pub fn set_pending_capture(&mut self, pending: Option<crate::state::PendingCapture>) {
@@ -575,7 +574,7 @@ impl<'a> WorldMut<'a> {
                 b.sight_owners(p)
             };
             self.plot_sight(p, before, after);
-            self.plot_changed(p, true);
+            self.map_changed(p, true);
         }
         self.detach_city(city_id, old_owner, true);
         self.check_occupation_claim(old_owner, new_owner);
@@ -591,7 +590,6 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.city_membership_changed(new_owner);
-        self.plot_changed(plot, true);
     }
 
     fn destroy_city_air_bases(&mut self, city_id: CityId) {

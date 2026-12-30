@@ -521,7 +521,6 @@ impl GameState {
         }
         self.update_map_tile(p);
         self.refresh_crossings(p);
-        self.refresh_nearby_yields(p);
         self.refresh_deposit(p);
     }
 
@@ -537,7 +536,33 @@ impl GameState {
         centers
     }
 
-    fn refresh_nearby_yields(&mut self, p: PlotId) {
+    pub(super) fn weather_yields(&mut self, plots: &[PlotId]) {
+        if !self.derived.warm() {
+            return;
+        }
+        let mut cities = Vec::new();
+        for &p in plots {
+            if p.is_none() {
+                continue;
+            }
+            self.touch_plot(p);
+            if let Some(id) = self.board().city_owner(p) {
+                let tile = economy::TileDerived::build(self.content.compiled(), self, p);
+                Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
+                if !cities.contains(&id) {
+                    cities.push(id);
+                }
+            }
+        }
+        for id in cities {
+            self.local_income(id);
+        }
+    }
+
+    pub(super) fn refresh_nearby_yields(&mut self, p: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
         let mut plots = Vec::new();
         let mut cities = Vec::new();
         for q in self
@@ -556,8 +581,7 @@ impl GameState {
         }
         self.refresh_tiles(&plots);
         for id in cities {
-            self.refresh_parts(id);
-            self.refresh_city_trade(id);
+            self.local_income(id);
         }
     }
 
@@ -637,7 +661,10 @@ impl GameState {
         self.refresh_route_total(origin);
         self.refresh_route_total(destination);
     }
-    fn refresh_city_trade(&mut self, city: CityId) {
+    pub(super) fn refresh_city_trade(&mut self, city: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
         let partners: Vec<_> = self
             .derived()
             .trade

@@ -379,8 +379,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
         allocate(&mut worked, &slots, available, needed);
     }
     if c.worked_plots != worked || c.locked_plots != locked {
-        w.set_city_worked_plots(id, worked);
-        w.set_city_locked_plots(id, locked);
+        w.set_city_workers(id, worked, locked);
     }
 }
 

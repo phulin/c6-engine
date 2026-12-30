@@ -211,11 +211,7 @@ impl WorldMut<'_> {
     pub fn add_drought_record(&mut self, drought: Drought) {
         let plots = drought.plots;
         self.state.climate.disasters.droughts.push(drought);
-        for p in plots {
-            if p.is_some() {
-                self.state.refresh_plot(p);
-            }
-        }
+        self.state.weather_yields(&plots);
     }
     pub fn add_storm_record(&mut self, storm: Storm) {
         self.state.climate.disasters.storms.push(storm);
@@ -273,11 +269,7 @@ impl WorldMut<'_> {
             active: true,
             plots,
         });
-        for p in plots {
-            if p.is_some() {
-                self.state.refresh_plot(p);
-            }
-        }
+        self.state.weather_yields(&plots);
     }
 
     pub fn start_storm(&mut self, history: usize, center: PlotId, name: Option<(PlayerId, u8)>) {
@@ -293,11 +285,7 @@ impl WorldMut<'_> {
     pub fn end_drought(&mut self, index: usize) {
         self.state.climate.disasters.droughts[index].active = false;
         let plots = self.state.climate.disasters.droughts[index].plots;
-        for p in plots {
-            if p.is_some() {
-                self.state.refresh_plot(p);
-            }
-        }
+        self.state.weather_yields(&plots);
     }
 
     pub fn take_storm_affected(&mut self, index: usize) -> Vec<PlotId> {
@@ -330,7 +318,8 @@ impl WorldMut<'_> {
             .find(|w| w.prevents_floods)
             .and_then(|w| self.state.operating_wonder_city(w.kind))
         {
-            self.state.refresh_city(city);
+            let plots = self.state.cities.get(city).unwrap().territory.clone();
+            self.state.weather_yields(&plots);
         }
     }
 
