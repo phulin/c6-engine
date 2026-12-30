@@ -128,7 +128,7 @@ fn injection_windows_use_the_living_roster_and_one_random_proposal() {
             found(w, A, 2);
             found(w, B, 14);
             if nobel {
-                w.player_mut(A).unwrap().leader = Some(Leader::Kristina);
+                w.player_facts_mut(A).unwrap().leader = Some(Leader::Kristina);
             }
             w.set_world_era(era);
             w.set_turn(30);
@@ -521,7 +521,7 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
     let home = w.state().players().get(A).unwrap().capital;
     w.set_resource(plot(3), ResourceKind::Iron);
     w.set_improvement(plot(3), c6_core::ImprovementKind::Mine);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index());

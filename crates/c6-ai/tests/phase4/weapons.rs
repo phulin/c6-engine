@@ -22,7 +22,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let home = found(w, A, 3);
             let city = found(w, B, 10);
             w.set_war(A, B, true);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(c6_core::TechKind::Rocketry.index());
             p.techs.insert(unlock.prereq_tech.unwrap().index());
             let program = ProductionItem::Project(unlock.kind);
@@ -130,7 +130,7 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
         found(w, B, 10);
         w.set_met(A, B);
         w.set_turn(10);
-        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Laurier);
+        w.player_facts_mut(B).unwrap().leader = Some(c6_rules::Leader::Laurier);
         strike
     });
     sim.execute(

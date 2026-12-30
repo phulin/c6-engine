@@ -198,7 +198,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         .kind;
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .civics
         .insert(civic.index());
@@ -239,7 +239,7 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
         .unwrap()
         .kind;
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(B)
+        .player_facts_mut(B)
         .unwrap()
         .civics
         .insert(civic.index());

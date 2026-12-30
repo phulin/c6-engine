@@ -111,7 +111,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
         let mut state = sim.snapshot();
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
+            .player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::new(idx as u16).index());
@@ -209,7 +209,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_world_era(Era::Future);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::new(idx as u16).index());
@@ -332,11 +332,17 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
             // The other player has Shipbuilding in place of Buttress.
             for kind in [tech("education"), tech("military_tactics")] {
                 for actor in [A, B] {
-                    w.player_mut(actor).unwrap().techs.insert(kind.index());
+                    w.player_facts_mut(actor)
+                        .unwrap()
+                        .techs
+                        .insert(kind.index());
                 }
             }
-            w.player_mut(A).unwrap().techs.insert(buttress.index());
-            w.player_mut(B)
+            w.player_facts_mut(A)
+                .unwrap()
+                .techs
+                .insert(buttress.index());
+            w.player_facts_mut(B)
                 .unwrap()
                 .techs
                 .insert(TechKind::Shipbuilding.index());
@@ -373,7 +379,7 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         found(w, B, 15);
         for key in ["globalization", "social_media"] {
             let civic = r.civics.iter().find(|d| d.key == key).unwrap().kind;
-            w.player_mut(A).unwrap().civics.insert(civic.index());
+            w.player_facts_mut(A).unwrap().civics.insert(civic.index());
         }
     });
     let mut state = sim.snapshot();
@@ -403,7 +409,7 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         assert_eq!(parent.era, Era::Future);
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(B)
+            .player_facts_mut(B)
             .unwrap()
             .civics
             .insert(parent.kind.index());

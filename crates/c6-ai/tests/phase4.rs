@@ -338,7 +338,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     let units = sim.state().units();
     assert_eq!(units.get(first).unwrap().movement, MovementPoints::ZERO);
     assert_eq!(units.get(second).unwrap().movement, MovementPoints::ONE);
-    assert_eq!(sim.runtime().units_at(plot(4)).next(), Some(first));
+    assert_eq!(sim.state().units_at(plot(4)).next(), Some(first));
     let saved = sim.snapshot();
     assert!(
         sim.execute(
@@ -360,7 +360,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Mining.index());
         p.techs.insert(TechKind::Pottery.index());
         w.set_feature(plot(1), c6_rules::Feature::Woods);
@@ -638,7 +638,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         );
         w.add_city_building(city, building("stable"));
         w.set_terrain(plot(1), Terrain::Desert, false);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         for t in &rules.techs {
             p.techs.insert(t.kind.index());
         }
@@ -756,12 +756,15 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         found(w, A, 2);
         spawn(w, B, UnitKind::Settler, 20);
         w.set_world_era(Era::Classical);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.ages.age = Age::Dark;
+        let p = w.player_mut(A).unwrap();
         p.set_government(gov("monarchy"));
         p.influence_points = 14_500;
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
         p.civics.insert(civic("suffrage").index());
+        let p = w.player_mut(A).unwrap();
         *p.active_policies_mut() = vec![leader, monasticism];
         p.set_current_civic(Some(civic("ideology")));
     });
@@ -826,7 +829,9 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         found(w, B, 20);
         let p = w.player_mut(A).unwrap();
         p.policy_unlocked_this_turn = true;
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+        let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Oligarchy);
         let plaza = r
             .buildings
@@ -957,7 +962,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         found(w, B, 18);
         w.edit_city(city, |c| c.population = 12);
         w.set_terrain(plot(2), Terrain::Coast, false);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         for t in &rules.techs {
             p.techs.insert(t.kind.index());
         }

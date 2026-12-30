@@ -13,7 +13,7 @@ fn setup(give: Payment, request: Payment) -> Simulator {
     let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
-            w.player_mut(id).unwrap().leader = Some(leader);
+            w.player_facts_mut(id).unwrap().leader = Some(leader);
             let city = found(w, id, x);
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {

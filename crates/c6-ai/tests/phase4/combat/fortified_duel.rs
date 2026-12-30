@@ -75,12 +75,12 @@ fn stage<T>(
         BuildingKind::MedievalWalls,
         BuildingKind::RenaissanceWalls,
     ];
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::BronzeWorking.index());
     for wall in walls {
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .techs
             .insert(r.building(wall).prereq_tech.unwrap().index());

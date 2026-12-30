@@ -9,8 +9,9 @@ use c6_sim::{
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let r = stock_rules();
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     p.leader = Some(Leader::Ambiorix);
+    let p = w.player_mut(A).unwrap();
     let kind = r
         .leader(p.leader)
         .unwrap()
@@ -34,7 +35,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         assert!(can_produce(r, w.state(), city, item).is_err());
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
         p.techs.insert(TechKind::Writing.index());
         for district in [kind, DistrictKind::Campus] {
@@ -125,7 +126,7 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
         w.set_improvement(plot(4), ImprovementKind::Mine);
         w.set_resource(plot(4), c6_core::ResourceKind::Iron);
         assert_eq!(adjacent(w.state()), 200);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());

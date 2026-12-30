@@ -127,9 +127,7 @@ pub(crate) fn friendly_slot(r: &CompiledRules, s: &GameState, u: &Unit, other: &
 
 // Placement uses the largest count for any single member.
 pub(crate) fn crowded(world: crate::World<'_>, u: &Unit) -> bool {
-    crowded_with(world.rules, world.state, u, || {
-        world.runtime.units_at(u.plot)
-    })
+    crowded_with(world.rules, world.state, u, || world.state.units_at(u.plot))
 }
 
 /// Founding and creating a work validate the whole formation on its layer
@@ -166,7 +164,7 @@ pub(super) fn crowded_for(world: crate::World<'_>, u: &Unit, observer: PlayerId)
         return false;
     };
     crowded_with(r, s, u, || {
-        world.runtime.units_at(u.plot).filter(|&id| {
+        world.state.units_at(u.plot).filter(|&id| {
             s.units().get(id).is_some_and(|other| {
                 other.owner == observer || crate::visibility::sees_unit(r, s, viewer, other)
             })
@@ -209,7 +207,7 @@ pub fn tactical_stop(
     let group = s.escort_group(unit);
     let owner = s.players().get(actor).unwrap();
     world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .all(|other| {
@@ -241,7 +239,7 @@ pub(crate) fn must_disperse(world: crate::World<'_>, u: &Unit) -> bool {
         && crowded_member(
             r,
             world.state,
-            world.runtime.units_at(u.plot),
+            world.state.units_at(u.plot),
             u,
             d.layer_mask(),
         )
@@ -414,7 +412,7 @@ pub(crate) fn enemy_in_sight(world: crate::World<'_>, u: &Unit) -> bool {
         |i, _| {
             if !found && observer.visible.contains(i) {
                 found = world
-                    .runtime
+                    .state
                     .units_at(c6_core::PlotId::new(i as u32))
                     .any(|id| {
                         s.units().get(id).is_some_and(|other| {

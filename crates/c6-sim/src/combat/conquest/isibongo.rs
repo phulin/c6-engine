@@ -54,7 +54,7 @@ impl Site {
         w.set_war(owner, defender, true);
         for key in ["mercenaries", "nationalism"].into_iter().take(unlocks) {
             let k = r.civics.iter().find(|d| d.key == key).unwrap().kind;
-            w.player_mut(owner).unwrap().civics.insert(k.index());
+            w.player_facts_mut(owner).unwrap().civics.insert(k.index());
         }
         let from = w
             .state()
@@ -301,7 +301,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
 
     // Defeat in a nuclear emergency leaves both nearby Dark Age Zulu
     // cities with negative strength. The distant capital is out of range.
-    w.player_mut(owner).unwrap().ages.age = c6_rules::Age::Dark;
+    w.player_facts_mut(owner).unwrap().ages.age = c6_rules::Age::Dark;
     w.congress_mut().emergency_rewards.push(EmergencyReward {
         key: EmergencyKey {
             kind: EmergencyKind::Nuclear,

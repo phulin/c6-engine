@@ -164,7 +164,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     )
     .unwrap();
     w.move_unit(veteran, plots[0]);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Archery.index());
@@ -318,7 +318,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().leader = Some(c6_rules::Leader::Shaka);
+    w.player_facts_mut(ROME).unwrap().leader = Some(c6_rules::Leader::Shaka);
     let plots = ring(w.state(), capital(w.state(), ROME));
     history::snapshot(&mut w, ROME);
     let baseline = w

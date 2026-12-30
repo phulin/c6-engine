@@ -17,7 +17,7 @@ fn count_adjacent_allies(
     let mut count = 0i32;
     for n in state.board().geometry().neighbors_raw(around) {
         let Some(n) = n.into_option() else { continue };
-        for uid in world.runtime.units_at(n) {
+        for uid in world.state.units_at(n) {
             if uid == exclude {
                 continue;
             }
@@ -270,7 +270,6 @@ pub(super) fn observed_strength_q8(
 ) -> i32 {
     let rules = world.rules;
     let state = world.state;
-    let runtime = world.runtime;
     let Some(unit) = state.units().get(unit_id) else {
         return 0;
     };
@@ -529,7 +528,7 @@ pub(super) fn observed_strength_q8(
             geo.neighbors_raw(unit_plot)
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .flat_map(|p| runtime.units_at(p))
+                .flat_map(|p| state.units_at(p))
                 .filter_map(|id| state.units().get(id))
                 .filter(|u| combatant(u))
                 .count()
@@ -544,7 +543,7 @@ pub(super) fn observed_strength_q8(
             * neighbors
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .flat_map(|p| runtime.units_at(p))
+                .flat_map(|p| state.units_at(p))
                 .filter_map(|id| state.units().get(id))
                 .filter(|u| u.id != unit.id && u.owner == unit.owner && u.kind == unit.kind)
                 .count() as i32;
@@ -633,7 +632,7 @@ pub(super) fn observed_strength_q8(
             .into_iter()
             .filter_map(PlotId::into_option)
         {
-            for id in runtime.units_at(p) {
+            for id in state.units_at(p) {
                 if let Some(source) = state.units().get(id).filter(|u| {
                     u.owner == unit.owner
                         && u.hp > 0

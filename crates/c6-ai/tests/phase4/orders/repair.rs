@@ -217,11 +217,12 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = snapshot.world_mut(&mut context);
         world.set_world_era(c6_rules::Era::Classical);
-        let player = world.player_mut(A).unwrap();
+        let player = world.player_facts_mut(A).unwrap();
         player.ages.age = c6_rules::Age::Dark;
         player
             .civics
             .insert(c6_core::CivicKind::PoliticalPhilosophy.index());
+        let player = world.player_mut(A).unwrap();
         player.set_government(c6_core::GovernmentKind::Oligarchy);
         let valor = r
             .policies

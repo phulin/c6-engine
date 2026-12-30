@@ -229,7 +229,7 @@ fn hidden_escort_and_interceptor_resolve_without_disclosing_ids_in_attack_filter
         assert_eq!(units.get(escort).unwrap().xp, 0);
         assert!(units.get(ship).is_none() && units.get(ace).is_none());
         assert!(counter < 100);
-        assert!(game.runtime().units_at(hidden).all(|id| id != ace));
+        assert!(game.state().units_at(hidden).all(|id| id != ace));
     }
     assert!(sim.state() == copy.state());
 }

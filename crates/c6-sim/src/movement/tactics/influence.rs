@@ -189,7 +189,7 @@ impl SpatialQueries<'_> {
                     {
                         return;
                     }
-                    if rt.units_at(p).any(|id| {
+                    if s.units_at(p).any(|id| {
                         s.units().get(id).is_some_and(|unit| {
                             unit.owner == actor && r.unit(unit.kind).is_combat()
                         })
@@ -218,7 +218,7 @@ impl SpatialQueries<'_> {
             // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
             let mut exposed = |p, affordable: bool| {
                 let mut occupied = false;
-                for defender in rt.units_at(p).filter_map(|id| s.units().get(id)) {
+                for defender in s.units_at(p).filter_map(|id| s.units().get(id)) {
                     if defender.owner != actor {
                         // Standard 46, 193554. A scout can attack the
                         // city-state warrior. Its tile is unsafe for a

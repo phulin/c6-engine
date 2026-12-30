@@ -23,7 +23,7 @@ fn harbor(w: &mut WorldMut<'_>, city: CityId) {
             plot: coast,
         },
     );
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .civics
         .insert(c6_core::CivicKind::DefensiveTactics.index());
@@ -157,7 +157,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         let (mut sim, city, unit) = actions::setup(key, Some(role), |w, city| {
             w.complete_wonder(mausoleum(), city, plot(1));
             w.retire_person(A, Legacy::SpaceProduction);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(c6_core::TechKind::Rocketry.index());

@@ -78,7 +78,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
         if steel {
             branch
                 .world_mut(&mut context)
-                .player_mut(CHINA)
+                .player_facts_mut(CHINA)
                 .unwrap()
                 .techs
                 .insert(r.urban_defenses.unwrap().0.index());
@@ -170,7 +170,7 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_active_player(ROME);
     w.begin_war(ROME, CHINA, WarCause::Formal);
-    w.player_mut(ROME).unwrap().era = Era::Modern;
+    w.player_facts_mut(ROME).unwrap().era = Era::Modern;
     w.set_route(ring[3], RouteTier::Modern);
     assert_eq!(w.state().board().route_tier(center), RouteTier::Ancient);
     economy::create_building(&mut w, city, BuildingKind::AncientWalls);

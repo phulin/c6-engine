@@ -329,7 +329,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         c.next_session = 421;
         c.agenda = vec![Issue::PublicWorks];
     };
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Rocketry.index());

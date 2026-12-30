@@ -1,0 +1,216 @@
+//! Snapshot-local indexes. Clones share computed entries until the first edit.
+//! An unobserved map needs no maintenance during generation.
+use super::GameState;
+use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
+use std::sync::{Arc, OnceLock};
+
+#[derive(Default, Clone)]
+pub(super) struct Cache(OnceLock<Arc<Derived>>);
+
+// Storage and initialization history are never part of simulation identity.
+impl PartialEq for Cache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Cache {}
+impl std::fmt::Debug for Cache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Derived")
+    }
+}
+#[derive(Clone)]
+pub(crate) struct Derived {
+    tick: u64,
+    pub(crate) tile_tick: Vec<u64>,
+    pub(crate) player_tick: Vec<u64>,
+    pub(crate) city_tick: Vec<u64>,
+    units: Arc<UnitIndex>,
+}
+pub(super) enum Change {
+    Tile(PlotId),
+    Player(PlayerId),
+    City(CityId),
+    Unit {
+        id: UnitId,
+        from: Option<PlotId>,
+        to: Option<PlotId>,
+    },
+    Relations(PlayerId, PlayerId),
+    Trade(PlayerId),
+}
+
+impl GameState {
+    pub(crate) fn derived(&self) -> &Derived {
+        self.derived.0.get_or_init(|| {
+            Arc::new(Derived {
+                tick: 0,
+                tile_tick: vec![0; self.board().plot_count()],
+                player_tick: vec![0; self.players().slot_count()],
+                city_tick: vec![0; self.cities().slot_count()],
+                units: Arc::new(UnitIndex::new(self)),
+            })
+        })
+    }
+
+    pub(super) fn changed(&mut self, change: Change) {
+        self.derived.changed(change);
+    }
+    /// Iterate units in order of arrival in O(k) time with zero allocations.
+    #[inline]
+    pub fn units_at(&self, plot: PlotId) -> impl Iterator<Item = UnitId> + '_ {
+        let units = &self.derived().units;
+        let mut cur = units.plot_unit_head[plot.index()];
+        std::iter::from_fn(move || {
+            let id = cur.into_option()?;
+            cur = units.unit_next[id.index()];
+            Some(id)
+        })
+    }
+
+    #[inline]
+    pub fn has_any_unit(&self, plot: PlotId) -> bool {
+        self.derived().units.plot_unit_head[plot.index()].is_some()
+    }
+
+    #[inline]
+    pub fn visible_units<'a>(&'a self, visible: &'a BitSet) -> impl Iterator<Item = UnitId> + 'a {
+        self.derived()
+            .units
+            .occupied
+            .intersection(visible)
+            .flat_map(|i| self.units_at(PlotId::from_index(i)))
+    }
+}
+#[derive(Clone)]
+struct UnitIndex {
+    /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
+    plot_unit_head: Vec<UnitId>,
+    plot_unit_tail: Vec<UnitId>,
+    occupied: BitSet,
+    unit_prev: Vec<UnitId>,
+    unit_next: Vec<UnitId>,
+}
+impl UnitIndex {
+    fn new(state: &GameState) -> Self {
+        let plot_count = state.board().plot_count();
+        let unit_slots = state.units().slot_count();
+        let mut rt = Self {
+            plot_unit_head: vec![UnitId::NONE; plot_count],
+            plot_unit_tail: vec![UnitId::NONE; plot_count],
+            occupied: BitSet::new(plot_count),
+            unit_prev: vec![UnitId::NONE; unit_slots],
+            unit_next: vec![UnitId::NONE; unit_slots],
+        };
+        for (id, unit) in state.units().iter() {
+            if !unit.plot.is_some() {
+                continue;
+            }
+            // Only the cold rebuild can encounter a stack out of order.
+            // Search this plot alone, keeping incremental appends O(1).
+            let mut prev = rt.plot_unit_tail[unit.plot.index()];
+            while prev.is_some() && state.arrival_order(prev) > state.arrival_order(id) {
+                prev = rt.unit_prev[prev.index()];
+            }
+            rt.insert_after(id, unit.plot, prev);
+        }
+        rt
+    }
+
+    #[inline]
+    fn ensure_unit_slot(&mut self, id: UnitId) {
+        let idx = id.index();
+        if idx >= self.unit_prev.len() {
+            let new_len = (idx + 1).max(self.unit_prev.len() * 2).max(16);
+            self.unit_prev.resize(new_len, UnitId::NONE);
+            self.unit_next.resize(new_len, UnitId::NONE);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn link_unit(&mut self, id: UnitId, plot: PlotId) {
+        self.ensure_unit_slot(id);
+        self.insert_after(id, plot, self.plot_unit_tail[plot.index()]);
+    }
+
+    #[inline]
+    fn insert_after(&mut self, id: UnitId, plot: PlotId, prev: UnitId) {
+        debug_assert_ne!(prev, id, "double-linking unit {id:?} onto {plot:?}");
+        let next = if prev.is_some() {
+            std::mem::replace(&mut self.unit_next[prev.index()], id)
+        } else {
+            std::mem::replace(&mut self.plot_unit_head[plot.index()], id)
+        };
+        self.unit_prev[id.index()] = prev;
+        self.unit_next[id.index()] = next;
+        if next.is_some() {
+            self.unit_prev[next.index()] = id;
+        } else {
+            self.plot_unit_tail[plot.index()] = id;
+        }
+        self.occupied.insert(plot.index());
+    }
+
+    #[inline]
+    pub(crate) fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
+        let prev = self.unit_prev[id.index()];
+        let next = self.unit_next[id.index()];
+        if prev.is_some() {
+            self.unit_next[prev.index()] = next;
+        } else if self.plot_unit_head[plot.index()] == id {
+            self.plot_unit_head[plot.index()] = next;
+            if next.is_none() {
+                self.occupied.remove(plot.index());
+            }
+        }
+        if next.is_some() {
+            self.unit_prev[next.index()] = prev;
+        } else {
+            self.plot_unit_tail[plot.index()] = prev;
+        }
+        self.unit_prev[id.index()] = UnitId::NONE;
+        self.unit_next[id.index()] = UnitId::NONE;
+    }
+}
+
+impl Cache {
+    pub(super) fn changed(&mut self, change: Change) {
+        let Some(d) = self.0.get_mut() else { return };
+        let d = Arc::make_mut(d);
+        d.tick += 1;
+        let tick = d.tick;
+        let touch = |v: &mut Vec<u64>, i: usize| {
+            if i == PlayerId::NONE.index() {
+                return;
+            }
+            if i >= v.len() {
+                v.resize(i + 1, 0);
+            }
+            v[i] = tick;
+        };
+        use Change::*;
+        match change {
+            Tile(p) => d.tile_tick[p.index()] = tick,
+            Player(id) | Trade(id) => touch(&mut d.player_tick, id.index()),
+            City(id) => touch(&mut d.city_tick, id.index()),
+            Relations(a, b) => {
+                for id in [a, b] {
+                    if id.is_some() {
+                        touch(&mut d.player_tick, id.index());
+                    }
+                }
+            }
+            Unit { id, from, to } => {
+                let units = Arc::make_mut(&mut d.units);
+                if let Some(p) = from.filter(|p| p.is_some()) {
+                    units.unlink_unit(id, p);
+                    d.tile_tick[p.index()] = tick;
+                }
+                if let Some(p) = to.filter(|p| p.is_some()) {
+                    units.link_unit(id, p);
+                    d.tile_tick[p.index()] = tick;
+                }
+            }
+        }
+    }
+}

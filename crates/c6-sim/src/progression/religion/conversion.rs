@@ -23,7 +23,7 @@ pub fn targets(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Vec<Un
         .into_iter()
         .filter_map(PlotId::into_option)
         .chain(std::iter::once(u.plot))
-        .flat_map(|plot| world.runtime.units_at(plot))
+        .flat_map(|plot| world.state.units_at(plot))
         .filter(|&id| {
             s.units().get(id).is_some_and(|v| {
                 r.unit(v.kind).on_primary_layer()

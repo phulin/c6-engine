@@ -87,7 +87,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         w.set_feature(site, Feature::Rainforest);
         w.set_resource(site, ResourceKind::NONE);
         let builder = spawn_at(&mut w, A, UnitKind::Builder, site);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
@@ -191,7 +191,7 @@ fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
     w.set_terrain(p, Terrain::Desert, false);
     w.set_resource(p, ResourceKind::Wheat);
     w.set_feature(p, Feature::None);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Pottery.index());
@@ -597,7 +597,7 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
     let (mut s, city, plots) = setup(A, 2);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());

@@ -465,7 +465,7 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let r = stock_rules();
     for (name, sea) in [("horatio_nelson", true), ("georgy_zhukov", false)] {
         let (mut sim, c, gp) = recruit(name, |w, _| {
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(r.flanking_civic.unwrap().index());
@@ -617,7 +617,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());
@@ -716,7 +716,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
     ] {
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
+            .player_facts_mut(A)
             .unwrap()
             .era = era;
         let sim = Simulator::from_snapshot(s);

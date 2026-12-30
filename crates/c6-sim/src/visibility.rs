@@ -484,7 +484,7 @@ pub fn observed_units<'a>(
 ) -> impl Iterator<Item = (&'a crate::state::Unit, PlotId)> + 'a {
     let state = world.state;
     world
-        .runtime
+        .state
         .visible_units(&player.visible)
         .filter_map(move |id| {
             let u = state.units().get(id)?;
@@ -879,7 +879,7 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             assert!(player.discovered.contains(j));
             let plot = PlotId::from_index(j);
             // UnitMoved also checks stationary observers, even without a sight gain.
-            for id in runtime.units_at(plot) {
+            for id in state.units_at(plot) {
                 if let Some(unit) = state.units().get(id) {
                     verify_contact(state, pid, unit.owner, plot);
                 }

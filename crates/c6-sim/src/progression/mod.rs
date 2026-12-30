@@ -58,7 +58,7 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
             p.era
         });
     if era != p.era {
-        world.player_mut(actor).unwrap().era = era;
+        world.player_facts_mut(actor).unwrap().era = era;
         crate::economy::routes::upgrade(world, actor, era);
     }
 }

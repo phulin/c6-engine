@@ -77,7 +77,7 @@ impl Simulator {
                 }
                 if (!allow_attack || to != destination)
                     && self.rules.unit(unit.kind).on_primary_layer()
-                    && self.runtime.units_at(to).any(|id| {
+                    && self.state.units_at(to).any(|id| {
                         self.state.units().get(id).is_some_and(|other| {
                             self.state.is_at_war(unit.owner, other.owner)
                                 && self.rules.unit(other.kind).on_primary_layer()
@@ -121,7 +121,7 @@ impl Simulator {
 
     fn visible_enemies(&self, actor: PlayerId) -> impl Iterator<Item = UnitId> + '_ {
         let observer = self.state.players().get(actor).unwrap();
-        self.runtime
+        self.state
             .visible_units(&observer.visible)
             .filter(move |&id| {
                 self.state.units().get(id).is_some_and(|u| {
@@ -180,7 +180,7 @@ impl Simulator {
         if (tactical || ordinary)
             && !u.movement.is_zero()
             && self.rules.unit(u.kind).on_primary_layer()
-            && self.runtime.units_at(destination).any(|id| {
+            && self.state.units_at(destination).any(|id| {
                 self.state.units().get(id).is_some_and(|v| {
                     // A peaceful foreign warrior blocks a builder's
                     // destination too (Online 54260).
@@ -422,7 +422,7 @@ impl Simulator {
             && let Some(next) = steps.last()
             && next.turn > self.state.turn()
             && let Some(u) = self.state.units().get(unit)
-            && self.runtime.units_at(next.plot).any(|other| {
+            && self.state.units_at(next.plot).any(|other| {
                 let Some(v) = self.state.units().get(other) else {
                     return false;
                 };

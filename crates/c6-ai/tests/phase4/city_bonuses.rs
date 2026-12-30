@@ -180,7 +180,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             effect(w, C, CityState::Brussels);
             effect(w, PlayerId::new(3), CityState::HongKong);
             w.set_terrain(plot(3), Terrain::Grassland, true);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(r.wonder(WonderKind::Oracle).prereq_civic.unwrap().index());
@@ -262,7 +262,7 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
             .revealed_resources
             .insert(ResourceKind::Iron.index());
         assert_eq!(production(w, city) - before, 200);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(industrialization.index());

@@ -79,7 +79,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_mut(C)
+        w.player_facts_mut(C)
             .unwrap()
             .techs
             .insert(TechKind::Irrigation.index());
@@ -220,7 +220,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_mut(C)
+        w.player_facts_mut(C)
             .unwrap()
             .techs
             .insert(TechKind::Irrigation.index());

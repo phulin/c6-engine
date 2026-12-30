@@ -40,7 +40,7 @@ pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<Com
     // The first support or vulnerable embarked unit short-circuits
     // GetBestDefender. A combat unit chosen that way fails the command.
     let chosen = world
-        .runtime
+        .state
         .units_at(p)
         .filter_map(|id| s.units().get(id))
         .find(|other| {

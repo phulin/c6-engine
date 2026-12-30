@@ -32,7 +32,7 @@ impl PlayerView<'_> {
             return true;
         }
         let layer = self.rules().unit(unit.kind).layer_mask();
-        !self.sim.runtime().units_at(plot).any(|other| {
+        !self.sim.state().units_at(plot).any(|other| {
             self.sim.state().units().get(other).is_some_and(|other| {
                 let def = self.rules().unit(other.kind);
                 other.owner != self.actor && !def.flags.spy && def.layer_mask() == layer

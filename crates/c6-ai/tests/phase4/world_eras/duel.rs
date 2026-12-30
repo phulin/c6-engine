@@ -191,7 +191,9 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.edit_age(B, |a| a.era_score = 31);
     let p = w.player_mut(A).unwrap();
     p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
+    let p = w.player_facts_mut(A).unwrap();
     p.civics.insert(CivicKind::CodeOfLaws.index());
+    let p = w.player_mut(A).unwrap();
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state);

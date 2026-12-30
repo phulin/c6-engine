@@ -44,7 +44,7 @@ fn supported(
         .board()
         .geometry()
         .in_radius(plot, 1)
-        .any(|(p, _)| world.runtime.units_at(p).any(qualifies))
+        .any(|(p, _)| world.state.units_at(p).any(qualifies))
 }
 
 pub(super) fn targeting_bonus(

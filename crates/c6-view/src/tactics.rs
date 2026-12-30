@@ -328,7 +328,7 @@ impl<'a> PlayerView<'a> {
                         .skip(usize::from(def.domain != c6_rules::Domain::Air))
                         .filter_map(move |(plot, _)| {
                             if def.domain != c6_rules::Domain::Air
-                                && !self.sim.runtime().has_any_unit(plot)
+                                && !self.sim.state().has_any_unit(plot)
                                 && self.sim.state().board().district(plot).is_none()
                                 && self.sim.state().city_at_plot(plot).is_none()
                             {
@@ -393,7 +393,7 @@ impl<'a> PlayerView<'a> {
                     .skip(1)
             })
             .filter(|&(plot, _)| self.is_visible(plot))
-            .flat_map(|(plot, _)| self.sim.runtime().units_at(plot))
+            .flat_map(|(plot, _)| self.sim.state().units_at(plot))
             .filter(move |&id| {
                 combat::strikes::prepare(self.sim.world(), self.actor, site, id).is_ok()
             })
@@ -655,7 +655,7 @@ impl PlayerView<'_> {
             .into_iter()
             .filter(|p| p.is_some())
             .any(|p| {
-                self.sim.runtime().units_at(p).any(|id| {
+                self.sim.state().units_at(p).any(|id| {
                     self.own_unit(id)
                         .is_some_and(|a| self.rules().unit(a.kind).layer_mask() == layer)
                 })

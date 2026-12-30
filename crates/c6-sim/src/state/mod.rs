@@ -1,8 +1,9 @@
 //! Authoritative, 100% serializable simulation state (`GameState`) and its
 //! closed mutation barrier (`WorldMut`) with synchronous gameplay operations.
 //!
-//! Architectural invariant: ZERO `#[serde(skip)]` fields, ZERO `OnceLock`/`RwLock`/`Atomic`,
-//! ZERO `BTreeMap`s on hot gameplay paths.
+//! Derived indexes are disposable and excluded from snapshot identity.
+
+mod derived;
 
 pub mod air;
 pub mod archaeology;

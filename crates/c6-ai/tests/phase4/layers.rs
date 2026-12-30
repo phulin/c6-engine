@@ -294,7 +294,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
             found(w, A, 2);
             let origin = found(w, B, 7);
             let destination = found(w, C, 19);
-            w.player_mut(C).unwrap().leader = Some(c6_rules::Leader::Wilhelmina);
+            w.player_facts_mut(C).unwrap().leader = Some(c6_rules::Leader::Wilhelmina);
             w.player_mut(A)
                 .unwrap()
                 .active_policies_mut()

@@ -62,13 +62,14 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
     for (techs, civics, expected) in [(0, 0, 20000), (10, 0, 27000), (0, 61, 80000)] {
         let (mut sim, home) = scenario(&[Major, Major, Minor], |w| {
             let home = cities(w);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             for n in 0..techs {
                 p.techs.insert(c6_core::TechKind::new(n as u16).index());
             }
             for n in 0..civics {
                 p.civics.insert(c6_core::CivicKind::new(n as u16).index());
             }
+            let p = w.player_mut(A).unwrap();
             p.set_faith(expected);
             p.set_gold(1_000_000);
             for _ in 0..4 {

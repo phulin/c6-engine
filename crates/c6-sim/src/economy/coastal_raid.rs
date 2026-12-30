@@ -70,7 +70,7 @@ pub(crate) fn prepare(
     // occupant anywhere on this layer vetoes the raid.
     let mut first = None;
     let mut capturable = false;
-    for id in world.runtime.units_at(plot) {
+    for id in world.state.units_at(plot) {
         let other = s.units().get(id)?;
         let od = r.unit(other.kind);
         if od.layer_mask() != def.layer_mask() {

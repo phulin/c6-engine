@@ -19,7 +19,7 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
         .unwrap();
     let (mut sim, (primary, reinforcement, defender, mid)) = duel_on(
         |w, [from, mid, to]| {
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(c6_core::CivicKind::Nationalism.index());

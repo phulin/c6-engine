@@ -34,7 +34,7 @@ fn setup() -> (Simulator, [UnitId; 4]) {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());
@@ -90,7 +90,7 @@ fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually()
             Command::Movement(MovementOrder::MoveUnit { unit: id, to }),
         )
         .unwrap();
-        assert_eq!(sim.runtime().units_at(to).collect::<Vec<_>>(), members);
+        assert_eq!(sim.state().units_at(to).collect::<Vec<_>>(), members);
         assert_group(&sim, &members);
     }
     for (removed, rest) in [
@@ -171,7 +171,9 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     {
         let p = w.player_mut(A).unwrap();
         p.set_gold(50000);
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
     }
     let mut sim = Simulator::from_snapshot(s);
@@ -231,7 +233,7 @@ fn landing() -> (Simulator, [UnitId; 4]) {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 19);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());
@@ -691,7 +693,7 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
     for (city, promoted) in [(true, false), (false, true), (false, false)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, if city { 4 } else { 1 });
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Shipbuilding.index());
@@ -765,7 +767,7 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
         .find(|d| d.key == "square_rigging")
         .unwrap()
         .kind;
-    w.player_mut(A).unwrap().techs.insert(tech.index());
+    w.player_facts_mut(A).unwrap().techs.insert(tech.index());
     let mut probe = Simulator::from_snapshot(w.state().clone());
     let order = || {
         Command::Movement(MovementOrder::MoveUnit {

@@ -28,7 +28,7 @@ impl Advance {
         let legal = legal
             && match order.target {
                 CombatTarget::Unit(defender) => !world
-                    .runtime
+                    .state
                     .units_at(order.target_plot)
                     .filter(|&id| id != defender)
                     .filter_map(|id| world.state.units().get(id))
@@ -62,7 +62,7 @@ impl Advance {
         };
         let group = w.state().escort_group(attacker);
         let defending = w
-            .runtime()
+            .state()
             .units_at(to)
             .filter_map(|id| w.state().units().get(id))
             .any(|v| {
@@ -147,7 +147,7 @@ pub(super) fn civilian(
     }
     let to = order.target_plot;
     if !w
-        .runtime()
+        .state()
         .units_at(to)
         .filter_map(|i| w.state().units().get(i))
         .any(|v| {

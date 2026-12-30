@@ -124,7 +124,7 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
         .unwrap()
         .0;
     let p = w.player_mut(QIN).unwrap();
-    p.civics.insert(CivicKind::DefensiveTactics.index());
+    p.facts.civics.insert(CivicKind::DefensiveTactics.index());
     let score = p.ages.era_score;
     w.set_turn(70);
     assert!(can_research_civic(r, w.state(), QIN, feudalism));

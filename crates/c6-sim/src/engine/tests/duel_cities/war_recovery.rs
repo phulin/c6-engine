@@ -51,7 +51,7 @@ fn declare() -> (Simulator, CityId) {
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_world_era(Era::Medieval);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(CivicKind::DefensiveTactics.index());

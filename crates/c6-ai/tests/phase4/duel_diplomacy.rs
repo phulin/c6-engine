@@ -191,7 +191,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
         checkpoint
             .state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(seat)
+            .player_facts_mut(seat)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::CivilService.index());

@@ -18,7 +18,7 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let p = w.player_mut(C).unwrap();
+        let p = w.player_facts_mut(C).unwrap();
         // Finish the other early branches without making a terminal leaf
         // immediately available. An available leaf beats a deferred goal.
         loop {
@@ -35,6 +35,7 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
                 break;
             }
         }
+        let p = w.player_mut(C).unwrap();
         p.tech_progress[TechKind::Pottery.index()] = 2400;
         p.tech_progress[TechKind::Writing.index()] = 4900;
     });

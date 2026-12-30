@@ -24,7 +24,7 @@ fn district(key: &str) -> DistrictKind {
 }
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: WonderKind) {
     let d = stock_rules().wonder(kind);
-    let p = w.player_mut(owner).unwrap();
+    let p = w.player_facts_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
         p.techs.insert(t.index());
     }
@@ -80,7 +80,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         w.set_feature(plot(3), Feature::Woods);
         w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w.state(), city, k, 3));
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Mining.index());
         p.techs.insert(
             rules
@@ -328,7 +328,7 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_terrain(plot(6), Terrain::Grassland, false);
         w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_facts_mut(A).unwrap().techs.insert(
             stock_rules()
                 .resource(ResourceKind::Wheat)
                 .harvest
@@ -487,12 +487,12 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
                 .kind,
         );
         w.set_feature(plot(3), Feature::Woods);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Mining.index());
         assert!(!legal(w.state(), city, k, 3));
-        w.player_mut(A).unwrap().religion = Some(ReligionId::new(0));
+        w.player_facts_mut(A).unwrap().religion = Some(ReligionId::new(0));
         assert!(legal(w.state(), city, k, 3));
         w.set_feature(plot(3), Feature::Rainforest);
         assert!(!legal(w.state(), city, k, 3));
@@ -776,11 +776,11 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         let city = found(w, A, 4);
         found(w, B, 17);
         unlock(w, A, artemis);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Writing.index());

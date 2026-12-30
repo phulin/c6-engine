@@ -21,7 +21,7 @@ fn setup(embassy: bool) -> Simulator {
             w.player_mut(id).unwrap().set_gold(10000);
         }
         if embassy {
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::DiplomaticService.index());

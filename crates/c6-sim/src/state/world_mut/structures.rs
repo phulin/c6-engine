@@ -16,6 +16,13 @@ fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
 }
 
 impl WorldMut<'_> {
+    fn structure_changed(&mut self, city: CityId) {
+        if let Some(c) = self.state.cities.get(city) {
+            let owner = c.owner;
+            self.state.changed(super::Change::City(city));
+            self.state.changed(super::Change::Player(owner));
+        }
+    }
     pub fn create_relic(
         &mut self,
         slot: crate::state::works::Slot,
@@ -289,6 +296,7 @@ impl WorldMut<'_> {
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
+        self.structure_changed(city_id);
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
             let center = city.plot;
@@ -304,6 +312,7 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_city_building(&mut self, id: CityId, kind: BuildingKind) {
+        self.structure_changed(id);
         if let Some(city) = self
             .state
             .cities
@@ -319,6 +328,7 @@ impl WorldMut<'_> {
     /// City transfer copies collections before clearing locations. Unlike
     /// RemoveBuilding, SetBuildingLocation(-1) leaves those rows intact.
     pub fn clear_building_location(&mut self, id: CityId, kind: BuildingKind) {
+        self.structure_changed(id);
         self.remove_reactors(|r| r.city == id && r.building == kind);
         self.end_assignments(id, Some(kind));
         let Some(city) = self.state.cities.get_mut(id) else {
@@ -349,7 +359,7 @@ impl WorldMut<'_> {
             return;
         };
         let original = player.original_capital;
-        player.capital = to;
+        player.facts.capital = to;
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
         self.runtime.nav.reset();
@@ -358,6 +368,7 @@ impl WorldMut<'_> {
     }
 
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
+        self.structure_changed(city_id);
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if !city.has_operating_building(kind) {
             let era = self.state.world_era;
@@ -375,6 +386,7 @@ impl WorldMut<'_> {
         let id = DistrictId::from_index(self.state.districts.slot_count());
         district.id = id;
         let city_id = district.city;
+        self.state.changed(super::Change::City(city_id));
         let constructed = district.completed;
         let plot = district.plot;
 
@@ -451,6 +463,7 @@ impl WorldMut<'_> {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
+        self.state.changed(super::Change::City(d.city));
         self.forget_district_grants(id);
         self.remove_reactors(|r| r.plot == d.plot);
         for site in &mut self.state.board.wonder_sites {
@@ -501,6 +514,9 @@ impl WorldMut<'_> {
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
+        if let Some(d) = self.state.districts.get(id) {
+            self.state.changed(super::Change::City(d.city));
+        }
         if let Some(d) = self.state.districts.get_mut(id) {
             let city = d.city;
             let plot = d.plot;
@@ -714,6 +730,7 @@ impl WorldMut<'_> {
         let Some(id) = self.state.wonder_city(kind) else {
             return;
         };
+        self.structure_changed(id);
         let Some(c) = self.state.cities.get(id) else {
             return;
         };
@@ -743,6 +760,7 @@ impl WorldMut<'_> {
         let Some(id) = self.state.wonder_city(kind) else {
             return;
         };
+        self.structure_changed(id);
         let Some(city) = self.state.cities.get_mut(id) else {
             return;
         };
@@ -761,6 +779,7 @@ impl WorldMut<'_> {
     }
 
     pub fn complete_wonder(&mut self, kind: WonderKind, city_id: CityId, plot: PlotId) {
+        self.structure_changed(city_id);
         // Finishing a placed site retains its district position. Direct
         // grants that never had a construction site append one now.
         if self.clear_wonder_marker(plot).is_none()

@@ -118,6 +118,7 @@ impl WorldMut<'_> {
             let old_plot = u.plot;
             let old_owner = u.owner;
             let old_kind = u.kind;
+            let old_hp = u.hp;
             let embarked = u.embarked;
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
@@ -151,6 +152,9 @@ impl WorldMut<'_> {
             );
             self.runtime.nav.reset();
             let new_order = u.standing_order;
+            if old_plot.is_some() && (sight_changed || u.hp != old_hp || old_order != new_order) {
+                self.state.changed(super::Change::Tile(old_plot));
+            }
 
             if sight_changed {
                 self.refresh_sight(old_owner);
@@ -191,6 +195,9 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let prior = *self.state.units.get(id).expect("live unit");
+        if prior.plot.is_some() {
+            self.state.changed(super::Change::Tile(prior.plot));
+        }
         let (old_owner, plot, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
@@ -263,6 +270,11 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let unit = self.state.units.remove(id)?;
+        self.state.changed(super::Change::Unit {
+            id,
+            from: Some(unit.plot),
+            to: None,
+        });
 
         let pending = delayed.then(|| {
             (

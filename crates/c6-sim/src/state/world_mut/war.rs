@@ -87,7 +87,9 @@ impl WorldMut<'_> {
         self.declaration(a, b, false, true);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
 
     /// Set all major team assignments together, after generating starts
@@ -125,7 +127,9 @@ impl WorldMut<'_> {
                     self.declaration(id, other, true, false);
                     self.state.waypoints.clear();
                     self.runtime.nav.reset();
-                    self.runtime.changes.diplomacy_changed(id, other);
+                    self.runtime
+                        .changes
+                        .diplomacy_changed(&mut self.state.derived, id, other);
                 }
             }
         }
@@ -203,7 +207,9 @@ impl WorldMut<'_> {
             self.state.diplomacy.set_representation(a, b, value);
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.changes.diplomacy_changed(a, b);
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, a, b);
         }
     }
     pub fn set_promise(
@@ -291,7 +297,9 @@ impl WorldMut<'_> {
             );
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.changes.diplomacy_changed(other, defeated);
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, other, defeated);
         }
     }
 
@@ -358,7 +366,9 @@ impl WorldMut<'_> {
         }
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
 
     pub fn begin_war(&mut self, a: PlayerId, b: PlayerId, cause: WarCause) {
@@ -412,6 +422,8 @@ impl WorldMut<'_> {
             .set_war(a, b, Some(cause), self.state.turn, 0);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
 }

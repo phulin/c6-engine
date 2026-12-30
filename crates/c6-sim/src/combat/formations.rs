@@ -261,7 +261,7 @@ pub(super) fn siege_support(
         .filter_map(PlotId::into_option)
     {
         for u in world
-            .runtime
+            .state
             .units_at(p)
             .filter_map(|id| state.units().get(id))
         {

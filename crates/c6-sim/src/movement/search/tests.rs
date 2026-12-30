@@ -27,7 +27,7 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
             }
         }
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(rules.embark_tech.unwrap().index());
@@ -109,7 +109,7 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
             u.movement = Mp::from_whole(seed % 4);
         });
         if seed % 3 == 0 {
-            w.player_mut(actor)
+            w.player_facts_mut(actor)
                 .unwrap()
                 .techs
                 .insert(rules.embark_tech.unwrap().index());

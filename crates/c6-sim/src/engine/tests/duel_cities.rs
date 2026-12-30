@@ -76,7 +76,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         let housing = economy::city_housing(r, w.state(), id);
         let before = economy::city_yields(r, w.state(), id);
         if owner == ROME {
-            w.player_mut(owner)
+            w.player_facts_mut(owner)
                 .unwrap()
                 .techs
                 .insert(c6_core::TechKind::Pottery.index());
@@ -618,7 +618,7 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
     let id = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA).unwrap().pantheon = Some(c6_core::BeliefId::ReligiousSettlements);
+    w.player_facts_mut(CHINA).unwrap().pantheon = Some(c6_core::BeliefId::ReligiousSettlements);
     // 384 ticks short, 358 base, 411 with the 15% bonus.
     w.edit_city(id, |c| c.culture_stored = 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));

@@ -199,7 +199,7 @@ fn permitted(
             b.owner(plot)
         };
         let mut occupants = world
-            .runtime
+            .state
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).on_primary_layer());

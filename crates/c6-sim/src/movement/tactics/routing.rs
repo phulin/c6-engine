@@ -136,7 +136,7 @@ impl<'a> SpatialQueries<'a> {
             if !a.can_stop
                 || p == u.plot
                 || !player.discovered.contains(p.index())
-                || self.runtime.units_at(p).any(|id| {
+                || self.state.units_at(p).any(|id| {
                     self.state.units().get(id).is_some_and(|other| {
                         crate::visibility::sees_unit(self.rules, self.state, player, other)
                     })

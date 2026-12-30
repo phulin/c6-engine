@@ -391,7 +391,7 @@ mod tests {
                 steal(&mut w, BARB, id);
             }
         }
-        w.player_mut(major)
+        w.player_facts_mut(major)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Masonry.index());

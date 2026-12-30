@@ -41,8 +41,9 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         for city in [a, other, minor_city] {
             w.edit_city(city, |c| c.add_religion_pressure(religion, 500));
         }
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.leader = Some(Leader::Tamar);
+        let p = w.player_mut(A).unwrap();
         p.set_envoys_available(3);
         p.active_policies_mut().push(
             rules
@@ -141,7 +142,7 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
             kind: quarter.kind,
             plot: plot(x),
         };
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(quarter.prereq_tech.unwrap().index());
         p.civics
             .insert(r.building(chancery).prereq_civic.unwrap().index());

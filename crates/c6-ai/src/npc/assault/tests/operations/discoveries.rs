@@ -39,8 +39,10 @@ fn copied(
         }
         let owner = w.player_mut(actor).unwrap();
         owner.set_gold(100_000);
+        let owner = w.player_facts_mut(actor).unwrap();
         owner.techs.insert(TechKind::AnimalHusbandry.index());
         owner.civics.insert(CivicKind::CodeOfLaws.index());
+        let owner = w.player_mut(actor).unwrap();
         owner.set_tech_queue(&[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
         owner.set_civic_queue(&[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
         owner.set_science_overflow(100);
@@ -74,9 +76,10 @@ fn copied(
                 });
             }
         };
-        let q = w.player_mut(QIN).unwrap();
+        let q = w.player_facts_mut(QIN).unwrap();
         q.techs.insert(TechKind::AnimalHusbandry.index());
         q.civics.insert(CivicKind::CodeOfLaws.index());
+        let q = w.player_mut(QIN).unwrap();
         q.set_current_tech(Some(TechKind::Archery));
         q.set_current_civic(Some(CivicKind::Craftsmanship));
 

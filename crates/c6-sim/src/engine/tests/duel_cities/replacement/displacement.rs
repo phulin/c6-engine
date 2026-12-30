@@ -112,7 +112,7 @@ fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_pat
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(r.embark_tech.unwrap().index());
@@ -138,7 +138,7 @@ fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_pat
     let s = sim.state();
     assert_eq!(s.cities().get(city).unwrap().owner, CHINA);
     assert_eq!(s.board().improvement_owner(ring[1]), Some(CHINA));
-    assert!(!sim.runtime().units_at(ring[2]).any(|id| id == fighter));
+    assert!(!sim.state().units_at(ring[2]).any(|id| id == fighter));
     let g = s.units().get(guard).unwrap();
     assert_ne!(s.board().city_owner(g.plot), Some(city));
     assert_eq!(s.units().get(charge).unwrap().plot, g.plot);

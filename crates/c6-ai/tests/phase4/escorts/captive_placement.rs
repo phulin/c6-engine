@@ -79,7 +79,7 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
             found(w, C, 21);
             w.set_met(A, B);
             w.set_war(A, B, true);
-            w.player_mut(B)
+            w.player_facts_mut(B)
                 .unwrap()
                 .techs
                 .insert(r.embark_tech.unwrap().index());

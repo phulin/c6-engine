@@ -325,7 +325,7 @@ fn destroying_the_screen_changes_the_next_bombers_target_and_forces_a_landing() 
     assert_eq!(game.state().units().get(parked).unwrap().hp, 100);
     pass_to(&mut game, B);
     assert_eq!(game.state().flight(parked).unwrap().base, Base::Center(qin));
-    assert!(!game.runtime().units_at(target).any(|id| id == parked));
+    assert!(!game.state().units_at(target).any(|id| id == parked));
 }
 
 #[test]

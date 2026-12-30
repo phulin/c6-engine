@@ -55,7 +55,7 @@ fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
         found(w, A, 1);
         found(w, B, 15);
         w.set_met(A, B);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(r.embark_tech.unwrap().index());
@@ -187,7 +187,7 @@ fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
     let (mut sim, (city, carrier, plane)) = scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::EarlyEmpire.index());

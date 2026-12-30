@@ -657,7 +657,7 @@ mod assaults {
             with_city(
                 |w, actor, city| {
                     if masonry {
-                        w.player_mut(actor)
+                        w.player_facts_mut(actor)
                             .unwrap()
                             .techs
                             .insert(c6_core::TechKind::Masonry.index());
@@ -687,7 +687,7 @@ mod assaults {
     fn retained_reinforcement_must_still_be_available_and_match_the_request() {
         with_city(
             |w, actor, _| {
-                w.player_mut(actor)
+                w.player_facts_mut(actor)
                     .unwrap()
                     .techs
                     .insert(c6_core::TechKind::Masonry.index());

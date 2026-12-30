@@ -30,7 +30,7 @@ fn game<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
     })
 }
 fn trade(w: &mut WorldMut<'_>, who: PlayerId) {
-    w.player_mut(who)
+    w.player_facts_mut(who)
         .unwrap()
         .civics
         .insert(CivicKind::ForeignTrade.index());
@@ -132,7 +132,7 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
     let (mut s, ()) = game(|w| {
         trade(w, A);
         denounced(w, B, C, 10);
-        let p = w.player_mut(B).unwrap();
+        let p = w.player_facts_mut(B).unwrap();
         p.ages.age = Age::Golden;
         p.ages.dedications.insert(Dedication::ToArms as usize);
         agreement(w, C, D, Some(Alliance::Cultural));
@@ -375,7 +375,7 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
             if met {
                 w.set_met(A, C);
                 denounced(w, A, C, 5);
-                let p = w.player_mut(A).unwrap();
+                let p = w.player_facts_mut(A).unwrap();
                 p.ages.age = Age::Golden;
                 p.ages.dedications.insert(Dedication::ToArms as usize);
             }

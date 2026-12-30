@@ -136,7 +136,7 @@ fn prepare(
             if !passable
                 || board.district(plot).is_some()
                 || world
-                    .runtime()
+                    .state()
                     .units_at(plot)
                     .any(|id| rules.unit(world.unit(id).kind).on_primary_layer())
             {
@@ -410,12 +410,12 @@ pub(crate) fn reprisals(world: &mut WorldMut) {
         let id = TribeId::from_index(i);
         let camp = t.camp;
 
-        if a.world.runtime().units_at(camp).next().is_none() {
+        if a.world.state().units_at(camp).next().is_none() {
             continue;
         }
         let mut foreign: Vec<_> = a
             .world
-            .runtime()
+            .state()
             .units_at(camp)
             .filter_map(|unit| {
                 let u = a.world.state().units().get(unit)?;

@@ -128,6 +128,9 @@ impl WorldMut<'_> {
         destination: CityId,
         path: Option<Vec<PlotId>>,
     ) {
+        if let Some(city) = self.state.cities.get(origin) {
+            self.state.changed(Change::Trade(city.owner));
+        }
         if origin == destination
             || self.state.cities.get(origin).is_none()
             || self.state.cities.get(destination).is_none()
@@ -184,6 +187,7 @@ impl WorldMut<'_> {
     }
 
     pub fn add_trade_route(&mut self, route: TradeRoute) -> TradeRouteId {
+        self.state.changed(Change::Trade(route.owner));
         self.update_trade_traffic(route.owner, &route.path, true);
         let (origin, destination) = (route.origin, route.destination);
         let recipient = self
@@ -218,6 +222,7 @@ impl WorldMut<'_> {
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
         let removed = self.state.trade_routes.remove(id)?;
+        self.state.changed(Change::Trade(removed.owner));
         self.update_trade_traffic(removed.owner, &removed.path, false);
         let edge = self.trade_edge(removed.origin, removed.destination);
         edge.path.clone_from(&removed.path);

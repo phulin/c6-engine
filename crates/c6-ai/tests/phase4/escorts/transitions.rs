@@ -39,7 +39,7 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
     );
     for (members, to, cost) in [(left, p.inland, costs[0]), (right, p.beach, costs[1])] {
         assert_group(&sim, &members);
-        assert_eq!(sim.runtime().units_at(to).collect::<Vec<_>>(), members);
+        assert_eq!(sim.state().units_at(to).collect::<Vec<_>>(), members);
         for id in members {
             let u = view(&sim).own_unit(id).unwrap();
             assert_eq!(u.standing_order, StandingOrder::None);
@@ -93,7 +93,7 @@ fn surviving_unit_retains_last_formation_location_through_death_or_exit() {
         let u = view(&sim).own_unit(guard).unwrap();
         assert_eq!((u.plot, sim.state().formation_plot(u)), (plot(8), plot(8)));
         assert_eq!(u.movement, Mp::ONE);
-        assert!(sim.runtime().units_at(plot(5)).next().is_none());
+        assert!(sim.state().units_at(plot(5)).next().is_none());
     }
 }
 

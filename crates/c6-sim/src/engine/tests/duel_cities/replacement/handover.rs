@@ -48,9 +48,9 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
         TechKind::Flight,
         TechKind::BronzeWorking,
     ] {
-        w.player_mut(CHINA).unwrap().techs.insert(t.index());
+        w.player_facts_mut(CHINA).unwrap().techs.insert(t.index());
     }
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::BronzeWorking.index());
@@ -311,7 +311,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for player in [minor, ROME, CHINA] {
-        w.player_mut(player)
+        w.player_facts_mut(player)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
@@ -320,7 +320,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
         }
     }
     w.add_envoys(ROME, minor, 3);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
@@ -419,7 +419,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     w.set_resource(ore, ResourceKind::Iron);
     w.set_improvement(ore, ImprovementKind::Mine);
     w.set_improvement_pillaged(ore, true);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::BronzeWorking.index());
@@ -526,11 +526,11 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
         w.set_terrain(p, Terrain::Desert, false);
     }
     for owner in [ROME, CHINA] {
-        w.player_mut(owner)
+        w.player_facts_mut(owner)
             .unwrap()
             .techs
             .insert(TechKind::Masonry.index());
-        w.player_mut(owner)
+        w.player_facts_mut(owner)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());

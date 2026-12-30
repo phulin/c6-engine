@@ -32,7 +32,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         w.edit_unit(water, |u| u.embarked = true);
         w.set_route(plot(5), AncientRoad);
         w.set_route_pillaged(plot(5), true);
-        w.player_mut(A).unwrap().era = Industrial;
+        w.player_facts_mut(A).unwrap().era = Industrial;
         (
             spawn(w, A, UnitKind::MilitaryEngineer, 5),
             spawn(w, B, UnitKind::MilitaryEngineer, 17),
@@ -71,10 +71,12 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::SteamPower.index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Iron.index()] = iron;
         p.strategic_stock[ResourceKind::Coal.index()] = coal;
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
         let mut branch = Simulator::from_snapshot(s);
         if reserve {
@@ -123,8 +125,9 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             found(w, owner, x);
             found(w, C, x + 4);
             found(w, owner, x + 8);
-            let p = w.player_mut(owner).unwrap();
+            let p = w.player_facts_mut(owner).unwrap();
             p.techs.insert(TechKind::SteamPower.index());
+            let p = w.player_mut(owner).unwrap();
             p.strategic_stock[ResourceKind::Iron.index()] = 3;
             p.strategic_stock[ResourceKind::Coal.index()] = 3;
             for dx in [1, 3, 5, 7] {
@@ -238,7 +241,7 @@ fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
         };
         assert_eq!(tier(w, home), AncientRoad);
         assert_eq!(tier(w, foreign), ClassicalRoad);
-        w.player_mut(A).unwrap().era = Modern;
+        w.player_facts_mut(A).unwrap().era = Modern;
         assert_eq!(tier(w, foreign), ModernRoad);
     });
 }

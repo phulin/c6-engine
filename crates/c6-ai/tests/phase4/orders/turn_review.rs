@@ -122,7 +122,7 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
         human(w);
         let city = found(w, A, 3);
         found(w, B, 20);
-        w.player_mut(A).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
+        w.player_facts_mut(A).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
         economy::complete_item(
             w,
             city,

@@ -254,6 +254,7 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     let p = w.player_mut(A).unwrap();
     p.set_techs(techs);
     p.set_civics(civics);
+    let p = w.player_facts_mut(A).unwrap();
     p.techs.insert(t.kind.index());
     p.civics.insert(c.kind.index());
     s = Simulator::from_snapshot(state);

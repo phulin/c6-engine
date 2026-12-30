@@ -177,7 +177,7 @@ fn sea_legs_require_trader_embark_and_never_build_water_roads() {
                 let rules = stock_rules();
                 let tech = rules.unit(UnitKind::Trader).early_embark.unwrap();
                 assert_eq!(rules.tech(tech).key, "celestial_navigation");
-                w.player_mut(A).unwrap().techs.insert(tech.index());
+                w.player_facts_mut(A).unwrap().techs.insert(tech.index());
             }
             t
         });
@@ -216,7 +216,7 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
         w.edit_city(t.1, |c| {
             c.trading_posts.insert(A.index());
         });
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
+        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
         t
     });
     // One rail tile after origin, seven total tiles. 2 / 7 = 73 / 256.
@@ -241,7 +241,7 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
                 }
             }
             if water {
-                w.player_mut(A)
+                w.player_facts_mut(A)
                     .unwrap()
                     .techs
                     .insert(rules.unit(UnitKind::Trader).early_embark.unwrap().index());
@@ -299,7 +299,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
 #[test]
 fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_origin() {
     let (mut sim, ((start, dest, trader), mid)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Trajan);
+        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Trajan);
         let t = setup(w, 18);
         let mid = found(w, A, 10);
         (t, mid)
@@ -325,7 +325,7 @@ fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_o
 #[test]
 fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
+        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
         setup(w, 8)
     });
     let visibility = |sim: &Simulator| {
@@ -378,7 +378,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
 fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_for_each_endpoint() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         for owner in [A, B] {
-            w.player_mut(owner).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+            w.player_facts_mut(owner).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
         }
         let t = setup(w, 12);
         w.set_improvement(plot(11), ImprovementKind::Camp);
@@ -404,7 +404,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
     let rules = stock_rules();
     for capital_first in [true, false] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+            w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
             let first = capital_first.then(|| found(w, A, 2));
             w.player_mut(A)
                 .unwrap()
@@ -535,7 +535,7 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
     ] {
         let (sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let result = setup(w, 6);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(r.unit(UnitKind::Trader).early_embark.unwrap().index());

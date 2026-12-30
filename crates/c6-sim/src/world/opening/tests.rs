@@ -235,7 +235,7 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         200
     );
     w.set_feature(p, Feature::Floodplains);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Pottery.index());

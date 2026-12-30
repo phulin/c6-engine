@@ -325,7 +325,7 @@ mod tests {
                     .map(|(p, _)| p)
                     .collect();
                 if seed > 12 && seed % 2 == 1 {
-                    w.player_mut(actor)
+                    w.player_facts_mut(actor)
                         .unwrap()
                         .techs
                         .insert(c6_core::TechKind::Shipbuilding.index());

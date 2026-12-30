@@ -109,7 +109,7 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
 fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
     let (s, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Shipbuilding.index());

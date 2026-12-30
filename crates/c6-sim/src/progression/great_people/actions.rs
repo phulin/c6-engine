@@ -53,7 +53,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
     let mut target = None;
     let combat = || {
         world
-            .runtime
+            .state
             .units_at(plot)
             .filter_map(|id| s.units().get(id))
             .filter(|u| {

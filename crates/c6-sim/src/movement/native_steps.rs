@@ -56,7 +56,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     let from = set(from, a);
     let to = set(to, b);
     if a.0.is_water() || b.0.is_water() {
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());
@@ -961,7 +961,7 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     let actor = PlayerId::new(0);
     let coast = PlotId::new(52);
     w.set_terrain(coast, Terrain::Coast, false);
-    w.player_mut(actor)
+    w.player_facts_mut(actor)
         .unwrap()
         .techs
         .insert(r.embark_tech.unwrap().index());
@@ -1002,7 +1002,7 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
         }
         w.set_terrain(coast, Terrain::Coast, false);
         if embark {
-            w.player_mut(actor)
+            w.player_facts_mut(actor)
                 .unwrap()
                 .techs
                 .insert(r.embark_tech.unwrap().index());
@@ -2237,7 +2237,7 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         if claimed {
             w.claim_plot_for_city(city, coast);
         }
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(TechKind::Sailing.index());

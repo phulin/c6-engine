@@ -24,7 +24,7 @@ impl Player {
     /// sees the tree after that grant, before the next definition is visited.
     pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
         assert_eq!(self.kind, crate::state::PlayerKind::Barbarian);
-        if self.techs.insert(tech.index()) {
+        if self.facts.techs.insert(tech.index()) {
             self.capture_research(ResearchCompletion::Technology {
                 player: self.id,
                 tech,
@@ -41,8 +41,8 @@ impl Player {
                 && matches!(item, ResearchCompletion::Technology { .. })))
         {
             let known = match item {
-                ResearchCompletion::Technology { .. } => self.techs,
-                ResearchCompletion::Civic { .. } => self.civics,
+                ResearchCompletion::Technology { .. } => self.facts.techs,
+                ResearchCompletion::Civic { .. } => self.facts.civics,
             };
             self.research_reports.push(crate::state::research::Report {
                 completion: item,
@@ -59,7 +59,7 @@ impl Player {
 
     /// OnTechAdded sees the ownership mask before any nested grants.
     pub fn add_researched_tech(&mut self, kind: TechKind) {
-        self.techs.insert(kind.index());
+        self.facts.techs.insert(kind.index());
         self.capture_research(ResearchCompletion::Technology {
             player: self.id,
             tech: kind,
@@ -72,7 +72,7 @@ impl Player {
         debug_assert!(self.has_tech(kind));
         self.set_tech_progress_precise(kind.index(), 0);
         if self.current_tech == Some(kind) {
-            let known = self.techs;
+            let known = self.facts.techs;
             self.current_tech =
                 advance(&mut self.queued_techs, |item| known.contains(item.index()));
         }
@@ -84,7 +84,7 @@ impl Player {
 
     /// OnCivicCompleted captures the minor's vote before any nested boosts.
     pub fn add_researched_civic(&mut self, kind: CivicKind, titles: u8) {
-        self.civics.insert(kind.index());
+        self.facts.civics.insert(kind.index());
         self.capture_research(ResearchCompletion::Civic {
             player: self.id,
             civic: kind,
@@ -99,7 +99,7 @@ impl Player {
         debug_assert!(self.has_civic(kind));
         self.set_civic_progress_precise(kind.index(), 0);
         if self.current_civic == Some(kind) {
-            let known = self.civics;
+            let known = self.facts.civics;
             self.current_civic =
                 advance(&mut self.queued_civics, |item| known.contains(item.index()));
         }

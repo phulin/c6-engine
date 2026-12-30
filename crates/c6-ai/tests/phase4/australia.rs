@@ -14,15 +14,16 @@ fn unit(key: &str) -> UnitKind {
         .kind
 }
 fn australia(w: &mut WorldMut<'_>) {
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     p.leader = Some(Leader::JohnCurtin);
+    let p = w.player_mut(A).unwrap();
     p.unique_units.insert(unit("digger").index());
 }
 fn baseline(s: &GameState) -> GameState {
     let mut other = s.clone();
     other
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .leader = None;
     other
@@ -90,12 +91,12 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
             w.claim_plot_for_city(foreign, plot(5));
             if improvement == ImprovementKind::Pasture {
                 w.set_resource(plot(4), ResourceKind::Cattle);
-                w.player_mut(A)
+                w.player_facts_mut(A)
                     .unwrap()
                     .techs
                     .insert(c6_core::TechKind::AnimalHusbandry.index());
             } else {
-                w.player_mut(A)
+                w.player_facts_mut(A)
                     .unwrap()
                     .civics
                     .insert(r.improvement(improvement).prereq_civic.unwrap().index());
@@ -133,18 +134,18 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         let legal =
             |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, builder, k).is_ok();
         let guilds = r.improvement(k).prereq_civic.unwrap().index();
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::new(guilds as u16).index());
         assert!(!legal(w));
         australia(w);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .remove(c6_core::CivicKind::new(guilds as u16).index());
         assert!(!legal(w));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::new(guilds as u16).index());
@@ -213,7 +214,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
         economy::plot_yields(r, w.state(), plot(4), w.state().board().owner(plot(4)))
     };
     assert_eq!(y(&w), Yields::whole(5, 1, 0, 0, 0, 0));
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     let steam = r
         .techs
         .iter()
@@ -242,7 +243,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
     let on_pasture =
         |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), ring[3], Some(B)).production;
     let initial = on_pasture(&w);
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::new(steam as u16).index());
@@ -269,8 +270,9 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             if coastal {
                 w.set_terrain(plot(6), Terrain::Coast, false);
             }
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(r.unit(k).prereq_tech.unwrap().index());
+            let p = w.player_mut(A).unwrap();
             p.set_gold(100000);
             w.set_war(A, B, true);
             spawn(w, B, UnitKind::Warrior, 8);

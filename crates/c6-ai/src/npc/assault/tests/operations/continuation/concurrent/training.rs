@@ -510,8 +510,9 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
         let home = v.own_city(v.player().capital).unwrap();
         let mut slingers = Vec::new();
         let mut sim = edit(&war, |w| {
-            let p = w.player_mut(actor).unwrap();
+            let p = w.player_facts_mut(actor).unwrap();
             p.techs.insert(c6_core::TechKind::Archery.index());
+            let p = w.player_mut(actor).unwrap();
             p.set_gold(0);
 
             // The Move Unit node checks reach before deletion executes.

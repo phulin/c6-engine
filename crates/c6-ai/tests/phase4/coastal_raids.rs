@@ -132,7 +132,7 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             found(w, A, 2);
             found(w, B, 10);
             if harald {
-                w.player_mut(A).unwrap().leader = Some(Leader::Harald);
+                w.player_facts_mut(A).unwrap().leader = Some(Leader::Harald);
             }
             if war {
                 w.set_war(A, B, true);
@@ -385,7 +385,10 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
     state.world_mut(&mut rt).move_unit(builder, plot(9));
-    assert_eq!(rt.units_at(plot(9)).collect::<Vec<_>>(), [support, builder]);
+    assert_eq!(
+        state.units_at(plot(9)).collect::<Vec<_>>(),
+        [support, builder]
+    );
     let wire = bincode::serialize(&state).unwrap();
     let json = serde_json::to_string(&state).unwrap();
     for restored in [
@@ -399,7 +402,7 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
         assert_eq!(sim.state().units().get(builder).unwrap().owner, B);
         sim.execute(A, raid(unit, 9)).unwrap();
         assert!(sim.state().units().get(builder).is_none());
-        let new = sim.runtime().units_at(plot(9)).next().unwrap();
+        let new = sim.state().units_at(plot(9)).next().unwrap();
         assert_ne!(new, builder);
         assert_eq!(sim.state().captured_from(new), Some(B));
         assert!(sim.validate(A, &raid(unit, 9)).is_err());

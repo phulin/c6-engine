@@ -159,7 +159,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Shipbuilding.index());
@@ -199,7 +199,7 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
         found(w, B, 18);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());

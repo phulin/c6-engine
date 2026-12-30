@@ -82,7 +82,7 @@ impl<'a> Origin<'a> {
 
         // Placement counts the location layer first, then domain and
         // formation class. Traders never use a friendly stacking slot.
-        for id in world.runtime.units_at(to) {
+        for id in world.state.units_at(to) {
             let Some(other) = state.units().get(id) else {
                 continue;
             };

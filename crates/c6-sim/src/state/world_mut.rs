@@ -1,3 +1,4 @@
+use super::derived::Change;
 use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
@@ -120,7 +121,14 @@ impl<'a> WorldMut<'a> {
         self.units().get(id).expect("live unit")
     }
 
+    pub(crate) fn weather_changed(&mut self, plots: &[PlotId]) {
+        for &p in plots {
+            self.state.changed(Change::Tile(p));
+        }
+    }
+
     fn plot_changed(&mut self, plot: PlotId, routes: bool) {
+        self.state.changed(Change::Tile(plot));
         if routes {
             self.invalidate_waypoints();
         }
@@ -232,12 +240,13 @@ impl<'a> WorldMut<'a> {
         player.sync_spy_instances(&player.spy_promotion_counts());
         if player.kind == crate::state::entities::PlayerKind::Major {
             if self.state.start_era() != Era::Ancient {
-                player.ages.era_start_shift = 0;
+                player.facts.ages.era_start_shift = 0;
             }
             player.team = c6_core::TeamId::new(id.raw());
             self.state.starting_majors = self.state.starting_majors.saturating_add(1);
         }
         let inserted = self.state.players.insert(player);
+        self.state.changed(Change::Player(id));
         self.state.exploration.push(Default::default());
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
@@ -275,12 +284,12 @@ impl<'a> WorldMut<'a> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        let total = p.ages.era_score.saturating_add(points);
-        let points = total - p.ages.era_score;
+        let total = p.facts.ages.era_score.saturating_add(points);
+        let points = total - p.facts.ages.era_score;
         if points > 0 {
-            p.ages.era_score = total;
+            p.facts.ages.era_score = total;
             if let Some(source) = quest {
-                p.ages.quest_scores.add(source, points);
+                p.facts.ages.quest_scores.add(source, points);
             }
         }
     }
@@ -342,6 +351,8 @@ impl<'a> WorldMut<'a> {
         let plot = city.plot;
         let territory = city.territory.clone();
         let inserted = self.state.cities.insert(city);
+        self.state.changed(Change::City(id));
+        self.state.changed(Change::Player(owner));
         debug_assert_eq!(id, inserted);
         for p in territory {
             let before = self.state.board.sight_owners(p);
@@ -362,7 +373,7 @@ impl<'a> WorldMut<'a> {
             if p.cities.len() == 1 {
                 p.home_continent = Some(self.state.board.continent(plot));
                 if p.kind != crate::state::PlayerKind::FreeCities {
-                    p.capital = id;
+                    p.facts.capital = id;
                     if p.original_capital.is_none() {
                         p.original_capital = id;
                     }
@@ -389,6 +400,7 @@ impl<'a> WorldMut<'a> {
         city: CityId,
         edit: impl FnOnce(&mut Vec<crate::state::works::Work>),
     ) {
+        self.state.changed(Change::City(city));
         let Some(c) = self.state.cities.get_mut(city) else {
             return;
         };
@@ -404,10 +416,13 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
+        self.state.changed(Change::City(id));
         if let Some(c) = self.state.cities.get_mut(id) {
             let owner = c.owner;
             let plot = c.plot;
             let previous = c.population;
+            let buildings = (c.buildings, c.pillaged_buildings);
+            let posts = c.trading_posts;
             f(c);
             if !c.construction_requests.is_empty() {
                 c.construction_requests
@@ -421,10 +436,19 @@ impl<'a> WorldMut<'a> {
                 "use WorldMut::transfer_city to change owner"
             );
             debug_assert_eq!(plot, c.plot, "a city cannot move");
+            let changed = buildings != (c.buildings, c.pillaged_buildings);
+            let trade = posts != c.trading_posts;
+            if changed {
+                self.state.changed(Change::Player(owner));
+            }
+            if trade {
+                self.state.changed(Change::Trade(owner));
+            }
         }
     }
 
     pub fn claim_plot_for_city(&mut self, city_id: CityId, plot: PlotId) {
+        self.state.changed(Change::City(city_id));
         let Some(city) = self.state.cities.get_mut(city_id) else {
             return;
         };
@@ -449,14 +473,16 @@ impl<'a> WorldMut<'a> {
     }
 
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
+        self.state.changed(Change::City(city_id));
+        self.state.changed(Change::Player(owner));
         self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.detach_city(city_id);
             p.luxury_allocations.retain(|&(id, _)| id != city_id);
-            if p.capital == city_id {
+            if p.facts.capital == city_id {
                 // City::Manager::Transfer relocates the palace. Direct destruction
                 // (including non-major conquests) does not select a new capital.
-                p.capital = CityId::NONE;
+                p.facts.capital = CityId::NONE;
                 if transfer {
                     // FindandMovetoNewCapital keeps the first city in a population tie.
                     let mut highest = 0;
@@ -470,11 +496,14 @@ impl<'a> WorldMut<'a> {
                             highest = c.population;
                         }
                     }
-                    p.capital = capital;
+                    p.facts.capital = capital;
                 }
             }
             p.unassign_governor(city_id);
-            p.governors.sites.retain(|&(_, city, _)| city != city_id);
+            p.facts
+                .governors
+                .sites
+                .retain(|&(_, city, _)| city != city_id);
         }
         // A captured or razed city also loses every visiting ambassador.
         for (id, p) in self.state.players.iter_mut() {
@@ -482,16 +511,21 @@ impl<'a> WorldMut<'a> {
                 continue;
             }
             let assigned =
-                p.governor_assignments[c6_rules::GovernorKind::Amani as usize] == city_id;
-            let old_len = p.governors.sites.len();
-            p.governors.sites.retain(|&(_, site, _)| site != city_id);
+                p.facts.governor_assignments[c6_rules::GovernorKind::Amani as usize] == city_id;
+            let old_len = p.facts.governors.sites.len();
+            p.facts
+                .governors
+                .sites
+                .retain(|&(_, site, _)| site != city_id);
             if assigned {
                 p.unassign_governor(city_id);
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.changes.diplomacy_changed(id, owner);
+                self.runtime
+                    .changes
+                    .diplomacy_changed(&mut self.state.derived, id, owner);
             }
-            if assigned || old_len != p.governors.sites.len() {
+            if assigned || old_len != p.facts.governors.sites.len() {
                 self.runtime.nav.reset();
             }
         }
@@ -517,6 +551,8 @@ impl<'a> WorldMut<'a> {
     }
 
     fn assign_territory(&mut self, city_id: CityId, new_owner: PlayerId, rebuilding: bool) {
+        self.state.changed(Change::Player(new_owner));
+        self.state.changed(Change::City(city_id));
         let (old_owner, plot, territory) = {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
@@ -607,7 +643,7 @@ impl<'a> WorldMut<'a> {
             if new_p.cities.len() == 1 {
                 new_p.home_continent = Some(self.state.board.continent(plot));
                 if new_p.kind != crate::state::PlayerKind::FreeCities {
-                    new_p.capital = city_id;
+                    new_p.facts.capital = city_id;
                 }
             }
         }
@@ -807,9 +843,10 @@ impl<'a> WorldMut<'a> {
         let mut order = [None; 4];
         religion.update_order(&mut order);
         self.state.religions.insert(religion);
+        self.state.changed(Change::Player(founder));
         self.runtime.nav.reset();
         if let Some(p) = self.state.players.get_mut(founder) {
-            p.religion = Some(id);
+            p.facts.religion = Some(id);
             p.religion_progress.belief_order = order;
             p.religion_progress.founded_turn = Some(self.state.turn);
             p.religion_progress.holy_plot = self.state.cities.get(holy).map(|c| c.plot);
@@ -854,7 +891,9 @@ impl<'a> WorldMut<'a> {
         self.alliance_sight(a, b, old);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         let old = self.state.diplomacy.get(a, b);
@@ -870,7 +909,9 @@ impl<'a> WorldMut<'a> {
         {
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.changes.diplomacy_changed(a, b);
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, a, b);
         }
     }
 
@@ -894,7 +935,9 @@ impl<'a> WorldMut<'a> {
         }
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
 
     /// Publish one additional item on an already enacted payment schedule.
@@ -926,7 +969,9 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.refresh_agreements(a, b);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
 
     pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
@@ -946,7 +991,9 @@ impl<'a> WorldMut<'a> {
         }
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(a, b);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
         deal
     }
 
@@ -971,7 +1018,9 @@ impl<'a> WorldMut<'a> {
             }
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.changes.diplomacy_changed(a, b);
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, a, b);
         }
     }
 
@@ -979,7 +1028,9 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.set_open_borders(host, visitor, open);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(host, visitor);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, host, visitor);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
@@ -991,9 +1042,11 @@ impl<'a> WorldMut<'a> {
         let new = self.state.suzerain(minor);
         if old != new {
             if let Some(p) = old {
+                self.state.changed(Change::Player(p));
                 self.change_shared_sight(minor, p, false);
             }
             if let Some(p) = new {
+                self.state.changed(Change::Player(p));
                 self.change_shared_sight(minor, p, true);
             }
         }
@@ -1004,7 +1057,9 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(sender, city_state);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, sender, city_state);
     }
 
     pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
@@ -1016,7 +1071,9 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.remove_envoys(sender, city_state, n);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.changes.diplomacy_changed(sender, city_state);
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, sender, city_state);
     }
 
     /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.
@@ -1052,7 +1109,8 @@ impl<'a> WorldMut<'a> {
 }
 
 impl Changes {
-    fn diplomacy_changed(&mut self, a: PlayerId, b: PlayerId) {
+    fn diplomacy_changed(&mut self, derived: &mut super::derived::Cache, a: PlayerId, b: PlayerId) {
+        derived.changed(Change::Relations(a, b));
         self.supply_changed = true;
 
         for id in [a, b] {
@@ -1067,10 +1125,11 @@ impl WorldMut<'_> {
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
         let rt = &mut *self.runtime;
         rt.nav.reset();
-        if let Some(old) = from.filter(|p| p.is_some()) {
-            rt.unlink_unit(id, old);
-        }
-        rt.link_unit(id, to);
+        self.state.changed(Change::Unit {
+            id,
+            from,
+            to: Some(to),
+        });
         if !rt.is_live() {
             return;
         }
@@ -1084,7 +1143,7 @@ impl WorldMut<'_> {
         if u.plot.is_none() {
             return;
         }
-        rt.unlink_unit(u.id, u.plot);
+
         if !rt.is_live() {
             return;
         }

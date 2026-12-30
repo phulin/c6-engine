@@ -73,8 +73,9 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 let id = spawn(w, A, UnitKind::Warrior, 7);
                 w.edit_unit(id, |u| u.hp = 10);
                 w.set_improvement(plot(7), kind);
-                let p = w.player_mut(A).unwrap();
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs.insert(TechKind::Mining.index());
+                let p = w.player_mut(A).unwrap();
                 p.active_policies_mut().push(policy);
                 id
             });
@@ -206,8 +207,9 @@ fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
             w.edit_unit(guard, |u| u.hp = 10);
             w.set_improvement(plot(7), ImprovementKind::Mine);
             w.set_improvement(plot(12), ImprovementKind::Farm);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(TechKind::Mining.index());
+            let p = w.player_mut(A).unwrap();
             p.active_policies_mut().push(policy);
             (raider, guard)
         });

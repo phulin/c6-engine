@@ -40,7 +40,7 @@ fn capture(breached_camp: bool) {
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
     traits::initialize(&mut w, owner, leader);
     for player in [owner, defender] {
-        w.player_mut(player)
+        w.player_facts_mut(player)
             .unwrap()
             .techs
             .insert(r.urban_defenses.unwrap().0.index());

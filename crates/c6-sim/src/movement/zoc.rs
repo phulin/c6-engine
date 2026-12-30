@@ -126,7 +126,6 @@ fn at_layer(
 ) -> bool {
     let r = world.rules;
     let s = world.state;
-    let rt = world.runtime;
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
     let site = Site::live(r, s, to);
@@ -141,10 +140,10 @@ fn at_layer(
         if site.adjacent && hostile(site) {
             return true;
         }
-        if !rt.has_any_unit(n) || !crosses(s.city_at_plot(n).is_some(), b.crosses_river(to, n)) {
+        if !s.has_any_unit(n) || !crosses(s.city_at_plot(n).is_some(), b.crosses_river(to, n)) {
             continue;
         }
-        if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
+        if s.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
             let def = r.unit(u.kind);
             // Planning checks the prospective first ring before placement.
             let detected = || {
@@ -186,7 +185,7 @@ pub(crate) fn release_after_removal(
         if p.is_none() {
             continue;
         }
-        for other in w.runtime().units_at(p).collect::<Vec<_>>() {
+        for other in w.state().units_at(p).collect::<Vec<_>>() {
             let s = w.state();
             let Some(u) = s.units().get(other) else {
                 continue;

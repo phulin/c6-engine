@@ -160,7 +160,7 @@ fn best_target(
     // GetCombat(false) determines priority. Equal ratings keep the
     // first defender in the location layer's arrival order.
     world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| {

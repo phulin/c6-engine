@@ -492,7 +492,7 @@ impl Layer {
         };
         if let Some(id) = observer {
             let player = s.players().get(id)?;
-            for u in rt
+            for u in s
                 .visible_units(&player.visible)
                 .filter_map(|id| s.units().get(id))
             {

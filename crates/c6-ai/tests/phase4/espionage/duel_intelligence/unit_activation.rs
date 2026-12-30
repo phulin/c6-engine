@@ -47,7 +47,7 @@ pub(super) fn reserve_training_slot(w: &mut WorldMut<'_>, actor: PlayerId) {
         .iter()
         .find(|c| c.grants_spy && !w.state().players().get(actor).unwrap().has_civic(c.kind))
         .unwrap();
-    w.player_mut(actor)
+    w.player_facts_mut(actor)
         .unwrap()
         .civics
         .insert(extra.kind.index());
@@ -157,7 +157,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             .unwrap()
             .kind;
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
-        w.player_mut(host)
+        w.player_facts_mut(host)
             .unwrap()
             .techs
             .insert(r.unit(UnitKind::Spearman).prereq_tech.unwrap().index());
@@ -227,7 +227,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             .unwrap();
         let sim = replay(state, actor);
         assert!(
-            sim.runtime()
+            sim.state()
                 .units_at(enemy)
                 .any(|id| sim.state().units().get(id).unwrap().owner == barb)
         );

@@ -2,6 +2,8 @@ use super::*;
 
 impl WorldMut<'_> {
     pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
+        self.state
+            .changed(crate::state::derived::Change::Player(player));
         let r = self.rules;
         use crate::state::governors::RenewableSource::*;
         use c6_rules::{
@@ -12,7 +14,7 @@ impl WorldMut<'_> {
         // power modifiers retain their last requirement result until the
         // source is detached or the governor leaves.
         if promotion == RenewableEnergy && p.is_established(promotion.governor()) {
-            let id = p.governor_assignments[promotion.governor() as usize];
+            let id = p.facts.governor_assignments[promotion.governor() as usize];
             let c = self.state.cities.get(id).unwrap();
             let b = &self.state.board;
             let mut pending = Vec::new();
@@ -41,7 +43,7 @@ impl WorldMut<'_> {
         self.change_posting(player, |p| {
             p.governor_titles -= 1;
 
-            p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
+            p.facts.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
         });
     }
 }

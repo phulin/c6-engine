@@ -159,7 +159,40 @@ pub struct AllocationResource {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerFacts {
+    pub capital: CityId,
+    pub era: Era,
+    pub ages: AgeProgress,
+    /// NONE during anarchy or when setup provides no starting government.
+    pub government: GovernmentKind,
+    /// Occupied slots, including cards returned by BuildSlots.
+    pub active_policies: Vec<PolicyKind>,
+    /// Restored without a PolicyEnacted signal. These occupy slots but
+    /// have no attached effects until explicitly slotted again.
+    pub(in crate::state) restored_policies: Vec<PolicyKind>,
+    pub techs: BitMask128,
+    pub civics: BitMask128,
+    #[serde(default)]
+    pub leader: Option<c6_rules::Leader>,
+    /// Signed total at this player's last Congress activation.
+    /// Pantheon belief claimed by this player (if any).
+    pub pantheon: Option<BeliefId>,
+    /// Founded religion ID (if any).
+    pub religion: Option<ReligionId>,
+    pub gp_bonuses: BitMask64,
+    #[serde(default)]
+    pub governors: crate::state::governors::Governors,
+    pub governor_assignments: [CityId; GovernorKind::COUNT],
+}
+impl std::ops::Deref for Player {
+    type Target = PlayerFacts;
+    fn deref(&self) -> &PlayerFacts {
+        &self.facts
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
+    pub(crate) facts: PlayerFacts,
     #[serde(default)]
     pub village_history: VillageHistory,
     /// Original construction events, including wonders and transient project buildings.
@@ -181,7 +214,6 @@ pub struct Player {
     #[serde(default)]
     pub founding_grants: c6_rules::FoundingGrants,
     pub alive: bool,
-    pub capital: CityId,
     /// Last attack-capable mover if it entered an owned center. The
     /// garrison requirement gives that unit priority until the next move.
     pub center_arrival: UnitId,
@@ -205,10 +237,6 @@ pub struct Player {
     pub promotion_history: Vec<(c6_core::PromotionKind, u32)>,
     /// Faith balance in hundredths.
     pub faith: i64,
-    pub era: Era,
-    pub ages: AgeProgress,
-    /// NONE during anarchy or when setup provides no starting government.
-    pub government: GovernmentKind,
     pub governments_used: BitMask64,
     pub government_changed_on: Option<u32>,
     pub government_review: crate::state::GovernmentReview,
@@ -241,11 +269,6 @@ pub struct Player {
     pub(in crate::state) enacted_policies: BitMask192,
     /// SetModifiedPolicySlot appends each grant before Congress and replacements.
     pub(in crate::state) additional_policy_slots: Vec<c6_rules::PolicySlotKind>,
-    /// Occupied slots, including cards returned by BuildSlots.
-    pub active_policies: Vec<PolicyKind>,
-    /// Restored without a PolicyEnacted signal. These occupy slots but
-    /// have no attached effects until explicitly slotted again.
-    pub(in crate::state) restored_policies: Vec<PolicyKind>,
     /// CityHasHighAdjacencyDistrict samples only on attachment and district events.
     pub(in crate::state) policy_adjacencies: Vec<(CityId, PolicyKind, i32)>,
     /// CityHasDistrict attachments surviving silent damage during acquisition.
@@ -254,7 +277,6 @@ pub struct Player {
     pub(in crate::state) policy_positions: Vec<crate::state::PolicyPosition>,
     pub policy_unlocked_this_turn: bool,
     pub last_policy_change: Option<u32>,
-    pub techs: BitMask128,
     pub tech_boosts: BitMask128,
     pub nalanda_reward: NalandaReward,
     /// Minor discoveries in grant order since last deactivation.
@@ -265,14 +287,11 @@ pub struct Player {
     pub(in crate::state) queued_techs: Vec<TechKind>,
     pub tech_progress: Vec<i32>,
     pub science_overflow: i32,
-    pub civics: BitMask128,
     pub civic_boosts: BitMask128,
     pub current_civic: Option<CivicKind>,
     pub(in crate::state) queued_civics: Vec<CivicKind>,
     pub civic_progress: Vec<i32>,
     pub culture_overflow: i32,
-    #[serde(default)]
-    pub leader: Option<c6_rules::Leader>,
     pub opening_agenda: Option<c6_rules::RandomAgenda>,
     pub civic_agenda: Option<c6_rules::RandomAgenda>,
     /// External selection for the next Nationalism signal. Never visible as an active trait.
@@ -326,11 +345,6 @@ pub struct Player {
     pub space: SpaceProgress,
     /// Signed XP2 player stat. A negative Congress resolution can leave a deficit.
     pub diplomatic_victory_points: i32,
-    /// Signed total at this player's last Congress activation.
-    /// Pantheon belief claimed by this player (if any).
-    pub pantheon: Option<BeliefId>,
-    /// Founded religion ID (if any).
-    pub religion: Option<ReligionId>,
     pub religion_progress: crate::state::ReligionProgress,
     /// Lifetime accumulated Culture in hundredths (for Domestic Tourists).
     pub lifetime_culture: i64,
@@ -338,7 +352,6 @@ pub struct Player {
     pub cumulative_tourism: Vec<i64>,
     #[serde(default)]
     pub tourism: TourismProgress,
-    pub gp_bonuses: BitMask64,
     /// Ordered XP2 distribution at the last resource signal. Population and
     /// local amenities can change before the next allocation.
     pub luxury_allocations: Vec<(CityId, ResourceKind)>,
@@ -354,10 +367,7 @@ pub struct Player {
     /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
     pub governor_titles: u8,
     #[serde(default)]
-    pub governors: crate::state::governors::Governors,
-    #[serde(default)]
     pub launched_inquisition: bool,
-    pub governor_assignments: [CityId; GovernorKind::COUNT],
     /// Base & earned Trade Route capacity.
     pub trade_capacity: u8,
     /// Remembered trading posts, including posts completed out of sight.
@@ -427,6 +437,26 @@ impl Player {
     ) -> Self {
         Self {
             id,
+            facts: PlayerFacts {
+                capital: CityId::NONE,
+                era: Era::Ancient,
+                ages: AgeProgress {
+                    // XP2 Ancient start, before the first settlement.
+                    era_start_shift: -3,
+                    ..AgeProgress::default()
+                },
+                government: default_gov,
+                active_policies: Vec::new(),
+                restored_policies: Vec::new(),
+                techs: BitMask128::EMPTY,
+                civics: BitMask128::EMPTY,
+                leader: None,
+                pantheon: None,
+                religion: None,
+                gp_bonuses: BitMask64::EMPTY,
+                governors: Default::default(),
+                governor_assignments: [CityId::NONE; GovernorKind::COUNT],
+            },
             team: c6_core::TeamId::NONE,
             name,
             kind,
@@ -434,7 +464,6 @@ impl Player {
             computer_difficulty: Default::default(),
             founding_grants: Default::default(),
             alive: true,
-            capital: CityId::NONE,
             center_arrival: UnitId::NONE,
             start_plot: None,
             original_capital: CityId::NONE,
@@ -457,13 +486,6 @@ impl Player {
             specialty_districts_constructed: 0,
             project_counts: Vec::new(),
             faith: 0,
-            era: Era::Ancient,
-            ages: AgeProgress {
-                // XP2 Ancient start, before the first settlement.
-                era_start_shift: -3,
-                ..AgeProgress::default()
-            },
-            government: default_gov,
             governments_used: if default_gov.is_some() {
                 BitMask64::bit(default_gov.index())
             } else {
@@ -490,15 +512,12 @@ impl Player {
             competition_rewards: Default::default(),
             enacted_policies: BitMask192::default(),
             additional_policy_slots: Vec::new(),
-            active_policies: Vec::new(),
-            restored_policies: Vec::new(),
             policy_adjacencies: Vec::new(),
             transferred_bonuses: Vec::new(),
             transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),
             policy_unlocked_this_turn: false,
             last_policy_change: None,
-            techs: BitMask128::EMPTY,
             tech_boosts: BitMask128::EMPTY,
             nalanda_reward: NalandaReward::default(),
             research_reports: Vec::new(),
@@ -508,13 +527,11 @@ impl Player {
             queued_techs: Vec::new(),
             tech_progress: vec![0; tech_count],
             science_overflow: 0,
-            civics: BitMask128::EMPTY,
             civic_boosts: BitMask128::EMPTY,
             current_civic: None,
             queued_civics: Vec::new(),
             civic_progress: vec![0; civic_count],
             culture_overflow: 0,
-            leader: None,
             opening_agenda: None,
             civic_agenda: None,
             pending_civic_agenda: None,
@@ -554,13 +571,10 @@ impl Player {
             influence_points: 0,
             space: SpaceProgress::default(),
             diplomatic_victory_points: 0,
-            pantheon: None,
-            religion: None,
             religion_progress: Default::default(),
             lifetime_culture: 0,
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
-            gp_bonuses: BitMask64::EMPTY,
             luxury_allocations: Vec::new(),
             allocation_resources: Vec::new(),
             free_luxuries: Vec::new(),
@@ -569,9 +583,7 @@ impl Player {
             gp_earned: [0; GreatPersonClass::COUNT],
             gp_fractions: Default::default(),
             governor_titles: 0,
-            governors: Default::default(),
             launched_inquisition: false,
-            governor_assignments: [CityId::NONE; GovernorKind::COUNT],
             trade_capacity: 0,
             trading_post_reports: Vec::new(),
             training_reports: Vec::new(),

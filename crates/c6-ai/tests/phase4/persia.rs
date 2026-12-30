@@ -6,8 +6,9 @@ use c6_sim::state::{ProductionItem, diplomacy::WarCause};
 use c6_sim::{DiplomacyOrder, movement::max_movement};
 
 fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let p = w.player_mut(owner).unwrap();
+    let p = w.player_facts_mut(owner).unwrap();
     p.leader = Some(Leader::Cyrus);
+    let p = w.player_mut(owner).unwrap();
     p.unique_units.insert(immortal().index());
 }
 fn immortal() -> UnitKind {
@@ -104,7 +105,7 @@ fn martial_law_needs_both_garrison_and_occupation() {
         let mut baseline = sim.snapshot();
         baseline
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
+            .player_facts_mut(A)
             .unwrap()
             .leader = None;
         let loyalty = |s: &GameState| {
@@ -129,7 +130,7 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     let mut baseline = sim.snapshot();
     baseline
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .leader = None;
     let route = |to| {
@@ -143,7 +144,7 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     assert_eq!(capacity(&state), capacity(&baseline));
     for s in [&mut baseline, &mut state] {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
+            .player_facts_mut(A)
             .unwrap()
             .civics
             .insert(CivicKind::PoliticalPhilosophy.index());
@@ -183,8 +184,9 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         persia(w, A);
         let home = found(w, A, 2);
         found(w, B, 17);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
+        let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
         p.strategic_stock[ResourceKind::Iron.index()] = 10;
         w.set_war(A, B, true);
@@ -249,7 +251,7 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
             w.claim_plot_for_city(city, p);
             complete(w, city, kind, p);
         }
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(CivicKind::EarlyEmpire.index());
@@ -278,12 +280,12 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Flight.index());
     assert_eq!(tourism(w.state()), original + 3);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .civics
         .insert(CivicKind::DiplomaticService.index());
@@ -307,12 +309,12 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
         };
         persia(w, A);
         assert!(!legal(w));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(CivicKind::EarlyEmpire.index());
         assert!(legal(w));
-        w.player_mut(A).unwrap().leader = None;
+        w.player_facts_mut(A).unwrap().leader = None;
         assert!(!legal(w));
         persia(w, A);
         w.set_terrain(plot(4), Terrain::Snow, false);

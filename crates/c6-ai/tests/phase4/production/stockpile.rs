@@ -12,8 +12,9 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         found(w, B, 17);
         w.set_met(A, B);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Iron.index()] = amount;
         p.set_gold(100_000);
         (city, other, unit)
@@ -188,10 +189,11 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                 .unwrap();
             spawn(w, A, robot.kind, 4);
             w.edit_arsenal(A, |a| a.weapon_programs[d as usize] = true);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             if let Some(t) = def.prereq_tech {
                 p.techs.insert(t.index());
             }
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Uranium.index()] = d.cost() + 1;
         });
         set(&mut sim, city, item);
@@ -245,6 +247,7 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
             ProjectKind::LagrangeLaser,
             ProjectKind::TerrestrialLaser,
         ] {
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(r.project(k).prereq_tech.unwrap().index());
         }
         (a, b)
@@ -334,8 +337,10 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
         let p = w.player_mut(A).unwrap();
         p.set_current_tech(Some(TechKind::Pottery));
         p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
         p.techs.insert(TechKind::BronzeWorking.index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Iron.index()] = 80;
         economy::collect_strategic_resources(w, A);
     });
@@ -358,7 +363,7 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
     let r = stock_rules();
     for leader in [None, Some(Leader::Victoria), Some(Leader::EleanorEngland)] {
         let (sim, _) = setup(|w, city| {
-            w.player_mut(A).unwrap().leader = leader;
+            w.player_facts_mut(A).unwrap().leader = leader;
             for key in [
                 "stable",
                 "armory",
@@ -413,7 +418,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             let district = w.state().board().district(plot(3)).unwrap();
             w.edit_district(district, |d| d.pillaged = true);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             if let Some(t) = def.reveal_tech {
                 p.techs.insert(t.index());
             }
@@ -428,9 +433,10 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             w.set_improvement_pillaged(plot(1), true);
             w.edit_district(district, |d| d.pillaged = false);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.leader = Some(c6_rules::Leader::Victoria);
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
+                let p = w.player_mut(A).unwrap();
                 p.active_policies_mut()
                     .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
             }
@@ -485,14 +491,17 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
         (true, true, 10, true),
     ] {
         let (mut sim, city) = setup(|w, _| {
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             if own {
                 p.leader = Some(c6_rules::Leader::GenghisKhan);
+                let p = w.player_mut(A).unwrap();
                 p.unique_units.insert(k.index());
             }
             if tech {
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs.insert(TechKind::Stirrups.index());
             }
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Horses.index()] = horses;
             p.set_gold(100_000);
         });

@@ -23,8 +23,9 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
-    let p = w.player_mut(owner).unwrap();
+    let p = w.player_facts_mut(owner).unwrap();
     p.leader = Some(leader);
+    let p = w.player_mut(owner).unwrap();
     for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match unlock {
             c6_rules::Unlock::District(d, _) => {

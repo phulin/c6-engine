@@ -27,7 +27,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     w.set_met(ROME, minor);
     for actor in [ROME, CHINA, minor] {
         w.player_mut(actor).unwrap().trade_capacity = 4;
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(r.trader_embark_tech.unwrap().index());

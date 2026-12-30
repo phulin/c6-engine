@@ -89,7 +89,7 @@ fn rejected_replacement_never_surveys_or_introduces_a_bystander() {
             None,
         );
         assert!(game.state.diplomacy().has_met(ROME, BOLOGNA));
-        assert!(game.runtime.units_at(shift(at, 2)).any(|id| id == next));
+        assert!(game.state.units_at(shift(at, 2)).any(|id| id == next));
     }
     assert_eq!(sim.state, saved.state);
 }

@@ -177,7 +177,7 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
             landmark = landmark.max(site.healing);
         }
         for source in world
-            .runtime
+            .state
             .units_at(plot)
             .filter_map(|id| s.units().get(id))
             .filter(|source| source.owner == u.owner)

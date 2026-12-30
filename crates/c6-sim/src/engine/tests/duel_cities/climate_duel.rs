@@ -131,7 +131,7 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     for p in [farm, campus] {
         climate::coast::claim(&mut w, city, p);
     }
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());
@@ -387,7 +387,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     climate::coast::claim(&mut w, city, plot);
     w.set_feature(plot, c6_rules::Feature::Woods);
     w.set_met(ROME, PlayerId::new(4));
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
@@ -426,7 +426,7 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_resource(plot, ResourceKind::NONE);
     w.set_feature(plot, c6_rules::Feature::None);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(r.forest_planting.unwrap().index());

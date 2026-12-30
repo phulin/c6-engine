@@ -27,7 +27,7 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
             }
             w.set_met(A, C);
             w.set_war(A, B, true);
-            w.player_mut(C)
+            w.player_facts_mut(C)
                 .unwrap()
                 .civics
                 .insert(r.border_civic.unwrap().index());
@@ -139,7 +139,7 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
         found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
-        w.player_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::GenghisKhan);
         let a = spawn(w, A, UnitKind::Horseman, 7);
         let b = spawn(w, B, UnitKind::Horseman, 8);
         veteran(w, b, &["caparison"]);

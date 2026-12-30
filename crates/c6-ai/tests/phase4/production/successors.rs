@@ -16,7 +16,7 @@ fn successor_exclusions_are_major_only_but_both_obsolescence_cutoffs_apply_to_mi
                 let city = found(w, A, 2);
                 found(w, B, 11);
                 found(w, C, 18);
-                let p = w.player_mut(A).unwrap();
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs.insert(TechKind::Masonry.index());
                 p.techs.insert(TechKind::Archery.index());
                 if expired {
@@ -43,8 +43,9 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
             let city = found(w, A, 2);
             let other = found(w, A, 8);
             found(w, B, 17);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(TechKind::IronWorking.index());
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Iron.index()] = amount;
             (city, other)
         });
@@ -70,9 +71,10 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Archery.index());
         p.techs.insert(TechKind::Machinery.index());
+        let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
     }
     let mut sim = Simulator::from_snapshot(state);
@@ -92,7 +94,7 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
 #[test]
 fn an_invested_warrior_charges_for_the_replacement_once() {
     let (mut sim, city) = setup(|w, _| {
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::IronWorking.index());
@@ -153,7 +155,7 @@ fn a_replacement_finishing_on_first_credit_uses_the_original_overflow_limit() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Archery.index());

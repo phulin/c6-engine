@@ -38,7 +38,7 @@ fn partial_government_loadout_requires_completion_only_when_feasible() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
     });
     assert_eq!(sim.obligations(A), [Obligation::ChoosePolicies]);
@@ -64,6 +64,7 @@ fn partial_government_loadout_requires_completion_only_when_feasible() {
         ready(w, B, 19);
         let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
     });
     sim.execute(A, policies(&[PolicyKind::Discipline])).unwrap();
@@ -75,9 +76,10 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+        let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
         *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     });
@@ -130,9 +132,10 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                     citizen: None,
                 },
             );
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(CivicKind::CodeOfLaws.index());
             p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+            let p = w.player_mut(A).unwrap();
             p.set_government(GovernmentKind::Autocracy);
             p.policy_unlocked_this_turn = true;
             *p.active_policies_mut() = vec![PolicyKind::GodKing, PolicyKind::Discipline];
@@ -203,8 +206,9 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
         let city = ready(w, A, 2);
         ready(w, B, 19);
         let turn = w.state().turn();
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
+        let p = w.player_mut(A).unwrap();
         p.last_policy_change = Some(turn);
         *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
         let kind = r
@@ -264,8 +268,10 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
             ready(w, B, 19);
             let p = w.player_mut(A).unwrap();
             p.set_government(GovernmentKind::Autocracy);
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(CivicKind::CodeOfLaws.index());
             p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+            let p = w.player_mut(A).unwrap();
             p.policy_unlocked_this_turn = true;
         });
         sim.execute(A, arrange(vec![placed(slot, 0, PolicyKind::Discipline)]))
@@ -307,8 +313,10 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
         ready(w, B, 19);
         let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
+        let p = w.player_mut(A).unwrap();
         p.set_gold(1000000);
         *p.active_policies_mut() = vec![
             PolicyKind::Discipline,
@@ -413,9 +421,10 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = ready(w, A, 2);
         ready(w, B, 19);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
         p.civics.insert(higher.prereq_civic.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Oligarchy);
         p.policy_unlocked_this_turn = true;
         home
@@ -465,6 +474,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
             .find(|g| g.wildcard_slots >= 2)
             .unwrap();
         p.set_government(gov.kind);
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(inspiration.prereq_civic.unwrap().index());
         p.civics.insert(CivicKind::CodeOfLaws.index());
     });
@@ -505,9 +515,10 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
         p.civics.insert(card.prereq_civic.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
         p.set_gold(1_000_000);
     });
@@ -543,9 +554,10 @@ fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() 
         let city = ready(w, A, 2);
         ready(w, B, 19);
         w.add_city_building(city, port);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::CodeOfLaws.index());
         p.civics.insert(card.prereq_civic.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
         p.set_gold(1_000_000);
         city
@@ -573,7 +585,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = ready(w, A, 2);
         ready(w, B, 19);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         for civic in [
             CivicKind::CodeOfLaws,
             CivicKind::PoliticalPhilosophy,
@@ -581,6 +593,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         ] {
             p.civics.insert(civic.index());
         }
+        let p = w.player_mut(A).unwrap();
         p.policy_unlocked_this_turn = true;
         p.enact_policy(ilkum.kind);
         p.active_policies_mut().push(ilkum.kind);

@@ -60,7 +60,7 @@ pub(crate) fn prepare_swap_order(
     for (id, other, to) in [(first, second, b.plot), (second, first, a.plot)] {
         let incoming = state.escort_group(id);
         let leaving = state.escort_group(other);
-        for uid in world.runtime.units_at(to) {
+        for uid in world.state.units_at(to) {
             if leaving
                 .members()
                 .chain(incoming.members())

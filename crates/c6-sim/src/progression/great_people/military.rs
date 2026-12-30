@@ -78,7 +78,7 @@ pub(super) fn barbarians<'a>(
     s.board()
         .geometry()
         .in_radius(plot, 1)
-        .flat_map(move |(p, _)| world.runtime.units_at(p))
+        .flat_map(move |(p, _)| world.state.units_at(p))
         .filter_map(move |id| s.units().get(id))
         .filter(move |u| {
             world.rules.unit(u.kind).on_primary_layer()

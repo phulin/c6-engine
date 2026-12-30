@@ -110,6 +110,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         let p = w.player_mut(A).unwrap();
         p.diplomatic_favor = 100;
         p.set_government(GovernmentKind::Autocracy);
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(counter.prereq_civic.unwrap().index());
         p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
         let slot = |index, policy| PolicyPlacement {
@@ -123,6 +124,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         if rebuild {
             cards.push(slot(1, PolicyKind::Discipline));
         }
+        let p = w.player_mut(A).unwrap();
         p.set_policy_slots(&cards);
         let mut sim = restore(&s);
         if rebuild {

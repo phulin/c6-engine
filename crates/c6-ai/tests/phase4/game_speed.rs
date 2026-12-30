@@ -132,7 +132,7 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 spawn(w, A, UnitKind::Settler, 2);
                 spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
-                    w.player_mut(A).unwrap().era = Era::Classical;
+                    w.player_facts_mut(A).unwrap().era = Era::Classical;
                 }
                 w.set_turn(duration - 11);
             });
@@ -160,8 +160,9 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             found(w, A, 3);
             found(w, B, 19);
             w.set_turn(4);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(CivicKind::CodeOfLaws.index());
+            let p = w.player_mut(A).unwrap();
             p.last_policy_change = Some(1);
             *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
             p.set_gold(expected * 100 - 1);
@@ -269,8 +270,9 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Valletta);
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                let p = w.player_mut(A).unwrap();
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs.insert(TechKind::Pottery.index());
+                let p = w.player_mut(A).unwrap();
                 p.set_gold(unit_gold * 100);
                 p.set_faith(faith * 100);
                 city
@@ -342,8 +344,9 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             w.add_city_building(city, BuildingKind::Barracks);
             let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
             w.add_city_building(city, armory);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(TechKind::IronWorking.index());
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Iron.index()] = 26;
             p.set_gold(7000);
             (city, unit)

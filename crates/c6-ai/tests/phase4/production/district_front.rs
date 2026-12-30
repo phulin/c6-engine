@@ -26,7 +26,7 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
     let r = stock_rules();
     let p = plot(3);
     let (mut sim, city) = setup(|w, _| {
-        let player = w.player_mut(A).unwrap();
+        let player = w.player_facts_mut(A).unwrap();
         player.techs.insert(TechKind::Writing.index());
         player.techs.insert(TechKind::Mining.index());
         player.techs.insert(
@@ -95,7 +95,7 @@ fn site_can_change_cities_before_activation_but_not_after() {
         let b = found(w, A, 7);
         found(w, B, 17);
         w.claim_plot_for_city(a, p);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Writing.index());
@@ -138,7 +138,7 @@ fn site_can_change_cities_before_activation_but_not_after() {
 fn changed_specialty_capacity_drops_the_plan_without_clearing_its_tile() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, _| {
-        let player = w.player_mut(A).unwrap();
+        let player = w.player_facts_mut(A).unwrap();
         player.techs.insert(TechKind::Writing.index());
         player.techs.insert(
             r.district(DistrictKind::HolySite)
@@ -182,7 +182,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
             let city = found(w, A, 2);
             found(w, B, 11);
             found(w, C, 19);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Writing.index());
@@ -199,7 +199,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
@@ -245,7 +245,7 @@ fn empire_limit_applies_to_activated_sites_and_their_preview() {
         let a = found(w, A, 2);
         let b = found(w, A, 9);
         found(w, B, 17);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(d.prereq_civic.unwrap().index());
@@ -286,7 +286,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
             c.hp = 1;
             c.population = 4;
         });
-        let player = w.player_mut(B).unwrap();
+        let player = w.player_facts_mut(B).unwrap();
         player.techs.insert(TechKind::Writing.index());
         player.techs.insert(
             stock_rules()
@@ -345,7 +345,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
 fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Writing.index());
         p.techs.insert(
             r.district(DistrictKind::HolySite)

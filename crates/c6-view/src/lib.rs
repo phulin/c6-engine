@@ -241,7 +241,7 @@ impl<'a> PlayerView<'a> {
             return None;
         }
         self.sim
-            .runtime()
+            .state()
             .units_at(to)
             .find(|&other| self.can_swap_units(unit, other))
     }

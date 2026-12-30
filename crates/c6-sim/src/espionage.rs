@@ -69,7 +69,7 @@ pub(crate) fn survey(world: &mut WorldMut<'_>, actor: PlayerId, activation: bool
     };
 
     seen.clear();
-    seen.extend(world.runtime().visible_units(&p.visible).filter(|&id| {
+    seen.extend(world.state().visible_units(&p.visible).filter(|&id| {
         state.units().get(id).is_some_and(|u| {
             let def = rules.unit(u.kind);
             def.formation != c6_rules::FormationClass::Civilian

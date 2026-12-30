@@ -111,6 +111,7 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.set_active_player(B);
             let p = w.player_mut(A).unwrap();
             p.diplomatic_favor = 60;
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
             [18, 14, 6].map(|x| spawn(w, B, UnitKind::Settler, x))
         },

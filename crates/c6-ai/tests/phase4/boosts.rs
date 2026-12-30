@@ -91,8 +91,9 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(gov.prereq_civic.unwrap().index());
+            let p = w.player_mut(A).unwrap();
             p.policy_unlocked_this_turn = true;
         });
         sim.execute(
@@ -143,6 +144,7 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
         );
         let p = w.player_mut(A).unwrap();
         p.set_gold(500000);
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(
             r.building(BuildingKind::Market)
                 .prereq_tech
@@ -173,7 +175,7 @@ fn specialty_counts_distinct_completed_types_and_university_uses_replacement_cam
         let leader = Some(Leader::Seondeok);
         let campus = r.leader(leader).unwrap().district(DistrictKind::Campus);
         assert_ne!(campus, DistrictKind::Campus);
-        w.player_mut(A).unwrap().leader = leader;
+        w.player_facts_mut(A).unwrap().leader = leader;
         complete(
             w,
             first,
@@ -255,7 +257,7 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
             w.set_resource(plot(4), ResourceKind::Iron);
             w.set_resource(plot(5), ResourceKind::Wheat);
             w.set_terrain(plot(4), Terrain::Grassland, true);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Mining.index());
@@ -350,7 +352,7 @@ fn upgrade_counts_existing_and_replacement_units_once() {
                 spawn(w, A, UnitKind::Archer, 5 + x);
             }
             w.player_mut(A).unwrap().set_gold(100000);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Archery.index());
@@ -383,7 +385,7 @@ fn a_single_galley_never_suffices_and_unique_ship_replacements_count() {
             w.set_terrain(plot(9), Terrain::Coast, false);
             let a = found(w, A, 3);
             let b = found(w, A, 10);
-            w.player_mut(A).unwrap().leader = leader;
+            w.player_facts_mut(A).unwrap().leader = leader;
             complete(w, a, ProductionItem::Unit(kind));
             assert!(!eureka(w.state(), "shipbuilding"));
             complete(w, b, ProductionItem::Unit(kind));
@@ -400,7 +402,7 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 18);
-                w.player_mut(A).unwrap().civics.insert(
+                w.player_facts_mut(A).unwrap().civics.insert(
                     (if army {
                         CivicKind::Mobilization
                     } else {
@@ -522,7 +524,7 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
     let (mut sim, (city, builders)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(t("satellites").index());
@@ -604,7 +606,7 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             found(w, B, 15);
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Mining.index());

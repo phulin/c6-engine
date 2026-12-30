@@ -182,7 +182,10 @@ fn copied_civics_cannot_open_a_city_state_spy_slot() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for civic in rules.civics.iter().filter(|c| c.grants_spy) {
-        w.player_mut(C).unwrap().civics.insert(civic.kind.index());
+        w.player_facts_mut(C)
+            .unwrap()
+            .civics
+            .insert(civic.kind.index());
     }
     let sim = restore(&state);
     assert_eq!(

@@ -26,7 +26,7 @@ pub(crate) fn targets(
                 .into_iter()
                 .filter_map(PlotId::into_option),
         )
-        .flat_map(|p| world.runtime.units_at(p))
+        .flat_map(|p| world.state.units_at(p))
         .filter(|&target| {
             s.units().get(target).is_some_and(|t| {
                 let d = r.unit(t.kind);

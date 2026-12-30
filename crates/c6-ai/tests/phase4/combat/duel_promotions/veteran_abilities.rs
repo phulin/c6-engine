@@ -13,11 +13,11 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         let (mut sim, (primary, reinforcement, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 19);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::Nationalism.index());
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::Mobilization.index());
@@ -295,8 +295,10 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         w.edit_unit(id, |u| u.formation = MilitaryFormation::Corps);
         let p = w.player_mut(A).unwrap();
         p.set_gold(200_000);
+        let p = w.player_facts_mut(A).unwrap();
         p.techs
             .insert(r.unit(UnitKind::Knight).prereq_tech.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 60;
         id
     });

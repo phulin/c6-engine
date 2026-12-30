@@ -55,12 +55,13 @@ fn setup() -> GameState {
                 fraction: 0,
             })
         });
-        let p = w.player_mut(owner).unwrap();
+        let p = w.player_facts_mut(owner).unwrap();
         for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
             p.civics.insert(civic.kind.index());
         }
         p.civics.insert(CivicKind::CivilService.index());
         p.civics.insert(CivicKind::CodeOfLaws.index());
+        let p = w.player_mut(owner).unwrap();
         p.active_policies_mut()
             .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
         p.set_current_tech(Some(TechKind::Rocketry));
@@ -102,7 +103,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
-        w.player_mut(owner)
+        w.player_facts_mut(owner)
             .unwrap()
             .techs
             .insert(TechKind::Printing.index());

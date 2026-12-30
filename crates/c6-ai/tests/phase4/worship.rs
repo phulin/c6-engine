@@ -192,7 +192,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
-        w.player_mut(A).unwrap().leader = Some(Leader::Saladin);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Saladin);
         let foreign = w.state().players().get(B).unwrap().capital;
         temple(w, foreign, 17);
         w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));
@@ -366,7 +366,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Writing.index());
@@ -406,7 +406,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let original = w.state().districts().get(did).unwrap().construction_cost;
         w.edit_governors(A, |g, _| g.sites[0].2 = 5);
         for t in &r.techs[..16] {
-            w.player_mut(A).unwrap().techs.insert(t.kind.index());
+            w.player_facts_mut(A).unwrap().techs.insert(t.kind.index());
         }
         // BuildQueue uses the city's first Campus even on an alternate
         // owned plot. Gold and Faith use the current player cost instead.
@@ -548,8 +548,9 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(TechKind::Pottery.index());
+            let p = w.player_mut(A).unwrap();
             p.set_gold(20_000);
             p.set_faith(0);
             city
@@ -574,7 +575,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
         title(w, city, Title::Contractor, 5);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Writing.index());
         p.techs.insert(
             r.district(DistrictKind::HolySite)
@@ -582,6 +583,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
                 .unwrap()
                 .index(),
         );
+        let p = w.player_mut(A).unwrap();
         p.set_gold(200000);
         city
     });

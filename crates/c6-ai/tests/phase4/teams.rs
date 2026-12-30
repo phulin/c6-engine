@@ -258,7 +258,7 @@ mod wars {
             spawn(w, D, UnitKind::Settler, 21);
             w.set_met(A, B);
             for p in [B, D] {
-                w.player_mut(p)
+                w.player_facts_mut(p)
                     .unwrap()
                     .civics
                     .insert(CivicKind::CivilService.index());
@@ -368,7 +368,7 @@ mod wars {
         use c6_rules::{Age, Dedication};
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
-            let player = w.player_mut(A).unwrap();
+            let player = w.player_facts_mut(A).unwrap();
             player.ages.age = Age::Golden;
             player.ages.dedications.insert(Dedication::ToArms as usize);
         });
@@ -487,7 +487,7 @@ mod wars {
             setup(w);
             w.set_met(C, B);
             w.set_alive(D, false);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::ForeignTrade.index());
@@ -546,7 +546,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         let home = found(w, A, 2);
         found(w, B, 18);
         let city = found(w, C, 11);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(CivicKind::DiplomaticService.index());

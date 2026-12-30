@@ -514,7 +514,7 @@ impl<'a> SpatialQueries<'a> {
                 // An assignment can vacate one blocker, including a unit
                 // occupying the slot of a moving escort. A second group
                 // would still prevent stopping after the first leaves.
-                let mut blockers = self.runtime.units_at(plot).filter(|&other| {
+                let mut blockers = self.state.units_at(plot).filter(|&other| {
                     self.own(other).is_some_and(|b| {
                         self.state.escort_group(u.id).members().any(|id| {
                             self.own(id).is_some_and(|a| {

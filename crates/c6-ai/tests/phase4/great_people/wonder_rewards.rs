@@ -18,8 +18,9 @@ fn wonder(name: &str) -> WonderKind {
 
 fn leaders(w: &mut WorldMut<'_>) {
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        let p = w.player_mut(actor).unwrap();
+        let p = w.player_facts_mut(actor).unwrap();
         p.leader = Some(leader);
+        let p = w.player_mut(actor).unwrap();
         p.set_human_difficulty(Some(Difficulty::Prince));
     }
 }
@@ -40,10 +41,10 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
     let cost = def.cost * 100;
     // Even a reserved site must be unlocked when Eiffel contributes.
     if let Some(civic) = def.prereq_civic {
-        w.player_mut(A).unwrap().civics.insert(civic.index());
+        w.player_facts_mut(A).unwrap().civics.insert(civic.index());
     }
     if let Some(tech) = def.prereq_tech {
-        w.player_mut(A).unwrap().techs.insert(tech.index());
+        w.player_facts_mut(A).unwrap().techs.insert(tech.index());
     }
     w.place_wonder_site(WonderSite {
         city,
@@ -71,13 +72,14 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("oxford_university"));
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         for d in &r.techs {
             if ![TechKind::Construction, TechKind::Writing].contains(&d.kind) {
                 p.techs.insert(d.kind.index());
             }
         }
         p.civics.insert(CivicKind::DramaAndPoetry.index());
+        let p = w.player_mut(A).unwrap();
         p.set_current_tech(Some(TechKind::Construction));
         p.set_current_civic(Some(civic));
         p.set_tech_progress_precise(TechKind::Construction.index(), TICK);
@@ -112,8 +114,9 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
     let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::DramaAndPoetry.index());
+        let p = w.player_mut(A).unwrap();
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         p.set_civic_progress_precise(CivicKind::CodeOfLaws.index(), TICK);
         p.set_culture_overflow_precise(7 * TICK);
@@ -225,13 +228,14 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
     let (mut sim, city, unit) =
         actions::setup("sergei_korolev", Some(DistrictRole::Spaceport), |w, _| {
             leaders(w);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(
                 r.project(ProjectKind::MoonLanding)
                     .prereq_tech
                     .unwrap()
                     .index(),
             );
+            let p = w.player_mut(A).unwrap();
             p.space.space_stage = 1;
             p.set_current_civic(Some(CivicKind::CodeOfLaws));
             p.set_civic_progress_precise(CivicKind::CodeOfLaws.index(), 20 * POINT - TICK);

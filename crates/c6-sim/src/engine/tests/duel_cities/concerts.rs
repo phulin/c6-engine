@@ -95,11 +95,11 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_faith(130_000);
     assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(r.unit(band()).prereq_civic.unwrap().index());
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .civics
         .insert(r.border_civic.unwrap().index());

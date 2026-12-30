@@ -9,7 +9,7 @@ fn permit(w: &mut WorldMut<'_>) {
         .improvement(ImprovementKind::Airstrip)
         .prereq_tech
         .unwrap();
-    w.player_mut(A).unwrap().techs.insert(tech.index());
+    w.player_facts_mut(A).unwrap().techs.insert(tech.index());
 }
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
@@ -328,7 +328,7 @@ fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
         let (mut sim, (city, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             w.player_mut(A).unwrap().set_gold(50000);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::EarlyEmpire.index());
@@ -369,7 +369,7 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
             let city = found(w, A, 2);
             found(w, B, 16);
             w.player_mut(A).unwrap().set_gold(50000);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(CivicKind::EarlyEmpire.index());
@@ -406,7 +406,7 @@ fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
         let city = found(w, A, 2);
         found(w, B, 10);
         w.player_mut(A).unwrap().set_gold(50000);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(CivicKind::EarlyEmpire.index());

@@ -271,8 +271,8 @@ fn district_and_collection_round_separately_before_plot_distribution() {
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(200_000);
     let p = w.player_mut(CHINA).unwrap();
-    p.civics.insert(conservation.index());
-    p.techs.insert(TechKind::Computers.index());
+    p.facts.civics.insert(conservation.index());
+    p.facts.techs.insert(TechKind::Computers.index());
     p.cumulative_tourism[0] = 1994;
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
@@ -286,7 +286,7 @@ fn district_and_collection_round_separately_before_plot_distribution() {
         ),
         (5, 5)
     );
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .techs
         .insert(TechKind::Printing.index());
@@ -330,7 +330,7 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [0]);
     settle_tourism(&mut w, ROME);
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [102]);
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .techs
         .insert(TechKind::Printing.index());

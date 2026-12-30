@@ -31,7 +31,7 @@ fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
-    w.player_mut(owner)
+    w.player_facts_mut(owner)
         .unwrap()
         .techs
         .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index());
@@ -76,7 +76,7 @@ fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
     assert!(w.state().board().wonder_sites().is_empty());
     w.set_terrain(a, Terrain::Grassland, false);
     w.set_resource(b, ResourceKind::Wheat);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Pottery.index());
@@ -215,7 +215,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
     for complete in [false, true] {
         let (mut sim, city, [a, b, _]) = fixture(ROME);
         let mut w = sim.world_mut();
-        w.player_mut(ROME)
+        w.player_facts_mut(ROME)
             .unwrap()
             .techs
             .insert(k.prereq_tech.unwrap().index());
@@ -273,8 +273,8 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let mut w = sim.world_mut();
     let p = w.player_mut(ROME).unwrap();
     p.set_gold(500000);
-    p.techs.insert(k.prereq_tech.unwrap().index());
-    p.civics.insert(other.prereq_civic.unwrap().index());
+    p.facts.techs.insert(k.prereq_tech.unwrap().index());
+    p.facts.civics.insert(other.prereq_civic.unwrap().index());
     for plot in [a, b] {
         economy::complete_item(
             &mut w,
@@ -364,7 +364,7 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
     let r = stock_rules();
     let (mut sim, city, [a, _, _]) = fixture(ROME);
     let mut w = sim.world_mut();
-    w.player_mut(ROME).unwrap().techs.insert(
+    w.player_facts_mut(ROME).unwrap().techs.insert(
         r.district(DistrictKind::Campus)
             .prereq_tech
             .unwrap()
@@ -411,7 +411,7 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     economy::wonders::set_damage(&mut w, a, true);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, CHINA);
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .techs
         .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index());

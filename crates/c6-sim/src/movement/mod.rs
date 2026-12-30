@@ -463,7 +463,7 @@ fn group_step(
             .ok_or(MoveError::NotAdjacent)? as usize
     };
     let mut occupants = Occupants::default();
-    for id in world.runtime.units_at(to) {
+    for id in world.state.units_at(to) {
         if id != unit_id
             && let Some(other) = state.units().get(id)
         {
@@ -755,7 +755,7 @@ pub fn has_friendly_formation_conflict(
     plot: PlotId,
     ignore_unit: Option<UnitId>,
 ) -> bool {
-    world.runtime.units_at(plot).any(|uid| {
+    world.state.units_at(plot).any(|uid| {
         Some(uid) != ignore_unit
             && world.state.units().get(uid).is_some_and(|u| {
                 u.owner == owner && world.rules.unit(u.kind).stack_bit() == def.stack_bit()
@@ -861,11 +861,7 @@ pub(crate) fn combat_edge(
     use profile::{Edge, Member, Occupants, TileNav};
     let u = s.units().get(id).unwrap();
     let mut occupants = Occupants::default();
-    for other in world
-        .runtime
-        .units_at(to)
-        .filter_map(|id| s.units().get(id))
-    {
+    for other in world.state.units_at(to).filter_map(|id| s.units().get(id)) {
         // A captured district's former occupants may have retreated
         // since the runtime last indexed this plot.
         if other.plot == to && !s.is_at_war(u.owner, other.owner) {

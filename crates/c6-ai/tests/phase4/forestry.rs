@@ -31,7 +31,7 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(r.forest_planting.unwrap().index());
         p.techs.insert(TechKind::Mining.index());
         spawn(w, A, UnitKind::Builder, 4)
@@ -95,7 +95,7 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
             economy::actions::prepare_builder_action(r, w.state(), A, builder, PlantForest).is_ok()
         };
         assert!(!can(w, builder));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(r.forest_planting.unwrap().index());
@@ -134,7 +134,7 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         assert!(!can(w, builder));
         w.set_resource(tile, ResourceKind::Iron);
         assert!(can(w, builder));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
@@ -150,7 +150,7 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(r.forest_planting.unwrap().index());
         p.techs.insert(TechKind::Mining.index());
         p.techs.insert(TechKind::Pottery.index());
@@ -225,7 +225,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
                 turn: Consumption::default(),
             });
         };
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Mining.index());
         p.techs.insert(TechKind::Pottery.index());
         let wood = spawn(&mut w, A, UnitKind::Builder, 2);

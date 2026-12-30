@@ -11,8 +11,8 @@ const D: PlayerId = PlayerId::new(3);
 fn duel(w: &mut WorldMut<'_>) {
     found(w, A, 2);
     found(w, B, 14);
-    w.player_mut(A).unwrap().leader = Some(Leader::Trajan);
-    w.player_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
+    w.player_facts_mut(A).unwrap().leader = Some(Leader::Trajan);
+    w.player_facts_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
     w.set_met(A, B);
 }
 fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
@@ -30,7 +30,7 @@ fn decay(sim: &Simulator) -> GameState {
 fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     let (mut sim, city) = scenario(&[Major, Major], |w| {
         duel(w);
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .civics
             .insert(CivicKind::DefensiveTactics.index());
@@ -137,7 +137,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
         w.player_mut(A).unwrap().set_envoys_available(1);
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .civics
             .insert(CivicKind::DefensiveTactics.index());

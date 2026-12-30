@@ -43,7 +43,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::AnimalHusbandry.index());
@@ -55,7 +55,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Archery.index());
@@ -63,13 +63,13 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(27);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
     w.set_turn(31);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
     w.set_turn(40);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Pottery.index());
@@ -116,7 +116,7 @@ fn recorded() {
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
                 let kind = r.techs.iter().find(|t| t.key == name).unwrap().kind;
-                w.player_mut(ROME).unwrap().techs.insert(kind.index());
+                w.player_facts_mut(ROME).unwrap().techs.insert(kind.index());
             }
             for civic in &poll.civics {
                 let name = civic.strip_prefix("CIVIC_").unwrap().to_ascii_lowercase();
@@ -124,7 +124,10 @@ fn recorded() {
                 if start == 1 {
                     grant_civic(&mut w, ROME, kind);
                 } else {
-                    w.player_mut(ROME).unwrap().civics.insert(kind.index());
+                    w.player_facts_mut(ROME)
+                        .unwrap()
+                        .civics
+                        .insert(kind.index());
                 }
             }
             match key {

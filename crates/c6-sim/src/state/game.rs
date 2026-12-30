@@ -33,7 +33,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 405;
+pub const SNAPSHOT_VERSION: u32 = 406;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -223,6 +223,8 @@ impl Placements {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
+    #[serde(skip)]
+    pub(super) derived: super::derived::Cache,
     #[serde(deserialize_with = "read_version")]
     pub(in crate::state) schema_version: u32,
     pub(crate) content: c6_rules::Content,
@@ -373,6 +375,7 @@ impl GameState {
             start_era,
             start_turn,
             custom_turn_limit,
+            derived: Default::default(),
             schema_version: SNAPSHOT_VERSION,
             content: c6_rules::Content::INSTALLED,
             seed,

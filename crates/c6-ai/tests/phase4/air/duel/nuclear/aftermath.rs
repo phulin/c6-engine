@@ -97,7 +97,7 @@ fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tile
         for &id in &preview.losses {
             assert!(game.state().units().get(id).is_none());
         }
-        assert!(game.runtime().units_at(patrol).all(|id| id != flight));
+        assert!(game.state().units_at(patrol).all(|id| id != flight));
     }
     assert_eq!(sim.state(), replay.state());
 }

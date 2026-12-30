@@ -187,7 +187,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     district(&mut w, DistrictKind::Campus);
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());
@@ -219,7 +219,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut context)
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());

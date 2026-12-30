@@ -118,6 +118,7 @@ fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
         p.city_state = CityState::ALL
             .into_iter()
             .find(|s| s.category() == CityStateCategory::Scientific);
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Writing.index());
         p.techs.insert(TechKind::BronzeWorking.index());
     });
@@ -173,8 +174,9 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     let (mut sim, _) = minor(|w, _| {
         units.push(spawn(w, C, UnitKind::Slinger, 11));
         units.push(spawn(w, C, UnitKind::Slinger, 12));
-        let p = w.player_mut(C).unwrap();
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Archery.index());
+        let p = w.player_mut(C).unwrap();
         p.set_gold(50_000);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -221,8 +223,9 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
 fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
     let (sim, _) = minor(|w, _| {
         spawn(w, C, UnitKind::Slinger, 11);
-        let p = w.player_mut(C).unwrap();
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Archery.index());
+        let p = w.player_mut(C).unwrap();
         p.set_gold(1500);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -247,6 +250,7 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
         p.city_state = CityState::ALL
             .into_iter()
             .find(|s| s.category() == CityStateCategory::Scientific);
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Writing.index());
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -354,7 +358,9 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
         p.city_state = CityState::ALL
             .into_iter()
             .find(|s| s.category() == CityStateCategory::Scientific);
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Pottery.index());
+        let p = w.player_mut(C).unwrap();
         p.set_current_tech(Some(TechKind::Writing));
         p.tech_progress[TechKind::Writing.index()] = 4900;
     });
@@ -560,6 +566,7 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
             p.city_state = CityState::ALL
                 .into_iter()
                 .find(|s| s.category() == CityStateCategory::Scientific);
+            let p = w.player_facts_mut(C).unwrap();
             p.techs.insert(TechKind::Writing.index());
             p.techs.insert(TechKind::BronzeWorking.index());
         });
@@ -651,6 +658,7 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
             p.city_state = CityState::ALL
                 .into_iter()
                 .find(|k| k.category() == category);
+            let p = w.player_facts_mut(C).unwrap();
             for (_, kind) in choices {
                 let d = r.district(kind);
                 if let Some(t) = d.prereq_tech {
@@ -695,6 +703,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
             spawn(w, C, UnitKind::Builder, 11);
             let p = w.player_mut(C).unwrap();
             p.city_state = Some(identity);
+            let p = w.player_facts_mut(C).unwrap();
             p.techs.insert(TechKind::Writing.index());
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -838,8 +847,9 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let mut w = s.world_mut(&mut context);
         // Exercise the refit trigger after the two founding turns.
         w.set_turn(3);
-        let p = w.player_mut(C).unwrap();
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Archery.index());
+        let p = w.player_mut(C).unwrap();
         p.set_gold(gold);
 
         let mut sim = Simulator::from_snapshot(s);
@@ -920,8 +930,9 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
         let spent = spawn(w, C, UnitKind::Slinger, 11);
         ready = spawn(w, C, UnitKind::Slinger, 12);
         w.edit_unit(spent, |u| u.movement = c6_core::MovementPoints::ZERO);
-        let p = w.player_mut(C).unwrap();
+        let p = w.player_facts_mut(C).unwrap();
         p.techs.insert(TechKind::Archery.index());
+        let p = w.player_mut(C).unwrap();
         p.set_gold(50_000);
     });
     let mut driver = NpcDriver::new();

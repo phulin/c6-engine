@@ -21,7 +21,7 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
                 spawn(w, A, UnitKind::Settler, 3),
                 spawn(w, B, UnitKind::Settler, 15),
             ];
-            w.player_mut(B)
+            w.player_facts_mut(B)
                 .unwrap()
                 .techs
                 .insert(c6_core::TechKind::Archery.index());

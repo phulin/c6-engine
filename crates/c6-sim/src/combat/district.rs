@@ -73,7 +73,7 @@ pub(crate) fn garrison<'a>(
     let rules = world.rules;
     let s = world.state;
     world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .filter(|u| can_garrison(rules, u, include_air))
@@ -352,7 +352,7 @@ pub fn besieged(world: crate::World<'_>, id: DistrictId) -> bool {
     let b = s.board();
     let occupied = |p| {
         world
-            .runtime
+            .state
             .units_at(p)
             .filter_map(|id| s.units().get(id))
             .any(|u| {

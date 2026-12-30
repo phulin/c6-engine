@@ -16,7 +16,7 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.civics
             .insert(c6_core::CivicKind::DiplomaticService.index());
         w.update_player_sight(A, |p, _, _| {
@@ -593,14 +593,14 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut w = s.world_mut(&mut context);
         let unit = spawn(&mut w, A, UnitKind::Warrior, 7);
         let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
-        w.player_mut(A).unwrap().leader = leader;
+        w.player_facts_mut(A).unwrap().leader = leader;
         if printing {
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Printing.index());
         }
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .techs
             .insert(TechKind::Printing.index());
@@ -665,7 +665,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
     let rules = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
+        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
         let home = found(w, A, 2);
         found(w, B, 16);
         home

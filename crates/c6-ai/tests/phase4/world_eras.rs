@@ -115,7 +115,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     use PlayerKind::*;
     let (mut sim, ()) = scenario(&[Major, Major, Major, CityState], |w| {
         settlers(w);
-        w.player_mut(A).unwrap().era = Era::Future;
+        w.player_facts_mut(A).unwrap().era = Era::Future;
         w.set_alive(C, false);
         found(w, PlayerId::new(3), 10);
         w.set_turn(29);
@@ -128,7 +128,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .era = Era::Ancient;
     let mut restored = Simulator::from_snapshot(
@@ -167,7 +167,7 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
         }
         w.edit_age(A, |p| p.era_score = 9);
         w.player_mut(A).unwrap().active_policies_mut().push(card);
-        w.player_mut(A).unwrap().era = Era::Future;
+        w.player_facts_mut(A).unwrap().era = Era::Future;
         w.set_turn(89);
     });
     round(&mut sim);

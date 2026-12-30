@@ -32,10 +32,11 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                     w.remove_unit(id);
                 }
             }
-            let player = w.player_mut(actor).unwrap();
+            let player = w.player_facts_mut(actor).unwrap();
             for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
                 player.techs.insert(t.kind.index());
             }
+            let player = w.player_mut(actor).unwrap();
             player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
             player.set_gold(200_000);
         }
@@ -161,8 +162,8 @@ fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
     );
     assert_eq!(view(&sim).own_unit(bomber).unwrap().plot, next);
     assert_eq!(view(&sim).own_unit(jet).unwrap().plot, patrol);
-    assert!(sim.runtime().units_at(patrol).any(|id| id == jet));
-    assert!(!sim.runtime().units_at(next).any(|id| id == jet));
+    assert!(sim.state().units_at(patrol).any(|id| id == jet));
+    assert!(!sim.state().units_at(next).any(|id| id == jet));
     let mut branch = checkpoint(&sim);
     branch
         .execute(A, Command::Unit(UnitOrder::Delete { unit: ship }))
@@ -402,7 +403,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
     );
     sim.execute(A, Command::Air(order)).unwrap();
     assert_eq!(siege(&sim), Some(true));
-    assert!(sim.runtime().units_at(base).all(|id| id != plane));
+    assert!(sim.state().units_at(base).all(|id| id != plane));
     assert_eq!(view(&sim).own_unit(plane).unwrap().plot, patrol);
     let mut replay = checkpoint(&sim);
     assert_eq!(siege(&replay), Some(true));
@@ -530,7 +531,7 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
             .is_some()
         );
         assert_eq!(view(game).own_unit(reinforcement).unwrap().plot, site);
-        assert!(game.runtime().units_at(site).any(|id| id == infantry));
+        assert!(game.state().units_at(site).any(|id| id == infantry));
     }
     assert!(sim.state() == replay.state());
 }

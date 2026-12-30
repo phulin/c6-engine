@@ -157,7 +157,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
     assert!(!s.board().center_sea_access(center));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Sailing.index());
@@ -219,7 +219,8 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.techs
+    p.facts
+        .techs
         .insert(r.unit(UnitKind::Fighter).prereq_tech.unwrap().index());
     p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
     let building = |t| {
@@ -276,7 +277,7 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(band.prereq_civic.unwrap().index());
@@ -382,8 +383,8 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.leader = Some(Leader::Tomyris);
-    p.techs.insert(TechKind::HorsebackRiding.index());
+    p.facts.leader = Some(Leader::Tomyris);
+    p.facts.techs.insert(TechKind::HorsebackRiding.index());
     p.strategic_stock[ResourceKind::Horses.index()] = 20;
     assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
     let mut sim = checkpoint(s);
@@ -422,7 +423,7 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
     w.set_feature(coast, Feature::None);
     w.complete_wonder(arsenal, city, coast);
     w.add_city_building(city, BuildingKind::Lighthouse);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Sailing.index());
@@ -491,8 +492,8 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.techs.insert(hangar.prereq_tech.unwrap().index());
-    p.techs.insert(airport.prereq_tech.unwrap().index());
+    p.facts.techs.insert(hangar.prereq_tech.unwrap().index());
+    p.facts.techs.insert(airport.prereq_tech.unwrap().index());
     p.set_gold(2_000_000);
     p.strategic_stock[ResourceKind::Aluminum.index()] = 12;
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
@@ -566,7 +567,7 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::None);
     w.add_city_building(city, BuildingKind::Barracks);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(r.unit(UnitKind::Spearman).prereq_tech.unwrap().index());
@@ -611,7 +612,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
     let mut context = crate::SimRuntime::setup();
     state
         .world_mut(&mut context)
-        .player_mut(ROME)
+        .player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(hangar.prereq_tech.unwrap().index());

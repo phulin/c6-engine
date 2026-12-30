@@ -70,7 +70,10 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
             TechKind::AnimalHusbandry,
             TechKind::Masonry,
         ] {
-            w.player_mut(CHINA).unwrap().techs.insert(tech.index());
+            w.player_facts_mut(CHINA)
+                .unwrap()
+                .techs
+                .insert(tech.index());
         }
         let mut sim = load(w.state());
         let item = ProductionItem::Wonder {
@@ -148,9 +151,11 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     w.set_resource(site, ResourceKind::Deer);
     magnus(&mut w, city);
     let p = w.player_mut(ROME).unwrap();
-    p.techs.insert(TechKind::Mining.index());
-    p.techs.insert(TechKind::AnimalHusbandry.index());
-    p.civics.insert(c6_core::CivicKind::Craftsmanship.index());
+    p.facts.techs.insert(TechKind::Mining.index());
+    p.facts.techs.insert(TechKind::AnimalHusbandry.index());
+    p.facts
+        .civics
+        .insert(c6_core::CivicKind::Craftsmanship.index());
     p.active_policies_mut()
         .extend([PolicyKind::Agoge, PolicyKind::GodKing]);
     p.set_current_tech(Some(TechKind::Pottery));
@@ -243,7 +248,7 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     w.set_feature(plot, Feature::Rainforest);
     w.set_resource(plot, ResourceKind::NONE);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::BronzeWorking.index());
@@ -299,11 +304,11 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     let (plot, poor) = (sites[0], sites[1]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::AnimalHusbandry.index());
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
@@ -381,11 +386,11 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
     let unit = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 2);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(r.forest_planting.unwrap().index());
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());

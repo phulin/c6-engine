@@ -107,11 +107,11 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Mining.index());
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Pottery.index());

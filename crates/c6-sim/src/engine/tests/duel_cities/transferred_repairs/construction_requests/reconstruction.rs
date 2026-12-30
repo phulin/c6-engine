@@ -93,7 +93,7 @@ fn secondary_internal_district_extracts_iron_but_does_not_duplicate_the_building
     let (mut sim, city, [a, b, _]) = damaged();
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
     let mut w = sim.world_mut();
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::BronzeWorking.index());
@@ -129,7 +129,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     let k = r.buildings.iter().find(|d| d.key == "food_market").unwrap();
     let (mut sim, city, [a, b, c]) = fixture(ROME);
     let mut w = sim.world_mut();
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(k.prereq_tech.unwrap().index());

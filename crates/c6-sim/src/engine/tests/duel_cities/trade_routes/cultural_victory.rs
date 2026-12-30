@@ -46,7 +46,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
         .find(|c| c.key == "the_enlightenment")
         .unwrap()
         .kind;
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(enlightenment.index());

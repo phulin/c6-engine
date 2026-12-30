@@ -165,7 +165,7 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, mover: UnitId, plot: PlotId) -> Vec<Un
     }
     let actor = w.state().units().get(captor).unwrap().owner;
     let targets: Vec<_> = w
-        .runtime()
+        .state()
         .units_at(plot)
         .filter(|&id| {
             let Some(u) = w.state().units().get(id) else {

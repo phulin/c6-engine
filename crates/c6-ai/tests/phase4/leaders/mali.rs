@@ -5,7 +5,7 @@ use c6_core::ImprovementKind;
 fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
     let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(Leader::MansaMusa);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::MansaMusa);
         let mali = found(w, A, 3);
         let other = found(w, B, 8);
         // Desert hill as at GOTM 226 plot 2887, evaluated without upgrades.
@@ -28,7 +28,7 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
 #[test]
 fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(Leader::MansaMusa);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::MansaMusa);
         let city = found(w, A, 6);
         // Equal distance and improvement discount. A neutral farm's three
         // food beats the mine's two production. Counting the four gold

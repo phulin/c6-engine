@@ -172,7 +172,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             let id = w.state().board().district(plot(1)).unwrap();
             w.edit_district(id, |d| d.pillaged = breached);
             if egypt {
-                w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
+                w.player_facts_mut(A).unwrap().leader = Some(Leader::Cleopatra);
             }
             w.set_improvement(plot(3), ImprovementKind::Farm);
             w.climate_mut().phase = 4;

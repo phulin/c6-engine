@@ -43,6 +43,7 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         let p = w.player_mut(A).unwrap();
         p.set_faith(5000);
         p.policy_unlocked_this_turn = true;
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     });
     let belief = BeliefId::ReligiousSettlements;
@@ -131,9 +132,10 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         found(w, C, 20);
         contact(w, B, A, 4);
         contact(w, C, A, 3);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Rocketry.index());
         p.techs.insert(unlock.prereq_tech.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Uranium.index()] = 2 * device.cost();
         city
     });
@@ -263,7 +265,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, C, A, 3);
         contact(w, C, B, 1);
         contact(w, B, C, 1);
-        w.player_mut(C).unwrap().era = Era::Industrial;
+        w.player_facts_mut(C).unwrap().era = Era::Industrial;
         for (city, kind) in [
             (a, UnitKind::Archer),
             (b, UnitKind::Archer),

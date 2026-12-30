@@ -163,7 +163,7 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
         .unwrap();
         assert_eq!(sim.state().rng().gameplay, rng);
         assert!(
-            sim.runtime()
+            sim.state()
                 .units_at(reef)
                 .all(|id| id != target || hit < 100)
         );

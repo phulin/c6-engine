@@ -40,8 +40,8 @@ fn trader_changes_cities_across_a_divide_without_laying_roads_or_spending_capaci
     assert!(sim.state().trade_routes().is_empty());
     assert_eq!(sim.state().board().route(plot(3)), c6_core::RouteTier::None);
     assert!(targets(&sim, trader).is_empty());
-    assert!(sim.runtime().units_at(plot(15)).any(|id| id == trader));
-    assert!(!sim.runtime().units_at(plot(2)).any(|id| id == trader));
+    assert!(sim.state().units_at(plot(15)).any(|id| id == trader));
+    assert!(!sim.state().units_at(plot(2)).any(|id| id == trader));
     assert!(
         !sim.state()
             .players()

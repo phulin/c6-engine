@@ -173,6 +173,7 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
         }
         let p = w.player_mut(A).unwrap();
         p.active_policies_mut().clear();
+        let p = w.player_facts_mut(A).unwrap();
         p.pantheon = Some(forge);
         for (kind, n) in [
             (UnitKind::Slinger, 25),

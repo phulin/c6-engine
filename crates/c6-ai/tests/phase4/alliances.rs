@@ -121,8 +121,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
         route(w, a, b);
         assert_eq!(points(w), 5);
         route(w, b, a);
-        w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
-        w.player_mut(B).unwrap().leader = Some(Leader::Gilgamesh);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Cleopatra);
+        w.player_facts_mut(B).unwrap().leader = Some(Leader::Gilgamesh);
         assert_eq!(points(w), 8);
         w.set_war(A, C, true);
         assert_eq!(points(w), 8);
@@ -147,11 +147,11 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
 fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 956);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Sailing.index());
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .techs
             .insert(TechKind::Writing.index());
@@ -259,7 +259,7 @@ fn alliance_economic_influence_uses_ally_suzerainties_and_favor_uses_level() {
 fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sight() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 320);
-        w.player_mut(B).unwrap().leader = Some(Leader::Poundmaker);
+        w.player_facts_mut(B).unwrap().leader = Some(Leader::Poundmaker);
         route(w, a, b);
         let bonus = |actor, city| {
             Evaluation::for_city(stock_rules(), w.state(), actor, city)
@@ -301,7 +301,7 @@ fn alliance_science_requires_same_or_already_known_research() {
             .unwrap()
             .set_current_tech(Some(TechKind::Sailing));
         assert_eq!(extra(w, A), 0);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Sailing.index());

@@ -66,7 +66,7 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_active_player(actor);
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(TechKind::Archery.index());
@@ -118,8 +118,11 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
         .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
         .unwrap()
         .kind;
-    w.player_mut(ROME).unwrap().civics.insert(civic.index());
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
+        .unwrap()
+        .civics
+        .insert(civic.index());
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
@@ -193,7 +196,7 @@ fn lethal_melee_and_capture_remove_both_occupants_before_the_losers_activation()
     let s = sim.state();
     for id in [guard, worker] {
         assert!(s.units().get(id).is_none());
-        assert!(!sim.runtime().units_at(site).any(|u| u == id));
+        assert!(!sim.state().units_at(site).any(|u| u == id));
     }
     let captive = s
         .players()

@@ -12,11 +12,11 @@ fn report(city: CityId) -> ScoutReport {
 }
 fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     w.set_active_player(C);
-    w.player_mut(C)
+    w.player_facts_mut(C)
         .unwrap()
         .techs
         .insert(TechKind::Sailing.index());
-    w.player_mut(C)
+    w.player_facts_mut(C)
         .unwrap()
         .techs
         .insert(TechKind::Shipbuilding.index());
@@ -683,7 +683,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
             w.set_active_player(C);
             let city = found(w, A, 3);
             let home = found(w, C, 15);
-            w.player_mut(C)
+            w.player_facts_mut(C)
                 .unwrap()
                 .techs
                 .insert(TechKind::Shipbuilding.index());

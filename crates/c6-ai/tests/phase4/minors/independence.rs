@@ -27,6 +27,7 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         let p = w.player_mut(B).unwrap();
         p.set_current_tech(Some(TechKind::Mining));
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        let p = w.player_facts_mut(B).unwrap();
         p.techs.insert(TechKind::IronWorking.index());
         p.techs.insert(TechKind::Masonry.index());
         p.techs.insert(TechKind::Castles.index());
@@ -151,7 +152,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let settler = spawn_at(&mut w, A, UnitKind::Settler, site);
     let city = lifecycle::apply_found_city(&mut w, A, settler, site, "Frontier".into());
     w.set_met(A, B);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::IronWorking.index());
@@ -230,7 +231,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             c.identity.independent = Some(Box::new(force));
             c.identity.accumulated = vec![(A, 100), (B, 200)];
         });
-        w.player_mut(C)
+        w.player_facts_mut(C)
             .unwrap()
             .techs
             .insert(TechKind::Masonry.index());
@@ -558,9 +559,10 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         // GOTM 228 has a prior Crossbowman and the City Center
         // production resolution. Newly created Free Cities start
         // without a trained unit, which changes the competing unit bid.
-        let player = w.player_mut(C).unwrap();
+        let player = w.player_facts_mut(C).unwrap();
         player.techs.insert(TechKind::Castles.index());
         player.era = c6_rules::Era::Modern;
+        let player = w.player_mut(C).unwrap();
         player.highest_melee_strength = 30;
         player.highest_ranged_strength = 40;
 

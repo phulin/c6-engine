@@ -29,12 +29,12 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     w.set_resource(row(11), ResourceKind::Iron);
     w.set_resource(row(13), ResourceKind::Silk);
     assert_eq!(w.state().board().city_owner(row(13)), Some(inland));
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::BronzeWorking.index());
     let first = observe(&mut w, origin, port);
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .techs
         .insert(TechKind::BronzeWorking.index());
@@ -89,7 +89,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     unlock(&mut w);
     policy(&mut w, ROME, "wisselbanken");
     let start = w.state().turn();
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .civics
         .insert(r.border_civic.unwrap().index());

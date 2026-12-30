@@ -61,7 +61,10 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let required = r.project(kind).prereq_tech.unwrap();
         assert_eq!(r.tech(required).key, tech);
-        w.player_mut(A).unwrap().techs.insert(required.index());
+        w.player_facts_mut(A)
+            .unwrap()
+            .techs
+            .insert(required.index());
         economy::can_produce(r, w.state(), city, item).unwrap();
         economy::complete_item(&mut w, city, item);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -96,7 +99,7 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         let city = spaceport(w, A, 3);
         found(w, B, 18);
         w.add_city_building(city, c6_core::BuildingKind::CoalPowerPlant);
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_facts_mut(A).unwrap().techs.insert(
             r.project(ProjectKind::LagrangeLaser)
                 .prereq_tech
                 .unwrap()
@@ -202,6 +205,7 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
         let p = w.player_mut(B).unwrap();
         p.space.expedition_distance = 24;
         p.strategic_stock[ResourceKind::Aluminum.index()] = 60;
+        let p = w.player_facts_mut(B).unwrap();
         p.techs.insert(
             r.project(ProjectKind::TerrestrialLaser)
                 .prereq_tech
@@ -300,7 +304,7 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
         let city = found(w, A, 3);
         found(w, B, 19);
         assert!(economy::can_produce(r, w.state(), city, item(4)).is_err());
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Rocketry.index());

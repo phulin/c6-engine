@@ -303,7 +303,10 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         },
     );
     let tech = TechKind::Mining;
-    w.player_mut(CHINA).unwrap().techs.insert(tech.index());
+    w.player_facts_mut(CHINA)
+        .unwrap()
+        .techs
+        .insert(tech.index());
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -577,7 +580,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     coast::claim(&mut w, city, plot);
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());

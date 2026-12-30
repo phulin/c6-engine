@@ -3,7 +3,6 @@
 use super::*;
 use crate::economy::actions::{self, PillageTarget};
 use crate::{
-    SimRuntime,
     combat::{CombatTarget, strength},
     modifiers::Evaluation,
 };
@@ -37,12 +36,8 @@ impl Defense {
     }
 }
 
-fn patrols<'a>(
-    state: &'a GameState,
-    runtime: &'a SimRuntime,
-    plot: PlotId,
-) -> impl Iterator<Item = &'a Unit> {
-    runtime
+fn patrols<'a>(state: &'a GameState, plot: PlotId) -> impl Iterator<Item = &'a Unit> {
+    state
         .units_at(plot)
         .filter(|&id| state.flight(id).is_some_and(|f| f.patrol.is_some()))
         .filter_map(|id| state.units().get(id))
@@ -81,7 +76,7 @@ pub(in crate::combat) fn target(
     let plane = rules.unit(attacker.kind);
     let bomber = plane.bombard > plane.ranged;
     let occupants = world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| crate::visibility::sees_unit(rules, state, observer, u))
@@ -191,7 +186,6 @@ pub(in crate::combat) fn select(
 ) -> Defense {
     let rules = world.rules;
     let state = world.state;
-    let runtime = world.runtime;
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
             let u = state.units().get(id).unwrap();
@@ -236,7 +230,7 @@ pub(in crate::combat) fn select(
     let (mut center_air, mut center_aa) = (!air, false);
     for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
         if !center_air {
-            for u in patrols(state, runtime, tile) {
+            for u in patrols(state, tile) {
                 let d = rules.unit(u.kind);
                 if eligible(u) && d.domain == Domain::Air && d.is_combat() {
                     let value = score(u);
@@ -256,7 +250,7 @@ pub(in crate::combat) fn select(
             .flat_map(|p| state.escort_group(p.primary).others(p.primary))
             .filter_map(|id| state.units().get(id))
             .filter(|u| follows(u));
-        for u in runtime
+        for u in state
             .units_at(tile)
             .filter_map(|id| state.units().get(id))
             .filter(|u| !follows(u))
@@ -310,7 +304,6 @@ pub(in crate::combat) fn support_bonus(
 ) -> i32 {
     let rules = world.rules;
     let state = world.state;
-    let runtime = world.runtime;
     let air = rules.unit(defender.kind).domain == Domain::Air;
     let mut bonus = 0;
     if !air
@@ -355,7 +348,7 @@ pub(in crate::combat) fn support_bonus(
         .filter_map(PlotId::into_option)
     {
         if air {
-            bonus += patrols(state, runtime, tile)
+            bonus += patrols(state, tile)
                 .filter(|u| {
                     let d = rules.unit(u.kind);
                     d.domain == Domain::Air && d.is_combat()
@@ -363,7 +356,7 @@ pub(in crate::combat) fn support_bonus(
                 .map(value)
                 .sum::<i32>();
         } else {
-            bonus += runtime
+            bonus += state
                 .units_at(tile)
                 .filter_map(|id| state.units().get(id))
                 .filter(|u| rules.unit(u.kind).anti_air > 0)

@@ -161,7 +161,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         },
     );
     let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .techs
         .insert(tech("future_tech").index());
@@ -184,7 +184,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
             .insert(expected.index());
         for k in available {
             if k != expected {
-                w.player_mut(B).unwrap().techs.insert(k.index());
+                w.player_facts_mut(B).unwrap().techs.insert(k.index());
             }
         }
         *w.gameplay_rng() = roll_seed(196..216);
@@ -193,7 +193,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         let mut lost = sim.snapshot();
         for t in available {
             lost.world_mut(&mut context)
-                .player_mut(A)
+                .player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(t.index());

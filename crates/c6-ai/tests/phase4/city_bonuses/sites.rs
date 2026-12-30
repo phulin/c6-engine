@@ -14,7 +14,7 @@ fn site(minor: CityState) -> ImprovementKind {
         .kind
 }
 fn civic(w: &mut WorldMut<'_>, key: &str) {
-    w.player_mut(A).unwrap().civics.insert(
+    w.player_facts_mut(A).unwrap().civics.insert(
         stock_rules()
             .civics
             .iter()
@@ -25,7 +25,7 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
     );
 }
 fn tech(w: &mut WorldMut<'_>, key: &str) {
-    w.player_mut(A).unwrap().techs.insert(
+    w.player_facts_mut(A).unwrap().techs.insert(
         stock_rules()
             .techs
             .iter()
@@ -437,7 +437,7 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
         let tourism = |w: &WorldMut<'_>| {
             c6_sim::progression::culture::player_tourism_per_turn(r, w.state(), A)
         };
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Flight.index());

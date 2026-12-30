@@ -140,11 +140,11 @@ impl Template {
         let mut w = state.world_mut(&mut ctx);
         w.set_turn(f.turn);
         for (i, &raw) in self.owners.iter().enumerate() {
-            let p = w.player_mut(seat(raw)).unwrap();
             macro_rules! account {
                 ($a:expr,$catalog:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
                     let a = &$a;
-                    p.$catalog = Default::default();
+                    let p = w.player_mut(seat(raw)).unwrap();
+                    let mut owned = c6_core::BitMask128::EMPTY;
                     p.$boosts = Default::default();
                     let resolve = |name: &str| {
                         r.$catalog
@@ -158,7 +158,7 @@ impl Template {
                             continue;
                         };
                         if *known {
-                            p.$catalog.insert(k.index());
+                            owned.insert(k.index());
                         }
                         if *boost {
                             p.$boosts.insert(k.index());
@@ -179,6 +179,7 @@ impl Template {
                     } else {
                         unknown.insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
                     }
+                    w.player_facts_mut(seat(raw)).unwrap().$catalog = owned;
                 };
             }
             account!(
@@ -280,14 +281,14 @@ impl Template {
         // Insertion assigns a first city by default. Rebuild both links
         // after all cities exist, as a capital may have changed hands.
         for &raw in &self.owners {
+            w.player_facts_mut(seat(raw)).unwrap().capital = CityId::NONE;
             let p = w.player_mut(seat(raw)).unwrap();
-            p.capital = CityId::NONE;
             p.original_capital = CityId::NONE;
         }
         for &(_, _, raw, _, id, founder, current, original) in &f.cities {
             let city = cities[&(seat(raw), id)];
             if current {
-                w.player_mut(seat(raw)).unwrap().capital = city;
+                w.player_facts_mut(seat(raw)).unwrap().capital = city;
             }
             if original {
                 w.player_mut(seat(founder)).unwrap().original_capital = city;

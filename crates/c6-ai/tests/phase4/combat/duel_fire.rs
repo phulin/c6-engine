@@ -330,7 +330,7 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             found(w, A, if city { 5 } else { 1 });
             found(w, B, 16);
             w.set_war(A, B, true);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(c6_core::TechKind::Shipbuilding.index());

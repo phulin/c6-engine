@@ -100,7 +100,7 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Printing.index());
@@ -143,12 +143,12 @@ fn long_distance_trade_counts_each_direction_once_using_route_owner() {
         route(w, far, home);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128);
-        w.player_mut(B).unwrap().leader = Some(Leader::Gandhi);
+        w.player_facts_mut(B).unwrap().leader = Some(Leader::Gandhi);
         route(w, home, far);
         route(w, home, far);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 256 + 256);
-        w.player_mut(A).unwrap().leader = Some(Leader::Chandragupta);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Chandragupta);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 512 + 768);
     });

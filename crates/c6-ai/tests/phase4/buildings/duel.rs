@@ -20,7 +20,7 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
         w.set_terrain(center, Terrain::Plains, false);
         w.set_resource(center, maize);
         w.set_river(center, Direction::East);
-        w.player_mut(A).unwrap().leader = Some(Leader::Trajan);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Trajan);
         let home = found(w, A, 4);
         let tile = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), center, Some(A));
         let food = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).food;
@@ -32,7 +32,7 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
         assert!(
             economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).is_err()
         );
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Wheel.index());
@@ -71,7 +71,7 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
         ),
     ] {
         let (sim, city) = scenario(&[Major, Major], |w| {
-            w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+            w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
             let city = found(w, A, 4);
             found(w, B, 17);
             let site = plot(5);
@@ -79,10 +79,10 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
             let unlock = r.district(kind);
             assert!(economy::can_produce(r, w.state(), city, district).is_err());
             if let Some(t) = unlock.prereq_tech {
-                w.player_mut(A).unwrap().techs.insert(t.index());
+                w.player_facts_mut(A).unwrap().techs.insert(t.index());
             }
             if let Some(c) = unlock.prereq_civic {
-                w.player_mut(A).unwrap().civics.insert(c.index());
+                w.player_facts_mut(A).unwrap().civics.insert(c.index());
             }
             economy::can_produce(r, w.state(), city, district).unwrap();
             assert!(
@@ -247,7 +247,7 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         let id = w.state().board().district(site).unwrap();
         w.edit_district(id, |d| d.pillaged = true);
         let repair = RepairBuilding(BuildingKind::Amphitheater);
-        w.player_mut(A).unwrap().civics.insert(
+        w.player_facts_mut(A).unwrap().civics.insert(
             r.building(BuildingKind::Amphitheater)
                 .prereq_civic
                 .unwrap()
@@ -428,7 +428,7 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     let mine = vacant[0];
     w.set_resource(mine, ResourceKind::Coal);
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .techs
         .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());

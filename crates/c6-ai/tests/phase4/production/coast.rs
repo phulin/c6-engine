@@ -178,7 +178,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     let item = Building(barrier.kind);
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(barrier.prereq_tech.unwrap().index());

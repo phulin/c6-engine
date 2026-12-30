@@ -7,8 +7,9 @@ use c6_sim::{modifiers::Evaluation, movement};
 fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     p.leader = Some(Leader::Dido);
+    let p = w.player_mut(A).unwrap();
     p.unique_units.insert(leader.unit(UnitKind::Galley).index());
     p.unique_districts
         .insert(leader.district(DistrictKind::Harbor).index());
@@ -189,7 +190,7 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
     ] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Sailing.index());
@@ -243,7 +244,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
     for pillaged in [false, true] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Writing.index());
@@ -291,7 +292,7 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         found(w, A, 2);
         found(w, B, 17);
         dido(w);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Shipbuilding.index());

@@ -10,8 +10,9 @@ use c6_sim::{
 fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let r = stock_rules();
     let leader = Leader::LadyTrieu;
-    let p = w.player_mut(seat).unwrap();
+    let p = w.player_facts_mut(seat).unwrap();
     p.leader = Some(leader);
+    let p = w.player_mut(seat).unwrap();
     p.unique_units.insert(
         r.leader(Some(leader))
             .unwrap()
@@ -84,13 +85,13 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
         let old = |w: &WorldMut<'_>| appeal(r, w.state(), plot(2));
         let before = old(w);
         assert!(!can(w));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::MedievalFaires.index());
         assert!(can(w));
         assert_eq!(old(w), before + 1);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(r.forest_planting.unwrap().index());
@@ -105,7 +106,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         vietnam(w, A);
         let city = found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
@@ -139,7 +140,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         );
         let tourism = |w: &WorldMut<'_>| city_tourism_per_turn(r, w.state(), city).unwrap();
         let before = tourism(w);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Flight.index());
@@ -219,7 +220,7 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(def.prereq_tech.unwrap().index());

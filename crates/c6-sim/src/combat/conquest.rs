@@ -107,7 +107,7 @@ fn clear_garrison(
     offlimits: Option<CityId>,
 ) {
     let r = w.rules();
-    let mut units: Vec<_> = w.runtime().units_at(plot).collect();
+    let mut units: Vec<_> = w.state().units_at(plot).collect();
     // Each layer resolves in reverse arrival order. A stationed spy
     // belongs to the separate spy roster, handled on city transfer.
     units.reverse();

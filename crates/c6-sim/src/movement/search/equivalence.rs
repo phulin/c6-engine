@@ -23,7 +23,7 @@ fn solo_and_group_loops_agree_on_every_label() {
         let id = state.players().get(actor).unwrap().units[1];
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.player_mut(actor)
+        w.player_facts_mut(actor)
             .unwrap()
             .techs
             .insert(r.embark_tech.unwrap().index());

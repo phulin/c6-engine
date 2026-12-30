@@ -30,6 +30,7 @@ pub(super) fn duel() -> Simulator {
             let p = w.player_mut(id).unwrap();
             p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
             p.diplomatic_favor = 31;
+            let p = w.player_facts_mut(id).unwrap();
             p.civics.insert(CivicKind::EarlyEmpire.index());
             p.civics.insert(CivicKind::CivilService.index());
         }

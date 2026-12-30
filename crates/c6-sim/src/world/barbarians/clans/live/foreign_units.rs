@@ -42,7 +42,7 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
         t.clan.as_mut().unwrap().claims.insert(ship.index());
     });
     assert_eq!(pick(w.state()), Some(ship));
-    w.player_mut(BARB)
+    w.player_facts_mut(BARB)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Shipbuilding.index());
@@ -63,7 +63,9 @@ fn foreign_replacements_and_hills() {
     assert!(!economy::trainable_unit_type(r, &p, unit(118)));
     assert!(economy::trainable_unit_type(r, &p, oromo));
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
-    p.techs.insert(r.unit(oromo).prereq_tech.unwrap().index());
+    p.facts
+        .techs
+        .insert(r.unit(oromo).prereq_tech.unwrap().index());
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));
     let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
     assert!(crate::modifiers::has_ability(

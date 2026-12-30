@@ -89,7 +89,7 @@ impl Action {
             return Err("unit cannot act on this plot");
         }
         world
-            .runtime
+            .state
             .units_at(u.plot)
             .any(|other| {
                 s.units()
@@ -104,7 +104,7 @@ impl Action {
         let r = w.rules();
         let unit = *w.state().units().get(id).expect("validated military unit");
         // Each removal changes the stack being traversed.
-        for other in w.runtime().units_at(unit.plot).collect::<Vec<_>>() {
+        for other in w.state().units_at(unit.plot).collect::<Vec<_>>() {
             let Some(target) = w.state().units().get(other).copied() else {
                 continue;
             };

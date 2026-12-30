@@ -164,6 +164,7 @@ mod tests {
             |w, p, city| {
                 let player = w.player_mut(p).unwrap();
                 player.city_state = Some(CityState::Geneva);
+                let player = w.player_facts_mut(p).unwrap();
                 player.techs.insert(c6_core::TechKind::Writing.index());
                 player.techs.insert(
                     r.building(c6_core::BuildingKind::University)
@@ -235,8 +236,9 @@ mod tests {
     fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
         with_city(
             |w, p, city| {
-                let player = w.player_mut(p).unwrap();
+                let player = w.player_facts_mut(p).unwrap();
                 player.techs.insert(c6_core::TechKind::Writing.index());
+                let player = w.player_mut(p).unwrap();
                 player.city_state = Some(CityState::Geneva);
 
                 let center = w.state().cities().get(city).unwrap().plot;

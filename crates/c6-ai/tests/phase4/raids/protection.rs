@@ -29,7 +29,7 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.player_mut(C)
+        w.player_facts_mut(C)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Sailing.index());

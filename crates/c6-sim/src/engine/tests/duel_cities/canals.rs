@@ -96,7 +96,7 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         r.trader_embark_tech.unwrap(),
         r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
     ] {
-        player.techs.insert(t.index());
+        player.facts.techs.insert(t.index());
     }
     (checkpoint(w.state()), city, port, trader)
 }
@@ -386,7 +386,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
     let mut w = sim.world_mut();
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .techs
         .insert(TechKind::Pottery.index());

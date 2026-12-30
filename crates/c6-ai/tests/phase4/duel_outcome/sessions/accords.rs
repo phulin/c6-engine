@@ -90,6 +90,7 @@ fn session() -> Simulator {
         p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(1_000_000);
+        let p = w.player_facts_mut(actor).unwrap();
         p.techs.insert(
             r.building(BuildingKind::OilPowerPlant)
                 .prereq_tech
@@ -105,6 +106,7 @@ fn session() -> Simulator {
                 .unwrap()
                 .index(),
         );
+        let p = w.player_mut(actor).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 50;
         p.strategic_stock[ResourceKind::Oil.index()] = 50;
     }
@@ -319,7 +321,7 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
             let city = found(w, A, 2);
             found(w, B, 16);
             let builder = spawn(w, A, UnitKind::Builder, 3);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(solar.prereq_tech.unwrap().index());

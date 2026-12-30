@@ -87,7 +87,7 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.player_mut(C)
+        w.player_facts_mut(C)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Sailing.index());

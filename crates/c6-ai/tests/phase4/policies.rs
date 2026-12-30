@@ -36,6 +36,7 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
+            let p = w.player_facts_mut(A).unwrap();
             p.civics
                 .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
         }
@@ -101,6 +102,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
                     .unwrap()
                     .kind,
             );
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(inspiration.prereq_civic.unwrap().index());
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
@@ -209,8 +211,10 @@ fn military_upgrade_discounts_are_independent() {
         {
             let p = w.player_mut(A).unwrap();
             p.set_gold(11000);
+            let p = w.player_facts_mut(A).unwrap();
             p.techs
                 .insert(r.unit(UnitKind::Swordsman).prereq_tech.unwrap().index());
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Iron.index()] = 20;
         }
         for (key, gold, iron) in [
@@ -625,7 +629,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             if war {
                 w.set_war(B, C, true);
             }
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(band.prereq_civic.unwrap().index());

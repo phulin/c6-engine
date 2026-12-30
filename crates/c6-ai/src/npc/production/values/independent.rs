@@ -53,18 +53,18 @@ fn independent(
         .available_buildings()
         .find(|b| b.key == "museum_art")
         .unwrap();
-    w.player_mut(actor)
+    w.player_facts_mut(actor)
         .unwrap()
         .civics
         .insert(museum.prereq_civic.unwrap().index());
-    w.player_mut(actor)
+    w.player_facts_mut(actor)
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());
     w.add_city_building(second, BuildingKind::AncientWalls);
     w.player_mut(major).unwrap().highest_melee_strength = 75;
-    w.player_mut(actor).unwrap().era = Era::Modern;
-    w.player_mut(actor)
+    w.player_facts_mut(actor).unwrap().era = Era::Modern;
+    w.player_facts_mut(actor)
         .unwrap()
         .techs
         .insert(TechKind::Castles.index());
@@ -155,7 +155,7 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                         ..template
                     });
                 }
-                let player = w.player_mut(p).unwrap();
+                let player = w.player_facts_mut(p).unwrap();
                 player.era = Era::Modern;
                 if known {
                     player.civics.insert(museum.prereq_civic.unwrap().index());

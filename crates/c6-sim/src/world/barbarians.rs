@@ -77,7 +77,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         let mut grants: Vec<_> = added_civics.iter_ones().map(|i| &rules.civics[i]).collect();
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
-            p.civics.insert(grant.kind.index());
+            p.facts.civics.insert(grant.kind.index());
             crate::progression::civic_grants(&mut p, grant);
         }
     }
@@ -242,13 +242,13 @@ mod tests {
 
         let major = PlayerId::new(1);
         w.edit_unit(unit, |u| u.has_moved = false);
-        w.player_mut(major)
+        w.player_facts_mut(major)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::ForeignTrade.index());
         share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
-        w.player_mut(major)
+        w.player_facts_mut(major)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::AnimalHusbandry.index());
@@ -269,13 +269,13 @@ mod tests {
         let mut w = state.world_mut(&mut context);
         let major = w.player_mut(PlayerId::new(1)).unwrap();
         let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
-        major.techs.insert(seasteads.index());
+        major.facts.techs.insert(seasteads.index());
         for d in r
             .civics
             .iter()
             .filter(|d| d.victory_points > 0 || d.favor > 0)
         {
-            major.civics.insert(d.kind.index());
+            major.facts.civics.insert(d.kind.index());
         }
         for _ in 0..2 {
             share_research(&mut w, BARB);
@@ -320,8 +320,10 @@ mod tests {
         for id in [a, minor, dead] {
             w.set_alive(id, id != dead);
             let p = w.player_mut(id).unwrap();
-            p.techs.insert(c6_core::TechKind::Writing.index());
-            p.civics.insert(c6_core::CivicKind::ForeignTrade.index());
+            p.facts.techs.insert(c6_core::TechKind::Writing.index());
+            p.facts
+                .civics
+                .insert(c6_core::CivicKind::ForeignTrade.index());
             p.district_discounts = None;
         }
         share_research(&mut w, barb);

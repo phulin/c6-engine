@@ -38,7 +38,7 @@ fn repair_price_controls_credit_on_the_following_library() {
         let (mut sim, city) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             let city = found(w, A, 7);
             found(w, B, 20);
-            w.player_mut(A).unwrap().techs.insert(
+            w.player_facts_mut(A).unwrap().techs.insert(
                 r.building(BuildingKind::Library)
                     .prereq_tech
                     .unwrap()
@@ -92,7 +92,7 @@ fn a_full_repair_releases_the_suspended_wall_upgrade() {
     let (mut sim, city) = scenario_at_speed(&[PlayerKind::Major; 2], Online, |w| {
         let city = found(w, A, 7);
         found(w, B, 20);
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_facts_mut(A).unwrap().techs.insert(
             r.building(BuildingKind::MedievalWalls)
                 .prereq_tech
                 .unwrap()

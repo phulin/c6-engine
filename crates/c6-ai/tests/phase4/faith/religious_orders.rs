@@ -29,8 +29,8 @@ fn position<T>(
     let ours = establish(A, rome, BeliefId::Tithe, BeliefId::WorkEthic);
     let theirs = establish(B, china, belief("pilgrimage"), belief("reliquaries"));
     w.edit_city(ostia, |c| c.found_religion(ours));
-    w.player_mut(A).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
-    w.player_mut(B).unwrap().pantheon = Some(belief("divine_spark"));
+    w.player_facts_mut(A).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
+    w.player_facts_mut(B).unwrap().pantheon = Some(belief("divine_spark"));
     let result = setup(&mut w, ostia, china, ours, theirs);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), result)
@@ -351,7 +351,7 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
         let (mut sim, a) = position(|w, _, _, ours, theirs| {
             let from = PlotId::new(495);
             if trained {
-                w.player_mut(A)
+                w.player_facts_mut(A)
                     .unwrap()
                     .techs
                     .insert(r.embark_tech.unwrap().index());

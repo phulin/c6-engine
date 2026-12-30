@@ -34,9 +34,10 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
             if extract {
                 w.set_resource(plot(2), ResourceKind::Coal);
             }
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs
                 .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Coal.index()] = coal;
             p.strategic_stock[ResourceKind::Oil.index()] = oil;
             if reserve {

@@ -161,6 +161,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
         p.set_gold(100000);
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(r.unit(next).prereq_tech.unwrap().index());
         flight
     });

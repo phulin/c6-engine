@@ -75,7 +75,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         xp
     );
     assert_eq!(modified(r, s, u, 4, false), xp);
-    w.player_mut(owner)
+    w.player_facts_mut(owner)
         .unwrap()
         .civics
         .insert(r.flanking_civic.unwrap().index());

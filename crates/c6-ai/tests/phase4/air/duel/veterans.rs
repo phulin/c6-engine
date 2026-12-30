@@ -48,7 +48,7 @@ fn veteran(w: &mut WorldMut<'_>, unit: UnitId, promotions: [&str; 2]) {
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     p.civics.insert(CivicKind::Nationalism.index());
     p.civics.insert(CivicKind::Mobilization.index());
 }
@@ -268,7 +268,7 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
         [a, builder]
     );
     assert!(view(&sim).own_unit(ram).unwrap().escort.is_none());
-    assert_eq!(sim.runtime().units_at(survivor.plot).count(), 2);
+    assert_eq!(sim.state().units_at(survivor.plot).count(), 2);
     let grants = sim.state().unit_grants(a);
     assert!(grants.training.has(Training::Barracks) && grants.training.has(Training::Armory));
     assert_eq!(grants.experience_percent, 0);
@@ -281,7 +281,7 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
     );
     assert!(view(&sim).own_unit(builder).unwrap().escort.is_none());
     assert_eq!(
-        sim.runtime()
+        sim.state()
             .units_at(view(&sim).own_unit(builder).unwrap().plot)
             .count(),
         1

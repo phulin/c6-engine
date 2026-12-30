@@ -65,7 +65,7 @@ pub(super) fn landing(
     }
     let def = r.unit(u.kind);
     let mut layer = world
-        .runtime
+        .state
         .units_at(to)
         .filter_map(|other| s.units().get(other))
         .filter(|other| {

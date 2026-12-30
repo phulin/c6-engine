@@ -471,7 +471,7 @@ pub(super) mod tests {
         for supply in [false, true] {
             with_city(
                 |w, actor, city| {
-                    w.player_mut(actor)
+                    w.player_facts_mut(actor)
                         .unwrap()
                         .techs
                         .insert(c6_core::TechKind::AnimalHusbandry.index());
@@ -573,7 +573,7 @@ pub(super) mod tests {
                             ProductionItem::Unit(c6_core::UnitKind::Warrior),
                         );
                     }
-                    w.player_mut(actor)
+                    w.player_facts_mut(actor)
                         .unwrap()
                         .techs
                         .insert(c6_core::TechKind::Gunpowder.index());
@@ -637,7 +637,7 @@ pub(super) mod tests {
     fn district_contract_uses_the_higher_of_current_and_retained_scores() {
         with_city(
             |w, actor, city| {
-                w.player_mut(actor)
+                w.player_facts_mut(actor)
                     .unwrap()
                     .techs
                     .insert(c6_core::TechKind::Writing.index());

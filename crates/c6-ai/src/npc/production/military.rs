@@ -535,9 +535,10 @@ mod tests {
                 |w, actor, city| {
                     let center = w.state().cities().get(city).unwrap().plot;
                     w.set_resource(center, c6_core::ResourceKind::Oil);
-                    let p = w.player_mut(actor).unwrap();
+                    let p = w.player_facts_mut(actor).unwrap();
                     p.techs.insert(oil.reveal_tech.unwrap().index());
                     p.techs.insert(tank.prereq_tech.unwrap().index());
+                    let p = w.player_mut(actor).unwrap();
                     p.strategic_stock[c6_core::ResourceKind::Oil.index()] = stock;
                     p.power_fuel.push((c6_core::ResourceKind::Oil, demand));
                 },

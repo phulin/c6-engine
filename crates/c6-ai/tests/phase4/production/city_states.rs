@@ -137,6 +137,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
                 found(w, owner, x);
                 let p = w.player_mut(owner).unwrap();
                 p.set_gold(100000);
+                let p = w.player_facts_mut(owner).unwrap();
                 p.techs.insert(c6_core::TechKind::Archery.index());
             }
             let unit = spawn(w, A, UnitKind::Slinger, 3);
@@ -208,6 +209,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
                     .find(|s| s.category() == category)
                     .unwrap(),
             );
+            let p = w.player_facts_mut(A).unwrap();
             for kind in pairs
                 .map(|(_, k)| k)
                 .into_iter()
@@ -327,11 +329,12 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             );
             let d = w.state().board().district(plot(13)).unwrap();
             w.transfer_city(city, A);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs
                 .insert(r.district(kind).prereq_tech.unwrap().index());
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
+                let p = w.player_mut(A).unwrap();
                 p.unique_districts.insert(kind.index());
             }
             w.edit_district(d, |site| site.pillaged = true);
@@ -364,6 +367,7 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
             }
             let p = w.player_mut(A).unwrap();
             p.city_state = Some(c6_rules::CityState::Cahokia);
+            let p = w.player_facts_mut(A).unwrap();
             p.techs
                 .insert(r.district(kind).prereq_tech.unwrap().index());
             city

@@ -105,8 +105,7 @@ pub(crate) fn destination(
             || !player.discovered.contains(p.index())
             || danger[p.index()] != 0
             || s.active_storms_at(p).next().is_some()
-            || rt
-                .units_at(p)
+            || s.units_at(p)
                 .filter_map(|id| s.units().get(id))
                 .any(|other| visibility::sees_unit(r, s, player, other))
         {
@@ -198,7 +197,7 @@ pub(super) fn regional_goal(
             let dist = b.geometry().distance(u.plot, p);
             if dist >= distance
                 || world
-                    .runtime
+                    .state
                     .units_at(p)
                     .filter_map(|id| s.units().get(id))
                     .any(|other| {

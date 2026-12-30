@@ -181,7 +181,7 @@ fn projected_order_checks_new_borders_in_fog() {
         let mut w = sim.world_mut();
         w.set_met(ROME, CHINA);
         if closed {
-            w.player_mut(CHINA)
+            w.player_facts_mut(CHINA)
                 .unwrap()
                 .civics
                 .insert(c6_core::CivicKind::EarlyEmpire.index());
@@ -670,7 +670,7 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     let recruit = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let before = *sim.state.units().get(recruit).unwrap();
     let second = sim
-        .runtime
+        .state
         .units_at(target)
         .find(|&id| crate::movement::prepare_swap(sim.world(), ROME, first, id).is_ok())
         .unwrap();

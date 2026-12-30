@@ -8,7 +8,7 @@ const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
-    w.player_mut(host)
+    w.player_facts_mut(host)
         .unwrap()
         .civics
         .insert(CivicKind::EarlyEmpire.index());
@@ -420,7 +420,9 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
                     .unwrap()
                     .kind,
             );
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(card.prereq_civic.unwrap().index());
+            let p = w.player_mut(A).unwrap();
             p.set_gold(1_000_000);
             if ban {
                 spawn(
@@ -647,7 +649,7 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
                 w.set_war(A, B, true);
                 w.set_turn(12);
             }
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(r.embark_tech.unwrap().index());

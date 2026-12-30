@@ -73,7 +73,9 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 );
                 let p = w.player_mut(A).unwrap();
                 p.set_gold(50000);
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs.insert(TechKind::IronWorking.index());
+                let p = w.player_mut(A).unwrap();
                 p.strategic_stock[ResourceKind::Iron.index()] = 20;
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
@@ -131,7 +133,9 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         let next = r.unit(UnitKind::Fighter);
         let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(next.prereq_tech.unwrap().index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
         (home, plane)
     });
@@ -163,7 +167,9 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
             found(w, B, 17);
             let player = w.player_mut(A).unwrap();
             player.set_gold(50000);
+            let player = w.player_facts_mut(A).unwrap();
             player.techs.insert(TechKind::IronWorking.index());
+            let player = w.player_mut(A).unwrap();
             player.strategic_stock[ResourceKind::Iron.index()] = 20;
             let unit = spawn(w, A, UnitKind::Warrior, 3);
             w.edit_unit(unit, |u| {

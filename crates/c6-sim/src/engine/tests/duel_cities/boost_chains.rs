@@ -39,7 +39,7 @@ fn third_mine_unlocks_craftsmanship_wheel_iron_and_apprenticeship() {
         let plot = sites[2];
         w.set_resource(plot, ResourceKind::Iron);
         w.set_improvement(plot, ImprovementKind::Mine);
-        w.player_mut(owner)
+        w.player_facts_mut(owner)
             .unwrap()
             .techs
             .insert(TechKind::BronzeWorking.index());
@@ -457,7 +457,10 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for t in r.techs.iter().filter(|t| t.kind != TechKind::Flight) {
-        w.player_mut(ROME).unwrap().techs.insert(t.kind.index());
+        w.player_facts_mut(ROME)
+            .unwrap()
+            .techs
+            .insert(t.kind.index());
     }
     crate::economy::complete_item(
         &mut w,

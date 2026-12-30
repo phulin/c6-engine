@@ -98,11 +98,11 @@ fn failed_idle_search_reserves_order_across_reload_and_reciprocal_war() {
     assert!(s.arrival_order(second) < s.arrival_order(first));
     assert!(s.arrival_order(first) < s.arrival_order(reverse));
     assert_eq!(
-        sim.runtime().units_at(plot(2)).collect::<Vec<_>>(),
+        sim.state().units_at(plot(2)).collect::<Vec<_>>(),
         [second, first]
     );
     assert_eq!(
-        reload(s).runtime().units_at(plot(2)).collect::<Vec<_>>(),
+        reload(s).state().units_at(plot(2)).collect::<Vec<_>>(),
         [second, first]
     );
     assert!(s.trade_routes().is_empty());

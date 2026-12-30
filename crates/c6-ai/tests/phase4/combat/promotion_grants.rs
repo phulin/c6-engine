@@ -113,8 +113,9 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(c6_core::TechKind::IronWorking.index());
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 40;
         p.set_gold(100_000);
         spawn(w, B, UnitKind::Warrior, 4);

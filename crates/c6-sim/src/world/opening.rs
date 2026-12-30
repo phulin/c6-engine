@@ -112,7 +112,7 @@ pub(super) fn participants(
         }
         player.gold = i64::from(setup.speed.adjust(opening.gold)) * 100;
         player.faith = i64::from(setup.speed.adjust(opening.faith)) * 100;
-        player.era = era;
+        player.facts.era = era;
         player.highest_melee_strength = opening.melee[usize::from(minor.is_some())];
         player.highest_ranged_strength = opening.ranged;
         if minor.is_none() {
@@ -326,15 +326,15 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
     }
     let mut agenda = false;
     let p = w.player_mut(owner).unwrap();
-    p.era = era;
+    p.facts.era = era;
     for d in &r.techs {
         if d.era < era {
-            p.techs.insert(d.kind.index());
+            p.facts.techs.insert(d.kind.index());
         }
     }
     for d in &r.civics {
         if d.era < era
-            && p.civics.insert(d.kind.index())
+            && p.facts.civics.insert(d.kind.index())
             && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
         {
             agenda |= d.grants_random_agenda;

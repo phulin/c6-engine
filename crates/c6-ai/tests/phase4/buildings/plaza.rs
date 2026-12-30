@@ -285,7 +285,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             let enemy = found(w, B, 10);
             w.set_war(A, B, true);
             if harald {
-                w.player_mut(A).unwrap().leader = Some(Leader::Harald);
+                w.player_facts_mut(A).unwrap().leader = Some(Leader::Harald);
             }
             if let Some(k) = imp {
                 w.set_improvement(plot(9), k);
@@ -360,7 +360,7 @@ fn research() -> ProductionItem {
 fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, UnitId) {
     let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = leader;
+        w.player_facts_mut(A).unwrap().leader = leader;
         let home = found(w, A, 2);
         let city = found(w, A, 9);
         found(w, B, 19);
@@ -407,7 +407,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .player_mut(A)
+            .player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Writing.index());

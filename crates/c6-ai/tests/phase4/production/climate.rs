@@ -101,7 +101,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(
             r.techs
                 .iter()
@@ -110,6 +110,7 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                 .kind
                 .index(),
         );
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Oil.index()] = 4;
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
@@ -145,7 +146,7 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
     );
     let (mut sim, city) = setup(|w, city| {
         industrial(w, city);
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .civics
             .insert(project.prereq_civic.unwrap().index());

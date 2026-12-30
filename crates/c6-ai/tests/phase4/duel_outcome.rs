@@ -183,13 +183,14 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         w.set_turn(500);
         w.set_active_player(last);
         for id in [A, B] {
-            let p = w.player_mut(id).unwrap();
+            let p = w.player_facts_mut(id).unwrap();
             p.ages.era_score = 10;
+            let p = w.player_mut(id).unwrap();
             p.save_score(500, if id == A { 0 } else { 99 });
         }
-        w.player_mut(C).unwrap().ages.era_score = 1000;
+        w.player_facts_mut(C).unwrap().ages.era_score = 1000;
         if ahead {
-            w.player_mut(B)
+            w.player_facts_mut(B)
                 .unwrap()
                 .techs
                 .insert(c6_core::TechKind::Archery.index());

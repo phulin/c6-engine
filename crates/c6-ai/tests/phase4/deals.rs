@@ -21,7 +21,7 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            let p = w.player_mut(id).unwrap();
+            let p = w.player_facts_mut(id).unwrap();
             p.civics.insert(CivicKind::EarlyEmpire.index());
             p.civics.insert(CivicKind::CivilService.index());
         }

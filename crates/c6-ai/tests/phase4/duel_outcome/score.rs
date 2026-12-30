@@ -87,7 +87,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     ages::record(&mut w, A, ages::Moment::First(MomentKey::FirstShip));
     w.set_active_player(last);
     w.player_mut(B).unwrap().set_faith(100000);
-    w.player_mut(C).unwrap().ages.era_score = 1000;
+    w.player_facts_mut(C).unwrap().ages.era_score = 1000;
     let mut sim = restore(&s);
     sim.execute(last, Command::EndTurn).unwrap();
     assert_eq!((sim.state().turn(), sim.state().active_player()), (500, A));
@@ -335,17 +335,17 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         w.set_active_player(last_seat(&base));
         w.set_met(A, B);
         for id in [A, B] {
-            w.player_mut(id).unwrap().ages.era_score = 0;
+            w.player_facts_mut(id).unwrap().ages.era_score = 0;
         }
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Mining.index());
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Archery.index());
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::CodeOfLaws.index());

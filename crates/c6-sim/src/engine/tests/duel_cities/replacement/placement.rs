@@ -66,7 +66,7 @@ fn paradrop_uses_first_primary_arrival_but_validates_all_foreign_occupants() {
     let mut sim = ready(s.clone());
     replay(&mut sim, cmd.clone());
     let primary = sim
-        .runtime()
+        .state()
         .units_at(to)
         .filter(|&id| {
             r.unit(sim.state().units().get(id).unwrap().kind)
@@ -94,7 +94,7 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_gold(100000);
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Archery.index());
@@ -105,7 +105,7 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     let mut sim = ready(s);
     replay(&mut sim, Command::Unit(UnitOrder::UpgradeUnit { unit }));
     assert!(sim.state().units().get(unit).is_none());
-    let ids = sim.runtime().units_at(p).collect::<Vec<_>>();
+    let ids = sim.state().units_at(p).collect::<Vec<_>>();
     assert_eq!(ids[0], worker);
     let replacement = sim.state().units().get(ids[1]).unwrap();
     assert_eq!(replacement.kind, UnitKind::Archer);
@@ -129,6 +129,7 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
         while r.unit(kind).key != "line_infantry" {
             kind = r.unit(kind).upgrade_to.unwrap();
             player
+                .facts
                 .techs
                 .insert(r.unit(kind).prereq_tech.unwrap().index());
         }
@@ -145,7 +146,7 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
     let mut sim = ready(s);
     replay(&mut sim, Command::Unit(UnitOrder::UpgradeUnit { unit }));
     let successor = sim
-        .runtime()
+        .state()
         .units_at(p)
         .find(|&id| sim.state().units().get(id).unwrap().kind == kind)
         .unwrap();
@@ -181,10 +182,7 @@ fn exit_formation_reinserts_only_the_departing_unit_and_keeps_fort_defense() {
         Command::Movement(MovementOrder::BreakEscort { unit: guard }),
     );
     assert_eq!(sim.state().arrival_order(worker), previous);
-    assert_eq!(
-        sim.runtime().units_at(p).collect::<Vec<_>>(),
-        [worker, guard]
-    );
+    assert_eq!(sim.state().units_at(p).collect::<Vec<_>>(), [worker, guard]);
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
 }
 
@@ -204,7 +202,7 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let mut rt = SimRuntime::rebuild(&s);
     placement::place_valid_prefix(&mut s.world_with_rules(r, &mut rt), worker, p);
 
-    assert_eq!(rt.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
+    assert_eq!(s.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
     assert_eq!(s.formation_plot(s.units().get(worker).unwrap()), p);
 }
 
@@ -262,10 +260,7 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     combat::air::opening(&mut s.world_with_rules(r, &mut rt), CHINA);
     assert_eq!(s.flight(unit).unwrap().base, Base::Carrier(earlier));
 
-    assert_eq!(
-        rt.units_at(port).collect::<Vec<_>>(),
-        [earlier, older, unit]
-    );
+    assert_eq!(s.units_at(port).collect::<Vec<_>>(), [earlier, older, unit]);
 }
 
 #[test]
@@ -298,7 +293,7 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
     let center = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA)
+    w.player_facts_mut(CHINA)
         .unwrap()
         .civics
         .insert(r.border_civic.unwrap().index());

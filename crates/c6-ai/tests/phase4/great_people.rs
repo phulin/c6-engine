@@ -190,8 +190,9 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.complete_wonder(c6_core::WonderKind::Oracle, city, plot(3));
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.leader = Some(Leader::Pedro);
+        let p = w.player_mut(A).unwrap();
         p.set_faith(33800);
         p.set_gold(64999);
         w.change_person_points(A, G::Scientist, 3099);
@@ -242,8 +243,8 @@ fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_wat
         let city = found(w, A, 2);
         found(w, B, 16);
         w.add_city_building(city, BuildingKind::Amphitheater);
-        w.player_mut(A).unwrap().leader = Some(Leader::Kupe);
-        w.player_mut(B).unwrap().leader = Some(Leader::Mvemba);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Kupe);
+        w.player_facts_mut(B).unwrap().leader = Some(Leader::Mvemba);
         settle_great_people(w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
         let income = economy::treasury::income_with_production(r, w.state(), A, |_, _, _, _| {});
@@ -263,7 +264,7 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
         found(w, A, 2);
         found(w, B, 16);
         w.climate_mut().map_size = Some(MapSize::Duel);
-        w.player_mut(B).unwrap().leader = Some(Leader::Saladin);
+        w.player_facts_mut(B).unwrap().leader = Some(Leader::Saladin);
         w.player_mut(A).unwrap().set_gold(110000);
     });
     let first = choice(&sim, A, G::Prophet).unwrap().person;
@@ -339,7 +340,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
                 plot: plot(3),
             },
         );
-        w.player_mut(A).unwrap().leader = Some(Leader::Mvemba);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Mvemba);
         w.congress_mut().resolutions.push(Resolution {
             target: Target::GreatPeople(G::Artist),
             support: false,
@@ -397,7 +398,7 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             let abroad = found(w, B, 17);
-            w.player_mut(A).unwrap().leader = leader;
+            w.player_facts_mut(A).unwrap().leader = leader;
             let majority = converted.then(|| {
                 let religion = crate::layers::religion(w, B, abroad);
                 w.edit_city(city, |c| c.found_religion(religion));
@@ -589,8 +590,9 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
                     .unwrap()
                     .set_human_difficulty(Some(Difficulty::Prince));
             }
-            let p = w.player_mut(B).unwrap();
+            let p = w.player_facts_mut(B).unwrap();
             p.leader = Some(Leader::Pedro);
+            let p = w.player_mut(B).unwrap();
             p.set_gold(150000);
             w.change_person_points(A, G::Scientist, 5900);
             w.change_person_points(B, G::Scientist, balance);

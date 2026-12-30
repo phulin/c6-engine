@@ -41,7 +41,10 @@ fn setup() -> (Simulator, CityId) {
         found(w, C, 20);
         w.add_city_building(city, d.museum);
         w.player_mut(A).unwrap().set_gold(1_000_000);
-        w.player_mut(A).unwrap().civics.insert(d.history.index());
+        w.player_facts_mut(A)
+            .unwrap()
+            .civics
+            .insert(d.history.index());
         w.edit_age(A, |a| {
             a.dedications.insert(Dedication::WishYouWereHere as usize);
         });
@@ -305,7 +308,10 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let mut state = sim.state().clone();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().civics.insert(d.heritage.index());
+    w.player_facts_mut(A)
+        .unwrap()
+        .civics
+        .insert(d.heritage.index());
     w.set_war(A, B, true);
     sim = Simulator::from_snapshot(state);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -623,7 +629,7 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
             p.discovered.insert(plot(x).index());
         }
     });
-    w.player_mut(B)
+    w.player_facts_mut(B)
         .unwrap()
         .civics
         .insert(r.border_civic.unwrap().index());
@@ -633,7 +639,7 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     w.set_war(A, B, true);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Shipbuilding.index());
@@ -642,7 +648,7 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut log)
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .civics
         .insert(d.heritage.index());

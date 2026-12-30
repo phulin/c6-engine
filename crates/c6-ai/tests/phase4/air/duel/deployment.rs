@@ -261,7 +261,7 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
     issue(&mut game, step(deck, origin));
     assert_eq!(view(&game).own_unit(fighter).unwrap().plot, origin);
     let target = game
-        .runtime()
+        .state()
         .units_at(enemy)
         .find(|&id| id != bomber)
         .unwrap();

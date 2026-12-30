@@ -29,10 +29,11 @@ pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simul
 fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints() {
     let r = stock_rules();
     let (mut sim, city) = duel(|w, rome, _| {
-        let p = w.player_mut(A).unwrap();
         for project in r.projects.iter().filter(|p| p.weapon.is_some()) {
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(project.prereq_tech.unwrap().index());
         }
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Uranium.index()] = 30;
         rome
     });
@@ -267,7 +268,7 @@ fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_pat
         for unit in [ship, fighter] {
             assert!(game.state().units().get(unit).is_none());
         }
-        assert!(game.runtime().units_at(patrol).all(|id| id != fighter));
+        assert!(game.state().units_at(patrol).all(|id| id != fighter));
         assert_eq!(game.state().units().get(sub).unwrap().hp, 100);
         assert_eq!(
             game.state().diplomacy().war_cause(A, B),

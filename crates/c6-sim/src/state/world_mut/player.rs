@@ -17,9 +17,7 @@ impl WorldMut<'_> {
         owner: PlayerId,
         bonus: c6_rules::great_people::actions::Legacy,
     ) {
-        self.state
-            .players
-            .get_mut(owner)
+        self.player_facts_mut(owner)
             .unwrap()
             .gp_bonuses
             .insert(bonus as usize);
@@ -89,7 +87,17 @@ impl WorldMut<'_> {
         true
     }
 
+    pub fn player_facts_mut(
+        &mut self,
+        id: PlayerId,
+    ) -> Option<&mut crate::state::entities::PlayerFacts> {
+        self.state.changed(super::Change::Player(id));
+        self.runtime.nav.reset();
+        Some(&mut self.state.players.get_mut(id)?.facts)
+    }
+
     pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
+        self.state.changed(super::Change::Player(id));
         self.runtime.nav.reset();
         self.state.players.get_mut(id)
     }
@@ -178,29 +186,30 @@ impl WorldMut<'_> {
     /// Host cities can belong to distinct players. Publish both relationships
     /// on a move, just one for new envoy or import effects, and none for ordinary progress.
     fn change_posting(&mut self, player: PlayerId, change: impl FnOnce(&mut Player)) -> bool {
+        self.state.changed(super::Change::Player(player));
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
         };
         let posting = |p: &Player| {
             p.ambassador().map(|(city, multiplier)| {
                 use c6_rules::GovernorPromotion::{Affluence, ForeignInvestor};
-                let imports = p.governors.earned[c6_rules::GovernorKind::Amani as usize]
+                let imports = p.facts.governors.earned[c6_rules::GovernorKind::Amani as usize]
                     & (Affluence.bit() | ForeignInvestor.bit());
                 (city, multiplier, imports)
             })
         };
         let citadel = |p: &Player| {
-            let city = p.governor_assignments[c6_rules::GovernorKind::Moksha as usize];
+            let city = p.facts.governor_assignments[c6_rules::GovernorKind::Moksha as usize];
             p.has_established_promotion(city, c6_rules::GovernorPromotion::CitadelOfGod)
                 .then_some(city)
         };
         let logistics = |p: &Player| {
-            let city = p.governor_assignments[c6_rules::GovernorKind::Magnus as usize];
+            let city = p.facts.governor_assignments[c6_rules::GovernorKind::Magnus as usize];
             p.has_established_promotion(city, c6_rules::GovernorPromotion::SurplusLogistics)
                 .then_some(city)
         };
         let merchant = c6_rules::GovernorPromotion::RenewableEnergy.governor() as usize;
-        let old_post = p.governor_assignments[merchant];
+        let old_post = p.facts.governor_assignments[merchant];
         let growth = logistics(p);
         let protected = citadel(p);
         let before = posting(p);
@@ -208,7 +217,7 @@ impl WorldMut<'_> {
         let after = posting(p);
         let lost_growth = growth.filter(|_| growth != logistics(p));
         let lost_protection = protected.filter(|_| protected != citadel(p));
-        if old_post != p.governor_assignments[merchant]
+        if old_post != p.facts.governor_assignments[merchant]
             && self
                 .state
                 .cities
@@ -245,7 +254,9 @@ impl WorldMut<'_> {
             {
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.changes.diplomacy_changed(player, c.owner);
+                self.runtime
+                    .changes
+                    .diplomacy_changed(&mut self.state.derived, player, c.owner);
                 previous = Some(c.owner);
             }
         }
@@ -265,11 +276,11 @@ impl WorldMut<'_> {
         self.change_posting(player, |p| {
             p.appoint_governor(governor);
             p.unassign_governor(city);
-            let previous = p.governor_assignments[governor as usize];
+            let previous = p.facts.governor_assignments[governor as usize];
             if previous.is_some() {
                 p.unassign_governor(previous);
             }
-            p.governor_assignments[governor as usize] = city;
+            p.facts.governor_assignments[governor as usize] = city;
         });
     }
 
@@ -282,7 +293,7 @@ impl WorldMut<'_> {
         ),
     ) {
         self.change_posting(player, |p| {
-            update(&mut p.governors, &mut p.governor_assignments)
+            update(&mut p.facts.governors, &mut p.facts.governor_assignments)
         });
     }
     pub fn unassign_governor(&mut self, player: PlayerId, city: CityId) {
@@ -292,7 +303,7 @@ impl WorldMut<'_> {
         self.change_posting(player, |p| {
             if let Some(g) = p.governor_at(city) {
                 p.unassign_governor(city);
-                p.governors.neutralized[g as usize] = turns;
+                p.facts.governors.neutralized[g as usize] = turns;
             }
         });
     }
@@ -319,7 +330,7 @@ impl Player {
                 .map(|g| self.governor_title_count(g))
                 .sum();
             // Reopen review even when the lifetime limit absorbs the award.
-            self.governors.considered = false;
+            self.facts.governors.considered = false;
             count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
         } else {
             count
@@ -328,7 +339,7 @@ impl Player {
     }
 
     pub fn consider_governors(&mut self) {
-        self.governors.considered = true;
+        self.facts.governors.considered = true;
     }
 
     /// Switching controller always removes the previous controller's handicap.
@@ -352,8 +363,8 @@ impl Player {
     }
 
     pub fn set_techs(&mut self, known: BitMask128) {
-        if self.techs != known {
-            self.techs = known;
+        if self.facts.techs != known {
+            self.facts.techs = known;
         }
     }
     pub fn set_current_civic(&mut self, value: Option<CivicKind>) {
@@ -368,8 +379,8 @@ impl Player {
     }
 
     pub fn set_civics(&mut self, known: BitMask128) {
-        if self.civics != known {
-            self.civics = known;
+        if self.facts.civics != known {
+            self.facts.civics = known;
         }
     }
     /// Resources::ChangeReservedResourceAmount operates on the seat's
@@ -391,7 +402,7 @@ impl Player {
     /// The permanent player requirements grant one title for the district
     /// and one per distinct Government Plaza building.
     pub fn grant_plaza_title(&mut self, building: Option<c6_core::BuildingKind>) {
-        let grants = &mut self.governors;
+        let grants = &mut self.facts.governors;
         let first = match building {
             None => !std::mem::replace(&mut grants.plaza_title, true),
             Some(kind) => grants.building_titles.insert(kind.index()),
@@ -442,11 +453,11 @@ impl Player {
     }
 
     pub fn set_government(&mut self, gov: GovernmentKind) {
-        if self.government != gov {
+        if self.facts.government != gov {
             self.transferred_specialties.retain(|&(_, source, _)| {
                 !matches!(source, c6_rules::ModifierSource::Government(_))
             });
-            self.government = gov;
+            self.facts.government = gov;
             if gov.is_some() {
                 self.governments_used.insert(gov.index());
             }
@@ -462,8 +473,8 @@ impl Player {
         self.detach_specialty_policies(|_| false);
         self.government_changed_on = Some(turn);
         self.anarchy = pending;
-        self.active_policies.clear();
-        self.restored_policies.clear();
+        self.facts.active_policies.clear();
+        self.facts.restored_policies.clear();
         self.policy_positions.clear();
         self.government_review = crate::state::GovernmentReview::Considered;
         self.last_policy_change = None;
@@ -478,8 +489,8 @@ impl Player {
         }
     }
     pub fn remove_policy(&mut self, i: usize) {
-        let removed = self.active_policies.remove(i);
-        self.restored_policies.retain(|&k| k != removed);
+        let removed = self.facts.active_policies.remove(i);
+        self.facts.restored_policies.retain(|&k| k != removed);
         self.detach_specialty_policies(|k| k != removed);
         if !self.policy_positions.is_empty() {
             self.policy_positions.remove(i);
@@ -500,12 +511,14 @@ impl Player {
     pub fn restore_policy_slots(&mut self, assignments: &[crate::state::PolicyPlacement]) {
         self.set_policy_slots(&[]);
         self.set_policy_slots(assignments);
-        self.restored_policies.clone_from(&self.active_policies);
+        self.facts
+            .restored_policies
+            .clone_from(&self.facts.active_policies);
     }
 
     pub fn set_policy_slots(&mut self, assignments: &[crate::state::PolicyPlacement]) {
         // Clearing a slot retracts its card, even when it moves to another slot.
-        let cards = &self.active_policies;
+        let cards = &self.facts.active_policies;
         let positions = &self.policy_positions;
         let unchanged = |card| {
             let old = cards
@@ -516,17 +529,17 @@ impl Player {
                 .iter()
                 .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
         };
-        self.restored_policies.retain(|&card| unchanged(card));
+        self.facts.restored_policies.retain(|&card| unchanged(card));
         self.policy_adjacencies
             .retain(|&(_, card, _)| unchanged(card));
         self.transferred_specialties.retain(|&(_, source, _)| {
             !matches!(source, c6_rules::ModifierSource::Policy(card) if !unchanged(card))
         });
 
-        self.active_policies.clear();
+        self.facts.active_policies.clear();
         self.policy_positions.clear();
         for a in assignments {
-            self.active_policies.push(a.policy);
+            self.facts.active_policies.push(a.policy);
             self.policy_positions.push(a.position);
         }
     }
@@ -534,9 +547,9 @@ impl Player {
     pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
         self.detach_specialty_policies(|_| false);
         self.policy_positions.clear();
-        self.restored_policies.clear();
+        self.facts.restored_policies.clear();
 
-        &mut self.active_policies
+        &mut self.facts.active_policies
     }
     pub fn record_unit_production_rounding(&mut self, kind: c6_core::UnitKind, delta: i32) {
         let rows = &mut self.unit_production_rounding;

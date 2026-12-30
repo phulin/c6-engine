@@ -222,7 +222,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     exhibit(&mut w, city, ROME, 3);
     exhibit(&mut w, city, CHINA, 4);
     w.edit_works(city, |v| v.reverse());
-    w.player_mut(ROME)
+    w.player_facts_mut(ROME)
         .unwrap()
         .civics
         .insert(c6_core::CivicKind::DiplomaticService.index());

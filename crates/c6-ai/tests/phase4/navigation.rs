@@ -138,7 +138,7 @@ fn enumerate(sim: &Simulator, id: UnitId, turns: usize) -> Vec<Option<(u32, Mp)>
         if std::mem::replace(&mut seen[i], true) {
             continue;
         }
-        let conflict = sim.runtime().units_at(p).any(|other| other != id);
+        let conflict = sim.state().units_at(p).any(|other| other != id);
         if !conflict {
             let slot = &mut best[p.index()];
             if slot.is_none_or(|(turn, left)| {

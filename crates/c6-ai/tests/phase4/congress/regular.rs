@@ -307,6 +307,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
         p.set_government(GovernmentKind::Autocracy);
         p.active_policies_mut().push(PolicyKind::Discipline);
         p.policy_unlocked_this_turn = false;
+        let p = w.player_facts_mut(A).unwrap();
         p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
         home
     });
@@ -338,7 +339,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
     let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
-        let p = w.player_mut(A).unwrap();
+        let p = w.player_facts_mut(A).unwrap();
         p.techs.insert(TechKind::Mining.index());
         p.techs.insert(TechKind::Writing.index());
         w.plant_forest(plot(3));
@@ -372,7 +373,7 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
     let r = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Mining.index());
@@ -575,7 +576,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
                 plot: plot(3),
             },
         );
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Rocketry.index());
@@ -677,7 +678,7 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
             found(w, A, 2);
             [(B, 10), (C, 18)].map(|(id, x)| {
                 let city = found(w, id, x);
-                w.player_mut(id)
+                w.player_facts_mut(id)
                     .unwrap()
                     .techs
                     .insert(TechKind::Mining.index());

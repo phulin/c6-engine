@@ -342,7 +342,7 @@ impl WorldMut<'_> {
                 displaced.push((id, index, *entry));
                 let agent = entry.as_mut().unwrap();
                 agent.escape = None;
-                if player.capital.is_none() {
+                if player.facts.capital.is_none() {
                     *entry = None;
                 } else {
                     Espionage::learn(
@@ -357,7 +357,7 @@ impl WorldMut<'_> {
                         },
                     );
                     agent.station = Some(Station {
-                        city: player.capital,
+                        city: player.facts.capital,
                         owner: id,
                         assignment: None,
                     });

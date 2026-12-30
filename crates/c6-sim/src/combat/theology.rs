@@ -17,7 +17,7 @@ pub(super) fn target(
     let s = world.state;
     let observer = s.players().get(actor)?;
     world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .filter(|u| {
@@ -58,7 +58,7 @@ fn terrain(
     // A projected arrival is last in stack order. A hidden occupant
     // cannot supply the first faith for that comparison.
     let Some(faith) = world
-        .runtime
+        .state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .find(|u| {
@@ -144,7 +144,7 @@ pub(super) fn strength(
         .neighbors_raw(defender_plot)
         .into_iter()
         .filter_map(c6_core::PlotId::into_option)
-        .flat_map(|plot| world.runtime.units_at(plot))
+        .flat_map(|plot| world.state.units_at(plot))
         .filter_map(|id| state.units().get(id))
         .filter(|u| {
             u.id != unit.id
@@ -221,7 +221,7 @@ pub(super) fn approach(w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId)
         crate::movement::religious_approach(r, s, u, to).expect("validated religious approach");
     if s.units().get(defender).unwrap().hp > 0
         || super::district::target(r, s, u.owner, to).is_some()
-        || w.runtime()
+        || w.state()
             .units_at(to)
             .filter(|id| *id != defender)
             .filter_map(|id| s.units().get(id))

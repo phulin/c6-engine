@@ -6,7 +6,7 @@ impl Projection<'_> {
     fn stacked(&self, mask: u8, p: PlotId) -> bool {
         let mut occupants = crate::movement::profile::Occupants::default();
         for u in self
-            .runtime
+            .state
             .units_at(p)
             .filter_map(|id| self.state.units().get(id))
         {
@@ -102,7 +102,7 @@ fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u3
             // in fog adds the same stop penalty as one in view (Standard
             // seed 43, 25060). It never supplies control or sight.
             if !q.planning()
-                && mode.runtime.has_any_unit(p)
+                && mode.state.has_any_unit(p)
                 && (q.nav.conflict(&q.profile, p) || mode.stacked(q.profile.formations, p))
             {
                 extras += 1_000_000;

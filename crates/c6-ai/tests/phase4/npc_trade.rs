@@ -27,7 +27,9 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
     });
     let p = w.player_mut(C).unwrap();
     p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+    let p = w.player_facts_mut(C).unwrap();
     p.civics.insert(CivicKind::ForeignTrade.index());
+    let p = w.player_mut(C).unwrap();
     p.set_current_civic(Some(CivicKind::EarlyEmpire));
     p.trade_capacity = capacity;
 }

@@ -184,7 +184,7 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
 #[test]
 fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
     let (mut sim, city) =
-        setup(|w, _| w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::MansaMusa));
+        setup(|w, _| w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::MansaMusa));
     let item = Building(BuildingKind::Monument);
     set(&mut sim, city, item);
     // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
@@ -221,8 +221,8 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 #[test]
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
-        w.player_mut(A)
+        w.player_facts_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(c6_core::TechKind::Astrology.index());
@@ -322,7 +322,7 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     assert_eq!(second.prerequisite, Some(first.kind));
     assert_eq!((first.collection_index, second.collection_index), (7, 8));
     let (sim, city) = setup(|w, _| {
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(second.prereq_tech.unwrap().index());
@@ -365,6 +365,7 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
             let p = w.player_mut(A).unwrap();
             p.active_policies_mut().push(policy);
             if kind == UnitKind::Archer {
+                let p = w.player_facts_mut(A).unwrap();
                 p.techs
                     .insert(r.unit(UnitKind::Archer).prereq_tech.unwrap().index());
             }

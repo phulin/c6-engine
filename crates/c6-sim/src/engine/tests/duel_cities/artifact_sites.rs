@@ -24,8 +24,8 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    w.player_mut(ROME).unwrap().era = Era::Modern;
-    w.player_mut(CHINA).unwrap().era = Era::Medieval;
+    w.player_facts_mut(ROME).unwrap().era = Era::Modern;
+    w.player_facts_mut(CHINA).unwrap().era = Era::Medieval;
     let mut targets = vec![];
     for (water, kind) in [(false, UnitKind::Warrior), (true, UnitKind::Galley)] {
         let b = w.state().board();

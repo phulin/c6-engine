@@ -192,7 +192,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
         let rival = found(w, B, 17);
         for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
             w.set_terrain(plot(x), Terrain::Grassland, true);
-            let p = w.player_mut(owner).unwrap();
+            let p = w.player_facts_mut(owner).unwrap();
             p.leader = Some(leader);
             p.civics.insert(oracle.prereq_civic.unwrap().index());
         }
@@ -233,7 +233,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
             .position(|d| d.name == "Ik-Kil")
             .unwrap();
         w.set_natural_wonder(plot(4), c6_core::NaturalWonderKind::new(landmark as u16));
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Writing.index());
@@ -255,7 +255,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());

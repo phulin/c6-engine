@@ -291,7 +291,7 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         let c = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.player_mut(A).unwrap().set_gold(110000);
         c
@@ -388,7 +388,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         let city = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         w.set_terrain(plot(10), Terrain::Coast, false);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let kind = r

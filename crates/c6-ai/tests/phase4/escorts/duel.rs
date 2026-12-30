@@ -77,7 +77,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    w.player_mut(A)
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(c6_core::TechKind::Shipbuilding.index());
@@ -375,7 +375,7 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
     let r = stock_rules();
     for center in [false, true] {
         let (mut sim, p, (unit, enemy)) = duel(|w, p| {
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .civics
                 .insert(r.flanking_civic.unwrap().index());

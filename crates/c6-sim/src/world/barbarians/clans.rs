@@ -122,7 +122,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     p.clan_origin = Some(id);
     p.start_plot = Some(plot);
     let starting_era = w.state().world_era();
-    p.era = starting_era;
+    p.facts.era = starting_era;
     p.highest_melee_strength = 0;
     for kind in roles.into_iter().flatten() {
         let u = r.unit(kind);
@@ -327,7 +327,7 @@ mod tests {
             r.resources.len(),
             GovernmentKind::Chiefdom,
         );
-        regular.era = c6_rules::Era::Industrial;
+        regular.facts.era = c6_rules::Era::Industrial;
         let initial = w.add_player(regular);
         let id = w
             .start_tribe(

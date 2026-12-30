@@ -51,7 +51,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
         w.player_mut(id).unwrap().set_lifetime_culture(3_000_000);
     }
     w.congress_mut().next_session = 370;
-    let p = w.player_mut(A).unwrap();
+    let p = w.player_facts_mut(A).unwrap();
     for t in &r.techs {
         if !t.repeatable {
             p.techs.insert(t.kind.index());
@@ -62,6 +62,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
             p.civics.insert(c.kind.index());
         }
     }
+    let p = w.player_mut(A).unwrap();
     p.set_current_civic(None);
     p.set_gold(3_000_000);
     p.strategic_stock[ResourceKind::Aluminum.index()] = 30;

@@ -35,8 +35,9 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
     ] {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.civics.insert(CivicKind::EarlyEmpire.index());
+            let p = w.player_mut(A).unwrap();
             p.free_luxuries.push((ResourceKind::Jeans, 1));
         });
         let terms = Terms {
@@ -137,7 +138,7 @@ fn mission_price_rounds_after_scaling_and_only_transfers_on_consent() {
             let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
                 partners(w);
                 if mission == Embassy {
-                    w.player_mut(A)
+                    w.player_facts_mut(A)
                         .unwrap()
                         .civics
                         .insert(CivicKind::DiplomaticService.index());
@@ -356,6 +357,7 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
             let p = w.player_mut(A).unwrap();
             p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+            let p = w.player_facts_mut(A).unwrap();
             p.leader = Some(Leader::Kristina);
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
             settle_great_people(w, A);

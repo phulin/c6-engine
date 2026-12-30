@@ -50,7 +50,7 @@ fn field() -> GameState {
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.player_mut(owner).unwrap().leader = leader;
+        w.player_facts_mut(owner).unwrap().leader = leader;
     }
     let plot = PlotId::new(13);
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
@@ -176,7 +176,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let mut w = s.world_mut(&mut context);
         let old = spawn_unit(&mut w, QIN, UnitKind::Settler, TO, None);
         spawn_unit(&mut w, QIN, UnitKind::Settler, PlotId::new(82), None);
-        w.player_mut(QIN)
+        w.player_facts_mut(QIN)
             .unwrap()
             .techs
             .insert(r.embark_tech.unwrap().index());
@@ -274,7 +274,7 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
         .kind;
     let unit = spawn_unit(&mut w, ROME, ship, FROM, None);
     let old = spawn_unit(&mut w, BARB, UnitKind::Builder, TO, None);
-    w.player_mut(QIN)
+    w.player_facts_mut(QIN)
         .unwrap()
         .techs
         .insert(TechKind::Sailing.index());
@@ -360,7 +360,7 @@ fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
         w.link_escort(guard, builder);
         w.edit_unit(guard, |u| u.movement = MovementPoints::ONE);
         w.record_capture(builder, MINOR);
-        w.player_mut(MINOR)
+        w.player_facts_mut(MINOR)
             .unwrap()
             .techs
             .insert(TechKind::Sailing.index());

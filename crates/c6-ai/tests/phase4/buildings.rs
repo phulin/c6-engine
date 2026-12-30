@@ -42,7 +42,7 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
             w.set_river(plot(if river { 3 } else { 4 }), Direction::East);
             let city = found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Wheel.index());
@@ -102,7 +102,7 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.leader = Some(c6_rules::Leader::GenghisKhan);
             for t in &r.techs {
                 p.techs.insert(t.kind.index());
@@ -136,7 +136,7 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
                 let city = found(w, A, 3);
                 found(w, B, 18);
                 for t in &r.techs {
-                    w.player_mut(A).unwrap().techs.insert(t.kind.index());
+                    w.player_facts_mut(A).unwrap().techs.insert(t.kind.index());
                 }
                 economy::complete_item(
                     w,
@@ -370,7 +370,7 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
         let culture = |w: &WorldMut<'_>, cid| economy::city_yields(r, w.state(), cid).culture;
         let home = culture(w, city);
         let other = culture(w, nearby);
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_facts_mut(A).unwrap().techs.insert(
             r.techs
                 .iter()
                 .find(|t| t.key == "electricity")
@@ -710,10 +710,11 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
 }
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
-    let p = w.player_mut(owner).unwrap();
+    let p = w.player_facts_mut(owner).unwrap();
     p.leader = Some(leader);
     for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         if let c6_rules::Unlock::Building(kind, _) = u {
+            let p = w.player_mut(owner).unwrap();
             p.unique_buildings.insert(kind.index());
         }
     }
@@ -738,7 +739,7 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
             w.recompute_fresh_water();
             let city = found(w, A, 3);
             found(w, B, 18);
-            let p = w.player_mut(A).unwrap();
+            let p = w.player_facts_mut(A).unwrap();
             p.techs.insert(TechKind::Wheel.index());
             if irrigation {
                 p.techs.insert(TechKind::Irrigation.index());
@@ -819,7 +820,7 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
                     w.pillage_building(city, BuildingKind::Library);
                 }
                 if education {
-                    w.player_mut(A)
+                    w.player_facts_mut(A)
                         .unwrap()
                         .techs
                         .insert(r.building(school).prereq_tech.unwrap().index());
@@ -849,7 +850,7 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
             },
         );
         w.add_city_building(city, BuildingKind::Library);
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_facts_mut(A).unwrap().techs.insert(
             r.building(BuildingKind::ResearchLab)
                 .prereq_tech
                 .unwrap()
@@ -950,7 +951,7 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
             if pillaged {
                 w.pillage_building(city, school);
             }
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(TechKind::Sailing.index());

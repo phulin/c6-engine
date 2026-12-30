@@ -211,7 +211,7 @@ impl SpatialQueries<'_> {
             let occupant = if plot == u.plot {
                 None
             } else {
-                self.runtime.units_at(plot).find(|&id| {
+                self.state.units_at(plot).find(|&id| {
                     self.state.units().get(id).is_some_and(|friend| {
                         friend.owner == self.actor
                             && self.rules.unit(friend.kind).formation == def.formation
@@ -355,7 +355,7 @@ impl SpatialQueries<'_> {
                 );
                 let def = self.rules.unit(enemy.kind);
                 let range = (def.ranged > 0 || def.bombard > 0).then_some(u32::from(def.range));
-                let escort = self.runtime.units_at(p).any(|id| {
+                let escort = self.state.units_at(p).any(|id| {
                     s.units().get(id).is_some_and(|other| {
                         self.rules.unit(other.kind).on_primary_layer()
                             && !self.rules.unit(other.kind).is_combat()

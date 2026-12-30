@@ -41,7 +41,9 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
                 .into_iter()
                 .filter(|s| s.category() == CityStateCategory::Scientific)
                 .nth(usize::from(actor == D));
+            let p = w.player_facts_mut(actor).unwrap();
             p.techs.insert(TechKind::Pottery.index());
+            let p = w.player_mut(actor).unwrap();
             p.set_current_tech(Some(TechKind::Writing));
             p.tech_progress[TechKind::Writing.index()] = 4900;
             p.set_current_civic(Some(c6_core::CivicKind::ForeignTrade));

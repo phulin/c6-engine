@@ -155,7 +155,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for owner in [ROME, QIN] {
-        w.player_mut(owner)
+        w.player_facts_mut(owner)
             .unwrap()
             .civics
             .insert(c6_core::CivicKind::CivilService.index());
@@ -382,7 +382,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
                     .detection
                     .contains(plot.index())
                 && !view(&opening, QIN).is_visible(plot)
-                && opening.runtime().units_at(plot).next().is_none()
+                && opening.state().units_at(plot).next().is_none()
                 && view(&opening, QIN)
                     .owned_units()
                     .all(|(_, u)| b.geometry().distance(u.plot, plot) > 2)

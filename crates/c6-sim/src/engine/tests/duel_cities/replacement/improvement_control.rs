@@ -433,7 +433,7 @@ fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
     assert_eq!(sim.state().flight(patrol).unwrap().base, Base::Center(home));
     assert_eq!(sim.state().flight(patrol).unwrap().patrol, None);
     assert!(sim.state().units().get(bomber).is_none());
-    assert!(!sim.runtime().units_at(ring[2]).any(|u| u == patrol));
+    assert!(!sim.state().units_at(ring[2]).any(|u| u == patrol));
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     assert_eq!(sim.state().board().improvement_owner(ring[0]), Some(ROME));
 }
@@ -483,6 +483,6 @@ fn razing_can_relay_a_fighter_via_an_intact_city_strip_to_a_remote_strip() {
         sim.state().flight(fighter).unwrap().base,
         Base::Airstrip(remote)
     );
-    assert!(sim.runtime().units_at(remote).any(|u| u == fighter));
+    assert!(sim.state().units_at(remote).any(|u| u == fighter));
     assert!(sim.state().units().get(fighter).unwrap().movement.is_zero());
 }

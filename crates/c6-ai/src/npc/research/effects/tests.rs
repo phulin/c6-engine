@@ -201,9 +201,10 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         (Information, "advanced_flight", false),
         (Information, "lasers", true),
     ] {
-        let p = w.player_mut(me).unwrap();
+        let p = w.player_facts_mut(me).unwrap();
         p.era = era;
         p.techs.insert(tech(unlock).index());
+        let p = w.player_mut(me).unwrap();
         p.highest_melee_strength = 1;
         let sim = c6_sim::Simulator::from_snapshot(w.state().clone());
         let view = PlayerView::from_simulator(&sim, me).unwrap();

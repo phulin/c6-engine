@@ -66,12 +66,12 @@ fn aircraft_arriving_at_an_occupied_district_join_its_next_evacuation() {
         assert_eq!(game.state().units().get(first).is_some(), !resident);
         assert!(
             !game
-                .runtime()
+                .state()
                 .units_at(target)
                 .any(|u| u == survivor || u == first)
         );
         let p = ship.plot(game.state()).unwrap();
-        assert!(game.runtime().units_at(p).any(|u| u == survivor));
+        assert!(game.state().units_at(p).any(|u| u == survivor));
     }
 }
 

@@ -63,7 +63,7 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
             output(w),
             [baseline[0] + 100, baseline[1] + 100, baseline[2]]
         );
-        w.player_mut(A).unwrap().era = Era::Industrial;
+        w.player_facts_mut(A).unwrap().era = Era::Industrial;
         assert_eq!(
             output(w),
             [baseline[0] + 200, baseline[1] + 200, baseline[2]]

@@ -154,7 +154,7 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
             |w, [from, to, enemy]| {
                 if water {
                     w.set_terrain(to, Terrain::Coast, false);
-                    w.player_mut(A).unwrap().techs.insert(
+                    w.player_facts_mut(A).unwrap().techs.insert(
                         stock_rules()
                             .techs
                             .iter()

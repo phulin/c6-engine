@@ -62,7 +62,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().era = Future;
+            w.player_facts_mut(A).unwrap().era = Future;
             dedicate(w, Age::Dark, &[FreeInquiry]);
             w.edit_age(A, |p| p.era_score = 25);
             ages::advance(w, era);
@@ -180,7 +180,7 @@ fn golden_quests_require_the_georgian_trait() {
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
-                w.player_mut(A).unwrap().leader = leader;
+                w.player_facts_mut(A).unwrap().leader = leader;
                 dedicate(w, age, &[FreeInquiry]);
                 assert!(!progression::boost_tech(w, A, TechKind::Mining));
                 assert!(progression::boost_tech(w, A, TechKind::Archery));
@@ -390,7 +390,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let mut w = state.world_mut(&mut context);
         for (resource, x) in [(ResourceKind::Uranium, 1), (ResourceKind::Aluminum, 3)] {
             let def = r.resource(resource);
-            w.player_mut(A)
+            w.player_facts_mut(A)
                 .unwrap()
                 .techs
                 .insert(def.reveal_tech.unwrap().index());

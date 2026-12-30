@@ -28,7 +28,7 @@ fn view(s: &Simulator, p: PlayerId) -> PlayerView<'_> {
 #[test]
 fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut sim = setup(|w| {
-        w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
     });
     assert!(sim.world().intelligence().contact(A, B).is_none());
     assert!(
@@ -70,7 +70,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     assert_eq!(sim.world().intelligence().contact(A, B).unwrap().level, 0);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .player_mut(A)
+        .player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Printing.index());
@@ -109,11 +109,11 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
 fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload() {
     use c6_sim::diplomacy::deals::Order as Deal;
     let mut sim = setup(|w| {
-        w.player_mut(A)
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Printing.index());
-        w.player_mut(B)
+        w.player_facts_mut(B)
             .unwrap()
             .civics
             .insert(CivicKind::DiplomaticService.index());
@@ -172,8 +172,8 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
-    w.player_mut(A)
+    w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
+    w.player_facts_mut(A)
         .unwrap()
         .techs
         .insert(TechKind::Printing.index());
@@ -258,8 +258,8 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let order = |promotion| SpyOrder::Promote { spy: 0, promotion };
     let mut sim = setup(|w| {
         w.set_met(A, C);
-        w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
-        w.player_mut(A)
+        w.player_facts_mut(A).unwrap().leader = Some(Leader::Catherine);
+        w.player_facts_mut(A)
             .unwrap()
             .techs
             .insert(TechKind::Printing.index());

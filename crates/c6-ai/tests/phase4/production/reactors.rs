@@ -17,7 +17,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     w.add_city_building(city, BuildingKind::Factory);
     economy::complete_item(w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
-    let player = w.player_mut(owner).unwrap();
+    let player = w.player_facts_mut(owner).unwrap();
     for k in [
         BuildingKind::CoalPowerPlant,
         BuildingKind::OilPowerPlant,
