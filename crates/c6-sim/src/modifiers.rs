@@ -70,13 +70,6 @@ pub fn has_ability(
     if flag == c6_rules::RuleFlag::IgnoreHills && state.unit_grants(u.id).training.ignores_hills() {
         return true;
     }
-    let leader = state.players().get(u.owner).and_then(|p| p.leader);
-    if !rules
-        .modifiers
-        .may_grant_unit_flag(leader, flag, &u.promotions, u.kind)
-    {
-        return false;
-    }
     Evaluation::for_unit(rules, state, u, u.plot).has_flag(flag)
 }
 

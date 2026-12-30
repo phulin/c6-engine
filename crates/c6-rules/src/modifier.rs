@@ -585,34 +585,6 @@ impl ModifierDef {
     }
 }
 
-/// Shared flag sources that can be ruled out using only the unit kind
-/// and learned promotions. Any other source needs full evaluation.
-#[derive(Clone, Debug, Default)]
-struct FlagSources {
-    promotions: c6_core::BitMask192,
-    kinds: Option<c6_core::BitSet>,
-}
-impl FlagSources {
-    fn compile(entries: &[CompiledModifier], units: usize) -> Option<Self> {
-        let mut flags = Self::default();
-        for m in entries {
-            match m.source {
-                ModifierSource::Promotion(id) => {
-                    flags.promotions.insert(id.index());
-                }
-                ModifierSource::Unit(kind) if kind.index() < units => {
-                    flags
-                        .kinds
-                        .get_or_insert_with(|| c6_core::BitSet::new(units))
-                        .insert(kind.index());
-                }
-                _ => return None,
-            }
-        }
-        Some(flags)
-    }
-}
-
 /// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
@@ -621,7 +593,6 @@ pub struct CompiledModifiers {
     // leader ID. Empty buckets occupy one offset, with no per-bucket capacity.
     entries: Vec<CompiledModifier>,
     offsets: Vec<u32>,
-    flag_sources: Vec<Option<FlagSources>>,
 }
 
 impl CompiledModifiers {
@@ -688,10 +659,6 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
-        let flag_sources = buckets[Self::FLAGS..]
-            .iter()
-            .map(|entries| FlagSources::compile(entries, rules.units.len()))
-            .collect();
         buckets.resize_with((crate::Leader::ALL.len() + 1) * Self::STRIDE, Vec::new);
         for leader in &rules.leaders {
             for (source, effects) in [
@@ -742,7 +709,6 @@ impl CompiledModifiers {
             plot_radius,
             entries,
             offsets,
-            flag_sources,
         })
     }
 
@@ -791,29 +757,6 @@ impl CompiledModifiers {
     ) -> &[CompiledModifier] {
         let Some(id) = leader else { return &[] };
         self.bucket((id as usize + 1) * Self::STRIDE + Self::bucket_index(target, channel))
-    }
-
-    #[inline]
-    pub fn may_grant_unit_flag(
-        &self,
-        leader: Option<crate::Leader>,
-        flag: RuleFlag,
-        learned: &c6_core::BitMask192,
-        kind: UnitKind,
-    ) -> bool {
-        let Some(sources) = &self.flag_sources[flag as usize] else {
-            return true;
-        };
-        sources.promotions.intersects(learned)
-            || sources
-                .kinds
-                .as_ref()
-                .is_some_and(|kinds| kinds.contains(kind.index()))
-            || leader.is_some_and(|id| {
-                !self
-                    .bucket((id as usize + 1) * Self::STRIDE + Self::FLAGS + flag as usize)
-                    .is_empty()
-            })
     }
 
     /// Shared effects precede leader and civilization effects in every bucket.

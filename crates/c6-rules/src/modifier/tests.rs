@@ -26,44 +26,6 @@ fn invalid_scalar_units_are_rejected_before_play() {
 }
 
 #[test]
-fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
-    let rules = crate::stock_rules();
-    let flag = RuleFlag::ScaleCliffs;
-    let mut learned = c6_core::BitMask192::default();
-    assert!(
-        !rules
-            .modifiers
-            .may_grant_unit_flag(None, flag, &learned, c6_core::UnitKind::Warrior)
-    );
-    let entry = rules.modifiers.flags(None, flag).next().unwrap();
-    let ModifierSource::Promotion(id) = entry.source else {
-        panic!("promotion expected")
-    };
-    learned.insert(id.index());
-    assert!(
-        rules
-            .modifiers
-            .may_grant_unit_flag(None, flag, &learned, c6_core::UnitKind::Warrior)
-    );
-    let mut data = rules.rules.clone();
-    let leader = data.leaders[0].leader;
-    data.leaders[0].abilities.push(entry.def.clone());
-    let compiled = CompiledRules::new(data);
-    assert!(compiled.modifiers.may_grant_unit_flag(
-        Some(leader),
-        flag,
-        &Default::default(),
-        c6_core::UnitKind::Warrior
-    ));
-    assert!(!compiled.modifiers.may_grant_unit_flag(
-        None,
-        flag,
-        &Default::default(),
-        c6_core::UnitKind::Warrior
-    ));
-}
-
-#[test]
 fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
     let rules = crate::stock_rules();
     let mut data = rules.rules.clone();
@@ -143,52 +105,4 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
         );
     }
     assert_eq!(rules.modifiers.flags(None, flag).count(), 0);
-}
-
-#[test]
-fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules() {
-    let rules = crate::stock_rules();
-    let flag = RuleFlag::ConductCoastalRaid;
-    let m = &rules.modifiers;
-    let mut learned = c6_core::BitMask192::default();
-    let mut inherent = false;
-    let mut excluded = None;
-    for u in &rules.units {
-        let grants = m
-            .flags(None, flag)
-            .any(|f| f.source == ModifierSource::Unit(u.kind));
-        assert_eq!(m.may_grant_unit_flag(None, flag, &learned, u.kind), grants);
-        if grants {
-            inherent = true;
-        } else {
-            excluded = Some(u.kind);
-        }
-    }
-    assert!(inherent);
-    let kind = excluded.unwrap();
-    assert!(rules.leaders.iter().any(|l| m.may_grant_unit_flag(
-        Some(l.leader),
-        flag,
-        &learned,
-        kind
-    )));
-    let promotion = m
-        .flags(None, flag)
-        .find_map(|f| match f.source {
-            ModifierSource::Promotion(id) => Some(id),
-            _ => None,
-        })
-        .unwrap();
-    learned.insert(promotion.index());
-    assert!(m.may_grant_unit_flag(None, flag, &learned, kind));
-    let mut custom = rules.rules.clone();
-    custom
-        .global_modifiers
-        .push(ModifierDef::flag(flag, Predicate::Always));
-    let custom = CompiledRules::new(custom);
-    assert!(
-        custom
-            .modifiers
-            .may_grant_unit_flag(None, flag, &Default::default(), kind)
-    );
 }
