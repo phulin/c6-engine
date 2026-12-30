@@ -10,7 +10,7 @@ pub(crate) use structures::move_capital;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
-use crate::state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
+use crate::state::{City, District, GameState, PlayerKind, Victory, VictoryKind};
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 
@@ -135,91 +135,15 @@ pub(crate) fn create_city(
         .get(actor)
         .is_some_and(|p| !p.settled_continents.contains(&continent));
     let city_id = world.insert_city(City {
-        ownership_generation: 0,
-        siphoned_gold: 0,
-        works: Vec::new(),
-        venues: Vec::new(),
-        id: CityId::NONE,
-        owner: actor,
-        original_owner: actor,
-        owner_before_occupation: None,
-        occupied: false,
-        occupation_grievances: Vec::new(),
         is_original_capital: is_first_city,
         first_city_at_founding,
         name,
-        plot,
-        population: 0,
-        food_stored: 0,
-        food_fraction: 0,
-        growth_rounding_q8: 0,
-        industry_rounding: Default::default(),
-        culture_stored: 0,
-        culture_fraction: 0,
-        culture_border_count: 0,
-        next_culture_plot: None,
-        plots_acquired: 0,
-        loyalty: 100,
-        identity: Default::default(),
-        ever_generated_power: false,
-        pending_power_changes: Default::default(),
-        pending_renewables: Vec::new(),
-        power_demand: 0,
-        terrestrial_lasers: 0,
-        orbital_speed: 0,
-        construction_rounding: Default::default(),
-        project_rounding: Default::default(),
-        power_supplied: 0,
-        free_power_at_dispatch: 0,
-        hp: 200,
-        max_hp: 200,
         outer_hp: outer,
         outer_max_hp: outer,
         strikes_remaining: u8::from(outer > 0),
-        founded_turn: world.state().turn(),
         territory,
-        worked_plots: Vec::new(),
-        locked_plots: Vec::new(),
-        districts: Vec::new(),
-        wonder_districts: Vec::new(),
-        zoning: Vec::new(),
-        // PlayerCities receives OnCityBuilt. Only building yield effects
-        // consult this snapshot. On transfer CopyBuildings then overwrites
-        // the new component from a temporary copy with empty yield arrays.
-        erased_building_cards: Default::default(),
-        erased_building_percent: Vec::new(),
-        erased_consulate_faith: 0,
         building_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
-        buildings: c6_core::BitMask128::EMPTY,
-        pillaged_buildings: c6_core::BitMask128::EMPTY,
-        full_cost_repairs: c6_core::BitMask128::EMPTY,
-        barrier_repair_credit: None,
-        building_eras: Vec::new(),
-        building_plots: Vec::new(),
-        repair_plots: Vec::new(),
-        construction_requests: Vec::new(),
-        queue: Vec::new(),
-        suspended: Vec::new(),
-        production_overflow: 0,
-        overflow_fraction: 0,
-        previous_production: None,
-        production_salvage: 0,
-        project_yields_q8: [0; 4],
-        used_project_charge: false,
-        citizen_focus: CitizenFocus::Balanced,
-        weariness_amenities: 0,
-        luxury_amenities: 0,
-        park_amenities: 0,
-        wonder_amenities: 0,
-        incoming_trade_bonuses: 0,
-        medici_bank: None,
-        military_loyalty: 0,
-        engineers: Default::default(),
-        trading_posts: Default::default(),
-        foreign_routes_passing_through: 0,
-        faiths: Vec::new(),
-        next_religion: Default::default(),
-        inherited_religion: Default::default(),
+        ..City::new(actor, plot, world.state().turn())
     });
 
     if let Some(old) = previous {

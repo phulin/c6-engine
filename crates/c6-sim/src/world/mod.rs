@@ -522,7 +522,7 @@ pub(crate) fn spawn_unit(
 }
 
 /// Construct the default instance before choosing its final placement.
-pub(crate) fn fresh_unit(
+pub fn fresh_unit(
     rules: &CompiledRules,
     state: &GameState,
     owner: PlayerId,
