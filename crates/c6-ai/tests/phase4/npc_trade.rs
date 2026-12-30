@@ -175,8 +175,8 @@ fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
         let v = PlayerView::from_simulator(&changed, C).unwrap();
         assert!(!v.is_visible(plot(2)));
         assert!(!v.legal_trade_destinations(trader).contains(&city));
-        assert!(!v.can_send_trader_to(trader, city, A, plot(2)));
-        assert!(!v.can_send_trader_to(trader, city, B, plot(2)));
+        assert!(!v.trade_search().can_send(trader, city, A, plot(2)));
+        assert!(!v.trade_search().can_send(trader, city, B, plot(2)));
         assert!(!matches!(
             choose(&changed, &mut ai.clone()),
             Command::Unit(UnitOrder::EstablishTradeRoute { .. })
@@ -239,7 +239,7 @@ fn minors_trade_through_unrevealed_plots_and_quotes_follow_live_roads() {
     assert!(v.is_visible(plot(2)));
     assert!(!v.is_discovered(plot(8)));
     // PathValid only asks a major to have revealed each plot.
-    assert!(v.trade_offer(origin, destination).is_some());
+    assert!(v.trade_search().bid(origin, destination, None).is_some());
     assert!(v.legal_trade_destinations(trader).contains(&destination));
     sim.validate(
         C,
@@ -253,9 +253,11 @@ fn minors_trade_through_unrevealed_plots_and_quotes_follow_live_roads() {
     let quote = |sim: &Simulator| {
         PlayerView::from_simulator(sim, C)
             .unwrap()
-            .trade_offer(origin, destination)
+            .trade_search()
+            .bid(origin, destination, None)
             .unwrap()
-            .dispatched
+            .dispatched_q8
+            .hundredths()
     };
     let changed = edit(&known, 0, |w| {
         w.set_route(plot(8), c6_core::RouteTier::Railroad)
@@ -319,7 +321,7 @@ fn a_tunnel_pillaged_in_fog_withdraws_the_quote_and_the_dispatch() {
     for (s, open) in [(&sim, true), (&stale, false)] {
         let v = PlayerView::from_simulator(s, C).unwrap();
         assert!(!v.is_visible(plot(11)));
-        assert_eq!(v.trade_offer(origin, dest).is_some(), open);
+        assert_eq!(v.trade_search().bid(origin, dest, None).is_some(), open);
     }
     let cmd = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader: t,
@@ -372,8 +374,11 @@ fn pillaged_rail_keeps_its_path_cost_and_repair_in_fog_restores_its_gold() {
         assert_eq!(m.route, c6_core::RouteTier::None);
         assert_eq!(m.route_tier(), c6_core::RouteTier::Railroad);
         // Each usable rail on the eight-plot detour adds 2/8 more gold.
-        let offer = v.trade_offer(origin, dest).unwrap();
-        assert_eq!(offer.dispatched.gold - offer.forecast.gold, gold);
+        let offer = v.trade_search().bid(origin, dest, None).unwrap();
+        assert_eq!(
+            offer.dispatched_q8.hundredths().gold - offer.forecast_q8.hundredths().gold,
+            gold
+        );
     }
 }
 
@@ -434,7 +439,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
     });
     let v = PlayerView::from_simulator(&hidden, C).unwrap();
     assert!(v.foreign_market(origin, target).is_none());
-    assert!(v.trade_offer(origin, target).is_none());
+    assert!(v.trade_search().bid(origin, target, None).is_none());
     let expected = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader,
         destination: target,
@@ -484,7 +489,7 @@ fn existing_forward_road_changes_domestic_priority_after_a_failed_refresh() {
         let v = PlayerView::from_simulator(&blocked, C).unwrap();
         // A fresh route cannot cross, but the graph keeps its forward
         // edge. CheckRoadAlongPath uses the installed tier.
-        let offer = v.trade_offer(origin, home).unwrap();
+        let offer = v.trade_search().bid(origin, home, None).unwrap();
         assert_eq!(offer.connected_by_road, !gap);
         let mut restored = NpcDriver::from_state(serde_json::from_slice(&saved).unwrap());
         let command = choose(&blocked, &mut restored);

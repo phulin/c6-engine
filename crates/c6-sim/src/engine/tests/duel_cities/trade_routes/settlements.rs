@@ -63,10 +63,14 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     );
     sovereignty(&mut w, true);
     policy(&mut w, ROME, "letters_of_marque");
-    let quote = |s: &GameState| market.offer(r, s, ROME).unwrap();
+    let quote = |s: &GameState| {
+        market
+            .quote(&mut crate::economy::trade::Search::new(r, s, ROME))
+            .unwrap()
+    };
     let offer = quote(w.state());
     assert_eq!(
-        offer.forecast,
+        offer.forecast_q8.hundredths(),
         Yields::whole(0, 0, 0, 0, 1, 0)
             + Yields {
                 gold: 150,
@@ -79,17 +83,20 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let mut w = s.world_mut(&mut context);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
-        offer.dispatched
+        offer.dispatched_q8.hundredths()
     );
     sovereignty(&mut w, false);
-    assert_eq!(quote(w.state()).dispatched.culture, 0);
+    assert_eq!(quote(w.state()).dispatched_q8.hundredths().culture, 0);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
-        quote(w.state()).dispatched
+        quote(w.state()).dispatched_q8.hundredths()
     );
     w.transfer_city(destination, CHINA);
     sovereignty(&mut w, true);
-    assert_eq!(quote(w.state()).dispatched, offer.dispatched);
+    assert_eq!(
+        quote(w.state()).dispatched_q8.hundredths(),
+        offer.dispatched_q8.hundredths()
+    );
     assert!(w.state().trade_routes().is_empty());
     assert_eq!(w.state().units().get(trader).unwrap().plot, row(37));
 }
@@ -121,7 +128,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     visibility::refresh_all(&mut w);
     let offer = trade::offer(r, w.state(), origin, destination).unwrap();
     assert_eq!(
-        offer.dispatched,
+        offer.dispatched_q8.hundredths(),
         Yields {
             food: 150,
             production: 50,
@@ -131,18 +138,18 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
             faith: 50
         }
     );
-    assert_eq!(offer.received, Yields::ZERO);
+    assert_eq!(offer.received_q8.hundredths(), Yields::ZERO);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, destination);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
-        offer.dispatched
+        offer.dispatched_q8.hundredths()
     );
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), destination),
-        offer.received
+        offer.received_q8.hundredths()
     );
     // The displayed city rate must reflect the Q8 queue credit even
     // when the route contributes only half a production point.

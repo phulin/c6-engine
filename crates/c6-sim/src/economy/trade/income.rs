@@ -71,16 +71,15 @@ pub(super) fn origin_yields(
     dest: &City,
     path: &[PlotId],
 ) -> RouteYieldsQ8 {
-    let terms = potential(rules, state, orig, dest);
-    terms.origin(rules, state, orig, orig.owner != dest.owner, path)
+    let terms = potential(rules, state, orig, dest, false);
+    terms.origin(rules, state, orig, dest.owner, path).1
 }
 
 /// Non-path parts of the public potential-route quote. Destination
 /// districts' gold alone is multiplied by the transport percentage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Potential {
+pub(super) struct Potential {
     fixed: Yields,
-    pub(super) route_bonus: Yields,
     district_gold: i32,
     minor_offer: Option<(c6_rules::CityStateCategory, Yields)>,
 }
@@ -101,27 +100,26 @@ impl Potential {
         }
     }
 
-    pub(super) fn forecast(
-        self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        international: bool,
-    ) -> RouteYieldsQ8 {
-        Rates::new(rules, state, orig, international, false).apply(self.base(state), 0)
-    }
-
     pub(super) fn origin(
         self,
         rules: &CompiledRules,
         state: &GameState,
         orig: &City,
-        international: bool,
+        partner: PlayerId,
         path: &[PlotId],
-    ) -> RouteYieldsQ8 {
+    ) -> (RouteYieldsQ8, RouteYieldsQ8, Yields) {
         let (bonus, q8) = transport(rules, state, orig, path, self.district_gold);
-        Rates::new(rules, state, orig, international, false)
-            .apply(self.base(state) + self.route_bonus + bonus, q8)
+        let rates = Rates::new(rules, state, orig, orig.owner != partner, false);
+        let route = route_bonus(rules, state, orig, partner);
+        let mut base = self.base(state);
+        if orig.owner != partner {
+            base += international_origin(rules, state, orig);
+        }
+        (
+            rates.apply(base, 0),
+            rates.apply(base + route + bonus, q8),
+            route,
+        )
     }
 }
 
@@ -130,6 +128,7 @@ pub(super) fn potential(
     state: &GameState,
     orig: &City,
     dest: &City,
+    survey: bool,
 ) -> Potential {
     // GetNumDistrictsOfType requires completion, independent of pillage state.
     let domestic = orig.owner == dest.owner;
@@ -147,9 +146,6 @@ pub(super) fn potential(
         }
     }
     let district_gold = total.gold;
-    if !domestic {
-        total += international_origin(rules, state, orig);
-    }
     let offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
     let mut minor_offer = None;
     if !domestic && let Some(kind) = state.players().get(dest.owner).and_then(|p| p.city_state) {
@@ -173,10 +169,33 @@ pub(super) fn potential(
     } else {
         total += offer;
     }
+    // Partner progress and improvements require live data. Freeze just
+    // these contributions in fog. Resources and districts are in the survey.
+    let mut ctx = EvalContext::for_city(orig.owner, orig.id);
+    ctx.plot.id = Some(dest.plot);
+    let sent = crate::modifiers::matching_modifiers(
+        rules,
+        state,
+        c6_rules::TargetKind::City,
+        Channel::TradeSent,
+        &ctx,
+    );
+    total += YieldBatch::new(rules, state).sum_entries(
+        sent.filter(|m| {
+            !survey
+                || matches!(
+                    m.def.op,
+                    c6_rules::ModifierOp::TradeProgressDifference(_)
+                        | c6_rules::ModifierOp::PerDestinationImprovement(..)
+                )
+        }),
+        Channel::TradeSent,
+        &ctx,
+        None,
+    );
     Potential {
-        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent),
+        fixed: total,
         minor_offer,
-        route_bonus: route_bonus(rules, state, orig, dest.owner),
         district_gold,
     }
 }
@@ -254,47 +273,26 @@ fn international_origin(rules: &CompiledRules, state: &GameState, orig: &City) -
     total
 }
 
-fn sender(
-    rules: &CompiledRules,
-    state: &GameState,
-    orig: &City,
-    partner: PlayerId,
-    survey: TradeDestination,
-) -> Yields {
-    let mut ctx = EvalContext::for_trade(orig, partner);
-    ctx.plot.friendly = Some(false);
-    international_origin(rules, state, orig)
-        + YieldBatch::new(rules, state).sum_with_destination(
+impl Potential {
+    pub(super) fn reprice(
+        mut self,
+        rules: &CompiledRules,
+        state: &GameState,
+        orig: &City,
+        partner: PlayerId,
+        survey: TradeDestination,
+    ) -> Self {
+        let ctx = EvalContext::for_trade(orig, partner);
+        let sent = crate::modifiers::matching_modifiers(
+            rules,
+            state,
             c6_rules::TargetKind::City,
             Channel::TradeSent,
             &ctx,
-            Some(survey),
-        )
-}
-
-/// Known sender-side effects can change between surveys. Preserve
-/// destination-dependent rows at their last observed values.
-impl Potential {
-    pub(super) fn split_sender(
-        &mut self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        partner: PlayerId,
-        survey: TradeDestination,
-    ) {
-        self.fixed -= sender(rules, state, orig, partner, survey);
-    }
-    pub(super) fn reprice(
-        &mut self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        partner: PlayerId,
-        survey: TradeDestination,
-    ) {
-        self.fixed += sender(rules, state, orig, partner, survey);
-        self.route_bonus = route_bonus(rules, state, orig, partner);
+        );
+        self.fixed +=
+            YieldBatch::new(rules, state).sum_entries(sent, Channel::TradeSent, &ctx, Some(survey));
+        self
     }
 }
 

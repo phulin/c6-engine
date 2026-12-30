@@ -6,13 +6,9 @@ use super::*;
 /// TradeKnowledge ignores path bonuses when valuing a future Trader.
 /// Selecting a route for an existing Trader includes them.
 pub struct Offer {
-    pub forecast: c6_core::Yields,
-    pub dispatched: c6_core::Yields,
-    pub dispatched_gold_q8: i32,
     pub forecast_q8: RouteYieldsQ8,
     pub dispatched_q8: RouteYieldsQ8,
     pub received_q8: RouteYieldsQ8,
-    pub received: c6_core::Yields,
     pub connected_by_road: bool,
 }
 
@@ -25,16 +21,12 @@ pub struct ForeignMarket {
     origin: CityId,
     destination: CityId,
     plot: PlotId,
-    survey: Option<crate::modifiers::TradeDestination>,
+    survey: crate::modifiers::TradeDestination,
     terms: income::Potential,
     received: income::Receipt,
 }
 
 impl ForeignMarket {
-    pub fn matches(&self, origin: CityId, destination: CityId) -> bool {
-        self.origin == origin && self.destination == destination
-    }
-
     pub fn observe(
         rules: &CompiledRules,
         state: &GameState,
@@ -53,28 +45,14 @@ impl ForeignMarket {
             let survey = crate::modifiers::TradeDestination::observe(rules, state, dest);
             Self {
                 actor: orig.owner,
-                survey: Some(survey),
+                survey,
                 origin,
                 destination,
                 plot: dest.plot,
-                terms: {
-                    let mut terms = income::potential(rules, state, orig, dest);
-                    terms.split_sender(rules, state, orig, dest.owner, survey);
-                    terms
-                },
+                terms: income::potential(rules, state, orig, dest, true),
                 received: income::Receipt::observe(rules, state, orig, dest, false),
             }
         })
-    }
-
-    pub fn offer(
-        &self,
-        rules: &CompiledRules,
-        state: &GameState,
-        actor: PlayerId,
-    ) -> Option<Offer> {
-        state.players().get(actor)?;
-        self.quote(&mut Search::new(rules, state, actor))
     }
 
     pub fn quote(&self, search: &mut Search<'_>) -> Option<Offer> {
@@ -100,50 +78,96 @@ impl ForeignMarket {
         {
             return None;
         }
-        let mut quote = *self;
         let orig = state.cities().get(self.origin)?;
-        quote
+        let terms = self
             .terms
-            .reprice(rules, state, orig, self.received.owner, self.survey?);
-        quote.price(search, true)
+            .reprice(rules, state, orig, self.received.owner, self.survey);
+        price(
+            search,
+            orig,
+            self.destination,
+            self.plot,
+            terms,
+            self.received,
+        )
     }
+}
 
-    fn price(&self, search: &mut Search<'_>, international: bool) -> Option<Offer> {
-        let (rules, state, player) = (search.rules(), search.state(), search.player());
-        let orig = state.cities().get(self.origin)?;
-        // Even a cached quote must pass the same dispatch gate. A forecast
-        // additionally requires a surveyed destination for non-majors.
-        if !path::endpoints_revealed(player, orig.plot, self.plot)
-            || !player.discovered.contains(self.plot.index())
-        {
+impl Search<'_> {
+    /// In fog only a matching observed market can be priced.
+    pub fn bid(
+        &mut self,
+        origin: CityId,
+        destination: CityId,
+        market: Option<&ForeignMarket>,
+    ) -> Option<Offer> {
+        if let Some(m) = market {
+            if (m.origin, m.destination) != (origin, destination) {
+                return None;
+            }
+            return m.quote(self);
+        }
+        let dest = self.state().cities().get(destination)?;
+        if dest.owner != self.player().id && !self.player().visible.contains(dest.plot.index()) {
             return None;
         }
-        let route = search
-            .route(self.origin, self.destination, self.plot)
-            .ok()?;
-        let established = matches!(route, path::Itinerary::Forward(_));
-        let path = route.plots();
-        let connected_by_road = !international
-            && established
-            && path
-                .iter()
-                .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
-        let sent = self.terms.origin(rules, state, orig, international, &path);
-        let forecast = self.terms.forecast(rules, state, orig, international);
-        let received = self
-            .received
-            .price(rules, state, orig, self.terms.route_bonus);
-        Some(Offer {
-            forecast: forecast.hundredths(),
-            forecast_q8: forecast,
-            dispatched: sent.hundredths(),
-            dispatched_q8: sent,
-            dispatched_gold_q8: sent.gold,
-            received: received.hundredths(),
-            received_q8: received,
-            connected_by_road,
-        })
+        quote(self, origin, destination)
     }
+
+    /// Dispatch requires a current record as well as a legal live route.
+    pub fn can_send(
+        &mut self,
+        trader: c6_core::UnitId,
+        destination: CityId,
+        owner: PlayerId,
+        plot: PlotId,
+    ) -> bool {
+        self.state()
+            .cities()
+            .get(destination)
+            .is_some_and(|c| c.owner == owner && c.plot == plot)
+            && self.player().discovered.contains(plot.index())
+            && self
+                .player()
+                .remembered
+                .get(plot.index())
+                .is_some_and(|m| m.owner() == Some(owner) && m.district_city == Some(destination))
+            && self.can_establish(trader, destination)
+    }
+}
+
+fn price(
+    search: &mut Search<'_>,
+    orig: &crate::state::City,
+    destination: CityId,
+    plot: PlotId,
+    terms: income::Potential,
+    received: income::Receipt,
+) -> Option<Offer> {
+    let (rules, state, player) = (search.rules(), search.state(), search.player());
+    // Even a cached quote must pass the same dispatch gate. A forecast
+    // additionally requires a surveyed destination for non-majors.
+    if !path::endpoints_revealed(player, orig.plot, plot)
+        || !player.discovered.contains(plot.index())
+    {
+        return None;
+    }
+    let route = search.route(orig.id, destination, plot).ok()?;
+    let established = matches!(route, path::Itinerary::Forward(_));
+    let path = route.plots();
+    let connected_by_road = orig.owner == received.owner
+        && established
+        && path
+            .iter()
+            .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
+    let (forecast_q8, dispatched_q8, bonus) =
+        terms.origin(rules, state, orig, received.owner, &path);
+    Some(Offer {
+        forecast_q8,
+        dispatched_q8,
+        received_q8: received.price(rules, state, orig, bonus),
+        connected_by_road,
+    })
 }
 
 pub fn offer(
@@ -157,22 +181,22 @@ pub fn offer(
 }
 
 /// The origin must belong to the player conducting the search.
-pub fn quote(search: &mut Search<'_>, origin: CityId, destination: CityId) -> Option<Offer> {
+fn quote(search: &mut Search<'_>, origin: CityId, destination: CityId) -> Option<Offer> {
     if origin == destination {
         return None;
     }
     let (rules, state) = (search.rules(), search.state());
     let orig = state.cities().get(origin)?;
     let dest = state.cities().get(destination)?;
-    let international = orig.owner != dest.owner;
-    let market = ForeignMarket {
-        origin,
+    if orig.owner != search.player().id {
+        return None;
+    }
+    price(
+        search,
+        orig,
         destination,
-        plot: dest.plot,
-        actor: orig.owner,
-        survey: None,
-        terms: income::potential(rules, state, orig, dest),
-        received: income::Receipt::observe(rules, state, orig, dest, false),
-    };
-    market.price(search, international)
+        dest.plot,
+        income::potential(rules, state, orig, dest, false),
+        income::Receipt::observe(rules, state, orig, dest, false),
+    )
 }

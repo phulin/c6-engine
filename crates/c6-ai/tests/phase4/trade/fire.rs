@@ -101,7 +101,12 @@ fn fire_trade_uses_live_features_for_quotes_and_dispatch() {
         });
         let sim = observe(&sim, live, visible);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.trade_offer(origin, dest).is_some(), open);
+        assert_eq!(
+            view.trade_search()
+                .bid(origin, dest, Option::None)
+                .is_some(),
+            open
+        );
         assert_eq!(
             view.spatial_queries().observed_influence()[CROSSING.index()],
             influence

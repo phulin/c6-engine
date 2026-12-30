@@ -193,14 +193,22 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
     w.update_player_sight(ROME, |p, _, _| {
         p.visible.remove(row(10).index());
     });
-    let offer = market.offer(r, w.state(), ROME).unwrap();
+    let offer = market
+        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+        .unwrap();
     // Center and Harbor each supply three. The sea ratio caps at one.
-    assert_eq!(offer.forecast.gold, 600);
-    assert_eq!(offer.dispatched_gold_q8, 16 * 256);
-    assert_eq!(offer.received, Yields::whole(0, 0, 4, 0, 0, 0));
+    assert_eq!(offer.forecast_q8.hundredths().gold, 600);
+    assert_eq!(offer.dispatched_q8.gold, 16 * 256);
+    assert_eq!(
+        offer.received_q8.hundredths(),
+        Yields::whole(0, 0, 4, 0, 0, 0)
+    );
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
-    for (id, amount) in [(origin, offer.dispatched), (port, offer.received)] {
+    for (id, amount) in [
+        (origin, offer.dispatched_q8.hundredths()),
+        (port, offer.received_q8.hundredths()),
+    ] {
         assert_eq!(trade::city_trade_route_yields(r, sim.state(), id), amount);
     }
     let (mut s, origin, port, _, trader) = crossing();
@@ -451,8 +459,11 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     assert!(s.trade_routes().is_empty());
     assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
     let offer = trade::offer(r, s, origin, dest).unwrap();
-    assert_eq!(offer.dispatched.gold, 400);
-    assert_eq!(offer.dispatched, trade::route_yields(r, s, origin, dest));
+    assert_eq!(offer.dispatched_q8.hundredths().gold, 400);
+    assert_eq!(
+        offer.dispatched_q8.hundredths(),
+        trade::route_yields(r, s, origin, dest)
+    );
 }
 
 #[test]
@@ -474,7 +485,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
     assert_eq!(offer.dispatched_q8.food, 640);
     assert_eq!(offer.dispatched_q8.production, 384);
     assert_eq!(offer.dispatched_q8.gold, 128);
-    assert_eq!(offer.received, Yields::ZERO);
+    assert_eq!(offer.received_q8.hundredths(), Yields::ZERO);
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -534,38 +545,49 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
         active: true,
         expires: 30,
     });
-    let offer = market.offer(r, w.state(), ROME).unwrap();
-    assert_eq!(offer.forecast.science, 50);
+    let offer = market
+        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+        .unwrap();
+    assert_eq!(offer.forecast_q8.hundredths().science, 50);
     assert_eq!(offer.dispatched_q8.science, 384);
     assert_eq!(offer.dispatched_q8.culture, 128);
-    assert_eq!(offer.received, Yields::whole(1, 1, 0, 1, 0, 0));
+    assert_eq!(
+        offer.received_q8.hundredths(),
+        Yields::whole(1, 1, 0, 1, 0, 0)
+    );
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
         trade::city_trade_route_yields(r, sim.state(), origin),
-        offer.dispatched
+        offer.dispatched_q8.hundredths()
     );
     assert_eq!(
         trade::city_trade_route_yields(r, sim.state(), port),
-        offer.received
+        offer.received_q8.hundredths()
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().active_policies_mut().clear();
     assert_eq!(
-        market.offer(r, w.state(), ROME).unwrap().received,
-        offer.received
+        market
+            .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+            .unwrap()
+            .received_q8
+            .hundredths(),
+        offer.received_q8.hundredths()
     );
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), port),
-        offer.received + offer.received
+        offer.received_q8.hundredths() + offer.received_q8.hundredths()
     );
     w.remove_deal(0);
-    let revised = market.offer(r, w.state(), ROME).unwrap();
-    assert_eq!(revised.received, Yields::ZERO);
+    let revised = market
+        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+        .unwrap();
+    assert_eq!(revised.received_q8.hundredths(), Yields::ZERO);
     assert_eq!(revised.dispatched_q8.science, 128);
     assert_eq!(
-        revised.dispatched,
+        revised.dispatched_q8.hundredths(),
         trade::city_trade_route_yields(r, w.state(), origin)
     );
 }

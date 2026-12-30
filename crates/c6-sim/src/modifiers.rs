@@ -524,12 +524,17 @@ impl<'a> YieldBatch<'a> {
     }
 
     pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &EvalContext) -> Yields {
-        self.sum_with_destination(target, channel, ctx, None)
+        self.sum_entries(
+            matching_modifiers(self.rules, self.state, target, channel, ctx),
+            channel,
+            ctx,
+            None,
+        )
     }
 
-    pub(crate) fn sum_with_destination(
+    pub(crate) fn sum_entries<'r>(
         &mut self,
-        target: TargetKind,
+        entries: impl Iterator<Item = &'r CompiledModifier>,
         channel: Channel,
         ctx: &EvalContext,
         observed: Option<TradeDestination>,
@@ -538,7 +543,7 @@ impl<'a> YieldBatch<'a> {
         let state = self.state;
         let mut total = Yields::ZERO;
         let mut deposits = observed.map(|d| d.resources);
-        for m in matching_modifiers(rules, state, target, channel, ctx) {
+        for m in entries {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
                 ModifierOp::HandicapYields { origin, step } => {

@@ -59,7 +59,8 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     assert!(
         trade::offer(r, w.state(), origin, dest)
             .unwrap()
-            .dispatched
+            .dispatched_q8
+            .hundredths()
             .gold
             > 300
     );
@@ -68,8 +69,8 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     let view = PlayerView::from_simulator(&sim, rome).unwrap();
     let market = view.foreign_market(origin, dest).unwrap();
     let saved = bincode::serialize(&market).unwrap();
-    let before = view.trade_offer(origin, dest).unwrap();
-    assert_eq!(before.dispatched.gold, 300);
+    let before = view.trade_search().bid(origin, dest, None).unwrap();
+    assert_eq!(before.dispatched_q8.hundredths().gold, 300);
     sim.execute(
         rome,
         Command::Unit(UnitOrder::EstablishTradeRoute {
@@ -80,7 +81,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     .unwrap();
     assert_eq!(
         trade::city_trade_route_yields(r, sim.state(), origin),
-        before.dispatched
+        before.dispatched_q8.hundredths()
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -95,12 +96,12 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         });
         let sim = Simulator::from_snapshot(w.state().clone());
         let view = PlayerView::from_simulator(&sim, rome).unwrap();
-        let current = view.trade_offer(origin, dest).unwrap();
+        let current = view.trade_search().bid(origin, dest, None).unwrap();
         assert_eq!(
-            current.dispatched,
+            current.dispatched_q8.hundredths(),
             trade::city_trade_route_yields(r, sim.state(), origin)
         );
-        assert_eq!(current.dispatched.gold > 300, !damaged);
+        assert_eq!(current.dispatched_q8.hundredths().gold > 300, !damaged);
     }
     w.update_player_sight(rome, |p, _, _| {
         p.visible.remove(center.index());
@@ -114,11 +115,12 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     assert!(view.foreign_market(origin, dest).is_none());
     let remembered = bincode::deserialize(&saved).unwrap();
     let bid = view
-        .trade_bid(&mut view.trade_search(), origin, dest, Some(&remembered))
+        .trade_search()
+        .bid(origin, dest, Some(&remembered))
         .unwrap();
-    assert_eq!(bid.dispatched.culture, 200);
+    assert_eq!(bid.dispatched_q8.hundredths().culture, 200);
     assert_eq!(
-        bid.dispatched,
+        bid.dispatched_q8.hundredths(),
         trade::city_trade_route_yields(r, sim.state(), origin)
     );
 }

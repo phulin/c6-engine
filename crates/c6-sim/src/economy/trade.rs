@@ -344,4 +344,4 @@ pub(super) fn can_train(
 
 mod planning;
 pub use path::Search;
-pub use planning::{ForeignMarket, Offer, offer, quote};
+pub use planning::{ForeignMarket, Offer, offer};

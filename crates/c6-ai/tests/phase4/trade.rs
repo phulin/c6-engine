@@ -150,11 +150,7 @@ fn war_recalls_the_trader_without_establishing_posts() {
 pub(super) fn allowed(sim: &Simulator, trader: UnitId, destination: CityId) -> bool {
     let v = PlayerView::new(sim.world(), A).unwrap();
     let shown = v.legal_trade_destinations(trader).contains(&destination);
-    assert_eq!(
-        shown,
-        economy::trade::can_establish_route(sim.rules(), sim.state(), A, trader, destination)
-            .is_ok()
-    );
+    assert_eq!(shown, v.trade_search().can_establish(trader, destination));
     shown
 }
 

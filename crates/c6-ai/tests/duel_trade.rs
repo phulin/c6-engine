@@ -110,14 +110,15 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                 );
                 assert_eq!(elapsed, duration + 1);
                 let market = market.as_ref().expect("Zanzibar observed en route");
-                assert!(
-                    v.trade_bid(&mut v.trade_search(), origin, origin, Some(market))
-                        .is_none()
-                );
+                assert!(v.trade_search().bid(origin, origin, Some(market)).is_none());
                 let bid = v
-                    .trade_bid(&mut v.trade_search(), origin, destination, Some(market))
+                    .trade_search()
+                    .bid(origin, destination, Some(market))
                     .unwrap();
-                assert_eq!(bid.dispatched.gold, bid.forecast.gold + 100);
+                assert_eq!(
+                    bid.dispatched_q8.hundredths().gold,
+                    bid.forecast_q8.hundredths().gold + 100
+                );
                 let trader = v
                     .owned_units()
                     .find_map(|(id, _)| (v.idle_trader_origin(id) == Some(origin)).then_some(id))
@@ -132,7 +133,7 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                 .unwrap();
                 assert_eq!(
                     trade::city_trade_route_yields(sim.rules(), sim.state(), origin),
-                    bid.dispatched
+                    bid.dispatched_q8.hundredths()
                 );
                 return;
             } else {

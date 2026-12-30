@@ -82,7 +82,7 @@ impl Connections {
                     continue;
                 }
             }
-            let offer = v.trade_bid(search, self.city, dest.city, market);
+            let offer = search.bid(self.city, dest.city, market);
             let Some(offer) = offer else {
                 if existing.is_none() {
                     self.failed.push(dest)
@@ -236,8 +236,7 @@ impl Trade {
                     owner,
                     plot,
                 } = q.destination;
-                if v.can_send_trader_to(
-                    search.get_or_insert_with(|| v.trade_search()),
+                if search.get_or_insert_with(|| v.trade_search()).can_send(
                     trader,
                     destination,
                     owner,

@@ -14,16 +14,6 @@ impl<'a> PlayerView<'a> {
         trade::trade_capacity(self.rules(), self.world.state(), self.actor)
     }
 
-    pub fn trade_offer(&self, origin: CityId, destination: CityId) -> Option<trade::Offer> {
-        let c = self.world.cities().get(destination)?;
-        if !self.player.cities.contains(&origin)
-            || c.owner != self.actor && !self.is_visible(c.plot)
-        {
-            return None;
-        }
-        trade::offer(self.rules(), self.world.state(), origin, destination)
-    }
-
     /// Targets::Update observes districts and wonders in plot order.
     /// Do not infer a foreign city's center from an outlying district.
     pub fn first_visible_city_site(&self, city: CityId) -> Option<PlotId> {
@@ -58,31 +48,6 @@ impl<'a> PlayerView<'a> {
         trade::ForeignMarket::observe(self.rules(), self.world.state(), origin, destination)
     }
 
-    pub fn foreign_offer(&self, market: &trade::ForeignMarket) -> Option<trade::Offer> {
-        market.offer(self.rules(), self.world.state(), self.actor)
-    }
-
-    /// Only domestic partners can be priced without a prior visible market.
-    pub fn trade_bid(
-        &self,
-        search: &mut trade::Search<'_>,
-        origin: CityId,
-        destination: CityId,
-        market: Option<&trade::ForeignMarket>,
-    ) -> Option<trade::Offer> {
-        if let Some(market) = market {
-            if !market.matches(origin, destination) {
-                return None;
-            }
-            market.quote(search)
-        } else if self.player.cities.contains(&origin) && self.player.cities.contains(&destination)
-        {
-            trade::quote(search, origin, destination)
-        } else {
-            None
-        }
-    }
-
     pub fn observed_trading_post(&self, city: CityId) -> bool {
         self.world.cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())
@@ -109,25 +74,6 @@ impl<'a> PlayerView<'a> {
         }
         self.owned_cities()
             .find_map(|(id, c)| (c.plot == u.plot).then_some(id))
-    }
-
-    /// Final dispatch eligibility. The planner's record of the destination
-    /// must be current, and MakeTradeRoute's live CanStartRoute must pass.
-    pub fn can_send_trader_to(
-        &self,
-        search: &mut trade::Search<'_>,
-        trader: UnitId,
-        destination: CityId,
-        owner: PlayerId,
-        plot: PlotId,
-    ) -> bool {
-        self.world.cities().get(destination).is_some_and(|c| {
-            c.owner == owner
-                && c.plot == plot
-                && self.remembered_plot(plot).is_some_and(|m| {
-                    m.owner() == Some(owner) && m.district_city == Some(destination)
-                })
-        }) && search.can_establish(trader, destination)
     }
 }
 

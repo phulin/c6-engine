@@ -318,7 +318,9 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         });
     }
     let market = economy::trade::ForeignMarket::observe(r, w.state(), from, to).unwrap();
-    let ordinary = market.offer(r, w.state(), actor).unwrap();
+    let ordinary = market
+        .quote(&mut crate::economy::trade::Search::new(r, w.state(), actor))
+        .unwrap();
     w.update_player_sight(actor, |p, _, _| {
         p.visible.remove(2395);
     });
@@ -327,14 +329,16 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         a.dedications.insert(Dedication::ReformTheCoinage as usize);
     });
     let golden = economy::trade::route_yields(r, w.state(), from, to);
-    let remembered = market.offer(r, w.state(), actor).unwrap();
-    assert_eq!(remembered.dispatched, golden);
+    let remembered = market
+        .quote(&mut crate::economy::trade::Search::new(r, w.state(), actor))
+        .unwrap();
+    assert_eq!(remembered.dispatched_q8.hundredths(), golden);
     assert_eq!(
         remembered.forecast_q8.gold - ordinary.forecast_q8.gold,
         5 * 3 * 256
     );
     assert_eq!(
-        remembered.dispatched_gold_q8 - ordinary.dispatched_gold_q8,
+        remembered.dispatched_q8.gold - ordinary.dispatched_q8.gold,
         5 * 3 * 256
     );
 }
