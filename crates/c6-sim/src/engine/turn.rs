@@ -502,7 +502,7 @@ impl Simulator {
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             income::credit_faith(&mut w, actor, faith);
 
-            let extracted = income::activate_components(&mut w, actor);
+            let extracted = income::activate_components(&mut w, actor, income::Scope::Live);
 
             crate::combat::history::snapshot(&mut w, actor);
             // Trade activation precedes city production and unit operations.
@@ -541,14 +541,6 @@ impl Simulator {
                     continue;
                 };
 
-                world
-                    .runtime_mut()
-                    .output
-                    .events
-                    .extend(step.receipt.take());
-                if let Some(item) = step.completed {
-                    world.notify(GameEvent::ProductionCompleted { city: cid, item });
-                }
                 // Both production (Standard 45, 152382) and population
                 // growth (Standard 46, 251221) can inspire a civic. Apply
                 // its policy change before the next city takes its turn.

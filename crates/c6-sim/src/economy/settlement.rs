@@ -59,7 +59,6 @@ pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Opti
 /// Completed production can still change housing and population before growth.
 pub(crate) fn settle_opening(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
@@ -68,7 +67,6 @@ pub(crate) fn settle_opening(
 
 pub(super) fn through_borders(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     opening: super::OpeningYields,
     turn: CityTurn,
@@ -97,7 +95,6 @@ pub(super) fn through_borders(
 /// selects already applies when citizens are reassigned.
 pub(crate) fn finish_city(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     output: super::OpeningYields,
 ) -> Option<Rebellion> {
@@ -117,7 +114,6 @@ pub(crate) fn finish_city(
 }
 
 pub(crate) struct CityStep {
-    pub receipt: Option<crate::GameEvent>,
     pub completed: Option<ProductionItem>,
     pub food_change_q8: i64,
     pub output: super::OpeningYields,
@@ -128,7 +124,6 @@ pub(crate) struct CityStep {
 /// player-wide snapshot.
 fn production_and_growth(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     opening: super::OpeningYields,
     turn: CityTurn,
@@ -148,19 +143,23 @@ fn production_and_growth(
                 .saturating_add(std::mem::take(&mut c.production_salvage));
         });
     }
-    let mut receipt = None;
     let completed_item = apply_production(
         world,
         city_id,
         Credit::Turn {
             turn,
-            receipt: &mut receipt,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },
     );
 
-    if completed_item.is_some() {
+    if let Some(item) = completed_item {
+        if matches!(turn, CityTurn::Live) {
+            world.notify(crate::GameEvent::ProductionCompleted {
+                city: city_id,
+                item,
+            });
+        }
         // Connecting or repairing a resource changes allocations before
         // this city's growth and the next city's production.
         allocate(world, owner, false);
@@ -232,7 +231,6 @@ fn production_and_growth(
         world.edit_city(city_id, |c| c.growth_notices = notices);
     }
     Some(CityStep {
-        receipt,
         completed: completed_item,
         food_change_q8,
         output,
@@ -436,7 +434,6 @@ pub(crate) fn allocate_with_bonus(
 /// Credit production from either a turn or a one-time harvest, consuming overflow once.
 pub fn credit_production(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     gain: i32,
 ) -> Option<ProductionItem> {
@@ -448,7 +445,6 @@ pub fn credit_production(
 /// hooks and subsequent orders never see the excess.
 pub(crate) fn grant_production(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
     amount: i32,
 ) -> Option<ProductionItem> {
@@ -515,9 +511,8 @@ pub fn trained_copies(
 
 pub(super) fn apply_production(
     world: &mut WorldMut<'_>,
-
     city_id: CityId,
-    gain: Credit<'_>,
+    gain: Credit,
 ) -> Option<ProductionItem> {
     let rules = world.rules();
     // AddProgress checks the building before *every* credit, including

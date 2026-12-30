@@ -352,9 +352,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
                 assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
             }
+            let from = w.runtime().events().len();
             let step = economy::settle_opening(&mut w, second, opening).unwrap();
             if (77..=84).contains(&t) {
-                if let Some(crate::GameEvent::ProductionCredited { added, .. }) = step.receipt {
+                if let Some(added) = w.runtime().events()[from..].iter().find_map(|e| match e {
+                    crate::GameEvent::ProductionCredited { city, added, .. } if *city == second => {
+                        Some(*added)
+                    }
+                    _ => None,
+                }) {
                     assert_eq!(
                         added,
                         opening.production_q8 * TICK + if t == 77 { 6 * 256 * TICK } else { 0 }

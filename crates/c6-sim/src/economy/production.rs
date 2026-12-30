@@ -395,7 +395,7 @@ pub(super) enum CityTurn {
     Forecast { funded: Option<ProductionItem> },
 }
 
-pub(super) enum Credit<'a> {
+pub(super) enum Credit {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
@@ -404,7 +404,6 @@ pub(super) enum Credit<'a> {
         turn: CityTurn,
         production_q8: i64,
         overflow_cap_q8: i64,
-        receipt: &'a mut Option<crate::GameEvent>,
     },
     /// DistrictProduction uses a fixed-point fraction of the locked cost
     /// and explicitly limits new overflow to zero.
@@ -436,7 +435,7 @@ impl Completion {
 
 /// AddProgress applies item bonuses to the current credit plus any previous
 /// overflow. Only this credit, before item bonuses, can overflow again.
-pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit<'_>) -> Option<Completion> {
+pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<Completion> {
     let rules = w.rules();
     use super::successors::{Progress, update_front};
     let replacement = match update_front(w, id) {
@@ -450,7 +449,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit<'_>) -> Opti
             return None;
         }
     };
-    let state = w.state();
+    let (state, rt) = w.split();
     let city = state.cities().get(id)?;
     let (incoming, overflow) = match gain {
         Credit::Turn {
@@ -524,7 +523,8 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit<'_>) -> Opti
     // current credit still enters that district's progress account.
     let district_plot = zoning_plot(state, item);
     if district_plot.is_some_and(|plot| super::wonder_sites::occupied(rules, state, owner, plot)) {
-        pause_after_credit(w, id, *order, progress + credit);
+        let order = *order;
+        pause_after_credit(w, id, order, progress + credit);
         return None;
     }
     let funded = match gain {
@@ -536,11 +536,10 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit<'_>) -> Opti
     };
     if let Credit::Turn {
         turn: CityTurn::Live,
-        receipt,
         ..
     } = gain
     {
-        *receipt = Some(crate::GameEvent::ProductionCredited {
+        rt.output.events.push(crate::GameEvent::ProductionCredited {
             city: id,
             item,
             added: credit,

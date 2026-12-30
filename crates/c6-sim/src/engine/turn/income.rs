@@ -124,30 +124,48 @@ pub(super) fn opening_before_faith(
     }
 }
 
-/// From passive religion through Governors::DoTurn. Return extraction
+/// Forecasts project pressure separately because hidden sources can invalidate a forecast.
+/// Return extraction
 /// at collection time for power dispatch following city turns.
-pub(super) fn activate_components(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
-    progression::religion::settle_pressure(w, actor);
-    progression::religion::update_forecasts(w);
-    progression::religion::check_pantheon_notification(w, actor);
-    progression::great_people::settle_great_people(w, actor);
-    diplomacy::influence_income(w, actor);
+pub(crate) fn activate_components(
+    w: &mut crate::WorldMut<'_>,
+    actor: PlayerId,
+    scope: Scope,
+) -> [i32; 64] {
+    match scope {
+        Scope::Live => {
+            progression::religion::settle_pressure(w, actor);
+            progression::religion::update_forecasts(w);
+            progression::religion::check_pantheon_notification(w, actor);
+            progression::great_people::settle_great_people(w, actor);
+            diplomacy::influence_income(w, actor);
+        }
+        Scope::OwnerForecast => progression::great_people::accrue(
+            w,
+            actor,
+            progression::great_people::Settlement::Forecast,
+        ),
+    }
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new
     // weariness penalties, including recovery after peace.
     diplomacy::weariness::settle(w, actor);
-    diplomacy::congress::report_points(w, actor);
+    if scope == Scope::Live {
+        diplomacy::congress::report_points(w, actor);
+    }
     crate::espionage::return_spies(w, actor);
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);
     progression::parks::settle(w, actor);
-    // Player::Units clears forfeited concealment during the fuel
-    // pass, before governors and any individual city production.
-    let count = w.state().players().get(actor).unwrap().units.len();
-    for i in 0..count {
-        let id = w.state().players().get(actor).unwrap().units[i];
-        if w.state().unit_grants(id).concealment_forfeited {
-            w.edit_unit_grants(id, |g| g.concealment_forfeited = false);
+    if scope == Scope::Live {
+        // Player::Units clears forfeited concealment during the fuel
+        // pass, before governors and any individual city production.
+        let count = w.state().players().get(actor).unwrap().units.len();
+        for i in 0..count {
+            let id = w.state().players().get(actor).unwrap().units[i];
+            if w.state().unit_grants(id).concealment_forfeited {
+                w.edit_unit_grants(id, |g| g.concealment_forfeited = false);
+            }
         }
     }
     economy::power::military_upkeep(w, actor);
@@ -155,6 +173,8 @@ pub(super) fn activate_components(w: &mut crate::WorldMut<'_>, actor: PlayerId) 
     // in time for this activation's individual city turns.
     diplomacy::influence::advance(w, actor);
     // A conversion or quest may have changed patronage.
-    super::align_minors(w);
+    if scope == Scope::Live {
+        super::align_minors(w);
+    }
     extracted
 }

@@ -1,5 +1,5 @@
 //! Owner-only power forecasts for a single activation.
-use super::{Delivery, dispatch, military_upkeep};
+use super::{Delivery, dispatch};
 use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 use crate::{
     GameEvent,
@@ -437,12 +437,6 @@ fn project(
         }
     }
     progression::religion::project_pressure(&mut w, actor)?;
-    progression::great_people::accrue(
-        &mut w,
-        actor,
-        progression::great_people::Settlement::Forecast,
-    );
-    crate::diplomacy::weariness::settle(&mut w, actor);
     // Espionage runs after treasury and before city production. A lost post
     // diverts even a future arrival immediately. Never check the actual
     // owner of a destination outside the player's current sight.
@@ -456,12 +450,7 @@ fn project(
             return None;
         }
     }
-    crate::espionage::return_spies(&mut w, actor);
-    crate::climate::reset_consumption(&mut w, actor);
-    let extracted = stockpile::collect(&mut w, actor);
-    progression::parks::settle(&mut w, actor);
-    military_upkeep(&mut w, actor);
-    crate::diplomacy::influence::advance(&mut w, actor);
+    let extracted = engine::activate_components(&mut w, actor, engine::IncomeScope::OwnerForecast);
     // Player Stats samples the existing stations before cities build any
     // new ones. Logistics can power a station until its own completion.
     let opening_expedition_speed = progression::space::speed(r, w.state(), actor);
