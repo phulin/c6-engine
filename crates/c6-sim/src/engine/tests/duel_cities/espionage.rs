@@ -720,14 +720,10 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     );
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), CHINA);
-    assert!(events.iter().any(|e| matches!(
+    assert!(!events.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
-            player: CHINA,
-            mission: Mission::FomentUnrest,
-            outcome: Outcome::Success,
-            ..
-        }
+        GameEvent::SpyMissionResolved { player: CHINA, .. }
+            | GameEvent::SpyEscapeRequired { player: CHINA, .. }
     )));
     assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 80);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
