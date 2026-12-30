@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::UnitKind;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
@@ -172,8 +173,9 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
             if cmd == Command::EndTurn {
                 break;
             }
-            strikes +=
-                usize::from(cmd == Command::Combat(CombatOrder::CityStrike { city, target }));
+            strikes += usize::from(
+                cmd == Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
+            );
             sim.execute_decision(C, decision).unwrap();
         }
         assert_eq!(

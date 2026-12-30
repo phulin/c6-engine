@@ -3,6 +3,7 @@ use PlayerKind::{CityState as Minor, Major};
 use c6_core::UnitKind;
 use c6_rules::{Alliance, CityState, GreatPersonClass as Class, Leader};
 use c6_sim::CombatOrder;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn rivals(w: &mut WorldMut<'_>) {
@@ -150,8 +151,11 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         w.edit_unit_grants(target, |g| g.experience_percent = 100);
         (city, target)
     });
-    sim.execute(A, Command::Combat(CombatOrder::CityStrike { city, target }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
+    )
+    .unwrap();
     assert_eq!(xp(&sim, target), 2);
 }
 

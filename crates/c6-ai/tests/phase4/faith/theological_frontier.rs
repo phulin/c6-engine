@@ -3,6 +3,7 @@
 use super::*;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::training::Training;
+use c6_sim::combat::occupation::Action as Occupation;
 
 #[test]
 fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition() {
@@ -167,7 +168,7 @@ fn a_minor_condemns_a_foreign_founders_faith_without_spreading_its_city_majority
     let previous = sim.state().cities().get(city).unwrap().pressure_q8(ours);
     replay(
         &mut sim,
-        Command::Combat(CombatOrder::CondemnHeretic { unit: guard }),
+        Command::Combat(CombatOrder::Occupy(guard, Occupation::Condemn)),
     );
     assert!(sim.state().units().get(victim).is_none());
     let c = sim.state().cities().get(city).unwrap();

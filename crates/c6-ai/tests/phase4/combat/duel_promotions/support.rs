@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::UnitKind;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::movement;
 
 fn issue(sim: &mut Simulator, cmd: Command) {
@@ -299,7 +300,7 @@ fn district_strike_counts_both_naval_promotions_and_stops_at_the_next_level() {
     );
     issue(
         &mut sim,
-        Command::Combat(CombatOrder::CityStrike { city, target }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
     );
     let unit = sim.state().units().get(target).unwrap();
     assert_eq!((unit.xp, unit.level), (150, 3));

@@ -5,6 +5,7 @@ use super::super::{
 use super::*;
 use c6_core::Yields;
 use c6_core::{DistrictKind, UnitKind};
+use c6_sim::combat::occupation::Action as Occupation;
 use economy::trade::route_yields;
 
 #[test]
@@ -171,12 +172,15 @@ fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .can_plunder_trade_route(unit),
+                .can_occupy(unit, Occupation::Plunder),
             !sea
         );
         assert_eq!(
-            sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
-                .is_ok(),
+            sim.execute(
+                A,
+                Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder))
+            )
+            .is_ok(),
             !sea
         );
     }

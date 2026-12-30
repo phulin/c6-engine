@@ -2,6 +2,7 @@ use super::*;
 use c6_core::DistrictId;
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{GovernorKind, GovernorPromotion};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::combat::{CombatTarget, compute_damage};
 use c6_sim::state::{District, ProductionItem, ProductionOrder};
 use c6_sim::{CityOrder, CombatOrder, MovementOrder};
@@ -391,10 +392,7 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
     .unwrap();
     sim.execute(
         A,
-        Command::Combat(CombatOrder::DistrictStrike {
-            district: site,
-            target: enemy,
-        }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::District(site), enemy)),
     )
     .unwrap();
     let records = &sim.state().archaeology().moments;

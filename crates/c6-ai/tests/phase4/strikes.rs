@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_sim::CombatOrder;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::combat::strikes::Site;
 use c6_sim::state::ProductionItem;
 
@@ -30,13 +31,14 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
         (city, district, near, far)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.legal_city_strikes(city), [near]);
+    assert_eq!(
+        v.iter_site_strikes(StrikeSite::City(city))
+            .collect::<Vec<_>>(),
+        [near]
+    );
     assert!(v.forecast_strike(Site::City(city), far).is_none());
     assert!(v.forecast_strike(Site::District(district), far).is_some());
-    let shot = Command::Combat(CombatOrder::DistrictStrike {
-        district,
-        target: far,
-    });
+    let shot = Command::Combat(CombatOrder::Strike(StrikeSite::District(district), far));
     sim.execute(A, shot.clone()).unwrap();
     assert!(sim.state().units().get(far).unwrap().hp < 100);
     let mut state = sim.snapshot();
@@ -44,7 +46,7 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
     assert_eq!(sim.state(), &state);
     sim.execute(
         A,
-        Command::Combat(CombatOrder::CityStrike { city, target: near }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), near)),
     )
     .unwrap();
     let mut context = c6_sim::SimRuntime::setup();

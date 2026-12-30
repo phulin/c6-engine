@@ -1,6 +1,7 @@
 //! Seed one wraps east from Rome across the sea to Qin's western shore.
 //! Stage settlements, exploration and unlocks without replacing the terrain.
 use super::*;
+use crate::combat::occupation::Action as Occupation;
 use crate::state::diplomacy::{Deal, Terms};
 use crate::{CombatOrder, Command, DiplomacyOrder, UnitOrder, economy::trade};
 use c6_core::UnitKind;
@@ -316,7 +317,7 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
     let mut sim = checkpoint(&s);
     sim.execute(
         CHINA,
-        Command::Combat(CombatOrder::PlunderTradeRoute { unit }),
+        Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder)),
     )
     .unwrap();
 

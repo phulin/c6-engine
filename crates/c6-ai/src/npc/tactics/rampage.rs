@@ -25,7 +25,6 @@ pub(super) fn act_on_tile(
     unit: UnitId,
     target: UnitId,
 ) -> Option<Command> {
-    use c6_sim::combat::occupation::Action;
     let u = v.own_unit(unit)?;
     let owner = enemy(v, u)?;
     if !targets
@@ -35,15 +34,9 @@ pub(super) fn act_on_tile(
     {
         return None;
     }
-    match v.visible_occupation_target(target)? {
-        Action::Plunder if v.can_plunder_trade_route(unit) => {
-            Some(Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
-        }
-        Action::Condemn if v.can_condemn_heretic(unit) => {
-            Some(Command::Combat(CombatOrder::CondemnHeretic { unit }))
-        }
-        _ => None,
-    }
+    let action = v.visible_occupation_target(target)?;
+    v.can_occupy(unit, action)
+        .then_some(Command::Combat(CombatOrder::Occupy(unit, action)))
 }
 
 pub(super) fn attack(

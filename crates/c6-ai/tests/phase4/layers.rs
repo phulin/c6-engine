@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::ReligionId;
 use c6_core::{BeliefId, UnitKind};
+use c6_sim::combat::occupation::Action as Occupation;
 use c6_sim::{CombatOrder, MovementOrder};
 
 pub(super) fn religion(w: &mut WorldMut<'_>, owner: PlayerId, holy_city: CityId) -> ReligionId {
@@ -192,12 +193,15 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
         .unwrap();
         assert!(sim.state().units().get(victim).is_some());
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(v.can_condemn_heretic(unit));
-        assert!(!v.can_plunder_trade_route(unit));
+        assert!(v.can_occupy(unit, Occupation::Condemn));
+        assert!(!v.can_occupy(unit, Occupation::Plunder));
         let initial = pressure(sim.state(), near, faith);
         assert_eq!(initial, 400); // One citizen at founding contributed 200.
-        sim.execute(A, Command::Combat(CombatOrder::CondemnHeretic { unit }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn)),
+        )
+        .unwrap();
         assert!(sim.state().units().get(victim).is_none());
         let u = sim.state().units().get(unit).unwrap();
         assert!(u.movement.is_zero() && u.acted_this_turn);
@@ -228,7 +232,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
             .push(c6_sim::state::congress::Issue::WorldReligion);
         (spawn(w, A, UnitKind::Warrior, 9), own, foreign, faith)
     });
-    let cmd = Command::Combat(CombatOrder::CondemnHeretic { unit });
+    let cmd = Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn));
     let before = sim.snapshot();
     assert!(sim.execute(A, cmd.clone()).is_err());
     assert_eq!(sim.state(), &before);
@@ -261,8 +265,11 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let sim = Simulator::from_snapshot(state);
     assert!(
-        sim.validate(A, &Command::Combat(CombatOrder::CondemnHeretic { unit }))
-            .is_err()
+        sim.validate(
+            A,
+            &Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn))
+        )
+        .is_err()
     );
 }
 
@@ -311,10 +318,13 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .can_plunder_trade_route(unit)
+                .can_occupy(unit, Occupation::Plunder)
         );
-        sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder)),
+        )
+        .unwrap();
         // The two endpoints are worth 7 gold per turn, floored at 50 gold per plunder.
         assert_eq!(sim.state().players().get(A).unwrap().gold, expected * 100);
         assert!(sim.state().trade_routes().is_empty());
@@ -344,7 +354,10 @@ fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() 
             )
         });
         let before = sim.snapshot();
-        let result = sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }));
+        let result = sim.execute(
+            A,
+            Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder)),
+        );
         assert_eq!(result.is_err(), protected);
         if protected {
             assert_eq!(sim.state(), &before);
@@ -455,7 +468,7 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
     assert!(
         sim.execute(
             A,
-            Command::Combat(CombatOrder::PlunderTradeRoute { unit: ship })
+            Command::Combat(CombatOrder::Occupy(ship, Occupation::Plunder))
         )
         .is_err()
     );

@@ -20,18 +20,12 @@ pub use npc::{NpcAiState, NpcDriver};
 
 fn defensive_strike(view: &PlayerView<'_>) -> Option<Command> {
     for (id, city) in view.owned_cities().filter(|(_, c)| c.outer_max_hp > 0) {
-        if let Some(target) = view.iter_legal_city_strikes(id).next() {
-            return Some(Command::Combat(CombatOrder::CityStrike {
-                city: id,
-                target,
-            }));
-        }
-        for &district in &city.districts {
-            if let Some(target) = view.iter_legal_district_strikes(district).next() {
-                return Some(Command::Combat(CombatOrder::DistrictStrike {
-                    district,
-                    target,
-                }));
+        use c6_sim::combat::strikes::Site;
+        for site in std::iter::once(Site::City(id))
+            .chain(city.districts.iter().copied().map(Site::District))
+        {
+            if let Some(target) = view.iter_site_strikes(site).next() {
+                return Some(Command::Combat(CombatOrder::Strike(site, target)));
             }
         }
     }

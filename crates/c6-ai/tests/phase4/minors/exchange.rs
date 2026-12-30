@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::UnitKind;
+use c6_sim::combat::occupation::Action as Occupation;
 
 fn resume(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
@@ -42,18 +43,16 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
         let moved = Simulator::from_snapshot(copy);
         assert!(!matches!(
             npc_order(&moved, &mut resume(&ai)),
-            Command::Combat(
-                CombatOrder::PlunderTradeRoute { .. } | CombatOrder::CondemnHeretic { .. }
-            )
+            Command::Combat(CombatOrder::Occupy(_, _))
         ));
         let cmd = npc_order(&sim, &mut resume(&ai));
         assert_eq!(cmd, npc_order(&sim, &mut ai));
         assert_eq!(
             cmd,
             Command::Combat(if kind == UnitKind::Trader {
-                CombatOrder::PlunderTradeRoute { unit }
+                CombatOrder::Occupy(unit, Occupation::Plunder)
             } else {
-                CombatOrder::CondemnHeretic { unit }
+                CombatOrder::Occupy(unit, Occupation::Condemn)
             })
         );
         sim.execute(C, cmd).unwrap();
@@ -218,10 +217,10 @@ fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
             spawn(w, C, UnitKind::Warrior, 9)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        assert!(v.can_condemn_heretic(unit));
+        assert!(v.can_occupy(unit, Occupation::Condemn));
         let cmd = ready(&mut sim, &mut NpcDriver::new());
         assert_eq!(
-            cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            cmd == Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn)),
             owner.is_none(),
             "{cmd:?}"
         );
@@ -294,7 +293,7 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
                 unit: guard,
                 to: plot(9),
             }),
-            Command::Combat(CombatOrder::CondemnHeretic { unit: guard }),
+            Command::Combat(CombatOrder::Occupy(guard, Occupation::Condemn)),
         ] {
             let mut restored = resume(&ai);
             let copy = Simulator::from_snapshot(sim.snapshot());
@@ -374,7 +373,7 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
         );
         for expected in [
             advance,
-            Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn)),
         ] {
             let mut restored = resume(&ai);
             let copy = Simulator::from_snapshot(sim.snapshot());
@@ -420,7 +419,10 @@ fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
         assert_eq!(sim.state().units().get(ram).is_some(), religious_first);
         if religious_first {
             let cmd = npc_order(&sim, &mut resume(&ai));
-            assert_eq!(cmd, Command::Combat(CombatOrder::CondemnHeretic { unit }));
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn))
+            );
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().units().get(missionary).is_none());
         }
@@ -546,10 +548,10 @@ fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_targe
             spawn(w, C, UnitKind::Warrior, 9)
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        assert!(view.can_condemn_heretic(unit));
+        assert!(view.can_occupy(unit, Occupation::Condemn));
         let cmd = ready(&mut sim, &mut NpcDriver::new());
         assert_eq!(
-            cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            cmd == Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn)),
             !neutral,
             "{cmd:?}"
         );
@@ -610,9 +612,9 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
         );
         sim.execute(C, cmd).unwrap();
         let expected = Command::Combat(if kind == UnitKind::Trader {
-            CombatOrder::PlunderTradeRoute { unit: first }
+            CombatOrder::Occupy(first, Occupation::Plunder)
         } else {
-            CombatOrder::CondemnHeretic { unit: first }
+            CombatOrder::Occupy(first, Occupation::Condemn)
         });
         let mut stale = sim.snapshot();
         stale

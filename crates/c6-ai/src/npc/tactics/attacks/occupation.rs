@@ -46,13 +46,8 @@ pub(in crate::npc::tactics) fn act(
     if !exposed(v, targets, u.plot, action) {
         return None;
     }
-    Some(Command::Combat(match action {
-        Action::Plunder if v.can_plunder_trade_route(unit) => {
-            CombatOrder::PlunderTradeRoute { unit }
-        }
-        Action::Condemn if v.can_condemn_heretic(unit) => CombatOrder::CondemnHeretic { unit },
-        _ => return None,
-    }))
+    v.can_occupy(unit, action)
+        .then_some(Command::Combat(CombatOrder::Occupy(unit, action)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

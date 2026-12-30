@@ -1,6 +1,7 @@
 use super::*;
 use PlayerKind::{FreeCities, Major};
 use c6_core::UnitKind;
+use c6_sim::combat::occupation::Action as Occupation;
 use c6_sim::state::entities::FreeCity;
 
 fn reload(ai: &NpcDriver) -> NpcDriver {
@@ -165,7 +166,7 @@ fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
     assert_eq!(cmd, choose(&sim, &mut ai));
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::PlunderTradeRoute { unit })
+        Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder))
     );
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().trade_routes().is_empty());

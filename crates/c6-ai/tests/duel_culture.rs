@@ -4,6 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BeliefId, BuildingKind, CivicKind, DistrictKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId, Rng};
 use c6_rules::Leader;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::{PlayerKind, ProductionItem::*, VictoryKind};
 use c6_sim::{
     CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, ReligionOrder, Simulator,
@@ -126,8 +127,8 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             }
         }
     }
-    if rome && let Some(target) = v.iter_legal_city_strikes(city).next() {
-        return Command::Combat(c6_sim::CombatOrder::CityStrike { city, target });
+    if rome && let Some(target) = v.iter_site_strikes(StrikeSite::City(city)).next() {
+        return Command::Combat(c6_sim::CombatOrder::Strike(StrikeSite::City(city), target));
     }
     if rome {
         for (unit, _) in v

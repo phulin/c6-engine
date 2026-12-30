@@ -5,7 +5,7 @@ use crate::engine::dispatch::Dispatch;
 use crate::state::StandingOrder;
 use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
-use c6_core::{CityId, PlotId, UnitId};
+use c6_core::{PlotId, UnitId};
 use c6_rules::AttackMode;
 use serde::{Deserialize, Serialize};
 
@@ -16,20 +16,8 @@ pub enum CombatOrder {
         mode: AttackMode,
         plot: PlotId,
     },
-    DistrictStrike {
-        district: c6_core::DistrictId,
-        target: UnitId,
-    },
-    CityStrike {
-        city: CityId,
-        target: UnitId,
-    },
-    CondemnHeretic {
-        unit: UnitId,
-    },
-    PlunderTradeRoute {
-        unit: UnitId,
-    },
+    Strike(Site, UnitId),
+    Occupy(UnitId, combat::occupation::Action),
     ClanDeal {
         camp: PlotId,
         deal: c6_rules::barbarians::ClanDeal,
@@ -93,15 +81,8 @@ impl Dispatch<'_> {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
                 return self.edit(|w| plan.resolve(w));
             }
-            CityStrike { city, target } => (Site::City(city), target),
-            DistrictStrike { district, target } => (Site::District(district), target),
-            CondemnHeretic { unit } | PlunderTradeRoute { unit } => {
-                use combat::occupation::Action;
-                let action = if matches!(command, CondemnHeretic { .. }) {
-                    Action::Condemn
-                } else {
-                    Action::Plunder
-                };
+            Strike(site, target) => (site, target),
+            Occupy(unit, action) => {
                 action.validate(sim.world(), actor, unit)?;
                 return self.edit(|w| action.apply(w, actor, unit));
             }

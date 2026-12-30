@@ -7,7 +7,7 @@ use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     Condemn,
     Plunder,

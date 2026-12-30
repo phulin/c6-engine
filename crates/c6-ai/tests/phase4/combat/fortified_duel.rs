@@ -4,6 +4,7 @@ use super::*;
 use c6_core::DistrictId;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::Leader;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::combat::{self, strikes::Site};
 use c6_sim::state::ProductionItem::{self, Building, District, RepairBuilding, RepairDistrict};
 
@@ -208,14 +209,8 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
         w.set_active_player(B);
         spawn_at(w, A, UnitKind::Swordsman, f.approach)
     });
-    let city = Command::Combat(CombatOrder::CityStrike {
-        city: f.city,
-        target,
-    });
-    let fort = Command::Combat(CombatOrder::DistrictStrike {
-        district: f.fort,
-        target,
-    });
+    let city = Command::Combat(CombatOrder::Strike(StrikeSite::City(f.city), target));
+    let fort = Command::Combat(CombatOrder::Strike(StrikeSite::District(f.fort), target));
     for (site, cmd) in [(Site::City(f.city), city), (Site::District(f.fort), fort)] {
         let v = PlayerView::from_simulator(&sim, B).unwrap();
         let hit = v.forecast_strike(site, target).unwrap();

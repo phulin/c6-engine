@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_rules::{Channel, GovernorKind, TargetKind};
+use c6_sim::combat::occupation::Action as Occupation;
 use c6_sim::modifiers::Evaluation;
 
 fn traffic(s: &GameState, city: CityId) -> u32 {
@@ -244,8 +245,11 @@ fn plunder_uses_q8_until_final_gold_and_releases_the_city_without_a_post() {
             (origin, destination, spawn(w, A, UnitKind::Warrior, 10))
         });
     assert_eq!(traffic(sim.state(), destination), 1);
-    sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder)),
+    )
+    .unwrap();
     // (3 + 3 * floor(2*256/11)/256) * 15 = 53.08. The rounded
     // hundredths display would incorrectly give only 52 gold.
     assert_eq!(sim.state().players().get(A).unwrap().gold, 5300);

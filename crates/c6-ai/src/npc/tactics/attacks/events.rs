@@ -66,26 +66,15 @@ impl MinorSeat {
                         let Some(d) = v.own_district(district) else {
                             continue;
                         };
-                        if d.plot == city.plot {
-                            if let Some(target) = strike_target(
-                                v,
-                                Site::City(id),
-                                v.iter_legal_city_strikes(id).filter(known),
-                            ) {
-                                return Some(Command::Combat(CombatOrder::CityStrike {
-                                    city: id,
-                                    target,
-                                }));
-                            }
-                        } else if let Some(target) = strike_target(
-                            v,
-                            Site::District(district),
-                            v.iter_legal_district_strikes(district).filter(known),
-                        ) {
-                            return Some(Command::Combat(CombatOrder::DistrictStrike {
-                                district,
-                                target,
-                            }));
+                        let site = if d.plot == city.plot {
+                            Site::City(id)
+                        } else {
+                            Site::District(district)
+                        };
+                        if let Some(target) =
+                            strike_target(v, site, v.iter_site_strikes(site).filter(known))
+                        {
+                            return Some(Command::Combat(CombatOrder::Strike(site, target)));
                         }
                     }
                 } else {

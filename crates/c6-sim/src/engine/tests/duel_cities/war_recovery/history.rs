@@ -1,5 +1,6 @@
 //! Trace the combat signal separately from weariness and occupation.
 use super::*;
+use crate::combat::strikes::Site as StrikeSite;
 use crate::{UnitOrder, combat::history};
 use c6_core::PlotId;
 use c6_core::UnitKind;
@@ -292,10 +293,7 @@ fn dead_attacker_takes_precedence_over_city_damage_and_battery_credits_its_owner
     let mut sim = resume(&s, ROME, 1);
     replay(
         &mut sim,
-        Command::Combat(CombatOrder::CityStrike {
-            city,
-            target: attacker,
-        }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), attacker)),
     );
     assert_eq!(scores(sim.state()), [10 * 256, -10 * 256]);
 }

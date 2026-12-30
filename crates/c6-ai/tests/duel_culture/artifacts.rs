@@ -3,6 +3,7 @@ use super::*;
 use c6_core::CivicKind;
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_sim::CultureOrder;
+use c6_sim::combat::strikes::Site as StrikeSite;
 
 fn requires(v: &PlayerView<'_>, target: CivicKind, candidate: CivicKind) -> bool {
     target == candidate
@@ -94,8 +95,8 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         None => {}
     }
     // Keep the museum and the trade routes funding the expedition defended.
-    if let Some(target) = v.iter_legal_city_strikes(city).next() {
-        return Command::Combat(c6_sim::CombatOrder::CityStrike { city, target });
+    if let Some(target) = v.iter_site_strikes(StrikeSite::City(city)).next() {
+        return Command::Combat(c6_sim::CombatOrder::Strike(StrikeSite::City(city), target));
     }
     if !marched
         && v.turn() > 30

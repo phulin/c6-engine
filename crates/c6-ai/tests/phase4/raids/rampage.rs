@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::UnitKind;
+use c6_sim::combat::occupation::Action as Occupation;
 use c6_sim::{CombatOrder, MovementOrder};
 
 fn clear(sim: &mut Simulator, unit: UnitId) -> Simulator {
@@ -230,9 +231,9 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
         assert_eq!(
             second,
             if kind == UnitKind::Trader {
-                Command::Combat(CombatOrder::PlunderTradeRoute { unit: scout })
+                Command::Combat(CombatOrder::Occupy(scout, Occupation::Plunder))
             } else {
-                Command::Combat(CombatOrder::CondemnHeretic { unit: scout })
+                Command::Combat(CombatOrder::Occupy(scout, Occupation::Condemn))
             }
         );
         sim.execute(C, second).unwrap();

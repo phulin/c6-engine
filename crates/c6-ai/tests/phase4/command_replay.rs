@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{TechKind, UnitKind};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::{CultureOrder, DiplomacyOrder, RaidOrder, ReligionOrder};
 
 #[test]
@@ -12,7 +13,7 @@ fn each_order_family_round_trips_through_both_command_formats() {
             via: vec![plot(1)],
             destination: plot(2),
         }),
-        Command::Combat(CombatOrder::CityStrike { city, target: unit }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), unit)),
         Command::Unit(UnitOrder::FoundCity {
             settler: unit,
             name: "Troy".into(),

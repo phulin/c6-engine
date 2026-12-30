@@ -2,6 +2,7 @@ use super::*;
 use PlayerKind::{CityState, FreeCities, Major};
 use c6_ai::NpcDriver;
 use c6_core::UnitKind;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::entities::FreeCity;
 
 fn restore(ai: &NpcDriver) -> NpcDriver {
@@ -133,11 +134,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         for _ in 0..30 {
             let cmd = npc_order(&sim, &mut ai);
             assert_ne!(cmd, Command::EndTurn);
-            let strike = cmd
-                == Command::Combat(CombatOrder::CityStrike {
-                    city,
-                    target: first,
-                });
+            let strike = cmd == Command::Combat(CombatOrder::Strike(StrikeSite::City(city), first));
             sim.execute(C, cmd).unwrap();
             if strike {
                 break;
@@ -153,8 +150,8 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         assert!(
             PlayerView::from_simulator(&sim, C)
                 .unwrap()
-                .legal_city_strikes(city)
-                .contains(&next)
+                .iter_site_strikes(StrikeSite::City(city))
+                .any(|id| id == next)
         );
         let mut replay = restore(&ai);
         for _ in 0..50 {
@@ -162,7 +159,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
             assert_eq!(cmd, npc_order(&sim, &mut replay));
             assert!(!matches!(
                 cmd,
-                Command::Combat(CombatOrder::CityStrike { .. })
+                Command::Combat(CombatOrder::Strike(StrikeSite::City(_), _))
             ));
             if cmd == Command::EndTurn {
                 break;
@@ -208,16 +205,13 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
     let first = super::field::tactical(&mut sim, &mut ai);
     assert!(matches!(
         first,
-        Command::Combat(CombatOrder::CityStrike { .. })
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(_), _))
     ));
     sim.execute(C, first).unwrap();
     let mut copy = restore(&ai);
     assert_eq!(
         npc_order(&sim, &mut ai),
-        Command::Combat(CombatOrder::DistrictStrike {
-            district: fort,
-            target: victim
-        })
+        Command::Combat(CombatOrder::Strike(StrikeSite::District(fort), victim))
     );
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -228,14 +222,14 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
     assert!(
         PlayerView::from_simulator(&sim, C)
             .unwrap()
-            .iter_legal_district_strikes(fort)
+            .iter_site_strikes(StrikeSite::District(fort))
             .any(|id| id == victim)
     );
     for _ in 0..32 {
         let cmd = npc_order(&sim, &mut copy);
         assert!(!matches!(
             cmd,
-            Command::Combat(CombatOrder::DistrictStrike { .. })
+            Command::Combat(CombatOrder::Strike(StrikeSite::District(_), _))
         ));
         if cmd == Command::EndTurn {
             return;
@@ -269,14 +263,14 @@ fn free_city_assault_finishes_before_the_home_battery_is_visited() {
     for _ in 0..32 {
         let cmd = npc_order(&sim, &mut ai);
         assert_ne!(cmd, Command::EndTurn);
-        if matches!(cmd, Command::Combat(CombatOrder::CityStrike { .. })) {
+        if matches!(
+            cmd,
+            Command::Combat(CombatOrder::Strike(StrikeSite::City(_), _))
+        ) {
             assert!(sim.state().units().get(captive).is_none());
             assert_eq!(
                 cmd,
-                Command::Combat(CombatOrder::CityStrike {
-                    city,
-                    target: enemy
-                })
+                Command::Combat(CombatOrder::Strike(StrikeSite::City(city), enemy))
             );
             return;
         }

@@ -611,22 +611,10 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    pub fn legal_city_strikes(&self, city: CityId) -> Vec<UnitId> {
-        self.iter_legal_city_strikes(city).collect()
-    }
-
-    pub fn iter_legal_city_strikes(&self, city: CityId) -> impl Iterator<Item = UnitId> + '_ {
-        self.iter_site_strikes(combat::strikes::Site::City(city))
-    }
-
-    pub fn iter_legal_district_strikes(
+    pub fn iter_site_strikes(
         &self,
-        district: c6_core::DistrictId,
+        site: combat::strikes::Site,
     ) -> impl Iterator<Item = UnitId> + '_ {
-        self.iter_site_strikes(combat::strikes::Site::District(district))
-    }
-
-    fn iter_site_strikes(&self, site: combat::strikes::Site) -> impl Iterator<Item = UnitId> + '_ {
         combat::strikes::origin(self.rules(), self.world.state(), self.actor, site)
             .into_iter()
             .flat_map(|(_, plot)| self.world.board().geometry().in_radius(plot, 2).skip(1))

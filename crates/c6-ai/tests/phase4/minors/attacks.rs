@@ -1,6 +1,7 @@
 use super::*;
 use c6_ai::NpcDriver;
 use c6_core::UnitKind;
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::District;
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
@@ -55,17 +56,14 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
     let cmd = ready(&mut s, &mut ai);
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::CityStrike { city, target: weak })
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), weak))
     );
     s.execute(C, cmd).unwrap();
     assert!(s.state().units().get(weak).is_none());
     let cmd = npc_order(&s, &mut ai);
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::DistrictStrike {
-            district: fort,
-            target: other
-        })
+        Command::Combat(CombatOrder::Strike(StrikeSite::District(fort), other))
     );
     s.execute(C, cmd).unwrap();
 }
@@ -92,7 +90,7 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
         let cmd = ready(&mut s, &mut NpcDriver::new());
         assert_eq!(
             cmd,
-            Command::Combat(CombatOrder::CityStrike { city, target })
+            Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target))
         );
         s.execute(C, cmd).unwrap();
     }
@@ -279,10 +277,7 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
     let cmd = ready(&mut sim, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::CityStrike {
-            city,
-            target: escort
-        })
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), escort))
     );
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().units().get(passenger).unwrap().hp, 1);

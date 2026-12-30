@@ -3,6 +3,7 @@
 use super::*;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{GovernorKind, GovernorPromotion, UnitClass};
+use c6_sim::combat::occupation::Action as Occupation;
 
 fn purchase(city: CityId, unit: UnitKind) -> Command {
     Command::City(CityOrder::PurchaseFaith { city, unit })
@@ -280,7 +281,7 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
         let before = sim.state().cities().get(city).unwrap().pressure_q8(ours);
         replay(
             &mut sim,
-            Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn)),
         );
         let city = sim.state().cities().get(city).unwrap();
         assert!(sim.state().units().get(victim).is_none());

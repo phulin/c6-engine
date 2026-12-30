@@ -8,7 +8,7 @@ use crate::state::{GameState, Unit};
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, DistrictRole};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Site {
     City(CityId),
     District(DistrictId),

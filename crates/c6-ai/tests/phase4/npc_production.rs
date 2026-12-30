@@ -2,6 +2,7 @@ use super::*;
 use c6_ai::NpcDriver;
 use c6_core::{CivicKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{CityState, CityStateCategory};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::ProductionItem;
 
 fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
@@ -482,7 +483,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                     assert!(item.unit().is_some_and(|k| sim.rules().unit(k).is_combat()));
                     bought = true;
                 }
-                Command::Combat(CombatOrder::CityStrike { city, target }) => {
+                Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)) => {
                     assert_eq!(refilled, [capital, next_city]);
                     assert_eq!((*city, *target), (capital, invader));
                     assert!(!shot);

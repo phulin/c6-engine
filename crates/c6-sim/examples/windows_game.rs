@@ -1319,12 +1319,18 @@ impl Game {
                 };
                 // The request names the city and target plot, even when
                 // the shot comes from its Encampment (Standard 346396).
-                use c6_sim::CombatOrder::{CityStrike, DistrictStrike};
-                let center = Command::Combat(CityStrike { city, target });
+                use c6_sim::CombatOrder;
+                let center = Command::Combat(CombatOrder::Strike(
+                    c6_sim::combat::strikes::Site::City(city),
+                    target,
+                ));
                 if self.sim.validate(actor, &center).is_err() {
                     let c = self.sim.state().cities().get(city).ok_or("missing city")?;
                     for &district in &c.districts {
-                        let shot = Command::Combat(DistrictStrike { district, target });
+                        let shot = Command::Combat(CombatOrder::Strike(
+                            c6_sim::combat::strikes::Site::District(district),
+                            target,
+                        ));
                         if self.sim.validate(actor, &shot).is_ok() {
                             return self.issue(actor, shot);
                         }
@@ -1553,13 +1559,19 @@ impl Game {
                     "UNITCOMMAND_PLUNDER_TRADE_ROUTE" => {
                         return self.issue(
                             actor,
-                            Command::Combat(c6_sim::CombatOrder::PlunderTradeRoute { unit }),
+                            Command::Combat(c6_sim::CombatOrder::Occupy(
+                                unit,
+                                c6_sim::combat::occupation::Action::Plunder,
+                            )),
                         );
                     }
                     "UNITCOMMAND_CONDEMN_HERETIC" => {
                         return self.issue(
                             actor,
-                            Command::Combat(c6_sim::CombatOrder::CondemnHeretic { unit }),
+                            Command::Combat(c6_sim::CombatOrder::Occupy(
+                                unit,
+                                c6_sim::combat::occupation::Action::Condemn,
+                            )),
                         );
                     }
                     _ => {}

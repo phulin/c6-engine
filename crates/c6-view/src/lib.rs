@@ -903,16 +903,8 @@ impl<'a> PlayerView<'a> {
             .then_some(action)
     }
 
-    pub fn can_condemn_heretic(&self, unit: UnitId) -> bool {
-        combat::occupation::Action::Condemn
-            .validate(self.world, self.actor, unit)
-            .is_ok()
-    }
-
-    pub fn can_plunder_trade_route(&self, unit: UnitId) -> bool {
-        combat::occupation::Action::Plunder
-            .validate(self.world, self.actor, unit)
-            .is_ok()
+    pub fn can_occupy(&self, unit: UnitId, action: combat::occupation::Action) -> bool {
+        action.validate(self.world, self.actor, unit).is_ok()
     }
 
     /// Revealed dig destinations in plot order, or center and successive

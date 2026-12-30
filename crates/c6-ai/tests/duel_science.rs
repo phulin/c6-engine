@@ -4,6 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ProjectKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, Leader};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::state::ProductionItem::*;
 use c6_sim::state::{Phase, VictoryKind};
 use c6_sim::{
@@ -407,11 +408,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         }
     }
     for (city, _) in v.owned_cities() {
-        if let Some(target) = v.iter_legal_city_strikes(city).next() {
-            return Some(Command::Combat(c6_sim::CombatOrder::CityStrike {
-                city,
+        if let Some(target) = v.iter_site_strikes(StrikeSite::City(city)).next() {
+            return Some(Command::Combat(c6_sim::CombatOrder::Strike(
+                StrikeSite::City(city),
                 target,
-            }));
+            )));
         }
     }
     if let Some(cmd) = units(sim, v, acted, launch_site.filter(|_| society)) {

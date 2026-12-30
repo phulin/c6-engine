@@ -4,6 +4,7 @@ use c6_rules::{
     GovernorKind::Victor,
     GovernorPromotion::{Embrasure, GarrisonCommander},
 };
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::combat::{self, CombatTarget, strikes::Site};
 use c6_sim::state::ProductionItem::{Building, District, Unit as Train};
 
@@ -36,11 +37,8 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
         let fort = w.state().board().district(plot(6)).unwrap();
         (city, fort, spawn(w, B, UnitKind::Infantry, 7))
     });
-    let city_shot = Command::Combat(CombatOrder::CityStrike { city, target });
-    let fort_shot = Command::Combat(CombatOrder::DistrictStrike {
-        district: fort,
-        target,
-    });
+    let city_shot = Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target));
+    let fort_shot = Command::Combat(CombatOrder::Strike(StrikeSite::District(fort), target));
     for n in [1, 0] {
         sim.execute(A, city_shot.clone()).unwrap();
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -143,8 +141,12 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
             for site in [Site::City(city), Site::District(fort)] {
                 assert_eq!(v.forecast_strike(site, target).is_some(), valid);
             }
-            assert_eq!(v.legal_city_strikes(city).contains(&target), valid);
-            let shot = Command::Combat(CombatOrder::CityStrike { city, target });
+            assert_eq!(
+                v.iter_site_strikes(StrikeSite::City(city))
+                    .any(|id| id == target),
+                valid
+            );
+            let shot = Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target));
             assert_eq!(sim.validate(A, &shot).is_ok(), valid);
             if valid {
                 sim.execute(A, shot).unwrap();

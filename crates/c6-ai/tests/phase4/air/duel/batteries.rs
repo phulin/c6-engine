@@ -2,6 +2,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_rules::{Feature, MilitaryFormation};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use combat::strikes::Site;
 
 fn kind(key: &str) -> UnitKind {
@@ -69,7 +70,10 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
     assert_eq!(f.visible_defense.interceptor, Some(ace));
     assert_eq!(f.combat.defender_strength, 90);
     assert!(f.from_interceptor > 0);
-    assert!(v.legal_city_strikes(city).contains(&ace));
+    assert!(
+        v.iter_site_strikes(StrikeSite::City(city))
+            .any(|id| id == ace)
+    );
     assert!(v.forecast_strike(Site::City(city), ship).is_none());
     let hit = v.forecast_strike(Site::City(city), ace).unwrap();
     assert_eq!(hit.defender_strength, 100 + 3 - 10);
@@ -77,7 +81,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
     rng.below(12);
     sim.execute(
         A,
-        Command::Combat(CombatOrder::CityStrike { city, target: ace }),
+        Command::Combat(CombatOrder::Strike(StrikeSite::City(city), ace)),
     )
     .unwrap();
     assert_eq!(sim.state().rng().gameplay, rng);
@@ -150,7 +154,10 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
         let mut rng = sim.state().rng().gameplay;
         let hit = combat::compute_damage(85, expected, rng.below(12) as i32, 100);
         let result = sim
-            .trace_decision(A, Command::Combat(CombatOrder::CityStrike { city, target }))
+            .trace_decision(
+                A,
+                Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
+            )
             .unwrap();
         assert!(result.iter().any(
             |e| matches!(e,c6_sim::Observation::CombatResolved{defender_damage,..} if *defender_damage==hit)
@@ -212,7 +219,7 @@ fn pillaged_center_cannot_fire_even_if_outer_defenses_remain() {
     assert!(
         sim.validate(
             A,
-            &Command::Combat(CombatOrder::CityStrike { city, target })
+            &Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target))
         )
         .is_err()
     );

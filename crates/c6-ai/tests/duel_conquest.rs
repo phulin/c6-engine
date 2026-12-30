@@ -4,6 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Leader};
+use c6_sim::combat::strikes::Site as StrikeSite;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_sim::{
@@ -413,19 +414,21 @@ impl Siege {
                     && v.distance(u.plot, c.plot) == 1
             });
         }
-        let shot = v.iter_legal_city_strikes(city).min_by_key(|&id| {
-            let u = sim.state().units().get(id).unwrap();
-            // Clear raiders first so they cannot reset the repair timer.
-            (u.owner == ROME, u.hp)
-        });
+        let shot = v
+            .iter_site_strikes(StrikeSite::City(city))
+            .min_by_key(|&id| {
+                let u = sim.state().units().get(id).unwrap();
+                // Clear raiders first so they cannot reset the repair timer.
+                (u.owner == ROME, u.hp)
+            });
         if let Some(target) = shot {
-            let site = c6_sim::combat::strikes::Site::City(city);
+            let site = StrikeSite::City(city);
             assert!(c.has_building(BuildingKind::AncientWalls) && c.outer_hp > 0);
             assert!(v.forecast_strike(site, target).is_some());
             let hp = sim.state().units().get(target).unwrap().hp;
             let events = issue(
                 sim,
-                Command::Combat(CombatOrder::CityStrike { city, target }),
+                Command::Combat(CombatOrder::Strike(StrikeSite::City(city), target)),
             );
             let remaining = sim
                 .state()
@@ -436,7 +439,12 @@ impl Siege {
                 c6_sim::Observation::CombatResolved { attacker, wall_damage: 0, defender_damage, .. }
                     if attacker.is_none() && (i32::from(hp) - defender_damage).max(0) == remaining
             )));
-            assert!(view(sim).iter_legal_city_strikes(city).next().is_none());
+            assert!(
+                view(sim)
+                    .iter_site_strikes(StrikeSite::City(city))
+                    .next()
+                    .is_none()
+            );
             self.shots += 1;
         }
     }

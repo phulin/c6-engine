@@ -1,6 +1,7 @@
 //! Reciprocal traffic in the seed-one Duel. The ballot must distinguish
 //! the routes it recalls from the fresh orders it prohibits.
 use super::*;
+use crate::combat::occupation::Action as Occupation;
 use crate::state::congress::{Issue, Resolution, Target, Vote};
 use c6_core::{BuildingKind, UnitKind};
 
@@ -208,7 +209,7 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     let mut sim = checkpoint(w.state());
     sim.execute(
         CHINA,
-        Command::Combat(CombatOrder::PlunderTradeRoute { unit }),
+        Command::Combat(CombatOrder::Occupy(unit, Occupation::Plunder)),
     )
     .unwrap();
     let s = sim.state();
