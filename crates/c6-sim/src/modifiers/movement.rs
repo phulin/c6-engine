@@ -1,21 +1,5 @@
 use super::*;
 
-// The start-movement effect uses the diplomacy territory category even at peace.
-// The unit requirement instead tests war with the plot owner.
-pub(super) fn enemy_territory(state: &GameState, ctx: &EvalContext, pred: &Predicate) -> bool {
-    let projected = if matches!(pred, Predicate::AtWarWithPlotOwner) {
-        ctx.plot.at_war
-    } else {
-        ctx.plot.enemy
-    };
-    projected.unwrap_or_else(|| {
-        ctx.plot
-            .id
-            .and_then(|plot| state.board().owner(plot))
-            .is_some_and(|id| state.is_at_war(ctx.player, id))
-    })
-}
-
 /// A turn can begin in any diplomatic territory, with or without vegetation.
 /// Only friendly territory can be owned by the unit's player.
 #[derive(Clone, Copy)]
@@ -119,10 +103,9 @@ pub(crate) fn movement_bonuses(
     total
 }
 
-pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts, pred: &Predicate) -> bool {
+pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
     let b = state.board();
-    let (hills, feature) = c
-        .observer
+    c.observer
         .and_then(|id| state.players().get(id))
         .map_or_else(
             || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
@@ -130,13 +113,7 @@ pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts, pred: &Predic
                 let m = observer.remembered[c.defender_plot.index()];
                 (m.hills, m.feature)
             },
-        );
-    match pred {
-        Predicate::CombatOnHills => hills,
-        Predicate::CombatInWoods => feature == c6_rules::Feature::Woods,
-        Predicate::CombatOnRoughTerrain => hills || feature.vegetation(),
-        _ => unreachable!(),
-    }
+        )
 }
 
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both
