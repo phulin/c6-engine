@@ -9,7 +9,6 @@ pub fn predicate_matches(
     let city = || ctx.city.get(state);
     let unit = || ctx.unit.get(state);
     let player = || ctx.player_in(state);
-    let definition = || ctx.unit.kind(state).map(|kind| rules.unit(kind));
     let plot = ctx.plot.id;
     let combat = ctx.combat.as_ref();
     match pred {
@@ -143,12 +142,6 @@ pub fn predicate_matches(
             .is_some_and(|p| p.ages.age.is_golden() && p.ages.dedications.contains(*d as usize)),
         HasCapital => player().is_some_and(|p| p.capital.is_some()),
         AtWar => !state.diplomacy().war_mask(ctx.player).is_empty(),
-        // HasGovernmentTierBuilding checks possession, not operability.
-        HasGovernmentBuildingTier(tier) => city().is_some_and(|c| {
-            c.buildings
-                .iter_ones()
-                .any(|i| rules.buildings[i].government_tier == *tier)
-        }),
         HasTech(tech) => player().is_some_and(|p| p.has_tech(*tech)),
         HasCivic(civic) => player().is_some_and(|p| p.has_civic(*civic)),
         // PlayerIsSuzerainOfX checks the actual envoy leader, independently
@@ -164,18 +157,29 @@ pub fn predicate_matches(
         Work(kind) => ctx.city.work == Some(*kind),
         CityIndustry(effect) => resources::industry(rules, state, ctx, *effect, false),
         CityCorporation(effect) => resources::industry(rules, state, ctx, Some(*effect), true),
-        CityProduct(product) => city().is_some_and(|c| {
-            c.owner == ctx.player
-                && c.works
-                    .iter()
-                    .any(|w| matches!(w.kind, c6_rules::WorkKind::Product(k, _) if k == *product))
-        }),
-        OwnedFeatureWithinThree(feature) => city().is_some_and(|c| {
-            let b = state.board();
-            b.geometry()
-                .city_plots(c.plot)
-                .any(|p| b.owner(p) == Some(c.owner) && b.feature(p) == *feature)
-        }),
+        CityProduct(_)
+        | OwnedFeatureWithinThree(_)
+        | HasGovernmentBuildingTier(_)
+        | DistrictNearShallowWater(_)
+        | FounderWorshipBuilding
+        | HasWorshipBuilding
+        | FoundedByAnotherPlayer
+        | FoundedCoastalHomeContinent
+        | ForeignContinentCity
+        | CityOnCoast
+        | SpecialtyDistricts(_)
+        | PopulationAtLeast(_)
+        | HasGarrison
+        | CityPowered
+        | NoSpecialtyDistrict
+        | RiverHolySite
+        | CityLoyalty { .. }
+        | HasDistrict(_)
+        | HasExactBuilding(_)
+        | HasBuilding(_)
+        | IncomingTradeBonus(_) => {
+            city().is_some_and(|c| city_matches(rules, state, ctx.player, c, pred))
+        }
         HasWorldWonder => ctx.city.id.is_some_and(|city| {
             rules
                 .wonders
@@ -186,60 +190,9 @@ pub fn predicate_matches(
             .city
             .id
             .is_some_and(|city| crate::progression::parks::has_tourism(rules, state, city)),
-        DistrictNearShallowWater(kind) => city().is_some_and(|city| {
-            city.districts
-                .iter()
-                .filter_map(|&id| state.districts().get(id))
-                .any(|d| {
-                    d.completed
-                        && !d.pillaged
-                        && (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
-                        && state
-                            .board()
-                            .geometry()
-                            .neighbors_raw(d.plot)
-                            .into_iter()
-                            .filter_map(|p| p.into_option())
-                            .any(|p| state.board().terrain(p) == c6_rules::Terrain::Coast)
-                })
-        }),
-        FounderWorshipBuilding => city().is_some_and(|c| {
-            c.majority_religion()
-                .and_then(|id| state.religions().get(id))
-                .filter(|r| r.founder == c.owner)
-                .and_then(|r| r.worship)
-                .and_then(|id| rules.belief(id).worship_building)
-                .is_some_and(|b| c.has_building(b))
-        }),
-        HasWorshipBuilding => city().is_some_and(|c| {
-            c.buildings
-                .iter_ones()
-                .any(|i| rules.buildings[i].worship && !c.pillaged_buildings.contains(i))
-        }),
-        FoundedByAnotherPlayer => city().is_some_and(|c| c.original_owner != c.owner),
-        FoundedCoastalHomeContinent => city().is_some_and(|c| {
-            c.owner == c.original_owner
-                && state.board().is_coastal_land(c.plot)
-                && state.players().get(c.owner).is_some_and(|p| {
-                    p.home_continent.or_else(|| {
-                        state
-                            .cities()
-                            .get(p.original_capital)
-                            .map(|home| state.board().continent(home.plot))
-                    }) == Some(state.board().continent(c.plot))
-                })
-        }),
-        ForeignContinentCity => city().is_some_and(|c| {
-            state.players().get(c.owner).is_some_and(|p| {
-                state.cities().get(p.capital).is_some()
-                    && p.home_continent
-                        .is_some_and(|home| home != state.board().continent(c.plot))
-            })
-        }),
         CityTerrainCount(..) | CityCapitalDistance(..) | UnitNearCapital(_) => {
             plots::location(state, ctx, pred)
         }
-        CityOnCoast => city().is_some_and(|c| state.board().is_coastal_land(c.plot)),
         HappyCity => ctx
             .city
             .id
@@ -270,23 +223,7 @@ pub fn predicate_matches(
             .city
             .id
             .is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),
-        SpecialtyDistricts(n) => city().is_some_and(|c| {
-            c.districts
-                .iter()
-                .filter_map(|&id| state.districts().get(id))
-                .filter(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
-                .take(*n as usize)
-                .count()
-                == *n as usize
-        }),
-        PopulationAtLeast(n) => city().is_some_and(|c| c.population >= *n),
         AdjacencyAtLeast(n) => ctx.city.adjacency >= *n,
-        HasGarrison => city().is_some_and(|c| {
-            crate::economy::center_arrival(state, c).is_some()
-                || crate::economy::garrisons(rules, state, c, None)
-                    .next()
-                    .is_some()
-        }),
         ProducingBuildingIn(_)
         | ProducingWeaponProject
         | ProducingWalls
@@ -296,31 +233,11 @@ pub fn predicate_matches(
         | ProducingDistrictType(_)
         | ProducingNearRiver
         | WonderEraBetween(_, _) => ctx.city.producing(rules, state, pred),
-        CityPowered => {
-            city().is_some_and(|c| crate::economy::power::fully_powered(rules, state, c))
-        }
-        // City Patron Goddess sets MustBeFunctioning=false on its inverse
-        // requirement. Pillaging the first district cannot restore the bonus.
-        NoSpecialtyDistrict => city().is_some_and(|c| {
-            !c.districts
-                .iter()
-                .filter_map(|&id| state.districts().get(id))
-                .any(|d| d.completed && rules.district(d.kind).specialty)
-        }),
-        RiverHolySite => city().is_some_and(|c| {
-            c.districts
-                .iter()
-                .filter_map(|&id| state.districts().get(id))
-                .any(|d| {
-                    d.completed
-                        && !d.pillaged
-                        && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
-                        && state.board().has_any_river(d.plot)
-                })
-        }),
         DistrictRole(role) => plot.is_some_and(|plot| {
             let kind = match ctx.city.production {
-                Some(crate::state::ProductionItem::District { kind, plot: site }) if site == plot => {
+                Some(crate::state::ProductionItem::District { kind, plot: site })
+                    if site == plot =>
+                {
                     Some(kind)
                 }
                 _ => state
@@ -331,52 +248,36 @@ pub fn predicate_matches(
             };
             kind.is_some_and(|k| rules.district(k).role == *role)
         }),
-        CityLoyalty { min, max } => city().is_some_and(|c| (*min..=*max).contains(&c.loyalty)),
         IsCapital => ctx
             .city
             .id
             .is_some_and(|cid| player().is_some_and(|p| p.capital == cid)),
-        HasDistrict(kind) => city().is_some_and(|c| {
-            c.districts.iter().any(|&did| {
-                state.districts().get(did).is_some_and(|d| {
-                    (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
-                        && d.completed
-                        && !d.pillaged
-                })
-            })
-        }),
-        HasExactBuilding(kind) => city().is_some_and(|c| c.has_operating_building(*kind)),
-        HasBuilding(kind) => city().is_some_and(|c| {
-            c.has_operating_building(*kind)
-                || rules
-                    .leader(player().and_then(|p| p.leader))
-                    .is_some_and(|l| c.has_operating_building(l.building(*kind)))
-        }),
-
         // Plots
         OnOrAdjacentToCoast => plot
             .or_else(|| city().map(|c| c.plot))
             .is_some_and(|p| on_or_adjacent_to_coast(state, p)),
-        VisibleResource => plot.is_some_and(|plot| {
-            player().is_some_and(|player| {
-                crate::visibility::live_resource_report(rules, state, player, plot).is_some()
-            })
-        }),
-        NearbyFriendlyUnit(kind) => {
-            plot.is_some_and(|p| {
-                state.units().iter().any(|(_, u)| {
-                    u.kind == *kind
-                        && state.board().geometry().distance(p, u.plot) <= 1
-                        && (u.owner == ctx.player
-                            || state
-                                .living_allies(ctx.player)
-                                .any(|(ally, _)| ally == u.owner)
-                            || (state.players().get(u.owner).is_some_and(|other| {
-                                other.kind == crate::state::PlayerKind::CityState
-                            }) && state.suzerain(u.owner) == Some(ctx.player)))
-                })
-            })
-        }
+        VisibleResource
+        | NearbyFriendlyUnit(_)
+        | AdjacentFeature(_)
+        | AdjacentTerrain(_)
+        | AdjacentNaturalWonder
+        | AdjacentOwnedWonder
+        | AppealAtLeast(_)
+        | AdjacentDistrict(_)
+        | NearHolySite(_)
+        | OnRiver
+        | ReplacingImprovement(_)
+        | Improvement(_)
+        | FreshWater
+        | PlotResource(_)
+        | ImprovedResource(_)
+        | Terrain(_)
+        | OldGrowthWoods
+        | PassableFeature
+        | Feature(_)
+        | Hills
+        | HasNotImproved
+        | UnitFlanked => plot.is_some_and(|p| plot_matches(rules, state, ctx.player, p, pred)),
         InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
             ctx.city
                 .id
@@ -393,65 +294,6 @@ pub fn predicate_matches(
                         && state.board().geometry().distance(p, c.plot) <= *range
                 })
             }),
-        AdjacentFeature(_) | AdjacentTerrain(_) | AdjacentNaturalWonder | AdjacentOwnedWonder => {
-            plot.is_some_and(|plot| {
-                let b = state.board();
-                b.geometry()
-                    .neighbors_raw(plot)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .any(|n| match pred {
-                        AdjacentFeature(f) => b.feature(n) == *f,
-                        AdjacentTerrain(t) => b.terrain(n) == *t,
-                        AdjacentNaturalWonder => b.natural_wonder(n).is_some(),
-                        AdjacentOwnedWonder => {
-                            // PlotAdjacentToWonder tests damage on the internal
-                            // district, which survives pillage of the building.
-                            b.owner(plot) == b.owner(n) && state.completed_wonder_at(n).is_some()
-                        }
-                        _ => unreachable!(),
-                    })
-            })
-        }
-        AppealAtLeast(n) => {
-            plot.is_some_and(|p| crate::progression::parks::appeal(rules, state, p) >= *n)
-        }
-        AdjacentDistrict(kind) => plot.is_some_and(|plot| {
-            state
-                .board()
-                .geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(|p| p.into_option())
-                .filter_map(|p| {
-                    state
-                        .board()
-                        .district(p)
-                        .and_then(|id| state.districts().get(id))
-                })
-                .any(|d| {
-                    d.completed
-                        && !d.pillaged
-                        && (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
-                })
-        }),
-        NearHolySite(radius) => plot.is_some_and(|plot| {
-            state
-                .board()
-                .geometry()
-                .in_radius(plot, *radius)
-                .filter_map(|(p, _)| {
-                    state
-                        .board()
-                        .district(p)
-                        .and_then(|id| state.districts().get(id))
-                })
-                .any(|d| {
-                    d.completed
-                        && !d.pillaged
-                        && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
-                })
-        }),
         // XP2 tests the battlefield. Attacking inland from a coastal
         // tile does not grant Hojo's bonus (Standard 80811).
         NearCoast => combat
@@ -462,30 +304,8 @@ pub fn predicate_matches(
                 state.board().is_coastal_land(p)
                     || state.board().terrain(p) == c6_rules::Terrain::Coast
             }),
-        OnRiver => plot.is_some_and(|p| state.board().has_any_river(p)),
         FriendlyTerritory => ctx.plot.friendly_to(state, ctx.player),
         EnemyTerritory | AtWarWithPlotOwner => movement::enemy_territory(state, ctx, pred),
-        // Site replacement checks the old type even when pillaged.
-        ReplacingImprovement(kind) => {
-            plot.and_then(|p| state.board().improvement(p)) == Some(*kind)
-        }
-        Improvement(kind) => plot.is_some_and(|plot| {
-            state.board().improvement(plot) == Some(*kind)
-                && !state.board().is_improvement_pillaged(plot)
-        }),
-        FreshWater => plot.is_some_and(|p| state.board().has_fresh_water(p)),
-        PlotResource(kind) => plot.and_then(|p| state.board().resource(p)) == Some(*kind),
-        ImprovedResource(class) => plot.is_some_and(|plot| {
-            let b = state.board();
-            b.improvement(plot).is_some()
-                && !b.is_improvement_pillaged(plot)
-                && b.resource(plot).is_some_and(|id| {
-                    let res = rules.resource(id);
-                    res.class == *class
-                        && ((res.reveal_tech.is_none() && res.reveal_civic.is_none())
-                            || player().is_some_and(|p| state.sees_resource(p, res)))
-                })
-        }),
         FollowsFoundedReligion | ForeignCityFollowingReligion => ctx
             // UnitNearReligiousCity follows the subject's position, including
             // a projected defender. CLASS_RELIGIOUS excludes Inquisitors.
@@ -512,20 +332,6 @@ pub fn predicate_matches(
                     && c.majority_religion()
                         .is_some_and(|rid| player().is_some_and(|p| p.religion == Some(rid)))
             }),
-        Terrain(t) => plot.is_some_and(|p| state.board().terrain(p) == *t),
-        OldGrowthWoods => plot.is_some_and(|p| {
-            state.board().feature(p) == c6_rules::Feature::Woods
-                && !state.board().has_feature_been_added(p)
-                && player()
-                    .is_some_and(|player| crate::economy::actions::can_plant_woods(rules, player))
-        }),
-        PassableFeature => plot.is_some_and(|p| {
-            let b = state.board();
-            b.has_feature(p) && (b.is_passable_land(p) || b.is_navigable_water(p))
-        }),
-        Feature(f) => plot.is_some_and(|p| state.board().feature(p) == *f),
-        Hills => plot.is_some_and(|p| state.board().is_hills(p)),
-
         // Units
         IndustryUnit(effect) => ctx.unit.target.is_some_and(|kind| {
             rules
@@ -557,20 +363,11 @@ pub fn predicate_matches(
             .unit
             .id
             .is_some_and(|id| state.diplomacy().is_levied(id)),
-        HasNotImproved => plot.is_some_and(|p| state.board().improvement(p).is_none()),
-        UnitType(k) => ctx.unit.target.or_else(|| unit().map(|u| u.kind)) == Some(*k),
-        Builder | Settler => ctx
-            .unit
-            .target
-            .or_else(|| unit().map(|u| u.kind))
-            .is_some_and(|kind| {
-                let flags = rules.unit(kind).flags;
-                if matches!(pred, Builder) {
-                    flags.can_improve
-                } else {
-                    flags.can_found_city
-                }
-            }),
+        UnitType(k) => ctx.unit.kind(state) == Some(*k),
+        Builder | Settler | CombatUnit | UnitDomain(_) | AbilityTags(_) | CavalryAbilityClass
+        | UnitClass(_) | PromotionClass(_) | UnitEraAtMost(_) => {
+            ctx.unit.matches(rules, state, ctx.player, pred)
+        }
         UnitOnVegetation { owned } => movement::unit_ground(state, ctx) == Some((true, *owned)),
         SpreadsReligion => unit().is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
         Formation(rank) => {
@@ -583,85 +380,35 @@ pub fn predicate_matches(
             .target
             .is_some_and(|k| rules.unit(k).formation != c6_rules::FormationClass::Civilian),
         Embarked => unit().is_some_and(|u| u.embarked),
-        CombatUnit => definition().is_some_and(|u| u.is_combat()),
-        UnitDomain(domain) => definition().is_some_and(|u| u.domain == *domain),
-        AbilityTags(tags) => definition().is_some_and(|u| u.flags.ability_tags.matches(*tags)),
-        CavalryAbilityClass => definition().is_some_and(|u| u.cavalry_ability_class()),
-        UnitClass(class) => definition().is_some_and(|u| u.class == *class),
-        PromotionClass(class) => definition().is_some_and(|u| u.promotion_class == *class),
         TrainingClass { class, first, last } => ctx.unit.target.is_some_and(|kind| {
             let d = rules.unit(kind);
             d.promotion_class == *class
                 && (*first..=*last).contains(&d.training_era(state.start_era()))
         }),
-        UnitEraAtMost(era) => {
-            let kind = ctx.unit.kind(state);
-            kind.is_some_and(|k| crate::combat::unit_era(state, ctx.player, rules.unit(k)) <= *era)
-        }
-        // PlotUnitFlanked tests different owners, including neutral combatants.
-        UnitFlanked => plot.is_some_and(|plot| {
-            state
-                .units()
-                .iter()
-                .filter(|(_, other)| {
-                    let d = rules.unit(other.kind);
-                    other.owner != ctx.player
-                        && other.hp > 0
-                        && d.on_primary_layer()
-                        && d.is_combat()
-                        && state.board().geometry().distance(plot, other.plot) == 1
-                })
-                .nth(1)
-                .is_some()
-        }),
-
         // Combat
-        OpponentAge(age) => combat
-            .and_then(|f| f.opponent_owner)
-            .and_then(|o| state.players().get(o))
-            .is_some_and(|p| p.ages.age == *age),
-        OpponentMinor => combat
-            .and_then(|f| f.opponent_owner)
-            .and_then(|o| state.players().get(o))
-            .is_some_and(|p| p.kind == PlayerKind::CityState),
-        OpponentEraAtLeast(era) => combat
-            .and_then(|c| c.opponent_era)
-            .is_some_and(|e| e >= *era),
-        CombatInFriendlyTerritory => combat.is_some_and(|c| {
-            use crate::movement::borders::{Territory, territory_of};
-            let owner = c.owner_at(state, c.defender_plot);
-            territory_of(state, ctx.player, owner) == Territory::Friendly
-        }),
-        CombatNearOwned(radius) => combat.is_some_and(|c| {
-            state
-                .board()
-                .geometry()
-                .neighborhood(c.defender_plot, *radius)
-                .any(|p| c.owner_at(state, p) == Some(ctx.player))
-        }),
-        CombatAttacking => combat.is_some_and(|c| c.attacking),
-        CombatDefending => combat.is_some_and(|c| !c.attacking),
-        CombatMethod(m) => combat.is_some_and(|c| c.method == Some(*m)),
-        CombatVsAntiAir => combat.is_some_and(|c| c.opponent_anti_air),
-        CombatVsUnitClass(cls) => combat.is_some_and(|c| c.opponent_class == Some(*cls)),
-        CombatVsStrongerUnit => combat.is_some_and(|c| c.opponent_is_stronger),
-        CombatVsCityOrDistrict => combat.is_some_and(|c| c.opponent_is_site),
-        CombatVsDomain(d) => combat.is_some_and(|c| c.opponent_domain == Some(*d)),
-        CombatVsFortified => combat.is_some_and(|c| c.opponent_fortified),
-        CombatVsWounded => combat.is_some_and(|c| c.opponent_is_wounded),
-        CombatOnRoughTerrain | CombatOnHills | CombatInWoods => {
-            combat.is_some_and(|c| movement::combat_ground(state, *c, pred))
-        }
+        OpponentAge(_)
+        | OpponentMinor
+        | OpponentEraAtLeast(_)
+        | CombatInFriendlyTerritory
+        | CombatNearOwned(_)
+        | CombatAttacking
+        | CombatDefending
+        | CombatMethod(_)
+        | CombatVsAntiAir
+        | CombatVsUnitClass(_)
+        | CombatVsStrongerUnit
+        | CombatVsCityOrDistrict
+        | CombatVsDomain(_)
+        | CombatVsFortified
+        | CombatVsWounded
+        | CombatOnRoughTerrain
+        | CombatOnHills
+        | CombatInWoods
+        | AttackerOnDefensiveImprovement
+        | CombatVsBarbarian => combat.is_some_and(|c| c.matches(rules, state, ctx.player, pred)),
         CombatOnDistrictOrCity | DefenderOnDistrict | DefenderOnDefensibleDistrict => {
             combat_district(rules, state, ctx, pred)
         }
-        AttackerOnDefensiveImprovement => combat.is_some_and(|c| {
-            let b = state.board();
-            !b.is_improvement_pillaged(c.attacker_plot)
-                && b.improvement(c.attacker_plot)
-                    .is_some_and(|k| rules.improvement(k).defense_bonus >= 1)
-        }),
-        CombatVsBarbarian => combat.is_some_and(|c| c.opponent_is_barbarian),
 
         // Trade
         AlliedRoute
@@ -672,7 +419,6 @@ pub fn predicate_matches(
         | Alliance(_) => {
             TradeContext::resolve(state, ctx).is_some_and(|trade| trade.matches(state, pred))
         }
-        IncomingTradeBonus(level) => city().is_some_and(|c| c.incoming_trade_bonuses >= *level),
         CulturalAllianceRoute => ctx.city.id.is_some_and(|city| {
             state
                 .ally_at_level(ctx.player, c6_rules::Alliance::Cultural, 2)
@@ -700,7 +446,295 @@ pub fn predicate_matches(
     }
 }
 
+fn city_matches(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+    c: &crate::state::City,
+    pred: &Predicate,
+) -> bool {
+    use Predicate::*;
+    let b = state.board();
+    let completed = || {
+        c.districts
+            .iter()
+            .filter_map(|&id| state.districts().get(id))
+            .filter(|d| d.completed)
+    };
+    let operating = || completed().filter(|d| !d.pillaged);
+    let is_kind = |actual, kind| actual == kind || rules.district(actual).replaces == Some(kind);
+    match pred {
+        // HasGovernmentTierBuilding checks possession, not operability.
+        HasGovernmentBuildingTier(tier) => c
+            .buildings
+            .iter_ones()
+            .any(|i| rules.buildings[i].government_tier == *tier),
+        CityProduct(product) => {
+            c.owner == owner
+                && c.works
+                    .iter()
+                    .any(|w| matches!(w.kind, c6_rules::WorkKind::Product(k, _) if k == *product))
+        }
+        OwnedFeatureWithinThree(feature) => b
+            .geometry()
+            .city_plots(c.plot)
+            .any(|p| b.owner(p) == Some(c.owner) && b.feature(p) == *feature),
+        DistrictNearShallowWater(kind) => operating().any(|d| {
+            is_kind(d.kind, *kind)
+                && b.geometry()
+                    .neighbors_raw(d.plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .any(|p| b.terrain(p) == c6_rules::Terrain::Coast)
+        }),
+        FounderWorshipBuilding => c
+            .majority_religion()
+            .and_then(|id| state.religions().get(id))
+            .filter(|r| r.founder == c.owner)
+            .and_then(|r| r.worship)
+            .and_then(|id| rules.belief(id).worship_building)
+            .is_some_and(|b| c.has_building(b)),
+        HasWorshipBuilding => c
+            .buildings
+            .iter_ones()
+            .any(|i| rules.buildings[i].worship && !c.pillaged_buildings.contains(i)),
+        FoundedByAnotherPlayer => c.original_owner != c.owner,
+        FoundedCoastalHomeContinent => {
+            c.owner == c.original_owner
+                && b.is_coastal_land(c.plot)
+                && state.players().get(c.owner).is_some_and(|p| {
+                    p.home_continent.or_else(|| {
+                        state
+                            .cities()
+                            .get(p.original_capital)
+                            .map(|home| b.continent(home.plot))
+                    }) == Some(b.continent(c.plot))
+                })
+        }
+        ForeignContinentCity => state.players().get(c.owner).is_some_and(|p| {
+            state.cities().get(p.capital).is_some()
+                && p.home_continent
+                    .is_some_and(|home| home != b.continent(c.plot))
+        }),
+        CityOnCoast => b.is_coastal_land(c.plot),
+        SpecialtyDistricts(n) => {
+            operating()
+                .filter(|d| rules.district(d.kind).specialty)
+                .take(*n as usize)
+                .count()
+                == *n as usize
+        }
+        PopulationAtLeast(n) => c.population >= *n,
+        HasGarrison => {
+            crate::economy::center_arrival(state, c).is_some()
+                || crate::economy::garrisons(rules, state, c, None)
+                    .next()
+                    .is_some()
+        }
+        CityPowered => crate::economy::power::fully_powered(rules, state, c),
+        // City Patron Goddess sets MustBeFunctioning=false on its inverse
+        // requirement. Pillaging the first district cannot restore the bonus.
+        NoSpecialtyDistrict => !completed().any(|d| rules.district(d.kind).specialty),
+        RiverHolySite => operating().any(|d| {
+            rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+                && b.has_any_river(d.plot)
+        }),
+        CityLoyalty { min, max } => (*min..=*max).contains(&c.loyalty),
+        HasDistrict(kind) => operating().any(|d| is_kind(d.kind, *kind)),
+        HasExactBuilding(kind) => c.has_operating_building(*kind),
+        HasBuilding(kind) => {
+            c.has_operating_building(*kind)
+                || rules
+                    .leader(state.players().get(owner).and_then(|p| p.leader))
+                    .is_some_and(|l| c.has_operating_building(l.building(*kind)))
+        }
+
+        IncomingTradeBonus(level) => c.incoming_trade_bonuses >= *level,
+        _ => unreachable!(),
+    }
+}
+
+fn plot_matches(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+    plot: PlotId,
+    pred: &Predicate,
+) -> bool {
+    use Predicate::*;
+    let b = state.board();
+    let neighbors = || {
+        b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+    };
+    let active_district = |p| {
+        b.district(p)
+            .and_then(|id| state.districts().get(id))
+            .filter(|d| d.completed && !d.pillaged)
+    };
+    match pred {
+        VisibleResource => state.players().get(owner).is_some_and(|player| {
+            crate::visibility::live_resource_report(rules, state, player, plot).is_some()
+        }),
+        NearbyFriendlyUnit(kind) => {
+            state.units().iter().any(|(_, u)| {
+                u.kind == *kind
+                    && b.geometry().distance(plot, u.plot) <= 1
+                    && (u.owner == owner
+                        || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
+                        || (state.players().get(u.owner).is_some_and(|other| {
+                            other.kind == crate::state::PlayerKind::CityState
+                        }) && state.suzerain(u.owner) == Some(owner)))
+            })
+        }
+        AdjacentFeature(f) => neighbors().any(|p| b.feature(p) == *f),
+        AdjacentTerrain(t) => neighbors().any(|p| b.terrain(p) == *t),
+        AdjacentNaturalWonder => neighbors().any(|p| b.natural_wonder(p).is_some()),
+        // The internal wonder district survives pillage of the building.
+        AdjacentOwnedWonder => neighbors()
+            .any(|p| b.owner(plot) == b.owner(p) && state.completed_wonder_at(p).is_some()),
+        AppealAtLeast(n) => crate::progression::parks::appeal(rules, state, plot) >= *n,
+        AdjacentDistrict(kind) => neighbors()
+            .filter_map(active_district)
+            .any(|d| d.kind == *kind || rules.district(d.kind).replaces == Some(*kind)),
+        NearHolySite(radius) => b
+            .geometry()
+            .in_radius(plot, *radius)
+            .filter_map(|(p, _)| active_district(p))
+            .any(|d| rules.district(d.kind).role == c6_rules::DistrictRole::HolySite),
+        OnRiver => b.has_any_river(plot),
+        // Site replacement checks the old type even when pillaged.
+        ReplacingImprovement(kind) => b.improvement(plot) == Some(*kind),
+        Improvement(kind) => b.improvement(plot) == Some(*kind) && !b.is_improvement_pillaged(plot),
+        FreshWater => b.has_fresh_water(plot),
+        PlotResource(kind) => b.resource(plot) == Some(*kind),
+        ImprovedResource(class) => {
+            b.improvement(plot).is_some()
+                && !b.is_improvement_pillaged(plot)
+                && b.resource(plot).is_some_and(|id| {
+                    let res = rules.resource(id);
+                    res.class == *class
+                        && ((res.reveal_tech.is_none() && res.reveal_civic.is_none())
+                            || state
+                                .players()
+                                .get(owner)
+                                .is_some_and(|p| state.sees_resource(p, res)))
+                })
+        }
+        Terrain(t) => b.terrain(plot) == *t,
+        OldGrowthWoods => {
+            b.feature(plot) == c6_rules::Feature::Woods
+                && !b.has_feature_been_added(plot)
+                && state
+                    .players()
+                    .get(owner)
+                    .is_some_and(|player| crate::economy::actions::can_plant_woods(rules, player))
+        }
+        PassableFeature => {
+            b.has_feature(plot) && (b.is_passable_land(plot) || b.is_navigable_water(plot))
+        }
+        Feature(f) => b.feature(plot) == *f,
+        Hills => b.is_hills(plot),
+
+        HasNotImproved => b.improvement(plot).is_none(),
+        // PlotUnitFlanked tests different owners, including neutral combatants.
+        UnitFlanked => state
+            .units()
+            .iter()
+            .filter(|(_, other)| {
+                let d = rules.unit(other.kind);
+                other.owner != owner
+                    && other.hp > 0
+                    && d.on_primary_layer()
+                    && d.is_combat()
+                    && b.geometry().distance(plot, other.plot) == 1
+            })
+            .nth(1)
+            .is_some(),
+
+        _ => unreachable!(),
+    }
+}
+
+impl UnitContext {
+    fn matches(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        player: PlayerId,
+        pred: &Predicate,
+    ) -> bool {
+        use Predicate::*;
+        let Some(kind) = self.kind(state) else {
+            return false;
+        };
+        let u = rules.unit(kind);
+        match pred {
+            Builder => u.flags.can_improve,
+            Settler => u.flags.can_found_city,
+            CombatUnit => u.is_combat(),
+            UnitDomain(domain) => u.domain == *domain,
+            AbilityTags(tags) => u.flags.ability_tags.matches(*tags),
+            CavalryAbilityClass => u.cavalry_ability_class(),
+            UnitClass(class) => u.class == *class,
+            PromotionClass(class) => u.promotion_class == *class,
+            UnitEraAtMost(era) => crate::combat::unit_era(state, player, u) <= *era,
+            _ => unreachable!(),
+        }
+    }
+}
+
 impl CombatEvalFacts {
+    fn matches(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        player: PlayerId,
+        pred: &Predicate,
+    ) -> bool {
+        use Predicate::*;
+        let opponent = || self.opponent_owner.and_then(|o| state.players().get(o));
+        match pred {
+            OpponentAge(age) => opponent().is_some_and(|p| p.ages.age == *age),
+            OpponentMinor => opponent().is_some_and(|p| p.kind == PlayerKind::CityState),
+            OpponentEraAtLeast(era) => self.opponent_era.is_some_and(|e| e >= *era),
+            CombatInFriendlyTerritory => {
+                use crate::movement::borders::{Territory, territory_of};
+                let owner = self.owner_at(state, self.defender_plot);
+                territory_of(state, player, owner) == Territory::Friendly
+            }
+            CombatNearOwned(radius) => state
+                .board()
+                .geometry()
+                .neighborhood(self.defender_plot, *radius)
+                .any(|p| self.owner_at(state, p) == Some(player)),
+            CombatAttacking => self.attacking,
+            CombatDefending => !self.attacking,
+            CombatMethod(m) => self.method == Some(*m),
+            CombatVsAntiAir => self.opponent_anti_air,
+            CombatVsUnitClass(cls) => self.opponent_class == Some(*cls),
+            CombatVsStrongerUnit => self.opponent_is_stronger,
+            CombatVsCityOrDistrict => self.opponent_is_site,
+            CombatVsDomain(d) => self.opponent_domain == Some(*d),
+            CombatVsFortified => self.opponent_fortified,
+            CombatVsWounded => self.opponent_is_wounded,
+            CombatOnRoughTerrain | CombatOnHills | CombatInWoods => {
+                movement::combat_ground(state, *self, pred)
+            }
+            AttackerOnDefensiveImprovement => {
+                let b = state.board();
+                !b.is_improvement_pillaged(self.attacker_plot)
+                    && b.improvement(self.attacker_plot)
+                        .is_some_and(|k| rules.improvement(k).defense_bonus >= 1)
+            }
+            CombatVsBarbarian => self.opponent_is_barbarian,
+
+            _ => unreachable!(),
+        }
+    }
+
     fn owner_at(&self, state: &GameState, plot: PlotId) -> Option<PlayerId> {
         if let Some(observer) = self.observer.and_then(|id| state.players().get(id)) {
             observer
