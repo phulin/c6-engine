@@ -401,7 +401,7 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     }
     let def = r.unit(u.kind);
     if s.units().iter().any(|(_, other)| {
-        if other.id == u.id || crate::combat::air::position(r, s, other) != p {
+        if other.id == u.id || other.plot != p {
             return false;
         }
         let occupied = r.unit(other.kind);
@@ -435,7 +435,7 @@ pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
     permitted(r, s, u, &m, p)
         && !s.units().iter().any(|(_, v)| {
             v.owner != u.owner
-                && crate::combat::air::position(r, s, v) == p
+                && v.plot == p
                 && !r.unit(v.kind).flags.spy
                 && r.unit(v.kind).layer_mask() == r.unit(u.kind).layer_mask()
         })

@@ -127,7 +127,6 @@ impl SpatialQueries<'_> {
                 continue;
             };
             let mut preview = *u;
-            preview.plot = combat::air::position(self.rules, self.state, u);
             if next {
                 preview.has_moved = false;
                 preview.movement = crate::movement::formation_allowance(

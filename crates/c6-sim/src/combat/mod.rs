@@ -263,10 +263,7 @@ pub(crate) fn prepare_attack_from(
     {
         return Err(CombatError::NotVisible);
     }
-    let dist = state
-        .board()
-        .geometry()
-        .distance(air::position(rules, state, unit), target_plot);
+    let dist = state.board().geometry().distance(unit.plot, target_plot);
     let max_range =
         Reach::new(rules, state, unit, mode).at(world, unit, unit.plot, projected.then_some(actor));
     if (dist == 0 && def.domain != Domain::Air) || dist > max_range {

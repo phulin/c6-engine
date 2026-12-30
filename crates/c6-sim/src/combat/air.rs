@@ -236,11 +236,6 @@ pub fn production_base(
     (d.completed && district_slots(rules, state, d, c) > 0).then_some((Base::Center(city), c.plot))
 }
 
-/// The spatial index and unit location include deployed patrols.
-pub fn position(_rules: &CompiledRules, _state: &GameState, u: &Unit) -> PlotId {
-    u.plot
-}
-
 /// MoveChildren leaves a patrol in place while the carrier is within
 /// deployment range. A forced return finishes the aircraft's moves.
 pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: PlotId) {
@@ -316,7 +311,7 @@ pub(crate) fn prepare(
     {
         return Err("aircraft unavailable");
     }
-    let current = position(rules, state, u);
+    let current = u.plot;
     let moves = crate::movement::allowance(rules, state, u, current, false).q8() / 256;
     // ChangeOwner creates the aircraft without its predecessor's pairing.
     // ReBase only requires movement and a legal receiving base.
@@ -367,7 +362,7 @@ pub(crate) fn prepare(
                     other != id
                         && rules.unit(v.kind).layer_mask() == def.layer_mask()
                         && (v.owner != actor || rules.unit(v.kind).formation == def.formation)
-                        && position(rules, state, v) == plot
+                        && v.plot == plot
                         && (!observed
                             || v.owner == actor
                             || crate::visibility::sees_unit(

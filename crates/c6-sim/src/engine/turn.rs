@@ -313,11 +313,7 @@ impl Simulator {
             let Some(u) = w.state().units().get(uid) else {
                 continue;
             };
-            if w.state().has_fallout()
-                && w.state()
-                    .fallout(crate::combat::air::position(w.rules(), w.state(), u))
-                    > 0
-            {
+            if w.state().has_fallout() && w.state().fallout(u.plot) > 0 {
                 crate::combat::weapons::expose(&mut w, uid);
 
                 continue;

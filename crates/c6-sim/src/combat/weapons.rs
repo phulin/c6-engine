@@ -97,7 +97,7 @@ fn source(
                 // WMDStrike checks range from the launcher itself. Like an
                 // ordinary strike, it also works after a change of owner.
                 (
-                    air::position(rules, state, unit),
+                    unit.plot,
                     super::attack_range(world, unit, AttackMode::Bombard),
                 )
             } else {

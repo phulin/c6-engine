@@ -219,7 +219,7 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         .state()
         .units()
         .iter()
-        .filter(|(_, u)| plots.contains(&air::position(rules, w.state(), u)))
+        .filter(|(_, u)| plots.contains(&u.plot))
         .map(|(id, _)| id)
         .collect();
     for id in targets {

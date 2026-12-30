@@ -195,11 +195,7 @@ pub(in crate::combat) fn select(
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
             let u = state.units().get(id).unwrap();
-            (
-                u.owner,
-                position(rules, state, u),
-                rules.unit(u.kind).domain == Domain::Air,
-            )
+            (u.owner, u.plot, rules.unit(u.kind).domain == Domain::Air)
         }
         CombatTarget::Location(_) | CombatTarget::District(_) => {
             unreachable!("invalid support source")

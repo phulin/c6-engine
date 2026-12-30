@@ -46,7 +46,7 @@ fn check(w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
-    let plot = air::position(r, s, u);
+    let plot = u.plot;
     let group = s.escort_group(id);
     let Some(first) = group
         .members()
@@ -98,7 +98,6 @@ fn check(w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
 }
 
 pub(super) fn visit(w: &mut WorldMut<'_>, guest: PlayerId, host: PlayerId, policy: bool) {
-    let r = w.rules();
     if !w.state().players().get(guest).is_some_and(|p| p.alive) {
         return;
     };
@@ -123,7 +122,7 @@ pub(super) fn visit(w: &mut WorldMut<'_>, guest: PlayerId, host: PlayerId, polic
         };
         let s = w.state();
         let u = s.units().get(id).unwrap();
-        if s.board().owner(air::position(r, s, u)) == Some(host) {
+        if s.board().owner(u.plot) == Some(host) {
             check(w, id, cause);
         }
     }
@@ -137,7 +136,7 @@ pub(super) fn tile(w: &mut WorldMut<'_>, p: PlotId, guest: Option<PlayerId>) {
         .units()
         .iter()
         .filter_map(|(id, u)| {
-            if air::position(r, s, u) != p || !r.unit(u.kind).on_primary_layer() {
+            if u.plot != p || !r.unit(u.kind).on_primary_layer() {
                 return None;
             }
             let eligible = guest.map_or_else(
@@ -169,8 +168,7 @@ pub(crate) fn submerging(w: &mut WorldMut<'_>, p: PlotId) {
         let s = w.state();
         units.clear();
         units.extend(s.units().iter().filter_map(|(id, u)| {
-            (r.unit(u.kind).layer_mask() == layer && air::position(r, s, u) == p)
-                .then(|| (s.arrival_order(id), id))
+            (r.unit(u.kind).layer_mask() == layer && u.plot == p).then(|| (s.arrival_order(id), id))
         }));
         units.sort_unstable();
         for &(_, id) in &units {

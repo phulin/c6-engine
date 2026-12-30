@@ -89,10 +89,7 @@ impl PlayerView<'_> {
                 self.world
                     .board()
                     .geometry()
-                    .neighborhood(
-                        combat::air::position(self.rules(), self.world.state(), u),
-                        range as u16,
-                    )
+                    .neighborhood(u.plot, range as u16)
                     .filter_map(move |p| self.forecast_priority_target(attacker, p))
             })
     }

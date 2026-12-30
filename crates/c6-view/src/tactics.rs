@@ -565,10 +565,7 @@ impl<'a> PlayerView<'a> {
                     self.world
                         .board()
                         .geometry()
-                        .in_radius(
-                            combat::air::position(self.rules(), self.world.state(), u),
-                            range,
-                        )
+                        .in_radius(u.plot, range)
                         .skip(usize::from(def.domain != c6_rules::Domain::Air))
                         .filter_map(move |(plot, _)| {
                             if def.domain != c6_rules::Domain::Air

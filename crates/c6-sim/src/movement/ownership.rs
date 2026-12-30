@@ -45,7 +45,7 @@ pub(crate) fn change(
     let s = w.state();
     let old = s.units().get(id)?;
     let original = s.captured_from(id).unwrap_or(old.owner);
-    let pos = crate::combat::air::position(r, s, old);
+    let pos = old.plot;
     // Killing a carrier also removes paired aircraft. The caller may
     // encounter their IDs later in the frozen list of eligible units.
     super::change_escort(w, id, None);

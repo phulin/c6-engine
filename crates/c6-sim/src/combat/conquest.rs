@@ -129,7 +129,7 @@ fn clear_garrison(
             .units()
             .get(id)
             .copied()
-            .filter(|u| u.owner == owner && super::air::position(r, w.state(), u) == plot)
+            .filter(|u| u.owner == owner && u.plot == plot)
         else {
             continue;
         };

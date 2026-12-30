@@ -31,7 +31,7 @@ pub(super) fn check_occupation(
             && s.is_at_war(actor, u.owner)
             && r.unit(u.kind).on_primary_layer()
             && r.unit(u.kind).is_combat()
-            && position(r, s, u) == p
+            && u.plot == p
             && (!observed || crate::visibility::sees_unit(r, s, player, u))
     })
 }
@@ -130,7 +130,7 @@ fn destinations<'a>(
     exclude: Option<Loss>,
     observed: bool,
 ) -> impl Iterator<Item = (Base, PlotId)> + 'a {
-    let current = position(r, s, u);
+    let current = u.plot;
     let map = s.board().geometry();
     let range = 2 * (crate::movement::allowance(r, s, u, current, false).q8() / 256);
     let attempt = move |base| {
@@ -345,7 +345,7 @@ pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
             w.base_aircraft(id, f.base);
         }
         crate::movement::orders::clear(w, id, true);
-    } else if let Some((_, destination)) = destination(r, s, u, position(r, s, u), None) {
+    } else if let Some((_, destination)) = destination(r, s, u, u.plot, None) {
         let placement = landing(r, w.state(), u, destination);
         super::apply(w, placement);
     } else if kill {

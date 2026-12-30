@@ -71,7 +71,7 @@ pub(in crate::combat) fn support_exchange(
             attacking,
             method,
             Some(target),
-            position(rules, state, plane),
+            plane.plot,
             plot,
             if attacking && matches!(target, CombatTarget::Unit(uid) if support.anti_air==Some(uid))
             {
@@ -176,7 +176,7 @@ pub(super) fn simulate_for(
             attacking,
             method,
             Some(target),
-            position(rules, state, plane),
+            plane.plot,
             plan.target_plot,
             projection.map_or(strength::StrengthRole::Primary, |p| {
                 strength::StrengthRole::Projected(p.viewer)

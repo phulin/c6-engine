@@ -52,9 +52,7 @@ pub(super) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
         let Some(owner) = s
             .units()
             .iter()
-            .filter(|(_, u)| {
-                u.hp > 0 && r.unit(u.kind).on_primary_layer() && position(r, s, u) == p
-            })
+            .filter(|(_, u)| u.hp > 0 && r.unit(u.kind).on_primary_layer() && u.plot == p)
             .max_by_key(|(id, _)| s.arrival_order(*id))
             .map(|(_, u)| u.owner)
         else {

@@ -496,7 +496,7 @@ pub(super) fn observed_strength_q8(
     let unit_plot = if !attacking && projected(unit) {
         defender_plot
     } else {
-        air::position(rules, state, unit)
+        unit.plot
     };
     // GetNeighborCombatBonus counts every adjacent combat unit, including
     // the opposing combatant. Neither diplomacy nor Military Tradition gates it.
