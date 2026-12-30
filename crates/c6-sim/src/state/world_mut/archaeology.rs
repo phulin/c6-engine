@@ -8,19 +8,17 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn end_assignments(&mut self, city: CityId, building: Option<BuildingKind>) {
-        self.operation(|this| {
-            while let Some(unit) = this
-                .state
-                .archaeology
-                .assignments
-                .iter()
-                .find(|a| a.city == city && building.is_none_or(|b| a.museum == b))
-                .map(|a| a.unit)
-            {
-                this.release_archaeologist(unit);
-                this.delay_unit_death(unit);
-            }
-        })
+        while let Some(unit) = self
+            .state
+            .archaeology
+            .assignments
+            .iter()
+            .find(|a| a.city == city && building.is_none_or(|b| a.museum == b))
+            .map(|a| a.unit)
+        {
+            self.release_archaeologist(unit);
+            self.delay_unit_death(unit);
+        }
     }
 
     pub(super) fn release_archaeologist(&mut self, unit: UnitId) {

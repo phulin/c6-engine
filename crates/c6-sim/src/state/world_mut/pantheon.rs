@@ -10,12 +10,10 @@ impl WorldMut<'_> {
     }
 
     pub fn claim_pantheon(&mut self, player: PlayerId, belief: BeliefId) {
-        self.operation(|this| {
-            this.state.changed(super::Change::Player(player));
-            this.state.pantheons_claimed.insert(belief.index());
-            if let Some(p) = this.state.players.get_mut(player) {
-                p.facts.pantheon = Some(belief);
-            }
-        })
+        self.state.pantheons_claimed.insert(belief.index());
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.pantheon = Some(belief);
+        }
+        self.refresh_player_effects(player);
     }
 }

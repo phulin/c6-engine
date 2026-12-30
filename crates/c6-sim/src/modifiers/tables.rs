@@ -13,56 +13,39 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
-    pub(crate) fn updated(
-        &self,
-        s: &GameState,
-        players: impl Fn(PlayerId) -> bool,
-        cities: impl Fn(CityId) -> bool,
-        units: &[c6_core::UnitId],
-    ) -> Self {
-        use TargetKind::*;
+    pub(crate) fn refresh_player(&mut self, s: &GameState, id: PlayerId) {
+        let Some(p) = s.players().get(id) else { return };
         let r = s.content.compiled();
-        let mut out = self.clone();
-        out.players.resize(s.players().slot_count(), None);
-        out.kinds.resize_with(out.players.len(), Vec::new);
-        out.cities.resize(s.cities().slot_count(), None);
-        for (id, p) in s.players().iter() {
-            if !players(id) {
-                continue;
-            }
-            let ctx = Evaluation::for_player(r, s, id);
-            out.players[id.index()] = Some(Arc::new([
-                Table::build(ctx, Player, r),
-                Table::build(ctx, Plot, r),
-            ]));
-            out.kinds[id.index()] = vec![None; r.units.len()];
-            for &uid in &p.units {
-                out.add_kind(s, uid);
-            }
+        let ctx = Evaluation::for_player(r, s, id);
+        self.players.resize(s.players().slot_count(), None);
+        self.kinds.resize_with(self.players.len(), Vec::new);
+        self.players[id.index()] = Some(Arc::new([
+            Table::build(ctx, TargetKind::Player, r),
+            Table::build(ctx, TargetKind::Plot, r),
+        ]));
+        self.kinds[id.index()] = vec![None; r.units.len()];
+        for &uid in &p.units {
+            self.add_kind(s, uid);
         }
-        for &uid in units {
-            out.add_kind(s, uid);
-        }
-        for (id, slot) in out.cities.iter_mut().enumerate() {
-            let id = CityId::from_index(id);
-            let Some(c) = s.cities().get(id) else {
-                *slot = None;
-                continue;
-            };
-            if !players(c.owner) && !cities(id) {
-                continue;
-            }
-            let city = Evaluation::for_city(r, s, c.owner, id);
-            let mut plot = Evaluation::for_player(r, s, c.owner);
-            plot.plot = Some(c.plot);
-            *slot = Some(Arc::new([
-                Table::build(city, City, r),
-                Table::build(plot, Plot, r),
-            ]));
-        }
-        out
     }
-    fn add_kind(&mut self, s: &GameState, id: c6_core::UnitId) {
+
+    pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId) {
+        self.cities.resize(s.cities().slot_count(), None);
+        let slot = &mut self.cities[id.index()];
+        let Some(c) = s.cities().get(id) else {
+            *slot = None;
+            return;
+        };
+        let r = s.content.compiled();
+        let city = Evaluation::for_city(r, s, c.owner, id);
+        let mut plot = Evaluation::for_player(r, s, c.owner);
+        plot.plot = Some(c.plot);
+        *slot = Some(Arc::new([
+            Table::build(city, TargetKind::City, r),
+            Table::build(plot, TargetKind::Plot, r),
+        ]));
+    }
+    pub(crate) fn add_kind(&mut self, s: &GameState, id: c6_core::UnitId) {
         let Some(u) = s.units().get(id) else { return };
         let Some(slot) = self
             .kinds

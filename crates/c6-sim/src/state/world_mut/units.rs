@@ -10,17 +10,15 @@ impl WorldMut<'_> {
 
     /// A tribe scout observes the plots revealed by its very first placement.
     pub(crate) fn spawn_recruit(&mut self, unit: Unit, scout: bool) -> UnitId {
-        self.operation(|this| {
-            let def = this.rules.unit(unit.kind);
-            this.state.placements.register(def.layer_mask());
-            let id = this.insert_unit(unit, scout);
-            // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
-            // emits a promotion-earned signal.
-            if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
-                this.edit_unit(id, |u| u.level = u.level.saturating_add(2));
-            }
-            id
-        })
+        let def = self.rules.unit(unit.kind);
+        self.state.placements.register(def.layer_mask());
+        let id = self.insert_unit(unit, scout);
+        // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
+        // emits a promotion-earned signal.
+        if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
+            self.edit_unit(id, |u| u.level = u.level.saturating_add(2));
+        }
+        id
     }
 
     /// An ownership replacement can fail validation after initialization.
@@ -31,24 +29,22 @@ impl WorldMut<'_> {
     }
 
     fn insert_unit(&mut self, mut unit: Unit, scout: bool) -> UnitId {
-        self.operation(|this| {
-            let id = UnitId::from_index(this.state.units.slot_count());
-            unit.id = id;
-            let owner = unit.owner;
-            let plot = unit.plot;
-            let inserted = this.state.units.insert(unit);
-            debug_assert_eq!(id, inserted);
-            if let Some(p) = this.state.players.get_mut(owner) {
-                p.attach_unit(id);
-                this.state.had_units.insert(owner.index());
-            }
-            this.state.changed(super::Change::Kind(id));
-            if plot.is_some() {
-                this.state.placements.arrive(id);
-                this.unit_placed(id, None, plot, scout);
-            }
-            id
-        })
+        let id = UnitId::from_index(self.state.units.slot_count());
+        unit.id = id;
+        let owner = unit.owner;
+        let plot = unit.plot;
+        let inserted = self.state.units.insert(unit);
+        debug_assert_eq!(id, inserted);
+        if let Some(p) = self.state.players.get_mut(owner) {
+            p.attach_unit(id);
+            self.state.had_units.insert(owner.index());
+        }
+        self.state.register_kind(id);
+        if plot.is_some() {
+            self.state.placements.arrive(id);
+            self.unit_placed(id, None, plot, scout);
+        }
+        id
     }
 
     /// Only new replacement units carry capture provenance.
@@ -59,10 +55,8 @@ impl WorldMut<'_> {
     }
 
     pub fn move_unit(&mut self, id: UnitId, to: PlotId) {
-        self.operation(|this| {
-            this.break_escort(id);
-            this.move_one(id, to);
-        })
+        self.break_escort(id);
+        self.move_one(id, to);
     }
 
     /// Place just this member, preserving the formation even if the
@@ -74,54 +68,51 @@ impl WorldMut<'_> {
     // An explicit Placement::Set removes and appends even a member
     // already at the destination of a partially displaced formation.
     pub(super) fn place_member(&mut self, id: UnitId, to: PlotId, explicit: bool) {
-        self.operation(|this| {
-            let (owner, from, tribe) = {
-                let u = this.state.units.get_mut(id).expect("live unit");
-                let from = u.plot;
-                u.plot = to;
-                (u.owner, from, u.tribe)
-            };
-            if this.state.units.get(id).unwrap().escort.is_some() {
-                for member in this.state.escort_group(id).members() {
-                    this.set_formation_plot(member, to);
-                }
-            } else if !this.state.displaced.is_empty() {
-                this.clear_displacement(id);
+        let (owner, from, tribe) = {
+            let u = self.state.units.get_mut(id).expect("live unit");
+            let from = u.plot;
+            u.plot = to;
+            (u.owner, from, u.tribe)
+        };
+        if self.state.units.get(id).unwrap().escort.is_some() {
+            for member in self.state.escort_group(id).members() {
+                self.set_formation_plot(member, to);
             }
-            if explicit || from != to {
-                if from != to && !this.state.waypoints.is_empty() {
-                    this.take_waypoints(id);
-                    // A friendly unit leaving the goal prompts a waiting civilian
-                    // to reconsider its approach during closing automation
-                    // (Standard 44, 221295 and 221344).
-                    this.state.waypoints.retain(|(unit, steps)| {
-                        if steps.first().is_some_and(|step| step.plot == from)
-                            && this
-                                .state
-                                .units
-                                .get(*unit)
-                                .is_some_and(|u| u.owner == owner && u.avoid_capture)
-                        {
-                            return false;
-                        }
-                        true
-                    });
-                }
-                this.state.placements.arrive(id);
-                // Resolve the scout role while its tribe still owns this unit.
-                let scout = tribe
-                    .and_then(|t| this.state.tribes.get(t.index()))
-                    .is_some_and(|t| t.scout == id);
-                this.unit_placed(id, Some(from), to, scout);
+        } else if !self.state.displaced.is_empty() {
+            self.clear_displacement(id);
+        }
+        if explicit || from != to {
+            if from != to && !self.state.waypoints.is_empty() {
+                self.take_waypoints(id);
+                // A friendly unit leaving the goal prompts a waiting civilian
+                // to reconsider its approach during closing automation
+                // (Standard 44, 221295 and 221344).
+                self.state.waypoints.retain(|(unit, steps)| {
+                    if steps.first().is_some_and(|step| step.plot == from)
+                        && self
+                            .state
+                            .units
+                            .get(*unit)
+                            .is_some_and(|u| u.owner == owner && u.avoid_capture)
+                    {
+                        return false;
+                    }
+                    true
+                });
             }
-        })
+            self.state.placements.arrive(id);
+            // Resolve the scout role while its tribe still owns this unit.
+            let scout = tribe
+                .and_then(|t| self.state.tribes.get(t.index()))
+                .is_some_and(|t| t.scout == id);
+            self.unit_placed(id, Some(from), to, scout);
+        }
     }
 
     /// Mutate transient unit fields (HP, movement, attacks, orders) without changing plot/owner.
     #[inline]
     pub fn edit_unit(&mut self, id: UnitId, f: impl FnOnce(&mut Unit)) {
-        self.operation(|this| {
-        if let Some(u) = this.state.units.get_mut(id) {
+        if let Some(u) = self.state.units.get_mut(id) {
             let old_plot = u.plot;
             let old_owner = u.owner;
             let old_kind = u.kind;
@@ -168,21 +159,23 @@ impl WorldMut<'_> {
                     || u.hp != old_hp
                     || old_order != new_order)
             {
-                this.state.changed(super::Change::UnitStats(old_plot));
+                self.state.touch_plot(old_plot);
             }
 
-            if kind_changed { this.state.changed(super::Change::Kind(id)); this.settle(); }
+            if kind_changed {
+                self.state.register_kind(id);
+            }
             if sight_changed {
-                this.refresh_sight(old_owner);
+                self.refresh_sight(old_owner);
             }
             // SetDamage clears the entire Heal queue and the shared path.
             // Linked units keep their destinations, but must replan.
-            if cleared_heal && !this.state.waypoints.is_empty() {
-                for other in this.state.escort_group(id).others(id) {
-                    this.take_waypoints(other);
+            if cleared_heal && !self.state.waypoints.is_empty() {
+                for other in self.state.escort_group(id).others(id) {
+                    self.take_waypoints(other);
                 }
             }
-            if old_order != new_order && !this.state.teleports.is_empty() {
+            if old_order != new_order && !self.state.teleports.is_empty() {
                 use crate::state::StandingOrder::*;
                 if !matches!(
                     (old_order, new_order),
@@ -193,92 +186,81 @@ impl WorldMut<'_> {
                         | (HeldHeal, FortifyUntilHealed)
                         | (Alert, AlertSentry)
                 ) {
-                    this.discard_teleports(id);
+                    self.discard_teleports(id);
                 }
             }
             if old_order != new_order
-                && !this.state.waypoints.is_empty()
+                && !self.state.waypoints.is_empty()
                 && !matches!((old_order,new_order),
                     (crate::state::StandingOrder::HeldMoveTo{destination:a,..} | crate::state::StandingOrder::QueuedMoveTo{destination:a,..},
                      crate::state::StandingOrder::MoveTo{destination:b,..} | crate::state::StandingOrder::QueuedMoveTo{destination:b,..}) if a==b)
             {
-                this.take_waypoints(id);
+                self.take_waypoints(id);
             }
         }
-    })
     }
 
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
-        self.operation(|this| {
-            this.break_escort(id);
-            this.clear_displacement(id);
-            let prior = *this.state.units.get(id).expect("live unit");
-            let (old_owner, plot, tribe) = {
-                let u = this.state.units.get_mut(id).expect("live unit");
-                let old = u.owner;
-                let tribe = if old != new_owner {
-                    u.tribe.take()
-                } else {
-                    None
-                };
-                if old != new_owner {
-                    if u.has_pending_operation() {
-                        u.standing_order = crate::state::StandingOrder::None;
-                    }
-                    u.moved_into_zoc = false;
-                }
-                u.owner = new_owner;
-                (old, u.plot, tribe)
+        self.break_escort(id);
+        self.clear_displacement(id);
+        let prior = *self.state.units.get(id).expect("live unit");
+        let (old_owner, plot, tribe) = {
+            let u = self.state.units.get_mut(id).expect("live unit");
+            let old = u.owner;
+            let tribe = if old != new_owner {
+                u.tribe.take()
+            } else {
+                None
             };
-            if let Some(tribe) = tribe {
-                this.leave_tribe(tribe, id);
-            }
-            if old_owner != new_owner {
-                this.discard_teleports(id);
-                this.detach_levy(id);
-                this.forget_capture(id);
-                this.clear_unit_grants(id);
-                this.take_waypoints(id);
-                this.destroy_base(Base::Carrier(id));
-                if let Some(old_p) = this.state.players.get_mut(old_owner) {
-                    old_p.detach_unit(id, None);
-                    old_p.tourism.bands.retain(|b| b.unit != id);
+            if old != new_owner {
+                if u.has_pending_operation() {
+                    u.standing_order = crate::state::StandingOrder::None;
                 }
-                if let Some(new_p) = this.state.players.get_mut(new_owner) {
-                    new_p.attach_unit(id);
-                    this.state.had_units.insert(new_owner.index());
-                }
-                // Transfer keeps the slot alive. Remove it from the old stack
-                // before sight callbacks can query the intermediate position.
-                this.state.derived();
-                this.state.changed(super::Change::Unit {
-                    id,
-                    from: Some(plot),
-                    to: None,
-                });
-                this.state.changed(super::Change::Kind(id));
-                this.unit_removed(prior);
-                this.state.placements.arrive(id);
-                this.unit_placed(id, None, plot, false);
+                u.moved_into_zoc = false;
             }
-        })
+            u.owner = new_owner;
+            (old, u.plot, tribe)
+        };
+        if let Some(tribe) = tribe {
+            self.leave_tribe(tribe, id);
+        }
+        if old_owner != new_owner {
+            self.discard_teleports(id);
+            self.detach_levy(id);
+            self.forget_capture(id);
+            self.clear_unit_grants(id);
+            self.take_waypoints(id);
+            self.destroy_base(Base::Carrier(id));
+            if let Some(old_p) = self.state.players.get_mut(old_owner) {
+                old_p.detach_unit(id, None);
+                old_p.tourism.bands.retain(|b| b.unit != id);
+            }
+            if let Some(new_p) = self.state.players.get_mut(new_owner) {
+                new_p.attach_unit(id);
+                self.state.had_units.insert(new_owner.index());
+            }
+            // Transfer keeps the slot alive. Remove it from the old stack
+            // before sight callbacks can query the intermediate position.
+            self.state.derived();
+            self.state.unlink_unit(id, plot);
+            self.state.register_kind(id);
+            self.unit_removed(prior);
+            self.state.placements.arrive(id);
+            self.unit_placed(id, None, plot, false);
+        }
     }
 
     /// Immediate destruction, including the voluntary Delete command.
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
-        self.operation(|this| {
-            let unit = this.remove_from_play(id, false)?;
-            this.detach_levy(id);
-            Some(unit)
-        })
+        let unit = self.remove_from_play(id, false)?;
+        self.detach_levy(id);
+        Some(unit)
     }
 
     pub fn delay_unit_death(&mut self, id: UnitId) -> Option<Unit> {
-        self.operation(|this| {
-            let unit = this.remove_for_replacement(id)?;
-            this.detach_levy(id);
-            Some(unit)
-        })
+        let unit = self.remove_for_replacement(id)?;
+        self.detach_levy(id);
+        Some(unit)
     }
 
     pub fn finish_unit_turn(&mut self, pass: UnitTurnEnd) {
@@ -294,58 +276,52 @@ impl WorldMut<'_> {
     }
 
     fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
-        self.operation(|this| {
-            this.break_escort(id);
-            this.clear_displacement(id);
-            let unit = this.state.units.remove(id)?;
-            this.state.changed(super::Change::Unit {
-                id,
-                from: Some(unit.plot),
-                to: None,
-            });
+        self.break_escort(id);
+        self.clear_displacement(id);
+        let unit = self.state.units.remove(id)?;
+        self.state.unlink_unit(id, unit.plot);
 
-            let pending = delayed.then(|| {
-                (
-                    &unit,
-                    this.state.unit_grants(id).ignore_resource_maintenance,
-                )
-            });
-            this.clear_unit_grants(id);
-            this.release_archaeologist(id);
-            this.forget_capture(id);
-            this.state
-                .placements
-                .captured_from
-                .retain(|(u, _)| *u != id);
-            // Plunder, disbanding and destruction all end the Trader's route.
-            let route = this
-                .state
-                .trade_routes
-                .iter()
-                .find_map(|(rid, r)| (r.trader_unit == id).then_some(rid));
-            if let Some(rid) = route {
-                this.remove_trade_route(rid);
+        let pending = delayed.then(|| {
+            (
+                &unit,
+                self.state.unit_grants(id).ignore_resource_maintenance,
+            )
+        });
+        self.clear_unit_grants(id);
+        self.release_archaeologist(id);
+        self.forget_capture(id);
+        self.state
+            .placements
+            .captured_from
+            .retain(|(u, _)| *u != id);
+        // Plunder, disbanding and destruction all end the Trader's route.
+        let route = self
+            .state
+            .trade_routes
+            .iter()
+            .find_map(|(rid, r)| (r.trader_unit == id).then_some(rid));
+        if let Some(rid) = route {
+            self.remove_trade_route(rid);
+        }
+        if let Some(tribe) = unit.tribe {
+            self.leave_tribe(tribe, id);
+        }
+        self.take_waypoints(id);
+        self.discard_teleports(id);
+        if !self.state.flights.is_empty() {
+            self.state.flights.retain(|f| f.unit != id);
+            self.destroy_base(Base::Carrier(id));
+        }
+        if let Some(p) = self.state.players.get_mut(unit.owner) {
+            if p.center_arrival == id {
+                p.center_arrival = UnitId::NONE;
             }
-            if let Some(tribe) = unit.tribe {
-                this.leave_tribe(tribe, id);
-            }
-            this.take_waypoints(id);
-            this.discard_teleports(id);
-            if !this.state.flights.is_empty() {
-                this.state.flights.retain(|f| f.unit != id);
-                this.destroy_base(Base::Carrier(id));
-            }
-            if let Some(p) = this.state.players.get_mut(unit.owner) {
-                if p.center_arrival == id {
-                    p.center_arrival = UnitId::NONE;
-                }
-                p.detach_unit(id, pending);
-                p.tourism.bands.retain(|b| b.unit != id);
-            }
-            if unit.plot.is_some() {
-                this.unit_removed(unit);
-            }
-            Some(unit)
-        })
+            p.detach_unit(id, pending);
+            p.tourism.bands.retain(|b| b.unit != id);
+        }
+        if unit.plot.is_some() {
+            self.unit_removed(unit);
+        }
+        Some(unit)
     }
 }

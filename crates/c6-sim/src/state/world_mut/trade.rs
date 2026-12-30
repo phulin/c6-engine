@@ -124,22 +124,17 @@ impl WorldMut<'_> {
         destination: CityId,
         path: Option<Vec<PlotId>>,
     ) {
-        self.operation(|this| {
-            if let Some(city) = this.state.cities.get(origin) {
-                this.state.changed(Change::Trade(city.owner));
-            }
-            if origin == destination
-                || this.state.cities.get(origin).is_none()
-                || this.state.cities.get(destination).is_none()
-            {
-                return;
-            }
-            if let Some(path) = path {
-                this.remember_itinerary(origin, destination, path);
-            } else {
-                this.trade_edge(origin, destination);
-            }
-        })
+        if origin == destination
+            || self.state.cities.get(origin).is_none()
+            || self.state.cities.get(destination).is_none()
+        {
+            return;
+        }
+        if let Some(path) = path {
+            self.remember_itinerary(origin, destination, path);
+        } else {
+            self.trade_edge(origin, destination);
+        }
     }
 
     /// Losing a tunnel, crossing or refuelling post can prevent finding a
@@ -165,95 +160,87 @@ impl WorldMut<'_> {
     /// Registration and cleanup both visit the cities that exist *now*.
     /// Intervening transfers can reset the counter before a route ends.
     fn update_trade_traffic(&mut self, owner: PlayerId, path: &[PlotId], adding: bool) {
-        self.operation(|this| {
-            for &plot in path {
-                if plot.index() >= this.state.board.plot_count() {
-                    continue;
-                }
-                if let Some((id, city)) = this.state.city_at_plot(plot)
-                    && city.owner != owner
-                {
-                    this.edit_city(id, |c| {
-                        let count = &mut c.foreign_routes_passing_through;
-                        *count = if adding {
-                            *count + 1
-                        } else {
-                            count.saturating_sub(1)
-                        };
-                    });
-                }
+        for &plot in path {
+            if plot.index() >= self.state.board.plot_count() {
+                continue;
             }
-        })
+            if let Some((id, city)) = self.state.city_at_plot(plot)
+                && city.owner != owner
+            {
+                self.edit_city(id, |c| {
+                    let count = &mut c.foreign_routes_passing_through;
+                    *count = if adding {
+                        *count + 1
+                    } else {
+                        count.saturating_sub(1)
+                    };
+                });
+            }
+        }
     }
 
     pub fn add_trade_route(&mut self, route: TradeRoute) -> TradeRouteId {
-        self.operation(|this| {
-            this.state.changed(Change::Trade(route.owner));
-            this.update_trade_traffic(route.owner, &route.path, true);
-            let (origin, destination) = (route.origin, route.destination);
-            let recipient = this
-                .state
-                .cities
-                .get(destination)
-                .map_or(PlayerId::NONE, |c| c.owner);
-            let sender = route.owner;
-            let trader = route.trader_unit;
-            let started_turn = route.started_turn;
-            let id = this.state.trade_routes.insert(route);
-            let edge = this.trade_edge(origin, destination);
-            edge.path = Vec::new();
-            let starts = edge.history.as_ref().map_or(1, |h| h.starts + 1);
-            edge.history = Some(Box::new(TradeHistory {
-                origin,
-                destination,
-                sender,
-                recipient,
-                starts,
-                removals: starts - 1,
-                last_route: id,
-                trader,
-                started_turn,
-                index: 0,
-                outward: true,
-                retired: false,
-            }));
+        self.update_trade_traffic(route.owner, &route.path, true);
+        let (origin, destination) = (route.origin, route.destination);
+        let recipient = self
+            .state
+            .cities
+            .get(destination)
+            .map_or(PlayerId::NONE, |c| c.owner);
+        let sender = route.owner;
+        let trader = route.trader_unit;
+        let started_turn = route.started_turn;
+        let id = self.state.trade_routes.insert(route);
+        let edge = self.trade_edge(origin, destination);
+        edge.path = Vec::new();
+        let starts = edge.history.as_ref().map_or(1, |h| h.starts + 1);
+        edge.history = Some(Box::new(TradeHistory {
+            origin,
+            destination,
+            sender,
+            recipient,
+            starts,
+            removals: starts - 1,
+            last_route: id,
+            trader,
+            started_turn,
+            index: 0,
+            outward: true,
+            retired: false,
+        }));
 
-            id
-        })
+        self.state.refresh_trade(sender);
+        id
     }
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
-        self.operation(|this| {
-            let removed = this.state.trade_routes.remove(id)?;
-            this.state.changed(Change::Trade(removed.owner));
-            this.update_trade_traffic(removed.owner, &removed.path, false);
-            let edge = this.trade_edge(removed.origin, removed.destination);
-            edge.path.clone_from(&removed.path);
-            if let Some(h) = &mut edge.history {
-                h.removals += 1;
-                h.started_turn = removed.started_turn;
-                h.trader = removed.trader_unit;
-                (h.index, h.outward) = removed.cursor();
-            }
+        let removed = self.state.trade_routes.remove(id)?;
+        self.state.refresh_trade(removed.owner);
+        self.update_trade_traffic(removed.owner, &removed.path, false);
+        let edge = self.trade_edge(removed.origin, removed.destination);
+        edge.path.clone_from(&removed.path);
+        if let Some(h) = &mut edge.history {
+            h.removals += 1;
+            h.started_turn = removed.started_turn;
+            h.trader = removed.trader_unit;
+            (h.index, h.outward) = removed.cursor();
+        }
 
-            Some(removed)
-        })
+        Some(removed)
     }
 
     pub fn edit_trade_route(&mut self, id: TradeRouteId, edit: impl FnOnce(&mut TradeRoute)) {
-        self.operation(|this| {
-            if let Some(route) = this.state.trade_routes.get_mut(id) {
-                let old = (route.owner, route.path.clone());
-                edit(route);
-                let owner = route.owner;
-                if route.owner != old.0 || route.path != old.1 {
-                    let new = (route.owner, route.path.clone());
-                    this.update_trade_traffic(old.0, &old.1, false);
-                    this.update_trade_traffic(new.0, &new.1, true);
-                }
-                this.state.changed(Change::Trade(owner));
+        if let Some(route) = self.state.trade_routes.get_mut(id) {
+            let old = (route.owner, route.path.clone());
+            edit(route);
+            let owner = route.owner;
+            if route.owner != old.0 || route.path != old.1 {
+                let new = (route.owner, route.path.clone());
+                self.update_trade_traffic(old.0, &old.1, false);
+                self.update_trade_traffic(new.0, &new.1, true);
             }
-        })
+            self.state.refresh_trade(owner);
+        }
     }
 
     /// Ordinary progress does not re-register cities along the path.
@@ -264,41 +251,35 @@ impl WorldMut<'_> {
     }
 
     pub fn cancel_trade_route(&mut self, id: TradeRouteId) {
-        self.operation(|this| {
-            if let Some(route) = this.remove_trade_route(id) {
-                this.relocate_trader(route.trader_unit, Some(route.origin));
-            }
-        })
+        if let Some(route) = self.remove_trade_route(id) {
+            self.relocate_trader(route.trader_unit, Some(route.origin));
+        }
     }
 
     /// Remove the entire set before processing relocation. War and sanctions
     /// collect outgoing edges first, then incoming edges per opponent.
     pub fn cancel_trade_pairs(&mut self, actor: PlayerId, opponents: &[PlayerId]) {
-        self.operation(|this| {
-            let mut routes = Vec::new();
-            for &other in opponents {
-                for (from, to) in [(actor, other), (other, actor)] {
-                    this.collect_trade_edges(&mut routes, |r| {
-                        r.owner == from
-                            && this
-                                .state
-                                .cities
-                                .get(r.destination)
-                                .is_some_and(|c| c.owner == to)
-                    });
-                }
+        let mut routes = Vec::new();
+        for &other in opponents {
+            for (from, to) in [(actor, other), (other, actor)] {
+                self.collect_trade_edges(&mut routes, |r| {
+                    r.owner == from
+                        && self
+                            .state
+                            .cities
+                            .get(r.destination)
+                            .is_some_and(|c| c.owner == to)
+                });
             }
-            this.recall_traders(routes);
-        })
+        }
+        self.recall_traders(routes);
     }
 
     pub(super) fn cancel_city_trade(&mut self, city: CityId) {
-        self.operation(|this| {
-            let mut routes = Vec::new();
-            this.collect_trade_edges(&mut routes, |r| r.origin == city || r.destination == city);
-            this.recall_traders(routes);
-            this.retire_city_itineraries(city);
-        })
+        let mut routes = Vec::new();
+        self.collect_trade_edges(&mut routes, |r| r.origin == city || r.destination == city);
+        self.recall_traders(routes);
+        self.retire_city_itineraries(city);
     }
 
     fn collect_trade_edges(
@@ -323,58 +304,54 @@ impl WorldMut<'_> {
     }
 
     fn recall_traders(&mut self, routes: Vec<TradeRouteId>) {
-        self.operation(|this| {
-            let removed: Vec<_> = routes
-                .into_iter()
-                .filter_map(|id| this.remove_trade_route(id))
-                .collect();
-            for route in removed {
-                this.relocate_trader(route.trader_unit, Some(route.origin));
-            }
-        })
+        let removed: Vec<_> = routes
+            .into_iter()
+            .filter_map(|id| self.remove_trade_route(id))
+            .collect();
+        for route in removed {
+            self.relocate_trader(route.trader_unit, Some(route.origin));
+        }
     }
 
     /// The preferred home wins if it survives. A lost home and idle
     /// displacement both use nearest distance, keeping the first local slot.
     pub fn relocate_trader(&mut self, trader: UnitId, preferred: Option<CityId>) {
-        self.operation(|this| {
-            let Some(unit) = this.state.units.get(trader) else {
-                return;
-            };
-            if unit.hp <= 0
-                || this
-                    .state
-                    .trade_routes
-                    .iter()
-                    .any(|(_, r)| r.trader_unit == trader)
-            {
-                return;
-            }
-            let Some(owner) = this.state.players.get(unit.owner) else {
-                return;
-            };
-            let from = unit.plot;
-            let nearest = owner
-                .cities_in_slot_order()
-                .filter_map(|id| Some((id, this.state.cities.get(id)?.plot)))
-                .min_by_key(|&(id, plot)| {
-                    (
-                        Some(id) != preferred || plot == from,
-                        this.state.board.geometry().distance(from, plot),
-                    )
-                });
-            if let Some((_, to)) = nearest
-                && to != from
-            {
-                this.move_unit(trader, to);
-                this.edit_unit(trader, |u| {
-                    u.movement = MovementPoints::ZERO;
-                    u.embarked = false;
-                    u.fortified_turns = 0;
-                    u.standing_order = StandingOrder::None;
-                    u.acted_this_turn = true;
-                });
-            }
-        })
+        let Some(unit) = self.state.units.get(trader) else {
+            return;
+        };
+        if unit.hp <= 0
+            || self
+                .state
+                .trade_routes
+                .iter()
+                .any(|(_, r)| r.trader_unit == trader)
+        {
+            return;
+        }
+        let Some(owner) = self.state.players.get(unit.owner) else {
+            return;
+        };
+        let from = unit.plot;
+        let nearest = owner
+            .cities_in_slot_order()
+            .filter_map(|id| Some((id, self.state.cities.get(id)?.plot)))
+            .min_by_key(|&(id, plot)| {
+                (
+                    Some(id) != preferred || plot == from,
+                    self.state.board.geometry().distance(from, plot),
+                )
+            });
+        if let Some((_, to)) = nearest
+            && to != from
+        {
+            self.move_unit(trader, to);
+            self.edit_unit(trader, |u| {
+                u.movement = MovementPoints::ZERO;
+                u.embarked = false;
+                u.fortified_turns = 0;
+                u.standing_order = StandingOrder::None;
+                u.acted_this_turn = true;
+            });
+        }
     }
 }

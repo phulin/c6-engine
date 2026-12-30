@@ -1,4 +1,3 @@
-use super::derived::Change;
 use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
@@ -69,7 +68,6 @@ pub struct WorldMut<'a> {
     state: &'a mut GameState,
     runtime: &'a mut SimRuntime,
     rules: &'a c6_rules::CompiledRules,
-    depth: usize,
     patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
@@ -84,25 +82,9 @@ impl<'a> WorldMut<'a> {
             state,
             runtime,
             rules,
-            depth: 0,
             patron_transitions: Vec::new(),
         }
     }
-    fn operation<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.depth += 1;
-        let result = f(self);
-        self.depth -= 1;
-        if self.depth == 0 {
-            self.settle();
-        }
-        result
-    }
-
-    /// Make earlier writes visible to a read inside a compound operation.
-    pub fn settle(&mut self) {
-        self.state.settle();
-    }
-
     pub fn rules(&self) -> &'a c6_rules::CompiledRules {
         self.rules
     }
@@ -139,15 +121,13 @@ impl<'a> WorldMut<'a> {
     }
 
     pub(crate) fn weather_changed(&mut self, plots: &[PlotId]) {
-        self.operation(|this| {
-            for &p in plots {
-                this.state.changed(Change::Tile(p));
-            }
-        })
+        for &p in plots {
+            self.state.refresh_plot(p);
+        }
     }
 
     fn plot_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.changed(Change::Tile(plot));
+        self.state.refresh_plot(plot);
         if routes {
             self.invalidate_waypoints();
         }
@@ -211,23 +191,21 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_turn(&mut self, turn: u32) {
-        self.operation(|this| {
-            if this.state.turn != turn {
-                this.state.revived_this_turn = c6_core::BitMask64::EMPTY;
-                this.state.fired_silos.clear();
-                let mut expired = Vec::new();
-                this.state.fallout.retain(|&(plot, until)| {
-                    if until <= turn {
-                        expired.push(plot);
-                    }
-                    until > turn
-                });
-                for plot in expired {
-                    this.plot_changed(plot, true);
+        if self.state.turn != turn {
+            self.state.revived_this_turn = c6_core::BitMask64::EMPTY;
+            self.state.fired_silos.clear();
+            let mut expired = Vec::new();
+            self.state.fallout.retain(|&(plot, until)| {
+                if until <= turn {
+                    expired.push(plot);
                 }
+                until > turn
+            });
+            for plot in expired {
+                self.plot_changed(plot, true);
             }
-            this.state.turn = turn;
-        })
+        }
+        self.state.turn = turn;
     }
 
     pub fn set_active_player(&mut self, player: PlayerId) {
@@ -251,21 +229,19 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_world_era(&mut self, era: Era) {
-        self.operation(|this| {
-            if this.state.world_era == era {
-                return;
+        if self.state.world_era == era {
+            return;
+        }
+        self.state.world_era = era;
+        self.state.refresh_climate();
+        for i in 0..self.board().plot_count() {
+            let p = PlotId::from_index(i);
+            if self.board().natural_wonder(p).is_some() {
+                self.state.refresh_plot(p);
             }
-            this.state.world_era = era;
-            this.state.changed(Change::Climate);
-            for i in 0..this.board().plot_count() {
-                let p = PlotId::from_index(i);
-                if this.board().natural_wonder(p).is_some() {
-                    this.state.changed(Change::Tile(p));
-                }
-            }
-            this.state.era_start_turn = this.state.turn;
-            this.state.era_transition_turn = None;
-        })
+        }
+        self.state.era_start_turn = self.state.turn;
+        self.state.era_transition_turn = None;
     }
 
     pub fn schedule_era_transition(&mut self, turn: u32) {
@@ -277,31 +253,29 @@ impl<'a> WorldMut<'a> {
     // --- Players ---
 
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
-        self.operation(|this| {
-            let id = PlayerId::from_index(this.state.players.slot_count());
-            player.id = id;
-            player.sync_spy_instances(&player.spy_promotion_counts());
-            if player.kind == crate::state::entities::PlayerKind::Major {
-                if this.state.start_era() != Era::Ancient {
-                    player.facts.ages.era_start_shift = 0;
-                }
-                player.team = c6_core::TeamId::new(id.raw());
-                this.state.starting_majors = this.state.starting_majors.saturating_add(1);
+        let id = PlayerId::from_index(self.state.players.slot_count());
+        player.id = id;
+        player.sync_spy_instances(&player.spy_promotion_counts());
+        if player.kind == crate::state::entities::PlayerKind::Major {
+            if self.state.start_era() != Era::Ancient {
+                player.facts.ages.era_start_shift = 0;
             }
-            let inserted = this.state.players.insert(player);
-            this.state.changed(Change::Player(id));
-            this.state.exploration.push(Default::default());
-            debug_assert_eq!(id, inserted);
-            this.state.diplomacy.ensure_player(id);
+            player.team = c6_core::TeamId::new(id.raw());
+            self.state.starting_majors = self.state.starting_majors.saturating_add(1);
+        }
+        let inserted = self.state.players.insert(player);
+        self.state.exploration.push(Default::default());
+        debug_assert_eq!(id, inserted);
+        self.state.diplomacy.ensure_player(id);
 
-            // Keep tourism vectors sized to player count.
-            let n = this.state.players.slot_count();
-            for (_, p) in this.state.players.iter_mut() {
-                p.cumulative_tourism.resize(n, 0);
-            }
-            this.runtime.changes.roster_changed = true;
-            id
-        })
+        // Keep tourism vectors sized to player count.
+        let n = self.state.players.slot_count();
+        for (_, p) in self.state.players.iter_mut() {
+            p.cumulative_tourism.resize(n, 0);
+        }
+        self.refresh_player_effects(id);
+        self.runtime.changes.roster_changed = true;
+        id
     }
 
     pub fn set_treasury(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
@@ -309,15 +283,13 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_treasury_precise(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
-        self.operation(|this| {
-            this.state.changed(Change::Account(player));
-            let Some(p) = this.state.players.get_mut(player) else {
-                return;
-            };
-            p.gold = balance.div_euclid(64);
-            p.income_fractions.gold = balance.rem_euclid(64) as u8;
-            p.bankruptcy_amenities = amenity_loss;
-        })
+        self.state.touch_player(player);
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        p.gold = balance.div_euclid(64);
+        p.income_fractions.gold = balance.rem_euclid(64) as u8;
+        p.bankruptcy_amenities = amenity_loss;
     }
 
     /// A historic moment (None) and a dedication quest are distinct awards
@@ -350,124 +322,115 @@ impl<'a> WorldMut<'a> {
             &c6_core::EntityStore<DistrictId, District>,
         ),
     ) {
-        self.operation(|this| {
-            let board = &this.state.board;
-            let districts = &this.state.districts;
-            let Some(resources) = this.state.resource_visibility(player) else {
-                return;
+        let board = &self.state.board;
+        let districts = &self.state.districts;
+        let Some(resources) = self.state.resource_visibility(player) else {
+            return;
+        };
+        if let Some(p) = self.state.players.get_mut(player) {
+            let previous = self
+                .state
+                .derived
+                .warm()
+                .then(|| (p.discovered.clone(), p.visible.clone(), p.detection.clone()));
+            let sight = SightEdit {
+                kind: p.kind,
+                id: p.id,
+                resources,
+                visible: &mut p.visible,
+                surveyed_without_resources: &mut p.surveyed_without_resources,
+                discovered: &mut p.discovered,
+                detection: &mut p.detection,
+                detection_offsets: &mut p.detection_offsets,
+                remembered: &mut p.remembered,
             };
-            if let Some(p) = this.state.players.get_mut(player) {
-                let previous = this
-                    .state
-                    .derived
-                    .warm()
-                    .then(|| (p.discovered.clone(), p.visible.clone(), p.detection.clone()));
-                let sight = SightEdit {
-                    kind: p.kind,
-                    id: p.id,
-                    resources,
-                    visible: &mut p.visible,
-                    surveyed_without_resources: &mut p.surveyed_without_resources,
-                    discovered: &mut p.discovered,
-                    detection: &mut p.detection,
-                    detection_offsets: &mut p.detection_offsets,
-                    remembered: &mut p.remembered,
-                };
-                update(sight, board, districts);
-                if let Some((mut old, mut visible, mut detection)) = previous {
-                    let mut changed = Vec::new();
-                    old.replace_diff(&p.discovered, |i| changed.push(PlotId::from_index(i)));
-                    let mut sight = Vec::new();
-                    visible.replace_diff(&p.visible, |i| sight.push(PlotId::from_index(i)));
-                    detection.replace_diff(&p.detection, |i| sight.push(PlotId::from_index(i)));
-                    for plot in sight {
-                        this.state.changed(Change::UnitStats(plot));
-                    }
-                    for plot in changed {
-                        this.state.changed(Change::Chart(plot));
-                    }
+            update(sight, board, districts);
+            if let Some((mut old, mut visible, mut detection)) = previous {
+                let mut changed = Vec::new();
+                old.replace_diff(&p.discovered, |i| changed.push(PlotId::from_index(i)));
+                let mut sight = Vec::new();
+                visible.replace_diff(&p.visible, |i| sight.push(PlotId::from_index(i)));
+                detection.replace_diff(&p.detection, |i| sight.push(PlotId::from_index(i)));
+                for plot in sight {
+                    self.state.touch_plot(plot);
                 }
-                this.reconcile_post_reports(player, false);
+                for plot in changed {
+                    self.state.chart_plot(plot);
+                }
             }
-        })
+            self.reconcile_post_reports(player, false);
+        }
     }
 
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
-        self.operation(|this| {
-            if let Some(p) = this.state.players.get_mut(player) {
-                let discovered = p.discovered.insert(plot.index());
-                let old = p.remembered[plot.index()];
-                if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
-                    p.trading_post_reports.retain(|&(_, site)| site != plot);
-                }
-                p.surveyed_without_resources.remove(plot.index());
-                p.remembered[plot.index()] = snapshot;
-                if discovered {
-                    this.state.changed(Change::Chart(plot));
-                }
+        if let Some(p) = self.state.players.get_mut(player) {
+            let discovered = p.discovered.insert(plot.index());
+            let old = p.remembered[plot.index()];
+            if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
+                p.trading_post_reports.retain(|&(_, site)| site != plot);
             }
-        })
+            p.surveyed_without_resources.remove(plot.index());
+            p.remembered[plot.index()] = snapshot;
+            if discovered {
+                self.state.chart_plot(plot);
+            }
+        }
     }
 
     // --- Cities & Districts ---
 
     pub fn insert_city(&mut self, mut city: City) -> CityId {
-        self.operation(|this| {
-            let id = CityId::from_index(this.state.cities.slot_count());
-            city.id = id;
-            if city.faiths.is_empty() {
-                city.population_pressure(0);
+        let id = CityId::from_index(self.state.cities.slot_count());
+        city.id = id;
+        if city.faiths.is_empty() {
+            city.population_pressure(0);
+        }
+        let owner = city.owner;
+        let plot = city.plot;
+        let territory = city.territory.clone();
+        let inserted = self.state.cities.insert(city);
+        self.state.refresh_cities();
+        debug_assert_eq!(id, inserted);
+        for p in territory {
+            let before = self.state.board.sight_owners(p);
+            self.state.board.annex(p, owner);
+            self.plot_sight(p, before, self.state.board.sight_owners(p));
+            self.state.board.city_owner[p.index()] = id;
+            self.plot_changed(p, true);
+        }
+        if let Some(p) = self.state.players.get_mut(owner) {
+            if matches!(
+                p.kind,
+                crate::state::PlayerKind::Major | crate::state::PlayerKind::CityState
+            ) {
+                p.start_plot.get_or_insert(plot);
             }
-            let owner = city.owner;
-            let plot = city.plot;
-            let territory = city.territory.clone();
-            let inserted = this.state.cities.insert(city);
-            this.state.changed(Change::City(id));
-            this.state.changed(Change::Cities);
-            this.state.changed(Change::Player(owner));
-            debug_assert_eq!(id, inserted);
-            for p in territory {
-                let before = this.state.board.sight_owners(p);
-                this.state.board.annex(p, owner);
-                this.plot_sight(p, before, this.state.board.sight_owners(p));
-                this.state.board.city_owner[p.index()] = id;
-                this.plot_changed(p, true);
-            }
-            if let Some(p) = this.state.players.get_mut(owner) {
-                if matches!(
-                    p.kind,
-                    crate::state::PlayerKind::Major | crate::state::PlayerKind::CityState
-                ) {
-                    p.start_plot.get_or_insert(plot);
-                }
-                p.attach_city(id);
-                this.state.had_cities.insert(owner.index());
-                if p.cities.len() == 1 {
-                    p.home_continent = Some(this.state.board.continent(plot));
-                    if p.kind != crate::state::PlayerKind::FreeCities {
-                        p.facts.capital = id;
-                        if p.original_capital.is_none() {
-                            p.original_capital = id;
-                        }
+            p.attach_city(id);
+            self.state.had_cities.insert(owner.index());
+            if p.cities.len() == 1 {
+                p.home_continent = Some(self.state.board.continent(plot));
+                if p.kind != crate::state::PlayerKind::FreeCities {
+                    p.facts.capital = id;
+                    if p.original_capital.is_none() {
+                        p.original_capital = id;
                     }
                 }
             }
-            this.restore_holy_city(plot, id);
-            this.register_city_regions(owner, plot);
-            this.plot_changed(plot, true);
-            id
-        })
+        }
+        self.refresh_player_effects(owner);
+        self.restore_holy_city(plot, id);
+        self.register_city_regions(owner, plot);
+        self.plot_changed(plot, true);
+        id
     }
 
     #[inline]
     pub fn create_park(&mut self, park: crate::state::works::Park) {
-        self.operation(|this| {
-            this.observe_land_use(park.founder, 0, 1);
-            this.state.parks.push(park);
-            for plot in park.plots {
-                this.plot_changed(plot, true);
-            }
-        })
+        self.observe_land_use(park.founder, 0, 1);
+        self.state.parks.push(park);
+        for plot in park.plots {
+            self.plot_changed(plot, true);
+        }
     }
 
     pub fn edit_works(
@@ -475,123 +438,116 @@ impl<'a> WorldMut<'a> {
         city: CityId,
         edit: impl FnOnce(&mut Vec<crate::state::works::Work>),
     ) {
-        self.operation(|this| {
-            this.state.changed(Change::City(city));
-            let Some(c) = this.state.cities.get_mut(city) else {
-                return;
-            };
-            edit(&mut c.works);
-            for work in &c.works {
-                if let c6_rules::WorkKind::Product(k, i) = work.kind {
-                    this.state.created_products[k as usize] |= 1 << i;
-                }
-                if let Some(relic) = work.relic {
-                    this.state.created_relics.insert(relic as usize);
-                }
+        let Some(c) = self.state.cities.get_mut(city) else {
+            return;
+        };
+        edit(&mut c.works);
+        for work in &c.works {
+            if let c6_rules::WorkKind::Product(k, i) = work.kind {
+                self.state.created_products[k as usize] |= 1 << i;
             }
-        })
+            if let Some(relic) = work.relic {
+                self.state.created_relics.insert(relic as usize);
+            }
+        }
+        self.state.refresh_city(city);
     }
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
-        self.operation(|this| {
-            // Balance, queue and health edits don't change the city's effect
-            // sources or construction sites. Compare the inputs to those stores.
-            let sources = |c: &City| {
+        // Balance, queue and health edits don't change the city's effect
+        // sources or construction sites. Compare the inputs to those stores.
+        let sources = |c: &City| {
+            (
                 (
-                    (
-                        c.population,
-                        c.majority_religion(),
-                        c.buildings,
-                        c.pillaged_buildings,
-                        c.building_legacies,
-                        c.engineers,
-                        c.medici_bank,
-                        c.occupied,
-                    ),
-                    (
-                        c.territory.clone(),
-                        c.districts.clone(),
-                        c.wonder_districts.clone(),
-                        c.works.clone(),
-                        c.zoning.clone(),
-                        c.building_plots.clone(),
-                        c.pending_renewables.clone(),
-                        c.building_eras.clone(),
-                    ),
-                    (
-                        c.erased_building_cards,
-                        c.erased_building_percent.clone(),
-                        c.erased_consulate_faith,
-                        c.power_demand,
-                        c.power_supplied,
-                        c.incoming_trade_bonuses,
-                        c.loyalty,
-                    ),
-                )
-            };
-            if let Some(c) = this.state.cities.get_mut(id) {
-                let before = sources(c);
-                let workers = c.worked_plots.clone();
-                let owner = c.owner;
-                let plot = c.plot;
-                let previous = c.population;
-                let buildings = (c.buildings, c.pillaged_buildings);
-                let posts = c.trading_posts;
-                f(c);
-                if !c.construction_requests.is_empty() {
-                    c.construction_requests
-                        .retain(|req| c.queue.iter().any(|o| req.matches(o.item)));
-                }
-                if c.population != previous {
-                    c.population_pressure(previous);
-                }
-                debug_assert_eq!(
-                    owner, c.owner,
-                    "use WorldMut::transfer_city to change owner"
-                );
-                debug_assert_eq!(plot, c.plot, "a city cannot move");
-                let changed = buildings != (c.buildings, c.pillaged_buildings);
-                let trade = posts != c.trading_posts;
-                let change = if before != sources(c) {
-                    Change::City(id)
-                } else if workers != c.worked_plots {
-                    Change::Workers(id)
-                } else {
-                    Change::CityStatus(id)
-                };
-                this.state.changed(change);
-                if changed {
-                    this.state.changed(Change::Player(owner));
-                }
-                if trade {
-                    this.state.changed(Change::Posts);
-                    this.state.changed(Change::Trade(owner));
-                }
+                    c.population,
+                    c.majority_religion(),
+                    c.buildings,
+                    c.pillaged_buildings,
+                    c.building_legacies,
+                    c.engineers,
+                    c.medici_bank,
+                    c.occupied,
+                ),
+                (
+                    c.territory.clone(),
+                    c.districts.clone(),
+                    c.wonder_districts.clone(),
+                    c.works.clone(),
+                    c.zoning.clone(),
+                    c.building_plots.clone(),
+                    c.pending_renewables.clone(),
+                    c.building_eras.clone(),
+                ),
+                (
+                    c.erased_building_cards,
+                    c.erased_building_percent.clone(),
+                    c.erased_consulate_faith,
+                    c.power_demand,
+                    c.power_supplied,
+                    c.incoming_trade_bonuses,
+                    c.loyalty,
+                ),
+            )
+        };
+        if let Some(c) = self.state.cities.get_mut(id) {
+            let before = sources(c);
+            let workers = c.worked_plots.clone();
+            let owner = c.owner;
+            let plot = c.plot;
+            let previous = c.population;
+            let buildings = (c.buildings, c.pillaged_buildings);
+            let posts = c.trading_posts;
+            f(c);
+            if !c.construction_requests.is_empty() {
+                c.construction_requests
+                    .retain(|req| c.queue.iter().any(|o| req.matches(o.item)));
             }
-        })
+            if c.population != previous {
+                c.population_pressure(previous);
+            }
+            debug_assert_eq!(
+                owner, c.owner,
+                "use WorldMut::transfer_city to change owner"
+            );
+            debug_assert_eq!(plot, c.plot, "a city cannot move");
+            let changed = buildings != (c.buildings, c.pillaged_buildings);
+            let trade = posts != c.trading_posts;
+            if before != sources(c) {
+                self.state.refresh_city(id);
+            } else if workers != c.worked_plots {
+                self.state.refresh_workers(id);
+            } else {
+                self.state.touch_city(id);
+            }
+            if changed {
+                self.refresh_player_effects(owner);
+            }
+            if trade {
+                self.state.refresh_posts();
+                self.state.refresh_trade(owner);
+            }
+        }
     }
 
     pub fn claim_plot_for_city(&mut self, city_id: CityId, plot: PlotId) {
-        self.operation(|this| {
-            this.state.changed(Change::City(city_id));
-            let Some(city) = this.state.cities.get_mut(city_id) else {
-                return;
-            };
-            let owner = city.owner;
-            let before = this.state.board.sight_owners(plot);
-            this.state.board.annex(plot, owner);
+        let Some(city) = self.state.cities.get_mut(city_id) else {
+            return;
+        };
+        let owner = city.owner;
+        let before = self.state.board.sight_owners(plot);
+        self.state.board.annex(plot, owner);
 
-            this.state.board.city_owner[plot.index()] = city_id;
-            if !city.territory.contains(&plot) {
-                city.next_culture_plot = None;
-                if city.plot != plot {
-                    city.plots_acquired = city.plots_acquired.saturating_add(1);
-                }
-                city.territory.push(plot);
+        self.state.board.city_owner[plot.index()] = city_id;
+        if !city.territory.contains(&plot) {
+            city.next_culture_plot = None;
+            if city.plot != plot {
+                city.plots_acquired = city.plots_acquired.saturating_add(1);
             }
-            this.plot_sight(plot, before, this.state.board.sight_owners(plot));
-            this.plot_changed(plot, true);
-        })
+            city.territory.push(plot);
+        }
+        self.state.refresh_city(city_id);
+        self.plot_sight(plot, before, self.state.board.sight_owners(plot));
+        self.plot_changed(plot, true);
     }
 
     pub fn set_pending_capture(&mut self, pending: Option<crate::state::PendingCapture>) {
@@ -599,69 +555,63 @@ impl<'a> WorldMut<'a> {
     }
 
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
-        self.operation(|this| {
-            this.state.changed(Change::City(city_id));
-            this.state.changed(Change::Cities);
-            this.state.changed(Change::Player(owner));
-            this.discard_city_sites(city_id);
-            if let Some(p) = this.state.players.get_mut(owner) {
-                p.detach_city(city_id);
-                p.luxury_allocations.retain(|&(id, _)| id != city_id);
-                if p.facts.capital == city_id {
-                    // City::Manager::Transfer relocates the palace. Direct destruction
-                    // (including non-major conquests) does not select a new capital.
-                    p.facts.capital = CityId::NONE;
-                    if transfer {
-                        // FindandMovetoNewCapital keeps the first city in a population tie.
-                        let mut highest = 0;
-                        let mut capital = CityId::NONE;
-                        for id in p.cities_in_slot_order() {
-                            if let Some(c) = this.state.cities.get(id)
-                                && !c.occupied
-                                && c.population > highest
-                            {
-                                capital = id;
-                                highest = c.population;
-                            }
+        self.discard_city_sites(city_id);
+        if let Some(p) = self.state.players.get_mut(owner) {
+            p.detach_city(city_id);
+            p.luxury_allocations.retain(|&(id, _)| id != city_id);
+            if p.facts.capital == city_id {
+                // City::Manager::Transfer relocates the palace. Direct destruction
+                // (including non-major conquests) does not select a new capital.
+                p.facts.capital = CityId::NONE;
+                if transfer {
+                    // FindandMovetoNewCapital keeps the first city in a population tie.
+                    let mut highest = 0;
+                    let mut capital = CityId::NONE;
+                    for id in p.cities_in_slot_order() {
+                        if let Some(c) = self.state.cities.get(id)
+                            && !c.occupied
+                            && c.population > highest
+                        {
+                            capital = id;
+                            highest = c.population;
                         }
-                        p.facts.capital = capital;
                     }
+                    p.facts.capital = capital;
                 }
+            }
+            p.unassign_governor(city_id);
+            p.facts
+                .governors
+                .sites
+                .retain(|&(_, city, _)| city != city_id);
+        }
+        // A captured or razed city also loses every visiting ambassador.
+        for (id, p) in self.state.players.iter_mut() {
+            if id == owner {
+                continue;
+            }
+            let assigned =
+                p.facts.governor_assignments[c6_rules::GovernorKind::Amani as usize] == city_id;
+            p.facts
+                .governors
+                .sites
+                .retain(|&(_, site, _)| site != city_id);
+            if assigned {
                 p.unassign_governor(city_id);
-                p.facts
-                    .governors
-                    .sites
-                    .retain(|&(_, city, _)| city != city_id);
+                self.state.waypoints.clear();
+                self.runtime
+                    .changes
+                    .diplomacy_changed(&mut self.state.derived, id, owner);
             }
-            // A captured or razed city also loses every visiting ambassador.
-            for (id, p) in this.state.players.iter_mut() {
-                if id == owner {
-                    continue;
-                }
-                let assigned =
-                    p.facts.governor_assignments[c6_rules::GovernorKind::Amani as usize] == city_id;
-                p.facts
-                    .governors
-                    .sites
-                    .retain(|&(_, site, _)| site != city_id);
-                if assigned {
-                    p.unassign_governor(city_id);
-                    this.state.waypoints.clear();
-                    this.runtime
-                        .changes
-                        .diplomacy_changed(&mut this.state.derived, id, owner);
-                }
-            }
-            this.expel_city_spies(city_id);
-            this.cancel_city_trade(city_id);
-        })
+        }
+        self.expel_city_spies(city_id);
+        self.cancel_city_trade(city_id);
+        self.refresh_player_effects(owner);
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
-        self.operation(|this| {
-            this.reassign_city(city_id, new_owner);
-            this.revive(new_owner);
-        })
+        self.reassign_city(city_id, new_owner);
+        self.revive(new_owner);
     }
 
     /// During liberation the city is created before OnCityLiberated
@@ -677,196 +627,184 @@ impl<'a> WorldMut<'a> {
     }
 
     fn assign_territory(&mut self, city_id: CityId, new_owner: PlayerId, rebuilding: bool) {
-        self.operation(|this| {
-            this.state.changed(Change::Player(new_owner));
-            this.state.changed(Change::City(city_id));
-            let (old_owner, plot, territory) = {
-                let city = this.state.cities.get_mut(city_id).expect("live city");
-                let old = city.owner;
-                if old != new_owner {
-                    city.inherit_religion(this.state.players.get(old).unwrap());
-                    // Transfer destroys the old trade component. The new
-                    // owner may receive a post via acquisition effects.
-                    city.ownership_generation += 1;
-                    city.pending_renewables.clear();
-                    city.building_legacies = Default::default();
-                    city.erased_building_cards = Default::default();
-                    city.erased_building_percent.clear();
-                    city.erased_consulate_faith = 0;
-                    city.trading_posts = Default::default();
-                    // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
-                    city.full_cost_repairs = Default::default();
-                    city.repair_plots.clear();
-                    city.barrier_repair_credit = None;
-                    city.foreign_routes_passing_through = 0;
-                    city.owner_before_occupation = None;
-                    city.identity.liberator = None;
-                    city.identity.fraction_q8 = 0;
-                    city.identity.last_change_q8 = 0;
-                    city.identity.trend = Default::default();
-                    city.identity.rebelled_from = None;
-                    city.identity.gifted_from = None;
-                    city.occupied = false;
-                    city.occupation_grievances.clear();
-                }
-                city.owner = new_owner;
-                (old, city.plot, city.territory.clone())
+        let (old_owner, plot, territory) = {
+            let city = self.state.cities.get_mut(city_id).expect("live city");
+            let old = city.owner;
+            if old != new_owner {
+                city.inherit_religion(self.state.players.get(old).unwrap());
+                // Transfer destroys the old trade component. The new
+                // owner may receive a post via acquisition effects.
+                city.ownership_generation += 1;
+                city.pending_renewables.clear();
+                city.building_legacies = Default::default();
+                city.erased_building_cards = Default::default();
+                city.erased_building_percent.clear();
+                city.erased_consulate_faith = 0;
+                city.trading_posts = Default::default();
+                // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
+                city.full_cost_repairs = Default::default();
+                city.repair_plots.clear();
+                city.barrier_repair_credit = None;
+                city.foreign_routes_passing_through = 0;
+                city.owner_before_occupation = None;
+                city.identity.liberator = None;
+                city.identity.fraction_q8 = 0;
+                city.identity.last_change_q8 = 0;
+                city.identity.trend = Default::default();
+                city.identity.rebelled_from = None;
+                city.identity.gifted_from = None;
+                city.occupied = false;
+                city.occupation_grievances.clear();
+            }
+            city.owner = new_owner;
+            (old, city.plot, city.territory.clone())
+        };
+        if old_owner == new_owner {
+            return;
+        }
+        self.state
+            .diplomacy
+            .city_reports
+            .retain(|r| r.city != city_id);
+        for damage in &mut self.state.board.damaged_wonders {
+            if self.state.wonders_built[damage.kind.index()] == WonderStatus::Standing(city_id) {
+                damage.credited = true;
+            }
+        }
+        self.state.board.canal_centers.retain(|&p| p != plot);
+        // DestroyAll releases the last district first. Restoration creates
+        // the center first and takes the most recently vacated local slot.
+        let city = self.state.cities.get(city_id).unwrap();
+        self.state
+            .players
+            .get_mut(old_owner)
+            .unwrap()
+            .detach_city_sites(city);
+        self.state
+            .players
+            .get_mut(new_owner)
+            .unwrap()
+            .attach_city_sites(city);
+        self.transfer_reactor(city_id);
+        self.cancel_tribe_targets(city_id);
+        self.cancel_retaliation_targets(city_id);
+        self.destroy_city_air_bases(city_id);
+        self.end_assignments(city_id, None);
+        for p in territory {
+            let b = &mut self.state.board;
+            let before = b.sight_owners(p);
+            b.owner[p.index()] = new_owner;
+            // City transfers preserve the previous owner's pillage flags.
+            if b.improvement_owner(p) == Some(old_owner) {
+                b.assign_improvement(p, new_owner);
+            } else if b.improvement(p).is_some() {
+                b.clear_improvement(p);
+            }
+            let after = if rebuilding && p != plot {
+                [PlayerId::NONE; 2]
+            } else {
+                b.sight_owners(p)
             };
-            if old_owner == new_owner {
-                return;
-            }
-            this.state
-                .diplomacy
-                .city_reports
-                .retain(|r| r.city != city_id);
-            for damage in &mut this.state.board.damaged_wonders {
-                if this.state.wonders_built[damage.kind.index()] == WonderStatus::Standing(city_id)
-                {
-                    damage.credited = true;
+            self.plot_sight(p, before, after);
+            self.plot_changed(p, true);
+        }
+        self.detach_city(city_id, old_owner, true);
+        self.check_occupation_claim(old_owner, new_owner);
+        self.register_city_regions(new_owner, plot);
+        if let Some(new_p) = self.state.players.get_mut(new_owner) {
+            new_p.attach_city(city_id);
+            self.state.had_cities.insert(new_owner.index());
+            if new_p.cities.len() == 1 {
+                new_p.home_continent = Some(self.state.board.continent(plot));
+                if new_p.kind != crate::state::PlayerKind::FreeCities {
+                    new_p.facts.capital = city_id;
                 }
             }
-            this.state.board.canal_centers.retain(|&p| p != plot);
-            // DestroyAll releases the last district first. Restoration creates
-            // the center first and takes the most recently vacated local slot.
-            let city = this.state.cities.get(city_id).unwrap();
-            this.state
-                .players
-                .get_mut(old_owner)
-                .unwrap()
-                .detach_city_sites(city);
-            this.state
-                .players
-                .get_mut(new_owner)
-                .unwrap()
-                .attach_city_sites(city);
-            this.transfer_reactor(city_id);
-            this.cancel_tribe_targets(city_id);
-            this.cancel_retaliation_targets(city_id);
-            this.destroy_city_air_bases(city_id);
-            this.end_assignments(city_id, None);
-            for p in territory {
-                let b = &mut this.state.board;
-                let before = b.sight_owners(p);
-                b.owner[p.index()] = new_owner;
-                // City transfers preserve the previous owner's pillage flags.
-                if b.improvement_owner(p) == Some(old_owner) {
-                    b.assign_improvement(p, new_owner);
-                } else if b.improvement(p).is_some() {
-                    b.clear_improvement(p);
-                }
-                let after = if rebuilding && p != plot {
-                    [PlayerId::NONE; 2]
-                } else {
-                    b.sight_owners(p)
-                };
-                this.plot_sight(p, before, after);
-                this.plot_changed(p, true);
-            }
-            this.detach_city(city_id, old_owner, true);
-            this.check_occupation_claim(old_owner, new_owner);
-            this.register_city_regions(new_owner, plot);
-            if let Some(new_p) = this.state.players.get_mut(new_owner) {
-                new_p.attach_city(city_id);
-                this.state.had_cities.insert(new_owner.index());
-                if new_p.cities.len() == 1 {
-                    new_p.home_continent = Some(this.state.board.continent(plot));
-                    if new_p.kind != crate::state::PlayerKind::FreeCities {
-                        new_p.facts.capital = city_id;
-                    }
-                }
-            }
-            this.plot_changed(plot, true);
-        })
+        }
+        self.state.refresh_cities();
+        self.plot_changed(plot, true);
     }
 
     fn destroy_city_air_bases(&mut self, city_id: CityId) {
-        self.operation(|this| {
-            if this.state.flights.is_empty() {
-                return;
+        if self.state.flights.is_empty() {
+            return;
+        }
+        self.destroy_base(Base::Center(city_id));
+        if let Some(city) = self.state.cities.get(city_id) {
+            for district in city.districts.clone() {
+                self.destroy_base(Base::Aerodrome(district));
             }
-            this.destroy_base(Base::Center(city_id));
-            if let Some(city) = this.state.cities.get(city_id) {
-                for district in city.districts.clone() {
-                    this.destroy_base(Base::Aerodrome(district));
-                }
-            }
-        })
+        }
     }
 
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
-        self.operation(|this| {
-            this.cancel_tribe_targets(city_id);
-            this.cancel_retaliation_targets(city_id);
-            this.destroy_city_air_bases(city_id);
-            this.end_assignments(city_id, None);
-            let city = this.state.cities.remove(city_id)?;
-            this.state.changed(Change::Cities);
-            this.state
-                .diplomacy
-                .city_reports
-                .retain(|r| r.city != city_id);
-            this.state.board.canal_centers.retain(|&p| p != city.plot);
-            this.remove_reactors(|r| r.city == city_id);
-            this.state.parks.retain(|p| p.city != city_id);
-            for &p in &city.territory {
-                if this.state.board.city_owner[p.index()] == city_id {
-                    this.plot_sight(p, this.state.board.sight_owners(p), [PlayerId::NONE; 2]);
-                    this.state.board.owner[p.index()] = PlayerId::NONE;
-                    this.state.board.clear_improvement(p);
-                    this.state.board.villages.remove(p.index());
+        self.cancel_tribe_targets(city_id);
+        self.cancel_retaliation_targets(city_id);
+        self.destroy_city_air_bases(city_id);
+        self.end_assignments(city_id, None);
+        let city = self.state.cities.remove(city_id)?;
+        self.state
+            .diplomacy
+            .city_reports
+            .retain(|r| r.city != city_id);
+        self.state.board.canal_centers.retain(|&p| p != city.plot);
+        self.remove_reactors(|r| r.city == city_id);
+        self.state.parks.retain(|p| p.city != city_id);
+        for &p in &city.territory {
+            if self.state.board.city_owner[p.index()] == city_id {
+                self.plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
+                self.state.board.owner[p.index()] = PlayerId::NONE;
+                self.state.board.clear_improvement(p);
+                self.state.board.villages.remove(p.index());
 
-                    this.state.board.city_owner[p.index()] = CityId::NONE;
-                    let wonder = this.state.board.wonder[p.index()];
-                    if wonder.is_some() {
-                        this.state.board.clear_wonder_damage(wonder);
-                        this.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
-                        this.state.board.wonder[p.index()] = WonderKind::NONE;
-                    }
-                    this.plot_changed(p, true);
+                self.state.board.city_owner[p.index()] = CityId::NONE;
+                let wonder = self.state.board.wonder[p.index()];
+                if wonder.is_some() {
+                    self.state.board.clear_wonder_damage(wonder);
+                    self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
+                    self.state.board.wonder[p.index()] = WonderKind::NONE;
                 }
+                self.plot_changed(p, true);
             }
-            let owner = this.state.players.get_mut(city.owner).unwrap();
-            owner.detach_city_sites(&city);
-            for &did in &city.districts {
-                this.remove_district(did);
-            }
-            this.detach_city(city_id, city.owner, false);
-            this.clear_holy_city(city_id);
-            // The previous majority belongs to the destroyed city. A new
-            // settlement inherits the holy coordinates alone.
-            if this
-                .state
-                .congress
-                .last_holy_majorities
-                .iter()
-                .any(|e| e.0 == city.plot)
-            {
-                this.edit_congress(|congress| {
-                    congress.last_holy_majorities.retain(|e| e.0 != city.plot)
-                });
-            }
-            this.plot_changed(city.plot, true);
-            Some(city)
-        })
+        }
+        let owner = self.state.players.get_mut(city.owner).unwrap();
+        owner.detach_city_sites(&city);
+        for &did in &city.districts {
+            self.remove_district(did);
+        }
+        self.detach_city(city_id, city.owner, false);
+        self.clear_holy_city(city_id);
+        // The previous majority belongs to the destroyed city. A new
+        // settlement inherits the holy coordinates alone.
+        if self
+            .state
+            .congress
+            .last_holy_majorities
+            .iter()
+            .any(|e| e.0 == city.plot)
+        {
+            self.edit_congress(|congress| {
+                congress.last_holy_majorities.retain(|e| e.0 != city.plot)
+            });
+        }
+        self.plot_changed(city.plot, true);
+        self.state.refresh_cities();
+        Some(city)
     }
 
     // --- Board mutations ---
 
     pub fn set_fallout(&mut self, plot: PlotId, duration: u32) {
-        self.operation(|this| {
-            this.state.fallout.retain(|(p, _)| *p != plot);
-            if duration > 0 {
-                this.state.fallout.push((plot, this.state.turn + duration));
-            }
-            this.plot_changed(plot, true);
-        })
+        self.state.fallout.retain(|(p, _)| *p != plot);
+        if duration > 0 {
+            self.state.fallout.push((plot, self.state.turn + duration));
+        }
+        self.plot_changed(plot, true);
     }
 
     pub fn fire_silo(&mut self, plot: PlotId) {
-        self.operation(|this| {
-            this.state.fired_silos.push(plot);
-            this.plot_changed(plot, true);
-        })
+        self.state.fired_silos.push(plot);
+        self.plot_changed(plot, true);
     }
 
     pub fn edit_arsenal(
@@ -881,63 +819,55 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
-        self.operation(|this| {
-            this.state.board.route[plot.index()] = tier;
-            this.state.board.route_pillaged.remove(plot.index());
-            // Standard 44, 296484. A trader laying a distant road does
-            // not cancel the scout's wait for tomorrow's rainforest step.
-            this.state.waypoints.retain(|(unit, steps)| {
-                if this.state.units.get(*unit).is_some_and(|u| u.plot == plot)
-                    || steps.iter().any(|p| p.plot == plot)
-                {
-                    return false;
-                }
-                true
-            });
-            this.plot_changed(plot, false);
-        })
+        self.state.board.route[plot.index()] = tier;
+        self.state.board.route_pillaged.remove(plot.index());
+        // Standard 44, 296484. A trader laying a distant road does
+        // not cancel the scout's wait for tomorrow's rainforest step.
+        self.state.waypoints.retain(|(unit, steps)| {
+            if self.state.units.get(*unit).is_some_and(|u| u.plot == plot)
+                || steps.iter().any(|p| p.plot == plot)
+            {
+                return false;
+            }
+            true
+        });
+        self.plot_changed(plot, false);
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
-        self.operation(|this| {
-            let neighbor = this.state.board.geometry.neighbor(a, dir);
-            // XP2 stores the east, southeast and southwest edges locally.
-            // These can reach the clipped grid rim with no second bank.
-            if neighbor.is_none()
-                && !matches!(
-                    dir,
-                    Direction::East | Direction::SouthEast | Direction::SouthWest
-                )
-            {
-                return;
-            }
-            this.state.board.river_mask[a.index()] |= dir.bit();
-            this.state.board.refresh_fresh_water(a);
-            this.plot_changed(a, true);
-            if let Some(b) = neighbor {
-                this.state.board.river_mask[b.index()] |= dir.opposite().bit();
-                this.state.board.refresh_fresh_water(b);
-                this.plot_changed(b, true);
-            }
-        })
+        let neighbor = self.state.board.geometry.neighbor(a, dir);
+        // XP2 stores the east, southeast and southwest edges locally.
+        // These can reach the clipped grid rim with no second bank.
+        if neighbor.is_none()
+            && !matches!(
+                dir,
+                Direction::East | Direction::SouthEast | Direction::SouthWest
+            )
+        {
+            return;
+        }
+        self.state.board.river_mask[a.index()] |= dir.bit();
+        self.state.board.refresh_fresh_water(a);
+        self.plot_changed(a, true);
+        if let Some(b) = neighbor {
+            self.state.board.river_mask[b.index()] |= dir.opposite().bit();
+            self.state.board.refresh_fresh_water(b);
+            self.plot_changed(b, true);
+        }
     }
 
     pub fn set_cliff(&mut self, a: PlotId, dir: Direction) {
-        self.operation(|this| {
-            if let Some(b) = this.state.board.geometry.neighbor(a, dir) {
-                this.state.board.cliff_mask[a.index()] |= dir.bit();
-                this.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
-                this.plot_changed(b, true);
-                this.plot_changed(a, true);
-            }
-        })
+        if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
+            self.state.board.cliff_mask[a.index()] |= dir.bit();
+            self.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
+            self.plot_changed(b, true);
+            self.plot_changed(a, true);
+        }
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
-        self.operation(|this| {
-            this.state.board.continent[plot.index()] = continent;
-            this.plot_changed(plot, true);
-        })
+        self.state.board.continent[plot.index()] = continent;
+        self.plot_changed(plot, true);
     }
 
     pub fn recompute_fresh_water(&mut self) {
@@ -955,12 +885,10 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn insert_religion(&mut self, religion: Religion) -> ReligionId {
-        self.operation(|this| {
-            let holy = religion.holy_city;
-            let id = this.register_religion(religion);
-            this.edit_city(holy, |c| c.found_religion(id));
-            id
-        })
+        let holy = religion.holy_city;
+        let id = self.register_religion(religion);
+        self.edit_city(holy, |c| c.found_religion(id));
+        id
     }
 
     /// Register before the simulation processes the conversions at each holy site.
@@ -977,49 +905,43 @@ impl<'a> WorldMut<'a> {
         mut religion: Religion,
         identity: c6_rules::ReligionIdentity,
     ) -> ReligionId {
-        self.operation(|this| {
-            assert!(
-                this.state
-                    .available_religions()
-                    .any(|kind| kind == identity.kind())
+        assert!(
+            self.state
+                .available_religions()
+                .any(|kind| kind == identity.kind())
+        );
+        self.state.religion_identities.push(identity);
+        let id = ReligionId::from_index(self.state.religions.slot_count());
+        religion.id = id;
+        let founder = religion.founder;
+        let holy = religion.holy_city;
+        let mut order = [None; 4];
+        religion.update_order(&mut order);
+        self.state.religions.insert(religion);
+        if let Some(p) = self.state.players.get_mut(founder) {
+            p.facts.religion = Some(id);
+            p.religion_progress.belief_order = order;
+            p.religion_progress.founded_turn = Some(self.state.turn);
+            p.religion_progress.holy_plot = self.state.cities.get(holy).map(|c| c.plot);
+        }
+        self.refresh_player_effects(founder);
+        if let Some(city) = self.state.cities.get(holy) {
+            self.remember_moment(
+                founder,
+                crate::state::MomentKey::ReligionFounded(id, city.plot),
             );
-            this.state.religion_identities.push(identity);
-            let id = ReligionId::from_index(this.state.religions.slot_count());
-            religion.id = id;
-            let founder = religion.founder;
-            let holy = religion.holy_city;
-            let mut order = [None; 4];
-            religion.update_order(&mut order);
-            this.state.religions.insert(religion);
-            this.state.changed(Change::Player(founder));
-            if let Some(p) = this.state.players.get_mut(founder) {
-                p.facts.religion = Some(id);
-                p.religion_progress.belief_order = order;
-                p.religion_progress.founded_turn = Some(this.state.turn);
-                p.religion_progress.holy_plot = this.state.cities.get(holy).map(|c| c.plot);
-            }
-            if let Some(city) = this.state.cities.get(holy) {
-                this.remember_moment(
-                    founder,
-                    crate::state::MomentKey::ReligionFounded(id, city.plot),
-                );
-            }
-            id
-        })
+        }
+        id
     }
 
     pub fn edit_religion(&mut self, id: ReligionId, change: impl FnOnce(&mut Religion)) {
-        self.operation(|this| {
-            for i in 0..this.state.players.slot_count() {
-                this.state.changed(Change::Player(PlayerId::from_index(i)));
+        if let Some(religion) = self.state.religions.get_mut(id) {
+            change(religion);
+            if let Some(p) = self.state.players.get_mut(religion.founder) {
+                religion.update_order(&mut p.religion_progress.belief_order);
             }
-            if let Some(religion) = this.state.religions.get_mut(id) {
-                change(religion);
-                if let Some(p) = this.state.players.get_mut(religion.founder) {
-                    religion.update_order(&mut p.religion_progress.belief_order);
-                }
-            }
-        })
+        }
+        self.state.refresh_bonuses();
     }
 
     // --- Diplomacy ---
@@ -1036,70 +958,64 @@ impl<'a> WorldMut<'a> {
         &mut self,
         edit: impl FnOnce(&mut crate::state::congress::Congress) -> R,
     ) -> R {
-        self.operation(|this| {
-            let result = edit(&mut this.state.congress);
-            this.runtime.changes.supply_changed = true;
-            this.state.changed(Change::Congress);
-            result
-        })
+        let result = edit(&mut self.state.congress);
+        self.runtime.changes.supply_changed = true;
+        self.state.refresh_bonuses();
+        result
     }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
-        self.operation(|this| {
-            let old = this.state.diplomacy.get(a, b);
-            this.state.diplomacy.emergency_access(a, b, open);
-            this.alliance_sight(a, b, old);
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, a, b);
-        })
+        let old = self.state.diplomacy.get(a, b);
+        self.state.diplomacy.emergency_access(a, b, open);
+        self.alliance_sight(a, b, old);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
     }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
-        self.operation(|this| {
-            let old = this.state.diplomacy.get(a, b);
-            this.state.diplomacy.set_alliance_points(a, b, points);
-            this.alliance_sight(a, b, old);
-            // Ordinary progress cannot change the shared sight graph.
-            if old.alliance_level(this.state.game_speed())
-                != this
-                    .state
-                    .diplomacy
-                    .get(a, b)
-                    .alliance_level(this.state.game_speed())
-            {
-                this.state.waypoints.clear();
-                this.runtime
-                    .changes
-                    .diplomacy_changed(&mut this.state.derived, a, b);
-            }
-        })
+        let old = self.state.diplomacy.get(a, b);
+        self.state.diplomacy.set_alliance_points(a, b, points);
+        self.alliance_sight(a, b, old);
+        // Ordinary progress cannot change the shared sight graph.
+        if old.alliance_level(self.state.game_speed())
+            != self
+                .state
+                .diplomacy
+                .get(a, b)
+                .alliance_level(self.state.game_speed())
+        {
+            self.state.waypoints.clear();
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, a, b);
+            self.state.refresh_bonuses();
+        }
     }
 
     pub fn add_deal(&mut self, deal: crate::state::diplomacy::Deal) {
-        self.operation(|this| {
-            let (a, b) = (deal.from, deal.to);
-            let active = deal.active;
-            let alliance = deal.terms.alliance.is_some();
-            if active && (deal.terms.friendship || alliance) {
-                this.declaration(a, b, deal.terms.friendship, alliance);
+        let (a, b) = (deal.from, deal.to);
+        let active = deal.active;
+        let alliance = deal.terms.alliance.is_some();
+        if active && (deal.terms.friendship || alliance) {
+            self.declaration(a, b, deal.terms.friendship, alliance);
+        }
+        self.state.diplomacy.deals.push(deal);
+        if active {
+            let old = self.state.diplomacy.get(a, b);
+            self.state.diplomacy.refresh_agreements(a, b);
+            self.alliance_sight(a, b, old);
+            if alliance {
+                // Agreements::Enact calls SetHasAllied on the recipient.
+                self.pact_signal(b, a, true);
+                self.expel_allied_spies(a, b);
             }
-            this.state.diplomacy.deals.push(deal);
-            if active {
-                let old = this.state.diplomacy.get(a, b);
-                this.state.diplomacy.refresh_agreements(a, b);
-                this.alliance_sight(a, b, old);
-                if alliance {
-                    // Agreements::Enact calls SetHasAllied on the recipient.
-                    this.pact_signal(b, a, true);
-                    this.expel_allied_spies(a, b);
-                }
-            }
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, a, b);
-        })
+        }
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
     }
 
     /// Publish one additional item on an already enacted payment schedule.
@@ -1119,135 +1035,122 @@ impl<'a> WorldMut<'a> {
         kind: Option<crate::state::diplomacy::Exchange>,
         edit: impl FnOnce(&mut crate::state::diplomacy::Payment),
     ) {
-        self.operation(|this| {
-            let d = &mut this.state.diplomacy.deals[index];
-            d.terms.exchange_order.extend(kind);
-            let (a, b) = (d.from, d.to);
-            assert!(d.active && (payer == a || payer == b));
-            edit(if payer == a {
-                &mut d.terms.give
-            } else {
-                &mut d.terms.request
-            });
-            this.state.diplomacy.refresh_agreements(a, b);
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, a, b);
-        })
+        let d = &mut self.state.diplomacy.deals[index];
+        d.terms.exchange_order.extend(kind);
+        let (a, b) = (d.from, d.to);
+        assert!(d.active && (payer == a || payer == b));
+        edit(if payer == a {
+            &mut d.terms.give
+        } else {
+            &mut d.terms.request
+        });
+        self.state.diplomacy.refresh_agreements(a, b);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
     }
 
     pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
-        self.operation(|this| {
-            let deal = this.state.diplomacy.deals.remove(index);
-            let (a, b) = (deal.from, deal.to);
-            if deal.active {
-                let old = this.state.diplomacy.get(a, b);
-                this.state.diplomacy.refresh_agreements(a, b);
-                this.alliance_sight(a, b, old);
-                // IndividualSetHasAllied displaces on expiry too. An agent
-                // already traveling at ratification can have arrived since.
-                if deal.terms.alliance.is_some() && !this.state.diplomacy.get(a, b).alliance {
-                    // DiplomaticRelations expires alliances in seat order.
-                    this.pact_signal(a.min(b), a.max(b), false);
-                    this.expel_allied_spies(a, b);
-                }
+        let deal = self.state.diplomacy.deals.remove(index);
+        let (a, b) = (deal.from, deal.to);
+        if deal.active {
+            let old = self.state.diplomacy.get(a, b);
+            self.state.diplomacy.refresh_agreements(a, b);
+            self.alliance_sight(a, b, old);
+            // IndividualSetHasAllied displaces on expiry too. An agent
+            // already traveling at ratification can have arrived since.
+            if deal.terms.alliance.is_some() && !self.state.diplomacy.get(a, b).alliance {
+                // DiplomaticRelations expires alliances in seat order.
+                self.pact_signal(a.min(b), a.max(b), false);
+                self.expel_allied_spies(a, b);
             }
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, a, b);
-            deal
-        })
+        }
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
+        deal
     }
 
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
-        self.operation(|this| {
-            if !this.state.diplomacy.has_met(a, b) {
-                this.state.diplomacy.set_met(a, b, this.state.turn);
-                for (major, minor) in [(a, b), (b, a)] {
-                    this.age_opinion(major, minor);
-                    if this
-                        .state
-                        .players
-                        .get(minor)
-                        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
-                        && this.state.players.get(major).is_some_and(|p| {
-                            p.kind == crate::state::PlayerKind::Major
-                                && p.envoys_available > 0
-                                && p.envoys_considered
-                        })
-                    {
-                        this.edit_player(major, |player| player.envoys_considered = false);
-                    }
+        if !self.state.diplomacy.has_met(a, b) {
+            self.state.diplomacy.set_met(a, b, self.state.turn);
+            for (major, minor) in [(a, b), (b, a)] {
+                self.age_opinion(major, minor);
+                if self
+                    .state
+                    .players
+                    .get(minor)
+                    .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+                    && self.state.players.get(major).is_some_and(|p| {
+                        p.kind == crate::state::PlayerKind::Major
+                            && p.envoys_available > 0
+                            && p.envoys_considered
+                    })
+                {
+                    self.edit_player(major, |player| player.envoys_considered = false);
                 }
-                this.state.waypoints.clear();
-                this.runtime
-                    .changes
-                    .diplomacy_changed(&mut this.state.derived, a, b);
             }
-        })
+            self.state.waypoints.clear();
+            self.runtime
+                .changes
+                .diplomacy_changed(&mut self.state.derived, a, b);
+            self.state.refresh_bonuses();
+        }
     }
 
     pub fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {
-        self.operation(|this| {
-            this.state.diplomacy.set_open_borders(host, visitor, open);
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, host, visitor);
-        })
+        self.state.diplomacy.set_open_borders(host, visitor, open);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, host, visitor);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
-        self.operation(|this| {
-            let old = this.state.suzerain(city_state);
-            this.credit_envoys(sender, city_state, delta);
-            this.update_patron_sight(city_state, old);
-        })
+        let old = self.state.suzerain(city_state);
+        self.credit_envoys(sender, city_state, delta);
+        self.update_patron_sight(city_state, old);
     }
     fn update_patron_sight(&mut self, minor: PlayerId, old: Option<PlayerId>) {
-        self.operation(|this| {
-            let new = this.state.suzerain(minor);
-            if old != new {
-                if let Some(p) = old {
-                    this.state.changed(Change::Player(p));
-                    this.change_shared_sight(minor, p, false);
-                }
-                if let Some(p) = new {
-                    this.state.changed(Change::Player(p));
-                    this.change_shared_sight(minor, p, true);
-                }
+        let new = self.state.suzerain(minor);
+        if old != new {
+            if let Some(p) = old {
+                self.refresh_player_effects(p);
+                self.change_shared_sight(minor, p, false);
             }
-        })
+            if let Some(p) = new {
+                self.refresh_player_effects(p);
+                self.change_shared_sight(minor, p, true);
+            }
+        }
     }
     /// For influence resolution, which aligns wars and returns a levy
     /// between the outgoing and incoming sight changes.
     pub fn credit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
-        self.operation(|this| {
-            this.state.diplomacy.add_envoys(sender, city_state, delta);
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, sender, city_state);
-        })
+        self.state.diplomacy.add_envoys(sender, city_state, delta);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, sender, city_state);
+        self.state.refresh_bonuses();
     }
 
     pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
-        self.operation(|this| {
-            let old = this.state.suzerain(city_state);
-            this.debit_envoys(sender, city_state, n);
-            this.update_patron_sight(city_state, old);
-        })
+        let old = self.state.suzerain(city_state);
+        self.debit_envoys(sender, city_state, n);
+        self.update_patron_sight(city_state, old);
     }
     pub fn debit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
-        self.operation(|this| {
-            this.state.diplomacy.remove_envoys(sender, city_state, n);
-            this.state.waypoints.clear();
-            this.runtime
-                .changes
-                .diplomacy_changed(&mut this.state.derived, sender, city_state);
-        })
+        self.state.diplomacy.remove_envoys(sender, city_state, n);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, sender, city_state);
+        self.state.refresh_bonuses();
     }
 
     /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.
@@ -1284,7 +1187,7 @@ impl<'a> WorldMut<'a> {
 
 impl Changes {
     fn diplomacy_changed(&mut self, derived: &mut super::derived::Cache, a: PlayerId, b: PlayerId) {
-        derived.changed(Change::Relations(a, b));
+        derived.relations(a, b);
         self.supply_changed = true;
 
         for id in [a, b] {
@@ -1296,6 +1199,20 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
+    fn refresh_player_effects(&mut self, id: PlayerId) {
+        self.state.refresh_player(id);
+        if let Some(map) = self.runtime.map.get_mut()
+            && let Some(player) = self.state.players().get(id)
+        {
+            for &unit in &player.units {
+                if let Some(u) = self.state.units().get(unit) {
+                    crate::movement::navigation::LiveMap::include_unit(
+                        map, self.rules, self.state, u,
+                    );
+                }
+            }
+        }
+    }
     fn include_movement_class(&mut self, id: UnitId) {
         if let Some(map) = self.runtime.map.get_mut()
             && let Some(u) = self.state.units().get(id)
@@ -1304,22 +1221,19 @@ impl WorldMut<'_> {
         }
     }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
-        self.operation(|this| {
-            let rt = &mut *this.runtime;
-            this.state.changed(Change::Unit {
-                id,
-                from,
-                to: Some(to),
-            });
-            if !rt.is_live() {
-                return;
-            }
-            this.settle();
-            this.include_movement_class(id);
-            let u = *this.unit(id);
-            crate::engine::arrivals::arrive(this, Some((id, u.owner)), from, to);
-            visibility::units::unit(this, u, from.is_some_and(|p| p.is_some()), true, scout);
-        })
+        let rt = &mut *self.runtime;
+        if let Some(p) = from {
+            self.state.unlink_unit(id, p);
+        }
+        self.state.link_unit(id, to);
+        if !rt.is_live() {
+            return;
+        }
+
+        self.include_movement_class(id);
+        let u = *self.unit(id);
+        crate::engine::arrivals::arrive(self, Some((id, u.owner)), from, to);
+        visibility::units::unit(self, u, from.is_some_and(|p| p.is_some()), true, scout);
     }
     fn unit_removed(&mut self, u: crate::state::Unit) {
         let rt = &mut *self.runtime;
@@ -1352,7 +1266,6 @@ impl WorldMut<'_> {
         }
     }
     fn refresh_sight(&mut self, owner: PlayerId) {
-        self.settle();
         if self.runtime.is_live() {
             let r = self.rules;
             let mask = visibility::recipients(r, self.state(), BitMask64::bit(owner.index()));

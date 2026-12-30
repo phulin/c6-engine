@@ -13,43 +13,39 @@ impl WorldMut<'_> {
     /// Remove the defeated seat before publishing the player destruction
     /// signal. The full rebuild covers changes to suzerainty and visibility.
     pub fn mark_defeated(&mut self, id: PlayerId) {
-        self.operation(|this| {
-            if !this.state.players().get(id).is_some_and(|p| p.alive) {
-                return;
-            }
-            this.set_alive(id, false);
-            if this.runtime.is_live() {
-                crate::visibility::refresh_all(this);
-            }
-            this.close_diplomatic_sessions(id);
-            let mut teams = this
-                .state
-                .players
-                .iter()
-                .filter(|(_, p)| p.alive && p.kind == crate::state::PlayerKind::Major)
-                .map(|(_, p)| p.team);
-            let survivor = teams.next();
-            if teams.all(|team| Some(team) == survivor) {
-                this.state.victory_order.sole_survivor = survivor;
-            }
-            this.runtime.changes.eliminated = true;
-        })
+        if !self.state.players().get(id).is_some_and(|p| p.alive) {
+            return;
+        }
+        self.set_alive(id, false);
+        if self.runtime.is_live() {
+            crate::visibility::refresh_all(self);
+        }
+        self.close_diplomatic_sessions(id);
+        let mut teams = self
+            .state
+            .players
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == crate::state::PlayerKind::Major)
+            .map(|(_, p)| p.team);
+        let survivor = teams.next();
+        if teams.all(|team| Some(team) == survivor) {
+            self.state.victory_order.sole_survivor = survivor;
+        }
+        self.runtime.changes.eliminated = true;
     }
 
     pub fn revive(&mut self, id: PlayerId) {
-        self.operation(|this| {
-            if !this.state.players().get(id).is_some_and(|p| !p.alive) {
-                return;
-            }
-            this.register_return(id);
-            // Player::Processor::SetPlayerRevived completes this seat's turn.
-            this.state.revived_this_turn.insert(id.index());
+        if !self.state.players().get(id).is_some_and(|p| !p.alive) {
+            return;
+        }
+        self.register_return(id);
+        // Player::Processor::SetPlayerRevived completes this seat's turn.
+        self.state.revived_this_turn.insert(id.index());
 
-            this.set_alive(id, true);
-            if this.runtime.is_live() {
-                crate::visibility::refresh_all(this);
-            }
-        })
+        self.set_alive(id, true);
+        if self.runtime.is_live() {
+            crate::visibility::refresh_all(self);
+        }
     }
 
     fn register_return(&mut self, id: PlayerId) {

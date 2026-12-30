@@ -51,55 +51,49 @@ impl WorldMut<'_> {
     }
 
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
-        self.operation(|this| {
-            if !this.state.board.camps.contains(plot.index()) {
-                this.set_improvement(plot, c6_core::ImprovementKind::NONE);
-                // Outposts are built by the barbarian player. Their improvement
-                // ownership supplies first-ring sight even without a garrison.
-                let barbarian = this
-                    .state
-                    .players
-                    .iter()
-                    .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
-                    .map(|(id, _)| id);
-                if let Some(owner) = barbarian {
-                    let b = &mut this.state.board;
-                    let before = b.sight_owners(plot);
-                    b.assign_improvement(plot, owner);
-                    let after = b.sight_owners(plot);
-                    this.plot_sight(plot, before, after);
-                }
-                this.state.board.camps.insert(plot.index());
-
-                this.state.camps.push(BarbarianCamp {
-                    plot,
-                    spawned_turn: turn,
-                    tribe: None,
-                });
-                this.plot_changed(plot, true);
+        if !self.state.board.camps.contains(plot.index()) {
+            self.set_improvement(plot, c6_core::ImprovementKind::NONE);
+            // Outposts are built by the barbarian player. Their improvement
+            // ownership supplies first-ring sight even without a garrison.
+            let barbarian = self
+                .state
+                .players
+                .iter()
+                .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
+                .map(|(id, _)| id);
+            if let Some(owner) = barbarian {
+                let b = &mut self.state.board;
+                let before = b.sight_owners(plot);
+                b.assign_improvement(plot, owner);
+                let after = b.sight_owners(plot);
+                self.plot_sight(plot, before, after);
             }
-        })
+            self.state.board.camps.insert(plot.index());
+
+            self.state.camps.push(BarbarianCamp {
+                plot,
+                spawned_turn: turn,
+                tribe: None,
+            });
+            self.plot_changed(plot, true);
+        }
     }
 
     pub fn place_meteor(&mut self, plot: PlotId) {
-        self.operation(|this| {
-            this.place_village(plot);
-            this.state.board.meteor_sites.push(plot);
-        })
+        self.place_village(plot);
+        self.state.board.meteor_sites.push(plot);
     }
 
     pub fn place_village(&mut self, plot: PlotId) {
-        self.operation(|this| {
-            this.state.board.meteor_sites.retain(|&p| p != plot);
-            // A meteor can replace a player-built improvement beyond the
-            // border. Its owner's sight contribution must disappear as well.
-            if this.state.board.improvement(plot).is_some() {
-                this.set_improvement(plot, c6_core::ImprovementKind::NONE);
-            }
-            this.state.board.villages.insert(plot.index());
+        self.state.board.meteor_sites.retain(|&p| p != plot);
+        // A meteor can replace a player-built improvement beyond the
+        // border. Its owner's sight contribution must disappear as well.
+        if self.state.board.improvement(plot).is_some() {
+            self.set_improvement(plot, c6_core::ImprovementKind::NONE);
+        }
+        self.state.board.villages.insert(plot.index());
 
-            this.plot_changed(plot, true);
-        })
+        self.plot_changed(plot, true);
     }
 
     // An annexed camp or village can already have an improvement owner.
@@ -113,59 +107,55 @@ impl WorldMut<'_> {
     }
 
     pub fn take_goody(&mut self, plot: PlotId) -> bool {
-        self.operation(|this| {
-            if this.state.board.villages.remove(plot.index()) {
-                this.state.board.meteor_sites.retain(|&p| p != plot);
-                this.clear_tribal_site(plot);
+        if self.state.board.villages.remove(plot.index()) {
+            self.state.board.meteor_sites.retain(|&p| p != plot);
+            self.clear_tribal_site(plot);
 
-                this.plot_changed(plot, false);
-                true
-            } else {
-                false
-            }
-        })
+            self.plot_changed(plot, false);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn remove_camp(&mut self, plot: PlotId) -> bool {
-        self.operation(|this| {
-            let rules = this.rules;
-            if !this.state.board.camps.remove(plot.index()) {
-                return false;
-            }
-            this.clear_tribal_site(plot);
+        let rules = self.rules;
+        if !self.state.board.camps.remove(plot.index()) {
+            return false;
+        }
+        self.clear_tribal_site(plot);
 
-            // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
-            let occupant = this
-                .state
-                .units()
-                .iter()
-                .filter_map(|(id, u)| {
-                    let def = rules.unit(u.kind);
-                    (u.plot == plot
-                        && def.on_primary_layer()
-                        && this.state.players().get(u.owner)?.kind
-                            != crate::state::PlayerKind::Barbarian)
-                        .then_some((id, u.owner))
-                })
-                .min_by_key(|(id, _)| this.state.arrival_order(*id))
-                .map(|(_, owner)| owner);
-            // A camp may have been founded again on a previous tribe's site.
-            for t in this.state.tribes.iter_mut() {
-                if t.camp != plot {
-                    continue;
-                }
-                t.alive = false;
-                t.rampage_target = occupant.or(t.rampage_target);
-                // OnImprovementDestroyed retires the outpost, without
-                // resetting its trees. Existing controllers keep the original
-                // rally plot and roster. The lost camp can no longer spawn.
-                t.needed = [0; 4];
-                t.defender = UnitId::NONE;
+        // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
+        let occupant = self
+            .state
+            .units()
+            .iter()
+            .filter_map(|(id, u)| {
+                let def = rules.unit(u.kind);
+                (u.plot == plot
+                    && def.on_primary_layer()
+                    && self.state.players().get(u.owner)?.kind
+                        != crate::state::PlayerKind::Barbarian)
+                    .then_some((id, u.owner))
+            })
+            .min_by_key(|(id, _)| self.state.arrival_order(*id))
+            .map(|(_, owner)| owner);
+        // A camp may have been founded again on a previous tribe's site.
+        for t in self.state.tribes.iter_mut() {
+            if t.camp != plot {
+                continue;
             }
-            this.state.camps.retain(|c| c.plot != plot);
-            this.plot_changed(plot, true);
-            true
-        })
+            t.alive = false;
+            t.rampage_target = occupant.or(t.rampage_target);
+            // OnImprovementDestroyed retires the outpost, without
+            // resetting its trees. Existing controllers keep the original
+            // rally plot and roster. The lost camp can no longer spawn.
+            t.needed = [0; 4];
+            t.defender = UnitId::NONE;
+        }
+        self.state.camps.retain(|c| c.plot != plot);
+        self.plot_changed(plot, true);
+        true
     }
 
     pub fn set_clan_claim_counter(&mut self, count: u32) {

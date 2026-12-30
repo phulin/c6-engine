@@ -7,7 +7,6 @@ use std::sync::{Arc, OnceLock};
 #[derive(Default, Clone)]
 pub(super) struct Cache {
     values: OnceLock<Arc<Derived>>,
-    pending: Vec<Change>,
 }
 
 // Storage and initialization history are never part of simulation identity.
@@ -57,30 +56,6 @@ pub(crate) struct Derived {
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
-#[derive(Clone, Copy)]
-pub(super) enum Change {
-    Kind(UnitId),
-    Account(PlayerId),
-    Chart(PlotId),
-    Tile(PlotId),
-    UnitStats(PlotId),
-    Climate,
-    Congress,
-    Player(PlayerId),
-    City(CityId),
-    Workers(CityId),
-    CityStatus(CityId),
-    Unit {
-        id: UnitId,
-        from: Option<PlotId>,
-        to: Option<PlotId>,
-    },
-    Relations(PlayerId, PlayerId),
-    Trade(PlayerId),
-    Posts,
-    Cities,
-}
-
 impl Derived {
     pub(crate) fn branch(&self) -> u64 {
         self.branch.0
@@ -128,7 +103,7 @@ impl GameState {
                     supply: Default::default(),
                 }))
                 .ok();
-            work.rebuild(true, &[]);
+            work.refresh_cities();
             work.derived.values.take().unwrap()
         })
     }
@@ -136,91 +111,29 @@ impl GameState {
         Arc::make_mut(self.derived.values.get_mut().unwrap())
     }
 
-    pub(super) fn settle(&mut self) {
-        if self.derived.pending.is_empty() {
+    // The bootstrap path and the operations below use the same calculators.
+    fn refresh_all_effects(&mut self) {
+        let mut effects = crate::modifiers::Effects::default();
+        for (id, _) in self.players().iter() {
+            effects.refresh_player(self, id);
+        }
+        for (id, _) in self.cities().iter() {
+            effects.refresh_city(self, id);
+        }
+        self.derived_mut().effects = effects;
+    }
+    pub(super) fn register_kind(&mut self, id: UnitId) {
+        if !self.derived.warm() {
             return;
         }
-        let mut changes = std::mem::take(&mut self.derived.pending);
-        if self.derived.warm() {
-            self.rebuild(false, &changes);
-        }
-        changes.clear();
-        self.derived.pending = changes;
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.add_kind(self, id);
+        self.derived_mut().effects = effects;
     }
 
-    fn rebuild(&mut self, initial: bool, changes: &[Change]) {
-        use Change::*;
-        let mut all = initial;
-        let mut players = Vec::new();
-        let mut cities = Vec::new();
-        let mut kinds = Vec::new();
-        for &change in changes {
-            match change {
-                Relations(..) | Congress | Cities => all = true,
-                Player(p) => players.push(p),
-                City(c) => cities.push(c),
-                Kind(u) => kinds.push(u),
-                _ => {}
-            }
-        }
-        if all || !players.is_empty() || !cities.is_empty() || !kinds.is_empty() {
-            let effects = self.derived().effects.updated(
-                self,
-                |p| all || players.contains(&p),
-                |c| all || cities.contains(&c),
-                &kinds,
-            );
-            self.derived_mut().effects = effects;
-        }
-
-        if !initial && changes.iter().all(|c| matches!(c, Kind(_))) {
-            return;
-        }
+    fn refresh_tiles(&mut self, plots: &BitSet) {
         let r = self.content.compiled();
-        let topology = initial || changes.iter().any(|c| matches!(c, Cities));
-        let climate = changes.iter().any(|c| matches!(c, Climate));
-        let trade = changes.iter().any(|c| matches!(c, Trade(_) | Posts));
-        let global = all || climate;
-        let changed: Vec<_> = changes
-            .iter()
-            .filter_map(|c| if let Tile(p) = c { Some(*p) } else { None })
-            .collect();
-        let geom = self.board().geometry();
-        let mut plots = BitSet::new(self.board().plot_count());
-        let mut mark = |p: PlotId| {
-            if self.board().owner(p).is_some() {
-                plots.insert(p.index());
-            }
-        };
-        if global {
-            for i in 0..self.board().plot_count() {
-                mark(PlotId::from_index(i));
-            }
-        } else {
-            for &p in &changed {
-                for n in geom.neighborhood(p, r.modifiers.plot_radius) {
-                    mark(n);
-                }
-            }
-            for (id, c) in self.cities().iter() {
-                if !players.contains(&c.owner) && !cities.contains(&id) {
-                    continue;
-                }
-                for &p in &c.territory {
-                    mark(p);
-                    for n in geom
-                        .neighbors_raw(p)
-                        .into_iter()
-                        .filter_map(PlotId::into_option)
-                    {
-                        if self.board().city_owner(n) != Some(id) {
-                            mark(n);
-                        }
-                    }
-                }
-            }
-        }
-        // Appeal is an input to yields and district adjacency.
+        // Every appeal value must be current before calculating yields.
         for i in plots.iter_ones() {
             let appeal =
                 crate::progression::parks::calculate_appeal(r, self, PlotId::from_index(i));
@@ -230,90 +143,296 @@ impl GameState {
             let tile = crate::economy::TileDerived::build(r, self, PlotId::from_index(i));
             Arc::make_mut(&mut self.derived_mut().tiles)[i] = tile;
         }
+    }
 
-        let slots = self.cities().slot_count();
+    fn refresh_parts(&mut self, id: CityId) {
+        let part = self.cities().get(id).map(|c| {
+            Arc::new(crate::economy::build_parts(
+                self.content.compiled(),
+                self,
+                c,
+            ))
+        });
+        self.derived_mut().parts[id.index()] = part;
+    }
+
+    fn refresh_income(&mut self) {
+        // Regional buildings and trade can affect cities on either side of a border.
+        for i in 0..self.cities().slot_count() {
+            self.refresh_parts(CityId::from_index(i));
+        }
+    }
+
+    fn refresh_sites(&mut self, id: CityId, tiles: &[PlotId]) {
+        let i = id.index();
+        let sites = self.derived_mut().sites[i].take();
+        let Some(c) = self.cities().get(id) else {
+            return;
+        };
+        let mut sites = sites.unwrap_or_else(|| {
+            Arc::new(crate::economy::sites::Sites::new(
+                self.content.compiled(),
+                self,
+                c,
+            ))
+        });
+        Arc::make_mut(&mut sites).update(self, c, tiles.is_empty(), tiles);
+        self.derived_mut().sites[i] = Some(sites);
+    }
+
+    fn refresh_supplies(&mut self) {
+        let r = self.content.compiled();
+        let mut supply = vec![
+            [[crate::economy::luxuries::Supply::default(); 64]; 2];
+            self.players().slot_count()
+        ];
+        for (id, p) in self.players().iter() {
+            supply[id.index()] =
+                [false, true].map(|bonus| crate::economy::luxuries::count(r, self, p, bonus));
+        }
+        self.derived_mut().supply = Arc::new(supply);
+    }
+
+    fn refresh_owned_tiles(&mut self) {
+        let mut plots = BitSet::new(self.board().plot_count());
+        for i in 0..plots.len() {
+            if self.board().owner(PlotId::from_index(i)).is_some() {
+                plots.insert(i);
+            }
+        }
+        self.refresh_tiles(&plots);
+    }
+    pub(super) fn refresh_cities(&mut self) {
+        if !self.derived.warm() {
+            return;
+        }
+        let count = self.cities().slot_count();
         let d = self.derived_mut();
-        d.parts.resize(slots, None);
-        d.sites.resize(slots, None);
-        d.neighbors.resize_with(slots, Vec::new);
-        for i in 0..slots {
+        d.advance();
+        d.floods = Default::default();
+        d.city_tick.resize(count, 0);
+        d.parts.resize(count, None);
+        d.sites.resize(count, None);
+        d.neighbors.resize_with(count, Vec::new);
+        self.refresh_all_effects();
+        self.refresh_owned_tiles();
+        self.refresh_income();
+        for i in 0..count {
             let id = CityId::from_index(i);
-            let Some(c) = self.cities().get(id) else {
-                let d = self.derived_mut();
-                d.parts[i] = None;
-                d.sites[i] = None;
-                d.neighbors[i].clear();
-                continue;
-            };
-            // Routes can depend on either endpoint. Regional buildings
-            // and power can change production beyond the host city.
-            if global
-                || trade
-                || !cities.is_empty()
-                || !players.is_empty()
-                || c.territory.iter().any(|p| plots.contains(p.index()))
-                || changes
-                    .iter()
-                    .any(|ch| matches!(ch,Workers(city) if *city==id))
-            {
-                let part = crate::economy::build_parts(r, self, c);
-                self.derived_mut().parts[i] = Some(Arc::new(part));
-            }
+            self.refresh_sites(id, &[]);
+            let neighbors = self
+                .cities()
+                .get(id)
+                .map(|c| crate::diplomacy::loyalty::nearby(self, c))
+                .unwrap_or_default();
+            self.derived_mut().neighbors[i] = neighbors;
         }
+        self.refresh_supplies();
+    }
 
-        for i in 0..slots {
-            let id = CityId::from_index(i);
-            let Some(c) = self.cities().get(id) else {
-                continue;
-            };
-            let full = global || cities.contains(&id) || players.contains(&c.owner);
-            if !full
-                && !changed.iter().any(|&p| {
-                    self.board().geometry().distance(c.plot, p) <= 5
-                        || self.board().city_owner(p) == Some(id)
-                })
-            {
-                continue;
-            }
-            let mut sites = self.derived_mut().sites[i].take();
-            let c = self.cities().get(id).unwrap();
-            let sites = sites
-                .get_or_insert_with(|| Arc::new(crate::economy::sites::Sites::new(r, self, c)));
-            Arc::make_mut(sites).update(self, c, full, &changed);
-            self.derived_mut().sites[i] = Some(Arc::clone(sites));
+    pub(super) fn refresh_player(&mut self, id: PlayerId) {
+        if !self.derived.warm() || id.is_none() {
+            return;
         }
-        if topology {
-            for i in 0..slots {
-                if let Some(c) = self.cities().get(CityId::from_index(i)) {
-                    let neighbors = crate::diplomacy::loyalty::nearby(self, c);
-                    self.derived_mut().neighbors[i] = neighbors;
+        self.touch_player(id);
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_player(self, id);
+        for (cid, c) in self.cities().iter() {
+            if c.owner == id {
+                effects.refresh_city(self, cid);
+            }
+        }
+        self.derived_mut().effects = effects;
+        let mut plots = BitSet::new(self.board().plot_count());
+        for (_, c) in self.cities().iter() {
+            if c.owner == id {
+                self.mark_territory(&mut plots, c);
+            }
+        }
+        self.refresh_tiles(&plots);
+        self.refresh_income();
+        for i in 0..self.cities().slot_count() {
+            let cid = CityId::from_index(i);
+            if self.cities().get(cid).is_some_and(|c| c.owner == id) {
+                self.refresh_sites(cid, &[]);
+            }
+        }
+        self.refresh_supplies();
+    }
+
+    fn mark_territory(&self, plots: &mut BitSet, c: &super::City) {
+        for &p in &c.territory {
+            plots.insert(p.index());
+            for n in self
+                .board()
+                .geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if self.board().owner(n).is_some() {
+                    plots.insert(n.index());
                 }
             }
         }
-        if global || trade || !players.is_empty() || !cities.is_empty() || !changed.is_empty() {
-            let mut supply = vec![
-                [[crate::economy::luxuries::Supply::default(); 64]; 2];
-                self.players().slot_count()
-            ];
-            for (id, p) in self.players().iter() {
-                supply[id.index()] =
-                    [false, true].map(|bonus| crate::economy::luxuries::count(r, self, p, bonus));
+    }
+
+    pub(super) fn refresh_city(&mut self, id: CityId) {
+        if !self.derived.warm() || self.cities().get(id).is_none() {
+            return;
+        }
+        self.touch_city(id);
+        self.derived_mut().advance();
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_city(self, id);
+        self.derived_mut().effects = effects;
+        let mut plots = BitSet::new(self.board().plot_count());
+        self.mark_territory(&mut plots, self.cities().get(id).unwrap());
+        self.refresh_tiles(&plots);
+        self.refresh_income();
+        self.refresh_sites(id, &[]);
+        self.refresh_supplies();
+    }
+
+    pub(super) fn refresh_workers(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.touch_city(id);
+        self.refresh_parts(id);
+    }
+
+    pub(super) fn refresh_plot(&mut self, p: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.chart_plot(p);
+        let mut plots = BitSet::new(self.board().plot_count());
+        for n in self
+            .board()
+            .geometry()
+            .neighborhood(p, self.content.compiled().modifiers.plot_radius)
+        {
+            if self.board().owner(n).is_some() {
+                plots.insert(n.index());
             }
-            self.derived_mut().supply = Arc::new(supply);
+        }
+        self.refresh_tiles(&plots);
+        for i in 0..self.cities().slot_count() {
+            let id = CityId::from_index(i);
+            let Some(c) = self.cities().get(id) else {
+                continue;
+            };
+            if c.territory.iter().any(|q| plots.contains(q.index())) {
+                self.refresh_parts(id);
+            }
+        }
+        for i in 0..self.cities().slot_count() {
+            let id = CityId::from_index(i);
+            let Some(c) = self.cities().get(id) else {
+                continue;
+            };
+            if self.board().geometry().distance(c.plot, p) <= 5
+                || self.board().city_owner(p) == Some(id)
+            {
+                self.refresh_sites(id, &[p]);
+            }
+        }
+        self.refresh_supplies();
+    }
+
+    pub(super) fn refresh_climate(&mut self) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.derived_mut().advance();
+        self.derived_mut().floods = Default::default();
+        self.refresh_owned_tiles();
+        self.refresh_income();
+        for i in 0..self.cities().slot_count() {
+            self.refresh_sites(CityId::from_index(i), &[]);
+        }
+    }
+    pub(super) fn refresh_bonuses(&mut self) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.derived_mut().advance();
+        self.refresh_all_effects();
+        self.refresh_owned_tiles();
+        self.refresh_income();
+        self.refresh_supplies();
+    }
+    pub(super) fn refresh_relations(&mut self, a: PlayerId, b: PlayerId) {
+        self.derived.relations(a, b);
+        self.refresh_bonuses();
+    }
+    pub(super) fn refresh_trade(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.touch_player(id);
+        self.refresh_income();
+        self.refresh_supplies();
+    }
+    pub(super) fn refresh_posts(&mut self) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.derived_mut().floods = Default::default();
+    }
+
+    pub(super) fn chart_plot(&mut self, p: PlotId) {
+        if let Some(d) = self.derived.values.get_mut() {
+            let d = Arc::make_mut(d);
+            d.touch_plot(p);
+            d.floods.tile(self.board.geometry(), p);
+        }
+    }
+    pub(super) fn touch_plot(&mut self, p: PlotId) {
+        if self.derived.warm() && p.is_some() {
+            self.derived_mut().touch_plot(p);
+        }
+    }
+    pub(super) fn touch_player(&mut self, id: PlayerId) {
+        if !self.derived.warm() || id.is_none() {
+            return;
+        }
+        let count = self.players().slot_count();
+        let d = self.derived_mut();
+        d.advance();
+        d.player_tick.resize(count, 0);
+        if let Some(t) = d.player_tick.get_mut(id.index()) {
+            *t = d.tick;
+        }
+    }
+    pub(super) fn touch_city(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let d = self.derived_mut();
+        d.tick += 1;
+        if let Some(t) = d.city_tick.get_mut(id.index()) {
+            *t = d.tick;
+        }
+    }
+    pub(super) fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
+        if self.derived.warm() && plot.is_some() {
+            let d = self.derived_mut();
+            Arc::make_mut(&mut d.units).unlink_unit(id, plot);
+            d.touch_plot(plot);
+        }
+    }
+    pub(super) fn link_unit(&mut self, id: UnitId, plot: PlotId) {
+        if self.derived.warm() && plot.is_some() {
+            let d = self.derived_mut();
+            Arc::make_mut(&mut d.units).link_unit(id, plot);
+            d.touch_plot(plot);
         }
     }
 
     pub(crate) fn tile(&self, p: PlotId) -> &crate::economy::TileDerived {
         &self.derived().tiles[p.index()]
-    }
-
-    pub(super) fn changed(&mut self, change: Change) {
-        if let Change::Tile(p) | Change::Chart(p) = change
-            && let Some(d) = self.derived.values.get_mut()
-        {
-            Arc::make_mut(d).floods.tile(self.board.geometry(), p);
-        }
-        self.derived.changed(change);
     }
     /// Iterate units in order of arrival in O(k) time with zero allocations.
     #[inline]
@@ -436,79 +555,31 @@ impl Cache {
     pub(super) fn warm(&self) -> bool {
         self.values.get().is_some()
     }
-    pub(super) fn changed(&mut self, change: Change) {
-        if !matches!(
-            change,
-            Change::Unit { .. }
-                | Change::UnitStats(_)
-                | Change::CityStatus(_)
-                | Change::Account(_)
-                | Change::Chart(_)
-        ) {
-            self.pending.push(change);
-        }
-        if matches!(change, Change::Kind(_)) {
-            return;
-        }
+
+    pub(super) fn relations(&mut self, a: PlayerId, b: PlayerId) {
         let Some(d) = self.values.get_mut() else {
             return;
         };
         let d = Arc::make_mut(d);
-        d.tick += 1;
-        let tick = d.tick;
-        let mut mark = |p: PlotId| {
-            d.tile_tick[p.index()] = tick;
-            d.blocks[p.index() / 64] = tick;
-        };
-        let touch = |v: &mut Vec<u64>, i: usize| {
-            if i == PlayerId::NONE.index() {
-                return;
-            }
-            if i >= v.len() {
-                v.resize(i + 1, 0);
-            }
-            v[i] = tick;
-        };
-        use Change::*;
-        // Trade, regional buildings, opponents and tile values may affect
-        // scoring outside the owning city. Local balances use city_tick.
-        if !matches!(change, Workers(_) | CityStatus(_)) {
-            d.economy = tick;
-        }
-
-        if matches!(change, Relations(..) | Posts | Cities | Climate) {
-            d.floods = Default::default();
-        }
-
-        match change {
-            Tile(p) => {
-                mark(p);
-            }
-            UnitStats(p) => mark(p),
-            Player(id) | Trade(id) | Account(id) => touch(&mut d.player_tick, id.index()),
-            Workers(id) | CityStatus(id) | City(id) => touch(&mut d.city_tick, id.index()),
-            Chart(p) => mark(p),
-            Kind(_) | Posts | Climate | Congress | Cities => {}
-            Relations(a, b) => {
-                d.diplomacy = tick;
-                for id in [a, b] {
-                    if id.is_some() {
-                        touch(&mut d.player_tick, id.index());
-                    }
-                }
-            }
-            Unit { id, from, to } => {
-                let units = Arc::make_mut(&mut d.units);
-                if let Some(p) = from.filter(|p| p.is_some()) {
-                    units.unlink_unit(id, p);
-                    mark(p);
-                }
-                if let Some(p) = to.filter(|p| p.is_some()) {
-                    units.link_unit(id, p);
-                    mark(p);
-                }
+        d.advance();
+        d.diplomacy = d.tick;
+        d.floods = Default::default();
+        for id in [a, b] {
+            if let Some(t) = d.player_tick.get_mut(id.index()) {
+                *t = d.tick;
             }
         }
+    }
+}
+impl Derived {
+    fn advance(&mut self) {
+        self.tick += 1;
+        self.economy = self.tick;
+    }
+    fn touch_plot(&mut self, p: PlotId) {
+        self.advance();
+        self.tile_tick[p.index()] = self.tick;
+        self.blocks[p.index() / 64] = self.tick;
     }
 }
 

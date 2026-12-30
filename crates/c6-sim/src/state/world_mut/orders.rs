@@ -8,15 +8,13 @@ impl WorldMut<'_> {
     /// An append never activates an idle unit. The next automation pass
     /// or completion of the current operation will start the queued work.
     pub fn append_teleport(&mut self, unit: UnitId, plot: PlotId) {
-        self.operation(|this| {
-            let Some(u) = this.state.units.get(unit) else {
-                return;
-            };
-            if !u.has_pending_operation() {
-                this.edit_unit(unit, |u| u.standing_order = StandingOrder::Teleport);
-            }
-            this.state.teleports.push((unit, plot, this.state.turn()));
-        })
+        let Some(u) = self.state.units.get(unit) else {
+            return;
+        };
+        if !u.has_pending_operation() {
+            self.edit_unit(unit, |u| u.standing_order = StandingOrder::Teleport);
+        }
+        self.state.teleports.push((unit, plot, self.state.turn()));
     }
 
     pub fn front_teleport(&self, unit: UnitId) -> Option<(PlotId, u32)> {
@@ -34,30 +32,28 @@ impl WorldMut<'_> {
     /// Completion consumes just the head. Cancellation and replacement
     /// instead remove every operation, even unstarted ones.
     pub fn complete_operation(&mut self, unit: UnitId) {
-        self.operation(|this| {
-            let Some(u) = this.state.units.get(unit) else {
-                return;
-            };
-            if matches!(
-                u.standing_order,
-                StandingOrder::Teleport | StandingOrder::HeldTeleport
-            ) && let Some(i) = this
-                .state
-                .teleports
-                .iter()
-                .position(|&(id, _, _)| id == unit)
-            {
-                this.state.teleports.remove(i);
+        let Some(u) = self.state.units.get(unit) else {
+            return;
+        };
+        if matches!(
+            u.standing_order,
+            StandingOrder::Teleport | StandingOrder::HeldTeleport
+        ) && let Some(i) = self
+            .state
+            .teleports
+            .iter()
+            .position(|&(id, _, _)| id == unit)
+        {
+            self.state.teleports.remove(i);
+        }
+        let queued = self.front_teleport(unit).is_some();
+        self.edit_unit(unit, |u| {
+            u.standing_order = if queued {
+                StandingOrder::Teleport
+            } else {
+                StandingOrder::None
             }
-            let queued = this.front_teleport(unit).is_some();
-            this.edit_unit(unit, |u| {
-                u.standing_order = if queued {
-                    StandingOrder::Teleport
-                } else {
-                    StandingOrder::None
-                }
-            });
-        })
+        });
     }
 
     pub fn take_waypoints(&mut self, unit: UnitId) -> Vec<Waypoint> {
