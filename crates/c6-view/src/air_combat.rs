@@ -50,9 +50,9 @@ impl PlayerView<'_> {
             self.visible_target(mode, plot)?
         };
         let target_hp = match target {
-            combat::CombatTarget::Unit(id) => self.world.state().units().get(id)?.hp,
-            combat::CombatTarget::City(id) => self.world.state().cities().get(id)?.hp,
-            combat::CombatTarget::District(id) => self.world.state().districts().get(id)?.hp,
+            combat::CombatTarget::Unit(id) => self.world.units().get(id)?.hp,
+            combat::CombatTarget::City(id) => self.world.cities().get(id)?.hp,
+            combat::CombatTarget::District(id) => self.world.districts().get(id)?.hp,
             combat::CombatTarget::Location(_) => 0,
         };
         let plan = combat::AttackPlan {

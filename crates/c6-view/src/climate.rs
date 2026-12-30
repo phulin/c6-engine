@@ -60,7 +60,7 @@ pub struct CarbonBalance {
 
 impl PlayerView<'_> {
     pub fn carbon_balance(&self) -> CarbonBalance {
-        let c = self.world.state().climate();
+        let c = self.world.climate();
         let account = c.account(self.actor);
         CarbonBalance {
             live: self.player_co2(),
@@ -72,7 +72,6 @@ impl PlayerView<'_> {
             favor_change: c.favor_change(self.actor),
             accords_points: self
                 .world
-                .state()
                 .congress()
                 .member(c6_rules::CompetitionKind::ClimateAccords, self.actor)
                 .then(|| c.accords_points(self.actor)),
@@ -113,10 +112,10 @@ impl PlayerView<'_> {
 
     /// Turn of initial ignition. Unseen plots never expose burning or regrowth.
     pub fn fire_started(&self, plot: PlotId) -> Option<u32> {
-        if !self.is_visible(plot) || !self.world.state().board().feature(plot).fire_affected() {
+        if !self.is_visible(plot) || !self.world.board().feature(plot).fire_affected() {
             return None;
         }
-        let d = &self.world.state().climate().disasters;
+        let d = &self.world.climate().disasters;
         d.active_fires
             .iter()
             .rev()
@@ -126,7 +125,7 @@ impl PlayerView<'_> {
     }
     pub fn lowland(&self, plot: PlotId) -> Option<c6_sim::state::climate::Lowland> {
         self.is_discovered(plot)
-            .then(|| self.world.state().board().lowland(plot))
+            .then(|| self.world.board().lowland(plot))
             .flatten()
     }
     /// Active storms covering this plot. XP2 reveals a storm as soon as
@@ -143,17 +142,15 @@ impl PlayerView<'_> {
         ),
     > + '_ {
         self.world
-            .state()
             .active_storms_at(plot)
             .filter(move |_| self.is_discovered(plot))
             .map(|event| (event.source, event.severity, event.direction))
     }
     pub fn reactor(&self, city: CityId) -> Option<&c6_sim::state::disasters::Reactor> {
-        if self.world.state().cities().get(city)?.owner != self.actor {
+        if self.world.cities().get(city)?.owner != self.actor {
             return None;
         }
         self.world
-            .state()
             .climate()
             .disasters
             .reactors
@@ -162,61 +159,55 @@ impl PlayerView<'_> {
     }
     pub fn drought(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
-            .then(|| self.world.state().climate().disasters.drought_at(plot))
+            .then(|| self.world.climate().disasters.drought_at(plot))
     }
     pub fn fertility(&self, plot: PlotId) -> Option<c6_core::Yields> {
         self.is_visible(plot)
-            .then(|| self.world.state().climate().disasters.fertility(plot))
+            .then(|| self.world.climate().disasters.fertility(plot))
     }
     pub fn volcano_active(&self, plot: PlotId) -> Option<bool> {
         if !self.is_discovered(plot) {
             return None;
         }
         self.world
-            .state()
             .volcano_at(plot)
             .map(|v| v.active_since.is_some())
     }
     /// Severity and remaining turns on a visible cone or affected neighbor.
     pub fn eruption_at(&self, plot: PlotId) -> Option<(c6_rules::disasters::Severity, u32)> {
         self.is_visible(plot)
-            .then(|| self.world.state().eruption_at(plot))
+            .then(|| self.world.eruption_at(plot))
             .flatten()
     }
     pub fn flooded(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
-            .then(|| self.world.state().board().is_flooded(plot))
+            .then(|| self.world.board().is_flooded(plot))
     }
     pub fn submerged(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
-            .then(|| self.world.state().board().is_submerged(plot))
+            .then(|| self.world.board().is_submerged(plot))
     }
     pub fn climate_phase(&self) -> u8 {
-        self.world.state().climate().phase
+        self.world.climate().phase
     }
 
     pub fn temperature_change(&self) -> f32 {
         self.world
-            .state()
             .climate()
-            .temperature_change(self.rules(), self.world.state().game_speed())
+            .temperature_change(self.rules(), self.world.game_speed())
     }
 
     pub fn world_co2(&self) -> i32 {
         self.world
-            .state()
             .climate()
-            .total_co2(self.rules(), self.world.state().game_speed())
+            .total_co2(self.rules(), self.world.game_speed())
     }
 
     pub fn player_co2(&self) -> i32 {
         self.world
-            .state()
             .climate()
             .account(self.actor)
-            .map_or(0, |a| {
-                a.co2(self.rules(), self.world.state().game_speed(), false)
-            })
+            .map_or(0, |a| a.co2(self.rules(), self.world.game_speed(), false))
     }
 }
 
@@ -224,11 +215,11 @@ impl PlayerView<'_> {
     /// Global climate screen. Estimates are the last positive-rate projections,
     /// hidden after phase VII even if later capture lowers the temperature.
     pub fn climate_forecast(&self) -> ClimateForecast {
-        let c = self.world.state().climate();
-        let board = self.world.state().board();
+        let c = self.world.climate();
+        let board = self.world.board();
         let estimate = |turns: Option<i32>| turns.filter(|&n| n > 0 && c.phase < 7);
         ClimateForecast {
-            points: c.level(self.rules(), self.world.state().game_speed()),
+            points: c.level(self.rules(), self.world.game_speed()),
             phase: c.phase,
             sea_level_cm: u16::from(c.phase) * 50,
             ice_loss_percent: ICE_LOSS_PERCENT[usize::from(c.phase)],
@@ -244,17 +235,16 @@ impl PlayerView<'_> {
 
     /// Civilization totals include eliminated majors and subtract their capture.
     pub fn climate_contributors(&self) -> impl Iterator<Item = Contributor> + '_ {
-        let c = self.world.state().climate();
+        let c = self.world.climate();
         self.world
-            .state()
             .players()
             .iter()
             .filter(|(_, p)| p.kind == PlayerKind::Major)
             .map(move |(id, _)| Contributor {
                 player: (id == self.actor || self.has_met(id)).then_some(id),
-                co2: c.account(id).map_or(0, |a| {
-                    a.co2(self.rules(), self.world.state().game_speed(), false)
-                }),
+                co2: c
+                    .account(id)
+                    .map_or(0, |a| a.co2(self.rules(), self.world.game_speed(), false)),
             })
     }
 
@@ -269,8 +259,8 @@ impl PlayerView<'_> {
     }
 
     fn fuel_footprints(&self, global: bool) -> impl Iterator<Item = FuelFootprint> + '_ {
-        let c = self.world.state().climate();
-        let speed = self.world.state().game_speed();
+        let c = self.world.climate();
+        let speed = self.world.game_speed();
         self.rules()
             .resources
             .iter()
@@ -282,7 +272,7 @@ impl PlayerView<'_> {
                     turn_co2: 0,
                     turn_consumption: 0,
                 };
-                for (id, p) in self.world.state().players().iter() {
+                for (id, p) in self.world.players().iter() {
                     if (global && (!p.alive || p.kind != PlayerKind::Major))
                         || (!global && id != self.actor)
                     {
@@ -305,7 +295,7 @@ impl PlayerView<'_> {
     /// whole production invested, even while the barrier is suspended.
     pub fn flood_protection(&self, plot: PlotId) -> Option<FloodProtection> {
         let city = self.own_city(self.visible_owning_city(plot)?)?;
-        let b = self.world.state().board();
+        let b = self.world.board();
         b.lowland(plot)?;
         if b.is_submerged(plot) {
             return None;

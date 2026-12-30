@@ -15,7 +15,7 @@ impl<'a> PlayerView<'a> {
     /// Includes historical agenda scores. Private trade evaluations stay hidden.
     pub fn opinion_of_me(&self, other: PlayerId) -> Option<Vec<OpinionModifier>> {
         let access = self.diplomatic_visibility(other)?;
-        let owner = self.world.state().players().get(other)?;
+        let owner = self.world.players().get(other)?;
         if self.actor == other
             || self.player.kind != c6_sim::state::PlayerKind::Major
             || owner.kind != c6_sim::state::PlayerKind::Major
@@ -28,7 +28,6 @@ impl<'a> PlayerView<'a> {
                 .filter_map(|def| {
                     let value = self
                         .world
-                        .state()
                         .diplomacy()
                         .opinion(other, self.actor, def.kind)
                         .value;
@@ -52,22 +51,22 @@ impl<'a> PlayerView<'a> {
     }
     pub fn team_of(&self, id: PlayerId) -> Option<c6_core::TeamId> {
         if id == self.actor || self.has_met(id) {
-            self.world.state().team_of(id)
+            self.world.team_of(id)
         } else {
             None
         }
     }
     pub fn victory_options(&self) -> c6_sim::state::VictoryOptions {
-        self.world.state().victory_options()
+        self.world.victory_options()
     }
     pub fn victory(&self) -> Option<c6_sim::state::Victory> {
-        self.world.state().victory()
+        self.world.victory()
     }
     pub fn can_extend_game(&self) -> bool {
-        self.world.state().can_extend_game(self.actor)
+        self.world.can_extend_game(self.actor)
     }
     pub fn winning_team(&self) -> Option<c6_core::TeamId> {
-        self.world.state().winning_team()
+        self.world.winning_team()
     }
     /// Resources assigned to this city at the last distribution, in grant
     /// order. Repeated entries each supply one amenity.
@@ -185,7 +184,6 @@ impl<'a> PlayerView<'a> {
     pub fn denounced_me_on(&self, other: PlayerId) -> Option<u32> {
         self.relation(other)?;
         self.world
-            .state()
             .diplomacy()
             .get(other, self.actor)
             .history
@@ -196,14 +194,7 @@ impl<'a> PlayerView<'a> {
     /// grievances, negative when the partner holds them.
     pub fn grievances_against(&self, other: PlayerId) -> Option<i32> {
         let caused = self.relation(other)?.grievances;
-        Some(
-            self.world
-                .state()
-                .diplomacy()
-                .get(other, self.actor)
-                .grievances
-                - caused,
-        )
+        Some(self.world.diplomacy().get(other, self.actor).grievances - caused)
     }
 
     /// Bilateral incidents in occurrence order. Grievance descriptions
@@ -213,22 +204,17 @@ impl<'a> PlayerView<'a> {
         other: PlayerId,
     ) -> Option<impl DoubleEndedIterator<Item = &c6_sim::state::diplomacy::GrievanceEntry>> {
         self.relation(other)?;
-        Some(
-            self.world
-                .state()
-                .diplomacy()
-                .grievance_log(self.actor, other),
-        )
+        Some(self.world.diplomacy().grievance_log(self.actor, other))
     }
 
     pub fn tension(&self, other: PlayerId) -> Option<c6_sim::state::diplomacy::Tension> {
         self.relation(other)?;
-        Some(self.world.state().diplomacy().tension(self.actor, other))
+        Some(self.world.diplomacy().tension(self.actor, other))
     }
 
     pub fn war_cause(&self, other: PlayerId) -> Option<c6_sim::state::diplomacy::WarCause> {
         self.relation(other)?;
-        self.world.state().diplomacy().war_cause(self.actor, other)
+        self.world.diplomacy().war_cause(self.actor, other)
     }
 
     pub fn can_demand(&self, target: PlayerId) -> bool {
@@ -249,7 +235,6 @@ impl<'a> PlayerView<'a> {
     pub fn friendly_meeting_opinion_of_me(&self, other: PlayerId) -> Option<u8> {
         self.has_met(other).then(|| {
             self.world
-                .state()
                 .diplomacy()
                 .opinion(
                     other,
@@ -267,7 +252,6 @@ impl<'a> PlayerView<'a> {
     ) -> Option<c6_sim::state::diplomacy::DemandOpinion> {
         self.has_met(other).then(|| {
             self.world
-                .state()
                 .diplomacy()
                 .get(other, self.actor)
                 .history
@@ -283,9 +267,9 @@ impl<'a> PlayerView<'a> {
     }
 
     fn can_reply(&self) -> bool {
-        self.world.state().phase() != c6_sim::state::Phase::Finished
-            && self.world.state().pending_capture().is_none()
-            && self.world.state().congress().agenda.is_empty()
+        self.world.phase() != c6_sim::state::Phase::Finished
+            && self.world.pending_capture().is_none()
+            && self.world.congress().agenda.is_empty()
     }
 
     /// Only the human can see the current selections. No hidden city
@@ -358,11 +342,7 @@ impl<'a> PlayerView<'a> {
         kind: c6_sim::state::diplomacy::PromiseKind,
     ) -> Option<c6_sim::state::diplomacy::PromiseStatus> {
         self.relation(other)?;
-        let mut status = self
-            .world
-            .state()
-            .diplomacy()
-            .promise(self.actor, other, kind);
+        let mut status = self.world.diplomacy().promise(self.actor, other, kind);
         if kind == c6_sim::state::diplomacy::PromiseKind::Troops
             && let Some(p) = &mut status.promise
         {
@@ -380,7 +360,6 @@ impl<'a> PlayerView<'a> {
         self.relation(other)?;
         let mut p = self
             .world
-            .state()
             .diplomacy()
             .promise(other, self.actor, kind)
             .promise?;
@@ -481,18 +460,18 @@ impl PlayerView<'_> {
     /// The observer must be one of the two parties. Only the receiving
     /// player's own captured agents are eligible for release.
     pub fn deal_assets(&self, from: PlayerId, to: PlayerId) -> Option<DealAssets> {
-        let payer = self.world.state().players().get(from)?;
-        let recipient = self.world.state().players().get(to)?;
+        let payer = self.world.players().get(from)?;
+        let recipient = self.world.players().get(to)?;
         if from == to
             || ![from, to].contains(&self.actor)
             || [payer, recipient]
                 .iter()
                 .any(|p| !p.alive || p.kind != c6_sim::state::PlayerKind::Major)
-            || !self.world.state().diplomacy().has_met(from, to)
+            || !self.world.diplomacy().has_met(from, to)
         {
             return None;
         }
-        let peace = self.world.state().is_at_war(from, to);
+        let peace = self.world.is_at_war(from, to);
         let cities = payer
             .cities_in_slot_order()
             .filter(|&id| diplomacy::assets::tradable_city(self.world.state(), id, from, to, peace))
@@ -555,9 +534,6 @@ impl PlayerView<'_> {
     }
 
     pub fn joint_war_target(&self, other: PlayerId) -> Option<PlayerId> {
-        self.world
-            .state()
-            .diplomacy()
-            .joint_war_target(self.actor, other)
+        self.world.diplomacy().joint_war_target(self.actor, other)
     }
 }

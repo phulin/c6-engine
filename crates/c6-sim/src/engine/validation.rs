@@ -166,12 +166,7 @@ impl Dispatch<'_> {
                 self.edit(|w, _| progression::great_people::apply(w, actor, *order))
             }
             Command::Launch(strike) => {
-                combat::weapons::validate(
-                    crate::World::from_parts(r, s, &sim.runtime),
-                    ids,
-                    actor,
-                    *strike,
-                )?;
+                combat::weapons::validate(sim.world(), ids, actor, *strike)?;
                 self.apply(|sim, events| sim.launch_or_hold(actor, *strike, events))
             }
             Command::Air(order) => {

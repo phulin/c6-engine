@@ -7,7 +7,6 @@ impl PlayerView<'_> {
     pub fn worker_plots(&self, city: CityId) -> Vec<PlotId> {
         let Some(c) = self
             .world
-            .state()
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)
@@ -15,7 +14,6 @@ impl PlayerView<'_> {
             return vec![];
         };
         self.world
-            .state()
             .board()
             .geometry()
             .city_plots(c.plot)
@@ -26,7 +24,7 @@ impl PlayerView<'_> {
     fn visible_site(&self, p: PlotId) -> bool {
         p.index() < self.plot_count()
             && self.is_visible(p)
-            && self.world.state().board().owner(p) == Some(self.actor)
+            && self.world.board().owner(p) == Some(self.actor)
     }
 
     /// Future builder actions use the same territory and placement checks as execution.
@@ -54,10 +52,10 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.state().board();
+        let b = self.world.board();
         let action = if let Some(k) = b.improvement(p) {
             if !self.rules().improvement(k).removable
-                || self.world.state().fallout(p) > 0
+                || self.world.fallout(p) > 0
                 || b.is_flooded(p)
             {
                 return None;
@@ -72,7 +70,6 @@ impl PlayerView<'_> {
             if !feature
                 && !b.resource(p).is_some_and(|k| {
                     self.world
-                        .state()
                         .sees_resource(self.player, self.rules().resource(k))
                 })
             {
@@ -106,7 +103,7 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.state().board();
+        let b = self.world.board();
         let feature = action == BuilderAction::RemoveFeature;
         let harvest = if feature {
             self.rules()
@@ -116,7 +113,7 @@ impl PlayerView<'_> {
                 .1
         } else if action == BuilderAction::HarvestResource {
             let def = self.rules().resource(b.resource(p)?);
-            if !self.world.state().sees_resource(self.player, def) {
+            if !self.world.sees_resource(self.player, def) {
                 return None;
             }
             def.harvest?
@@ -180,12 +177,12 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.state().board();
+        let b = self.world.board();
         let k = b.improvement(p)?;
         (b.is_improvement_pillaged(p)
             && !b.is_flooded(p)
             && !(self.rules().improvement(k).drought_vulnerable
-                && self.world.state().climate().disasters.drought_at(p)))
+                && self.world.climate().disasters.drought_at(p)))
         .then_some(k)
     }
 
@@ -301,9 +298,9 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let board = self.world.state().board();
-        let intensity = self.world.state().climate().disasters.intensity;
-        let years = match self.world.state().turn_limit() {
+        let board = self.world.board();
+        let intensity = self.world.climate().disasters.intensity;
+        let years = match self.world.turn_limit() {
             0 => self.game_speed().turn_limit(),
             n => n,
         };

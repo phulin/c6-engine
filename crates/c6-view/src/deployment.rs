@@ -33,7 +33,7 @@ impl PlayerView<'_> {
         }
         let layer = self.rules().unit(unit.kind).layer_mask();
         !self.world.runtime().units_at(plot).any(|other| {
-            self.world.state().units().get(other).is_some_and(|other| {
+            self.world.units().get(other).is_some_and(|other| {
                 let def = self.rules().unit(other.kind);
                 other.owner != self.actor && !def.flags.spy && def.layer_mask() == layer
             })
@@ -91,7 +91,7 @@ impl PlayerView<'_> {
         if self.distance(plot, anchor) > radius {
             return None;
         }
-        let regions = self.world.state().board().camp_regions();
+        let regions = self.world.board().camp_regions();
         Some(
             match (
                 regions.get(anchor.index()).copied().unwrap_or(0),

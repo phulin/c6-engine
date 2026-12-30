@@ -6,7 +6,7 @@ impl<'a> PlayerView<'a> {
         unit: UnitId,
     ) -> Option<c6_rules::great_people::IndividualId> {
         self.own_unit(unit)?;
-        self.world.state().great_people().individual(unit)
+        self.world.great_people().individual(unit)
     }
 
     /// Remaining works even if the creator currently lacks a suitable slot.
@@ -42,7 +42,7 @@ impl<'a> PlayerView<'a> {
         id: UnitId,
     ) -> Option<c6_sim::state::intelligence::CitizenId> {
         self.observed_unit(id)?;
-        Some(self.world.state().archaeology().assignment(id)?.citizen)
+        Some(self.world.archaeology().assignment(id)?.citizen)
     }
 
     /// Name of the archaeologist credited on a displayed artifact, including
@@ -57,7 +57,7 @@ impl<'a> PlayerView<'a> {
             .iter()
             .find(|work| work.slot == slot)?
             .artifact?;
-        let row = self.world.state().archaeology().excavation(artifact)?;
+        let row = self.world.archaeology().excavation(artifact)?;
         Some((row.excavator, row.citizen))
     }
 

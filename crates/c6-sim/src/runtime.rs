@@ -298,7 +298,7 @@ pub struct World<'a> {
 }
 impl<'a> World<'a> {
     /// For detached queries, supply indexes built from this snapshot.
-    /// Prefer Simulator::world or WorldMut::world during play.
+    /// Prefer Simulator::world or WorldMut::as_world during play.
     pub fn from_parts(
         rules: &'a CompiledRules,
         state: &'a GameState,

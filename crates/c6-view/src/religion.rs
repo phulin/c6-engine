@@ -6,33 +6,24 @@ impl<'a> PlayerView<'a> {
     /// Founded beliefs are public. The choices still owed and the nominated
     /// holy city before founding are private to the activating player.
     pub fn religion_beliefs(&self, id: ReligionId) -> impl Iterator<Item = BeliefId> + '_ {
-        self.world
-            .state()
-            .religions()
-            .get(id)
-            .into_iter()
-            .flat_map(|r| {
-                self.world
-                    .state()
-                    .players()
-                    .get(r.founder)
-                    .into_iter()
-                    .flat_map(move |p| {
-                        p.religion_progress
-                            .belief_order
-                            .into_iter()
-                            .flatten()
-                            .filter_map(move |class| r.belief(class))
-                    })
-            })
+        self.world.religions().get(id).into_iter().flat_map(|r| {
+            self.world
+                .players()
+                .get(r.founder)
+                .into_iter()
+                .flat_map(move |p| {
+                    p.religion_progress
+                        .belief_order
+                        .into_iter()
+                        .flatten()
+                        .filter_map(move |class| r.belief(class))
+                })
+        })
     }
 
     pub fn pending_religions(&self) -> impl Iterator<Item = c6_rules::ReligionKind> + '_ {
         let selecting = progression::religion::can_define_religion(self.world.state(), self.actor);
-        self.world
-            .state()
-            .available_religions()
-            .filter(move |_| selecting)
+        self.world.available_religions().filter(move |_| selecting)
     }
 
     pub fn pending_beliefs(&self) -> impl Iterator<Item = BeliefId> + '_ {
@@ -80,10 +71,7 @@ impl<'a> PlayerView<'a> {
             prophet,
         )
         .is_ok();
-        self.world
-            .state()
-            .available_religions()
-            .filter(move |_| eligible)
+        self.world.available_religions().filter(move |_| eligible)
     }
 
     /// One follower and one other non-pantheon class are required at founding.

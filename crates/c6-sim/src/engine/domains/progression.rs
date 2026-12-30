@@ -62,7 +62,7 @@ pub enum ProgressionOrder {
 
 impl Simulator {
     fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
-        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut world = self.world_mut();
         world.appoint_governor(actor, governor);
         progression::ages::record(
             &mut world,
@@ -166,7 +166,7 @@ impl Dispatch<'_> {
                     {
                         sim.appoint_governor(actor, governor);
                     }
-                    let mut world = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+                    let mut world = sim.world_mut();
                     diplomacy::loyalty::assign_governor(&mut world, actor, governor, city);
                 });
             }

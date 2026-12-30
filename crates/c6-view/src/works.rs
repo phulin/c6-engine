@@ -28,7 +28,7 @@ impl PlayerView<'_> {
     pub fn iter_work_slots(&self) -> impl Iterator<Item = Slot> + '_ {
         self.player
             .cities_in_slot_order()
-            .filter_map(|id| self.world.state().cities().get(id))
+            .filter_map(|id| self.world.cities().get(id))
             .flat_map(move |city| works::city_slots(self.rules(), self.world.state(), city))
     }
 

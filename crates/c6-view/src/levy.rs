@@ -7,7 +7,7 @@ impl PlayerView<'_> {
     pub fn usurpation_notices(
         &self,
     ) -> impl Iterator<Item = (PlayerId, Option<c6_core::PlotId>)> + '_ {
-        self.world.state().usurpation_notices(self.actor)
+        self.world.usurpation_notices(self.actor)
     }
 
     /// Price in hundredths of gold, available only to the current suzerain.
@@ -26,7 +26,7 @@ impl PlayerView<'_> {
     /// Remaining provider activations, including this round's if still pending.
     pub fn levy_turns_remaining(&self, city_state: PlayerId) -> Option<u32> {
         let levy = diplomacy::levy::contract(self.world.state(), self.actor, city_state)?;
-        let pending = self.world.state().active_player().index() < city_state.index();
-        Some(levy.expires.saturating_sub(self.world.state().turn()) + u32::from(pending))
+        let pending = self.world.active_player().index() < city_state.index();
+        Some(levy.expires.saturating_sub(self.world.turn()) + u32::from(pending))
     }
 }

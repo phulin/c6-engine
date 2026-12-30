@@ -13,11 +13,7 @@ impl Simulator {
             p.kind == crate::state::PlayerKind::Barbarian
                 || activation && p.kind == crate::state::PlayerKind::Major
         }) {
-            crate::espionage::survey(
-                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                actor,
-                activation,
-            );
+            crate::espionage::survey(&mut self.world_mut(), actor, activation);
         }
     }
 
@@ -38,10 +34,9 @@ impl Simulator {
             match instance {
                 UnitInstance::Unit(id) => self.restore_unit(id),
                 UnitInstance::Spy(index) => {
-                    let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                     crate::espionage::check_operation(
                         self.stock_ids,
-                        &mut world,
+                        &mut self.world_mut(),
                         actor,
                         index,
                         events,
@@ -168,10 +163,7 @@ impl Simulator {
         // 179719). Resume this trader before visiting another roster slot.
         #[cfg(feature = "native-replay")]
         if let Some(route) = returned {
-            crate::economy::trade::complete_route(
-                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                route,
-            );
+            crate::economy::trade::complete_route(&mut self.world_mut(), route);
         }
         #[cfg(not(feature = "native-replay"))]
         let mut cursor = 0;
@@ -201,11 +193,8 @@ impl Simulator {
                 if let Some(key) = route {
                     let movement = u.movement;
                     let can_move = !movement.is_zero();
-                    let returned = crate::economy::trade::advance_route(
-                        &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                        key,
-                        can_move,
-                    );
+                    let returned =
+                        crate::economy::trade::advance_route(&mut self.world_mut(), key, can_move);
 
                     if pause_at_trader && can_move {
                         #[cfg(feature = "native-replay")]
@@ -215,10 +204,7 @@ impl Simulator {
                         return Some((id, movement));
                     }
                     if returned {
-                        crate::economy::trade::complete_route(
-                            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                            key,
-                        );
+                        crate::economy::trade::complete_route(&mut self.world_mut(), key);
                     }
                     continue;
                 }
@@ -316,11 +302,7 @@ impl Simulator {
                 // Only this pass checks the live stack before its first Update.
                 if human && u.standing_order == StandingOrder::HeldHeal {
                     if movement::orders::can_heal(self.world(), actor, id) {
-                        movement::orders::fortify(
-                            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                            id,
-                            true,
-                        );
+                        movement::orders::fortify(&mut self.world_mut(), id, true);
                     } else {
                         self.finish_front_operation(id);
                     }
@@ -340,11 +322,7 @@ impl Simulator {
                 let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
                 let blocked =
                     healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
-                movement::orders::fortify(
-                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                    id,
-                    healing,
-                );
+                movement::orders::fortify(&mut self.world_mut(), id, healing);
                 if blocked {
                     self.finish_front_operation(id);
                 }
@@ -597,11 +575,7 @@ impl Simulator {
                 StandingOrder::HeldFortify
                 | StandingOrder::QueuedFortify
                 | StandingOrder::Fortify => {
-                    movement::orders::fortify(
-                        &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                        id,
-                        false,
-                    );
+                    movement::orders::fortify(&mut self.world_mut(), id, false);
                 }
                 _ => {}
             }

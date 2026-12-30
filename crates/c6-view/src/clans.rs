@@ -2,7 +2,7 @@ use super::*;
 
 impl PlayerView<'_> {
     pub fn barbarian_clans(&self) -> bool {
-        self.world.state().clan_claim_counter().is_some()
+        self.world.clan_claim_counter().is_some()
     }
 
     /// Quotes include the remaining cooldown and affordability at known outposts.

@@ -29,7 +29,7 @@ impl<'a> PlayerView<'a> {
     /// first vote. Each submission changes the budget for later issues.
     pub fn iter_congress_votes(&self, issue: Issue) -> impl Iterator<Item = Vote> + '_ {
         let favor = self.player.diplomatic_favor;
-        let speed = self.world.state().game_speed();
+        let speed = self.world.game_speed();
         let actor = self.actor;
         self.congress_targets(issue)
             .into_iter()
@@ -68,7 +68,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn next_congress(&self) -> Option<u32> {
-        let turn = self.world.state().congress().next_session;
+        let turn = self.world.congress().next_session;
         (turn > 0).then_some(turn)
     }
 }
@@ -105,7 +105,6 @@ impl PlayerView<'_> {
     fn publish_decision(&self, decision: &Decision) -> CongressResult {
         let selections = self
             .world
-            .state()
             .players()
             .iter()
             .filter(|(_, p)| p.alive && p.kind == c6_sim::state::PlayerKind::Major)
@@ -129,7 +128,7 @@ impl PlayerView<'_> {
     /// The latest meeting is reviewed separately from still-binding laws.
     /// An intervening special meeting reports only its own discussions.
     pub fn congress_review(&self) -> impl Iterator<Item = CongressResult> + '_ {
-        let c = self.world.state().congress();
+        let c = self.world.congress();
         let turn = c.review.last_regular.max(c.last_special_session);
         c.review
             .resolutions
@@ -143,7 +142,6 @@ impl PlayerView<'_> {
     /// previous vote of its type, even when it returns on the new ballot.
     pub fn previous_resolution(&self, issue: Issue) -> Option<CongressResult> {
         self.world
-            .state()
             .congress()
             .review
             .previous
@@ -153,7 +151,7 @@ impl PlayerView<'_> {
     }
 
     pub fn active_discussions(&self) -> impl Iterator<Item = CongressResult> + '_ {
-        let c = self.world.state().congress();
+        let c = self.world.congress();
         c.review
             .discussions
             .iter()
@@ -175,14 +173,13 @@ impl PlayerView<'_> {
 
     /// XP2 reports zero on the day of a regular session and while overdue.
     pub fn turns_until_congress(&self) -> u32 {
-        let c = self.world.state().congress();
-        let turn = self.world.state().turn();
+        let c = self.world.congress();
+        let turn = self.world.turn();
         if c.review.last_regular == Some(turn) {
             return 0;
         }
         let interval = self
             .world
-            .state()
             .game_speed()
             .half(c6_sim::diplomacy::congress::INTERVAL as i32) as u32;
         c.next_session.max(interval).saturating_sub(turn)
@@ -191,17 +188,16 @@ impl PlayerView<'_> {
     /// Team progress uses the best living member and never displays a debt.
     /// Reaching the threshold is checked separately on team activation.
     pub fn diplomatic_victory_progress(&self) -> Option<(i32, i32)> {
-        if !self.world.state().victory_options().diplomacy
+        if !self.world.victory_options().diplomacy
             || self.player.kind != c6_sim::state::PlayerKind::Major
         {
             return None;
         }
         let points = self
             .world
-            .state()
             .players()
             .iter()
-            .filter(|(id, p)| p.alive && self.world.state().same_team(*id, self.actor))
+            .filter(|(id, p)| p.alive && self.world.same_team(*id, self.actor))
             .map(|(_, p)| p.diplomatic_victory_points)
             .fold(0, i32::max);
         Some((points, c6_sim::state::congress::DIPLOMATIC_VICTORY_POINTS))
@@ -212,7 +208,7 @@ impl PlayerView<'_> {
     /// Only the viewing seat's own unannounced choices are projected.
     /// A zero count on a resolution denotes a selection without votes.
     pub fn congress_ballot(&self, issue: Issue) -> Option<Vote> {
-        let c = self.world.state().congress();
+        let c = self.world.congress();
         c.ballot(self.actor, issue).or_else(|| {
             c.selection(self.actor, issue)
                 .map(|choice| Vote { choice, votes: 0 })
@@ -227,7 +223,6 @@ impl PlayerView<'_> {
 
     pub fn congress_delegate(&self) -> c6_sim::state::congress::Delegate {
         self.world
-            .state()
             .congress()
             .delegate(self.actor)
             .cloned()
@@ -236,7 +231,7 @@ impl PlayerView<'_> {
 
     pub fn congress_review_due(&self) -> bool {
         let d = self.congress_delegate();
-        let turn = Some(self.world.state().turn());
+        let turn = Some(self.world.turn());
         d.review_notice == turn
             && d.considered != turn
             && self.emergency_proposals().next().is_some()
@@ -258,14 +253,14 @@ impl PlayerView<'_> {
     }
 
     pub fn turns_until_special_meeting(&self) -> u32 {
-        let interval = self.world.state().game_speed().half(15) as u32;
-        let last = self.world.state().congress().last_special_session;
+        let interval = self.world.game_speed().half(15) as u32;
+        let last = self.world.congress().last_special_session;
         last.map_or(interval - 1, |t| t.saturating_add(interval))
-            .saturating_sub(self.world.state().turn())
+            .saturating_sub(self.world.turn())
     }
 
     pub fn discussion_participants(&self, key: EmergencyKey) -> Option<(PlayerId, PlayerId)> {
-        let c = self.world.state().congress();
+        let c = self.world.congress();
         if !c.agenda.contains(&Issue::Emergency(key))
             || !c.emergency(key)?.voting_eligible(self.actor)
         {

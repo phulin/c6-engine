@@ -686,7 +686,7 @@ impl Simulator {
             // hidden blocker through the route or the order's success.
             if retry {
                 crate::visibility::refresh_player_mask(
-                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
+                    &mut self.world_mut(),
                     c6_core::BitMask64::bit(actor.index()),
                 );
             }
@@ -734,7 +734,7 @@ impl Simulator {
                 spotted.clear();
                 spotted.extend(self.visible_enemies(actor));
             }
-            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+            let mut w = self.world_mut();
             let outcome = movement::apply_step(&mut w, step);
 
             // Reveal every crossed footprint, including transit-only
@@ -827,7 +827,7 @@ impl Simulator {
             && movement::orders::crowded(self.world(), u)
         {
             let from = u.plot;
-            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+            let mut w = self.world_mut();
             movement::placement::relocate(&mut w, unit, to);
 
             super::turn::align_minors(&mut w, events);

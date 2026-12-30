@@ -437,7 +437,7 @@ impl Dispatch<'_> {
         );
         self.apply(|sim, events| {
             let outcome = {
-                let mut world = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+                let mut world = sim.world_mut();
                 if matches!(
                     command,
                     MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
@@ -498,10 +498,7 @@ impl Simulator {
             let Some(u) = s.units().get(unit) else {
                 continue;
             };
-            if !movement::orders::must_disperse(
-                crate::World::from_parts(&self.rules, s, &self.runtime),
-                u,
-            ) {
+            if !movement::orders::must_disperse(self.world(), u) {
                 continue;
             }
             let from = u.plot;
@@ -521,11 +518,7 @@ impl Simulator {
                 .members()
                 .map(|id| (id, s.units().get(id).unwrap().plot))
                 .collect::<Vec<_>>();
-            movement::placement::place_valid_prefix(
-                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                unit,
-                to,
-            );
+            movement::placement::place_valid_prefix(&mut self.world_mut(), unit, to);
 
             for (unit, from) in origins {
                 if from != to && self.state.units().get(unit).is_some_and(|u| u.plot == to) {
@@ -533,7 +526,7 @@ impl Simulator {
                 }
             }
         }
-        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut w = self.world_mut();
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
                 // Commands::Start bypasses voluntary CanStart. Delete kills

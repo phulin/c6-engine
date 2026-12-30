@@ -54,11 +54,11 @@ impl PlayerView<'_> {
     }
     pub fn can_force_end_turn(&self) -> bool {
         self.player.alive
-            && self.world.state().active_player() == self.actor
-            && self.world.state().phase() == c6_sim::state::Phase::Decisions
-            && self.world.state().pending_capture().is_none()
-            && (self.world.state().congress().agenda.is_empty()
-                || self.world.state().congress().submitted(self.actor))
+            && self.world.active_player() == self.actor
+            && self.world.phase() == c6_sim::state::Phase::Decisions
+            && self.world.pending_capture().is_none()
+            && (self.world.congress().agenda.is_empty()
+                || self.world.congress().submitted(self.actor))
     }
 
     pub fn can_end_turn(&self) -> bool {
@@ -68,7 +68,7 @@ impl PlayerView<'_> {
     fn human_decisions(&self) -> bool {
         self.can_force_end_turn()
             && self.player.human_difficulty.is_some()
-            && self.world.state().congress().agenda.is_empty()
+            && self.world.congress().agenda.is_empty()
     }
 
     /// A temporary overstack restricts particular actions, not turn completion.
@@ -89,7 +89,6 @@ impl PlayerView<'_> {
                 unit,
                 formation_moved: self
                     .world
-                    .state()
                     .escort_group(unit)
                     .members()
                     .any(|id| self.own_unit(id).is_some_and(|u| u.has_moved)),
@@ -110,7 +109,7 @@ impl PlayerView<'_> {
             reviews.push(Congress);
         }
 
-        if self.world.state().pantheon_founder() == Some(self.actor)
+        if self.world.pantheon_founder() == Some(self.actor)
             && p.pantheon.is_none()
             && p.religion.is_none()
             && p.faith >= self.pantheon_cost()
@@ -121,7 +120,6 @@ impl PlayerView<'_> {
             && p.envoys_available > 0
             && self
                 .world
-                .state()
                 .players()
                 .iter()
                 .any(|(id, _)| self.can_send_envoy(id))
@@ -159,10 +157,10 @@ impl PlayerView<'_> {
         }
         if idle && assigned < p.cities.len()
             || envoy
-                && self.world.state().players().iter().any(|(id, minor)| {
+                && self.world.players().iter().any(|(id, minor)| {
                     minor.alive
                         && minor.kind == PlayerKind::CityState
-                        && self.world.state().diplomacy().has_met(self.actor, id)
+                        && self.world.diplomacy().has_met(self.actor, id)
                         && minor
                             .cities
                             .iter()

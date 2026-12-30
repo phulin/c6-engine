@@ -36,10 +36,10 @@ impl PlayerView<'_> {
     /// The airport picker excludes city centers and nearby runways.
     /// Explicit destinations are tested separately by can_airlift.
     pub fn iter_airlift_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
-        let geom = self.world.state().board().geometry();
+        let geom = self.world.board().geometry();
         self.owned_cities()
             .flat_map(|(_, city)| city.districts.iter())
-            .filter_map(move |&id| self.world.state().districts().get(id))
+            .filter_map(move |&id| self.world.districts().get(id))
             .filter(move |d| {
                 self.rules().district(d.kind).role == c6_rules::DistrictRole::Aerodrome
             })
@@ -56,7 +56,6 @@ impl PlayerView<'_> {
     pub fn iter_paradrop_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         self.own_unit(unit).into_iter().flat_map(move |u| {
             self.world
-                .state()
                 .board()
                 .geometry()
                 .neighborhood(u.plot, movement::airlift::LONG_RANGE as u16)
@@ -71,7 +70,7 @@ impl PlayerView<'_> {
         };
         Some(AttackOption {
             target: plan.target,
-            target_hp: self.world.state().units().get(id)?.hp,
+            target_hp: self.world.units().get(id)?.hp,
             mode: plan.mode,
             target_plot: plot,
             forecast: combat::forecast_attack(self.world, plan),
@@ -88,7 +87,6 @@ impl PlayerView<'_> {
             .flat_map(move |u| {
                 let range = combat::attack_range(self.world, u, AttackMode::Ranged);
                 self.world
-                    .state()
                     .board()
                     .geometry()
                     .neighborhood(

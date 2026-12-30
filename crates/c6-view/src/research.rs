@@ -14,18 +14,18 @@ impl PlayerView<'_> {
     pub fn technology_node(&self, kind: TechKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules().techs.get(kind.index())?;
         if d.era == c6_rules::Era::Future {
-            self.world.state().research()?;
+            self.world.research()?;
         }
-        let node = self.world.state().technology_node(d);
+        let node = self.world.technology_node(d);
         (d.era != c6_rules::Era::Future || self.player().technology_revealed(kind, node))
             .then_some(node)
     }
     pub fn civic_node(&self, kind: CivicKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules().civics.get(kind.index())?;
         if d.era == c6_rules::Era::Future {
-            self.world.state().research()?;
+            self.world.research()?;
         }
-        let node = self.world.state().civic_node(d);
+        let node = self.world.civic_node(d);
         (d.era != c6_rules::Era::Future || self.player().civic_revealed(kind, node)).then_some(node)
     }
     /// Cost in hundredths of science at the current world era.
@@ -33,8 +33,8 @@ impl PlayerView<'_> {
         Some(progression::research_cost_at_speed(
             self.technology_node(kind)?.cost,
             self.rules().tech(kind).era,
-            self.world.state().world_era(),
-            self.world.state().game_speed(),
+            self.world.world_era(),
+            self.world.game_speed(),
         ))
     }
     /// Cost in hundredths of culture at the current world era.
@@ -42,8 +42,8 @@ impl PlayerView<'_> {
         Some(progression::research_cost_at_speed(
             self.civic_node(kind)?.cost,
             self.rules().civic(kind).era,
-            self.world.state().world_era(),
-            self.world.state().game_speed(),
+            self.world.world_era(),
+            self.world.game_speed(),
         ))
     }
 

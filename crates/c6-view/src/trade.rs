@@ -15,7 +15,7 @@ impl PlayerView<'_> {
         destination: CityId,
         posts: &[PlotId],
     ) -> Option<trade::Offer> {
-        let c = self.world.state().cities().get(destination)?;
+        let c = self.world.cities().get(destination)?;
         if !self.player.cities.contains(&origin)
             || c.owner != self.actor && !self.is_visible(c.plot)
         {
@@ -27,11 +27,11 @@ impl PlayerView<'_> {
     /// Targets::Update observes districts and wonders in plot order.
     /// Do not infer a foreign city's center from an outlying district.
     pub fn first_visible_city_site(&self, city: CityId) -> Option<PlotId> {
-        let c = self.world.state().cities().get(city)?;
+        let c = self.world.cities().get(city)?;
         if c.owner != self.actor && !self.is_visible(c.plot) {
             return None;
         }
-        let b = self.world.state().board();
+        let b = self.world.board();
         Some(
             c.territory
                 .iter()
@@ -97,7 +97,7 @@ impl PlayerView<'_> {
     }
 
     pub fn observed_trading_post(&self, city: CityId) -> bool {
-        self.world.state().cities().get(city).is_some_and(|c| {
+        self.world.cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())
         }) || self.player.trading_post_reports.iter().any(|&(id, plot)| {
             city == id
@@ -147,36 +147,24 @@ impl PlayerView<'_> {
         posts: &[PlotId],
         prior: Option<&trade::ObservedItinerary>,
     ) -> bool {
-        self.world
-            .state()
-            .cities()
-            .get(destination)
-            .is_some_and(|c| {
-                c.owner == owner
-                    && c.plot == plot
-                    && self.remembered_plot(plot).is_some_and(|m| {
-                        m.owner() == Some(owner) && m.district_city == Some(destination)
-                    })
-            })
-            && self.idle_trader_origin(trader).is_some_and(|origin| {
-                prior.is_some_and(|path| {
-                    path.matches(self.world.state(), self.actor, origin, destination, plot)
-                }) || trade::observed_path(
-                    self.rules(),
-                    self.world.state(),
-                    origin,
-                    destination,
-                    posts,
-                )
-            })
-            && trade::can_establish_route(
-                self.rules(),
-                self.world.state(),
-                self.actor,
-                trader,
-                destination,
-            )
-            .is_ok()
+        self.world.cities().get(destination).is_some_and(|c| {
+            c.owner == owner
+                && c.plot == plot
+                && self.remembered_plot(plot).is_some_and(|m| {
+                    m.owner() == Some(owner) && m.district_city == Some(destination)
+                })
+        }) && self.idle_trader_origin(trader).is_some_and(|origin| {
+            prior.is_some_and(|path| {
+                path.matches(self.world.state(), self.actor, origin, destination, plot)
+            }) || trade::observed_path(self.rules(), self.world.state(), origin, destination, posts)
+        }) && trade::can_establish_route(
+            self.rules(),
+            self.world.state(),
+            self.actor,
+            trader,
+            destination,
+        )
+        .is_ok()
     }
 }
 
@@ -189,14 +177,13 @@ impl PlayerView<'_> {
         class: c6_rules::ResourceClass,
     ) -> impl Iterator<Item = i32> + '_ {
         self.world
-            .state()
             .trade_routes()
             .iter()
             .filter_map(move |(_, route)| {
                 if route.owner != self.actor || route.origin != origin {
                     return None;
                 }
-                let city = self.world.state().cities().get(route.destination)?;
+                let city = self.world.cities().get(route.destination)?;
                 let mut deposits = 0;
                 for &plot in &city.territory {
                     if !self.is_visible(plot)
@@ -205,7 +192,7 @@ impl PlayerView<'_> {
                         continue;
                     }
                     if let Some(m) = self.remembered_plot(plot)
-                        && self.world.state().board().city_owner(plot) == Some(route.destination)
+                        && self.world.board().city_owner(plot) == Some(route.destination)
                         && m.resource.is_some()
                         && self.rules().resource(m.resource).class == class
                     {
@@ -220,7 +207,7 @@ impl PlayerView<'_> {
     /// trade in either direction. Never sample a remembered foreign city.
     pub fn city_pressure_q8(&self, from: CityId, to: CityId) -> Option<(c6_core::ReligionId, i32)> {
         let target = self.own_city(to)?;
-        let source = self.world.state().cities().get(from)?;
+        let source = self.world.cities().get(from)?;
         if source.owner != self.actor && !self.is_visible(source.plot) {
             return None;
         }

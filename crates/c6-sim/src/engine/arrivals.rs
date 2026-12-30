@@ -137,11 +137,7 @@ impl Simulator {
             let id = UnitId::from_index(i);
             if let Some(u) = self.state.units().get(id) {
                 let plot = u.plot;
-                on_arrival(
-                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
-                    id,
-                    plot,
-                );
+                on_arrival(&mut self.world_mut(), id, plot);
             }
         }
     }
