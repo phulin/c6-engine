@@ -20,8 +20,8 @@ fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
     };
     w.change_person_points(ACTOR, Merchant, cost * 100);
     let order = gp::Order::Recruit(person);
-    let prepared = gp::prepare(r, w.state(), ACTOR, order).unwrap();
-    gp::apply(w, ACTOR, prepared);
+    let prepared = order.cost(r,w.state(),ACTOR).unwrap();
+    order.apply(w, ACTOR, prepared);
     w.state()
         .great_people()
         .past
