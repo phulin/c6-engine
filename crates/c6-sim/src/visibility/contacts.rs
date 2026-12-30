@@ -3,6 +3,21 @@
 use super::*;
 use crate::progression::ages::exploration::Discovery;
 
+// The spatial index is in arrival order. First contact uses unit slot order.
+pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(PlayerId)) {
+    let mut units = s.units_at(plot);
+    let Some(first) = units.next() else { return };
+    let Some(second) = units.next() else {
+        return meet(s.units().get(first).unwrap().owner);
+    };
+    let mut stack = vec![first, second];
+    stack.extend(units);
+    stack.sort_unstable();
+    for id in stack {
+        meet(s.units().get(id).unwrap().owner);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct View {
     donor: PlayerId,
@@ -106,9 +121,7 @@ impl Batch {
                 if let Some(owner) = s.board().owner(view.plot) {
                     meet(owner, false);
                 }
-                for (_, u) in s.units().iter().filter(|(_, u)| u.plot == view.plot) {
-                    meet(u.owner, true);
-                }
+                unit_contacts(s, view.plot, |owner| meet(owner, true));
             }
             if let Some(found) = view.discovery {
                 self.events.push(Ordered {

@@ -30,17 +30,6 @@ fn collect(
             }
             mask
         });
-    let units: Vec<_> = w
-        .state()
-        .units()
-        .iter()
-        .filter_map(|(_, u)| {
-            direct
-                .is_some_and(|mask| mask.contains(u.plot.index()))
-                .then_some((u.plot, u.owner))
-        })
-        .collect();
-
     for (order, i) in plots.enumerate() {
         let visible = direct.is_some_and(|sight| sight.contains(i));
         let Some(p) = w.players().get(observer) else {
@@ -98,11 +87,7 @@ fn collect(
             meet(owner);
         }
         if visible {
-            for &(at, owner) in &units {
-                if at == plot {
-                    meet(owner);
-                }
-            }
+            super::contacts::unit_contacts(w.state(), plot, meet);
         }
         if let Some(found) = discovery {
             observations.push((order, Observation::Discover(observer, found)));

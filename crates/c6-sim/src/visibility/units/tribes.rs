@@ -26,34 +26,33 @@ pub(super) fn observe(w: &mut WorldMut<'_>, ch: &Change, src: Source, views: &co
     }
     let mut reports = Sightings::default();
     let mut observers = Vec::new();
-    let mut foreign = Vec::new();
     if clans {
-        let mut occupant = |id: UnitId, owner, plot, kind, membership| {
-            if owner == src.owner {
-                if plot == src.plot
-                    && let Some(t) = membership
-                {
-                    observers.push(t);
-                }
-            } else if views.revealed().any(|p| p == plot) {
-                let layer = s
-                    .unit_layers()
-                    .position(|l| l == w.rules().unit(kind).layer_mask());
-                foreign.push((layer, s.arrival_order(id), plot, owner));
+        for id in s.units_at(src.plot) {
+            let u = s.units().get(id).unwrap();
+            if u.owner == src.owner
+                && let Some(tribe) = u.tribe
+            {
+                observers.push(tribe);
             }
-        };
-        for (id, u) in s.units().iter() {
-            occupant(id, u.owner, u.plot, u.kind, u.tribe);
         }
-        foreign.sort_unstable_by_key(|v| (v.0, v.1));
     }
+    let mut foreign = Vec::new();
     let mut credits: Vec<(TribeId, PlayerId)> = Vec::new();
     for plot in views.revealed() {
-        if clans {
-            for &(_, _, p, owner) in &foreign {
-                if p == plot {
-                    credits.extend(observers.iter().map(|&id| (id, owner)));
+        if !observers.is_empty() {
+            foreign.clear();
+            for id in s.units_at(plot) {
+                let u = s.units().get(id).unwrap();
+                if u.owner != src.owner {
+                    let layer = s
+                        .unit_layers()
+                        .position(|l| l == w.rules().unit(u.kind).layer_mask());
+                    foreign.push((layer, s.arrival_order(id), u.owner));
                 }
+            }
+            foreign.sort_unstable_by_key(|v| (v.0, v.1));
+            for &(_, _, owner) in &foreign {
+                credits.extend(observers.iter().map(|&id| (id, owner)));
             }
         }
         let Some(owner) = s.board().owner(plot) else {
