@@ -30,7 +30,7 @@ fn gotm_218_final_monopolies() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(0);
     let entities = d["city_entities"].as_array().unwrap();
     for i in 1..8 {
@@ -117,10 +117,10 @@ fn gotm_218_final_monopolies() {
     let before = budget(w.state());
     // In a controlled pillage, the unowned deposit stays in the denominator.
     // Subtract city income to isolate the monopoly from the worked plantation.
-    w.damage_improvement_with_rules(&r, PlotId::new(956));
+    w.damage_improvement(PlotId::new(956));
     assert_eq!(rates(&r, w.state(), owner), (75, 189));
     assert_eq!(before - budget(w.state()), 5 * 256);
-    w.damage_improvement_with_rules(&r, PlotId::new(3908));
+    w.damage_improvement(PlotId::new(3908));
     assert_eq!(rates(&r, w.state(), owner), (55, 168));
 }
 
@@ -130,7 +130,7 @@ fn gotm_218_monopoly_control_and_moments() {
     let (plain, _) = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let m = player(&mut w, PlayerKind::CityState);
@@ -194,7 +194,7 @@ fn gotm_218_monopoly_control_and_moments() {
     w.add_trade_route(route.clone());
     w.add_trade_route(route);
     assert_eq!(rates(&r, w.state(), a), (15, 0));
-    w.damage_improvement_with_rules(&r, own);
+    w.damage_improvement(own);
     assert_eq!(rates(&r, w.state(), a), (0, 0));
     w.set_improvement_pillaged(own, false);
     record(&r, &mut w);
@@ -214,7 +214,7 @@ fn gotm_218_cocoa_handoffs() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     player(&mut w, PlayerKind::Major);
@@ -268,7 +268,7 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let a = PlayerId::new(0);
     let mode = r.industry.as_ref().unwrap();
     let k = resource(&r, "cocoa");

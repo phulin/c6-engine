@@ -31,7 +31,7 @@ impl Simulator {
         strike: combat::weapons::Strike,
         events: &mut Vec<GameEvent>,
     ) {
-        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
@@ -276,11 +276,8 @@ impl<'a> Dispatch<'a> {
         f: impl FnOnce(&c6_rules::CompiledRules, &mut crate::WorldMut<'_>, &mut Vec<GameEvent>),
     ) -> Result<(), CommandError> {
         self.apply(|sim, events| {
-            f(
-                &sim.rules,
-                &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
-                events,
-            )
+            let mut w = sim.world_mut();
+            f(w.rules(), &mut w, events)
         })
     }
 }

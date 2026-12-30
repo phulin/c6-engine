@@ -11,9 +11,7 @@ impl WorldMut<'_> {
         &mut self,
         edit: impl FnOnce(&mut crate::state::game::FreeCityResearch) -> T,
     ) -> T {
-        let result = edit(&mut self.state.free_city_research);
-
-        result
+        edit(&mut self.state.free_city_research)
     }
 
     pub fn activate_free_city_research(&mut self, owner: PlayerId) {
@@ -35,7 +33,7 @@ impl WorldMut<'_> {
 
     /// XP2 considers the occupant on the improvement or district when
     /// pillaged. For a building the event carries the city center.
-    pub(super) fn pillage_incident(&mut self, rules: &c6_rules::CompiledRules, plot: PlotId) {
+    pub(super) fn pillage_incident(&mut self, plot: PlotId) {
         let Some(city) = self.state.board.city_owner(plot) else {
             return;
         };
@@ -53,7 +51,7 @@ impl WorldMut<'_> {
             .iter()
             // The signal visits layer zero in placement order and
             // retains the last occupant, even on a reoccupied plot.
-            .filter(|(_, u)| u.plot == plot && rules.unit(u.kind).on_primary_layer())
+            .filter(|(_, u)| u.plot == plot && self.rules.unit(u.kind).on_primary_layer())
             .max_by_key(|(id, _)| self.state.arrival_order(*id))
             .map(|(_, u)| u.owner);
         if let Some(owner) = owner {

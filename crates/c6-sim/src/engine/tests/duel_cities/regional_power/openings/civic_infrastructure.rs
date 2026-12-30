@@ -429,7 +429,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, site, None);
     let mut sim = Simulator::from_snapshot(s);
     sim.state
-        .live_world(&sim.rules, &mut sim.runtime)
+        .world_with_rules(&sim.rules, &mut sim.runtime)
         .move_unit(apostle, center);
 
     assert_eq!(net(sim.state()), base + 1);
@@ -438,10 +438,10 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     };
     let before = rate(sim.state());
     sim.state
-        .live_world(&sim.rules, &mut sim.runtime)
+        .world_with_rules(&sim.rules, &mut sim.runtime)
         .edit_city(town, |c| c.occupied = true);
     assert_eq!(rate(sim.state()), before);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
 
     assert_eq!(net(sim.state()), base);

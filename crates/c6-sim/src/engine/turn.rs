@@ -72,7 +72,7 @@ impl Simulator {
         self.runtime.output.clear();
         self.initial_arrivals();
 
-        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         visibility::refresh_all(&self.rules, &mut world);
 
         // Generation records contacts but does not open diplomacy sessions.
@@ -84,7 +84,7 @@ impl Simulator {
         let mut events = Vec::new();
         crate::climate::advance(
             &self.rules,
-            &mut self.state.live_world(&self.rules, &mut self.runtime),
+            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             &mut events,
         );
         self.begin_activation(first, &mut events);
@@ -110,7 +110,7 @@ impl Simulator {
             },
         ));
 
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
         let defeated = lifecycle::reconcile_defeats(&self.rules, &mut w);
@@ -201,7 +201,7 @@ impl Simulator {
             {
                 break;
             }
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             if w.state()
                 .players()
                 .get(actor)
@@ -238,7 +238,7 @@ impl Simulator {
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
             &self.rules,
-            &mut self.state.live_world(&self.rules, &mut self.runtime),
+            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             actor,
         );
     }
@@ -253,7 +253,7 @@ impl Simulator {
             self.finish_orders_and_contacts(actor, events);
         }
         self.finish_accessions(actor, events);
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         economy::stockpile::trim(&self.rules, &mut w, actor);
         w.clear_contacts(actor);
         if w.state()
@@ -299,7 +299,7 @@ impl Simulator {
         }
         crate::world::barbarians::reprisals(
             &self.rules,
-            &mut self.state.live_world(&self.rules, &mut self.runtime),
+            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
         );
         self.finish_action(events);
     }
@@ -357,7 +357,7 @@ impl Simulator {
                     continue;
                 }
             };
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
             // Windows Standard 27187 wakes the warrior. The following
@@ -455,7 +455,7 @@ impl Simulator {
                 }
             }
         }
-        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         for city in sieges {
             gossip::notify(&mut world, Gossip::Besieged(city), actor, None);
         }
@@ -491,7 +491,7 @@ impl Simulator {
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         diplomacy::intelligence::gossip::flush(&mut w);
         events.push(GameEvent::TurnStarted {
             turn: w.state().turn(),
@@ -563,7 +563,7 @@ impl Simulator {
             } else {
                 faith
             };
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             income::credit_faith(&mut w, actor, faith);
 
             let extracted =
@@ -601,7 +601,7 @@ impl Simulator {
                     &mut modifiers::YieldBatch::new(&self.rules, &self.state),
                     cid,
                 );
-                let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+                let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                 let Some(mut step) = economy::settle_opening(&self.rules, &mut world, cid, opening)
                 else {
                     continue;
@@ -624,7 +624,7 @@ impl Simulator {
                         cid,
                     );
                 }
-                let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+                let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                 income::report_progress(&mut world, events);
                 if let Some(target) =
                     economy::finish_city(&self.rules, &mut world, cid, step.output)
@@ -633,7 +633,7 @@ impl Simulator {
                 }
             }
             // Finish every city's pressure calculation before moving any borders.
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             for (cid, target) in rebellions {
                 if let Some(new_owner) =
                     lifecycle::ownership::rebel(&self.rules, &mut w, cid, target)
@@ -667,7 +667,7 @@ impl Simulator {
         } else {
             crate::world::barbarians::activate_research(
                 &self.rules,
-                &mut self.state.live_world(&self.rules, &mut self.runtime),
+                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 actor,
             );
             if self.awaiting_barbarian_research(actor) {
@@ -683,7 +683,7 @@ impl Simulator {
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.
         self.activate_units(actor, events);
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // Free Cities' priority-four controller recruits after RestoreMovement.
         // Only defenders present at the start receive healing eligibility.
         if player_kind == PlayerKind::FreeCities {
@@ -731,7 +731,7 @@ impl Simulator {
         self.finish_action(events);
         crate::combat::history::survey(
             &self.rules,
-            &mut self.state.live_world(&self.rules, &mut self.runtime),
+            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             actor,
         );
         self.survey_armies(actor, true);
@@ -747,7 +747,7 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let player = PlayerId::new(0);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_turn(61);
     w.set_world_era(Era::Classical);
     let dedication = Dedication::FreeInquiry;

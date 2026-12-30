@@ -1,10 +1,10 @@
 //! Building, district and wonder mutations with board and city membership updates.
 use super::{Base, District, Report, SightImprovement, WonderStatus, WorldMut};
 use crate::state::governors::RenewableSource;
+use crate::visibility::units::geometry::{Previous, preserve};
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
-use c6_rules::CompiledRules;
 
 fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
     city.pillaged_buildings.remove(kind.index());
@@ -272,7 +272,8 @@ impl WorldMut<'_> {
 
     // Pillage, destruction and replacement all withdraw active modifiers.
     // A damaged site can still have a power source after annexation.
-    fn retract_improvement_effects(&mut self, rules: &CompiledRules, plot: PlotId) {
+    fn retract_improvement_effects(&mut self, plot: PlotId) {
+        let rules = self.rules;
         let b = &self.state.board;
         let (Some(kind), Some(city)) = (b.improvement(plot), b.city_owner(plot)) else {
             return;
@@ -311,20 +312,19 @@ impl WorldMut<'_> {
         }
     }
 
-    pub fn remove_improvement(&mut self, rules: &CompiledRules, plot: PlotId) {
-        self.retract_improvement_effects(rules, plot);
+    pub fn remove_improvement(&mut self, plot: PlotId) {
+        self.retract_improvement_effects(plot);
         self.set_improvement(plot, ImprovementKind::NONE);
     }
 
     pub fn build_improvement(
         &mut self,
-        rules: &CompiledRules,
         plot: PlotId,
         kind: ImprovementKind,
         builder: Option<PlayerId>,
     ) {
         if self.state.board.improvement(plot) != Some(kind) {
-            self.retract_improvement_effects(rules, plot);
+            self.retract_improvement_effects(plot);
         }
         self.set_improvement_by(plot, kind, builder);
     }
@@ -386,32 +386,23 @@ impl WorldMut<'_> {
         self.plot_changed(plot, true);
     }
 
-    /// Stock setup convenience. Simulations use the active rules for pillage attribution.
     /// XP2's improvement builder rejects structural damage on impassable
     /// plots. A disaster can still count the attempt against its victim.
     pub fn damage_improvement(&mut self, plot: PlotId) {
-        self.damage_improvement_with_rules(c6_rules::stock_rules().0, plot);
-    }
-
-    pub fn damage_improvement_with_rules(&mut self, rules: &CompiledRules, plot: PlotId) {
         if !self.state.board.is_impassable(plot) && !self.state.board.is_improvement_pillaged(plot)
         {
-            self.change_improvement_damage(rules, plot, true);
+            self.set_improvement_pillaged(plot, true);
         }
     }
 
     pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
-        self.change_improvement_damage(c6_rules::stock_rules().0, plot, pillaged);
-    }
-
-    fn change_improvement_damage(&mut self, rules: &CompiledRules, plot: PlotId, pillaged: bool) {
         let i = plot.index();
         let active = self.state.board.improvement(plot).filter(|_| !pillaged);
         self.state.board.record_mountain_transition(plot, active);
         if pillaged {
             if !self.state.board.is_improvement_pillaged(plot) {
-                self.pillage_incident(rules, plot);
-                self.retract_improvement_effects(rules, plot);
+                self.pillage_incident(plot);
+                self.retract_improvement_effects(plot);
             }
             self.detach_renewable(plot);
             self.state.board.improvement_pillaged.insert(i);
@@ -441,15 +432,6 @@ impl WorldMut<'_> {
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
-        self.pillage_building_with_rules(c6_rules::stock_rules().0, city_id, kind);
-    }
-
-    pub fn pillage_building_with_rules(
-        &mut self,
-        rules: &CompiledRules,
-        city_id: CityId,
-        kind: BuildingKind,
-    ) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
             let center = city.plot;
@@ -460,7 +442,7 @@ impl WorldMut<'_> {
                 .retain(|o| o.item != crate::state::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
             self.runtime.output.supply_changed = true;
-            self.pillage_incident(rules, center);
+            self.pillage_incident(center);
         }
     }
 
@@ -559,7 +541,7 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
-        self.district_sight(plot, None);
+        preserve(self, Previous::District(plot, None));
         self.plot_changed(plot, true);
         id
     }
@@ -656,35 +638,11 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
-        self.district_sight(d.plot, Some((&d).into()));
+        preserve(self, Previous::District(d.plot, Some((&d).into())));
         self.plot_changed(d.plot, true);
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
-        self.change_district(id, f, || c6_rules::stock_rules().0);
-    }
-
-    /// A pillage signal uses the current rules to identify occupants of
-    /// the primary map layer. Unrelated edits never look up the catalog.
-    pub fn damage_district(&mut self, rules: &CompiledRules, id: DistrictId) {
-        self.change_district(id, |d| d.pillaged = true, || rules);
-    }
-
-    pub fn edit_district_with_rules(
-        &mut self,
-        rules: &CompiledRules,
-        id: DistrictId,
-        edit: impl FnOnce(&mut District),
-    ) {
-        self.change_district(id, edit, || rules);
-    }
-
-    fn change_district<'r>(
-        &mut self,
-        id: DistrictId,
-        f: impl FnOnce(&mut District),
-        rules: impl FnOnce() -> &'r CompiledRules,
-    ) {
         if let Some(d) = self.state.districts.get_mut(id) {
             let city = d.city;
             let plot = d.plot;
@@ -703,10 +661,10 @@ impl WorldMut<'_> {
                     .refresh_specialties(city);
             }
             if d.pillaged && !damaged {
-                self.pillage_incident(rules(), plot);
+                self.pillage_incident(plot);
             }
             if changed {
-                self.district_sight(plot, Some(before));
+                preserve(self, Previous::District(plot, Some(before)));
             }
             self.plot_changed(plot, true);
         }
@@ -892,15 +850,6 @@ impl WorldMut<'_> {
     /// The building and its works survive. Only the building is damaged,
     /// never the internal district used by adjacency and appeal.
     pub fn set_wonder_pillaged(&mut self, plot: PlotId, damaged: bool) {
-        self.set_wonder_pillaged_with_rules(c6_rules::stock_rules().0, plot, damaged);
-    }
-
-    pub fn set_wonder_pillaged_with_rules(
-        &mut self,
-        rules: &CompiledRules,
-        plot: PlotId,
-        damaged: bool,
-    ) {
         let Some(kind) = self.state.board.wonder(plot) else {
             return;
         };
@@ -922,7 +871,7 @@ impl WorldMut<'_> {
                     construction_plot: None,
                 });
             if !was_damaged {
-                self.pillage_incident(rules, c.plot);
+                self.pillage_incident(c.plot);
             }
         }
         self.runtime.output.supply_changed = true;

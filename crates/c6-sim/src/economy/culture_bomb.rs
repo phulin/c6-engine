@@ -113,7 +113,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             // Destruction removes the old supply before AnnexPlot runs
             // either city's worker pass. Pillage already removed it.
             let intact = !b.is_improvement_pillaged(p);
-            w.remove_improvement(r, p);
+            w.remove_improvement(p);
             if intact {
                 super::site_supply_changed(r, w, p);
             }

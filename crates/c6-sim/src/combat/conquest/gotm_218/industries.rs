@@ -24,7 +24,7 @@ fn gotm_218_final_industries() {
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(0);
     let plots = d["end"]["plots"].as_array().unwrap();
     assert_eq!(
@@ -129,7 +129,7 @@ fn gotm_218_final_industries() {
                 |s: &GameState| prepare_builder_action(r, s, owner, unit, RepairImprovement);
             assert!(repair(w.state()).is_err());
             assert!(prepare_builder_action(r, w.state(), owner, unit, RemoveImprovement).is_err());
-            w.damage_improvement_with_rules(r, p);
+            w.damage_improvement(p);
             assert_eq!(economy::plot_yields(r, w.state(), p, Some(owner)), base);
             let plan = repair(w.state()).unwrap();
             apply_builder_action(r, &mut w, owner, plan);
@@ -172,7 +172,7 @@ fn gotm_218_industry_construction_and_transfer() {
     assert_eq!(industry.effects.iter().flatten().count(), 28);
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let (owner, recipient) = (PlayerId::new(1), PlayerId::new(0));
     let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
         lifecycle::apply_found_city(
@@ -217,7 +217,7 @@ fn gotm_218_industry_construction_and_transfer() {
     assert_eq!(forecast(w.state(), remove), Ok(p));
     w.set_improvement(third, c6_core::ImprovementKind::NONE);
     w.set_resource(third, ResourceKind::NONE);
-    w.damage_improvement_with_rules(r, other);
+    w.damage_improvement(other);
     assert!(site(w.state()).is_err());
     w.set_improvement_pillaged(other, false);
     assert_eq!(site(w.state()), Ok(p));
@@ -242,14 +242,14 @@ fn gotm_218_industry_construction_and_transfer() {
     let ticks = |s: &GameState| economy::other_growth_q8(r, s, s.cities().get(city).unwrap());
     assert_eq!(growth(w.state(), owner), 20);
     assert_eq!(ticks(w.state()), 51);
-    w.damage_improvement_with_rules(r, p);
+    w.damage_improvement(p);
     assert_eq!(growth(w.state(), owner), 0);
     assert_eq!(ticks(w.state()), -1);
-    w.damage_improvement_with_rules(r, p);
+    w.damage_improvement(p);
     assert_eq!(ticks(w.state()), -1);
     w.set_improvement_pillaged(p, false);
     assert_eq!(ticks(w.state()), 50);
-    w.damage_improvement_with_rules(r, p);
+    w.damage_improvement(p);
     assert_eq!(ticks(w.state()), -2);
     assert_eq!(supply(w.state(), owner), 1);
     lifecycle::ownership::transfer(r, &mut w, city, recipient, 50);
@@ -283,7 +283,7 @@ fn industry_mode_and_water_site() {
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(0);
     let found = |w: &mut crate::WorldMut<'_>, n| {
         lifecycle::apply_found_city(
@@ -319,7 +319,7 @@ fn industry_mode_and_water_site() {
         modifiers::sum_yields(&r, s, TargetKind::City, Channel::LocalYieldPercent, &ctx).faith
     };
     assert_eq!(faith(w.state()), 25);
-    w.damage_improvement_with_rules(&r, p);
+    w.damage_improvement(p);
     assert!(!swappable(w.state()));
     assert_eq!(faith(w.state()), 0);
 }
@@ -332,7 +332,7 @@ fn gotm_218_industry_foreign_sites() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(1);
     // The map gives foreign seats but no purchased-city IDs. Use one
     // controlled city for the modifier check, one deposit at a time.
@@ -361,7 +361,7 @@ fn gotm_218_industry_foreign_sites() {
         w.set_resource(p, resource(&r, key));
         w.set_improvement(p, r.industry.as_ref().unwrap().kind);
         if pillaged {
-            w.damage_improvement_with_rules(&r, p);
+            w.damage_improvement(p);
         }
         assert_eq!(
             modifiers::production_bonus_q8(&r, w.state(), Channel::UnitProductionPercent, &ctx),
@@ -389,7 +389,7 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
     for (r, ids) in [enabled(), (stock_rules().0.clone(), stock_rules().1)] {
         let mut s = world_for_pair();
         let mut context = crate::SimRuntime::setup();
-        let mut w = s.world_mut(&mut context);
+        let mut w = s.world_with_rules(&r, &mut context);
         let owner = PlayerId::new(0);
         let p = PlotId::new(3908);
         lifecycle::apply_found_city(
@@ -402,7 +402,7 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
             String::new(),
         );
         w.set_improvement(p, ids.mine);
-        w.damage_improvement_with_rules(&r, p);
+        w.damage_improvement(p);
         let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
         let unit = world::spawn_unit(&r, &mut w, owner, merchant, p, None);
         // Crassus has three activations. Even after one is used, Repair
@@ -438,7 +438,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
     let mode = r.industry.as_ref().unwrap();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = state.world_mut(&mut context);
+    let mut w = state.world_with_rules(&r, &mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     // Furs at 567 are foreign. Supply a controlled second city for that effect.
@@ -479,13 +479,13 @@ fn gotm_218_local_unit_production_after_site_loss() {
     };
     check(w.state(), home, 76, 0);
     check(w.state(), other, 0, 76);
-    w.remove_improvement(&r, furs);
+    w.remove_improvement(furs);
     for _ in 0..2 {
-        w.damage_improvement_with_rules(&r, tobacco);
+        w.damage_improvement(tobacco);
     }
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = state.world_mut(&mut context);
+    let mut w = state.world_with_rules(&r, &mut context);
     check(w.state(), home, -1, 0);
     check(w.state(), other, 0, -1);
 
@@ -521,9 +521,9 @@ fn gotm_218_local_unit_production_after_site_loss() {
     assert_eq!(order.progress * 64 + i32::from(order.fraction), 255 * 25);
     w.set_improvement_pillaged(tobacco, false);
     check(w.state(), home, 75, 0);
-    w.build_improvement(&r, tobacco, mode.corporation, Some(a));
+    w.build_improvement(tobacco, mode.corporation, Some(a));
     check(w.state(), home, 151, 0);
-    w.damage_improvement_with_rules(&r, tobacco);
+    w.damage_improvement(tobacco);
     check(w.state(), home, -3, 0);
     lifecycle::ownership::transfer(&r, &mut w, home, b, 50);
     check(w.state(), home, -1, 0);

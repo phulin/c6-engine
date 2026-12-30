@@ -69,7 +69,7 @@ impl Simulator {
     }
 
     pub(in crate::engine) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
-        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
             world.set_active_player(voter);
             return;
@@ -91,7 +91,7 @@ impl Simulator {
 
     fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
         {
-            let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);

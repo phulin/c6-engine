@@ -60,7 +60,7 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
             w.edit_unit(unit, |u| u.formation = rank);
         }
         let mut live = SimRuntime::live(&s, r);
-        let mut w = s.live_world(r, &mut live);
+        let mut w = s.world_with_rules(r, &mut live);
         crate::visibility::refresh_all(r, &mut w);
         let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
         let before = score(w.state());

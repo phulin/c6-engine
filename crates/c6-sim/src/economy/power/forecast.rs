@@ -386,7 +386,7 @@ fn project(
     // Keep all hypothetical writes (including random draws and reports) private.
     let mut projected = state.clone();
     let mut projection = runtime.projection();
-    let mut w = projected.world_mut(&mut projection);
+    let mut w = projected.world_with_rules(r, &mut projection);
     if let Some((city, item)) = order {
         let cost =
             economy::city_production_cost_hundredths(r, state, state.cities().get(city)?, item);

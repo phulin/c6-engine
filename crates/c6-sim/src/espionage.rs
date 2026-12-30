@@ -524,7 +524,7 @@ fn reward(
                 }
             }
             if let Some(id) = site.and_then(|plot| world.state().board().district(plot)) {
-                world.damage_district(rules, id);
+                world.edit_district(id, |d| d.pillaged = true);
                 economy::queue::prioritize_repair(rules, world, s.city, id);
             }
         }

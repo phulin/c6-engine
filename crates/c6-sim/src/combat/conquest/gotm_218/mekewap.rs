@@ -92,7 +92,7 @@ fn exercise_sites() {
     w.set_terrain(west, Terrain::Plains, false);
     w.set_resource(industry, tea);
     w.set_improvement(industry, r.industry.as_ref().unwrap().kind);
-    w.damage_improvement_with_rules(r, industry);
+    w.damage_improvement(industry);
     w.set_resource(uranium, ids.uranium);
     w.set_resource(wheat, ids.wheat);
     w.set_resource(PlotId::new(1445), ids.horses);

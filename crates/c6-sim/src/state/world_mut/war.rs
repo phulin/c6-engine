@@ -44,7 +44,9 @@ impl WorldMut<'_> {
         if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
             return;
         }
-        self.share_sight(donor, viewer, added, false);
+        if self.runtime.is_live() {
+            crate::visibility::units::share(self.rules, self, donor, viewer, added, false);
+        }
     }
 
     pub(super) fn alliance_sight(

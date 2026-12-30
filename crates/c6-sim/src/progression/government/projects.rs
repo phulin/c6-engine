@@ -187,7 +187,7 @@ pub(crate) fn pillage_building(
             .unwrap()
             .has_operating_building(k)
         {
-            w.pillage_building_with_rules(r, city, k);
+            w.pillage_building(city, k);
             crate::diplomacy::agendas::structure(r, w, city);
             let b = r.building(k);
             if b.power_demand > 0 {

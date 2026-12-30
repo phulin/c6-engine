@@ -114,17 +114,17 @@ fn an_undefended_civilian_is_captured_by_movement() {
 
 #[test]
 fn only_the_primary_layer_identifies_the_target_and_a_refounded_site_updates_survivors() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(PLAYERS, |w| {
         let (t, _) = camp(w, 10, 11);
         for kind in [ids.trader, ids.spy, ids.missionary] {
             spawn(w, A, kind, 10);
         }
-        assert!(w.remove_camp(rules, plot(10)));
+        assert!(w.remove_camp(plot(10)));
         assert_eq!(w.state().tribes()[t.index()].rampage_target, None);
         let (next, _) = camp(w, 10, 12);
         spawn(w, B, ids.warrior, 10);
-        assert!(w.remove_camp(rules, plot(10)));
+        assert!(w.remove_camp(plot(10)));
         for id in [t, next] {
             assert_eq!(w.state().tribes()[id.index()].rampage_target, Some(B));
         }

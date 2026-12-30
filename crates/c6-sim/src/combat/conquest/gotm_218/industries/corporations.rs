@@ -61,7 +61,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
         .complete_tech(r.improvement(corp).prereq_tech.unwrap());
     assert!(economy::improvement_site(r, w.state(), owner, PlotId::new(788), corp).is_err());
     assert!(economy::improvement_site(r, w.state(), owner, PlotId::new(3993), corp).is_err());
-    w.damage_improvement_with_rules(r, silver);
+    w.damage_improvement(silver);
     assert!(site(w.state(), piero).is_err());
     w.set_improvement_pillaged(silver, false);
     for (unit, p) in [(irene, tobacco), (piero, silver)] {
@@ -124,7 +124,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
         w.add_city_building(city, building.kind);
     }
     assert!(can(w.state(), other).is_err());
-    w.damage_improvement_with_rules(r, silver);
+    w.damage_improvement(silver);
     assert_eq!(gold(w.state(), origin), 0);
     assert!(can(w.state(), origin).is_err());
     w.set_improvement_pillaged(silver, false);
@@ -161,7 +161,7 @@ fn corporation_takeover_and_transfer() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
+    let mut w = s.world_with_rules(&r, &mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let mode = r.industry.as_ref().unwrap();
@@ -203,7 +203,7 @@ fn corporation_takeover_and_transfer() {
         w.take_progress().filter(|d|matches!(d,crate::state::Report::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
-    w.damage_improvement_with_rules(&r, PlotId::new(2481));
+    w.damage_improvement(PlotId::new(2481));
     assert_eq!(construction(&mut w), 1);
     assert_eq!(can(w.state()), Ok(p));
     w.edit_unit(unit, |u| u.charges = 2);
@@ -228,7 +228,7 @@ fn corporation_takeover_and_transfer() {
     assert_eq!(growth(w.state(), a), 40);
     assert_eq!(ticks(w.state(), p), 101);
     assert_eq!(ticks(w.state(), rival), -1);
-    w.damage_improvement_with_rules(&r, p);
+    w.damage_improvement(p);
     assert_eq!(ticks(w.state(), p), -2);
     lifecycle::ownership::transfer(&r, &mut w, city, b, 50);
     assert_eq!(w.state().board().improvement(p), Some(corp));

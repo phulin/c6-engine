@@ -15,7 +15,7 @@ impl Simulator {
         }) {
             crate::espionage::survey(
                 &self.rules,
-                &mut self.state.live_world(&self.rules, &mut self.runtime),
+                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 actor,
                 activation,
             );
@@ -39,7 +39,7 @@ impl Simulator {
             match instance {
                 UnitInstance::Unit(id) => self.restore_unit(id),
                 UnitInstance::Spy(index) => {
-                    let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+                    let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                     crate::espionage::check_operation(
                         &self.rules,
                         self.stock_ids,
@@ -84,7 +84,7 @@ impl Simulator {
         // fortification (Standard 44, 230748).
         let defer_start = self.automation_after_orders(u.owner);
         let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
-        let mut world = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // Manager::Continue starts with a fresh path. A held MoveVia
         // has yet to run its supplied first leg, so keep that request.
         if continuing {
@@ -174,7 +174,7 @@ impl Simulator {
         if let Some(route) = returned {
             crate::economy::trade::complete_route(
                 &self.rules,
-                &mut self.state.live_world(&self.rules, &mut self.runtime),
+                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 route,
             );
         }
@@ -208,7 +208,7 @@ impl Simulator {
                     let can_move = !movement.is_zero();
                     let returned = crate::economy::trade::advance_route(
                         &self.rules,
-                        &mut self.state.live_world(&self.rules, &mut self.runtime),
+                        &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                         key,
                         can_move,
                     );
@@ -223,7 +223,7 @@ impl Simulator {
                     if returned {
                         crate::economy::trade::complete_route(
                             &self.rules,
-                            &mut self.state.live_world(&self.rules, &mut self.runtime),
+                            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                             key,
                         );
                     }
@@ -331,7 +331,7 @@ impl Simulator {
                     ) {
                         movement::orders::fortify(
                             &self.rules,
-                            &mut self.state.live_world(&self.rules, &mut self.runtime),
+                            &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                             id,
                             true,
                         );
@@ -356,7 +356,7 @@ impl Simulator {
                     healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
                 movement::orders::fortify(
                     &self.rules,
-                    &mut self.state.live_world(&self.rules, &mut self.runtime),
+                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     id,
                     healing,
                 );
@@ -378,7 +378,7 @@ impl Simulator {
             !movement::orders::can_alert(&self.rules, &self.state, &self.runtime, u.owner, id)
         };
         self.state
-            .live_world(&self.rules, &mut self.runtime)
+            .world_with_rules(&self.rules, &mut self.runtime)
             .edit_unit(id, |u| {
                 // Update adds defense before CheckComplete sees a new enemy.
                 if !wake || u.standing_order == StandingOrder::Alert {
@@ -624,7 +624,7 @@ impl Simulator {
                 | StandingOrder::Fortify => {
                     movement::orders::fortify(
                         &self.rules,
-                        &mut self.state.live_world(&self.rules, &mut self.runtime),
+                        &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                         id,
                         false,
                     );
@@ -705,7 +705,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
     sim.state
-        .live_world(&sim.rules, &mut sim.runtime)
+        .world_with_rules(&sim.rules, &mut sim.runtime)
         .edit_unit(id, |u| u.attacks_remaining = 0);
     sim.activate_units(owner, &mut Vec::new());
     let u = sim.state.units().get(id).unwrap();
@@ -780,7 +780,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
     let actor = sim.state.active_player();
     let [origin, destination] = [0, 1].map(c6_core::PlotId::new);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     for plot in [origin, destination] {
         w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
@@ -840,7 +840,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_active_player(actor);
     for plot in [start, destination] {
         w.set_terrain(plot, Terrain::Grassland, false);
@@ -885,7 +885,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_active_player(actor);
     for p in [start, destination] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
@@ -943,7 +943,7 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         .unwrap()
         .0;
     let [start, plot] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_active_player(actor);
     for p in [start, plot] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);

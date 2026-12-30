@@ -437,7 +437,7 @@ impl Dispatch<'_> {
         );
         self.apply(|sim, events| {
             let outcome = {
-                let mut world = sim.state.live_world(&sim.rules, &mut sim.runtime);
+                let mut world = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
                 if matches!(
                     command,
                     MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
@@ -520,7 +520,7 @@ impl Simulator {
                 .collect::<Vec<_>>();
             movement::placement::place_valid_prefix(
                 &self.rules,
-                &mut self.state.live_world(&self.rules, &mut self.runtime),
+                &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 unit,
                 to,
             );
@@ -531,7 +531,7 @@ impl Simulator {
                 }
             }
         }
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
                 // Commands::Start bypasses voluntary CanStart. Delete kills

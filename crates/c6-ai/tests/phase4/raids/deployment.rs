@@ -140,7 +140,7 @@ fn overlapping_naval_ranged_and_siege_tags_do_not_recruit_the_same_class_twice()
 
 #[test]
 fn rampage_prioritizes_an_unguarded_combat_district_then_a_passive_specialty() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for combat in [true, false] {
         let (mut sim, scout) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
@@ -161,7 +161,7 @@ fn rampage_prioritizes_an_unguarded_combat_district_then_a_passive_specialty() {
             });
             let (t, scout) = camp(w, 14, 9);
             spawn(w, A, ids.warrior, 14);
-            assert!(w.remove_camp(r, plot(14)));
+            assert!(w.remove_camp(plot(14)));
             assert_eq!(w.state().tribes()[t.index()].rampage_target, Some(A));
             if !combat {
                 w.set_terrain(plot(8), Terrain::Grassland, true);

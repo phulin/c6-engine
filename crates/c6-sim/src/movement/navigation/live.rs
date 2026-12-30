@@ -250,7 +250,7 @@ mod tests {
                 let map = rt.live_map(r, &s);
                 (map.version(), map.topology())
             };
-            edit(&mut s.live_world(r, &mut rt), p(plot));
+            edit(&mut s.world_with_rules(r, &mut rt), p(plot));
 
             let map = rt.live_map(r, &s);
             map.verify(r, &s).unwrap();
@@ -258,7 +258,7 @@ mod tests {
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
         }
         let settler = {
-            let mut w = s.live_world(r, &mut rt);
+            let mut w = s.world_with_rules(r, &mut rt);
             let actor = PlayerId::new(0);
             let u = spawn_unit(r, &mut w, actor, ids.settler, p(30), None);
             crate::lifecycle::apply_found_city(r, ids, &mut w, actor, u, p(30), String::new())
@@ -279,7 +279,7 @@ mod tests {
         let (before, fork) = (s.clone(), rt.clone());
         assert!(std::ptr::eq(rt.live_map(r, &s), fork.live_map(r, &before)));
         let plot = PlotId::new(40);
-        s.live_world(r, &mut rt)
+        s.world_with_rules(r, &mut rt)
             .set_terrain(plot, Terrain::Mountain, false);
 
         rt.live_map(r, &s).verify(r, &s).unwrap();

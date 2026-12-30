@@ -100,7 +100,7 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
     let (rules, _) = stock_rules();
     let mut s = setup();
     let mut log = crate::SimRuntime::live(&s, rules);
-    crate::visibility::refresh_all(rules, &mut s.live_world(rules, &mut log));
+    crate::visibility::refresh_all(rules, &mut s.world_with_rules(rules, &mut log));
     assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
     assert_eq!(s.board().owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -111,7 +111,7 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
     }
 
     log.clear_reports();
-    assert!(s.world_mut(&mut log).remove_camp(rules, CAMP));
+    assert!(s.world_mut(&mut log).remove_camp(CAMP));
     assert_eq!(s.board().improvement_owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
     assert_eq!(observer.visible.iter_ones().count(), 0);
@@ -303,7 +303,7 @@ fn blocked_spawns_reset_the_timer_and_retired_names_do_not_replace_unused_ones()
         (0, 0)
     );
     let mut w = s.world_mut(&mut log);
-    w.remove_camp(c6_rules::stock_rules().0, CAMP);
+    w.remove_camp(CAMP);
     w.place_camp(PlotId::new(155), 1);
     run(&mut s, 1);
     assert!(!s.tribes()[0].alive);
@@ -576,7 +576,7 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
     assert_eq!(s.units().get(tribe.defender).unwrap().plot, CAMP);
     let scout = s.units().get(tribe.scout).unwrap().plot;
     assert!(![CAMP, scout_plot, other].contains(&scout));
-    s.world_mut(&mut log).remove_camp(r, CAMP);
+    s.world_mut(&mut log).remove_camp(CAMP);
     assert_eq!(s.tribes()[0].rampage_target, None);
     let mut w = s.world_mut(&mut log);
     w.place_camp(scout_plot, 2);
@@ -589,7 +589,7 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
             },
         )
         .unwrap();
-    w.remove_camp(r, scout_plot);
+    w.remove_camp(scout_plot);
     assert_eq!(s.tribes()[patrol_tribe.index()].rampage_target, Some(major));
 }
 
@@ -639,7 +639,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     let mut s = setup();
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    w.remove_camp(r, CAMP);
+    w.remove_camp(CAMP);
     let major = PlayerId::new(1);
     let old = RememberedPlot {
         terrain: Terrain::Desert,
@@ -708,7 +708,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert!(crate::visibility::snapshot_plot_for_player(r, &s, major, plot).has_camp());
     let mut w = s.world_mut(&mut log);
-    w.remove_camp(r, plot);
+    w.remove_camp(plot);
     let mut mask = c6_core::BitMask64::default();
     mask.insert(major.index());
     crate::visibility::refresh_memory(r, &mut w, mask, &[plot]);
@@ -871,7 +871,7 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
             });
         });
         let scout = w.state().tribes()[0].scout;
-        w.remove_camp(r, CAMP);
+        w.remove_camp(CAMP);
         w.set_turn(turn + 1);
         assert_eq!(super::raids::delivery(w.state(), BARB, scout), Some(ID));
         super::raids::deliver(&mut w, ID);

@@ -1,5 +1,6 @@
 //! Changes to terrain, features and resources.
 use super::WorldMut;
+use crate::visibility::units::geometry::{Previous, preserve};
 use c6_core::{EntityId, NaturalWonderKind, PlotId, ResourceKind};
 use c6_rules::{Feature, Terrain};
 
@@ -19,7 +20,7 @@ impl WorldMut<'_> {
             self.state.board.hills.remove(i);
         }
         if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
-            self.terrain_sight(plot, before);
+            preserve(self, Previous::Terrain(plot, before));
         }
         if water_changed {
             for center in self
@@ -108,7 +109,7 @@ impl WorldMut<'_> {
             self.refresh_water_source(plot, source);
         }
         if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
-            self.terrain_sight(plot, before);
+            preserve(self, Previous::Terrain(plot, before));
         }
         self.plot_changed(plot, true);
     }

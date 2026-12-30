@@ -147,13 +147,13 @@ pub(super) fn apply_with_events(
 fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     w.submerge_lowland(p);
     if w.state().board().has_camp(p) {
-        w.remove_camp(r, p);
+        w.remove_camp(p);
     }
     if w.state().board().has_goody(p) {
         w.take_goody(p);
     }
     if w.state().board().improvement(p).is_some() {
-        w.remove_improvement(r, p);
+        w.remove_improvement(p);
         economy::site_supply_changed(r, w, p);
     } else if let Some(id) = w.state().board().district(p) {
         economy::district_loss::submerged(r, w, id);

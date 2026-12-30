@@ -201,13 +201,13 @@ pub(super) fn apply(
     if matches!(kind, Destroy | Improvement) {
         if let Some(k) = b.improvement(p) {
             if kind == Destroy && !r.improvement(k).disaster_resistant {
-                w.remove_improvement(r, p);
+                w.remove_improvement(p);
                 // PlayerRandomDamageArray omits specific destruction (slot 3).
                 if record.source != Source::Drought {
                     impact.owner(owner).tiles += 1;
                 }
             } else {
-                w.damage_improvement_with_rules(r, p);
+                w.damage_improvement(p);
                 // Specific improvement pillage (slot 2) is counted twice.
                 if kind == Improvement {
                     impact.owner(owner).tiles += if record.source == Source::Drought {

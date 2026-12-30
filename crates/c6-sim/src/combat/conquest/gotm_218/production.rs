@@ -103,7 +103,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     let mut restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let mut w = restored.world_mut(&mut context);
     let district = w.state().board().district(plot).unwrap();
-    w.damage_district(r, district);
+    w.edit_district(district, |d| d.pillaged = true);
     assert_eq!(
         w.state().cities().get(id).unwrap().previous_production,
         previous

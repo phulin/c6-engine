@@ -240,7 +240,7 @@ pub(in crate::economy) fn takeover(
     };
     if let Some((_, site)) = corporation(s, mode, k, Some(plot)) {
         let city = s.board().city_owner(site);
-        w.remove_improvement(r, site);
+        w.remove_improvement(site);
         crate::economy::site_supply_changed(r, w, site);
         if let Some(id) = city {
             crate::economy::reassign_citizens(r, w, id);

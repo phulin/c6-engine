@@ -170,16 +170,16 @@ pub(super) fn transfer_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plo
     else {
         return;
     };
-    world.remove_camp(rules, plot);
+    world.remove_camp(plot);
     world.place_camp(plot, world.state().turn());
     let kind = classify(world.state().board(), plot, rules);
     let name = name_tribe(world, kind).unwrap();
     let id = world.start_tribe(plot, name).unwrap();
     if let Some(guard) = prepare(rules, world, owner, id, RecruitTag::AntiCavalry, 0) {
-        world.spawn_placed(rules, guard);
+        world.spawn_unit(guard);
     }
     if let Some(unit) = prepare(rules, world, owner, id, kind.scout(), 3) {
-        let scout = world.spawn_recruit(rules, unit, true);
+        let scout = world.spawn_recruit(unit, true);
         world.edit_tribe(id, |t| t.scout = scout);
     }
 }
@@ -197,7 +197,7 @@ impl Activation<'_, '_> {
         // during their owner's active turn. Recruitment skips processed units.
         recruit.acted_this_turn = true;
         recruit.movement = c6_core::MovementPoints::ZERO;
-        Some(self.world.spawn_recruit(self.rules, recruit, scout))
+        Some(self.world.spawn_recruit(recruit, scout))
     }
 
     fn defender(&mut self, id: TribeId) -> Option<UnitId> {
@@ -212,7 +212,7 @@ impl Activation<'_, '_> {
         let w = &mut *self.world;
         let name = if w.state().clan_claim_counter().is_some() {
             let Some(name) = super::clans::live::choose_name(self.rules, ids, w, plot) else {
-                w.remove_camp(self.rules, plot);
+                w.remove_camp(plot);
                 return;
             };
             name

@@ -81,7 +81,7 @@ fn replace_as(
     let valid = super::profile::Member::resolve_from(r, s, &replacement, Some(previous.owner))
         .is_ok_and(|member| super::placement::initial(r, s, &replacement, &member));
     let id = if valid {
-        w.spawn_placed(r, replacement)
+        w.spawn_unit(replacement)
     } else {
         w.spawn_unplaced(replacement)
     };

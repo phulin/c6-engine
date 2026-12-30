@@ -287,7 +287,7 @@ fn predict(
     match case {
         Case::RestoreMoves | Case::RestoreAttacks | Case::Upkeep => sim.restore_unit(unit),
         Case::FinishMoves => movement::finish_unit_moves(
-            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             unit,
         ),
         Case::TacticalFinish => {

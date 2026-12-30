@@ -300,7 +300,7 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
                 progress: ExpeditionProgress::Recruited,
             });
         });
-        assert!(w.remove_camp(stock_rules().0, plot(12)));
+        assert!(w.remove_camp(plot(12)));
         camp(w, 12, 11);
         (tribe, unit)
     });

@@ -17,7 +17,9 @@ impl WorldMut<'_> {
             return;
         }
         self.player_mut(id).unwrap().set_alive(false);
-        self.refresh_roster();
+        if self.runtime.is_live() {
+            crate::visibility::refresh_all(self.rules, self);
+        }
         self.close_diplomatic_sessions(id);
         let mut teams = self
             .state
@@ -41,7 +43,9 @@ impl WorldMut<'_> {
         self.state.revived_this_turn.insert(id.index());
 
         self.player_mut(id).unwrap().set_alive(true);
-        self.refresh_roster();
+        if self.runtime.is_live() {
+            crate::visibility::refresh_all(self.rules, self);
+        }
     }
 
     fn register_return(&mut self, id: PlayerId) {

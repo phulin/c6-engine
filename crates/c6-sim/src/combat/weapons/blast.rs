@@ -57,7 +57,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         });
     }
     if complete {
-        w.edit_district_with_rules(rules, id, |d| {
+        w.edit_district(id, |d| {
             d.pillaged = true;
             d.hp = 0;
             d.outer_hp = 0;
@@ -208,7 +208,7 @@ pub(super) fn detonate(
             district(rules, w, id);
         }
         if w.state().board().improvement(p).is_some() {
-            w.damage_improvement_with_rules(rules, p);
+            w.damage_improvement(p);
         }
         w.set_route_pillaged(p, true);
         w.set_fallout(p, strike.device.duration().max(w.state().fallout(p)));

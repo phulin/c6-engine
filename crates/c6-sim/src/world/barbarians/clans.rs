@@ -150,7 +150,7 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
     for (_, unit) in foreign {
         placement::expel_from_camp(r, w, unit);
     }
-    w.remove_camp(r, plot);
+    w.remove_camp(plot);
     lifecycle::create_city(r, ids, w, owner, None, plot, identity.name().to_owned());
     for unit in members {
         ownership::change(r, w, unit, owner, ownership::Source::Clan);

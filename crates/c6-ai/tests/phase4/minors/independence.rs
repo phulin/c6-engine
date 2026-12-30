@@ -360,7 +360,7 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
 
 #[test]
 fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_response() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for primary in [false, true] {
         let (sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
@@ -381,7 +381,7 @@ fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_respon
         let mut saved = restore(&sim).snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = saved.world_mut(&mut context);
-        w.damage_improvement_with_rules(r, plot(9));
+        w.damage_improvement(plot(9));
         let incident = w
             .state()
             .cities()

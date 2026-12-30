@@ -127,7 +127,7 @@ fn shared_moves_match_full_refresh() {
         w.set_alliance_points(recipient, ally, 320);
         let unit = w.state().players().get(owner).unwrap().units[0];
         let mut rt = SimRuntime::live(&s, rules);
-        let mut w = s.live_world(rules, &mut rt);
+        let mut w = s.world_with_rules(rules, &mut rt);
         super::refresh_all(rules, &mut w);
         let start = w.state().units().get(unit).unwrap().plot;
         let path = w.state().board().geometry().neighbors_raw(start);
@@ -166,7 +166,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
         .world_mut(&mut SimRuntime::setup())
         .add_envoys(a, minor, 3);
     let mut rt = SimRuntime::live(&state, r);
-    let mut w = state.live_world(r, &mut rt);
+    let mut w = state.world_with_rules(r, &mut rt);
     super::refresh_all(r, &mut w);
     let mut scout = *w
         .state()
@@ -177,7 +177,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     scout.plot = PlotId::new(0);
     let mut id = scout.id;
     for step in 0..4 {
-        let mut w = state.live_world(r, &mut rt);
+        let mut w = state.world_with_rules(r, &mut rt);
         match step {
             0 => id = w.spawn_unit(scout),
             1 => {

@@ -462,11 +462,11 @@ pub(crate) fn disable_target(
     target: PillageTarget,
 ) {
     match target {
-        PillageTarget::Improvement => world.damage_improvement_with_rules(rules, plot),
+        PillageTarget::Improvement => world.damage_improvement(plot),
         PillageTarget::Building(city, kind) => {
             crate::progression::government::pillage_building(rules, world, city, kind)
         }
-        PillageTarget::District(id) => world.damage_district(rules, id),
+        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
     }
 }
 
@@ -888,7 +888,7 @@ pub fn apply_builder_action(
             crate::progression::boosts::improvement(rules, world, plan.plot, false);
         }
         BuilderAction::RemoveImprovement => {
-            world.remove_improvement(rules, plan.plot);
+            world.remove_improvement(plan.plot);
             super::site_supply_changed(rules, world, plan.plot);
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }

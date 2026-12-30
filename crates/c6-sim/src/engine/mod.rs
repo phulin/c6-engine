@@ -243,7 +243,7 @@ impl Simulator {
         crate::world::populate_recording(&rules, ids, &mut state, cfg, setup, starts)
             .map_err(TeamMatchError::CityStates)?;
         let mut context = crate::SimRuntime::setup();
-        let mut world = state.world_mut(&mut context);
+        let mut world = state.world_with_rules(&rules, &mut context);
         if let Some(teams) = setup.teams {
             world
                 .initialize_teams(teams)
@@ -350,7 +350,7 @@ impl Simulator {
         mut state: GameState,
     ) -> Self {
         let mut context = SimRuntime::setup();
-        let mut w = state.world_mut(&mut context);
+        let mut w = state.world_with_rules(&rules, &mut context);
         if w.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut w);
         }
@@ -382,8 +382,8 @@ impl Simulator {
     pub fn from_snapshot(mut state: GameState) -> Self {
         let (rules, stock_ids) = stock_rules();
         let mut context = SimRuntime::setup();
-        let mut w = state.world_mut(&mut context);
-        w.extend_catalog(rules);
+        let mut w = state.world_with_rules(rules, &mut context);
+        w.extend_catalog();
         crate::world::barbarians::refresh_conversion(rules, &mut w);
         Self::from_parts(Arc::clone(rules), stock_ids, state)
     }
@@ -415,7 +415,7 @@ impl Simulator {
 
     #[inline]
     pub fn world_mut(&mut self) -> crate::WorldMut<'_> {
-        self.state.live_world(&self.rules, &mut self.runtime)
+        self.state.world_with_rules(&self.rules, &mut self.runtime)
     }
     pub fn world(&self) -> crate::World<'_> {
         crate::World {

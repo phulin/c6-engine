@@ -202,7 +202,7 @@ pub(super) fn take_district(
     let owner = w.state().cities().get(d.city).unwrap().owner;
     clear_garrison(r, w, attacker, d.plot, owner, None);
     destroy_buildings(r, w, d.city, d.plot);
-    w.damage_district(r, id);
+    w.edit_district(id, |d| d.pillaged = true);
 }
 
 #[test]

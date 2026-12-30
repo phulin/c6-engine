@@ -106,7 +106,7 @@ impl Simulator {
             {
                 break;
             }
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             let Some((to, pushed)) = w.front_teleport(id) else {
                 break;
             };
@@ -139,7 +139,7 @@ impl Simulator {
                 let plot = u.plot;
                 on_arrival(
                     &self.rules,
-                    &mut self.state.live_world(&self.rules, &mut self.runtime),
+                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     id,
                     plot,
                 );
@@ -203,7 +203,7 @@ mod tests {
     fn spawn(sim: &mut Simulator, p: PlotId) -> UnitId {
         crate::world::spawn_unit(
             &sim.rules,
-            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             A,
             sim.stock_ids.galley,
             p,
@@ -243,7 +243,7 @@ mod tests {
         let removed = spawn(&mut sim, ENTRY);
         let calls = sim.state.rng().gameplay.call_count();
         {
-            let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+            let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
             w.remove_unit(removed);
             w.move_unit(id, START);
             w.transfer_unit(id, B);
@@ -253,12 +253,12 @@ mod tests {
         assert_eq!(sim.state.rng().gameplay.call_count(), calls);
         sim.runtime.output.clear();
         sim.state
-            .live_world(&sim.rules, &mut sim.runtime)
+            .world_with_rules(&sim.rules, &mut sim.runtime)
             .move_unit(id, EXIT);
 
         assert!(sim.state.units().get(id).unwrap().can_promote());
         {
-            let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+            let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
             w.edit_unit(id, |u| u.xp = 0);
             w.transfer_unit(id, A);
         }
@@ -274,7 +274,7 @@ mod tests {
 
         let calls = sim.state.rng().gameplay.call_count();
         let other = PlotId::new(41);
-        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         w.set_terrain(other, Terrain::Ocean, false);
         w.append_teleport(id, other);
         w.set_terrain(EXIT, Terrain::Coast, false);
@@ -295,13 +295,13 @@ mod tests {
     fn consumed_bermuda_spawn_never_retries_when_a_new_exit_appears() {
         let mut sim = fixture();
         sim.state
-            .live_world(&sim.rules, &mut sim.runtime)
+            .world_with_rules(&sim.rules, &mut sim.runtime)
             .set_terrain(EXIT, Terrain::Coast, false);
         let id = spawn(&mut sim, ENTRY);
 
         let calls = sim.state.rng().gameplay.call_count();
         sim.state
-            .live_world(&sim.rules, &mut sim.runtime)
+            .world_with_rules(&sim.rules, &mut sim.runtime)
             .set_terrain(EXIT, Terrain::Ocean, false);
         // A terrain edit does not repeat an earlier arrival.
 
@@ -326,7 +326,7 @@ mod tests {
             .find(|&p| g.distance(p, start) == 3)
             .unwrap();
         let destination = START;
-        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         w.set_active_player(A);
         w.set_terrain(start, Terrain::Coast, false);
         crate::world::spawn_unit(r, &mut w, B, ids.warrior, distant, None);
@@ -334,7 +334,7 @@ mod tests {
         crate::world::spawn_unit(r, &mut w, A, ids.settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
         sim.state
-            .live_world(&sim.rules, &mut sim.runtime)
+            .world_with_rules(&sim.rules, &mut sim.runtime)
             .edit_unit(ship, |u| {
                 u.movement = c6_core::MovementPoints::from_whole(1)
             });
@@ -371,7 +371,7 @@ mod tests {
         assert!(
             cancelled
                 .state
-                .live_world(&cancelled.rules, &mut cancelled.runtime)
+                .world_with_rules(&cancelled.rules, &mut cancelled.runtime)
                 .front_teleport(ship)
                 .is_none()
         );
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(u.standing_order, crate::state::StandingOrder::None);
         assert!(
             sim.state
-                .live_world(&sim.rules, &mut sim.runtime)
+                .world_with_rules(&sim.rules, &mut sim.runtime)
                 .take_waypoints(ship)
                 .is_empty()
         );

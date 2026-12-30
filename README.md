@@ -157,13 +157,13 @@ Keep AI decisions in `c6-ai`. Use the shared combat evaluator for forecasts and 
 
 ### Accessing the simulation
 
-Use `sim.world()` for a read-only view of state, rules and indexes from the same simulation. Pass `&mut c6_sim::WorldMut<'_>` to gameplay operations. Obtain it from `sim.world_mut()` and borrow stores through `w.units()`, `w.cities()`, `w.players()`, `w.board()` or `w.state()`. Use `w.runtime()` for indexed queries. A move updates occupancy, arrival effects, sight and contacts before it returns. The next operation can query the result immediately.
+Use `sim.world()` for a read-only view of state, rules and indexes from the same simulation. Pass `&mut c6_sim::WorldMut<'_>` to gameplay operations. Obtain it from `sim.world_mut()` and borrow stores through `w.units()`, `w.cities()`, `w.players()`, `w.board()` or `w.state()`. Use `w.rules()` to borrow the active catalog and `w.runtime()` for indexed queries. A move updates occupancy, arrival effects, sight and contacts before it returns. The next operation can query the result immediately.
 
 Each simulator owns its `SimRuntime`, including occupancy and sight indexes, navigation caches and reusable search buffers. Simulator forks share an immutable `Arc<CompiledRules>`. Live mutations borrow those rules from the simulator. Forks also share the terrain cache until a terrain edit. Only `GameState` is saved. Restoring a snapshot reconstructs indexes without replaying arrivals.
 
 Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Command reports carry player notifications and are separate from cache maintenance.
 
-For scenario construction, `state.world_mut(&mut context)` with `SimRuntime::setup()` lets a builder populate a snapshot before gameplay starts. Use a simulator when a fixture needs live gameplay effects.
+Create a setup context with `SimRuntime::setup()`. Use `state.world_mut(&mut context)` for stock scenarios or `state.world_with_rules(rules, &mut context)` for custom rules and forecasts. The setup runtime updates occupancy and skips arrivals and sight changes. A live runtime always applies gameplay effects. Prefer `sim.world_mut()` during play.
 
 ## Stock coverage
 

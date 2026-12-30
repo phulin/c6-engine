@@ -105,7 +105,7 @@ pub(super) fn clear_improvement(rules: &CompiledRules, world: &mut WorldMut<'_>,
             }
             super::site_supply_changed(rules, world, plot);
         }
-        world.remove_improvement(rules, plot);
+        world.remove_improvement(plot);
         super::site_supply_changed(rules, world, plot);
     }
 }

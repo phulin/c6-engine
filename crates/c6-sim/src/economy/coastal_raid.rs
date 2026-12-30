@@ -161,7 +161,7 @@ impl Plan {
             }
             Target::Site => {
                 if !activate_site(r, w, plot, Some(unit)) {
-                    w.damage_improvement_with_rules(r, plot);
+                    w.damage_improvement(plot);
                 }
             }
             Target::Pillage(plan) => {

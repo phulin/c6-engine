@@ -44,11 +44,21 @@ impl SearchScratch {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum RuntimeMode {
+    /// Reusable builder, rebound to the supplied state on each borrow.
+    Setup,
+    /// Occupancy for one snapshot or forecast.
+    #[default]
+    Snapshot,
+    /// Gameplay, including arrivals, visibility and contacts.
+    Live,
+}
+
 /// Non-serializable derived indexes owned by `Simulator`.
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
-    /// Reusable scenario contexts can be rebound to different snapshots.
-    scenario: bool,
+    mode: RuntimeMode,
     pub(crate) output: crate::state::world_mut::Output,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
@@ -112,13 +122,14 @@ impl SimRuntime {
     /// borrow initializes the position index from the supplied state.
     pub fn setup() -> Self {
         Self {
-            scenario: true,
+            mode: RuntimeMode::Setup,
             ..Self::default()
         }
     }
     /// Reconstruct sight without running gameplay callbacks.
     pub fn live(state: &GameState, rules: &CompiledRules) -> Self {
         let mut rt = Self::rebuild(state);
+        rt.mode = RuntimeMode::Live;
         crate::visibility::hydrate(rules, state, &mut rt);
         rt
     }
@@ -127,7 +138,7 @@ impl SimRuntime {
         let plot_count = state.board().plot_count();
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
-            scenario: false,
+            mode: RuntimeMode::Snapshot,
             output: Default::default(),
             camp_map: None,
             map: OnceLock::new(),
@@ -308,13 +319,17 @@ impl std::ops::Deref for World<'_> {
 }
 
 impl SimRuntime {
+    pub(crate) fn is_live(&self) -> bool {
+        self.mode == RuntimeMode::Live
+    }
+
     pub(crate) fn attach(&mut self, state: &GameState) {
-        if self.scenario || self.plot_count == 0 {
+        if self.mode == RuntimeMode::Setup || self.plot_count == 0 && !self.is_live() {
             // Detached scenario builders can be reused between snapshots.
             let output = std::mem::take(&mut self.output);
             *self = Self::rebuild(state);
             self.output = output;
-            self.scenario = true;
+            self.mode = RuntimeMode::Setup;
         }
     }
 }

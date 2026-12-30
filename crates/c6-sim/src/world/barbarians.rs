@@ -147,7 +147,7 @@ pub(super) fn disperse(
     if unit.is_none() {
         recruitment::transfer_camp(rules, world, plot);
     }
-    if !world.remove_camp(rules, plot) {
+    if !world.remove_camp(plot) {
         return false;
     }
     // The annexation path pays the unscaled amount.

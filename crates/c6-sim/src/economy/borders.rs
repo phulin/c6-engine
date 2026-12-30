@@ -226,7 +226,7 @@ impl FormerImprovement {
         super::site_supply_changed(r, w, plot);
         crate::progression::improvement_signal(r, w, plot, city_transfer);
         if pillaged {
-            w.damage_improvement_with_rules(r, plot);
+            w.damage_improvement(plot);
             super::site_supply_changed(r, w, plot);
         }
     }
@@ -432,7 +432,7 @@ pub(crate) fn remove_duplicate_industries(
         })
         .collect();
     for p in duplicates {
-        w.remove_improvement(r, p);
+        w.remove_improvement(p);
         super::site_supply_changed(r, w, p);
     }
 }

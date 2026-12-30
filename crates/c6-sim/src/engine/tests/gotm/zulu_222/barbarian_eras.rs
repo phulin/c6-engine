@@ -461,7 +461,7 @@ fn gotm_222_clan_bribes_after_retirement() {
                     },
                 )
                 .unwrap();
-            assert!(w.remove_camp(r, camp));
+            assert!(w.remove_camp(camp));
             if index == 20 {
                 let minor = w.add_player(player(PlayerKind::CityState));
                 crate::lifecycle::create_city(r, i, &mut w, minor, None, camp, String::new());
@@ -572,7 +572,7 @@ fn gotm_222_clan_replacement_sight() {
             },
         )
         .unwrap();
-    w.remove_camp(r, camp);
+    w.remove_camp(camp);
     w.place_camp(camp, 2);
     let second = w
         .start_tribe(
@@ -600,7 +600,7 @@ fn gotm_222_clan_replacement_sight() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let guard = crate::world::spawn_unit(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         barb,
         i.warrior,
         camp,
@@ -622,7 +622,7 @@ fn gotm_222_clan_replacement_sight() {
     // this camp. Entering an adjacent plot credits only the old record.
     let trader = crate::world::spawn_unit(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         other,
         i.trader,
         target,
@@ -634,7 +634,7 @@ fn gotm_222_clan_replacement_sight() {
         [(actor, 1)]
     );
     sim.state
-        .live_world(&sim.rules, &mut sim.runtime)
+        .world_with_rules(&sim.rules, &mut sim.runtime)
         .move_unit(trader, PlotId::new(1463));
 
     assert_eq!(
@@ -644,7 +644,7 @@ fn gotm_222_clan_replacement_sight() {
     // The camp hill cuts off the Trader as well as the more distant
     // Scout. Returning to the hill reacquires both in one batch.
     assert!(sim.state().board().is_hills(camp));
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.move_unit(guard, PlotId::new(1461));
     w.move_unit(guard, camp);
 
@@ -658,7 +658,7 @@ fn gotm_222_clan_replacement_sight() {
     use crate::movement::ownership::{self, Source as Transfer};
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.live_world(&game.rules, &mut game.runtime);
+        let mut w = game.state.world_with_rules(&game.rules, &mut game.runtime);
         w.move_unit(guard, PlotId::new(1461));
         w.move_unit(guard, camp);
         // The foreign arrival precedes removal. The Trader leaves sight
@@ -666,7 +666,7 @@ fn gotm_222_clan_replacement_sight() {
         w.move_unit(trader, target);
         w.move_unit(trader, PlotId::new(1463));
         w.remove_unit(trader);
-        w.remove_camp(r, camp);
+        w.remove_camp(camp);
         let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
         assert!(w.state().units().get(guard).is_none());
         assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());

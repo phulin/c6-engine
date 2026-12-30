@@ -497,7 +497,7 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
 #[test]
 fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer() {
     use c6_rules::barbarians::{TribeKind, TribeName};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, tribe) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
@@ -516,7 +516,7 @@ fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer()
             spawn(w, A, ids.trader, 9);
             spawn(w, B, ids.builder, 9);
             w.move_unit(late, plot(9));
-            assert!(w.remove_camp(r, plot(9)));
+            assert!(w.remove_camp(plot(9)));
             tribe
         },
     );

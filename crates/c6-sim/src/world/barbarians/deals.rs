@@ -381,7 +381,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.remove_camp(r, CAMP);
+        w.remove_camp(CAMP);
         w.set_turn(181);
         assert!(clan_offers(r, w.state(), actor, CAMP).is_empty());
         let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
@@ -454,7 +454,7 @@ mod tests {
             )
             .unwrap();
         w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 112);
-        w.remove_camp(r, CAMP);
+        w.remove_camp(CAMP);
         w.set_treasury(actor, 5000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
@@ -487,7 +487,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.remove_camp(r, CAMP);
+        w.remove_camp(CAMP);
         let center = PlotId::new(114);
         let edge = PlotId::new(113);
         for n in 0..240 {

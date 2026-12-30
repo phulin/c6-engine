@@ -149,7 +149,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    assert!(w.remove_camp(stock_rules().0, plot(16)));
+    assert!(w.remove_camp(plot(16)));
     camp(&mut w, 16, 15);
     let sim = resume(s);
     let _ = choose(&sim, &mut ai);

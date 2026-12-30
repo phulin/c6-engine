@@ -75,11 +75,8 @@ impl WorldMut<'_> {
     /// A friendly unit taking the next stop after a civilian has planned
     /// its route forces a fresh search during closing automation. An
     /// existing stack was already considered in the original search.
-    pub fn invalidate_blocked_waypoints(
-        &mut self,
-        rules: &c6_rules::CompiledRules,
-        arrival: UnitId,
-    ) {
+    pub fn invalidate_blocked_waypoints(&mut self, arrival: UnitId) {
+        let rules = self.rules;
         if self.state.waypoints.is_empty() {
             return;
         }

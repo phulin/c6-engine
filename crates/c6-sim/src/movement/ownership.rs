@@ -64,7 +64,7 @@ pub(crate) fn change(
             && !TileNav::live(r, w.state(), plot).land();
     }
     let new = if location.is_some() {
-        w.spawn_placed(r, replacement)
+        w.spawn_unit(replacement)
     } else {
         w.spawn_unplaced(replacement)
     };

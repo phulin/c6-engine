@@ -477,7 +477,7 @@ fn gotm_222_clan_conversion_balances() {
             )
             .unwrap();
         if row["alive"] == 0 {
-            assert!(w.remove_camp(r, plot));
+            assert!(w.remove_camp(plot));
         }
         let points = row["conversion"].as_i64().unwrap() as i32;
         // Supply the two accumulated balances. All other records start

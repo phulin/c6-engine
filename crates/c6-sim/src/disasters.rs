@@ -45,7 +45,7 @@ pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, 
         }
     }
     if !pillaged {
-        world.damage_district(rules, id);
+        world.edit_district(id, |d| d.pillaged = true);
         crate::economy::site_supply_changed(rules, world, plot);
         prioritize_repair(rules, world, city, id);
     }
@@ -67,7 +67,7 @@ pub(crate) fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>,
         return;
     }
     if board.improvement(plot).is_some() {
-        world.damage_improvement_with_rules(rules, plot);
+        world.damage_improvement(plot);
         crate::economy::site_supply_changed(rules, world, plot);
     } else if let Some(id) = board.district(plot)
         && board.wonder_site(plot).is_none()
@@ -82,7 +82,7 @@ pub(crate) fn breach_dam(rules: &CompiledRules, world: &mut WorldMut<'_>, id: Di
     };
     let (plot, city) = (d.plot, d.city);
     // The spy directly breaches the Dam even if its city is protected from flooding.
-    world.damage_district(rules, id);
+    world.edit_district(id, |d| d.pillaged = true);
     crate::economy::site_supply_changed(rules, world, plot);
     prioritize_repair(rules, world, city, id);
     // SpyBreachDam follows every river edge at the Dam, even a tributary

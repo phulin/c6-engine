@@ -749,7 +749,7 @@ fn enter_plot(
         }
     }
     for id in group.members() {
-        world.invalidate_blocked_waypoints(rules, id);
+        world.invalidate_blocked_waypoints(id);
         let u = world.state().units().get(id).unwrap();
         let embarked = if u.escort.is_some() {
             rules.unit(u.kind).domain == Domain::Land

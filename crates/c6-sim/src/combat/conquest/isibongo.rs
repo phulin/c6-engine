@@ -239,7 +239,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         economy::wonders::set_damage(r, &mut w, oracle, true);
         assert_eq!(points(&mut w), (3 + base) * 100);
         economy::wonders::set_damage(r, &mut w, oracle, false);
-        w.damage_district(r, district);
+        w.edit_district(district, |d| d.pillaged = true);
         assert_eq!(points(&mut w), 300);
     }
 }

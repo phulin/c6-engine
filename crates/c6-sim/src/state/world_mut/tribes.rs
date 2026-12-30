@@ -152,7 +152,8 @@ impl WorldMut<'_> {
             .push(Report::VillageClaimed { player, plot });
     }
 
-    pub fn remove_camp(&mut self, rules: &c6_rules::CompiledRules, plot: PlotId) -> bool {
+    pub fn remove_camp(&mut self, plot: PlotId) -> bool {
+        let rules = self.rules;
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }

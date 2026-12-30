@@ -44,7 +44,7 @@ fn camp_memory_is_separate_from_live_sight() {
     });
     check(w.state(), true, true);
     w.update_player_sight(major, |p, _, _| p.visible.clear());
-    w.remove_camp(r, plot);
+    w.remove_camp(plot);
     check(w.state(), true, false);
     w.update_player_sight(major, |p, _, _| {
         p.visible.insert(plot.index());

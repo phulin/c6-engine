@@ -4,22 +4,13 @@ use crate::state::{Unit, UnitTurnEnd};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 
 impl WorldMut<'_> {
-    /// Stock scenario setup. Simulations pass their compiled rules explicitly.
     pub fn spawn_unit(&mut self, unit: Unit) -> UnitId {
-        self.spawn_placed(c6_rules::stock_rules().0, unit)
+        self.spawn_recruit(unit, false)
     }
 
-    pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, unit: Unit) -> UnitId {
-        self.spawn_recruit(rules, unit, false)
-    }
     /// A tribe scout observes the plots revealed by its very first placement.
-    pub fn spawn_recruit(
-        &mut self,
-        rules: &c6_rules::CompiledRules,
-        unit: Unit,
-        scout: bool,
-    ) -> UnitId {
-        let def = rules.unit(unit.kind);
+    pub(crate) fn spawn_recruit(&mut self, unit: Unit, scout: bool) -> UnitId {
+        let def = self.rules.unit(unit.kind);
         self.state.placements.register(def.layer_mask());
         let id = self.insert_unit(unit, scout);
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor

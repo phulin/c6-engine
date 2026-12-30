@@ -214,7 +214,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         if repair {
             w.edit_district(district, |d| d.construction_cost = 131);
         }
-        w.damage_district(r, district);
+        w.edit_district(district, |d| d.pillaged = true);
     }
     w.set_war(a, b, true);
     let attacker = world::spawn_unit(r, &mut w, a, ids.caravel, p(plot + 1), None);
@@ -438,7 +438,7 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
         },
     );
     let harbor = w.state().board().district(p(2796)).unwrap();
-    w.damage_district(r, harbor);
+    w.edit_district(harbor, |d| d.pillaged = true);
     w.player_mut(a).unwrap().set_policy_slots(&[card]);
     ownership::transfer(r, &mut w, city, a, 50);
     let saved = serde_json::to_vec(w.state()).unwrap();
@@ -488,7 +488,7 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     assert_eq!(rates(&w), absent);
     w.edit_district(harbor, |d| d.pillaged = false);
     assert_eq!(rates(&w), attached);
-    w.damage_district(r, harbor);
+    w.edit_district(harbor, |d| d.pillaged = true);
     assert_eq!(rates(&w), absent);
 }
 

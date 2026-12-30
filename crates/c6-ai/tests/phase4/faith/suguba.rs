@@ -41,7 +41,7 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let district = snapshot.board().district(plot(3)).unwrap();
     snapshot
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .damage_district(stock_rules().0, district);
+        .edit_district(district, |d| d.pillaged = true);
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();
     assert_eq!(v.gold_purchase_cost(city, Train(i.builder)), Some(20_000));

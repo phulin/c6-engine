@@ -215,6 +215,9 @@ impl WorldMut<'_> {
     }
 
     fn spy_placement(&mut self, owner: PlayerId, index: u16, old: Option<Spy>, displaced: bool) {
+        if !self.runtime.is_live() {
+            return;
+        }
         let new = self
             .state
             .players
@@ -238,8 +241,7 @@ impl WorldMut<'_> {
         {
             at.owner = c.owner;
         }
-        let plot =
-            |at| crate::state::espionage::post_plot(c6_rules::stock_rules().0, self.state, at);
+        let plot = |at| crate::state::espionage::post_plot(self.rules, self.state, at);
         let from = before.and_then(plot);
         let to = after.and_then(plot);
         // Counterspy starts with Placement::Set, and deactivation
@@ -253,7 +255,10 @@ impl WorldMut<'_> {
                         Some(Mission::Counterspy | Mission::GuardDistrict(_))
                     ));
         if from != to || replaces {
-            self.spy_moved(owner, index, from, to);
+            if let Some(plot) = to {
+                crate::engine::arrivals::arrive(self.rules, self, None, from, plot);
+            }
+            crate::visibility::units::spy(self.rules, self, owner, index, from, to);
         }
     }
 

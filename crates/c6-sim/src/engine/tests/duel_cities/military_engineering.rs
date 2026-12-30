@@ -96,7 +96,7 @@ fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
     sim.state().cities().get(city).unwrap().queue[0]
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let result = economy::credit_production(stock_rules().0, &mut w, city, amount);
     *sim = checkpoint(w.state());
     result
@@ -182,7 +182,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
     let (r, _) = stock_rules();
     disasters::pillage_district(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         id,
     );
     sim = checkpoint(sim.state());
@@ -201,7 +201,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
     );
     disasters::pillage_district(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         id,
     );
     sim = checkpoint(sim.state());
@@ -218,7 +218,7 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
         assert_eq!(credit(&mut sim, city, cost), Some(item));
     }
     let [one, two] = [a, b].map(|x| site(sim.state(), x));
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     for id in [two, one] {
         disasters::pillage_district(stock_rules().0, &mut w, id);
     }
@@ -231,7 +231,7 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
             .is_err()
     );
     sim.state
-        .live_world(&sim.rules, &mut sim.runtime)
+        .world_with_rules(&sim.rules, &mut sim.runtime)
         .set_flooded(p, false);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(two))).unwrap();
@@ -271,7 +271,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let price = front(&sim, city).cost;
     assert_eq!(credit(&mut sim, city, price), Some(a));
     let id = site(sim.state(), a);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     disasters::pillage_district(r, &mut w, id);
     let center = w.state().cities().get(city).unwrap().plot;
     w.player_mut(CHINA)
@@ -290,7 +290,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
         }),
     )
     .unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let mut player = w.player_mut(ROME).unwrap();
     player.insert_tech(i.steam_power);
     player.strategic_stock_mut()[i.iron.index()] = 1;
@@ -319,7 +319,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
             .strategic_amount(i.coal),
         0
     );
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_route_pillaged(p, true);
     w.set_improvement_pillaged(p, true);
     w.remove_unit(other);
@@ -335,7 +335,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     assert_eq!(board.route(center), RouteTier::Industrial);
     let repair = order(city, RepairDistrict(id));
     assert!(sim.validate(CHINA, &repair).is_err());
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let District { kind, .. } = b else {
         unreachable!()
     };
@@ -366,7 +366,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
         Command::City(CityOrder::QueueProduction { city, item: backup }),
     )
     .unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let p = w.state().districts().get(first).unwrap().plot;
     let q = w.state().districts().get(second).unwrap().plot;
     w.remove_unit(one);
@@ -398,7 +398,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     // A new construction order can spend existing repair progress.
     disasters::pillage_district(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         dam,
     );
     sim = checkpoint(sim.state());
@@ -417,7 +417,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     // The first surviving instance is complete and keeps its repair work.
     economy::district_loss::submerged(
         r,
-        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         unfinished,
     );
     let mut sim = checkpoint(sim.state());
@@ -442,7 +442,7 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         let District { plot, .. } = a else {
             unreachable!()
         };
-        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         let item = District { plot, kind: d.kind };
         economy::complete_item(r, &mut w, city, item);
         let id = site(w.state(), item);

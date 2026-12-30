@@ -55,7 +55,7 @@ fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
     let (r, i) = stock_rules();
     for humans in [&[][..], &[ROME], &[CHINA], &[ROME, CHINA]] {
         let (mut sim, at) = field();
-        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         for &id in humans {
             human(&mut w, id);
         }
@@ -107,7 +107,7 @@ fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
             assert_eq!(pending(&sim.state, actor), None);
             contact(
                 r,
-                &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+                &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
                 actor,
                 sender,
                 at,
@@ -131,7 +131,7 @@ fn territory_survey_opens_visit_before_sharing_the_hidden_city() {
                 && !discovered(&sim.state, ROME, p)
         })
         .unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     human(&mut w, ROME);
     let city = capital(w.state(), CHINA);
     w.claim_plot_for_city(city, far);
@@ -172,7 +172,7 @@ fn territory_survey_opens_visit_before_sharing_the_hidden_city() {
 fn hosting_is_immediate_and_only_exit_closes_thanks() {
     let (mut sim, _) = field();
     let at = center(&sim.state, CHINA);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     human(&mut w, CHINA);
     contact(stock_rules().0, &mut w, CHINA, ROME, at);
     execute(&mut sim, CHINA, respond(ROME, NearInitiator, true));
@@ -183,7 +183,7 @@ fn hosting_is_immediate_and_only_exit_closes_thanks() {
             .is_err()
     );
     execute(&mut sim, CHINA, respond(ROME, HospitalityThanks, false));
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let opinion = |w: &WorldMut<'_>| {
         w.state()
             .diplomacy()
@@ -228,7 +228,7 @@ fn neutral_exchange_is_mutual_and_uses_each_remaining_capital() {
         .map(PlotId::from_index)
         .find(|&p| g.distance(p, rome) == 7 && g.distance(p, beijing) > 6)
         .unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     human(&mut w, ROME);
     contact(stock_rules().0, &mut w, ROME, CHINA, far);
     execute(&mut sim, ROME, respond(CHINA, NeutralGround, true));
@@ -265,7 +265,7 @@ fn neutral_exchange_is_mutual_and_uses_each_remaining_capital() {
 #[test]
 fn tied_nearest_cities_favor_second_player_and_the_saved_location_survives_loss() {
     let (mut sim, at) = field();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     human(&mut w, ROME);
     outpost(&mut w, ROME, shift(at, -3));
     let foreign = outpost(&mut w, CHINA, shift(at, 3));
@@ -289,7 +289,7 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
         // Place one outpost on each side. The stationary unit stands
         // closer to Rome, the revealing unit closer to China.
         let source = shift(at, 2);
-        let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         human(&mut w, ROME);
         for (owner, location) in [(ROME, shift(at, -4)), (CHINA, shift(at, 6))] {
             let id = outpost(&mut w, owner, location);
@@ -300,7 +300,7 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
         spawn_unit(r, &mut w, ROME, i.warrior, at, None);
         spawn_unit(
             r,
-            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             CHINA,
             i.warrior,
             source,
@@ -323,18 +323,18 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
 #[test]
 fn first_meeting_closes_on_war_elimination_or_forced_round_wrap() {
     let (mut sim, at) = field();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     human(&mut w, ROME);
     contact(stock_rules().0, &mut w, ROME, CHINA, at);
     let mut war = replay(&sim);
     war.state
-        .live_world(&war.rules, &mut war.runtime)
+        .world_with_rules(&war.rules, &mut war.runtime)
         .set_war(CHINA, ROME, true);
     assert!(war.state.diplomacy().first_meetings().is_empty());
     let mut defeat = replay(&sim);
     defeat
         .state
-        .live_world(&defeat.rules, &mut defeat.runtime)
+        .world_with_rules(&defeat.rules, &mut defeat.runtime)
         .mark_defeated(CHINA);
     assert!(defeat.state.diplomacy().first_meetings().is_empty());
     let turn = sim.state.turn();

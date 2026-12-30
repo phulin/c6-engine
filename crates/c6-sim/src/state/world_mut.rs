@@ -1,4 +1,4 @@
-use crate::state::reports::{AllianceSight, SightDistrict, SightTerrain};
+use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
 use std::sync::Arc;
@@ -83,8 +83,7 @@ impl Output {
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     runtime: &'a mut SimRuntime,
-    /// Detached scenarios and forecasts only update occupancy, never sight or arrivals.
-    rules: Option<&'a c6_rules::CompiledRules>,
+    rules: &'a c6_rules::CompiledRules,
     patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
@@ -92,7 +91,7 @@ impl<'a> WorldMut<'a> {
     pub(super) fn new(
         state: &'a mut GameState,
         runtime: &'a mut SimRuntime,
-        rules: Option<&'a c6_rules::CompiledRules>,
+        rules: &'a c6_rules::CompiledRules,
     ) -> Self {
         runtime.attach(state);
         Self {
@@ -101,6 +100,9 @@ impl<'a> WorldMut<'a> {
             rules,
             patron_transitions: Vec::new(),
         }
+    }
+    pub fn rules(&self) -> &'a c6_rules::CompiledRules {
+        self.rules
     }
     pub fn state(&self) -> &GameState {
         self.state
@@ -135,13 +137,33 @@ impl<'a> WorldMut<'a> {
             self.invalidate_waypoints();
         }
         self.runtime.output.supply_changed = true;
-        self.refresh_plot(plot);
+        let (s, rt) = (&*self.state, &mut *self.runtime);
+        rt.nav.reset();
+        if !rt.is_live() {
+            return;
+        }
+        let r = self.rules;
+        if let Some(map) = rt.map.get_mut()
+            && map.stale(r, s, plot)
+        {
+            Arc::make_mut(map).refresh(r, s, &[plot]);
+        }
+        let mut viewers = BitMask64::EMPTY;
+        for (pid, p) in s.players().iter() {
+            if p.alive && p.visible.contains(plot.index()) {
+                viewers.insert(pid.index());
+            }
+        }
+        visibility::refresh_memory(r, self, viewers, &[plot]);
     }
     fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
+        if !self.runtime.is_live() {
+            return;
+        }
         for (old, new, added) in [(before, after, false), (after, before, true)] {
             for (owner, replacement) in old.into_iter().zip(new) {
                 if owner.is_some() && owner != replacement {
-                    self.update_ring(plot, owner, added);
+                    visibility::units::ring(self.rules, self, plot, owner, added);
                 }
             }
         }
@@ -209,7 +231,8 @@ impl<'a> WorldMut<'a> {
     // --- Players ---
 
     /// Older saves may predate appended catalog entries. Existing IDs are stable.
-    pub fn extend_catalog(&mut self, rules: &c6_rules::CompiledRules) {
+    pub fn extend_catalog(&mut self) {
+        let rules = self.rules;
         for (_, p) in self.state.players.iter_mut() {
             p.income_fractions
                 .tech
@@ -1091,7 +1114,10 @@ impl WorldMut<'_> {
             rt.unlink_unit(id, old);
         }
         rt.link_unit(id, to);
-        let Some(r) = self.rules else { return };
+        if !rt.is_live() {
+            return;
+        }
+        let r = self.rules;
         let u = *self.unit(id);
         crate::engine::arrivals::arrive(r, self, Some((id, u.owner)), from, to);
         visibility::units::unit(r, self, u, from.is_some_and(|p| p.is_some()), true, scout);
@@ -1103,33 +1129,12 @@ impl WorldMut<'_> {
             return;
         }
         rt.unlink_unit(u.id, u.plot);
-        let Some(r) = self.rules else { return };
+        if !rt.is_live() {
+            return;
+        }
+        let r = self.rules;
         crate::movement::zoc::release_after_removal(r, self, u.kind, u.plot);
         visibility::units::unit(r, self, u, true, false, false);
-    }
-    fn spy_moved(&mut self, owner: PlayerId, index: u16, from: Option<PlotId>, to: Option<PlotId>) {
-        let Some(r) = self.rules else {
-            return;
-        };
-        if let Some(plot) = to {
-            crate::engine::arrivals::arrive(r, self, None, from, plot);
-        }
-        visibility::units::spy(r, self, owner, index, from, to);
-    }
-    fn terrain_sight(&mut self, plot: PlotId, before: SightTerrain) {
-        if let Some(r) = self.rules {
-            visibility::units::geometry::preserve(r, self, plot, Some(before), None);
-        }
-    }
-    fn district_sight(&mut self, plot: PlotId, before: Option<SightDistrict>) {
-        if let Some(r) = self.rules {
-            visibility::units::geometry::preserve(r, self, plot, None, before);
-        }
-    }
-    fn share_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool, blocker: bool) {
-        if let Some(r) = self.rules {
-            visibility::units::share(r, self, donor, viewer, added, blocker);
-        }
     }
     fn apply_alliance_sight(
         &mut self,
@@ -1139,46 +1144,21 @@ impl WorldMut<'_> {
         after: AllianceSight,
         blocker: bool,
     ) {
-        let Some(r) = self.rules else {
+        if !self.runtime.is_live() {
             return;
-        };
+        }
+        let r = self.rules;
         let enabled = || visibility::alliance_trait(r, self.state(), donor, viewer);
         let added = after.resolve(enabled);
         if added != before.resolve(enabled) {
-            self.share_sight(donor, viewer, added, blocker);
-        }
-    }
-    fn update_ring(&mut self, plot: PlotId, owner: PlayerId, added: bool) {
-        if let Some(r) = self.rules {
-            visibility::units::ring(r, self, plot, owner, added);
-        }
-    }
-    fn refresh_roster(&mut self) {
-        if let Some(r) = self.rules {
-            visibility::refresh_all(r, self);
+            visibility::units::share(r, self, donor, viewer, added, blocker);
         }
     }
     fn refresh_sight(&mut self, owner: PlayerId) {
-        if let Some(r) = self.rules {
+        if self.runtime.is_live() {
+            let r = self.rules;
             let mask = visibility::recipients(r, self.state(), BitMask64::bit(owner.index()));
             visibility::refresh_changed(r, self, mask, BitMask64::EMPTY);
         }
-    }
-    fn refresh_plot(&mut self, plot: PlotId) {
-        let (s, rt) = (&*self.state, &mut *self.runtime);
-        rt.nav.reset();
-        let Some(r) = self.rules else { return };
-        if let Some(map) = rt.map.get_mut()
-            && map.stale(r, s, plot)
-        {
-            Arc::make_mut(map).refresh(r, s, &[plot]);
-        }
-        let mut viewers = BitMask64::EMPTY;
-        for (pid, p) in s.players().iter() {
-            if p.alive && p.visible.contains(plot.index()) {
-                viewers.insert(pid.index());
-            }
-        }
-        visibility::refresh_memory(r, self, viewers, &[plot]);
     }
 }

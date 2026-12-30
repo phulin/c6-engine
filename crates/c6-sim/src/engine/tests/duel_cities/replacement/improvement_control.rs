@@ -297,7 +297,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
         );
         for game in [&mut sim, &mut copy] {
-            let mut w = game.state.live_world(&game.rules, &mut game.runtime);
+            let mut w = game.state.world_with_rules(&game.rules, &mut game.runtime);
             w.set_turn(300 + phase);
             climate::advance(r, &mut w, &mut Vec::new());
 

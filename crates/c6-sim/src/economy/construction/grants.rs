@@ -211,7 +211,7 @@ pub(crate) fn grant_at_origin(
         eligible_to_heal: false,
         religion: unit_religion,
     };
-    let unit = world.spawn_placed(rules, recruit);
+    let unit = world.spawn_unit(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
         for &id in &c.districts {

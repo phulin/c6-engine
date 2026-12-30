@@ -162,7 +162,7 @@ impl Simulator {
             return;
         }
         let u = *u;
-        let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         if !u.movement.is_zero() {
             // Each update wakes the other members, even without a path.
             // Standard 71598 clears the guard's Fortify when the settler
@@ -719,7 +719,7 @@ impl Simulator {
             if retry {
                 crate::visibility::refresh_player_mask(
                     &self.rules,
-                    &mut self.state.live_world(&self.rules, &mut self.runtime),
+                    &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     c6_core::BitMask64::bit(actor.index()),
                 );
             }
@@ -767,7 +767,7 @@ impl Simulator {
                 spotted.clear();
                 spotted.extend(self.visible_enemies(actor));
             }
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             let outcome = movement::apply_step(&self.rules, &mut w, step);
 
             // Reveal every crossed footprint, including transit-only
@@ -860,7 +860,7 @@ impl Simulator {
             && movement::orders::crowded(&self.rules, &self.state, &self.runtime, u)
         {
             let from = u.plot;
-            let mut w = self.state.live_world(&self.rules, &mut self.runtime);
+            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             movement::placement::relocate(&self.rules, &mut w, unit, to);
 
             super::turn::align_minors(&self.rules, &mut w, events);

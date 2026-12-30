@@ -95,7 +95,7 @@ fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
             w.remove_unit(builder);
         }
         if variant == 2 {
-            assert!(w.remove_camp(stock_rules().0, plot(14)));
+            assert!(w.remove_camp(plot(14)));
         }
         let mut copy = resume(s);
         let cmd = choose(&copy, &mut restore(&ai));

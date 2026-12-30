@@ -200,7 +200,7 @@ fn effects(
     }
     if source == Source::MeteorShower {
         if w.state().board().has_camp(p) {
-            w.remove_camp(r, p);
+            w.remove_camp(p);
         }
         w.place_meteor(p);
         record.fertility_added += 1;

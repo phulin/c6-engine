@@ -110,23 +110,22 @@ pub(crate) fn direct(
     }
     stationed_spies(r, s, player, |key, src| visit(r, s, key, src, &mut add));
 }
-pub(crate) fn preserve(
-    r: &CompiledRules,
-    w: &mut WorldMut,
-    plot: PlotId,
-    terrain: Option<SightTerrain>,
-    district: Option<SightDistrict>,
-) {
+pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
+    if !w.runtime().is_live() {
+        return;
+    }
+    let r = w.rules();
     let s = w.state();
-    let old = terrain.map_or(Previous::District(plot, district), |t| {
-        Previous::Terrain(plot, t)
-    });
+    let (plot, terrain) = match old {
+        Previous::Terrain(p, _) => (p, true),
+        Previous::District(p, _) => (p, false),
+    };
     let mut records = Vec::new();
     let mut save = |member, src: Source| {
         let existing = stored(s, member, src);
         if existing.is_none()
             && src.plot != plot
-            && (terrain.is_none() || s.board().geometry().distance(src.plot, plot) > src.range)
+            && (!terrain || s.board().geometry().distance(src.plot, plot) > src.range)
         {
             return;
         }

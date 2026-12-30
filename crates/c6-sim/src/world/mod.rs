@@ -265,7 +265,7 @@ pub(crate) fn generate_seats(
         setup.custom_turn_limit,
     );
     let mut context = crate::SimRuntime::setup();
-    let mut world = state.world_mut(&mut context);
+    let mut world = state.world_with_rules(rules, &mut context);
     let roster = resolve_minors(
         &mut world,
         setup,
@@ -557,7 +557,7 @@ pub(crate) fn populate_recording(
     starts: &[PlotId],
 ) -> Result<(), CityStateSelectionError> {
     let mut context = crate::SimRuntime::setup();
-    let mut world = state.world_mut(&mut context);
+    let mut world = state.world_with_rules(rules, &mut context);
     let roster = resolve_minors(
         &mut world,
         setup,
@@ -583,10 +583,7 @@ pub(crate) fn spawn_unit(
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
-    world.spawn_placed(
-        rules,
-        fresh_unit(rules, world.state(), owner, kind, plot, tribe),
-    )
+    world.spawn_unit(fresh_unit(rules, world.state(), owner, kind, plot, tribe))
 }
 
 /// Construct the default instance before choosing its final placement.

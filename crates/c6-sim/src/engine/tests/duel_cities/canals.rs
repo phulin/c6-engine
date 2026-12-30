@@ -48,7 +48,7 @@ fn build(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::SetProduction { city, item })
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = economy::credit_production(stock_rules().0, &mut w, city, amount);
     *sim = checkpoint(w.state());
     item
@@ -196,7 +196,7 @@ fn acquired_extension_is_unlinked_and_cannot_be_recreated_by_completion() {
     .unwrap();
     sim.execute(ROME, build(city, panama())).unwrap();
     assert_eq!(credit(&mut sim, city, 2123), None);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     lifecycle::ownership::transfer(stock_rules().0, &mut w, port, CHINA, 100);
     let mut sim = checkpoint(w.state());
     let b = sim.state().board();
@@ -245,7 +245,7 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     check_access(&sim, city, true);
     route(&sim, true);
     let id = sim.state().board().district(row(38)).unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let ship = spawn_unit(r, &mut w, ROME, i.caravel, row(39), None);
     disasters::pillage_district(r, &mut w, id);
     let mut sim = checkpoint(w.state());
@@ -285,11 +285,11 @@ fn removal_keeps_the_grant_until_the_city_itself_is_replaced() {
     sim.execute(ROME, build(city, canal(38))).unwrap();
     credit(&mut sim, city, 99000);
     let id = sim.state().board().district(row(38)).unwrap();
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.remove_district(id);
     let mut sim = checkpoint(w.state());
     check_access(&sim, city, true);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.remove_city(city);
     assert!(!w.state().board().center_sea_access(row(37)));
 }
@@ -298,7 +298,7 @@ fn removal_keeps_the_grant_until_the_city_itself_is_replaced() {
 fn panama_chooses_the_first_complete_axis_again_at_activation() {
     use c6_core::Direction::{NorthEast, SouthWest};
     let (mut sim, city, _, _) = stage(false);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let g = w.state().board().geometry().clone();
     let diagonal = [NorthEast, SouthWest].map(|dir| {
         let p = g.neighbor(row(39), dir).unwrap();
@@ -323,7 +323,7 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
     let mut second = checkpoint(sim.state());
     second
         .state
-        .live_world(&second.rules, &mut second.runtime)
+        .world_with_rules(&second.rules, &mut second.runtime)
         .set_terrain(diagonal[0], Terrain::Grassland, true);
     second = checkpoint(second.state());
     for (branch, expected) in [(&mut sim, diagonal), (&mut second, [row(40), row(38)])] {
@@ -362,7 +362,7 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     sim.execute(ROME, build(city, canal(38))).unwrap();
     let cost = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, cost - 100);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let unit = spawn_unit(r, &mut w, ROME, i.military_engineer, row(38), None);
     let ship = spawn_unit(r, &mut w, ROME, i.caravel, row(39), None);
     let mut sim = checkpoint(w.state());
@@ -389,7 +389,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
     sim.execute(ROME, build(city, canal(36))).unwrap();
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.player_mut(ROME).unwrap().insert_tech(i.pottery);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -408,7 +408,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
         initial
     );
     assert_eq!(credit(&mut sim, city, 92000), Some(panama()));
-    let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
+    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
     let sim = checkpoint(w.state());
     let s = sim.state();

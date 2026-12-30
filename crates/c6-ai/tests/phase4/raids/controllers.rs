@@ -136,11 +136,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     );
     sim.execute(C, muster).unwrap();
     let mut state = sim.snapshot();
-    assert!(
-        state
-            .world_mut(&mut context)
-            .remove_camp(stock_rules().0, plot(12))
-    );
+    assert!(state.world_mut(&mut context).remove_camp(plot(12)));
     let mut sim = resume(state);
     assert_eq!(sim.state().tribes()[tribe.index()].needed, [0; 4]);
     let detach = choose(&sim, &mut ai);
