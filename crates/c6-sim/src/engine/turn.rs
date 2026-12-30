@@ -478,7 +478,7 @@ impl Simulator {
             && let Some(player) = self.state.players().get(actor)
             && player.policy_unlocked_this_turn
             && let Ok(order) = policies.resolve(&self.rules, &self.state, player)
-            && super::dispatch::Dispatch::Run(self, events)
+            && super::dispatch::Dispatch::Run(self, events, None)
                 .progression(actor, &order)
                 .is_ok()
         {

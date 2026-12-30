@@ -85,20 +85,24 @@ impl Simulator {
 }
 impl<'a> Dispatch<'a> {
     pub(super) fn order(
-        self,
+        mut self,
         actor: PlayerId,
         command: &'a Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<(), CommandError> {
-        let dispatch = match self {
-            Self::Run(sim, events) => Self::Issued(sim, events, actor, command, cursor),
-            _ => self,
-        };
-        let sim = dispatch.sim();
+        if let Self::Run(sim, _, issued) = &mut self {
+            *issued = Some(super::dispatch::Issued {
+                actor,
+                command,
+                cursor,
+                pending_research: sim.awaiting_barbarian_research(actor),
+            });
+        }
+        let sim = self.sim();
 
         if sim.state.phase() == Phase::Finished {
             if matches!(command, Command::OneMoreTurn) && sim.state.can_extend_game(actor) {
-                if let Some((sim, events, _)) = dispatch.commit() {
+                if let Some((sim, events, _)) = self.commit() {
                     sim.world_mut().set_phase(Phase::Decisions);
                     events.push(super::GameEvent::ExtendedPlay { player: actor });
                     if sim.state.congress().agenda.is_empty() {
@@ -129,7 +133,7 @@ impl<'a> Dispatch<'a> {
         {
             if congress.submitted(actor) {
                 if matches!(command, Command::EndTurn | Command::ForceEndTurn) {
-                    if let Some((sim, events, _)) = dispatch.commit() {
+                    if let Some((sim, events, _)) = self.commit() {
                         sim.continue_session(events);
                     }
                     return Ok(());
@@ -160,45 +164,44 @@ impl<'a> Dispatch<'a> {
 
         let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
         match command {
-            Command::Movement(order) => dispatch.movement(actor, order),
-            Command::Unit(order) => dispatch.unit(actor, order),
-            Command::City(order) => dispatch.city(actor, order),
-            Command::Progression(order) => dispatch.progression(actor, order),
-            Command::Religion(order) => dispatch.religion(actor, order),
-            Command::Culture(order) => dispatch.culture(actor, order),
-            Command::Diplomacy(order) => dispatch.diplomacy(actor, order),
-            Command::Raid(order) => dispatch.raid(actor, order),
-            Command::Combat(order) => dispatch.combat(actor, order),
+            Command::Movement(order) => self.movement(actor, order),
+            Command::Unit(order) => self.unit(actor, order),
+            Command::City(order) => self.city(actor, order),
+            Command::Progression(order) => self.progression(actor, order),
+            Command::Religion(order) => self.religion(actor, order),
+            Command::Culture(order) => self.culture(actor, order),
+            Command::Diplomacy(order) => self.diplomacy(actor, order),
+            Command::Raid(order) => self.raid(actor, order),
+            Command::Combat(order) => self.combat(actor, order),
             Command::GreatPerson(order) => {
                 progression::great_people::validate(r, s, actor, *order)?;
-                dispatch.edit(|r, w, _| progression::great_people::apply(r, w, actor, *order))
+                self.edit(|r, w, _| progression::great_people::apply(r, w, actor, *order))
             }
             Command::Launch(strike) => {
                 combat::weapons::validate(r, ids, s, &sim.runtime, actor, *strike)?;
-                dispatch.apply(|sim, events| sim.launch_or_hold(actor, *strike, events))
+                self.apply(|sim, events| sim.launch_or_hold(actor, *strike, events))
             }
             Command::Air(order) => {
                 let plan = combat::air::prepare(r, s, actor, *order)?;
-                dispatch.edit(|r, w, _| combat::air::apply(r, w, plan))
+                self.edit(|r, w, _| combat::air::apply(r, w, plan))
             }
             Command::Espionage(order) => {
                 crate::espionage::validate(r, s, actor, *order)?;
-                dispatch
-                    .edit(|r, w, events| crate::espionage::apply(r, ids, w, actor, *order, events))
+                self.edit(|r, w, events| crate::espionage::apply(r, ids, w, actor, *order, events))
             }
             Command::GreatWork(order) => {
                 progression::works::validate(r, s, actor, *order)?;
-                dispatch.edit(|r, w, events| progression::works::apply(r, w, *order, events))
+                self.edit(|r, w, events| progression::works::apply(r, w, *order, events))
             }
             Command::Congress(order) => {
                 let op = diplomacy::congress::operations::prepare(r, s, actor, *order)?;
-                dispatch.edit(|_, w, events| {
+                self.edit(|_, w, events| {
                     diplomacy::congress::operations::apply(w, actor, op, events)
                 })
             }
             Command::Vote(vote) => {
                 diplomacy::congress::validate_with_rules(r, s, actor, *vote)?;
-                if let Some((sim, events, _)) = dispatch.commit() {
+                if let Some((sim, events, _)) = self.commit() {
                     diplomacy::congress::cast(&mut sim.world_mut(), actor, *vote);
                     sim.finish_action(events);
                     if sim.state.phase() != Phase::Finished {
@@ -209,14 +212,14 @@ impl<'a> Dispatch<'a> {
             }
             Command::Deal(order) => {
                 let plan = diplomacy::deals::prepare(r, ids, s, actor, order.clone())?;
-                dispatch.edit(|r, w, events| diplomacy::deals::apply(r, ids, w, plan, events))
+                self.edit(|r, w, events| diplomacy::deals::apply(r, ids, w, plan, events))
             }
             Command::OneMoreTurn => Err("no victory to continue".into()),
             Command::ConsiderGovernors | Command::ConsiderEnvoys => {
                 if player.human_difficulty.is_none() {
                     return Err("review requires a human seat".into());
                 }
-                dispatch.edit(|_, w, _| {
+                self.edit(|_, w, _| {
                     let mut player = w.player_mut(actor).unwrap();
                     if matches!(command, Command::ConsiderGovernors) {
                         player.consider_governors();
@@ -231,11 +234,11 @@ impl<'a> Dispatch<'a> {
                 {
                     return Err(CommandError::PendingObligation(ob));
                 }
-                if let Some((sim, events, pending)) = dispatch.commit() {
+                if let Some((sim, events, order)) = self.commit() {
                     if matches!(command, Command::ForceEndTurn) {
                         super::dispatch::clear_unassigned_overflow(&mut sim.world_mut(), actor);
                     }
-                    if pending {
+                    if order.is_some_and(|o| o.pending_research) {
                         sim.resume_barbarians(actor, events);
                     }
                     sim.finish_activation(actor, events);

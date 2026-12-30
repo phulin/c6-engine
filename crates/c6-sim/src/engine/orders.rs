@@ -623,7 +623,7 @@ impl Simulator {
                 plot: destination,
                 mode: self.attack_mode(&cursor),
             };
-            if super::dispatch::Dispatch::Run(self, events)
+            if super::dispatch::Dispatch::Run(self, events, None)
                 .combat(actor, &attack)
                 .is_ok()
             {

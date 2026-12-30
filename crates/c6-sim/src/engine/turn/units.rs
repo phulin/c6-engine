@@ -415,7 +415,7 @@ impl Simulator {
     ) {
         let air = matches!(order, StandingOrder::HeldAirAttack { .. });
         if let Ok(updated) =
-            crate::engine::dispatch::Dispatch::Run(self, events).shot(actor, id, plot, air)
+            crate::engine::dispatch::Dispatch::Run(self, events, None).shot(actor, id, plot, air)
         {
             // Only Update restores INTERCEPT. A canceled or invalid
             // order never reaches it. MoveChildren may have placed
