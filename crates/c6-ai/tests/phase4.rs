@@ -411,8 +411,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         sim.state().board().feature(plot(1)),
         c6_rules::Feature::None
     );
-    sim.execute(A, command(farmer, HarvestResource))
-        .unwrap();
+    sim.execute(A, command(farmer, HarvestResource)).unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().population, 2);
     assert_eq!(sim.state().board().resource(plot(3)), None);
     for uid in [chopper, farmer] {

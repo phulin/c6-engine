@@ -27,7 +27,7 @@ pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitI
     };
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
-    let prepared = order.cost(r,w.state(),A).unwrap();
+    let prepared = order.cost(r, w.state(), A).unwrap();
     order.apply(w, A, prepared);
     let past = w.state().great_people().past.last().unwrap();
     assert_eq!((past.turn, past.person), (turn, person));

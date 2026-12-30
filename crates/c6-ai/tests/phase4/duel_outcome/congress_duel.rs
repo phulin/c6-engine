@@ -101,14 +101,12 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
         assert!(sim.trace_decision(A, invalid).is_err());
         assert_eq!(&before, sim.state());
     }
-    sim.execute(A, votes(Target::Player(A), true, 2))
-        .unwrap();
+    sim.execute(A, votes(Target::Player(A), true, 2)).unwrap();
     let mut sim = restore(sim.state());
     sim.execute(B, ballot(plants[0], false)).unwrap();
     sim.execute(B, votes(Target::Grievances(B), false, 2))
         .unwrap();
-    sim.execute(B, votes(Target::Player(B), true, 2))
-        .unwrap();
+    sim.execute(B, votes(Target::Player(B), true, 2)).unwrap();
 
     // Qin spends 10 of 20 versus Trajan's 10 of 25. Refunding Qin's
     // opposing Public Relations ballot first would reverse the result.

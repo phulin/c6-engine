@@ -275,8 +275,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 100);
     let outgoing = sim.state().turn();
     // Owning both capitals ends this Duel before round-end recovery.
-    sim.execute(ROME, crate::Command::OneMoreTurn)
-        .unwrap();
+    sim.execute(ROME, crate::Command::OneMoreTurn).unwrap();
     for _ in 0..sim.state().players().len() {
         if sim.state().turn() != outgoing {
             break;

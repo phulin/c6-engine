@@ -1,14 +1,14 @@
 use super::*;
 use c6_core::{DistrictKind, ResourceKind, TechKind};
 
-fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::ForeignMarket {
-    let r = stock_rules();
+pub(super) fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::ForeignMarket {
+    let plot = w.state().cities().get(port).unwrap().plot;
     w.update_player_sight(ROME, |p, _, _| {
-        p.visible.insert(row(10).index());
+        p.visible.insert(plot.index());
     });
-    let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
+    let market = trade::ForeignMarket::observe(w.rules(), w.state(), origin, port).unwrap();
     w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(row(10).index());
+        p.visible.remove(plot.index());
     });
     serde_json::from_slice(&serde_json::to_vec(&market).unwrap()).unwrap()
 }
@@ -187,11 +187,7 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
         unlock(&mut w);
         trade::establish_post(&mut w, ROME, port);
         let market = observe(&mut w, origin, port);
-        assert!(
-            trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
-                .bid(origin, inland, None)
-                .is_some()
-        );
+        assert!(trade::Search::new(r, w.state(), ROME).connected(origin, inland));
         w.transfer_city(port, PlayerId::new(2));
         // The terms are those of the last survey. The post went with
         // the transfer, and the live path sees that.
@@ -204,11 +200,7 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
                 .gold,
             1200
         );
-        assert!(
-            trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
-                .bid(origin, inland, None)
-                .is_none()
-        );
+        assert!(!trade::Search::new(r, w.state(), ROME).connected(origin, inland));
         if visible {
             w.update_player_sight(ROME, |p, _, _| {
                 p.visible.insert(row(10).index());
@@ -260,9 +252,16 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
                 .trading_post_reports
                 .contains(&(port, row(10)))
         );
-        assert_eq!(
-            trade::Search::new(r, s, s.cities().get(origin).unwrap().owner)
+        // A hidden center has no live bid until we observe the new owner.
+        assert!(
+            trade::Search::new(r, s, ROME)
                 .bid(origin, port, None)
+                .is_none()
+        );
+        let refreshed = observe(&mut w, origin, port);
+        assert_eq!(
+            trade::Search::new(r, w.state(), ROME)
+                .bid(origin, port, Some(&refreshed))
                 .unwrap()
                 .dispatched_q8
                 .hundredths()

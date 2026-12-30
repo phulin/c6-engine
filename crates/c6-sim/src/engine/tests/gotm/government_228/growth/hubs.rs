@@ -483,7 +483,7 @@ fn crassus(d: &Value, w: &mut WorldMut<'_>) -> UnitId {
     };
     w.change_person_points(actor, Merchant, 6000);
     let order = gp::Order::Recruit(person);
-    let prepared = order.cost(r,w.state(),actor).unwrap();
+    let prepared = order.cost(r, w.state(), actor).unwrap();
     order.apply(w, actor, prepared);
     w.state()
         .great_people()

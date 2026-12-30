@@ -79,11 +79,7 @@ fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
 fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let r = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
-    assert!(
-        !trade::Search::new(r, &s, s.cities().get(origin).unwrap().owner)
-            .bid(origin, port, None)
-            .is_some()
-    );
+    assert!(!trade::Search::new(r, &s, ROME).connected(origin, port));
     assert!(trade::prepare_route(r, &s, ROME, trader, port).is_err());
     unlock(&mut s.world_mut(&mut crate::SimRuntime::setup()));
     let mut sim = checkpoint(&s);
@@ -91,16 +87,8 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let p = s.players().get(ROME).unwrap();
     assert!(!p.visible.contains(row(7).index()));
     assert_eq!(p.remembered[row(7).index()].district_city, Some(port));
-    assert!(
-        trade::Search::new(r, s, s.cities().get(origin).unwrap().owner)
-            .bid(origin, port, None)
-            .is_some()
-    );
-    assert!(
-        !trade::Search::new(r, s, s.cities().get(origin).unwrap().owner)
-            .bid(origin, inland, None)
-            .is_some()
-    );
+    assert!(trade::Search::new(r, s, ROME).connected(origin, port));
+    assert!(!trade::Search::new(r, s, ROME).connected(origin, inland));
     assert!(trade::prepare_route(r, s, ROME, trader, inland).is_err());
     send(&mut sim, trader, port);
     let path: Vec<_> = (37..44).chain(0..=10).map(row).collect();
@@ -160,11 +148,9 @@ fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     let reachable = |w: &WorldMut<'_>| {
-        let offer = trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
-            .bid(origin, inland, None)
-            .is_some();
+        let connected = trade::Search::new(r, w.state(), ROME).connected(origin, inland);
         let sent = trade::prepare_route(r, w.state(), ROME, trader, inland).is_ok();
-        assert_eq!(offer, sent);
+        assert_eq!(connected, sent);
         sent
     };
     assert!(!reachable(&w));
@@ -468,12 +454,13 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
             step == duration
         );
     }
+    let market = markets::observe(&mut w, origin, dest);
     let restored = checkpoint(w.state());
     let s = restored.state();
     assert!(s.trade_routes().is_empty());
     assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
-    let offer = trade::Search::new(r, s, s.cities().get(origin).unwrap().owner)
-        .bid(origin, dest, None)
+    let offer = trade::Search::new(r, s, ROME)
+        .bid(origin, dest, Some(&market))
         .unwrap();
     assert_eq!(offer.dispatched_q8.hundredths().gold, 400);
     assert_eq!(

@@ -472,8 +472,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     )
     .unwrap();
     let mut sim = restore(&sim, B);
-    sim.execute(B, Command::Deal(Accept { from: A }))
-        .unwrap();
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
     assert_eq!(sim.state().cities().get(gift).unwrap().owner, B);
     assert!(sim.state().great_people().adjacency_tourism.is_empty());
 }

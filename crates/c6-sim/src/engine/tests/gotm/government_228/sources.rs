@@ -220,7 +220,7 @@ fn closing_accounts(
         economy::create_building(&mut w, city, building);
     }
     let order = gp::Order::Recruit(ada.person);
-    let prepared = order.cost(r,w.state(),actor).unwrap();
+    let prepared = order.cost(r, w.state(), actor).unwrap();
     order.apply(&mut w, actor, prepared);
     let past = w.state().great_people().past.last().unwrap();
     let unit = w.state().units().get(past.recipient.unwrap().1).unwrap();

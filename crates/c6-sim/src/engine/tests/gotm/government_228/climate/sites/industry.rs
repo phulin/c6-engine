@@ -170,7 +170,7 @@ fn gotm_228_boston_industry_and_imhotep() {
     };
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
-    let prepared = order.cost(r,w.state(),A).unwrap();
+    let prepared = order.cost(r, w.state(), A).unwrap();
     order.apply(&mut w, A, prepared);
     let id = w
         .state()
