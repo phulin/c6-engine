@@ -16,19 +16,15 @@ impl<'a> PlotSources<'a> {
         city: Option<CityId>,
     ) -> Option<Self> {
         let ctx = EvalContext::for_player(player);
-        let leader = state.players().get(player).and_then(|p| p.leader);
-        let catalog = &rules.modifiers;
+        let mut present = Present::new(state, &ctx, TargetKind::Plot);
+        present.plot_city = city;
         let mut sources = Self {
             city,
             rows: [None; 16],
             len: 0,
         };
-        for m in catalog
-            .slice(TargetKind::Plot, Channel::YieldFlat)
-            .iter()
-            .chain(catalog.traits(leader, TargetKind::Plot, Channel::YieldFlat))
-        {
-            if !source(state, &ctx, city, m.source) {
+        for m in present.entries(rules, Channel::YieldFlat) {
+            if !present.source(&ctx, m.source) {
                 continue;
             }
             // Larger or non-additive catalogs use the general evaluator.
@@ -57,21 +53,6 @@ impl<'a> PlotSources<'a> {
             }
         }
         total
-    }
-}
-
-#[inline]
-pub(super) fn source(
-    state: &GameState,
-    ctx: &EvalContext,
-    city: Option<CityId>,
-    source: ModifierSource,
-) -> bool {
-    match source {
-        ModifierSource::Building(kind) => city
-            .and_then(|cid| state.cities().get(cid))
-            .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
-        _ => source_is_active(state, ctx, source),
     }
 }
 

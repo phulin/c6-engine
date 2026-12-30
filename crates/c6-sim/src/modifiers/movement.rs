@@ -71,18 +71,14 @@ pub(crate) fn movement_bonuses(
     }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
-    let leader = state.players().get(u.owner).and_then(|p| p.leader);
     let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
     let present = Present::new(state, &ctx, target);
-    for m in present
-        .entries(rules, target, channel)
-        .chain(rules.modifiers.traits(leader, target, channel))
-    {
+    for m in present.entries(rules, channel) {
         let ModifierOp::Add(n) = m.def.op else {
             continue;
         };
-        if !source_is_active(state, &ctx, m.source) {
+        if !present.source(&ctx, m.source) {
             continue;
         }
         if depends_on_territory(&m.def.predicate) {

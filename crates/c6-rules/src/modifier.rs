@@ -681,9 +681,6 @@ pub struct CompiledModifiers {
     // leader ID. Empty buckets occupy one offset, with no per-bucket capacity.
     entries: Vec<CompiledModifier>,
     offsets: Vec<u32>,
-    /// Fast rejection for channels sourced entirely by promotions. A mixed
-    /// channel must still run the standard predicate evaluator.
-    promotion_sources: Vec<Option<c6_core::BitMask192>>,
     flag_sources: Vec<Option<FlagSources>>,
     /// Shared entries by source type, indexed through `run_offsets`.
     runs: Vec<SourceRun>,
@@ -758,19 +755,6 @@ impl CompiledModifiers {
             .iter()
             .map(|entries| FlagSources::compile(entries, rules.units.len()))
             .collect();
-        let promotion_sources = buckets[..Self::HOOKS]
-            .iter()
-            .map(|bucket| {
-                let mut mask = c6_core::BitMask192::default();
-                for m in bucket {
-                    let ModifierSource::Promotion(id) = m.source else {
-                        return None;
-                    };
-                    mask.insert(id.index());
-                }
-                Some(mask)
-            })
-            .collect();
         buckets.resize_with((crate::Leader::ALL.len() + 1) * Self::STRIDE, Vec::new);
         for leader in &rules.leaders {
             for (source, effects) in [
@@ -824,7 +808,6 @@ impl CompiledModifiers {
         Ok(Self {
             entries,
             offsets,
-            promotion_sources,
             flag_sources,
             runs,
             run_offsets,
@@ -878,16 +861,6 @@ impl CompiledModifiers {
         self.bucket((id as usize + 1) * Self::STRIDE + Self::bucket_index(target, channel))
     }
 
-    #[inline]
-    pub fn may_grant_flag(
-        &self,
-        leader: Option<crate::Leader>,
-        flag: RuleFlag,
-        learned: &c6_core::BitMask192,
-    ) -> bool {
-        self.may_grant_unit_flag(leader, flag, learned, || None)
-    }
-
     /// The kind is needed only when unit definitions grant this flag.
     /// An unavailable kind leaves this a conservative possibility test.
     #[inline]
@@ -911,13 +884,6 @@ impl CompiledModifiers {
                     .bucket((id as usize + 1) * Self::STRIDE + Self::FLAGS + flag as usize)
                     .is_empty()
             })
-    }
-
-    #[inline]
-    pub fn may_modify_unit(&self, channel: Channel, learned: &c6_core::BitMask192) -> bool {
-        self.promotion_sources[Self::bucket_index(TargetKind::Unit, channel)]
-            .as_ref()
-            .is_none_or(|mask| mask.intersects(learned))
     }
 
     /// The runs of `slice(target, channel)`, in order.

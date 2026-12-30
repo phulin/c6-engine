@@ -7,6 +7,7 @@ use c6_rules::Sources;
 pub(super) struct Present<'a> {
     state: &'a GameState,
     target: TargetKind,
+    pub(super) plot_city: Option<CityId>,
     player: Option<&'a crate::state::Player>,
     city: Option<&'a crate::state::City>,
     unit: Option<&'a crate::state::Unit>,
@@ -18,13 +19,147 @@ impl<'a> Present<'a> {
         Self {
             state,
             target,
+            plot_city: if target == TargetKind::Plot {
+                ctx.plot.id.and_then(|p| state.board().city_owner(p))
+            } else {
+                None
+            },
             player: state.players().get(ctx.player),
             city: ctx.city.get(state),
             unit: ctx.unit.get(state),
         }
     }
 
-    /// Whether any source could pass `source_is_active`.
+    #[inline]
+    pub fn source(self, ctx: &EvalContext, source: ModifierSource) -> bool {
+        let state = self.state;
+        let Some(player) = self.player else {
+            return false;
+        };
+        let source = match (source, self.target) {
+            (ModifierSource::Building(kind), TargetKind::Player) => {
+                ModifierSource::EmpireBuilding(kind)
+            }
+            _ => source,
+        };
+        match source {
+            // Compiled trait slices are selected by the actor's leader before evaluation.
+            ModifierSource::Global
+            | ModifierSource::Leader(_)
+            | ModifierSource::Civilization(_) => true,
+            ModifierSource::Belief(id, kind) => {
+                use c6_rules::BeliefKind::*;
+                let founded = || player.religion.and_then(|rid| state.religions().get(rid));
+                let local = || {
+                    self.city
+                        .and_then(|c| c.majority_religion())
+                        .and_then(|rid| state.religions().get(rid))
+                };
+                match kind {
+                    Pantheon => player.pantheon == Some(id),
+                    Founder => founded().is_some_and(|r| r.founder_belief == id),
+                    // Warrior Monks grants its player trigger to the founder.
+                    Follower if self.target == TargetKind::Player => {
+                        founded().is_some_and(|r| r.follower_belief == id)
+                    }
+                    Follower => local().is_some_and(|r| r.follower_belief == id),
+                    Worship => local().is_some_and(|r| r.worship == Some(id)),
+                    // Missionary Zeal attaches to the founder's units, including
+                    // those bought in cities following somebody else's religion.
+                    Enhancer if ctx.combat.is_some() || ctx.city.id.is_none() => {
+                        founded().is_some_and(|r| r.enhancer == Some(id))
+                    }
+                    Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
+                }
+            }
+            ModifierSource::Policy(kind) => player.has_policy_effects(kind),
+            ModifierSource::Government(kind) => player.government == kind,
+            ModifierSource::Building(kind) if self.target == TargetKind::Plot => self
+                .plot_city
+                .and_then(|id| state.cities().get(id))
+                .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
+            ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
+                state
+                    .cities()
+                    .get(id)
+                    .is_some_and(|c| c.has_operating_building(kind))
+            }),
+            ModifierSource::Building(kind) => {
+                self.city.is_some_and(|c| c.has_operating_building(kind))
+            }
+            ModifierSource::District(kind) => self.city.is_some_and(|c| {
+                c.districts.iter().any(|&did| {
+                    state
+                        .districts()
+                        .get(did)
+                        .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
+                })
+            }),
+            ModifierSource::Wonder(kind) => state
+                .operating_wonder_city(kind)
+                .and_then(|cid| state.cities().get(cid))
+                .is_some_and(|c| c.owner == ctx.player),
+            ModifierSource::Promotion(kind) => self.unit.is_some_and(|u| u.has_promotion(kind)),
+            ModifierSource::Unit(kind) => self.unit.is_some_and(|u| u.kind == kind),
+        }
+    }
+
+    #[inline]
+    pub fn active(self, rules: &CompiledRules, ctx: &EvalContext, m: &CompiledModifier) -> bool {
+        let state = self.state;
+        if !self.source(ctx, m.source) {
+            return false;
+        }
+        if m.def.channel == Channel::CityPower
+            && m.def.predicate
+                == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
+            && let ModifierSource::Building(k) = m.source
+            && self.city.is_some_and(|c| {
+                c.pending_renewables
+                    .contains(&crate::state::governors::RenewableSource::Building(k))
+            })
+        {
+            return false;
+        }
+        if matches!(m.def.channel, Channel::Amenities | Channel::GrowthPercent)
+            && let Some(city) = ctx.city.id
+            && let Some((_, minor)) = district_bonus(m)
+            && self
+                .player
+                .is_some_and(|p| p.retained_district_bonuses().contains(&(city, minor)))
+        {
+            return predicate_matches(rules, state, ctx, &Predicate::ReceivesCityStateBonus(minor));
+        }
+        if let Predicate::SpecialtyDistricts(n) = m.def.predicate
+            && let Some(city) = ctx.city.id
+            && self
+                .player
+                .is_some_and(|p| p.retained_specialty_requirement(city, m.source, n))
+        {
+            return true;
+        }
+        if m.def.channel == Channel::BuildingYieldPercent
+            && let ModifierSource::Policy(card) = m.source
+            && let Some(city) = ctx.city.id
+            && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
+        {
+            return predicate_matches(
+                rules,
+                state,
+                &EvalContext {
+                    city: CityContext {
+                        adjacency,
+                        ..ctx.city
+                    },
+                    ..*ctx
+                },
+                &m.def.predicate,
+            );
+        }
+        predicate_matches(rules, state, ctx, &m.def.predicate)
+    }
+
+    /// Whether the subject could have any source in this run.
     #[inline]
     fn any(&self, sources: &Sources) -> bool {
         let Some(player) = self.player else {
@@ -62,21 +197,55 @@ impl<'a> Present<'a> {
         }
     }
 
-    /// The shared entries worth evaluating, in catalog order.
+    /// The entries worth evaluating, in catalog order.
     #[inline]
     pub fn entries<'r>(
         self,
         rules: &'r CompiledRules,
-        target: TargetKind,
         channel: Channel,
     ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
         rules
             .modifiers
-            .runs(target, channel)
+            .runs(self.target, channel)
             .iter()
             .filter(move |run| self.any(&run.sources))
             .flat_map(|run| rules.modifiers.run(run))
+            .chain(
+                rules
+                    .modifiers
+                    .traits(self.player.and_then(|p| p.leader), self.target, channel),
+            )
     }
+}
+
+/// The stock Muscat and Mitla grants each attach one CityHasDistrict
+/// requirement to the cities of every recipient.
+pub(crate) fn district_bonus(
+    m: &CompiledModifier,
+) -> Option<(c6_core::DistrictKind, c6_rules::CityState)> {
+    if m.source != ModifierSource::Global {
+        return None;
+    }
+    let Predicate::All(parts) = &m.def.predicate else {
+        return None;
+    };
+    match parts.as_slice() {
+        [
+            Predicate::HasDistrict(k),
+            Predicate::ReceivesCityStateBonus(minor),
+        ] => Some((*k, *minor)),
+        _ => None,
+    }
+}
+
+#[inline]
+pub(crate) fn active(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &EvalContext,
+    m: &CompiledModifier,
+) -> bool {
+    Present::new(state, ctx, m.def.target).active(rules, ctx, m)
 }
 
 #[cfg(test)]

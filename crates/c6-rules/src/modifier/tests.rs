@@ -30,26 +30,35 @@ fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
     let rules = crate::stock_rules();
     let flag = RuleFlag::ScaleCliffs;
     let mut learned = c6_core::BitMask192::default();
-    assert!(!rules.modifiers.may_grant_flag(None, flag, &learned));
+    assert!(
+        !rules
+            .modifiers
+            .may_grant_unit_flag(None, flag, &learned, || None)
+    );
     let entry = rules.modifiers.flags(None, flag).next().unwrap();
     let ModifierSource::Promotion(id) = entry.source else {
         panic!("promotion expected")
     };
     learned.insert(id.index());
-    assert!(rules.modifiers.may_grant_flag(None, flag, &learned));
+    assert!(
+        rules
+            .modifiers
+            .may_grant_unit_flag(None, flag, &learned, || None)
+    );
     let mut data = rules.rules.clone();
     let leader = data.leaders[0].leader;
     data.leaders[0].abilities.push(entry.def.clone());
     let compiled = CompiledRules::new(data);
-    assert!(
-        compiled
-            .modifiers
-            .may_grant_flag(Some(leader), flag, &Default::default())
-    );
+    assert!(compiled.modifiers.may_grant_unit_flag(
+        Some(leader),
+        flag,
+        &Default::default(),
+        || None
+    ));
     assert!(
         !compiled
             .modifiers
-            .may_grant_flag(None, flag, &Default::default())
+            .may_grant_unit_flag(None, flag, &Default::default(), || None)
     );
 }
 

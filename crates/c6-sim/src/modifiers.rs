@@ -1,8 +1,7 @@
 //! Single unified modifier evaluator for c6-sim.
 //! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
 
-mod activation;
-pub(crate) use activation::{active, district_bonus};
+pub(crate) use present::{active, district_bonus};
 mod conversions;
 mod plots;
 mod resources;
@@ -151,69 +150,6 @@ impl EvalContext {
     }
 }
 
-#[inline]
-fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource) -> bool {
-    let Some(player) = state.players().get(ctx.player) else {
-        return false;
-    };
-    match source {
-        // Compiled trait slices are selected by the actor's leader before evaluation.
-        ModifierSource::Global | ModifierSource::Leader(_) | ModifierSource::Civilization(_) => {
-            true
-        }
-        ModifierSource::Belief(id, kind) => {
-            use c6_rules::BeliefKind::*;
-            let founded = || player.religion.and_then(|rid| state.religions().get(rid));
-            let local = || {
-                ctx.city
-                    .get(state)
-                    .and_then(|c| c.majority_religion())
-                    .and_then(|rid| state.religions().get(rid))
-            };
-            match kind {
-                Pantheon => player.pantheon == Some(id),
-                Founder => founded().is_some_and(|r| r.founder_belief == id),
-                Follower => local().is_some_and(|r| r.follower_belief == id),
-                Worship => local().is_some_and(|r| r.worship == Some(id)),
-                // Missionary Zeal attaches to the founder's units, including
-                // those bought in cities following somebody else's religion.
-                Enhancer if ctx.combat.is_some() || ctx.city.id.is_none() => {
-                    founded().is_some_and(|r| r.enhancer == Some(id))
-                }
-                Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
-            }
-        }
-        ModifierSource::Policy(kind) => player.has_policy_effects(kind),
-        ModifierSource::Government(kind) => player.government == kind,
-        ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
-            state
-                .cities()
-                .get(id)
-                .is_some_and(|c| c.has_operating_building(kind))
-        }),
-        ModifierSource::Building(kind) => ctx
-            .city
-            .get(state)
-            .is_some_and(|c| c.has_operating_building(kind)),
-        ModifierSource::District(kind) => ctx.city.get(state).is_some_and(|c| {
-            c.districts.iter().any(|&did| {
-                state
-                    .districts()
-                    .get(did)
-                    .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
-            })
-        }),
-        ModifierSource::Wonder(kind) => state
-            .operating_wonder_city(kind)
-            .and_then(|cid| state.cities().get(cid))
-            .is_some_and(|c| c.owner == ctx.player),
-        ModifierSource::Promotion(kind) => {
-            ctx.unit.get(state).is_some_and(|u| u.has_promotion(kind))
-        }
-        ModifierSource::Unit(kind) => ctx.unit.get(state).is_some_and(|u| u.kind == kind),
-    }
-}
-
 mod movement;
 pub(crate) use movement::{MovementSite, movement_bonuses};
 mod conditions;
@@ -226,14 +162,10 @@ pub(crate) fn matching_modifiers<'r>(
     channel: Channel,
     ctx: &'r EvalContext,
 ) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
-    Present::new(state, ctx, target)
-        .entries(rules, target, channel)
-        .chain(rules.modifiers.traits(
-            state.players().get(ctx.player).and_then(|p| p.leader),
-            target,
-            channel,
-        ))
-        .filter(move |m| active(rules, state, ctx, m))
+    let present = Present::new(state, ctx, target);
+    present
+        .entries(rules, channel)
+        .filter(move |m| present.active(rules, ctx, m))
 }
 
 #[inline]
@@ -252,18 +184,6 @@ pub fn unit_bonus(
         Channel::Healing => state.unit_grants(u.id).training.healing(),
         _ => 0,
     };
-    if !rules.modifiers.may_modify_unit(channel, &u.promotions)
-        && rules
-            .modifiers
-            .traits(
-                state.players().get(u.owner).and_then(|p| p.leader),
-                TargetKind::Unit,
-                channel,
-            )
-            .is_empty()
-    {
-        return training;
-    }
     let value = training
         + sum_i32(
             rules,
@@ -302,11 +222,12 @@ pub fn has_ability(
     {
         return false;
     }
-    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
-    rules
-        .modifiers
-        .flags(leader, flag)
-        .any(|m| active(rules, state, &ctx, m))
+    has_flag(
+        rules,
+        state,
+        flag,
+        &EvalContext::for_unit(u.owner, u.id, u.plot),
+    )
 }
 
 #[inline]
@@ -317,10 +238,11 @@ pub fn has_flag(
     ctx: &EvalContext,
 ) -> bool {
     let leader = state.players().get(ctx.player).and_then(|p| p.leader);
+    let present = Present::new(state, ctx, flag.target());
     rules
         .modifiers
         .flags(leader, flag)
-        .any(|m| active(rules, state, ctx, m))
+        .any(|m| present.active(rules, ctx, m))
 }
 
 mod production;
