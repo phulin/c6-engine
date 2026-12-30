@@ -523,9 +523,9 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     }
     let funded = match gain {
         Credit::Turn {
-            turn: Activation::Forecast(item),
+            turn: Activation::Forecast(order),
             ..
-        } => item,
+        } => order,
         _ => None,
     };
     if let Credit::Turn {
@@ -585,7 +585,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     let completed = if repair {
         super::defenses::repair(w, id, Precise(progress + credit).trunc_q8().0)
     } else {
-        credit >= remaining || funded == Some(item)
+        credit >= remaining || funded == Some((id, item))
     };
     if completed && matches!(item, ProductionItem::Project(_)) {
         // CheckIfProjectFinished clears the project account before

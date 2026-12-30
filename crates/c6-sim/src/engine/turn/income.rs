@@ -113,8 +113,7 @@ pub(crate) fn opening_income(
 }
 
 /// Forecasts project pressure separately because hidden sources can invalidate a forecast.
-/// Return extraction
-/// at collection time for power dispatch following city turns.
+/// Save extraction at collection time for power dispatch following city turns.
 pub(crate) fn activate_components(
     w: &mut crate::WorldMut<'_>,
     actor: PlayerId,

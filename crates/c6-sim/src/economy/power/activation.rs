@@ -412,11 +412,7 @@ pub(crate) fn activate_economy(
     projection: Option<Projection<'_>>,
 ) -> Option<PowerForecast> {
     let r = w.rules();
-    let scope = if projection.is_some() {
-        Activation::Forecast(None)
-    } else {
-        Activation::Live
-    };
+    let scope = projection.map_or(Activation::Live, |p| Activation::Forecast(p.order));
     let mut roster = std::mem::take(&mut w.runtime_mut().scratch.opening);
     let statement = engine::opening_income(w, actor, &mut roster, scope);
     let opening = if let Some(Projection { state, .. }) = projection {
@@ -471,15 +467,6 @@ pub(crate) fn activate_economy(
         }
         let s = w.state();
         let output = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city);
-        let funded = projection
-            .and_then(|p| p.order)
-            .filter(|(id, _)| *id == city)
-            .map(|(_, item)| item);
-        let turn = if projection.is_some() {
-            Activation::Forecast(funded)
-        } else {
-            Activation::Live
-        };
         let before = if projection.is_some() {
             let c = s.cities().get(city)?;
             let power = CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
@@ -492,14 +479,17 @@ pub(crate) fn activate_economy(
         } else {
             None
         };
-        let Some(mut step) = economy::settle_opening(w, city, output, turn) else {
+        let Some(mut step) = economy::settle_opening(w, city, output, scope) else {
             if projection.is_some() {
                 return None;
             }
             continue;
         };
-        if let Some(Projection { state, .. }) = projection {
-            if funded.is_some() && step.completed != funded {
+        if let Some(Projection { state, order }) = projection {
+            if let Some((target, item)) = order
+                && city == target
+                && step.completed != Some(item)
+            {
                 return None;
             }
             check_projection(state, w, actor)?;

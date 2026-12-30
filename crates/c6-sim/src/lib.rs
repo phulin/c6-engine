@@ -45,5 +45,6 @@ pub use state::WorldMut;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Activation {
     Live,
-    Forecast(Option<state::ProductionItem>),
+    /// Only the selected city's order receives enough credit to finish.
+    Forecast(Option<(c6_core::CityId, state::ProductionItem)>),
 }
