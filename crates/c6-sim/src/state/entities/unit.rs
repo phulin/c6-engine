@@ -48,6 +48,19 @@ pub struct Unit {
 impl Unit {
     pub const MAX_HP: i16 = 100;
 
+    pub fn restore_movement(&mut self, allowance: MovementPoints) {
+        self.movement = allowance;
+        self.movement_start = allowance;
+        self.has_moved = false;
+        self.moved_into_zoc = false;
+        self.acted_this_turn = false;
+    }
+
+    /// Negative damage heals. The caller resolves a lethal hit and removal.
+    pub fn change_damage(&mut self, amount: i16) {
+        self.hp = self.hp.saturating_sub(amount).min(Self::MAX_HP);
+    }
+
     /// A Great Person has a separate build allowance. Repair preserves it
     /// and spending it retires the individual, so it stays at its initial
     /// value for the entire lifetime of the unit.

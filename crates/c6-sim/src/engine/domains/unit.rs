@@ -1,6 +1,5 @@
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::state::Unit;
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, PlotId, PromotionKind, UnitId};
 use serde::{Deserialize, Serialize};
@@ -226,7 +225,7 @@ impl Dispatch<'_> {
                         u.promotion_choices = None;
                         u.level = u.level.saturating_add(1);
                         if r.unit(u.kind).is_combat() {
-                            u.hp = (u.hp + 50).min(Unit::MAX_HP);
+                            u.change_damage(-50);
                         }
                     });
                     if matches!(

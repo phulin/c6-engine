@@ -364,7 +364,7 @@ fn units(
             // DamageUnit clears the operation and wakes the survivor.
             // No placement occurs, so accumulated fortification survives.
             crate::movement::orders::clear(w, id, true);
-            w.edit_unit(id, |u| u.hp -= damage);
+            w.edit_unit(id, |u| u.change_damage(damage));
         }
     }
     if let Some(owner) = affected.filter(|_| killed > 0) {

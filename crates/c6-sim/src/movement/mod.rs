@@ -5,10 +5,10 @@ pub(crate) mod borders;
 pub(crate) mod capture;
 mod escorts;
 pub mod exploration;
-pub use escorts::can_escort;
+pub use escorts::{can_escort,finish_unit_moves};
 pub(crate) use escorts::finish_preserving_activity;
 pub(crate) use escorts::{
-    Cursor, change_escort, exploration_view, finish_unit_moves, formation_cursor, spend_unit_moves,
+    Cursor, change_escort, exploration_view, formation_cursor, spend_unit_moves,
     technology_updated,
 };
 pub mod airlift;

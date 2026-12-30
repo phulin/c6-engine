@@ -314,7 +314,7 @@ impl Simulator {
             let heal = super::healing::recovery(w.as_world(), u);
             if heal > 0 {
                 w.edit_unit(uid, |u| {
-                    u.hp += heal;
+                    u.change_damage(-heal);
                 });
             }
         }

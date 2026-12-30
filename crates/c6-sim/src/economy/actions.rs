@@ -489,7 +489,7 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
     crate::movement::spend_unit_moves(world, plan.unit, plan.cost);
     if plan.plunder == PlunderKind::Heal {
         world.edit_unit(plan.unit, |u| {
-            u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
+            u.change_damage(-(plan.amount as i16));
         });
     }
     if plan.bonus_faith > 0 {
