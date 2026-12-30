@@ -6,9 +6,10 @@ use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 impl WorldMut<'_> {
     pub fn set_city_population(&mut self, id: CityId, population: u16) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let majority = city.majority_religion();
             city.set_population(population);
+            self.population_changed(id, majority);
         }
-        self.state.population_changed(id);
     }
 
     pub fn set_city_hp(&mut self, id: CityId, hp: i16) {
@@ -65,7 +66,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.occupied = occupied;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_occupation(
@@ -80,7 +81,7 @@ impl WorldMut<'_> {
             city.occupation_grievances = grievances;
             city.occupied = occupied;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_owner_before_occupation(&mut self, id: CityId, previous: Option<PlayerId>) {
@@ -134,17 +135,15 @@ impl WorldMut<'_> {
     }
 
     pub fn add_city_religion_pressure(&mut self, id: CityId, religion: ReligionId, amount: i32) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.add_religion_pressure(religion, amount);
-        }
-        self.state.refresh_city(id);
+        self.add_city_pressure_q8(id, religion, amount.saturating_mul(256));
     }
 
     pub fn add_city_pressure_q8(&mut self, id: CityId, religion: ReligionId, amount: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let before = city.majority_religion();
             city.add_pressure_q8(religion, amount);
+            self.pressure_changed(id, before);
         }
-        self.state.refresh_city(id);
     }
 
     pub fn remove_city_religion_pressure(
@@ -154,23 +153,26 @@ impl WorldMut<'_> {
         percent: i32,
     ) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let before = city.majority_religion();
             city.remove_other_religions(religion, percent);
+            self.pressure_changed(id, before);
         }
-        self.state.refresh_city(id);
     }
 
     pub fn found_city_religion(&mut self, id: CityId, religion: ReligionId) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let before = city.majority_religion();
             city.found_religion(religion);
+            self.pressure_changed(id, before);
         }
-        self.state.refresh_city(id);
     }
 
     pub fn set_city_faiths(&mut self, id: CityId, faiths: Vec<crate::state::CityFaith>) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let before = city.majority_religion();
             city.faiths = faiths;
+            self.pressure_changed(id, before);
         }
-        self.state.refresh_city(id);
     }
 
     fn loyalty_changed(&mut self, id: CityId, was_full: bool) {
@@ -339,7 +341,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.engineers.appeal = city.engineers.appeal.saturating_add(amount);
         }
-        self.state.refresh_city(id);
+        self.state.owned_yields(&[id]);
     }
 
     pub fn set_district_pillaged(&mut self, id: DistrictId, pillaged: bool) {
@@ -517,7 +519,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.first_city_at_founding = value;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_food_fraction(&mut self, id: CityId, value: u8) {
@@ -545,7 +547,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.is_original_capital = value;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_luxury_amenities(&mut self, id: CityId, value: i16) {
@@ -631,6 +633,9 @@ impl WorldMut<'_> {
 
     pub fn set_city_power_supplied(&mut self, id: CityId, value: u16) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            if city.power_supplied == value {
+                return;
+            }
             city.power_supplied = value;
         }
         self.state.power_changed(id);
@@ -730,13 +735,14 @@ impl WorldMut<'_> {
 
     pub fn change_city_population(&mut self, id: CityId, delta: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let majority = city.majority_religion();
             city.set_population(
                 i32::from(city.population)
                     .saturating_add(delta)
                     .clamp(0, i32::from(u16::MAX)) as u16,
             );
+            self.population_changed(id, majority);
         }
-        self.state.population_changed(id);
     }
 
     pub fn set_city_building_present(
@@ -823,7 +829,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.identity.independent = free;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn take_city_independent(&mut self, id: CityId) -> Option<Box<FreeCity>> {
@@ -832,7 +838,7 @@ impl WorldMut<'_> {
             .cities
             .get_mut(id)
             .and_then(|city| city.identity.independent.take());
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
         free
     }
 
@@ -905,7 +911,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.engineers.appeal = appeal;
         }
-        self.state.refresh_city(id);
+        self.state.owned_yields(&[id]);
     }
 
     pub fn set_city_engineer_districts(&mut self, id: CityId, districts: u8) {
@@ -930,7 +936,12 @@ impl WorldMut<'_> {
 
     pub fn set_city_power_demand(&mut self, id: CityId, rules: &c6_rules::CompiledRules) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let previous = city.power_demand;
             city.refresh_power_demand(rules);
+            if city.power_demand == previous {
+                self.state.touch_city(id);
+                return;
+            }
         }
         self.state.power_changed(id);
     }
@@ -947,7 +958,7 @@ impl WorldMut<'_> {
             city.owner_before_occupation = previous;
             city.occupied = occupied;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_project_yield(&mut self, id: CityId, index: usize, amount: i32) {
@@ -1068,7 +1079,8 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.incoming_trade_bonuses += amount;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
+        self.state.refresh_city_trade(id);
     }
 
     pub fn set_city_identity_accumulated(&mut self, id: CityId, values: Vec<(PlayerId, i64)>) {
@@ -1097,10 +1109,11 @@ impl WorldMut<'_> {
 
     pub fn set_city_population_and_food(&mut self, id: CityId, population: u16, food: i32) {
         if let Some(c) = self.state.cities.get_mut(id) {
+            let majority = c.majority_religion();
             c.set_population(population);
             c.food_stored = food;
+            self.population_changed(id, majority);
         }
-        self.state.population_changed(id);
     }
 
     pub fn set_city_liberation(
@@ -1115,14 +1128,14 @@ impl WorldMut<'_> {
             c.identity.liberator = Some(liberator);
             c.owner_before_occupation = Some(recipient);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn set_city_free_city_independence(&mut self, id: CityId, player: PlayerId) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.identity.rejected.insert(player.index());
             c.identity.accumulated.retain(|&(p, _)| p != player);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_order_near_complete(&mut self, id: CityId, remaining: i32) {
@@ -1186,7 +1199,9 @@ impl WorldMut<'_> {
         } else {
             Vec::new()
         };
-        self.state.refresh_city(id);
+        self.state.city_tables(id);
+        self.state.owned_yields(&[id]);
+        self.state.refresh_city_trade(id);
         faiths
     }
 
@@ -1238,7 +1253,9 @@ impl WorldMut<'_> {
             c.production_overflow = 0;
             c.production_salvage = 0;
         }
-        self.state.refresh_city(id);
+        self.state.city_tables(id);
+        self.state.owned_yields(&[id]);
+        self.state.refresh_city_trade(id);
     }
 
     pub fn set_city_replacement_center(
@@ -1294,7 +1311,7 @@ impl WorldMut<'_> {
             c.owner_before_occupation = Some(previous);
             c.occupied = occupied;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn apply_city_power_load(&mut self, id: CityId, demand: u16, supplied: u16, free: u16) {
         let Some(c) = self.state.cities.get_mut(id) else {
@@ -1534,7 +1551,7 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.zoning.retain(|&site| site != district);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_plot_lock_count(&mut self, id: CityId, plot: PlotId, count: u8) {
@@ -1550,7 +1567,7 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.zoning.push(district);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn clear_city_zoning_site(
         &mut self,
@@ -1603,7 +1620,7 @@ impl WorldMut<'_> {
                 c.building_plots.push((kind, plot));
             }
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn clear_city_building_plot(&mut self, id: CityId, kind: BuildingKind) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1832,7 +1849,7 @@ impl WorldMut<'_> {
                 c.buildings.contains(k.index()) || !dependent.contains(k.index())
             });
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn adjust_city_kilwa_rounding(&mut self, id: CityId, infrastructure: bool, amount: i32) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1911,7 +1928,7 @@ impl WorldMut<'_> {
             city.building_plots.extend(locations);
         }
         self.state.regional_source(id);
-        self.state.refresh_city(id);
+        self.state.owned_yields(&[id]);
     }
 
     pub fn add_city_works(
@@ -1933,7 +1950,7 @@ impl WorldMut<'_> {
             .cities
             .get_mut(id)
             .and_then(|city| city.initiate_majority());
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
         result
     }
 }

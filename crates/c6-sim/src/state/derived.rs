@@ -506,14 +506,6 @@ impl GameState {
         self.owned_yields(&[id]);
     }
 
-    pub(super) fn population_changed(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
-        self.local_income(id);
-        self.refresh_city_trade(id);
-    }
-
     pub(super) fn city_tables(&mut self, id: CityId) {
         if !self.derived.warm() {
             return;

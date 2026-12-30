@@ -32,28 +32,65 @@ impl WorldMut<'_> {
                 .map(|(id, _)| id)
                 .collect();
             for city in cities {
-                self.state.refresh_city(city);
+                self.state.city_tables(city);
+                self.state.local_income(city);
+                self.state.refresh_route_total(city);
             }
         }
     }
 }
 
 impl WorldMut<'_> {
+    // Only a majority change attaches different beliefs. Chinguetti also
+    // counts individual followers, even if the same religion stays ahead.
+    pub(super) fn pressure_changed(&mut self, id: CityId, before: Option<ReligionId>) {
+        let c = self.state.cities.get(id).unwrap();
+        let owner = c.owner;
+        let changed = before != c.majority_religion();
+        if changed {
+            self.state.city_tables(id);
+            self.state.local_income(id);
+            self.state.refresh_route_total(id);
+        } else {
+            self.state.touch_city(id);
+        }
+        if self
+            .state
+            .has_city_state_bonus(owner, c6_rules::CityState::Chinguetti)
+        {
+            let p = self.state.players.get(owner).unwrap();
+            if changed && p.religion.is_none() {
+                for city in p.cities.clone() {
+                    if city != id {
+                        self.state.refresh_route_total(city);
+                    }
+                }
+            } else if !changed {
+                self.state.refresh_route_total(id);
+            }
+        }
+    }
+
+    pub(super) fn population_changed(&mut self, id: CityId, before: Option<ReligionId>) {
+        if self.state.cities.get(id).unwrap().majority_religion() != before {
+            self.pressure_changed(id, before);
+        } else {
+            self.state.local_income(id);
+        }
+        self.state.refresh_city_trade(id);
+    }
+
     pub(crate) fn apply_founding_pressure(&mut self, id: CityId, faith: ReligionId) {
-        self.state
-            .cities
-            .get_mut(id)
-            .unwrap()
-            .apply_founding_pressure(faith);
-        self.state.refresh_city(id);
+        let city = self.state.cities.get_mut(id).unwrap();
+        let before = city.majority_religion();
+        city.apply_founding_pressure(faith);
+        self.pressure_changed(id, before);
     }
     pub fn remove_city_pressure_q8(&mut self, id: CityId, faith: ReligionId, amount: i32) {
-        self.state
-            .cities
-            .get_mut(id)
-            .unwrap()
-            .remove_pressure_q8(faith, amount);
-        self.state.refresh_city(id);
+        let city = self.state.cities.get_mut(id).unwrap();
+        let before = city.majority_religion();
+        city.remove_pressure_q8(faith, amount);
+        self.pressure_changed(id, before);
     }
     pub(crate) fn spread_city_religion(
         &mut self,
@@ -63,8 +100,9 @@ impl WorldMut<'_> {
         strength: i32,
     ) {
         let city = self.state.cities.get_mut(id).unwrap();
+        let before = city.majority_religion();
         city.remove_other_religions(faith, remove);
         city.add_pressure_q8(faith, strength);
-        self.state.refresh_city(id);
+        self.pressure_changed(id, before);
     }
 }
