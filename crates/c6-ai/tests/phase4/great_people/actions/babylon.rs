@@ -216,10 +216,7 @@ fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
                 },
             );
             great_people::initialize(w);
-            w.great_people_mut().current[class as usize]
-                .as_mut()
-                .unwrap()
-                .person = person;
+            w.set_great_person_individual(class, person);
             let points = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, points * 100);
             city

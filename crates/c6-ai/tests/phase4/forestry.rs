@@ -213,17 +213,8 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         let city = found(&mut w, A, 3);
         w.set_turn(2);
         {
-            w.edit_climate(|c| {
-                c.map_size = Some(MapSize::Duel);
-                c.account_mut(A).fuels.push(Fuel {
-                    resource: ResourceKind::Coal,
-                    total: Consumption {
-                        weighted_q8: 256,
-                        raw_q8: 256,
-                    },
-                    turn: Consumption::default(),
-                });
-            });
+            w.set_climate_map_size(Some(MapSize::Duel));
+            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{weighted_q8:256,raw_q8:256},turn:Consumption::default()});
         };
         {
             w.grant_tech(A, TechKind::Mining);

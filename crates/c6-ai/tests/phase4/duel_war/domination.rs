@@ -47,8 +47,7 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
         venue: Venue::Building(BuildingKind::Palace),
         index: 0,
     };
-    w.edit_works(city, |works| {
-        works.push(Work {
+    w.insert_work(Work {
             relic: None,
             authorship: None,
             artifact: None,
@@ -56,8 +55,7 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
             creator: UnitId::new(51),
             slot,
             movable_on: 15,
-        })
-    });
+        });
 }
 
 #[test]

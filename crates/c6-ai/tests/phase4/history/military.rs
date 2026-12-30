@@ -202,9 +202,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                     },
                     x,
                 );
-                w.great_people_mut()
-                    .past
-                    .push(c6_sim::state::great_people::Past {
+                w.record_great_person_past(c6_sim::state::great_people::Past {
                         cost: 0,
                         person,
                         turn: 1,

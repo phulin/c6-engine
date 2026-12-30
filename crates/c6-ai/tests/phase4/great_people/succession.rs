@@ -179,10 +179,7 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
     let settler = spawn_at(&mut w, A, UnitKind::Settler, target);
     let host = lifecycle::apply_found_city(&mut w, A, settler, target, "Ostia".into());
     let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
-    w.great_people_mut().current[G::Engineer as usize]
-        .as_mut()
-        .unwrap()
-        .person = person;
+    w.set_great_person_individual(G::Engineer, person);
     w.set_gold(A, 200000);
     let mut sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
     let (_, unit) = sim
@@ -236,10 +233,7 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
             settle_great_people(w, A);
             if class == G::Engineer {
                 let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
-                w.great_people_mut().current[class as usize]
-                    .as_mut()
-                    .unwrap()
-                    .person = person;
+                w.set_great_person_individual(class, person);
             }
             let cost = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, cost * 100);

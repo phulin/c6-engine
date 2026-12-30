@@ -54,7 +54,7 @@ pub(crate) fn remember(
         },
         opponent: opponent.and_then(|id| Some((id, s.players().get(id)?.era))),
     };
-    w.archaeology_mut().moments.push(moment);
+    w.record_archaeology_moment(moment);
 }
 
 pub(crate) fn battle(
@@ -307,17 +307,7 @@ fn generate(def: c6_rules::archaeology::Archaeology, w: &mut WorldMut<'_>, water
         sites.push(site);
         w.set_resource(plot, if water { def.shipwreck } else { def.antiquity });
     }
-    {
-        let a = w.archaeology_mut();
-        if water {
-            a.sea_generated = true;
-        } else {
-            a.land_generated = true;
-        }
-        a.moments
-            .retain(|rec| (rec.source == Source::Shipwreck) != water);
-        a.sites.extend(sites);
-    };
+    w.set_archaeology_sites_generated(water, sites);
 }
 
 #[test]

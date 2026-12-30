@@ -320,11 +320,9 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
             });
         };
         {
-            w.edit_climate(|c| {
-                c.map_size = Some(c6_sim::state::climate::MapSize::Duel);
-                c.account_mut(A).captured = 50_000;
-                c.account_mut(B).current = -4;
-            });
+            w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
+            w.set_carbon_account_captured(A, 50_000);
+            w.set_carbon_account_current(B, -4);
         };
     });
     let sim = step(&sim, 31);

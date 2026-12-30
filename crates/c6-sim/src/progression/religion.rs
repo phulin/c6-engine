@@ -187,14 +187,6 @@ fn secondary_slot(rules: &CompiledRules, belief: BeliefId, religion: Option<&Rel
     }
 }
 
-fn choose_secondary(rules: &CompiledRules, rel: &mut Religion, belief: BeliefId) {
-    match rules.belief(belief).kind {
-        BeliefKind::Founder => rel.founder_belief = belief,
-        BeliefKind::Enhancer => rel.enhancer = Some(belief),
-        BeliefKind::Worship => rel.worship = Some(belief),
-        _ => unreachable!("validated secondary belief"),
-    }
-}
 
 pub fn can_earn_belief(
     rules: &CompiledRules,
@@ -300,13 +292,7 @@ pub(crate) fn add_belief(world: &mut WorldMut<'_>, id: ReligionId, belief: Belie
     let earned = rel.belief_count() + progress.unspent_beliefs;
     progress.unspent_beliefs -= 1;
     world.edit_player(founder, |player| player.religion_progress = progress);
-    world.edit_religion(id, |rel| {
-        if rules.belief(belief).kind == BeliefKind::Follower {
-            rel.follower_belief = belief;
-        } else {
-            choose_secondary(rules, rel, belief);
-        }
-    });
+    world.set_religion_belief(id, rules.belief(belief).kind, Some(belief));
     // The moment dispatcher checks earned slots when a belief is attached.
     // Two apostles may retire before either choice is made.
     let key = crate::state::MomentKey::MaxBeliefs;

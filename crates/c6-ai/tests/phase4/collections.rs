@@ -45,7 +45,7 @@ pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let unit = spawn(w, A, kind, x);
     w.set_unit_charges(unit, d.action_charges);
     let turn = w.state().turn();
-    w.great_people_mut().past.push(Past {
+    w.record_great_person_past(Past {
         cost: 0,
         person: id,
         turn,
@@ -128,7 +128,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
         [0, 1]
     );
     s = advance(&s, t + 1, |w| {
-        w.edit_works(city, |works| works.clear());
+        w.clear_works(city);
         w.set_unit_movement(artist, w.unit(artist).movement_start);
     });
     assert!(
@@ -645,9 +645,8 @@ fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
         {
             let person = individuals().find(|(_, p)| p.key == name).unwrap().0;
             let id = WorkId { person, ordinal };
-            w.great_people_mut().created.push(id);
-            w.edit_works(city, |v| {
-                v.push(Work {
+            w.record_created_work(id);
+            w.insert_work(Work {
                     authorship: Some(Authorship {
                         id,
                         origin: B,
@@ -659,8 +658,7 @@ fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
                     artifact: None,
                     relic: None,
                     movable_on: turn + 10,
-                })
-            });
+                });
         }
         (slot(0), slot(1))
     });

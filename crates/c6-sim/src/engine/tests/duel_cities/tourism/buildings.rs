@@ -71,14 +71,12 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
         .0;
     let original = create(&mut w, plot, artist);
     assert_eq!(original.slot.venue, Venue::Building(museum));
-    w.edit_works(city, |works| {
-        for index in [2, 1] {
-            let mut other = original;
-            other.authorship.as_mut().unwrap().id.ordinal = index;
-            other.slot.index = index;
-            works.push(other);
-        }
-    });
+    for index in [2, 1] {
+        let mut other = original;
+        other.authorship.as_mut().unwrap().id.ordinal = index;
+        other.slot.index = index;
+        w.insert_work(other);
+    }
     let output = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap());
     let (base, tourism) = output(w.state());
     assert_eq!(tourism, 2 + 2 + 1 + 1);

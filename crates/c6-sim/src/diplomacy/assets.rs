@@ -201,7 +201,7 @@ fn receive(w: &mut WorldMut<'_>, to: PlayerId, work: Work) -> bool {
     else {
         return false;
     };
-    w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
+    w.insert_work(Work { slot, ..work });
     works::inspire_if_themed(w, slot);
     true
 }
@@ -464,7 +464,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, steps: Vec<Step>) {
                 let source =
                     tradable_works(r, w.state(), from).find(|work| work.identity() == Some(id));
                 if let Some(work) = source {
-                    w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
+                    w.remove_work(work.slot);
                     let to = d.partner(from).unwrap();
                     if !receive(w, to, work) {
                         held.push((to, work));

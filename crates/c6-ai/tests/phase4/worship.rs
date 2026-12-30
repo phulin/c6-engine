@@ -44,10 +44,7 @@ fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
         belief("tithe"),
         belief("warrior_monks"),
     );
-    w.edit_religion(id, |r| {
-        r.worship = Some(belief(key));
-        r.enhancer = Some(belief("holy_order"));
-    });
+    w.set_religion_belief(id, c6_rules::BeliefKind::Worship, Some(belief(key))); w.set_religion_belief(id, c6_rules::BeliefKind::Enhancer, Some(belief("holy_order")));
     (city, id)
 }
 fn set_gov(w: &mut WorldMut<'_>, key: &str) {
@@ -108,10 +105,7 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
     assert!(c.queue.is_empty() && c.suspended.is_empty() && c.has_operating_building(mosque));
     assert!(sim.validate(A, &buy(city, "mosque")).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_religion(c.majority_religion().unwrap(), |r| {
-            r.worship = Some(belief("pagoda"))
-        });
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_religion_belief(c.majority_religion().unwrap(), c6_rules::BeliefKind::Worship, Some(belief("pagoda")));
     assert!(
         Simulator::from_snapshot(s)
             .validate(A, &buy(city, "pagoda"))

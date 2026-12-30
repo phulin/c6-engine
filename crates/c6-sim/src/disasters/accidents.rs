@@ -35,9 +35,7 @@ pub(super) fn trigger(w: &mut WorldMut<'_>, event: Candidate) -> Occurrence {
     let reactor = w.state().climate().disasters.reactors[event.site];
     let p = reactor.plot;
     let turn = w.state().turn();
-    w.edit_climate(|climate| {
-        climate.disasters.reactors[event.site].last_accident_turn = Some(turn)
-    });
+    w.record_reactor_accident(event.site, turn);
     let mut record = Occurrence::new(turn, Source::NuclearAccident, event.severity, p);
     // All three stock accidents inherit Hexes = 0. The reactor itself
     // is disabled before the first roll, bypassing governor protection.
@@ -60,6 +58,6 @@ pub(super) fn trigger(w: &mut WorldMut<'_>, event: Candidate) -> Occurrence {
         }
     }
     impact.report(w, &mut record);
-    w.edit_climate(|climate| climate.disasters.history.push(record));
+    w.add_disaster_history(record);
     record
 }

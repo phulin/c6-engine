@@ -75,7 +75,7 @@ pub(super) fn ice(w: &mut WorldMut<'_>) {
             }
         }
     }
-    w.edit_climate(|climate| climate.melting_ice = schedule);
+    w.set_melting_ice(schedule);
 }
 
 fn score(b: &Board, p: PlotId) -> Option<i32> {

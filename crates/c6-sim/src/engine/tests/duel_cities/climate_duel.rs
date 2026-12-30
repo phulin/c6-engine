@@ -290,8 +290,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
     }
     let venue = Venue::Wonder(writing);
     w.edit_city(city, |c| c.venues.push(venue));
-    w.edit_works(city, |works| {
-        works.push(Work {
+    w.insert_work(Work {
             authorship: None,
             relic: None,
             artifact: None,
@@ -303,8 +302,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
                 index: 0,
             },
             movable_on: 0,
-        })
-    });
+        });
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, pyramids, None);
     w.set_unit_charges(builder, 1);
     climate::consume(
@@ -387,7 +385,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     w.grant_tech(ROME, TechKind::Mining);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
-    w.edit_climate(|climate| climate.removed_features = threshold - 2);
+    w.set_removed_features(threshold - 2);
     climate::consume(&mut w, ROME, ResourceKind::Coal, 150, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -519,14 +517,13 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     // With one active volcano the deactivation roll precedes the event
     // draw. Remove river eligibility and target the first eruption interval.
     {
-        w.edit_climate(|c| {
-            for river in &mut c.disasters.rivers {
-                river.named = false;
-            }
-            c.disasters.volcanoes.truncate(1);
-            c.disasters.volcanoes[0].named = true;
-            c.disasters.volcanoes[0].active_since = Some(29);
-        });
+        let river_ids: Vec<_> = w.state().climate().disasters.rivers.iter().map(|river| river.id).collect();
+        for id in river_ids { w.set_river_named(id, false); }
+        let mut volcanoes = w.state().climate().disasters.volcanoes.clone();
+        volcanoes.truncate(1);
+        volcanoes[0].named = true;
+        volcanoes[0].active_since = Some(29);
+        w.set_volcanoes(volcanoes);
     };
     w.set_gameplay_rng(
         (0..)
@@ -581,14 +578,8 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
         .try_into()
         .unwrap();
     {
-        w.edit_climate(|c| {
-            c.disasters.history.push(event);
-            c.disasters.droughts.push(Drought {
-                history: 0,
-                active: true,
-                plots,
-            });
-        });
+        w.add_disaster_history(event);
+        w.add_drought_record(Drought {history:0,active:true,plots});
     };
     let repair = Command::Unit(UnitOrder::BuilderAction {
         builder,

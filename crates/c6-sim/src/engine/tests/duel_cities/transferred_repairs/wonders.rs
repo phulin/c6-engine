@@ -64,8 +64,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
         w.complete_wonder(k, id, plot);
         let venue = Venue::Wonder(k);
         w.edit_city(id, |c| c.venues.push(venue));
-        w.edit_works(id, |v| {
-            v.push(Work {
+        w.insert_work(Work {
                 authorship: None,
                 relic: None,
                 artifact: None,
@@ -77,8 +76,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
                     index: 0,
                 },
                 movable_on: 0,
-            })
-        });
+            });
     }
     let work = |s: &GameState| works::owner_output(r, s, s.cities().get(id).unwrap());
     let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, id).unwrap();

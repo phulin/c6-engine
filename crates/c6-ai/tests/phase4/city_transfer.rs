@@ -230,8 +230,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         set_leader(w, A, Leader::Kupe);
         insert(w, id, DistrictKind::TheaterSquare, plot(9), true);
         w.add_city_building(id, BuildingKind::Amphitheater);
-        w.edit_works(id, |works| {
-            works.push(Work {
+        w.insert_work(Work {
                 relic: None,
                 authorship: None,
                 artifact: None,
@@ -243,8 +242,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
                     index: 1,
                 },
                 movable_on: 15,
-            })
-        });
+            });
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
@@ -274,8 +272,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
                 c.occupied = occupied;
             });
         }
-        w.edit_works(id, |works| {
-            works.push(Work {
+        w.insert_work(Work {
                 relic: None,
                 authorship: None,
                 artifact: None,
@@ -287,8 +284,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
                     index: 0,
                 },
                 movable_on: 8,
-            })
-        });
+            });
     });
     let s = sim.state();
     let former = s.cities().get(city).unwrap();

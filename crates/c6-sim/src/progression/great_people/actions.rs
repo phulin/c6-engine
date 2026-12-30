@@ -356,7 +356,7 @@ impl Activation {
                                         w.state().districts().get(id).is_some_and(|d| d.completed)
                                     })
                                     .collect();
-                                w.great_people_mut().adjacency_tourism.extend(districts);
+                                w.add_adjacency_tourism(districts);
                             }
                         }
                         NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
@@ -490,7 +490,7 @@ impl Activation {
                             unit,
                             crate::state::works::RelicSource::Unspecified,
                         ),
-                        AirSlot => w.great_people_mut().extra_air_slot = district,
+                        AirSlot => w.grant_extra_air_slot(district),
                         Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
                         Convert => super::military::convert(w, actor, plot),
                         Form(rank) => {
@@ -511,7 +511,7 @@ impl Activation {
                             player.change_faith(i64::from(speed.adjust(n)) * 100)
                         }),
                         AdjacencyScience => {
-                            w.great_people_mut().holy_science = Some(district.unwrap())
+                            w.grant_holy_science(district.unwrap())
                         }
                         RevealOil => {
                             if w.edit_player(actor, |player| {

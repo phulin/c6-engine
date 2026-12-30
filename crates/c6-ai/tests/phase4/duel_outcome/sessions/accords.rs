@@ -110,22 +110,12 @@ fn session() -> Simulator {
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.
-    w.edit_climate(|c| {
-        c.first_consumption = Some(300);
-        c.modifier_percent = -20;
-        c.deforestation_points = -91;
-        c.power_emissions = 190 * 3280;
-        let a = c.account_mut(B);
-        a.current = 623;
-        a.fuels.push(Fuel {
-            resource: ResourceKind::Coal,
-            total: Consumption {
-                raw_q8: 190 * 256,
-                weighted_q8: 190 * 256,
-            },
-            turn: Consumption::default(),
-        });
-    });
+    w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
+    w.set_climate_modifier_percent(-20);
+    w.set_deforestation_points(-91);
+    w.set_climate_totals(Some(300), 190 * 3280, 0, 0, 0);
+    w.set_carbon_account_current(B, 623);
+    w.add_carbon_fuel(B, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:190*256,weighted_q8:190*256},turn:Consumption::default()});
     refresh(&mut w);
     congress::advance(&mut w);
     assert_eq!(

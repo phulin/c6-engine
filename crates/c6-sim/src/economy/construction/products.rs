@@ -64,8 +64,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
     let turn = s.turn();
     let index = w.draw_gameplay_index(pool.count_ones() as usize);
     let ordinal = (0..5).filter(|i| pool & (1 << i) != 0).nth(index).unwrap();
-    w.edit_works(slot.city, |works| {
-        works.push(Work {
+    w.insert_work(Work {
             authorship: None,
             relic: None,
             artifact: None,
@@ -73,6 +72,5 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
             creator: UnitId::NONE,
             slot,
             movable_on: turn,
-        })
-    });
+        });
 }

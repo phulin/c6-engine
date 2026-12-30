@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{
     City, GameState, StandingOrder,
-    archaeology::{Artifact, Assignment, Excavation, Record},
+    archaeology::{Artifact, Assignment, Record},
     works::{Slot, Work},
 };
 use c6_core::{BuildingKind, EntityId, PlayerId, PlotId, ResourceKind, UnitId, UnitKind};
@@ -66,13 +66,7 @@ pub(crate) fn assign(w: &mut WorldMut<'_>, city: c6_core::CityId, kind: UnitKind
     if let Some(def) = w.rules().archaeology.filter(|a| a.archaeologist == kind) {
         let owner = w.state().cities().get(city).unwrap().owner;
         let citizen = crate::diplomacy::intelligence::citizen(w, owner, false);
-        w.archaeology_mut().assignments.push(Assignment {
-            citizen,
-            city,
-            unit,
-            museum: def.museum,
-            pending: None,
-        });
+        w.assign_archaeologist(Assignment { citizen, city, unit, museum: def.museum, pending:None });
     }
 }
 
@@ -182,22 +176,7 @@ pub(crate) fn extract(
     let previous = &w.state().archaeology().shipwreck_firsts;
     let first = water && !previous.contains(&actor);
     let world_first = first && previous.is_empty();
-    {
-        let a = w.archaeology_mut();
-        let assignment = a.assignments.iter_mut().find(|a| a.unit == unit).unwrap();
-        assignment.pending = Some(artifact);
-        a.excavations.push(Excavation {
-            artifact,
-            excavator: actor,
-            citizen: assignment.citizen,
-        });
-        if let Some(owner) = incursion {
-            a.incursions.push((owner, actor, turn));
-        }
-        if first {
-            a.shipwreck_firsts.push(actor);
-        }
-    };
+    w.record_excavation(unit, artifact, actor, incursion, first);
     if let Some(owner) = incursion {
         crate::diplomacy::statements::incursion(
             w,
@@ -276,20 +255,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
     artifact.origin = origin;
     let city = w.state().cities().get(a.city)?;
     let slot = available(r, city, a.museum);
-    {
-        let data = w.archaeology_mut();
-        let row = data
-            .excavations
-            .iter_mut()
-            .find(|row| row.artifact == pending)
-            .expect("pending artifact was registered on extraction");
-        row.artifact.origin = origin;
-        data.assignments
-            .iter_mut()
-            .find(|v| v.unit == a.unit)
-            .unwrap()
-            .pending = None
-    };
+    w.complete_excavation(a.unit, pending, origin);
     let work = slot.map(|slot| Work {
         authorship: None,
         artifact: Some(artifact),
@@ -300,10 +266,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
         relic: None,
     });
     if let Some(work) = work {
-        w.edit_works(a.city, |v| {
-            v.retain(|old| old.slot != work.slot);
-            v.push(work);
-        });
+        w.replace_work(work.slot, work);
         super::works::inspire_if_themed(w, work.slot);
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {

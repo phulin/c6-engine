@@ -72,8 +72,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
             for (city, x) in [(old, 3), (new, 8), (third, 13)] {
                 port(w, city, x, false)
             }
-            w.edit_works(old, |works| {
-                works.push(Work {
+            w.insert_work(Work {
                     relic: None,
                     authorship: None,
                     artifact: None,
@@ -85,8 +84,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
                         index: 0,
                     },
                     movable_on: 11,
-                })
-            });
+                });
             w.assign_governor(A, G::Pingala, old);
             w.assign_governor(B, G::Amani, old);
             w.assign_governor(A, G::Victor, new);

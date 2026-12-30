@@ -139,11 +139,7 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
                 crate::progression::government::lose_legacy(w, owner, building.government_tier);
             }
             crate::progression::government::remove_building(w, d.city, building.kind);
-            w.edit_works(d.city, |works| {
-                works.retain(|work| {
-                    work.slot.venue != crate::state::works::Venue::Building(building.kind)
-                })
-            });
+            w.remove_works_in_venue(d.city, crate::state::works::Venue::Building(building.kind));
         }
     }
     let keep = |o: &crate::state::ProductionOrder| match o.item {

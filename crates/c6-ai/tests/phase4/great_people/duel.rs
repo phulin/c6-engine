@@ -145,7 +145,7 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = republic(w);
         settle_great_people(w, A);
-        w.great_people_mut().current[SCI] = None;
+        w.set_great_person_offer(G::Scientist, None);
         let project = r
             .projects
             .iter()

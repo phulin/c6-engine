@@ -384,10 +384,8 @@ fn disaster_aid_penalizes_only_excess_emissions_and_hostilities_with_the_target(
     let sim = branch(&sim, A, |w| {
         w.edit_congress(|congress| congress.emergencies[0].key = key);
         {
-            w.edit_climate(|c| {
-                c.map_size = Some(c6_sim::state::climate::MapSize::Duel);
-                c.account_mut(A).current = -100;
-            });
+            w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
+            w.set_carbon_account_current(A, -100);
         };
     });
     let sim = step(&sim, 32);

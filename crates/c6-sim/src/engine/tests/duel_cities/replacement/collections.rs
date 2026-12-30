@@ -117,7 +117,7 @@ fn exhibit(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Wo
             site: record(PlotId::new(300 + u32::from(kind)), origin),
         }),
     };
-    w.edit_works(city, |v| v.push(work));
+    w.insert_work(work);
     work
 }
 
@@ -142,7 +142,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     for (unit, city, plot, actor) in [(older, first, p, ROME), (newer, next, q, BOLOGNA)] {
         archaeology::assign(&mut w, city, a.archaeologist, unit);
         w.set_resource(plot, a.antiquity);
-        w.archaeology_mut().sites.push(record(plot, actor));
+        w.insert_archaeology_site(record(plot, actor));
     }
     let mut sim = ready(s);
     for unit in [older, newer] {
@@ -223,7 +223,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     let prize = exhibit(&mut w, city, BOLOGNA, 2);
     exhibit(&mut w, city, ROME, 3);
     exhibit(&mut w, city, CHINA, 4);
-    w.edit_works(city, |v| v.reverse());
+    w.reverse_works(city);
     {
         w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService)
     };
@@ -321,9 +321,7 @@ fn copied_museum_rows_share_one_theme_and_only_the_first_row_is_addressable() {
     });
     assert!(ready(w.state().clone()).validate(ROME, &swap).is_err());
     // NO_PLAYER entries are exempt from the unique-civilization test.
-    w.edit_works(city, |v| {
-        v[3].artifact.as_mut().unwrap().origin = PlayerId::new(2)
-    });
+    w.set_artifact_origin_at(city, 3, PlayerId::new(2));
     // Each row doubles the running yield, then each collection queries
     // that total. Tourism doubles once per slot in each query.
     assert_eq!(output(w.state()), (10800, 72));

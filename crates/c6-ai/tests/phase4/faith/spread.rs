@@ -83,7 +83,7 @@ fn itinerant_preachers_extends_even_foreign_sources_to_thirteen_hexes() {
         w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 256);
-        w.edit_religion(faith, |r| r.enhancer = None);
+        w.set_religion_belief(faith, c6_rules::BeliefKind::Enhancer, None);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 256);
     });

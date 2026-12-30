@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{
     PlayerKind,
-    climate::{Climate, Consumption, Deforestation, Fuel},
+    climate::{Climate, Deforestation},
 };
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
@@ -55,31 +55,7 @@ pub(crate) fn consume(
         .inverse_q8(weighted.saturating_mul(rate))
         / 256;
     {
-        world.edit_climate(|climate| {
-            let emissions = match usage {
-                Usage::Power => &mut climate.power_emissions,
-                Usage::Project => &mut climate.project_emissions,
-                Usage::Unit => &mut climate.unit_emissions,
-                Usage::Route => &mut climate.route_emissions,
-            };
-            *emissions += emitted;
-            let fuels = &mut climate.account_mut(owner).fuels;
-            let record = match fuels.iter().position(|f| f.resource == resource) {
-                Some(i) => &mut fuels[i],
-                None => {
-                    fuels.push(Fuel {
-                        resource,
-                        total: Consumption::default(),
-                        turn: Consumption::default(),
-                    });
-                    fuels.last_mut().unwrap()
-                }
-            };
-            for counter in [&mut record.total, &mut record.turn] {
-                counter.weighted_q8 += weighted;
-                counter.raw_q8 += raw;
-            }
-        });
+        world.consume_fuel(owner, resource, usage, raw, weighted, emitted);
     };
 }
 
@@ -91,11 +67,7 @@ pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
         .is_some_and(|a| !a.fuels.is_empty())
     {
         {
-            world.edit_climate(|c| {
-                for f in &mut c.account_mut(owner).fuels {
-                    f.turn = Consumption::default();
-                }
-            })
+            world.reset_fuel_turn(owner)
         };
     }
 }
@@ -109,7 +81,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
     {
         return;
     }
-    world.edit_climate(|climate| climate.account_mut(owner).captured += amount);
+    world.capture_carbon(owner, amount);
     {
         world.try_edit_player(owner, |player| {
             player.change_diplomatic_favor(favor);
@@ -117,7 +89,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
     }
 }
 
-fn deforestation(c: &mut Climate, turns: u32, observed: bool) {
+pub(crate) fn deforestation(c: &mut Climate, turns: u32, observed: bool) {
     use Deforestation::*;
     if let Some(initial) = c.initial_removable.filter(|&n| n > 0) {
         let removed = if observed {
@@ -150,7 +122,7 @@ fn deforestation(c: &mut Climate, turns: u32, observed: bool) {
     }
 }
 
-fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, change: i32) {
+pub(crate) fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, change: i32) {
     let Some(size) = c.map_size else { return };
     let change = c.adjusted(i64::from(change));
     if change <= 0 {
@@ -192,17 +164,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
         let phase = phase + 1;
         coast::apply_with_events(world, phase);
         {
-            world.edit_climate(|c| {
-                c.phase = phase;
-                c.disasters
-                    .history
-                    .push(crate::state::disasters::Occurrence::new(
-                        turn,
-                        c6_rules::disasters::Source::SeaLevel,
-                        c6_rules::disasters::Severity::Phase(phase),
-                        PlotId::NONE,
-                    ));
-            });
+            world.advance_climate_phase(phase, turn);
         };
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
@@ -212,17 +174,12 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     // XP2 updates reactor age after event selection, even for pillaged plants.
     if !world.state().climate().disasters.reactors.is_empty() {
         {
-            world.edit_climate(|c| {
-                for reactor in &mut c.disasters.reactors {
-                    reactor.age += 1;
-                }
-            })
+            world.age_reactors()
         };
     }
 }
 
 pub(crate) fn warming(world: &mut WorldMut<'_>) {
-    let rules = world.rules();
     let state = world.state();
     let climate = state.climate();
     if climate.initial_removable.is_none() {
@@ -235,7 +192,7 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
                 )
             })
             .count();
-        world.edit_climate(|climate| climate.initial_removable = Some(count as i32));
+        world.set_initial_removable(count as i32);
     }
     let state = world.state();
     if state.climate().accounts.is_empty() {
@@ -253,27 +210,29 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
         }
     }
     {
-        world.edit_climate(|c| {
-            let mut change = 0;
-            c.worst_change = 0;
-            for player in &majors {
-                let a = c.account_mut(*player);
-                a.previous = a.current;
-                a.current = a.co2(rules, speed, false);
-                let delta = a.current - a.previous;
-                change += delta;
-                c.worst_change = c.worst_change.max(delta);
-            }
-            c.average_change = change / (majors.len() as i32).max(1);
-            if c.first_consumption.is_none() && c.accounts.iter().any(|a| !a.fuels.is_empty()) {
-                c.first_consumption = turn.checked_sub(1);
-            }
-            if let Some(first) = c.first_consumption {
-                deforestation(c, turn - first, observed);
-                forecast(c, rules, speed, change);
-            }
-        })
+        world.advance_climate(speed, turn, &majors, observed);
     };
+}
+
+pub(crate) fn advance_accounts(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, turn: u32, majors: &[PlayerId], observed: bool) {
+    let mut change=0;
+    c.worst_change=0;
+    for &player in majors {
+        let account=c.account_mut(player);
+        account.previous=account.current;
+        account.current=account.co2(rules,speed,false);
+        let delta=account.current-account.previous;
+        change+=delta;
+        c.worst_change=c.worst_change.max(delta);
+    }
+    c.average_change=change/(majors.len() as i32).max(1);
+    if c.first_consumption.is_none() && c.accounts.iter().any(|a|!a.fuels.is_empty()) {
+        c.first_consumption=turn.checked_sub(1);
+    }
+    if let Some(first)=c.first_consumption {
+        deforestation(c,turn-first,observed);
+        forecast(c,rules,speed,change);
+    }
 }
 
 #[cfg(test)]

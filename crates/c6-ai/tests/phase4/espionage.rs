@@ -475,13 +475,12 @@ fn heist() -> (Simulator, CityId, CityId) {
         },
     );
     w.add_city_building(city, BuildingKind::Amphitheater);
-    w.edit_works(city, |works| {
-        for (building, index, creator) in [
-            (BuildingKind::Palace, 0, 90),
-            (BuildingKind::Amphitheater, 1, 91),
-            (BuildingKind::Amphitheater, 0, 92),
-        ] {
-            works.push(Work {
+    for (building, index, creator) in [
+        (BuildingKind::Palace, 0, 90),
+        (BuildingKind::Amphitheater, 1, 91),
+        (BuildingKind::Amphitheater, 0, 92),
+    ] {
+            w.insert_work(Work {
                 relic: None,
                 authorship: None,
                 artifact: None,
@@ -494,8 +493,7 @@ fn heist() -> (Simulator, CityId, CityId) {
                 },
                 movable_on: 60,
             });
-        }
-    });
+    }
     (Simulator::from_snapshot(s), home, city)
 }
 
@@ -531,14 +529,9 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         if close_source {
-            w.edit_works(city, |works| {
-                works.retain(|work| {
-                    work.slot.venue == c6_sim::state::works::Venue::Building(BuildingKind::Palace)
-                })
-            });
+            w.remove_works_except_venue(city, c6_sim::state::works::Venue::Building(BuildingKind::Palace));
         } else {
-            w.edit_works(home, |works| {
-                works.push(c6_sim::state::works::Work {
+            w.insert_work(c6_sim::state::works::Work {
                     relic: None,
                     authorship: None,
                     artifact: None,
@@ -550,8 +543,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
                         index: 0,
                     },
                     movable_on: 0,
-                })
-            });
+                });
         }
         let mut after = advance(state, 9);
         assert_eq!(after.state().rng(), sim.state().rng());

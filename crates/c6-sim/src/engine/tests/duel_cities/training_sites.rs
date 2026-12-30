@@ -527,7 +527,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut w = s.world_mut(&mut context);
     w.pillage_building(city, airport.kind);
     assert_eq!(capacity(w.state()), (4, 4));
-    w.great_people_mut().extra_air_slot = Some(field);
+    w.grant_extra_air_slot(Some(field));
     let mut sim = checkpoint(s);
     assert_eq!(capacity(sim.state()), (4, 5));
     sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();

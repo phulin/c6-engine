@@ -339,14 +339,8 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
     }
     w.edit_congress(|congress| congress.next_session = 151);
     {
-        w.edit_climate(|c| {
-            for river in &mut c.disasters.rivers {
-                river.named = river.id == 10000;
-            }
-            for v in &mut c.disasters.volcanoes {
-                v.named = false;
-            }
-        })
+        w.set_river_named(10000, true);
+        w.set_all_volcanoes_named(false);
     };
     w.set_gameplay_rng(StockRng::from_seed(0));
     let sim = boundary(s, 121);

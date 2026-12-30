@@ -158,7 +158,7 @@ fn work(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Work 
         kind: WorkKind::Artifact,
         movable_on: 1,
     };
-    w.edit_works(city, |v| v.push(work));
+    w.insert_work(work);
     work
 }
 
@@ -341,10 +341,8 @@ fn artifact_theme_compares_work_definitions_even_without_distinct_site_records()
         (y.culture, t)
     };
     assert_eq!(output(w.state()), (900, 9));
-    w.edit_works(city, |v| v[2].artifact.as_mut().unwrap().kind = 2);
+    w.set_artifact_kind_at(city, 2, 2);
     assert_eq!(output(w.state()), (1800, 18));
-    w.edit_works(city, |v| {
-        v[2].artifact.as_mut().unwrap().site.era = Era::Industrial
-    });
+    w.set_artifact_era_at(city, 2, Era::Industrial);
     assert_eq!(output(w.state()), (1800, 18));
 }

@@ -288,18 +288,9 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         w.edit_city(city, |c| c.worked_plots.clear());
         let before = economy::city_yields(r, w.state(), city);
         {
-            w.edit_climate(|climate| {
-                let mut plots = [p; 7];
-                plots[1..].copy_from_slice(&ring);
-                climate
-                    .disasters
-                    .droughts
-                    .push(c6_sim::state::disasters::Drought {
-                        history: 0,
-                        active: true,
-                        plots,
-                    });
-            });
+            let mut plots = [p; 7];
+            plots[1..].copy_from_slice(&ring);
+            w.add_drought_record(c6_sim::state::disasters::Drought {history:0,active:true,plots});
         };
         assert_eq!(center(w).food, 100);
         assert_eq!(

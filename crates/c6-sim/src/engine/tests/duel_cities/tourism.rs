@@ -24,7 +24,7 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
     let kind = r.great_people_units[person.definition().unwrap().class as usize].unwrap();
     let creator = spawn_unit(w, CHINA, kind, plot, None);
     let turn = w.state().turn();
-    w.great_people_mut().past.push(Past {
+    w.record_great_person_past(Past {
         cost: 0,
         turn,
         person,

@@ -607,8 +607,8 @@ pub(crate) fn create(world: &mut WorldMut<'_>, work: Work) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
-    world.great_people_mut().created.push(id);
-    world.edit_works(slot.city, |v| v.push(work));
+    world.record_created_work(id);
+    world.insert_work(work);
     inspire_if_themed(world, slot);
     super::great_people::activated(world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
@@ -619,17 +619,17 @@ impl Transfer {
     pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
         let Self { work, to, swap } = self;
         let from = work.slot;
-        world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
+        world.remove_work(from);
         // MOVE_GREAT_WORK checks the source collection while the
         // destination is still empty, even within one building.
         if let Some(b) = swap {
-            world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
+            world.remove_work(to);
             let work = Work { slot: from, ..b };
-            world.edit_works(from.city, |v| v.push(work));
+            world.insert_work(work);
             inspire_if_themed(world, from);
         }
         let work = Work { slot: to, ..work };
-        world.edit_works(to.city, |v| v.push(work));
+        world.insert_work(work);
         inspire_if_themed(world, to);
     }
 }
@@ -795,7 +795,7 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
         movable_on: turn + 10,
         slot: from,
     };
-    world.edit_works(city, |v| v.push(work));
+    world.insert_work(work);
     world.set_turn(turn + 3);
     assert!(prepare_move(rules, world.state(), actor, from, to).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player

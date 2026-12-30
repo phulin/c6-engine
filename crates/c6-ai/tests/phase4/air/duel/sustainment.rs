@@ -226,17 +226,8 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
         let sector = strip_site(w.state(), site, 3, 4);
         w.patrol(fighter, Some(sector));
         {
-            w.edit_climate(|c| {
-                c.phase = 1;
-                c.account_mut(A).fuels.push(Fuel {
-                    resource: ResourceKind::Coal,
-                    total: Consumption {
-                        raw_q8: 256000,
-                        weighted_q8: 256000,
-                    },
-                    turn: Default::default(),
-                });
-            });
+            w.set_climate_phase(1);
+            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
         };
         (rome, base, fighter, site)
     });

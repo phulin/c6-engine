@@ -93,10 +93,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     great_people::initialize(&mut w);
     for key in ["sergei_korolev", "carl_sagan"] {
         let (person, d) = individuals().find(|(_, d)| d.key == key).unwrap();
-        w.great_people_mut().current[d.class as usize]
-            .as_mut()
-            .unwrap()
-            .person = person;
+        w.set_great_person_individual(d.class, person);
         let cost = w.state().great_people().offer(d.class).unwrap().cost;
         w.change_person_points(A, d.class, cost * 100);
     }

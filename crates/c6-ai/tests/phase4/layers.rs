@@ -171,7 +171,7 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                         .find(|b| b.key == "monastic_isolation")
                         .unwrap()
                         .id;
-                    w.edit_religion(faith, |r| r.enhancer = Some(enhancer));
+                    w.set_religion_belief(faith, c6_rules::BeliefKind::Enhancer, Some(enhancer));
                 }
                 // Prevent a tied conversion at home ending the match before condemnation.
                 w.edit_city(home, |c| c.add_religion_pressure(own, 50));

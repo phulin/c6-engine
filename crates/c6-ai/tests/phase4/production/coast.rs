@@ -27,18 +27,8 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
         };
     }
     {
-        w.edit_climate(|climate| {
-            climate.phase = phase;
-            climate.map_size = Some(MapSize::Duel);
-            climate.account_mut(A).fuels.push(Fuel {
-                resource: ResourceKind::Coal,
-                total: Consumption {
-                    raw_q8: 256000,
-                    weighted_q8: 256000,
-                },
-                turn: Default::default(),
-            });
-        });
+        w.set_climate_fixture(phase, Some(MapSize::Duel), 0);
+        w.add_carbon_fuel(A, Fuel {resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
     };
     city
 }
@@ -64,7 +54,7 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
             w.set_terrain(plot(x), Terrain::Ocean, false);
             w.set_feature(plot(x), Feature::Ice);
         }
-        w.edit_climate(|climate| climate.melting_ice.push((plot(6), 1)));
+        w.add_melting_ice(plot(6), 1);
         w.set_route(plot(3), RouteTier::Railroad);
         w.set_improvement(plot(3), ImprovementKind::Farm);
         spawn(w, A, UnitKind::Builder, 3)

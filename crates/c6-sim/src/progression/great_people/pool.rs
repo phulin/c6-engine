@@ -98,11 +98,7 @@ pub fn initialize(w: &mut WorldMut<'_>) {
     for class in Class::TIMELINE {
         current[class as usize] = draw(w, class, start, false);
     }
-    {
-        let g = w.great_people_mut();
-        g.current = current;
-        g.initialized = true;
-    };
+    w.set_great_person_offers(current);
 }
 
 pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(PlayerId, UnitId)>) {
@@ -114,14 +110,11 @@ pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(Pla
         turn: w.state().turn(),
         recipient,
     };
-    {
-        let g = w.great_people_mut();
-        g.past.push(entry);
-        g.current[def.class as usize] = None;
-    };
+    w.record_great_person_past(entry);
+    w.set_great_person_offer(def.class, None);
     let min = w.state().world_era().max(def.era);
     let next = draw(w, def.class, min, false);
-    w.great_people_mut().current[def.class as usize] = next;
+    w.set_great_person_offer(def.class, next);
 }
 
 // Arabia receives the last Prophet once the outstanding offer fills the cap.
@@ -150,7 +143,7 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
     } else if s.start_era() < Era::Industrial
         && let Some(offer) = draw(w, class, Era::Ancient, true)
     {
-        w.great_people_mut().current[class as usize] = Some(offer);
+        w.set_great_person_offer(class, Some(offer));
         grant(w, actor, offer, Recruitment::Points);
     }
 }
@@ -194,7 +187,7 @@ mod tests {
         let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
+        w.set_climate_map_size(Some(MapSize::Duel));
         initialize(&mut w);
         let keys = |s: &GameState| {
             Class::TIMELINE.map(|class| {

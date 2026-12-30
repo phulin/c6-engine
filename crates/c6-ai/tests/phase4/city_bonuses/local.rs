@@ -208,9 +208,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         };
         let local = economy::city_yields(r, w.state(), home).culture;
         for n in 0..20 {
-            w.great_people_mut()
-                .past
-                .push(c6_sim::state::great_people::Past {
+            w.record_great_person_past(c6_sim::state::great_people::Past {
                     cost: 0,
                     person: c6_rules::great_people::IndividualId(n),
                     turn: 1,

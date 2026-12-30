@@ -60,8 +60,7 @@ fn slot(city: CityId, building: BuildingKind, index: u8) -> Slot {
     }
 }
 fn relic(w: &mut WorldMut<'_>, city: CityId, id: u8) -> WorkIdentity {
-    w.edit_works(city, |v| {
-        v.push(Work {
+    w.insert_work(Work {
             slot: slot(city, BuildingKind::Palace, 0),
             authorship: None,
             relic: Some(id),
@@ -69,16 +68,14 @@ fn relic(w: &mut WorldMut<'_>, city: CityId, id: u8) -> WorkIdentity {
             kind: WorkKind::Relic,
             creator: UnitId::NONE,
             movable_on: 0,
-        })
-    });
+        });
     WorkIdentity::Relic(id)
 }
 fn authored(w: &mut WorldMut<'_>, at: Slot, name: &str, i: u8) -> WorkIdentity {
     let person = individuals().find(|(_, p)| p.key == name).unwrap().0;
     let id = WorkId { person, ordinal: i };
     let owner = w.state().cities().get(at.city).unwrap().owner;
-    w.edit_works(at.city, |v| {
-        v.push(Work {
+    w.insert_work(Work {
             slot: at,
             authorship: Some(Authorship {
                 id,
@@ -90,8 +87,7 @@ fn authored(w: &mut WorldMut<'_>, at: Slot, name: &str, i: u8) -> WorkIdentity {
             kind: id.object().unwrap().kind(),
             creator: UnitId::NONE,
             movable_on: 11,
-        })
-    });
+        });
     WorkIdentity::Authored(id)
 }
 fn city_payment(id: CityId) -> Payment {
@@ -313,14 +309,12 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
             slot: slot(a, museum, 0),
             movable_on: 0,
         };
-        w.edit_works(a, |v| v.push(work));
-        w.archaeology_mut()
-            .excavations
-            .push(c6_sim::state::archaeology::Excavation {
-                artifact,
-                excavator: A,
-                citizen: c6_sim::state::intelligence::CitizenId(24),
-            });
+        w.insert_work(work);
+        w.record_archaeology_excavation(c6_sim::state::archaeology::Excavation {
+            artifact,
+            excavator: A,
+            citizen: c6_sim::state::intelligence::CitizenId(24),
+        });
         (b, work.identity().unwrap(), artifact)
     });
     reject(&mut sim, A, propose(C, works(&[item])));

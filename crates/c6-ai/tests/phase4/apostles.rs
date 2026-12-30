@@ -349,7 +349,7 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
         let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
         let majority =
             apply_found_religion(w, A, prophet, home, belief("tithe"), belief("work_ethic"));
-        w.edit_religion(majority, |r| r.enhancer = Some(belief("holy_waters")));
+        w.set_religion_belief(majority, c6_rules::BeliefKind::Enhancer, Some(belief("holy_waters")));
         let prophet = spawn(w, B, UnitKind::GreatProphet, 18);
         let minority = apply_found_religion(
             w,

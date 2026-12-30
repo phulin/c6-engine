@@ -25,7 +25,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         industrial(w, home);
         w.add_city_building(home, BuildingKind::Factory);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
+        w.set_climate_map_size(Some(MapSize::Duel));
         for (owner, city) in [(A, home), (B, other)] {
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {

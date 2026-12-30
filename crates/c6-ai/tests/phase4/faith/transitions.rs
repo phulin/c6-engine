@@ -178,7 +178,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 },
             );
             let faith = register(w, A, home);
-            w.edit_religion(faith, |f| f.founder_belief = belief("religious_unity"));
+            w.set_religion_belief(faith, c6_rules::BeliefKind::Founder, Some(belief("religious_unity")));
             w.edit_city(relay, |c| c.found_religion(faith));
             w.edit_city(jerusalem, |c| c.add_religion_pressure(faith, 48));
             {
@@ -344,7 +344,7 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
             let b = found(w, B, 7);
             let ours = register(w, A, a);
             let theirs = register(w, B, b);
-            w.edit_religion(ours, |rel| rel.follower_belief = belief("warrior_monks"));
+            w.set_religion_belief(ours, c6_rules::BeliefKind::Follower, Some(belief("warrior_monks")));
             let (city, victim, site, faith) = if builder == A {
                 (a, b, 4, theirs)
             } else {
@@ -380,7 +380,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
             w.claim_plot_for_city(b, plot(5));
             let ours = register(w, A, a);
             let theirs = register(w, B, b);
-            w.edit_religion(ours, |rel| rel.enhancer = Some(belief(key)));
+            w.set_religion_belief(ours, c6_rules::BeliefKind::Enhancer, Some(belief(key)));
             w.edit_city(b, |c| c.found_religion(ours));
             (
                 spawn(w, A, UnitKind::Warrior, if home { 4 } else { 5 }),

@@ -95,7 +95,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
+        w.set_climate_map_size(Some(MapSize::Duel));
         w.set_faith(A, 77499);
         w.set_faith(B, 77498);
     });

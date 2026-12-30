@@ -167,9 +167,7 @@ fn destroy_buildings(w: &mut WorldMut<'_>, city: CityId, plot: c6_core::PlotId) 
             // collections. A noncombat transfer only clears its location.
             crate::diplomacy::agendas::structure(w, city);
             w.remove_city_building(city, b.kind);
-            w.edit_works(city, |works| {
-                works.retain(|work| work.slot.venue != crate::state::works::Venue::Building(b.kind))
-            });
+            w.remove_works_in_venue(city, crate::state::works::Venue::Building(b.kind));
         } else if center && b.outer_defense_hp > 0 {
             crate::diplomacy::agendas::structure(w, city);
             w.remove_city_building(city, b.kind);

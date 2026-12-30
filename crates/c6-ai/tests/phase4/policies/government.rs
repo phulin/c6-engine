@@ -508,8 +508,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     .unwrap();
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .great_people_mut()
-        .current[c6_rules::GreatPersonClass::Scientist as usize] = None;
+        .set_great_person_offer(c6_rules::GreatPersonClass::Scientist, None);
     let mut sim = Simulator::from_snapshot(s);
     assert!(
         !PlayerView::from_simulator(&sim, A)

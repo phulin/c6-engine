@@ -486,10 +486,7 @@ fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> 
 }
 
 fn claim(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
-    w.great_people_mut().current[class as usize]
-        .as_mut()
-        .unwrap()
-        .claimant = Some(actor);
+    w.claim_great_person_offer(class, actor);
     if w.state()
         .players()
         .get(actor)
@@ -539,7 +536,7 @@ fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer, f
     offer.claimant = None;
     offer.passed.insert(actor.index());
     offer.cost -= fee;
-    w.great_people_mut().current[class as usize] = Some(offer);
+    w.set_great_person_offer(class, Some(offer));
     w.change_person_points(actor, class, -100 * fee);
     if let Some(other) = highest(rules, w.state(), class, offer) {
         claim(w, other, class, offer);

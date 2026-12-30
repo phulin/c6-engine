@@ -138,8 +138,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
                 plot: plot(4),
             },
         );
-        w.edit_works(city, |v| {
-            v.push(Work {
+        w.insert_work(Work {
                 slot: Slot {
                     city,
                     venue: Venue::Building(BuildingKind::Palace),
@@ -151,8 +150,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
                 kind: WorkKind::Relic,
                 creator: UnitId::NONE,
                 movable_on: 0,
-            })
-        });
+            });
         city
     });
     let s = sim.state();

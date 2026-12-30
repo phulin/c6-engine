@@ -675,7 +675,7 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
         let mut filled = w.state().cities().get(target).unwrap().works[0];
         filled.slot.city = home;
         filled.creator = UnitId::new(99);
-        w.edit_works(home, |works| works.push(filled));
+        w.insert_work(filled);
         let first = found(&mut w, A, 6);
         let last = found(&mut w, A, 10);
         w.transfer_city(first, B);

@@ -266,7 +266,7 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 16);
-        w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
+        w.set_climate_map_size(Some(MapSize::Duel));
         w.set_leader(B, Some(Leader::Saladin));
         w.set_gold(A, 110000);
     });

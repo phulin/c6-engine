@@ -459,7 +459,7 @@ fn record_event(
             city_name: state.city_at_plot(plot).map(|(_, city)| city.name.clone()),
             era_score: points + bonus,
         };
-        world.great_people_mut().moments.push((actor, item));
+        world.record_recruitment_moment(actor, item);
         quests::award(world, actor, crate::state::EraQuest::GreatPerson);
     }
 }

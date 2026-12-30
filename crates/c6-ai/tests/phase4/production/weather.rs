@@ -195,7 +195,7 @@ fn category_five_hurricane_spares_japanese_units() {
 fn late_drought_removes_guaranteed_whole_yields_and_rolls_the_fraction() {
     let (mut sim, _) = prepared(|w, _| {
         isolate(w, plot(3));
-        w.edit_climate(|climate| climate.phase = 7);
+        w.set_climate_phase(7);
         w.add_fertility(plot(3), Yields::whole(3, 0, 0, 0, 0, 0));
     });
     let d = roll_round(&mut sim, |rng| {

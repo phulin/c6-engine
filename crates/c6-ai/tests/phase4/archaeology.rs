@@ -21,7 +21,7 @@ fn site(w: &mut WorldMut<'_>, x: u32, actor: PlayerId, water: bool) {
         w.set_terrain(plot(x), Terrain::Coast, false);
     }
     w.set_resource(plot(x), if water { d.shipwreck } else { d.antiquity });
-    w.archaeology_mut().sites.push(Record {
+    w.insert_archaeology_site(Record {
         plot: plot(x),
         actor,
         opponent: Some((B, Era::Ancient)),
@@ -516,7 +516,7 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     w.set_diplomatic_favor(B, 30);
     w.set_diplomatic_favor(C, 30);
     w.set_turn(10);
-    w.archaeology_mut().sites.retain(|s| s.plot != plot(13));
+    w.remove_archaeology_site(plot(13));
     w.set_terrain(plot(13), Terrain::Grassland, false);
     site(&mut w, 13, C, false);
     let mut sim = Simulator::from_snapshot(state);

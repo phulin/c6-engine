@@ -78,21 +78,19 @@ pub(super) fn deliver(w: &mut WorldMut<'_>, actor: PlayerId, work: Work) -> bool
         })
         .map(|w| w.slot)
     {
-        w.edit_works(slot.city, |items| items.retain(|item| item.slot != slot));
+        w.remove_work(slot);
     }
     if let Some(slot) = w.state().players().get(actor).and_then(|p| {
         p.cities_in_slot_order()
             .find_map(|id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
     }) {
-        w.edit_works(slot.city, |items| items.push(Work { slot, ..work }));
+        w.insert_work(Work { slot, ..work });
         inspire_if_themed(w, slot);
     }
     true
 }
 
 fn move_work(w: &mut WorldMut<'_>, work: Work, slot: Slot) {
-    w.edit_works(work.slot.city, |works| {
-        works.retain(|item| item.slot != work.slot)
-    });
-    w.edit_works(slot.city, |works| works.push(Work { slot, ..work }));
+    w.remove_work(work.slot);
+    w.insert_work(Work { slot, ..work });
 }

@@ -178,7 +178,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
                 w.set_leader(A, Some(Leader::Cleopatra));
             }
             w.set_improvement(plot(3), ImprovementKind::Farm);
-            w.edit_climate(|climate| climate.phase = 4);
+            w.set_climate_phase(4);
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) < 26).unwrap();
         assert_eq!(d.mitigated, !breached);
@@ -345,17 +345,8 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
         {
-            w.edit_climate(|c| {
-                c.map_size = Some(MapSize::Duel);
-                c.account_mut(A).fuels.push(Fuel {
-                    resource: ResourceKind::Coal,
-                    total: Consumption {
-                        raw_q8: 256000,
-                        weighted_q8: 256000,
-                    },
-                    turn: Default::default(),
-                });
-            });
+            w.set_climate_map_size(Some(MapSize::Duel));
+            w.add_carbon_fuel(A, Fuel{resource:ResourceKind::Coal,total:Consumption{raw_q8:256000,weighted_q8:256000},turn:Default::default()});
         };
     });
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) < 52), None);

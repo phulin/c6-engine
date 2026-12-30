@@ -30,7 +30,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
 
 fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {
     plant(w, city, BuildingKind::NuclearPowerPlant, 3);
-    w.edit_climate(|climate| climate.disasters.reactors[0].age = age);
+    w.set_reactor_ages(age);
 }
 
 fn project(create: Option<BuildingKind>) -> ProductionItem {
@@ -213,7 +213,7 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
     let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 27);
-        w.edit_climate(|climate| climate.disasters.reactors[0].last_accident_turn = Some(1));
+        w.set_reactor_accident_turn(0, Some(1));
         w.pillage_building(city, BuildingKind::NuclearPowerPlant);
         city
     });
@@ -257,11 +257,7 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
             plant(w, other, BuildingKind::NuclearPowerPlant, 16);
             plant(w, city, BuildingKind::NuclearPowerPlant, 3);
             {
-                w.edit_climate(|c| {
-                    for site in &mut c.disasters.reactors {
-                        site.age = 21;
-                    }
-                })
+                w.set_reactor_ages(21)
             };
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) == ticket).unwrap();

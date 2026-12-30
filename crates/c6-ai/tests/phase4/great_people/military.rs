@@ -583,9 +583,7 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         .find(|(_, d)| d.key == "gaius_duilius")
         .unwrap()
         .0;
-    w.great_people_mut()
-        .past
-        .push(c6_sim::state::great_people::Past {
+    w.record_great_person_past(c6_sim::state::great_people::Past {
             cost: 0,
             person,
             turn: 1,
@@ -752,10 +750,7 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.great_people_mut().current[G::General as usize]
-            .as_mut()
-            .unwrap()
-            .person = person;
+        w.set_great_person_individual(G::General, person);
         let cost = w.state().great_people().offer(G::General).unwrap().cost;
         w.change_person_points(A, G::General, cost * 100);
         let mut branch = Simulator::from_snapshot(s);

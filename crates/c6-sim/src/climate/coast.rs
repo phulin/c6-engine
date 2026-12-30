@@ -116,17 +116,7 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
     if changed_terrain {
         w.recompute_fresh_water();
     }
-    let mut melt = Vec::new();
-    {
-        w.edit_climate(|c| {
-            c.melting_ice.retain(|&(p, loss)| {
-                if phase == loss {
-                    melt.push(p);
-                }
-                phase != loss
-            })
-        })
-    };
+    let melt = w.melt_ice(phase);
     for p in melt {
         if w.state().board().feature(p) == Feature::Ice {
             w.set_feature(p, Feature::None);

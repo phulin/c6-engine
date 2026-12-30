@@ -65,16 +65,7 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
         effects(w, &mut record);
     }
     {
-        w.edit_climate(|c| {
-            let d = &mut c.disasters;
-            if let Some(location) = location {
-                d.locations.push((d.history.len(), location));
-            }
-            if p.is_some() && source != Source::MeteorShower {
-                d.active_fires.push(d.history.len());
-            }
-            d.history.push(record);
-        });
+        w.record_disaster(record, location, p.is_some() && source != Source::MeteorShower);
     };
 }
 
@@ -134,10 +125,7 @@ pub(super) fn resume_fires(w: &mut WorldMut<'_>, damage: &mut super::reports::Fi
     }
     if expired {
         {
-            w.edit_climate(|c| {
-                let d = &mut c.disasters;
-                d.active_fires.retain(|&idx| d.history[idx].end_turn > turn);
-            });
+            w.expire_fires(turn);
         };
     }
 }

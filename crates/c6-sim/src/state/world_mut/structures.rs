@@ -47,11 +47,9 @@ impl WorldMut<'_> {
             turn,
             source,
         });
-        self.edit_works(slot.city, |works| {
-            // GetFreeSlot returns a row-relative index. AddGreatWorkToSlot
-            // writes that index in the first row even after a Palace rebuild.
-            works.retain(|w| w.slot != slot);
-            works.push(crate::state::works::Work {
+        self.replace_work(
+            slot,
+            crate::state::works::Work {
                 authorship: None,
                 kind: c6_rules::WorkKind::Relic,
                 relic: Some(index),
@@ -59,8 +57,8 @@ impl WorldMut<'_> {
                 creator,
                 slot,
                 movable_on: turn,
-            })
-        });
+            },
+        );
     }
 
     /// Adjust the stored build allowance. Great People keep their
@@ -428,16 +426,7 @@ impl WorldMut<'_> {
             || gp.extra_air_slot == Some(id)
             || gp.adjacency_tourism.contains(&id)
         {
-            {
-                let gp = self.great_people_mut();
-                gp.adjacency_tourism.retain(|&site| site != id);
-                if gp.holy_science == Some(id) {
-                    gp.holy_science = None;
-                }
-                if gp.extra_air_slot == Some(id) {
-                    gp.extra_air_slot = None;
-                }
-            };
+            self.remove_district_grants(id);
         }
     }
 
@@ -795,7 +784,7 @@ impl WorldMut<'_> {
         self.runtime.changes.supply_changed = true;
         self.structure_changed(id);
         self.plot_changed(plot, true);
-        self.edit_works(id, |works| works.retain(|work| work.slot.venue != venue));
+        self.remove_works_in_venue(id, venue);
     }
 
     pub fn complete_wonder(&mut self, kind: WonderKind, city_id: CityId, plot: PlotId) {

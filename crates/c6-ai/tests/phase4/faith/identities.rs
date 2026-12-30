@@ -11,9 +11,7 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_climate(|edit_climate| {
-            edit_climate.map_size = Some(c6_sim::state::climate::MapSize::Duel)
-        });
+        w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
         [
             (A, 2, BeliefId::GodOfCraftsmen),
             (B, 18, BeliefId::FertilityRites),
@@ -470,9 +468,7 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
         {
             w.set_unit_movement_start(guard, c6_core::MovementPoints::from_whole(1))
         };
-        w.great_people_mut()
-            .past
-            .push(c6_sim::state::great_people::Past {
+        w.record_great_person_past(c6_sim::state::great_people::Past {
                 person,
                 cost: 60,
                 turn: 25,

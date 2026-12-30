@@ -288,8 +288,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
     use c6_sim::state::works::{Slot, Venue, Work};
     let r = stock_rules();
     let (sim, city) = pair(|w, home, _| {
-        w.edit_works(home, |works| {
-            works.push(Work {
+        w.insert_work(Work {
                 authorship: None,
                 relic: None,
                 artifact: None,
@@ -301,8 +300,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
                     index: 0,
                 },
                 movable_on: 0,
-            })
-        });
+            });
         {
             w.set_government(A, GovernmentKind::Autocracy);
             w.add_active_policy(A, PolicyKind::Discipline);

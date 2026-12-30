@@ -35,10 +35,7 @@ pub(super) fn setup(
             );
         }
         great_people::initialize(w);
-        w.great_people_mut().current[class as usize]
-            .as_mut()
-            .unwrap()
-            .person = person;
+        w.set_great_person_individual(class, person);
         let cost = w.state().great_people().offer(class).unwrap().cost;
         w.change_person_points(A, class, cost * 100);
         extra(w, city);

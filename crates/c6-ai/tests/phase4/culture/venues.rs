@@ -47,8 +47,7 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
             (WorkKind::Writing, BuildingKind::Amphitheater),
             (WorkKind::Relic, BuildingKind::Palace),
         ] {
-            w.edit_works(city, |v| {
-                v.push(Work {
+            w.insert_work(Work {
                     authorship: None,
                     artifact: None,
                     relic: (kind == WorkKind::Relic).then_some(0),
@@ -60,8 +59,7 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
                         index: 0,
                     },
                     movable_on: 0,
-                })
-            });
+                });
         }
         assert_eq!(income(w), 14);
         w.grant_tech(A, TechKind::Printing);

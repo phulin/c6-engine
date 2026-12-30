@@ -4,6 +4,11 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod archaeology_ops;
+mod great_people_ops;
+mod climate_ops;
+mod religion_ops;
+mod works_ops;
 mod scenarios_ops;
 mod unit_ops;
 mod sight_ops;
@@ -374,26 +379,6 @@ impl<'a> WorldMut<'a> {
         for plot in park.plots {
             self.plot_changed(plot, true);
         }
-    }
-
-    pub fn edit_works(
-        &mut self,
-        city: CityId,
-        edit: impl FnOnce(&mut Vec<crate::state::works::Work>),
-    ) {
-        let Some(c) = self.state.cities.get_mut(city) else {
-            return;
-        };
-        edit(&mut c.works);
-        for work in &c.works {
-            if let c6_rules::WorkKind::Product(k, i) = work.kind {
-                self.state.created_products[k as usize] |= 1 << i;
-            }
-            if let Some(relic) = work.relic {
-                self.state.created_relics.insert(relic as usize);
-            }
-        }
-        self.state.refresh_city(city);
     }
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
@@ -875,16 +860,6 @@ impl<'a> WorldMut<'a> {
             );
         }
         id
-    }
-
-    pub fn edit_religion(&mut self, id: ReligionId, change: impl FnOnce(&mut Religion)) {
-        if let Some(religion) = self.state.religions.get_mut(id) {
-            change(religion);
-            if let Some(p) = self.state.players.get_mut(religion.founder) {
-                religion.update_order(&mut p.religion_progress.belief_order);
-            }
-        }
-        self.state.refresh_bonuses();
     }
 
     // --- Diplomacy ---

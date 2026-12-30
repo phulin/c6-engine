@@ -1,12 +1,7 @@
 use super::*;
-use crate::state::archaeology::Archaeology;
 use c6_core::BuildingKind;
 
 impl WorldMut<'_> {
-    pub fn archaeology_mut(&mut self) -> &mut Archaeology {
-        &mut self.state.archaeology
-    }
-
     pub(super) fn end_assignments(&mut self, city: CityId, building: Option<BuildingKind>) {
         while let Some(unit) = self
             .state
@@ -29,7 +24,7 @@ impl WorldMut<'_> {
             .iter()
             .position(|a| a.unit == unit)
         {
-            self.archaeology_mut().assignments.remove(i);
+            self.state.archaeology.assignments.remove(i);
         }
     }
 }

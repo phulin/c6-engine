@@ -144,7 +144,7 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
 fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion_grants() {
     let r = stock_rules();
     let (mut sim, (city, faith)) = position(|w, _, china, ours, theirs| {
-        w.edit_religion(ours, |f| f.enhancer = Some(belief("holy_order")));
+        w.set_religion_belief(ours, c6_rules::BeliefKind::Enhancer, Some(belief("holy_order")));
         // Both capitals fell. Keep Qin alive and neither player in control
         // of all original capitals through the second order.
         let rome = w.state().religions().get(ours).unwrap().holy_city;
@@ -280,9 +280,7 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
                 w.grant_unit_promotion(victim, promotion("martyr").index());
             };
             let unit = spawn_at(w, barb, UnitKind::Warrior, SITE);
-            w.edit_religion(if isolated { theirs } else { ours }, |f| {
-                f.enhancer = Some(belief("monastic_isolation"))
-            });
+            w.set_religion_belief(if isolated { theirs } else { ours }, c6_rules::BeliefKind::Enhancer, Some(belief("monastic_isolation")));
             w.edit_city(city, |c| c.add_religion_pressure(theirs, 150));
             w.set_active_player(barb);
             (unit, victim, city, ours, theirs)

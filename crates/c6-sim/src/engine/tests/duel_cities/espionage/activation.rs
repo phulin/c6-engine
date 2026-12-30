@@ -601,17 +601,8 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
     {
-        w.edit_climate(|c| {
-            let history = c.disasters.history.len();
-            c.disasters.history.push(event);
-            c.disasters.storms.push(Storm {
-                history,
-                active: true,
-                turn_end_plots: vec![plot],
-                affected: vec![],
-                name: None,
-            });
-        });
+        let history = w.add_disaster_history(event);
+        w.add_storm_record(Storm {history,active:true,turn_end_plots:vec![plot],affected:vec![],name:None});
     };
     let sim = activate(state, ROME);
     let state = sim.state();

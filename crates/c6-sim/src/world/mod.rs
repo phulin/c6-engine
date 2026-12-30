@@ -212,7 +212,7 @@ pub fn generate(
     crate::progression::research::initialize(&mut world);
     world.initialize_first_impressions(usize::from(cfg.major_players) + roster.len());
 
-    world.edit_climate(|climate| climate.map_size = stock.map(|(size, _)| size));
+    world.set_climate_map_size(stock.map(|(size, _)| size));
     let plot_count = world.state().board().plot_count();
     let w = width as i32;
     let h = height as i32;
@@ -496,9 +496,7 @@ pub(crate) fn populate_map(
     assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
     crate::progression::research::initialize(world);
     world.initialize_first_impressions(starts.len());
-    world.edit_climate(|climate| {
-        climate.map_size = cfg.profile.stock_selection().map(|(size, _)| size)
-    });
+    world.set_climate_map_size(cfg.profile.stock_selection().map(|(size, _)| size));
     world.recompute_fresh_water();
     coast::mark_lowlands(world);
     populate(world, cfg, setup, &roster, starts);

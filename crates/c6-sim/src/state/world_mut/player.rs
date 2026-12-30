@@ -34,10 +34,6 @@ impl WorldMut<'_> {
         }
     }
 
-    pub fn great_people_mut(&mut self) -> &mut crate::state::great_people::GreatPeople {
-        &mut self.state.great_people
-    }
-
     pub fn change_person_points(
         &mut self,
         player: PlayerId,

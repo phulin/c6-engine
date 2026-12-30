@@ -1,7 +1,7 @@
 //! XP2 city transfers rebuild the new owner's districts and buildings from
 //! completed sites, retaining each surviving site's damage and original price.
 use crate::WorldMut;
-use crate::state::{Player, PlayerKind, works::Work};
+use crate::state::{Player, PlayerKind};
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId};
 use c6_rules::{CompiledRules, DistrictRole};
 
@@ -187,23 +187,17 @@ fn relocate(w: &mut WorldMut<'_>, from: CityId, building: BuildingKind, targets:
     {
         return;
     }
-    let mut moving = Vec::<Work>::new();
-    w.edit_works(from, |works| {
-        works.retain(|work| {
-            if work.slot.venue != crate::state::works::Venue::Building(building) {
-                return true;
-            }
-            moving.push(*work);
-            false
-        })
-    });
+    let mut moving = w.remove_works_in_venue(
+        from,
+        crate::state::works::Venue::Building(building),
+    );
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
         if let Some(slot) = targets.iter().find_map(|&id| {
             crate::progression::works::vacancy(rules, w.state(), w.state().cities().get(id)?, work)
         }) {
             work.slot = slot;
-            w.edit_works(slot.city, |works| works.push(work));
+            w.insert_work(work);
             crate::progression::works::inspire_if_themed(w, slot);
         }
     }

@@ -47,11 +47,8 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
         assert_eq!([score(w, A), score(w, B)], [2, 1]);
         let first = establish(w, A, a);
         let other = establish(w, B, b);
-        w.edit_religion(first, |r| {
-            r.enhancer = Some(belief("scripture"));
-            r.worship = Some(belief("mosque"));
-        });
-        w.edit_religion(other, |r| r.enhancer = Some(belief("holy_order")));
+        w.set_religion_belief(first, c6_rules::BeliefKind::Enhancer, Some(belief("scripture"))); w.set_religion_belief(first, c6_rules::BeliefKind::Worship, Some(belief("mosque")));
+        w.set_religion_belief(other, c6_rules::BeliefKind::Enhancer, Some(belief("holy_order")));
         w.set_active_player(B);
         let u = spawn(w, B, UnitKind::Apostle, 17);
         w.set_unit_religion(u, Some(other));

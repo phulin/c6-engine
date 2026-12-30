@@ -150,8 +150,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
     w.set_resource(plot(9), ResourceKind::Wine);
     let mut stale = state.clone();
     stale
-        .world_mut(&mut context)
-        .edit_works(city, |v| v.clear());
+        .world_mut(&mut context).clear_works(city);
     reject(&mut Simulator::from_snapshot(stale), B, accept(A));
     let mut sim = Simulator::from_snapshot(state);
     replay(&mut sim, B, Command::Deal(AcceptOffer { proposal }));

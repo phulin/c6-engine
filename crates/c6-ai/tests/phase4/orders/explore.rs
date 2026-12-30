@@ -240,21 +240,11 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
         human(w);
         spawn(w, A, UnitKind::Scout, 4);
         w.set_plot_discovered(A, c6_core::PlotId::new((3 * 24 + 12) as u32), true);
-        w.edit_climate(|c| {
-            let d = &mut c.disasters;
-            for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
-                let mut e = Occurrence::new(1, source, Severity::Major, plot(x));
-                e.end_turn = 4;
-                d.storms.push(Storm {
-                    history: d.history.len(),
-                    active: true,
-                    turn_end_plots: vec![e.plot],
-                    affected: vec![],
-                    name: None,
-                });
-                d.history.push(e);
-            }
-        });
+        for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
+            let mut event=Occurrence::new(1,source,Severity::Major,plot(x));event.end_turn=4;
+            let history=w.add_disaster_history(event);
+            w.add_storm_record(Storm{history,active:true,turn_end_plots:vec![event.plot],affected:vec![],name:None});
+        }
     });
     for s in [&sim, &restore(&sim)] {
         let v = view(s);

@@ -108,9 +108,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
             .find(|(_, d)| d.key == "sun_tzu")
             .unwrap()
             .0;
-        w.great_people_mut()
-            .past
-            .push(c6_sim::state::great_people::Past {
+        w.record_great_person_past(c6_sim::state::great_people::Past {
                 cost: 0,
                 person,
                 turn: 1,
