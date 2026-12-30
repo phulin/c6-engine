@@ -50,7 +50,7 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
                 .push((g, city, g.turns_to_establish() - u8::from(!established)));
         });
     }
-    *w.gameplay_rng() = roll_seed(196..216);
+    w.set_gameplay_rng(roll_seed(196..216));
     let mut sim = advance(state, 8);
     sim.execute(A, operate(Mission::BreachDam)).unwrap();
     (sim, city)
@@ -181,7 +181,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
                 w.edit_player_facts(B, |facts| facts.techs.insert(k.index()));
             }
         }
-        *w.gameplay_rng() = roll_seed(196..216);
+        w.set_gameplay_rng(roll_seed(196..216));
         let mut sim = Simulator::from_snapshot(prepared);
         sim.execute(A, operate(Mission::StealTechBoost)).unwrap();
         let mut lost = sim.snapshot();
@@ -216,7 +216,7 @@ fn siphon_mission() -> (Simulator, CityId) {
         },
     );
     w.edit_player(B, |player| player.set_gold(0));
-    *w.gameplay_rng() = roll_seed(196..216);
+    w.set_gameplay_rng(roll_seed(196..216));
     let mut sim = advance(state, 8);
     sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
     (sim, city)
@@ -331,15 +331,18 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let sim = advance(sim.snapshot(), 15);
     let mut s = sim.snapshot();
     // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
-    *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() = (0..10000)
-        .map(c6_core::StockRng::from_seed)
-        .find(|rng| {
-            let mut r = rng.clone();
-            (108..135).contains(&r.below(216))
-                && r.below(3) > 0
-                && (135..160).contains(&r.below(216))
-        })
-        .unwrap();
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_gameplay_rng(
+            (0..10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|rng| {
+                    let mut r = rng.clone();
+                    (108..135).contains(&r.below(216))
+                        && r.below(3) > 0
+                        && (135..160).contains(&r.below(216))
+                })
+                .unwrap(),
+        );
     let mut sim = advance(s, 16);
     let before = sim.snapshot();
     let gold = before.players().get(A).unwrap().gold;
@@ -415,18 +418,18 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(160..181);
+        .set_gameplay_rng(roll_seed(160..181));
     let sim = advance(state, 16);
     assert_eq!(sim.state().cities().get(city).unwrap().works.len(), 3);
     assert!(sim.state().cities().get(home).unwrap().works.is_empty());
     for (range, escaped) in [(181..196, true), (108..135, false)] {
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        *restored
+        restored
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = escape_seed(range);
+            .set_gameplay_rng(escape_seed(range));
         let mut after = Simulator::from_snapshot(restored);
         after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         assert_eq!(
@@ -448,14 +451,14 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
     let (mut sim, home, _) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(81..108);
+        .set_gameplay_rng(roll_seed(81..108));
     let sim = advance(state, 16);
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = escape_seed(181..196);
+        .set_gameplay_rng(escape_seed(181..196));
     let mut after = Simulator::from_snapshot(state);
     after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert_eq!(
@@ -477,9 +480,9 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(135..160);
+        .set_gameplay_rng(roll_seed(135..160));
     let sim = advance(state, 16);
     assert!(
         !sim.state()
@@ -489,9 +492,9 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .has_operating_building(BuildingKind::Factory)
     );
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = escape_seed(135..160);
+        .set_gameplay_rng(escape_seed(135..160));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert_eq!(
@@ -542,13 +545,15 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(A);
-        *w.gameplay_rng() = roll_seed(range);
+        w.set_gameplay_rng(roll_seed(range));
         let after = advance(state, 16);
         let after = if direct {
             after
         } else {
             let mut state = after.snapshot();
-            *state.world_mut(&mut context).gameplay_rng() = escape_seed(81..108);
+            state
+                .world_mut(&mut context)
+                .set_gameplay_rng(escape_seed(81..108));
             let mut host = Simulator::from_snapshot(state);
             host.execute(A, escape(DistrictKind::CityCenter)).unwrap();
             host
@@ -565,9 +570,9 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(160..181);
+        .set_gameplay_rng(roll_seed(160..181));
     let sim = advance(state, 16);
     for reason in 0..3 {
         let mut state = sim.snapshot();
@@ -662,7 +667,8 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    *s.world_mut(&mut context).gameplay_rng() = roll_seed(160..181);
+    s.world_mut(&mut context)
+        .set_gameplay_rng(roll_seed(160..181));
     let sim = advance(s, 16);
     for storage in [false, true] {
         let mut s: GameState =
@@ -681,7 +687,7 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
                 w.add_city_building(city, BuildingKind::Amphitheater);
             }
         }
-        *w.gameplay_rng() = escape_seed(181..196);
+        w.set_gameplay_rng(escape_seed(181..196));
         let mut after = Simulator::from_snapshot(s);
         after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         let state = after.state();

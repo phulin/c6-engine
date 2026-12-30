@@ -68,13 +68,15 @@ fn concert_at(s: &mut GameState, plot: PlotId) -> UnitId {
     spawn_unit(&mut w, ROME, band(), plot, None)
 }
 fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
-    *w.gameplay_rng() = (0..)
-        .map(StockRng::from_seed)
-        .find(|&rng| {
-            let mut copy = rng;
-            copy.below(bound) == draw
-        })
-        .unwrap();
+    w.set_gameplay_rng(
+        (0..)
+            .map(StockRng::from_seed)
+            .find(|&rng| {
+                let mut copy = rng;
+                copy.below(bound) == draw
+            })
+            .unwrap(),
+    );
 }
 
 #[test]

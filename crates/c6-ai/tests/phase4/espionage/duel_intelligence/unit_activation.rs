@@ -216,13 +216,15 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             spy.promotions.insert(promotion.index());
         });
         w.add_spy_sources(actor, host, city, 40);
-        *w.gameplay_rng() = (0..10000)
-            .map(c6_core::StockRng::from_seed)
-            .find(|&seed| {
-                let mut rng = seed;
-                (0..16).all(|_| rng.below(216) >= 56)
-            })
-            .unwrap();
+        w.set_gameplay_rng(
+            (0..10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&seed| {
+                    let mut rng = seed;
+                    (0..16).all(|_| rng.below(216) >= 56)
+                })
+                .unwrap(),
+        );
         let sim = replay(state, actor);
         assert!(
             sim.state()

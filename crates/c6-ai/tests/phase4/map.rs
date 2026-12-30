@@ -157,7 +157,7 @@ fn native_map_stream_starts_at_the_configured_low_word_and_survives_both_save_fo
     ] {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = copy.world_mut(&mut context);
-        assert_eq!(w.map_rng().below(192), expected);
+        assert_eq!(w.draw_map(192), expected);
         assert_eq!(copy.rng().gameplay, state.rng().gameplay);
         assert_eq!(copy.rng().policy, state.rng().policy);
     }

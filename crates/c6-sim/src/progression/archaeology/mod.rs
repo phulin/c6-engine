@@ -172,7 +172,7 @@ pub(crate) fn extract(
             count += 1;
         }
     }
-    let kind = options[w.gameplay_rng().draw_index(count)];
+    let kind = options[w.draw_gameplay_index(count)];
     let artifact = Artifact {
         site,
         kind,

@@ -207,11 +207,11 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     assert_eq!(w.state().turn(), start);
     assert!(start > 2);
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
-    let rng = *w.gameplay_rng();
+    let rng = w.state().rng().gameplay;
     advance(&mut w);
-    assert_eq!(*w.gameplay_rng(), rng);
+    assert_eq!(w.state().rng().gameplay, rng);
     assert_eq!(w.state().climate().phase, 0);
     w.set_turn(start + 1);
     advance(&mut w);
-    assert_ne!(*w.gameplay_rng(), rng);
+    assert_ne!(w.state().rng().gameplay, rng);
 }

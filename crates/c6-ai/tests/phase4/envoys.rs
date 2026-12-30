@@ -312,7 +312,7 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
         }
         w.add_city_building(city, building("chancery"));
         w.edit_spies(A, |agents| agents[0].as_mut().unwrap().rank = rank);
-        *w.gameplay_rng() = roll_seed(range);
+        w.set_gameplay_rng(roll_seed(range));
         let result = advance(s, 16);
         let outcome = result
             .state()

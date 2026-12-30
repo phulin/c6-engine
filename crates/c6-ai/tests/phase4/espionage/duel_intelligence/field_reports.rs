@@ -71,7 +71,9 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
     );
     let mut state = sim.snapshot();
     // A roll of eleven would give an exposed success without the guard.
-    *state.world_mut(&mut context).gameplay_rng() = roll_seed(108..135);
+    state
+        .world_mut(&mut context)
+        .set_gameplay_rng(roll_seed(108..135));
     let sim = advance(state, 16);
     let mut sim = restore(sim.state());
     assert_eq!(

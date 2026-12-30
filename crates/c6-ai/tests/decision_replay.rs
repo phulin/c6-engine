@@ -103,9 +103,9 @@ fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
         cursor.advance();
     }
     assert_ne!(cursor, branch.rng().gameplay);
-    *branch
+    branch
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = cursor;
+        .set_gameplay_rng(cursor);
     let mut other = Simulator::from_snapshot(branch);
     other.validate(actor, decision.command()).unwrap();
     rejected(&mut other, actor, decision.clone());

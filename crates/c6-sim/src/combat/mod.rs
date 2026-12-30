@@ -538,7 +538,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
     let (mut nums, exchange) = simulate(world.as_world(), plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
-    *world.gameplay_rng() = rng;
+    world.set_gameplay_rng(rng);
     let (atk_xp, def_xp) = experience::primary(rules, world.state(), plan, &nums, &exchange);
     // RangedAttackInto forfeits stealth after generating results. Priority
     // targets, air strikes and melee use different entry points. A recon

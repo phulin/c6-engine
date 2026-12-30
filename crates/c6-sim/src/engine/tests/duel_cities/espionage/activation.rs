@@ -256,7 +256,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     w.add_spy_sources(CHINA, ROME, target, turn);
     w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
     w.edit_player(CHINA, |player| player.set_gold(10000));
-    *w.gameplay_rng() = seed(215, 2);
+    w.set_gameplay_rng(seed(215, 2));
     let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
     let balance = state.players().get(CHINA).unwrap().gold_precise();
     let sim = activate(state, CHINA);

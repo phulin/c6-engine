@@ -45,7 +45,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
         for _ in 0..calls {
             rng.advance();
         }
-        *w.gameplay_rng() = rng;
+        w.set_gameplay_rng(rng);
         let mut sim = resume(&s, barb, turn);
         let plan =
             combat::prepare_unit_attack(sim.world(), barb, attacker, AttackMode::Melee, plot)

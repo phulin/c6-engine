@@ -45,7 +45,7 @@ fn draw(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind) -> Option<[Promot
         .collect();
     let mut shuffled = Vec::with_capacity(pool.len());
     while !pool.is_empty() {
-        let index = w.gameplay_rng().below(pool.len() as u32) as usize;
+        let index = w.draw_gameplay(pool.len() as u32) as usize;
         shuffled.push(pool.remove(index));
     }
     let player = w.state().players().get(owner)?;

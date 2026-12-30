@@ -244,7 +244,7 @@ fn lakes(w: &mut WorldMut<'_>, rng: &mut StockRng, mut quota: u8) {
 }
 
 pub(super) fn generate(w: &mut WorldMut<'_>, size: MapSize, script: MapScript) -> Vec<Bank> {
-    let mut rng = *w.map_rng();
+    let mut rng = w.state().rng().map;
     let mut basin = Drainage::new(w);
     basin.rivers(w, &mut rng);
     let count = MapSettings::stock(size).continents;
@@ -257,7 +257,7 @@ pub(super) fn generate(w: &mut WorldMut<'_>, size: MapSize, script: MapScript) -
             _ => count,
         },
     );
-    *w.map_rng() = rng;
+    w.set_map_rng(rng);
     basin.banks
 }
 

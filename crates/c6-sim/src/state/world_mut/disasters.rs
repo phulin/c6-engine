@@ -226,7 +226,7 @@ impl WorldMut<'_> {
             }
         }
         if draws > 0 {
-            let stream = self.gameplay_rng();
+            let stream = &mut self.state.rng.gameplay;
             for _ in 0..draws {
                 stream.advance();
             }

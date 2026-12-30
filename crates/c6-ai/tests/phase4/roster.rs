@@ -41,10 +41,10 @@ fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) ->
     let mut w = control.world_mut(&mut context);
     for _ in 0..shuffles {
         for i in (1..=count).rev() {
-            w.gameplay_rng().below(i as u32);
+            w.draw_gameplay(i as u32);
         }
     }
-    let seed = w.gameplay_rng().seed();
+    let seed = w.state().rng().gameplay.seed();
     c6_sim::progression::research::initialize(&mut w);
     w.initialize_first_impressions(2 + seats(s).len());
     assert_eq!(control.research(), s.research());

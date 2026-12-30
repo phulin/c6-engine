@@ -12,15 +12,17 @@ fn duel(w: &mut WorldMut<'_>) {
 // Fix the combat stream after initial discovery and Great Person draws.
 fn rolls(sim: &mut Simulator, wanted: &[u32]) {
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = (1..100_000)
-        .map(c6_core::StockRng::from_seed)
-        .find(|&rng| {
-            let mut stream = rng;
-            wanted.iter().all(|n| stream.below(12) == *n)
-        })
-        .unwrap();
+        .set_gameplay_rng(
+            (1..100_000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&rng| {
+                    let mut stream = rng;
+                    wanted.iter().all(|n| stream.below(12) == *n)
+                })
+                .unwrap(),
+        );
     *sim = Simulator::from_snapshot(state);
 }
 

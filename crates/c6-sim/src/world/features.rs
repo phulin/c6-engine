@@ -16,12 +16,12 @@ pub enum Rainfall {
 }
 
 impl Rainfall {
-    pub(super) fn level(self, rng: &mut StockRng) -> u32 {
+    pub(super) fn level(self, w: &mut WorldMut) -> u32 {
         match self {
             Self::Arid => 0,
             Self::Standard => 1,
             Self::Wet => 2,
-            Self::Random => rng.below(3),
+            Self::Random => w.draw_map(3),
         }
     }
 }
@@ -64,7 +64,7 @@ pub(super) struct Land {
     rainfall: u32,
 }
 pub(super) fn vegetation(w: &mut WorldMut<'_>, rainfall: u32) -> Land {
-    let mut rng = *w.map_rng();
+    let mut rng = w.state().rng().map;
     let height = u32::from(w.state().board().geometry().height());
     let equator = height.div_ceil(2);
     let mut marsh = Share::default();
@@ -133,7 +133,7 @@ pub(super) fn vegetation(w: &mut WorldMut<'_>, rainfall: u32) -> Land {
             w.set_feature(p, Feature::Woods);
         }
     }
-    *w.map_rng() = rng;
+    w.set_map_rng(rng);
     Land {
         count: marsh.eligible,
         rainfall,
@@ -164,7 +164,7 @@ pub(super) fn fissures(w: &mut WorldMut<'_>, land: Land) {
     if land.count == 0 {
         return;
     }
-    let mut rng = *w.map_rng();
+    let mut rng = w.state().rng().map;
     let mut oases = Share {
         eligible: land.count,
         placed: 0,
@@ -196,7 +196,7 @@ pub(super) fn fissures(w: &mut WorldMut<'_>, land: Land) {
         }
         need = need.saturating_sub(pool.len());
     }
-    *w.map_rng() = rng;
+    w.set_map_rng(rng);
 }
 
 #[cfg(test)]
@@ -244,7 +244,7 @@ mod tests {
                     w.set_continent(p, if x < 16 { 1 } else { 2 });
                 }
             }
-            let level = rainfall.level(w.map_rng());
+            let level = rainfall.level(&mut w);
             let land = vegetation(&mut w, level);
             fissures(&mut w, land);
             let b = state.board();

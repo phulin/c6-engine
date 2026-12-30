@@ -44,10 +44,12 @@ fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Op
     sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    *state.world_mut(&mut context).gameplay_rng() = (1..100000)
-        .map(StockRng::from_seed)
-        .find(|r| accept(&mut r.clone()))
-        .unwrap();
+    state.world_mut(&mut context).set_gameplay_rng(
+        (1..100000)
+            .map(StockRng::from_seed)
+            .find(|r| accept(&mut r.clone()))
+            .unwrap(),
+    );
     let before = serde_json::to_vec(&state).unwrap();
     let start = state.climate().disasters.history.len();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&before).unwrap());

@@ -10,9 +10,9 @@ fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
 
 fn resolve(sim: &Simulator, roll: u32) -> Simulator {
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(roll..roll + 1);
+        .set_gameplay_rng(roll_seed(roll..roll + 1));
     let next = advance(state, completion(sim));
     restore(next.state())
 }
@@ -62,16 +62,18 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     assert!(view(&exposed, B).player().espionage.intel().is_empty());
     assert!(view(&exposed, A).player().espionage.intel().is_empty());
     let mut state = exposed.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = (0..10000)
-        .map(c6_core::StockRng::from_seed)
-        .find(|&r| {
-            let mut rng = r;
-            rng.below(3);
-            rng.below(216) >= 206
-        })
-        .unwrap();
+        .set_gameplay_rng(
+            (0..10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&r| {
+                    let mut rng = r;
+                    rng.below(3);
+                    rng.below(216) >= 206
+                })
+                .unwrap(),
+        );
     let mut sim = restore(&state);
     sim.execute(
         A,

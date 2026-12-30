@@ -53,7 +53,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
     let Some(clan) = t.clan else {
         return;
     };
-    if clan.conversion_points >= 0 && w.gameplay_rng().below(100) > 50 {
+    if clan.conversion_points >= 0 && w.draw_gameplay(100) > 50 {
         let increment = ((clan.conversion_points as f32).ln() as i32).max(1);
         w.edit_tribe(id, |t| {
             t.clan.as_mut().unwrap().change_conversion_points(increment)
@@ -92,7 +92,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     if total == 0 {
         return;
     }
-    let roll = w.gameplay_rng().below(total);
+    let roll = w.draw_gameplay(total);
     let (id, _) = candidates.into_iter().find(|&(_, end)| roll < end).unwrap();
     let t = &w.state().tribes()[id.index()];
     let plot = t.camp;
@@ -211,11 +211,11 @@ mod tests {
                 })
                 .unwrap()
         };
-        *w.gameplay_rng() = roll(50);
+        w.set_gameplay_rng(roll(50));
         advance(&mut w, BARB, id);
         convert(&mut w, BARB);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 116);
-        *w.gameplay_rng() = roll(51);
+        w.set_gameplay_rng(roll(51));
         advance(&mut w, BARB, id);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 120);
         w.set_terrain(CAMP, Terrain::Coast, false);
@@ -227,15 +227,15 @@ mod tests {
         w.set_clan_claim_counter(0);
         refresh_conversion(&mut w);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, -1);
-        let calls = w.gameplay_rng().call_count();
+        let calls = w.state().rng().gameplay.call_count();
         advance(&mut w, BARB, id);
         let disabled = w.state().tribes()[0].clan.unwrap();
         assert_eq!(disabled.conversion_points, -1);
-        assert_eq!(w.gameplay_rng().call_count(), calls);
+        assert_eq!(w.state().rng().gameplay.call_count(), calls);
         w.set_terrain(CAMP, Terrain::Grassland, false);
         refresh_conversion(&mut w);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 0);
-        *w.gameplay_rng() = roll(51);
+        w.set_gameplay_rng(roll(51));
         advance(&mut w, BARB, id);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 1);
         let plot = PlotId::new(115);
@@ -260,15 +260,15 @@ mod tests {
         }
         // The major knows this site, so meeting the new minor also
         // rolls for a quest. An exhausted slot list draws nothing.
-        *w.gameplay_rng() = roll(40);
+        w.set_gameplay_rng(roll(40));
         convert(&mut w, BARB);
-        assert_eq!(w.gameplay_rng().call_count(), 2);
+        assert_eq!(w.state().rng().gameplay.call_count(), 2);
         assert!(w.state().board().has_camp(CAMP));
         assert!(w.state().city_at_plot(plot).is_some());
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, -1);
         advance(&mut w, BARB, id);
         convert(&mut w, BARB);
-        assert_eq!(w.gameplay_rng().call_count(), 2);
+        assert_eq!(w.state().rng().gameplay.call_count(), 2);
         assert_eq!(w.state().players().slot_count(), 3);
     }
 

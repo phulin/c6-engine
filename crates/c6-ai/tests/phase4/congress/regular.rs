@@ -476,9 +476,9 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
         let mut s = enact(&sim, &[(Operation(selected), true)]);
         s.execute(A, operate(mission)).unwrap();
         let mut state = s.snapshot();
-        *state
+        state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = roll_seed(135..160);
+            .set_gameplay_rng(roll_seed(135..160));
         let resolved = advance(state, completion(&s));
         assert_eq!(
             resolved

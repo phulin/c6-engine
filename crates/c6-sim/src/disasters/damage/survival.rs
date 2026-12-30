@@ -56,7 +56,7 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
             rolls.below(100) < event.casualties
         })
         .unwrap();
-    *w.gameplay_rng() = seed;
+    w.set_gameplay_rng(seed);
     let mut record = Occurrence::new(
         w.state().turn(),
         event.source,

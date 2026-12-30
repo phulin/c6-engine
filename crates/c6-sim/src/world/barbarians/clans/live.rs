@@ -63,7 +63,7 @@ pub(in crate::world::barbarians) fn choose_name(
             *weight = 0;
         }
     }
-    let mut roll = w.gameplay_rng().below(weights.iter().sum());
+    let mut roll = w.draw_gameplay(weights.iter().sum());
     let kind = ClanKind::ORDER
         .into_iter()
         .zip(weights)
@@ -135,7 +135,7 @@ pub(super) fn steal(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
             .collect();
         choices.sort_unstable_by_key(|t| t.0);
         if !choices.is_empty() {
-            let mut roll = w.gameplay_rng().below(choices.iter().map(|t| t.2).sum());
+            let mut roll = w.draw_gameplay(choices.iter().map(|t| t.2).sum());
             for (_, tech, weight) in choices {
                 if roll < weight {
                     // A previous steal stays in the pool until shared research
@@ -146,8 +146,8 @@ pub(super) fn steal(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
                     }
                     let speed = w.state().game_speed();
                     let variance = speed.adjust(10) as u32;
-                    clan.steal_cooldown = speed.adjust(20) - (variance / 2) as i32
-                        + w.gameplay_rng().below(variance) as i32;
+                    clan.steal_cooldown =
+                        speed.adjust(20) - (variance / 2) as i32 + w.draw_gameplay(variance) as i32;
                     break;
                 }
                 roll -= weight;
@@ -197,7 +197,7 @@ pub(in crate::world::barbarians) fn claims(w: &mut WorldMut<'_>, barb: PlayerId)
     if total == 0 {
         return;
     }
-    let draw = w.gameplay_rng().below(total);
+    let draw = w.draw_gameplay(total);
     let id = tribes.into_iter().find(|e| e.1 > draw).unwrap().0;
     let s = w.state();
     let t = &s.tribes()[id.index()];
@@ -237,7 +237,7 @@ pub(in crate::world::barbarians) fn claims(w: &mut WorldMut<'_>, barb: PlayerId)
         choices.push((k, sum));
     }
     let Some(&last) = choices.last() else { return };
-    let draw = w.gameplay_rng().below(sum);
+    let draw = w.draw_gameplay(sum);
     let (unit, _) = choices.into_iter().find(|e| e.1 > draw).unwrap_or(last);
     w.edit_tribe(id, |t| {
         t.clan.as_mut().unwrap().claims.insert(unit.index());
@@ -274,10 +274,10 @@ mod tests {
             w.place_camp(p, 1);
             w.start_tribe(p, TribeName { kind, number }).unwrap();
         }
-        let calls = w.gameplay_rng().call_count();
+        let calls = w.state().rng().gameplay.call_count();
         let chosen = choose_name(&mut w, CAMP).unwrap();
         assert_ne!(chosen.kind, kind);
-        assert_eq!(w.gameplay_rng().call_count() - calls, 8);
+        assert_eq!(w.state().rng().gameplay.call_count() - calls, 8);
     }
 
     #[test]
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(reserved.len(), 47);
         assert!(!reserved.iter().any(|e| active.contains(&e.0)));
         w.trigger_boost(PlayerId::new(1), Reward::Eureka(c6_core::TechKind::Archery));
-        let calls = w.gameplay_rng().call_count();
+        let calls = w.state().rng().gameplay.call_count();
         run(&mut s, 1);
         let t = &s.tribes()[0];
         assert_eq!(t.name.kind, TribeKind::Clan(ClanKind::Open));
@@ -395,9 +395,9 @@ mod tests {
             facts.techs.insert(c6_core::TechKind::Masonry.index())
         });
         world::barbarians::activate_research(&mut w, BARB);
-        let calls = w.gameplay_rng().call_count();
+        let calls = w.state().rng().gameplay.call_count();
         steal(&mut w, BARB, id);
-        assert_eq!(w.gameplay_rng().call_count(), calls);
+        assert_eq!(w.state().rng().gameplay.call_count(), calls);
         assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, 0);
         w.trigger_boost(major, Reward::Eureka(c6_core::TechKind::Currency));
         steal(&mut w, BARB, id);

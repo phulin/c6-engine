@@ -474,7 +474,7 @@ pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
         .take(37)
         .collect();
     if !candidates.is_empty() {
-        let to = candidates[w.gameplay_rng().draw_index(candidates.len())];
+        let to = candidates[w.draw_gameplay_index(candidates.len())];
         w.append_teleport(id, to);
     }
 }

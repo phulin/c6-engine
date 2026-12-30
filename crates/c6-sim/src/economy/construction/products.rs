@@ -62,7 +62,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
         return;
     }
     let turn = s.turn();
-    let index = w.gameplay_rng().draw_index(pool.count_ones() as usize);
+    let index = w.draw_gameplay_index(pool.count_ones() as usize);
     let ordinal = (0..5).filter(|i| pool & (1 << i) != 0).nth(index).unwrap();
     w.edit_works(slot.city, |works| {
         works.push(Work {

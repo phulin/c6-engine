@@ -79,9 +79,8 @@ fn bonus(w: &mut WorldMut<'_>, p: PlotId) -> bool {
     const COPIES: usize = 93;
     let mut counts = vec![COPIES; types.len()];
     let mut order = Vec::with_capacity(types.len());
-    let rng = w.map_rng();
     for left in (1..=types.len() * COPIES).rev() {
-        let mut draw = rng.draw_index(left);
+        let mut draw = w.draw_map_index(left);
         if order.len() == types.len() {
             continue;
         }

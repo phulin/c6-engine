@@ -39,7 +39,7 @@ pub(super) fn ice(w: &mut WorldMut<'_>) {
     let permanent = target * 15. / 100.;
     let threshold = 100. * permanent / edges.len() as f64;
     for p in edges {
-        if eligible_ice(w.state().board(), p) && w.map_rng().below(100) as f64 <= threshold {
+        if eligible_ice(w.state().board(), p) && w.draw_map(100) as f64 <= threshold {
             w.set_feature(p, Feature::Ice);
         }
     }
@@ -69,7 +69,7 @@ pub(super) fn ice(w: &mut WorldMut<'_>) {
         let threshold = 100. * needed / candidates.len() as f64;
         for &(p, n, coastal) in &candidates {
             let chance = (threshold + 10. * n as f64) / if coastal { 5. } else { 1. };
-            if w.map_rng().below(100) as f64 <= chance {
+            if w.draw_map(100) as f64 <= chance {
                 w.set_feature(p, Feature::Ice);
                 schedule.push((p, i as u8 + 1));
             }

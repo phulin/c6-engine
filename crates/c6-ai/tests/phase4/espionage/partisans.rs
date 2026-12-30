@@ -72,7 +72,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
             }
             c6_sim::progression::research::initialize(w);
             c6_sim::progression::great_people::initialize(w);
-            *w.gameplay_rng() = roll_seed(206..216);
+            w.set_gameplay_rng(roll_seed(206..216));
             city
         },
     )
@@ -155,7 +155,7 @@ fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_esca
         p.insert(promotion("spy_guerilla_leader"));
         p.insert(promotion("spy_linguist"));
     });
-    *w.gameplay_rng() = roll_seed(135..160); // 12 succeeds exposed with Guerilla Leader.
+    w.set_gameplay_rng(roll_seed(135..160)); // 12 succeeds exposed with Guerilla Leader.
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(RecruitPartisans)).unwrap();
     let end = completion(&sim);
@@ -256,7 +256,7 @@ fn escape_after_interrupted_recruitment_has_no_active_operation_to_update() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_fallout(plot(15), 20);
-    *w.gameplay_rng() = roll_seed(181..196);
+    w.set_gameplay_rng(roll_seed(181..196));
     let mut after = advance(state, sim.state().turn() + 1);
     let a = after.state().players().get(A).unwrap().espionage.spies[0].unwrap();
     assert_eq!(

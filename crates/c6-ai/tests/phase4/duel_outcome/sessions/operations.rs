@@ -22,7 +22,7 @@ fn modern() -> Simulator {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(301);
-    *w.gameplay_rng() = StockRng::from_seed(96);
+    w.set_gameplay_rng(StockRng::from_seed(96));
     congress::advance(&mut w);
     restore(&s)
 }

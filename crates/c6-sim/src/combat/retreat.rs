@@ -42,7 +42,7 @@ pub(super) fn prepare(
     }
     // Applying the difference to the original hit is equivalent to
     // replacing its damage. Retaliation keeps its first roll.
-    let roll = w.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
+    let roll = w.draw_gameplay(COMBAT_MAX_EXTRA_DAMAGE) as i32;
     exchange.defender_damage = compute_damage(
         exchange.attacker_strength + 10,
         exchange.defender_strength,

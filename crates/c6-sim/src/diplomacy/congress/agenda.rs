@@ -43,7 +43,7 @@ pub(super) fn select(w: &mut WorldMut<'_>) -> Vec<Issue> {
     let count = possible.len().min(3);
     let mut agenda = Vec::with_capacity(3);
     for i in 0..count {
-        let index = w.gameplay_rng().draw_index(possible.len());
+        let index = w.draw_gameplay_index(possible.len());
         let (issue, _, _) = possible.remove(index);
         if i == 0
             && count > 2
@@ -60,7 +60,7 @@ pub(super) fn select(w: &mut WorldMut<'_>) -> Vec<Issue> {
         }
     }
     if era >= Modern && w.state().victory_options().diplomacy {
-        w.gameplay_rng().draw_index(1);
+        w.draw_gameplay_index(1);
         agenda.push(DiplomaticVictory);
     }
     agenda

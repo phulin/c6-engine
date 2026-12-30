@@ -55,7 +55,7 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
             // front-runner. Only a partial final round consumes random draws.
             tied.rotate_left(1);
             for _ in 0..remaining {
-                let i = w.gameplay_rng().below(tied.len() as u32) as usize;
+                let i = w.draw_gameplay(tied.len() as u32) as usize;
                 delegations[tied.remove(i)].1 -= 1;
             }
             break;

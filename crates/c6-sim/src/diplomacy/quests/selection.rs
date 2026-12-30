@@ -148,7 +148,7 @@ pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     if count == 0 {
         return;
     }
-    let draw = w.gameplay_rng().draw_index(count);
+    let draw = w.draw_gameplay_index(count);
     let group = options
         .iter_mut()
         .filter(|group| valid(group))
@@ -157,7 +157,7 @@ pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     order_targets(r, group);
     let objective = match group[0] {
         q @ (Quest::ConvertCapital(_) | Quest::SendTradeRoute | Quest::ClearCamp) => q,
-        _ => group[w.gameplay_rng().draw_index(group.len())],
+        _ => group[w.draw_gameplay_index(group.len())],
     };
     w.quests_mut().assign(Assignment {
         actor,

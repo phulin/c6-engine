@@ -147,7 +147,7 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
         let builder = spawn(w, B, UnitKind::Builder, 8);
         w.link_escort(b, builder);
         w.link_escort(b, ram);
-        *w.gameplay_rng() = capture_seed(AttackMode::Melee, 50);
+        w.set_gameplay_rng(capture_seed(AttackMode::Melee, 50));
         (a, b, ram, builder)
     });
     attack(&mut sim, a, 8);

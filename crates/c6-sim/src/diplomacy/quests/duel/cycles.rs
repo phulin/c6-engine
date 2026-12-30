@@ -124,7 +124,7 @@ fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
     let city = capital(&w, MOHENJO);
     let religion = papal_primacy(&mut w);
     // The first draw is zero for every nonempty family count.
-    *w.gameplay_rng() = c6_core::StockRng::from_seed(0);
+    w.set_gameplay_rng(c6_core::StockRng::from_seed(0));
     progression::boosts::met(&mut w, ROME, MOHENJO);
     progression::boosts::met(&mut w, MOHENJO, ROME);
     // The additional token expands the city-state border by one plot.
@@ -350,7 +350,7 @@ fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
     }
     // The first draw selects trade with no target roll. The other three
     // draw their targets from the Ancient player pools in collection order.
-    *w.gameplay_rng() = c6_core::StockRng::from_seed(0);
+    w.set_gameplay_rng(c6_core::StockRng::from_seed(0));
     progression::ages::advance(&mut w, Era::Classical);
     let expected = [
         (ROME, MOHENJO, Quest::SendTradeRoute),

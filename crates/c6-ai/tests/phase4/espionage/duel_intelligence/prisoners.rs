@@ -59,9 +59,9 @@ fn command(sim: &mut Simulator, cmd: Command) {
 fn activation(s: &Simulator, owner: PlayerId, outcome: Outcome) -> Simulator {
     for seed in 0..128 {
         let mut state = s.snapshot();
-        *state
+        state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = StockRng::from_seed(seed);
+            .set_gameplay_rng(StockRng::from_seed(seed));
         let mut branch = Simulator::from_snapshot(state.clone());
         branch
             .execute(state.active_player(), Command::EndTurn)
@@ -120,14 +120,16 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
     assert_eq!(sim.obligations(A).first(), Some(&Obligation::EscapeSpy(0)));
     assert_eq!(view(&sim, A).player().espionage.missions()[0].level, 2);
     let mut state = sim.snapshot();
-    *state.world_mut(&mut context).gameplay_rng() = (0..10000)
-        .map(StockRng::from_seed)
-        .find(|&seed| {
-            let mut rng = seed;
-            rng.below(1);
-            (135..181).contains(&rng.below(216))
-        })
-        .unwrap();
+    state.world_mut(&mut context).set_gameplay_rng(
+        (0..10000)
+            .map(StockRng::from_seed)
+            .find(|&seed| {
+                let mut rng = seed;
+                rng.below(1);
+                (135..181).contains(&rng.below(216))
+            })
+            .unwrap(),
+    );
     sim = restore(&state);
     command(
         &mut sim,

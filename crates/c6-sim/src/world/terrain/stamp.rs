@@ -239,7 +239,7 @@ fn tag(b: &Board, desired: usize) -> Vec<u8> {
 
 pub(super) fn assign(world: &mut WorldMut<'_>, settings: MapSettings) {
     let mut names = std::array::from_fn::<_, CONTINENTS, _>(|i| i as u8 + 1);
-    world.map_rng().shuffle(&mut names);
+    world.shuffle_map(&mut names);
     let marks = tag(world.state().board(), usize::from(settings.continents));
     for (i, m) in marks.into_iter().enumerate() {
         if let Some(&id) = names.get(m as usize) {

@@ -113,9 +113,7 @@ pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> Citiz
             candidates.insert(i as usize);
         }
     }
-    let index = w
-        .gameplay_rng()
-        .below(candidates.iter_ones().count() as u32);
+    let index = w.draw_gameplay(candidates.iter_ones().count() as u32);
     let citizen = CitizenId(candidates.iter_ones().nth(index as usize).unwrap() as u8);
     w.intelligence_mut().name(id, citizen);
     citizen

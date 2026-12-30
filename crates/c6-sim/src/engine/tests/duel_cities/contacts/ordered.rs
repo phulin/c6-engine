@@ -328,7 +328,8 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
     assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
     // The first draw selects SendTradeRoute. The second would select
     // a quest requiring another draw to choose a target.
-    *sim.world_mut().gameplay_rng() = c6_core::StockRng::from_seed(0);
+    sim.world_mut()
+        .set_gameplay_rng(c6_core::StockRng::from_seed(0));
     execute(
         &mut sim,
         ROME,
@@ -396,7 +397,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
             .civic_boosts
             .contains(CivicKind::ForeignTrade.index())
     );
-    *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
+    w.set_gameplay_rng(c6_core::StockRng::from_seed(3));
     execute(
         &mut sim,
         ROME,

@@ -88,9 +88,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
     } else if let Some(leader) = leader
         && p.human_difficulty.is_some()
     {
-        draw(&pool(s), leader, first, |len| {
-            w.gameplay_rng().draw_index(len)
-        })
+        draw(&pool(s), leader, first, |len| w.draw_gameplay_index(len))
     } else {
         None
     };

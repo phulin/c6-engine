@@ -367,7 +367,7 @@ pub(crate) fn grant_random_technologies(w: &mut WorldMut<'_>, actor: PlayerId, n
         .collect();
     choices.sort_unstable_by_key(|d| d.collection_index);
     for _ in 0..choices.len().min(usize::from(n)) {
-        let i = w.gameplay_rng().draw_index(choices.len());
+        let i = w.draw_gameplay_index(choices.len());
         let tech = choices.remove(i).kind;
         grant_technology(w, actor, tech);
     }

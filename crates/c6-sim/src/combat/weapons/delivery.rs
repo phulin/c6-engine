@@ -180,7 +180,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike)
     let (result, support, exchange) = simulate(world.as_world(), strike, None, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
-    *world.gameplay_rng() = rng;
+    world.set_gameplay_rng(rng);
     world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
     match strike.launcher {
         Launcher::Silo(plot) => {

@@ -123,9 +123,9 @@ fn assign(
     seats: &[Start],
     minor: bool,
 ) -> Vec<PlotId> {
-    let mut rng = *w.map_rng();
+    let mut rng = w.state().rng().map;
     let chosen = bias::assign(w.state().board(), bases, plots, seats, minor, &mut rng);
-    *w.map_rng() = rng;
+    w.set_map_rng(rng);
     chosen
 }
 
@@ -265,7 +265,7 @@ pub(super) fn villages(w: &mut WorldMut<'_>, starts: &[PlotId]) {
             {
                 continue;
             }
-            if w.map_rng().below(2) == 1 {
+            if w.draw_map(2) == 1 {
                 w.place_village(p);
                 placed += 1;
             }

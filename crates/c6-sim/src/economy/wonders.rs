@@ -164,7 +164,7 @@ fn grant_research(w: &mut WorldMut<'_>, owner: PlayerId, civic: bool, count: u8)
             .collect();
         pool.sort_unstable_by_key(|c| c.collection_index);
         for _ in 0..usize::from(count).min(pool.len()) {
-            let c = pool.remove(w.gameplay_rng().draw_index(pool.len()));
+            let c = pool.remove(w.draw_gameplay_index(pool.len()));
             progression::grant_civic(w, owner, c.kind);
         }
         progression::expire_policies(w, owner);

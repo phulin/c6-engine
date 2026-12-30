@@ -79,13 +79,13 @@ pub(super) fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> Option<TribeN
         retired = w.state().tribes().iter().filter(reusable).count() as u32;
     }
     let number = if unused != 0 {
-        let idx = w.gameplay_rng().below(unused.count_ones());
+        let idx = w.draw_gameplay(unused.count_ones());
         for _ in 0..idx {
             unused &= unused - 1;
         }
         unused.trailing_zeros() as u8 + 1
     } else if retired > 0 {
-        let idx = w.gameplay_rng().below(retired) as usize;
+        let idx = w.draw_gameplay(retired) as usize;
         w.state()
             .tribes()
             .iter()
@@ -98,7 +98,7 @@ pub(super) fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> Option<TribeN
         if clan {
             return None;
         }
-        w.gameplay_rng().below(u32::from(count)) as u8 + 1
+        w.draw_gameplay(u32::from(count)) as u8 + 1
     };
     Some(TribeName { kind, number })
 }
@@ -250,7 +250,7 @@ impl Activation<'_, '_> {
                 self.spawn(id, tags[slot], 1, false);
                 needed[slot] -= 1;
             } else if military_count < 5 {
-                let ranged = self.world.gameplay_rng().below(100) < name.ranged_percent();
+                let ranged = self.world.draw_gameplay(100) < name.ranged_percent();
                 if self
                     .spawn(id, name.kind.military(ranged), 1, false)
                     .is_some()
@@ -324,7 +324,10 @@ pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
     let draws = map.evaluate(turn.world.state());
     for _ in 0..draws {
         let w = &mut *turn.world;
-        let Some(plot) = map.draw(w.gameplay_rng()) else {
+        let mut rng = w.state().rng().gameplay;
+        let plot = map.draw(&mut rng);
+        w.set_gameplay_rng(rng);
+        let Some(plot) = plot else {
             break;
         };
         if draws > 1

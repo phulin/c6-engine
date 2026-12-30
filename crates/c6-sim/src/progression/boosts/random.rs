@@ -12,7 +12,7 @@ fn grant<K>(
     choices.sort_unstable_by_key(|c| (c.0, c.1));
     for _ in 0..n.map_or(choices.len(), usize::from).min(choices.len()) {
         let i = if n.is_some() {
-            w.gameplay_rng().draw_index(choices.len())
+            w.draw_gameplay_index(choices.len())
         } else {
             0
         };

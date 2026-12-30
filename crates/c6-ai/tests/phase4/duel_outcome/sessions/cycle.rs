@@ -23,7 +23,7 @@ fn open(mut s: GameState, turn: u32, seed: u64) -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
-    *w.gameplay_rng() = StockRng::from_seed(seed);
+    w.set_gameplay_rng(StockRng::from_seed(seed));
     congress::advance(&mut w);
     assert_eq!(w.state().rng().gameplay.call_count(), 3);
     restore(&s)

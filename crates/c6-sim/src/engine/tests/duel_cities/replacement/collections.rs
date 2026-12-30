@@ -197,10 +197,12 @@ fn complete_mission(sim: &Simulator) -> Simulator {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(completes);
-    *w.gameplay_rng() = (0..)
-        .map(StockRng::from_seed)
-        .find(|&rng| rng.clone().below(216) == 215)
-        .unwrap();
+    w.set_gameplay_rng(
+        (0..)
+            .map(StockRng::from_seed)
+            .find(|&rng| rng.clone().below(216) == 215)
+            .unwrap(),
+    );
     espionage::settle(&mut w, ROME);
     ready(s)
 }

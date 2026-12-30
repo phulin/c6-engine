@@ -37,7 +37,7 @@ use crate::state::{
     reports::SightImprovement,
 };
 use c6_core::{
-    CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng, RouteTier,
+    CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, RouteTier, StockRng,
     TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::Era;
@@ -182,19 +182,32 @@ impl<'a> WorldMut<'a> {
             }
         }
     }
-    #[inline]
-    pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
-        &mut self.state.rng.gameplay
+    pub fn draw_gameplay(&mut self, bound: u32) -> u32 {
+        self.state.rng.gameplay.below(bound)
     }
-
-    #[inline]
-    pub fn map_rng(&mut self) -> &mut c6_core::StockRng {
-        &mut self.state.rng.map
+    pub fn draw_gameplay_index(&mut self, len: usize) -> usize {
+        self.state.rng.gameplay.draw_index(len)
     }
-
-    #[inline]
-    pub fn policy_rng(&mut self) -> &mut Rng {
-        &mut self.state.rng.policy
+    pub fn advance_gameplay(&mut self) {
+        self.state.rng.gameplay.advance();
+    }
+    pub fn set_gameplay_rng(&mut self, rng: StockRng) {
+        self.state.rng.gameplay = rng;
+    }
+    pub fn draw_map(&mut self, bound: u32) -> u32 {
+        self.state.rng.map.below(bound)
+    }
+    pub fn draw_map_index(&mut self, len: usize) -> usize {
+        self.state.rng.map.draw_index(len)
+    }
+    pub fn shuffle_map<T>(&mut self, values: &mut [T]) {
+        self.state.rng.map.shuffle(values);
+    }
+    pub fn shuffle_map_table<T>(&mut self, values: &mut [T]) {
+        self.state.rng.map.shuffle_table(values);
+    }
+    pub fn set_map_rng(&mut self, rng: StockRng) {
+        self.state.rng.map = rng;
     }
 
     pub fn set_turn(&mut self, turn: u32) {

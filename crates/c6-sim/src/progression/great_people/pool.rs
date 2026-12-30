@@ -74,7 +74,7 @@ fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_limit: bool) -> Opt
     if candidates.is_empty() {
         return None;
     }
-    let index = w.gameplay_rng().below(candidates.len() as u32) as usize;
+    let index = w.draw_gameplay(candidates.len() as u32) as usize;
     Some(Offer {
         person: candidates[index],
         cost: cost(
@@ -174,7 +174,7 @@ mod tests {
             initialize(&mut w);
             let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
             assert_eq!(general(w.state()).person.definition().unwrap().key, first);
-            assert_eq!(w.gameplay_rng().call_count(), Class::COUNT as u32);
+            assert_eq!(w.state().rng().gameplay.call_count(), Class::COUNT as u32);
             for _ in 0..classical {
                 let offer = general(w.state());
                 assert_eq!(offer.person.definition().unwrap().era, Era::Classical);

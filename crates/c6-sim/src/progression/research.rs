@@ -17,7 +17,7 @@ pub fn initialize(w: &mut WorldMut<'_>) {
     if w.state().research().is_some() {
         return;
     }
-    let research = generate(r, |n| w.gameplay_rng().below(n));
+    let research = generate(r, |n| w.draw_gameplay(n));
     w.set_research(research);
 }
 

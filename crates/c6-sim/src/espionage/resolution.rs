@@ -27,7 +27,7 @@ pub(super) const CDF: [u32; 16] = [
 ];
 
 pub(super) fn roll(world: &mut WorldMut<'_>) -> i32 {
-    let draw = world.gameplay_rng().below(216);
+    let draw = world.draw_gameplay(216);
     3 + CDF.partition_point(|&n| n <= draw) as i32
 }
 

@@ -546,7 +546,7 @@ fn nonspatial_writes_preserve_the_position_index() {
     assert!(w.state().units_at(to).any(|u| u == unit));
     w.edit_player(actor, |player| player.gold += 100);
     w.set_turn(10);
-    w.gameplay_rng().below(10);
+    w.draw_gameplay(10);
     assert_eq!(state.turn(), 10);
 }
 

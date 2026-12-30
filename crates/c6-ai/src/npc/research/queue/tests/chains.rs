@@ -135,7 +135,7 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
     });
 
     // The first roll selects index two, the entry that changes.
-    *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
+    w.set_gameplay_rng(c6_core::StockRng::from_seed(3));
     let mut sim = Simulator::from_snapshot(s);
     for (item, report) in [
         (CivicKind::GamesAndRecreation, 0),

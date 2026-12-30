@@ -737,7 +737,7 @@ pub(crate) fn relic(
     if pool.is_empty() {
         return;
     }
-    let draw = world.gameplay_rng().draw_index(pool.count() as usize);
+    let draw = world.draw_gameplay_index(pool.count() as usize);
     let relic = pool.iter_ones().nth(draw).unwrap() as u8;
     world.create_relic(slot, relic, creator, source);
     gossip::notify(world, Gossip::Relic(relic), owner, None);

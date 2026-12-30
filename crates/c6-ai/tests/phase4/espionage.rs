@@ -146,9 +146,9 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let mut found_success = false;
     for seed in 0..32 {
         let mut state = sim.snapshot();
-        *state
+        state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = c6_core::StockRng::from_seed(seed);
+            .set_gameplay_rng(c6_core::StockRng::from_seed(seed));
         let save = serde_json::to_vec(&state).unwrap();
         let a = advance(state, 16);
         let b = advance(serde_json::from_slice(&save).unwrap(), 16);
@@ -214,8 +214,8 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let sim = (0..128)
             .find_map(|seed| {
                 let mut s = state.clone();
-                *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
-                    c6_core::StockRng::from_seed(seed);
+                s.world_mut(&mut c6_sim::SimRuntime::setup())
+                    .set_gameplay_rng(c6_core::StockRng::from_seed(seed));
                 let result = advance(s, 16);
                 result
                     .state()
@@ -351,7 +351,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
         spy.promotions.insert(promotion("spy_license_to_kill"));
     });
     // Eleven succeeds at rank one only with the two-level mission bonus.
-    *w.gameplay_rng() = roll_seed(108..135);
+    w.set_gameplay_rng(roll_seed(108..135));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::NeutralizeGovernor))
         .unwrap();
@@ -387,7 +387,7 @@ fn guard_district_changes_the_weighted_result_for_the_same_draw() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    *w.gameplay_rng() = roll_seed(181..196); // total of fourteen
+    w.set_gameplay_rng(roll_seed(181..196)); // total of fourteen
     w.edit_spies(B, |spies| {
         spies.push(Some(Spy {
             station: Some(Station {
@@ -446,7 +446,9 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     assert_eq!(completion(&sim), 24);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    *state.world_mut(&mut context).gameplay_rng() = roll_seed(160..181);
+    state
+        .world_mut(&mut context)
+        .set_gameplay_rng(roll_seed(160..181));
     let mut interrupted = state.clone();
     for player in [B, C] {
         interrupted
@@ -510,9 +512,9 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(196..216);
+        .set_gameplay_rng(roll_seed(196..216));
     let sim = advance(state, 16);
     let stolen = &sim.state().cities().get(home).unwrap().works;
     assert_eq!(stolen.len(), 1);
@@ -809,9 +811,9 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
         let end = arrival + if golden { 6 } else { 8 };
         assert_eq!(completion(&sim), end);
         let mut state = sim.snapshot();
-        *state
+        state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = roll_seed(215..216);
+            .set_gameplay_rng(roll_seed(215..216));
         let after = advance(state, end);
         assert_eq!(
             after.state().players().get(A).unwrap().ages.era_score,
@@ -838,7 +840,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        *w.gameplay_rng() = roll_seed(roll);
+        w.set_gameplay_rng(roll_seed(roll));
         w.edit_player(B, |player| player.diplomatic_favor = 30);
         if war {
             w.set_war(A, B, true);
@@ -892,9 +894,9 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
             sim.execute(A, operate(Mission::SabotageProduction))
                 .unwrap();
             let mut state = sim.snapshot();
-            *state
+            state
                 .world_mut(&mut c6_sim::SimRuntime::setup())
-                .gameplay_rng() = roll_seed(0..1);
+                .set_gameplay_rng(roll_seed(0..1));
             let sim = advance(state, 34);
             let status = sim.state().diplomacy().promise(B, A, Espionage);
             assert_eq!(status.incursion, Some(34));

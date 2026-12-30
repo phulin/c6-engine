@@ -120,7 +120,7 @@ pub(super) fn attack(sim: &Simulator, cmd: &Command, draws: u32) {
         let mut branch = Simulator::from_snapshot(sim.snapshot());
         let mut world = branch.world_mut();
         for _ in 0..draws {
-            world.gameplay_rng().advance();
+            world.advance_gameplay();
         }
         let outcome = combat::apply_unit_attack(&mut world, plan);
         println!(

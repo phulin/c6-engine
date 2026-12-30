@@ -182,7 +182,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
         .unwrap();
     crate::progression::research::initialize(&mut w);
     crate::progression::great_people::initialize(&mut w);
-    *w.gameplay_rng() = rng;
+    w.set_gameplay_rng(rng);
     rng.below(3600);
     rng.below(55);
     let mut sim = Simulator::from_snapshot(s);
@@ -285,7 +285,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 })
                 .unwrap();
             low += weight;
-            *w.gameplay_rng() = rng;
+            w.set_gameplay_rng(rng);
             rng.below(5600);
             rng.below(100);
             assert!(enter(&mut w, HUT, id));
@@ -533,12 +533,12 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
                 roll.below(4000) / 800 == index
             })
             .unwrap();
-        *w.gameplay_rng() = rng;
+        w.set_gameplay_rng(rng);
         rng.below(4000);
         rng.below(subweight);
         crate::world::activate_annexed_plot(&mut w, HUT);
         crate::world::activate_annexed_plot(&mut w, HUT);
-        assert_eq!(*w.gameplay_rng(), rng);
+        assert_eq!(w.state().rng().gameplay, rng);
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
@@ -577,12 +577,12 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
     });
     w.place_meteor(HUT);
     w.move_unit(unit, HUT);
-    let mut draw = *w.gameplay_rng();
+    let mut draw = w.state().rng().gameplay;
     draw.below(800);
     draw.below(100);
     assert!(crate::world::activate_site(&mut w, HUT, Some(unit)));
     assert!(!crate::world::activate_site(&mut w, HUT, Some(unit)));
-    assert_eq!(draw, *w.gameplay_rng());
+    assert_eq!(draw, w.state().rng().gameplay);
     let player = w.state().players().get(ACTOR).unwrap();
     assert_eq!(player.village_history.count(Category::Meteor), 1);
     // The first Oil unit awards its own two points (player and world first).
@@ -664,7 +664,7 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     });
     w.set_turn(12);
     w.move_unit(id, HUT);
-    *w.gameplay_rng() = StockRng::from_seed(2);
+    w.set_gameplay_rng(StockRng::from_seed(2));
     assert!(enter(&mut w, HUT, id));
     let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_ne!(scout, id);
@@ -688,7 +688,7 @@ fn lake_discovery_precedes_the_village_reward() {
     w.set_territories(labels, vec![c6_rules::TerritoryClass::Lake]);
     crate::progression::research::initialize(&mut w);
     crate::progression::great_people::initialize(&mut w);
-    *w.gameplay_rng() = StockRng::from_seed(938910306);
+    w.set_gameplay_rng(StockRng::from_seed(938910306));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         ACTOR,
@@ -728,7 +728,7 @@ fn village_reward_precedes_discovery_by_a_later_escort_member() {
     w.set_territories(labels, vec![c6_rules::TerritoryClass::Sea]);
     crate::progression::research::initialize(&mut w);
     crate::progression::great_people::initialize(&mut w);
-    *w.gameplay_rng() = StockRng::from_seed(1094575141);
+    w.set_gameplay_rng(StockRng::from_seed(1094575141));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         ACTOR,

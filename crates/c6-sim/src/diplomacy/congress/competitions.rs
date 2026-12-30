@@ -60,7 +60,7 @@ pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
     if choices.is_empty() {
         return None;
     }
-    let i = w.gameplay_rng().draw_index(choices.len());
+    let i = w.draw_gameplay_index(choices.len());
     Some(Issue::Competition(choices[i]))
 }
 

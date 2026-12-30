@@ -79,7 +79,7 @@ impl Simulator {
         if world.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut world);
         }
-        *world.gameplay_rng() = opening_rng;
+        world.set_gameplay_rng(opening_rng);
         let mut sim = Self::from_scenario(state);
         sim.initialize_match();
         Ok(sim)

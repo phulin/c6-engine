@@ -108,7 +108,7 @@ pub(super) fn resolve(
                     crate::economy::reconcile_resource_changes(w);
                 }
             }
-            if w.gameplay_rng().below(100) < chance {
+            if w.draw_gameplay(100) < chance {
                 apply(w, p, kind, event.damage, record, impact);
             }
         }
@@ -127,7 +127,7 @@ pub(super) fn resolve(
             } else {
                 0
             };
-            if w.gameplay_rng().below(100) < chance {
+            if w.draw_gameplay(100) < chance {
                 apply(w, p, kind, event.damage, record, impact);
             }
         }
@@ -255,7 +255,7 @@ pub(super) fn apply(
                 (false, false) => d.max_hp > 0,
             };
             if eligible {
-                let loss = base + w.gameplay_rng().below(record.source.damage_span()) as i16;
+                let loss = base + w.draw_gameplay(record.source.damage_span()) as i16;
                 if loss > 0 {
                     let turn = w.state().turn();
                     w.edit_district(district, |d| d.last_damage_turn = Some(turn));
@@ -333,7 +333,7 @@ fn units(
         let mut damage = if civilians {
             hp
         } else {
-            base + w.gameplay_rng().below(source.damage_span()) as i16
+            base + w.draw_gameplay(source.damage_span()) as i16
         };
         if source == Source::Hurricane {
             let s = w.state();
@@ -401,7 +401,7 @@ pub(super) fn weather(
         } else {
             event.damage[row] * strength / 100
         };
-        if w.gameplay_rng().below(100) >= chance {
+        if w.draw_gameplay(100) >= chance {
             continue;
         }
         if event.source == Source::Drought

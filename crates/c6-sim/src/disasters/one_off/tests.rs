@@ -24,9 +24,9 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let initial = *w.gameplay_rng();
+    let initial = w.state().rng().gameplay;
     start(&mut w, Source::ForestFire);
-    assert_eq!(*w.gameplay_rng(), initial);
+    assert_eq!(w.state().rng().gameplay, initial);
     let d = &w.state().climate().disasters;
     assert!(d.active_fires.is_empty());
     assert_eq!(d.history[0].plot, PlotId::NONE);
@@ -47,13 +47,13 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
         w.set_feature(center, Feature::Rainforest);
         w.set_feature(next, Feature::Rainforest);
         w.set_feature(woods, Feature::Woods);
-        let mut draw = *w.gameplay_rng();
+        let mut draw = w.state().rng().gameplay;
         initiate(&mut w, Source::RainforestFire, center, false);
 
         for _ in 0..6 {
             draw.below(100);
         }
-        assert_eq!(*w.gameplay_rng(), draw);
+        assert_eq!(w.state().rng().gameplay, draw);
         assert_eq!(
             w.state().board().feature(center),
             Feature::BurningRainforest
@@ -71,13 +71,13 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
                 q.below(100) < 50
             })
             .unwrap();
-        *w.gameplay_rng() = rng;
+        w.set_gameplay_rng(rng);
         resume(&mut w);
 
         for _ in 0..11 {
             rng.below(100);
         }
-        assert_eq!(*w.gameplay_rng(), rng);
+        assert_eq!(w.state().rng().gameplay, rng);
         let d = &w.state().climate().disasters;
         assert_eq!(d.active_fires, vec![0, 1]);
         assert!(d.history[1].spread);
@@ -138,11 +138,11 @@ fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
     };
     w.set_feature(PlotId::new(12), Feature::Woods);
     let prior = w.state().climate().accounts.clone();
-    let rng = *w.gameplay_rng();
+    let rng = w.state().rng().gameplay;
     w.resume_xp2_climate();
     assert_eq!(w.state().climate().disasters.active_fires, [1, 2]);
     assert_eq!(w.state().climate().accounts, prior);
-    assert_eq!(*w.gameplay_rng(), rng);
+    assert_eq!(w.state().rng().gameplay, rng);
     assert_eq!(w.state().climate().project_emissions, 0);
     assert_eq!(w.state().climate().route_emissions, 0);
     assert_eq!(

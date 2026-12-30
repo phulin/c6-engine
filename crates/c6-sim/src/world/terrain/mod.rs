@@ -343,11 +343,11 @@ pub(super) fn generate(
     options: MapOptions,
     size: super::MapSize,
 ) -> (Vec<Terrain>, Vec<super::regions::Cut>, c6_core::BitSet) {
-    let mut rng = *world.map_rng();
+    let mut rng = world.state().rng().map;
     let script = Script::new(world.state().board(), kind, options, &mut rng);
     let (plots, bases) = script.generate(&mut rng);
     let age = script.age;
-    *world.map_rng() = rng;
+    world.set_map_rng(rng);
     let mut hills = c6_core::BitSet::new(plots.len());
     for (i, (&p, &base)) in plots.iter().zip(&bases).enumerate() {
         let plot = PlotId::from_index(i);

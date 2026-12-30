@@ -245,9 +245,9 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
         });
         // Let the research and recruitment shuffles finish before selecting the combat draw.
         let mut state = sim.snapshot();
-        *state
+        state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .gameplay_rng() = super::combat::capture_seed(AttackMode::Melee, roll);
+            .set_gameplay_rng(super::combat::capture_seed(AttackMode::Melee, roll));
         let mut sim = Simulator::from_snapshot(state);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
@@ -510,8 +510,8 @@ fn eagle_conversion_copies_only_positive_build_charges() {
             a
         });
         let mut s = sim.snapshot();
-        *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
-            super::combat::capture_seed(AttackMode::Melee, 0);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_gameplay_rng(super::combat::capture_seed(AttackMode::Melee, 0));
         let mut sim = Simulator::from_snapshot(s);
         attack(&mut sim, unit, 8);
         let (_, builder) = sim

@@ -152,10 +152,12 @@ pub(crate) fn resolve_minors(
     count: u8,
     barbarians: bool,
 ) -> Result<Vec<c6_rules::CityState>, CityStateSelectionError> {
-    let (roster, mut candidates) =
-        setup
-            .minors
-            .resolve_slots(world.rules().content, count as usize, world.gameplay_rng())?;
+    let mut rng = world.state().rng().gameplay;
+    let slots = setup
+        .minors
+        .resolve_slots(world.rules().content, count as usize, &mut rng);
+    world.set_gameplay_rng(rng);
+    let (roster, mut candidates) = slots?;
     if setup.barbarian_clans && barbarians {
         // The last two slots belong to Free Cities and Barbarians.
         candidates.truncate(62usize.saturating_sub(majors as usize + roster.len()));
@@ -230,7 +232,7 @@ pub fn generate(
                 let best_dist = ((dx as f64 / (w as f64 * 0.36)).powi(2)
                     + (dy as f64 / (h as f64 * 0.40)).powi(2))
                 .sqrt();
-                let noise = (world.map_rng().below(100) as f64 - 50.0) / 140.0;
+                let noise = (world.draw_map(100) as f64 - 50.0) / 140.0;
                 let score = 1.0 - best_dist + noise;
                 let plot = PlotId::from_index(idx);
 
@@ -241,7 +243,7 @@ pub fn generate(
                     bases[idx] = Terrain::Coast;
                 } else {
                     world.set_continent(plot, 1);
-                    let roll = world.map_rng().below(100);
+                    let roll = world.draw_map(100);
                     let is_mountain = score > 0.78 && roll < 22;
                     let is_hills = !is_mountain && roll < 28;
                     let base = if lat > 0.85 {
@@ -260,7 +262,7 @@ pub fn generate(
                     world.set_terrain(plot, terrain, is_hills);
                     // Unlisted custom maps retain their original sampling policy.
                     if terrain.is_passable_land() {
-                        let froll = world.map_rng().below(100);
+                        let froll = world.draw_map(100);
                         let feat = match terrain {
                             Terrain::Grassland | Terrain::Plains => {
                                 if lat < 0.35 && froll < 18 {
@@ -314,7 +316,7 @@ pub fn generate(
     // independent (non-scripted) terrain policy and random draw order.
     if let Some((size, script)) = stock {
         let river_edges = hydrology::generate(&mut world, size, script);
-        let rainfall = options.rainfall.level(world.map_rng());
+        let rainfall = options.rainfall.level(&mut world);
         landscape::floodplains(&mut world, &river_edges);
         coast::ice(&mut world);
         let land = features::vegetation(&mut world, rainfall);
@@ -367,7 +369,7 @@ pub fn generate(
                     && matches!(t, Terrain::Grassland | Terrain::Plains)
             })
             .collect();
-        world.map_rng().shuffle(&mut candidates);
+        world.shuffle_map(&mut candidates);
 
         let biases: Vec<_> = leaders
             .iter()

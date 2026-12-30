@@ -350,7 +350,7 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
             }
         })
     };
-    *w.gameplay_rng() = StockRng::from_seed(0);
+    w.set_gameplay_rng(StockRng::from_seed(0));
     let sim = boundary(s, 121);
     let event = sim.state().climate().disasters.history.last().unwrap();
     assert_eq!((event.turn, event.tiles_damaged), (121, 8));
@@ -389,9 +389,9 @@ fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
     w.set_world_era(Era::Modern);
     w.set_turn(301);
     // The first two of three draws from the 14 eligible normal issues.
-    *w.gameplay_rng() = StockRng::from_seed(96);
+    w.set_gameplay_rng(StockRng::from_seed(96));
     congress::advance(&mut w);
-    assert_eq!(w.gameplay_rng().call_count(), 5);
+    assert_eq!(w.state().rng().gameplay.call_count(), 5);
     assert_eq!(
         s.congress().agenda,
         [

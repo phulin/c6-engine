@@ -233,7 +233,7 @@ pub fn forecast(world: crate::World<'_>, plan: StrikePlan) -> CombatForecast {
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome {
     let rules = world.rules();
-    let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
+    let roll = world.draw_gameplay(COMBAT_MAX_EXTRA_DAMAGE) as i32;
     let result = numbers(world.as_world(), plan, roll, None);
     match plan.site {
         Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),

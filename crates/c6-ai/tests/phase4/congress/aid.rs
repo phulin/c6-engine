@@ -340,10 +340,12 @@ fn flood_qualification_counts_damage_per_owner_and_allows_later_contacts_to_vote
             w.edit_congress(|congress| congress.next_session = 90);
         });
         let sim = branch(&sim, D, |w| {
-            *w.gameplay_rng() = (1..100000)
-                .map(StockRng::from_seed)
-                .find(|r| r.clone().below(2000) < 26)
-                .unwrap();
+            w.set_gameplay_rng(
+                (1..100000)
+                    .map(StockRng::from_seed)
+                    .find(|r| r.clone().below(2000) < 26)
+                    .unwrap(),
+            );
         });
         let mut sim = step(&sim, 30);
         assert_eq!(sim.state().climate().disasters.history[0].tiles_damaged, 8);

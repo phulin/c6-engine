@@ -76,7 +76,7 @@ fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: District
     if total == 0 {
         return false;
     }
-    let mut draw = world.gameplay_rng().below(total);
+    let mut draw = world.draw_gameplay(total);
     for k in routes(rules, world.state(), actor, index) {
         let n = weight(k);
         if draw < n {

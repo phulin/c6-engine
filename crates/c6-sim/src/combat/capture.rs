@@ -62,7 +62,7 @@ pub(super) fn roll(
     if !crate::movement::capture::compatible(r, w.state(), attacker, defender) {
         return None;
     }
-    (w.gameplay_rng().below(100) <= u32::from(prize.chance)).then_some(prize.kind)
+    (w.draw_gameplay(100) <= u32::from(prize.chance)).then_some(prize.kind)
 }
 
 #[cfg(test)]

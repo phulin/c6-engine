@@ -312,7 +312,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
                 }),
             });
         });
-        *w.gameplay_rng() = crate::espionage::roll_seed(108..135);
+        w.set_gameplay_rng(crate::espionage::roll_seed(108..135));
         c6_sim::espionage::settle(&mut w, C);
         if trained {
             let spy = w.state().players().get(C).unwrap().espionage.spies[0].unwrap();

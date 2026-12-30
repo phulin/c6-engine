@@ -35,7 +35,7 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
         let mut w = s.world_mut(&mut context);
         w.set_turn(121);
         w.set_world_era(era);
-        *w.gameplay_rng() = c6_core::StockRng::from_seed(1);
+        w.set_gameplay_rng(c6_core::StockRng::from_seed(1));
         // Seed 1 takes Mercenary Companies first from the nine medieval
         // or eight future issues. A repeat on the second draw still stands.
         w.edit_congress(|congress| {

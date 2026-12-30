@@ -336,7 +336,7 @@ pub(crate) fn discover(w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
             }));
     }
     if !choices.is_empty() {
-        let name = choices[w.gameplay_rng().draw_index(choices.len())];
+        let name = choices[w.draw_gameplay_index(choices.len())];
         w.name_territory(p, actor, name);
     }
 }

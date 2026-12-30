@@ -168,10 +168,10 @@ pub(super) fn boost(w: &mut WorldMut<'_>, p: PlotId) {
     if food < 700 || max_food < 300 {
         // __AddFood compares a resource index with a hash. Its pool is
         // empty on the stock data, but the direction is still sampled.
-        w.map_rng().below(6);
+        w.draw_map(6);
     }
     if prod < 500 || max_prod < 200 {
-        let start = w.map_rng().draw_index(6);
+        let start = w.draw_map_index(6);
         for i in 0..6 {
             let Some(q) = adjacent[(start + i) % 6].into_option() else {
                 continue;
@@ -181,7 +181,7 @@ pub(super) fn boost(w: &mut WorldMut<'_>, p: PlotId) {
                 ResourceKind::Deer,
                 ResourceKind::Stone,
             ];
-            w.map_rng().shuffle_table(&mut pool);
+            w.shuffle_map_table(&mut pool);
             for k in pool {
                 if let Some(&d) = r.distribution.iter().find(|d| d.kind == k)
                     && super::super::can_place_resource(w.state(), q, d)

@@ -119,7 +119,7 @@ impl<'a> Dispatch<'a> {
         };
         sim.runtime.changes = Default::default();
         if let Some(cursor) = cursor {
-            *sim.world_mut().gameplay_rng() = cursor;
+            sim.world_mut().set_gameplay_rng(cursor);
         }
         if let Some(id) = self.command.operation_issuer()
             && sim

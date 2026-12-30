@@ -285,7 +285,9 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
             let mut branch = resolve(&state, due, if escape { 35 } else { 10 });
             if escape {
                 let mut pending = branch.snapshot();
-                *pending.world_mut(&mut context).gameplay_rng() = seed(135, 1);
+                pending
+                    .world_mut(&mut context)
+                    .set_gameplay_rng(seed(135, 1));
                 branch = loaded(&pending);
                 branch
                     .execute(

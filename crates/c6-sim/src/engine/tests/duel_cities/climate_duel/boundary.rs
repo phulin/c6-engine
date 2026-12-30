@@ -28,7 +28,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     visibility::refresh_all(&mut w);
     // Select the first moderate flood interval, preserving the actual
     // five-plot river and the stock roster of eligible hazards.
-    *w.gameplay_rng() = StockRng::from_seed(600);
+    w.set_gameplay_rng(StockRng::from_seed(600));
     let mut live = Simulator::from_snapshot(s);
     let mut resumed = checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {

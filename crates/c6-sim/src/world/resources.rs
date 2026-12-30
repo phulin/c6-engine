@@ -2,7 +2,7 @@
 use super::{MapScript, MapSize, StartPosition, rank};
 use crate::WorldMut;
 use crate::state::{Board, GameState};
-use c6_core::{EntityId, PlotId, ResourceKind, StockRng};
+use c6_core::{EntityId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, Feature, ResourceClass, Terrain, resources::Distribution};
 
 #[derive(Clone, Copy)]
@@ -160,7 +160,7 @@ fn scored(
             continue;
         }
         let count = adjacent(w.state().board(), p);
-        let score = 500. / ((count + 1) as f64 * divisor) + f64::from(w.map_rng().below(100));
+        let score = 500. / ((count + 1) as f64 * divisor) + f64::from(w.draw_map(100));
         if !sparse || count <= 1 {
             scores.push((p, score));
         }
@@ -179,7 +179,7 @@ const STRATEGIC: f64 = 21.7;
 fn land_luxuries(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64) {
     let r = w.rules();
     let mut lux = pool(r, ResourceClass::Luxury, false);
-    w.map_rng().shuffle_table(&mut lux);
+    w.shuffle_map_table(&mut lux);
     for plots in &c.continents {
         let number = (target / 100. * plots.len() as f64 * LUXURY / 100. / 4.) as usize;
         let mut index = 0;
@@ -222,13 +222,13 @@ fn land_strategics(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64, mode: 
     let mut buffer = [1.0; 8];
     let weights = &mut buffer[..count.min(8)];
     if (1..=8).contains(&c.continents.len()) {
-        w.map_rng().shuffle_table(weights);
+        w.shuffle_map_table(weights);
     } else {
         weights.fill(0.0);
     }
     for (index, plots) in c.continents.iter().enumerate() {
         let weight = weights.get(index).copied().unwrap_or(0.0);
-        w.map_rng().shuffle_table(&mut types);
+        w.shuffle_map_table(&mut types);
         // NumEntries indexes the resource table with 1..7, not the selected
         // resource IDs. All seven rows are bonuses with no strategic entries.
         let mut order: Vec<_> = types.iter().map(|d| (d, 0)).collect();
@@ -265,12 +265,12 @@ pub enum ResourceAbundance {
     Random,
 }
 impl ResourceAbundance {
-    fn target(self, rng: &mut StockRng) -> f64 {
+    fn target(self, w: &mut WorldMut) -> f64 {
         match self {
             Self::Sparse => STANDARD - 3.,
             Self::Standard => STANDARD,
             Self::Abundant => STANDARD + 3.,
-            Self::Random => STANDARD + f64::from(rng.below(9)) - 4.,
+            Self::Random => STANDARD + f64::from(w.draw_map(9)) - 4.,
         }
     }
 }
@@ -297,7 +297,7 @@ fn water(
 ) {
     let r = w.rules();
     let mut types = pool(r, class, true);
-    w.map_rng().shuffle_table(&mut types);
+    w.shuffle_map_table(&mut types);
     let lux = class == ResourceClass::Luxury;
     let mut odd = count % 2 != 0;
     let per_band = count.div_ceil(2);
@@ -337,7 +337,7 @@ fn water(
                 if latitude <= min || latitude >= max {
                     continue;
                 }
-                let roll = w.map_rng().below(limit);
+                let roll = w.draw_map(limit);
                 let neighbors = adjacent(w.state().board(), p);
                 if f64::from(roll) / ((neighbors + 1) as f64 * divisor) * multiplier < threshold {
                     continue;
@@ -362,7 +362,7 @@ fn water(
 fn bonuses(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64, sea: bool) {
     let r = w.rules();
     let mut types = pool(r, ResourceClass::Bonus, sea);
-    w.map_rng().shuffle_table(&mut types);
+    w.shuffle_map_table(&mut types);
     let mut mask = 0u64;
     let mut total = 0.;
     let frequency = |d: &Distribution| f64::from(if sea { d.sea_frequency } else { d.frequency });
@@ -438,7 +438,7 @@ pub(super) fn place(
 ) {
     let r = w.rules();
     let mut c = Candidates::new(r, w.state());
-    let target = abundance.target(w.map_rng());
+    let target = abundance.target(w);
     land_luxuries(w, &mut c, target);
     water(
         w,

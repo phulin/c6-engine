@@ -13,7 +13,7 @@ impl WorldMut<'_> {
         let participants = majors_and_minors + 2;
         assert!(participants <= SLOTS);
         let mut rolls = Vec::with_capacity(participants * SLOTS);
-        let rng = self.gameplay_rng();
+        let rng = &mut self.state.rng.gameplay;
         for _ in 0..participants {
             // Diplomacy::Initialize initializes the blackboard directly, then
             // Reset replaces that same player's entire row, including self.

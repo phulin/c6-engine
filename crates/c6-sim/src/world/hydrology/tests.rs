@@ -68,7 +68,7 @@ fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
         let mut s = field(seed);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut rng = *w.map_rng();
+        let mut rng = w.state().rng().map;
         let mut drainage = Drainage::new(&mut w);
         drainage.rivers(&mut w, &mut rng);
         let digest = hash(drainage.banks.chunks_exact(2).flat_map(|pair| {

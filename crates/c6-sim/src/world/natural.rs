@@ -54,7 +54,7 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
     }
     choices.sort_unstable_by_key(|((i, _), _)| r.natural_wonders[*i].site.order);
     for (_, roll) in &mut choices {
-        *roll = w.map_rng().below(100) as i32;
+        *roll = w.draw_map(100) as i32;
     }
     super::rank(&mut choices);
     let mut anchors = Vec::new();
@@ -74,7 +74,7 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
             } else {
                 990 + distance
             };
-            *score += w.map_rng().below(100) as i32;
+            *score += w.draw_map(100) as i32;
         }
         super::rank(&mut plots);
         let p = plots[0].0;

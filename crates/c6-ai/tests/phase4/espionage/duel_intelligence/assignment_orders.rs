@@ -231,21 +231,23 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
     until(&mut sim, 8, A);
     run(&mut sim, A, job(Mission::FomentUnrest));
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = roll_seed(108..135);
+        .set_gameplay_rng(roll_seed(108..135));
     let sim = advance(state, 16);
     let mut state = sim.snapshot();
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = (0..10000)
-        .map(c6_core::StockRng::from_seed)
-        .find(|&seed| {
-            let mut rng = seed;
-            rng.below(1);
-            rng.below(216) >= 206
-        })
-        .unwrap();
+        .set_gameplay_rng(
+            (0..10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&seed| {
+                    let mut rng = seed;
+                    rng.below(1);
+                    rng.below(216) >= 206
+                })
+                .unwrap(),
+        );
     let mut sim = restore(&state);
     let escape = Order::Escape {
         spy: 0,

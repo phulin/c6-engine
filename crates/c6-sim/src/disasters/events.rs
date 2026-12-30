@@ -11,7 +11,7 @@ use c6_rules::{
 
 pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
-    w.gameplay_rng().below(limit)
+    w.draw_gameplay(limit)
 }
 
 fn expected_turns(state: &GameState) -> u32 {

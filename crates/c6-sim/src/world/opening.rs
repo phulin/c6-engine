@@ -132,8 +132,7 @@ pub(super) fn participants(
         if era == Era::Ancient
             && let Some(history) = leader.and_then(|d| d.leader.historical_agenda())
         {
-            player.opening_agenda =
-                Some(draw_agenda(history, |len| w.gameplay_rng().draw_index(len)));
+            player.opening_agenda = Some(draw_agenda(history, |len| w.draw_gameplay_index(len)));
         }
         let owner = w.add_player(player);
         w.edit_player_facts(owner, |facts| facts.era = era);

@@ -78,7 +78,7 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> Simulator {
         let mut w = state.world_mut(&mut context);
         w.set_active_player(ROME);
         w.set_turn(turn);
-        *w.gameplay_rng() = seed(draw, 0);
+        w.set_gameplay_rng(seed(draw, 0));
         spies::settle(&mut w, ROME);
         visibility::refresh_all(&mut w);
         state
@@ -203,7 +203,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     let exposed = resolve(sim.state(), end(sim.state(), 0), 35);
     assert_eq!(exposed.state().cities().get(city).unwrap().loyalty_q8(), 71);
     let mut state = exposed.snapshot();
-    *state.world_mut(&mut context).gameplay_rng() = seed(108, 1);
+    state.world_mut(&mut context).set_gameplay_rng(seed(108, 1));
     let escape = Command::Espionage(Order::Escape {
         spy: 0,
         route: DistrictKind::CityCenter,
@@ -656,7 +656,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     w.set_active_player(ROME);
     // Roman intelligence records first contact at deactivation, drawing
     // one citizen name. Qin previews a border plot before the mission roll.
-    *w.gameplay_rng() = seed(215, 2);
+    w.set_gameplay_rng(seed(215, 2));
     let mut sim = loaded(w.state());
     sim.execute(
         ROME,

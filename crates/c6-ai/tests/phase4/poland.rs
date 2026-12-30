@@ -455,15 +455,17 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
             let p = w.state().board().geometry().neighbor(plot(8), dir).unwrap();
             w.set_terrain(p, Terrain::Mountain, false);
         }
-        *w.gameplay_rng() = (1..=10000)
-            .map(c6_core::StockRng::from_seed)
-            .find(|&rng| {
-                let mut rolls = rng;
-                let primary = rolls.below(12);
-                rolls.below(12);
-                primary == 0 && rolls.below(12) == 11
-            })
-            .unwrap();
+        w.set_gameplay_rng(
+            (1..=10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&rng| {
+                    let mut rolls = rng;
+                    let primary = rolls.below(12);
+                    rolls.below(12);
+                    primary == 0 && rolls.below(12) == 11
+                })
+                .unwrap(),
+        );
         (a, d)
     });
     let score = sim.state().players().get(A).unwrap().ages.era_score;

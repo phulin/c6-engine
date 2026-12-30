@@ -529,13 +529,15 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
             c.disasters.volcanoes[0].active_since = Some(29);
         });
     };
-    *w.gameplay_rng() = (0..)
-        .map(StockRng::from_seed)
-        .find(|&rng| {
-            let mut rng = rng;
-            rng.below(250) != 0 && rng.below(5000) == 0
-        })
-        .unwrap();
+    w.set_gameplay_rng(
+        (0..)
+            .map(StockRng::from_seed)
+            .find(|&rng| {
+                let mut rng = rng;
+                rng.below(250) != 0 && rng.below(5000) == 0
+            })
+            .unwrap(),
+    );
     let mut sim = checkpoint(w.state());
     let mut w = sim.world_mut();
     climate::advance(&mut w);

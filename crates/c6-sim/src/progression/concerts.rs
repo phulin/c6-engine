@@ -356,7 +356,7 @@ fn details(
 
 pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) {
     let weights = plan.weights;
-    let mut roll = w.gameplay_rng().below(weights.iter().sum());
+    let mut roll = w.draw_gameplay(weights.iter().sum());
     let mut index = 0;
     while roll >= weights[index] {
         roll -= weights[index];

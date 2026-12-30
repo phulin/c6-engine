@@ -71,7 +71,7 @@ fn order(ids: Vec<usize>) -> Vec<usize> {
 }
 
 pub(super) fn place(world: &mut WorldMut<'_>, bases: &[Terrain], age: i32) {
-    let mut rng = *world.map_rng();
+    let mut rng = world.state().rng().map;
     let b = world.state().board();
     let g = b.geometry();
     let w = usize::from(g.width());
@@ -152,7 +152,7 @@ pub(super) fn place(world: &mut WorldMut<'_>, bases: &[Terrain], age: i32) {
             }
         }
     }
-    *world.map_rng() = rng;
+    world.set_map_rng(rng);
 }
 #[cfg(test)]
 mod tests {

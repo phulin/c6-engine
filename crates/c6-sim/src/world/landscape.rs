@@ -55,12 +55,12 @@ pub(super) fn custom_water(world: &mut WorldMut<'_>) {
         .map(PlotId::from_index)
         .filter(|&p| world.state().board().is_passable_land(p))
         .collect();
-    world.map_rng().shuffle(&mut sources);
+    world.shuffle_map(&mut sources);
     let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
     let mut river_edges = Vec::with_capacity(river_count * 16);
     for (river, mut cur) in sources.into_iter().take(river_count).enumerate() {
         for _ in 0..8 {
-            let dir = Direction::ALL[world.map_rng().below(6) as usize];
+            let dir = Direction::ALL[world.draw_map(6) as usize];
             if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
                 if world.state().board().terrain(next).is_water() {
                     break;
@@ -90,7 +90,7 @@ fn lakes(world: &mut WorldMut<'_>) {
                 && neighbors(b, p).all(|q| !b.terrain(q).is_water())
         })
         .collect();
-    world.map_rng().shuffle(&mut inland);
+    world.shuffle_map(&mut inland);
     let mut chosen = Vec::new();
     for p in inland {
         if chosen.len() >= n / 550 {
@@ -176,7 +176,7 @@ fn volcanoes(world: &mut WorldMut<'_>) {
         .map(PlotId::from_index)
         .filter(|&p| world.state().board().terrain(p) == Terrain::Mountain)
         .collect();
-    world.map_rng().shuffle_table(&mut mountains);
+    world.shuffle_map_table(&mut mountains);
     let mut volcanoes = 0;
     for p in mountains {
         if volcanoes >= n / 450 {

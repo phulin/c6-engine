@@ -328,17 +328,19 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
     let mut state = sim.snapshot();
     let amount = agent(&sim, A).station.unwrap().assignment.unwrap().siphon;
     assert!(amount > 0);
-    *state
+    state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .gameplay_rng() = (0..10000)
-        .map(c6_core::StockRng::from_seed)
-        .find(|&seed| {
-            let mut rng = seed;
-            (108..135).contains(&rng.below(216))
-                && rng.below(3) > 0
-                && (135..160).contains(&rng.below(216))
-        })
-        .unwrap();
+        .set_gameplay_rng(
+            (0..10000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|&seed| {
+                    let mut rng = seed;
+                    (108..135).contains(&rng.below(216))
+                        && rng.below(3) > 0
+                        && (135..160).contains(&rng.below(216))
+                })
+                .unwrap(),
+        );
     let sim = advance(state, 15);
     let pending = view(&sim, A).player().espionage.missions()[0];
     assert_eq!(

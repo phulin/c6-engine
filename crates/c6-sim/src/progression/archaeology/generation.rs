@@ -286,7 +286,7 @@ fn generate(def: c6_rules::archaeology::Archaeology, w: &mut WorldMut<'_>, water
                 continue;
             };
             let current = w.state().players().get(actor).unwrap().era;
-            let era = fallback_era(current, |n| w.gameplay_rng().draw_index(n));
+            let era = fallback_era(current, |n| w.draw_gameplay_index(n));
             let opponent = closest(w.state(), plot, &counts, Some(actor));
             counts[actor.index()] += 1;
             if let Some(id) = opponent {

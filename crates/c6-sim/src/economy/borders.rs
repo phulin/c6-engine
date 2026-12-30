@@ -116,7 +116,7 @@ pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<
 
 fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
     let ties = candidates(w.rules(), w.state(), city);
-    (!ties.is_empty()).then(|| ties[w.gameplay_rng().draw_index(ties.len())])
+    (!ties.is_empty()).then(|| ties[w.draw_gameplay_index(ties.len())])
 }
 
 /// Culture::AnnexPlot resets jobs before reporting each acquisition, even

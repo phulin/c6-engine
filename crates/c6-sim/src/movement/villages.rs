@@ -92,7 +92,7 @@ impl Visit<'_> {
 
 fn weighted<T>(w: &mut WorldMut<'_>, choices: &[T], weight: impl Fn(&T) -> u32) -> usize {
     let total: u32 = choices.iter().map(&weight).sum();
-    let mut roll = w.gameplay_rng().draw_index(total as usize) as u32;
+    let mut roll = w.draw_gameplay_index(total as usize) as u32;
     choices
         .iter()
         .position(|item| {
@@ -327,7 +327,7 @@ fn boosts<K>(
     choices.retain(|c| c.0 == earliest);
     choices.sort_unstable_by_key(|c| c.1);
     for _ in 0..usize::from(n).min(choices.len()) {
-        let i = w.gameplay_rng().draw_index(choices.len());
+        let i = w.draw_gameplay_index(choices.len());
         let (_, _, kind) = choices.remove(i);
         apply(w, owner, kind);
     }
@@ -363,8 +363,8 @@ pub(crate) fn meteor(
     let human = p.human_difficulty.is_some();
     let category = Category::Meteor;
     let weight = category.weight(p.village_history.count(category), r.content);
-    w.gameplay_rng().draw_index(weight as usize);
-    w.gameplay_rng().draw_index(100);
+    w.draw_gameplay_index(weight as usize);
+    w.draw_gameplay_index(100);
     w.edit_player(owner, |player| player.village_history.record(category));
     // The granted unit can itself land on this plot during placement.
     // Consume before the creation callback to prevent a second draw.

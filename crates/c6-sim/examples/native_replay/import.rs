@@ -386,7 +386,7 @@ impl Template {
         if rng.seed() != f.random[0] {
             return Err("invalid RNG position".into());
         }
-        *w.gameplay_rng() = rng;
+        w.set_gameplay_rng(rng);
         Ok(Snapshot {
             state,
             cities,

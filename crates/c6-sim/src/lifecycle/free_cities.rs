@@ -231,7 +231,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
                 let slot = if !builder && needs_repair(w.as_world(), id) {
                     3
                 } else {
-                    w.gameplay_rng().draw_index(3)
+                    w.draw_gameplay_index(3)
                 };
                 // The periodic recruit arrives after unit refresh. Windows
                 // finishes its moves during placement (Standard 43, 235833).
