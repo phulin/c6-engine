@@ -106,6 +106,7 @@ pub(super) fn steal(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
     let mut clan = w.state().tribes()[id.index()].clan.unwrap();
     if clan.steal_cooldown > 0 {
         clan.steal_cooldown -= 1;
+        w.set_clan_steal_cooldown(id, clan.steal_cooldown);
     }
     if clan.steal_cooldown <= 0 {
         let known = w.state().players().get(barb).unwrap().techs;
