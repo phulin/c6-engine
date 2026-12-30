@@ -306,7 +306,7 @@ impl MinorSeat {
                     if let Some(cmd) = self.tribe_command(v, scratch, targets) {
                         return cmd;
                     }
-                    Rampage
+                    Rampage(0)
                 }
                 Research(_) => {
                     if let Some(order) = self.choose_research(v, rng) {
@@ -372,7 +372,7 @@ impl MinorSeat {
                     }
                     Combat(Default::default())
                 }
-                Rampage => {
+                Rampage(_) => {
                     self.recruit_patrol(v);
                     targets.observe(v);
                     if let Some(cmd) = self.rampage(v, targets, scratch) {

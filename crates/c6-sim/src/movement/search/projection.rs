@@ -5,6 +5,7 @@ use crate::movement::StepCost;
 
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
+    pub ring: Option<(PlotId, u32)>,
     pub origin: PlotId,
     pub policy: RoutePolicy,
     pub u: &'a Unit,

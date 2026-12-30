@@ -65,7 +65,15 @@ impl MinorSeat {
     ) -> Option<Command> {
         let mut queries = None;
         let mut command = None;
-        for (id, u) in v.units_in_slot_order() {
+        while let Progress::Rampage(cursor) = &mut self.activation.progress {
+            let Some((slot, instance)) = v.player().next_unit_instance(*cursor) else {
+                break;
+            };
+            *cursor = slot + 1;
+            let c6_sim::state::UnitInstance::Unit(id) = instance else {
+                continue;
+            };
+            let Some(u) = v.own_unit(id) else { continue };
             if u.movement.is_zero() || !self.activation.available(id) {
                 continue;
             }
@@ -294,12 +302,5 @@ fn advance(
     {
         return movement(v, u, q.ordered(u.id, stop, MovePolicy::MOVE)?);
     }
-    for p in v.ring(plot, range.max(1) as u16) {
-        if v.is_discovered(p)
-            && let Some(path) = q.ordered(u.id, p, MovePolicy::MOVE)
-        {
-            return movement(v, u, path);
-        }
-    }
-    None
+    movement(v, u, q.route_to_ring(u.id, plot, range.max(1))?)
 }

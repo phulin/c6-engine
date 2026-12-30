@@ -183,6 +183,19 @@ impl<'a> SpatialQueries<'a> {
         self.planner_can_reach(unit, goal, turns, 0, false)
     }
 
+    /// Approach the first legal, discovered firing position in path-cost order.
+    pub fn route_to_ring(
+        &mut self,
+        unit: UnitId,
+        center: PlotId,
+        range: u32,
+    ) -> Option<&[Arrival]> {
+        if center.index() >= self.state.board().plot_count() {
+            return None;
+        }
+        self.route_with_policy(unit, Target::Ring(center, range))
+    }
+
     /// Resolve live risk once, before entering the weighted formation search.
     pub fn ordered(
         &mut self,

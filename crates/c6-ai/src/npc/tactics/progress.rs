@@ -19,7 +19,7 @@ pub(in crate::npc) enum Progress {
     FreeProduction(usize),
     Garrison(usize),
     Strike,
-    Rampage,
+    Rampage(usize),
     Combat(attacks::CampPass),
     Movement(MovementBatch),
     Fortify {
@@ -82,7 +82,7 @@ impl Activation {
             Economy(_) | FreeProduction(_) => ActivationPhase::Economy,
             Garrison(_) => ActivationPhase::Garrison,
             Strike => ActivationPhase::Strike,
-            Rampage => ActivationPhase::Rampage,
+            Rampage(_) => ActivationPhase::Rampage,
             Combat(_) => ActivationPhase::Combat,
             Movement(batch) if batch.exploration.is_some() => ActivationPhase::Exploration,
             Movement(_) => ActivationPhase::Movement,

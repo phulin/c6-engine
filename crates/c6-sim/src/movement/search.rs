@@ -8,7 +8,7 @@ use super::{
 };
 use crate::SimRuntime;
 use crate::state::{GameState, Unit};
-use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
+use c6_core::{EntityId, HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
 
 mod ordered;
@@ -57,6 +57,7 @@ pub(crate) struct PathScratch {
     pub(crate) results: Vec<Arrival>,
     positions: Vec<u32>,
     ordered: ordered::Queue,
+    connectivity: Connectivity,
     pub(super) visits: Vec<Visit>,
 }
 /// A planning child notification, before any decrease-key or rejection.
@@ -438,6 +439,7 @@ pub(super) enum Target<'a> {
     },
     /// Whether an ordinary order would find any path. Leaves no usable results.
     Test(PlotId),
+    Ring(PlotId, u32),
     Reach(u32),
     /// Scout capture danger uses the personal movement budget through control.
     ScoutCaptureReach,
@@ -617,6 +619,73 @@ mod traverse;
 use commanders::commanders;
 pub(super) use commanders::supplied;
 mod setup;
+// A conservative, undirected relaxation of the ordered search. Both exits
+// of a tunnel are linked. No costs, stacking, control or cliff direction.
+#[derive(Default, Clone, Debug)]
+struct Connectivity {
+    seen: Vec<u8>,
+    pending: [std::collections::VecDeque<PlotId>; 2],
+}
+impl Connectivity {
+    fn can_reach(&mut self, q: &Query<'_>, from: PlotId, goal: PlotId) -> bool {
+        let mode = q.projection.unwrap();
+        let open = |p: PlotId| {
+            // Frontier transitions can use a different terrain assumption.
+            if !mode.revealed.contains(p.index()) {
+                return true;
+            }
+            let mut edge = q.nav.edge(p, p, 0);
+            if mode.visible.contains(p.index()) && !mode.policy.ignore_future {
+                if edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations) {
+                    return false;
+                }
+            }
+            edge.guarded = None;
+            edge.occupants = Default::default();
+            q.profile.can_enter(edge, q.nav.embarked(p))
+        };
+        // A landing can change the active formation halfway through the path.
+        if from == goal || q.landing.is_some() {
+            return true;
+        }
+        if !mode.can_attack() && !open(goal) {
+            return false;
+        }
+        self.seen.clear();
+        self.seen.resize(q.geom.plot_count(), 0);
+        for (side, start) in [from, goal].into_iter().enumerate() {
+            self.pending[side].clear();
+            self.pending[side].push_back(start);
+            self.seen[start.index()] = side as u8 + 1;
+        }
+        for side in [0, 1].into_iter().cycle() {
+            let Some(p) = self.pending[side].pop_front() else {
+                return false;
+            };
+            for n in q
+                .geom
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .chain(q.nav.portals(p))
+            {
+                let mark = &mut self.seen[n.index()];
+                if *mark == 0 {
+                    if !open(n) {
+                        *mark = 3;
+                        continue;
+                    }
+                    *mark = side as u8 + 1;
+                    self.pending[side].push_back(n);
+                } else if *mark == 2 - side as u8 {
+                    return true;
+                }
+            }
+        }
+        unreachable!()
+    }
+}
+
 pub(super) use setup::Start;
 pub(super) fn run<const SINGLE: bool>(
     r: &CompiledRules,
@@ -630,7 +699,20 @@ pub(super) fn run<const SINGLE: bool>(
     limit: usize,
     prepared: Option<&mut Start>,
 ) -> bool {
+    let ring = if let Target::Ring(center, range) = target {
+        Some((center, range))
+    } else {
+        None
+    };
     let (test, target) = match target {
+        Target::Ring(..) => (
+            false,
+            Target::Order {
+                goal: None,
+                policy: RoutePolicy::MOVE,
+                avoid: None,
+            },
+        ),
         Target::Test(goal) => (
             true,
             Target::Order {
@@ -700,7 +782,7 @@ pub(super) fn run<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Test(_) => unreachable!("converted to an order above"),
+        Target::Test(_) | Target::Ring(..) => unreachable!("converted to an order above"),
         Target::Order { goal, policy, .. } => {
             let Some(player) = state.players().get(u.owner) else {
                 return false;
@@ -713,6 +795,7 @@ pub(super) fn run<const SINGLE: bool>(
                 return false;
             }
             projection = Some(Projection {
+                ring,
                 policy,
                 u,
                 rules: r,
@@ -727,12 +810,13 @@ pub(super) fn run<const SINGLE: bool>(
             });
             (
                 goal,
-                goal.is_none()
-                    .then_some(if policy.exploration == Exploration::None {
+                (goal.is_none() && ring.is_none()).then_some(
+                    if policy.exploration == Exploration::None {
                         2
                     } else {
                         1
-                    }),
+                    },
+                ),
                 None,
             )
         }
@@ -788,7 +872,7 @@ pub(super) fn run<const SINGLE: bool>(
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
     }
-    let frontier = if goal.is_none() && bound.is_none() {
+    let frontier = if goal.is_none() && bound.is_none() && ring.is_none() {
         state.players().get(u.owner).map(|p| &p.discovered)
     } else {
         None
@@ -872,7 +956,7 @@ pub(super) fn run<const SINGLE: bool>(
         // A new search can start partway through a friendly stack. The
         // formation must leave it before refilling (Standard 46, 265946).
         can_stop: projection.is_none()
-            || goal.is_none()
+            || goal.is_none() && ring.is_none()
             || !super::orders::crowded(crate::World::from_parts(r, state, rt), u),
         land_remaining,
     };
@@ -883,6 +967,11 @@ pub(super) fn run<const SINGLE: bool>(
     // commander has no split balance and its terrain allowances are final.
     let solo = q.profile.escort[0].is_none() && q.commanders.is_empty();
     if let Some(mode) = projection {
+        if let Some(g) = goal
+            && !s.connectivity.can_reach(&q, start, g)
+        {
+            return false;
+        }
         let found = if !solo {
             ordered::walk::<false, false>(&q, s, origin, &mode)
         } else {

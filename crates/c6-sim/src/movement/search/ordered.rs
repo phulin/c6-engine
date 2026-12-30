@@ -180,7 +180,14 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             continue;
         }
         let p = node.at.plot;
-        if Some(p) == q.goal && node.at.can_stop {
+        if node.at.can_stop
+            && (Some(p) == q.goal
+                || mode.ring.is_some_and(|(center, range)| {
+                    mode.revealed.contains(p.index())
+                        && q.geom.distance(p, center) == range
+                        && q.nav.passable(&q.profile, p)
+                }))
+        {
             let mut end = node;
             while end.parent != NONE {
                 s.results.push(end.at);
