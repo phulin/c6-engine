@@ -2,12 +2,12 @@
 //! recorded when each observer completed their activation.
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
-use c6_core::{EntityId, PlayerId};
-use c6_rules::{Channel, CompiledRules, Mission, Predicate, TargetKind};
 use crate::state::{
     GameState, PlayerKind,
     intelligence::{CitizenId, Contact, Source, Visibility},
 };
+use c6_core::{EntityId, PlayerId};
+use c6_rules::{Channel, CompiledRules, Mission, Predicate, TargetKind};
 pub(crate) mod gossip;
 
 pub fn visibility(r: &CompiledRules, s: &GameState, observer: PlayerId, target: PlayerId) -> u8 {

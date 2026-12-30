@@ -50,9 +50,7 @@ fn gotm_228_engineer_path() {
     visibility::refresh_all(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
 
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);
-    let path = query
-        .ordered(unit, destination, Policy::PREVIEW)
-        .unwrap();
+    let path = query.ordered(unit, destination, Policy::PREVIEW).unwrap();
     let forecast: Vec<_> = path
         .iter()
         .map(|a| [a.plot.index() as u32, a.turn + 1, a.remaining.q8()])
@@ -76,7 +74,10 @@ fn gotm_228_engineer_path() {
         )
     );
     assert!(!movement::orders::ready_to_move(&sim.state, actor, unit));
-    let steps = sim.state.live_world(&sim.rules, &mut sim.runtime).take_waypoints(unit);
+    let steps = sim
+        .state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .take_waypoints(unit);
     assert_eq!(steps.len(), nodes.len() - 1);
     for (step, row) in steps.iter().rev().zip(&nodes[1..]) {
         assert_eq!(

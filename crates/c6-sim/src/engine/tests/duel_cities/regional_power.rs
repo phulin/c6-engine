@@ -1,9 +1,9 @@
 //! Regional effects across seed one's Chinese settlements.
 use super::*;
 use crate::economy::power::{self, PowerForecast};
+use crate::state::ProductionItem::{Project, RepairBuilding};
 use c6_core::{BuildingKind, DistrictId, DistrictKind, PlotId};
 use c6_rules::GovernorPromotion as Promotion;
-use crate::state::ProductionItem::{Project, RepairBuilding};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
@@ -674,8 +674,8 @@ fn late_factory_waits_for_a_government_that_changes_power() {
 
 #[test]
 fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
-    use c6_rules::Alliance;
     use crate::state::diplomacy::{Deal, Terms};
+    use c6_rules::Alliance;
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);

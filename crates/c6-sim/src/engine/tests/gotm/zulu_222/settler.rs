@@ -61,7 +61,9 @@ pub(super) fn compare(state: &GameState, id: CityId) {
                 .as_slice()
                 .iter()
                 .filter_map(|d| match d {
-                    crate::state::Report::CityPopulation(row) if row.city == id => Some(row.population),
+                    crate::state::Report::CityPopulation(row) if row.city == id => {
+                        Some(row.population)
+                    }
                     _ => None,
                 })
                 .collect();

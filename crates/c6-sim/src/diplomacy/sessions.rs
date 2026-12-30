@@ -3,12 +3,12 @@
 //! RequestSession processes two computer players directly. External
 //! drivers can still supply those decisions, without opening a session.
 use crate::WorldMut;
-use crate::{Command, DiplomacyOrder, Obligation};
-use c6_core::PlayerId;
 use crate::state::{
     GameState,
     diplomacy::{PromiseKind, Representation, WarCause},
 };
+use crate::{Command, DiplomacyOrder, Obligation};
+use c6_core::PlayerId;
 
 fn human(s: &GameState, id: PlayerId) -> bool {
     s.players()

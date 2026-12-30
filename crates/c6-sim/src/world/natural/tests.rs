@@ -1,11 +1,11 @@
 use super::*;
+use crate::state::{Board, GameState};
 use crate::{MapProfile, MatchConfig, SimRuntime, Simulator, movement, visibility};
 use c6_core::BitMask64;
 use c6_rules::{
     natural::{Landmark, SITES},
     stock_rules,
 };
-use crate::state::{Board, GameState};
 
 fn site(name: &str) -> &'static Landmark {
     &SITES.iter().find(|(n, _)| *n == name).unwrap().1

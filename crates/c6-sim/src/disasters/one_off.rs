@@ -3,12 +3,12 @@
 use super::{damage, events::roll};
 use crate::GameEvent;
 use crate::WorldMut;
+use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{EntityId, PlotId};
 use c6_rules::{
     CompiledRules, Feature, GovernorPromotion, Terrain,
     disasters::{Effect, ONE_OFFS, Severity, Source},
 };
-use crate::state::{GameState, disasters::Occurrence};
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> [(Source, u32); 3] {
     let climate = s.climate();

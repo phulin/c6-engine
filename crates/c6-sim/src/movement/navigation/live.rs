@@ -3,9 +3,9 @@
 //! the live plot wherever its owner has explored.
 use super::super::portal_area::{Links, Terrain as Part};
 use super::super::{profile::TileNav, zoc::Site};
+use crate::state::GameState;
 use c6_core::{EntityId, MovementPoints as Mp, PlotId};
 use c6_rules::CompiledRules;
-use crate::state::GameState;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Equal stamps imply equal contents, including across forked runtimes.
@@ -195,10 +195,10 @@ impl LiveMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::{Board, Player, PlayerKind};
     use crate::{SimRuntime, world::spawn_unit};
     use c6_core::{PlayerId, RouteTier};
     use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
-    use crate::state::{Board, Player, PlayerKind};
 
     fn board() -> GameState {
         let (r, ids) = stock_rules();

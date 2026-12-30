@@ -1,13 +1,13 @@
 //! Resolve operating deficits before clamping the gold balance to zero.
 use crate::WorldMut;
 use crate::modifiers::EvalContext;
+use crate::state::{GameState, income::CENT};
+use crate::state::{Unit, UnitInstance};
 use crate::{GameEvent, diplomacy, economy, modifiers};
 use c6_core::PlayerId;
 use c6_core::Q8;
 use c6_rules::CompiledRules;
 use c6_rules::{Channel, StockIds, TargetKind};
-use crate::state::{GameState, income::CENT};
-use crate::state::{Unit, UnitInstance};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
     maintenance(

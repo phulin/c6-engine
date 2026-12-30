@@ -1,12 +1,12 @@
 //! Great Person action validation, execution and effects on nearby units.
 use super::{CompiledRules, GameState, PlayerId, StockIds, Unit, UnitId, WorldMut};
+use crate::state::ProductionItem;
 use crate::{GameEvent, SimRuntime, economy, progression};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
     DistrictRole, Feature, Terrain, WorkKind,
     great_people::actions::{Action, Building, Effect, Luxury, Site, Surrounding, Technology},
 };
-use crate::state::ProductionItem;
 
 pub struct Activation(Plan);
 

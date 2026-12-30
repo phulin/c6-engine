@@ -1,9 +1,9 @@
 //! XP2 considers the immediate successor for training exclusions, but
 //! follows the full unlocked chain for upgrades and invested production.
 use super::{stockpile, trainable_unit_type};
+use crate::state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 use c6_core::UnitKind;
 use c6_rules::CompiledRules;
-use crate::state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 
 fn next(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
     let base = r.unit(kind).upgrade_to?;

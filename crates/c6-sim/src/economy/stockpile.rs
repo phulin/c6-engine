@@ -4,9 +4,9 @@ use super::construction::OrderCheck;
 use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
+use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
-use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 
 pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) -> i32 {
     let base = i32::from(unit.resource_cost);

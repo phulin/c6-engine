@@ -1,8 +1,8 @@
 //! Ordered settlement observations from scripts/gotm/extract.py.
 use super::*;
+use crate::state::{Board, Player};
 use c6_core::{Direction, NaturalWonderKind, PlotId};
 use c6_rules::{Age, Dedication, Feature, Leader, Terrain};
-use crate::state::{Board, Player};
 use serde_json::Value;
 
 fn num(v: &Value) -> u32 {

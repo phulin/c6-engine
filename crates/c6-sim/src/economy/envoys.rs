@@ -1,9 +1,9 @@
 //! Recurring XP2 city-state effects. Envoy yields require effective tokens,
 //! while Kilwa counts actual suzerainties, independent of shared privileges.
+use crate::state::{City, GameState, PlayerKind, ProductionItem};
 use Category::*;
 use c6_core::{CityId, PlayerId, Yields};
 use c6_rules::{CityStateCategory as Category, CompiledRules, EnvoyBuilding};
-use crate::state::{City, GameState, PlayerKind, ProductionItem};
 
 #[derive(Default)]
 pub(crate) struct Schedule {

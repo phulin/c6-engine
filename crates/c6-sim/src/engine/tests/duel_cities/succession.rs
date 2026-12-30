@@ -2,12 +2,12 @@
 use super::*;
 use crate::diplomacy::loyalty::Rebellion;
 use crate::lifecycle::ownership;
+use crate::state::{PendingCapture, VictoryKind};
 use crate::{
     CityOrder, CombatOrder, Command, GameEvent,
     progression::{culture, religion},
 };
 use c6_core::ReligionId;
-use crate::state::{PendingCapture, VictoryKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);

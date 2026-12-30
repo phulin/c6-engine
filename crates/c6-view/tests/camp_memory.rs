@@ -1,7 +1,7 @@
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Terrain, stock_rules};
-use c6_sim::{SimRuntime, visibility};
 use c6_sim::state::{Board, GameState, Player, PlayerKind};
+use c6_sim::{SimRuntime, visibility};
 use c6_view::PlayerView;
 
 #[test]

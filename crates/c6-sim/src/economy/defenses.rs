@@ -1,8 +1,8 @@
 //! Outer defense capacity and Repair Outer Defenses (XP2 City Combat).
 use crate::WorldMut;
+use crate::state::{City, GameState, PlayerKind};
 use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
-use crate::state::{City, GameState, PlayerKind};
 
 /// Every stock defensible district outside the city center has 100 HitPoints.
 /// Garrison capacity belongs to the district definition, even after conversion.

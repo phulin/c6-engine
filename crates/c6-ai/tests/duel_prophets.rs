@@ -9,15 +9,15 @@ use c6_rules::{
     GreatPersonClass::Prophet,
     Leader, ProjectYield,
 };
-use c6_sim::{
-    CityOrder, CombatOrder, Command, DiplomacyOrder, MovementOrder, Obligation,
-    ProgressionOrder as PolicyOrder, ReligionOrder, Simulator, UnitOrder,
-    progression::great_people::Order,
-};
 use c6_sim::state::{
     PlayerKind,
     ProductionItem::*,
     income::{CENT, TICK},
+};
+use c6_sim::{
+    CityOrder, CombatOrder, Command, DiplomacyOrder, MovementOrder, Obligation,
+    ProgressionOrder as PolicyOrder, ReligionOrder, Simulator, UnitOrder,
+    progression::great_people::Order,
 };
 use c6_view::PlayerView;
 

@@ -7,8 +7,8 @@ use crate::npc::{MinorSeat, NpcOperation};
 use c6_core::{PlotId, UnitId};
 use c6_rules::{DistrictRole, Domain};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
-use c6_sim::{Command, MovementOrder, UnitOrder, movement::SpatialScratch};
 use c6_sim::state::{PlayerKind, Unit};
+use c6_sim::{Command, MovementOrder, UnitOrder, movement::SpatialScratch};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

@@ -1,10 +1,10 @@
 //! Seed-one Duel with developed land staged around a second Chinese city.
 use super::grants::{assault, settlement};
 use super::*;
+use crate::state::MomentKey;
 use crate::{BuilderAction, diplomacy::loyalty::Rebellion, lifecycle::ownership};
 use c6_core::{ImprovementKind, ResourceKind};
 use c6_rules::Feature;
-use crate::state::MomentKey;
 
 fn clear(w: &mut WorldMut<'_>, plot: PlotId) {
     w.set_feature(plot, Feature::None);

@@ -1,8 +1,8 @@
 //! Submission 771432 keeps research occurrences independently of delivery.
 use super::*;
+use crate::state::intelligence::{CitizenId, Contact, Gossip, Source};
 use crate::{diplomacy::intelligence::gossip, progression};
 use c6_rules::Era;
-use crate::state::intelligence::{CitizenId, Contact, Gossip, Source};
 
 #[test]
 #[ignore = "requires scripts/gotm/research_218.py output"]

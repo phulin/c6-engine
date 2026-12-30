@@ -1,12 +1,12 @@
 //! The gossip ledger supplies enactments, not a complete policy loadout.
 use super::*;
-use crate::{Command, GameEvent, ProgressionOrder, Simulator};
-use c6_rules::{Era, PolicySlotKind::Wildcard};
 use crate::state::{
     PolicyPlacement, PolicyPosition,
     intelligence::{Contact, Gossip, Source},
     reports::GovernmentEvent::*,
 };
+use crate::{Command, GameEvent, ProgressionOrder, Simulator};
+use c6_rules::{Era, PolicySlotKind::Wildcard};
 
 const OWNER: PlayerId = PlayerId::new(0);
 const OTHER: PlayerId = PlayerId::new(1);

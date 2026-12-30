@@ -6,11 +6,11 @@ use c6_rules::{
     Era, GovernorPromotion, Leader,
     great_people::{actions::Legacy, individuals},
 };
+use c6_sim::state::{Phase, ProductionItem};
 use c6_sim::{
     Decision, MatchConfig,
     progression::great_people::{self, Order::Recruit},
 };
-use c6_sim::state::{Phase, ProductionItem};
 
 fn setup() -> (Simulator, CityId, PlotId) {
     let (r, i) = stock_rules();

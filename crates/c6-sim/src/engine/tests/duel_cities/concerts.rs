@@ -1,13 +1,13 @@
 //! Stock Duel with late infrastructure staged around the two actual capitals.
 //! Orders and gameplay draws are replayed through the command boundary.
 use super::*;
+use crate::state::VictoryKind;
 use crate::{
     CityOrder, Command, CultureOrder, GameEvent, MovementOrder, UnitOrder,
     progression::{concerts::*, culture::*, parks},
 };
 use c6_core::{PlotId, PromotionKind, StockRng, UnitId, UnitKind};
 use c6_rules::UnitClass;
-use crate::state::VictoryKind;
 
 fn band() -> UnitKind {
     stock_rules()
@@ -275,8 +275,8 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
 
 #[test]
 fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
-    use crate::{CombatOrder, progression::works::relic_slot};
     use crate::state::works::Venue;
+    use crate::{CombatOrder, progression::works::relic_slot};
     let (r, ids) = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);

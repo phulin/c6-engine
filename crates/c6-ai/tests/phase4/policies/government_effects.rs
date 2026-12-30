@@ -1,11 +1,11 @@
 use super::*;
 use c6_core::{GovernmentKind, Yields};
 use c6_rules::{Channel, GreatPersonClass, TargetKind};
+use c6_sim::state::ProductionItem;
 use c6_sim::{
     diplomacy,
     modifiers::{self, EvalContext},
 };
-use c6_sim::state::ProductionItem;
 
 fn government(key: &str) -> GovernmentKind {
     stock_rules()

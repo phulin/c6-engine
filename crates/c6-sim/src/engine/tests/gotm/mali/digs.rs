@@ -1,12 +1,12 @@
 //! First three extractions. See scripts/gotm/mali_226.py for the joins.
 use super::*;
+use crate::state::archaeology::{Record, Source};
 use crate::{
     progression::{archaeology, works},
     world::spawn_unit,
 };
 use c6_core::{MovementPoints, StockRng};
 use c6_rules::Era;
-use crate::state::archaeology::{Record, Source};
 
 const MALI: PlayerId = PlayerId::new(0);
 
@@ -131,9 +131,9 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_museum_exchange_keeps_both_excavators() {
-    use Era::{Ancient, Classical, Industrial, Medieval, Renaissance};
     use crate::state::intelligence::CitizenId;
     use crate::state::works::{Slot, Venue};
+    use Era::{Ancient, Classical, Industrial, Medieval, Renaissance};
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )

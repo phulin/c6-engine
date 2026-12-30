@@ -1,7 +1,7 @@
 //! Operating district yields before buildings and city-wide multipliers.
 use super::*;
-use c6_rules::DistrictRole::*;
 use crate::state::District;
+use c6_rules::DistrictRole::*;
 
 /// Includes direct changes and adjacency mirrors. Placement previews use
 /// raw adjacency alone, before the district exists.

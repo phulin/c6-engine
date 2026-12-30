@@ -1,8 +1,8 @@
 use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
+use crate::state::Unit;
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, PlayerId, PlotId, PromotionKind, UnitId};
-use crate::state::Unit;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,9 +3,9 @@
 use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, Unit};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
-use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct UpgradePlan {
@@ -678,7 +678,10 @@ pub fn harvest_at(
     Ok(harvest)
 }
 
-pub(crate) fn can_plant_woods(rules: &c6_rules::CompiledRules, player: &crate::state::Player) -> bool {
+pub(crate) fn can_plant_woods(
+    rules: &c6_rules::CompiledRules,
+    player: &crate::state::Player,
+) -> bool {
     rules.forest_planting.is_some_and(|c| player.has_civic(c))
         || rules
             .leader(player.leader)

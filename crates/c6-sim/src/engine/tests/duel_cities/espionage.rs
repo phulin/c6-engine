@@ -1,12 +1,12 @@
 //! Controlled draws on the default Pangaea. Change only the mission clock
 //! and gameplay stream between orders, then repeat from a JSON checkpoint.
 use super::*;
+use crate::state::espionage::{Mission, Spy};
 use crate::{
     CityOrder, Command, GameEvent, ProgressionOrder,
     espionage::{self as spies, Order, Outcome},
 };
 use c6_core::StockRng;
-use crate::state::espionage::{Mission, Spy};
 
 fn loaded(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();

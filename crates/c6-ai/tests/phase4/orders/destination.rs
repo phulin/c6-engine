@@ -34,8 +34,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
         assert!(v.is_visible(plot(7)));
         let mut q = v.spatial_queries();
         assert!(
-            q.ordered(unit, plot(7), MovePolicy::PREVIEW)
-                .is_none(),
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none(),
             "{blocker:?}"
         );
         assert!(
@@ -68,8 +67,7 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
         );
         if kind == i.archer {
             assert!(
-                q.ordered(unit, plot(7), MovePolicy::PREVIEW)
-                    .is_none(),
+                q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none(),
                 "{kind:?}"
             );
             assert!(
@@ -122,8 +120,7 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
             !same
         );
         assert_eq!(
-            q.ordered(unit, plot(7), MovePolicy::PREVIEW)
-                .is_some(),
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_some(),
             !same
         );
         issue(
@@ -215,10 +212,7 @@ fn ranged_pursuit_can_reach_a_defender_without_booking_an_illegal_melee_attack()
     let v = view(&sim);
     let mut q = v.spatial_queries();
     assert!(q.can_reach_defender(unit, plot(7), 2));
-    assert!(
-        q.ordered(unit, plot(7), MovePolicy::PREVIEW)
-            .is_none()
-    );
+    assert!(q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none());
     assert!(
         q.attack_origins(unit, AttackMode::Melee, plot(7), 1)
             .is_empty()

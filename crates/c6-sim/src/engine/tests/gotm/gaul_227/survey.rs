@@ -338,11 +338,18 @@ fn gotm_227_shared_sight_after_satellite() {
     check(sim.state());
     let bytes = serde_json::to_vec(sim.state()).unwrap();
     let mut restored = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
-    visibility::refresh_all(r, &mut restored.state.live_world(&restored.rules, &mut restored.runtime));
+    visibility::refresh_all(
+        r,
+        &mut restored
+            .state
+            .live_world(&restored.rules, &mut restored.runtime),
+    );
     check(restored.state());
     // Isolate a Harbor preview beside Cardiff's Crabs. The claim adds
     // overlapping direct sight. It does not interrupt combined sight.
-    let mut w = restored.state.live_world(&restored.rules, &mut restored.runtime);
+    let mut w = restored
+        .state
+        .live_world(&restored.rules, &mut restored.runtime);
     let city = crate::lifecycle::apply_found_city(
         r,
         ids,
@@ -420,7 +427,8 @@ fn gotm_227_shared_sight_after_satellite() {
     // On a separate branch let the donor leave and return. Ordinary
     // placement now crosses zero visibility and reports the Crabs.
     let (_, site, kind, unit) = sites[0];
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .move_unit(unit, PlotId::new(3427));
     assert!(
         !sim.state
@@ -430,7 +438,9 @@ fn gotm_227_shared_sight_after_satellite() {
             .visible
             .contains(site.index())
     );
-    sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(unit, site);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .move_unit(unit, site);
     assert_eq!(
         sim.state.players().get(A).unwrap().remembered[site.index()].resource,
         kind
@@ -438,9 +448,12 @@ fn gotm_227_shared_sight_after_satellite() {
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     let (_, rice, resource, unit) = sites[2];
     assert_eq!(rice, PlotId::new(2203));
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .move_unit(unit, PlotId::new(3427));
-    sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(unit, rice);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .move_unit(unit, rice);
     assert_eq!(
         sim.state.players().get(A).unwrap().remembered[rice.index()].resource,
         resource
@@ -644,7 +657,8 @@ fn gotm_227_domestic_and_shared_improvement_counts() {
     // Cardiff's sole border at 699 and its Lumber Mill both see 700.
     // Removing only the Mill keeps the shared tile in view.
     let mill = PlotId::new(699);
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_improvement(mill, c6_core::ImprovementKind::NONE);
     for seat in [0, 9] {
         assert_eq!(sim.runtime.sight_paths[seat][700].visible, 1);
@@ -707,7 +721,8 @@ fn improvement_sight_survives_annexation_and_border_sight_survives_removal() {
                 2
             );
         }
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .set_improvement(site, c6_core::ImprovementKind::NONE);
         for actor in [donor, A] {
             assert_eq!(
@@ -728,7 +743,9 @@ fn improvement_sight_survives_annexation_and_border_sight_survives_removal() {
                 .resource
                 .is_none()
         );
-        game.state.live_world(&game.rules, &mut game.runtime).remove_city(city);
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
+            .remove_city(city);
         assert!(
             !game
                 .state

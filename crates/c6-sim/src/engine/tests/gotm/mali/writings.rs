@@ -1,5 +1,10 @@
 //! The T239 regular session and the T240 creators in 785829.
 use super::*;
+use crate::state::{
+    congress::{Resolution, Target, WorkObject},
+    great_people::{Offer, Past},
+    works::{Authorship, Slot, Venue, Work},
+};
 use crate::{
     progression::{
         culture,
@@ -9,11 +14,6 @@ use crate::{
     world::spawn_unit,
 };
 use c6_rules::{great_people::individuals, works::WorkId};
-use crate::state::{
-    congress::{Resolution, Target, WorkObject},
-    great_people::{Offer, Past},
-    works::{Authorship, Slot, Venue, Work},
-};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

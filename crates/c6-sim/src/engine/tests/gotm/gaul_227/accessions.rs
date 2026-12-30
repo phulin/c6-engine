@@ -385,11 +385,11 @@ fn gotm_227_independence_before_eruption_casualties() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_independent_treasury_and_defenders() {
+    use crate::state::income::TICK;
     use crate::{
         combat,
         economy::{power, stockpile, treasury},
     };
-    use crate::state::income::TICK;
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = capitals(&pair);

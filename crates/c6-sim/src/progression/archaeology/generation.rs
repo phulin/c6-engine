@@ -1,12 +1,12 @@
 //! Historical events reserve their plots before fallback candidates are scored.
 mod ranking;
 use crate::WorldMut;
-use c6_core::{BitSet, CivicKind, EntityId, PlayerId, PlotId, RouteTier};
-use c6_rules::{CompiledRules, Era, Feature, archaeology::priority};
 use crate::state::{
     GameState, PlayerKind,
     archaeology::{Record, Source},
 };
+use c6_core::{BitSet, CivicKind, EntityId, PlayerId, PlotId, RouteTier};
+use c6_rules::{CompiledRules, Era, Feature, archaeology::priority};
 
 pub(crate) fn remember(
     w: &mut WorldMut<'_>,

@@ -5,11 +5,11 @@ use c6_ai::{MatchSnapshot, NpcDriver};
 use c6_core::EntityId;
 use c6_rules::Alliance;
 use c6_sim::WorldMut;
-use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
 use c6_sim::state::{
     diplomacy::{Deal, Terms},
     intelligence::Source,
 };
+use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
 
 fn check(sim: &Simulator) {
     let mut state = sim.snapshot();

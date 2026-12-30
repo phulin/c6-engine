@@ -1,8 +1,8 @@
 //! War weariness through a negotiated peace on the default Duel map.
 use super::*;
+use crate::state::diplomacy::{CitySettlement, WarCause};
 use crate::{CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent};
 use c6_rules::Era;
-use crate::state::diplomacy::{CitySettlement, WarCause};
 
 fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();

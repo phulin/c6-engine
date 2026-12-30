@@ -3,9 +3,9 @@
 //! the entire territory, including tiles the major hasn't seen.
 use super::{MapScript, MapSize, landscape};
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Terrain, TerritoryClass as Class};
-use crate::state::Board;
 
 #[derive(Default)]
 struct Labels {

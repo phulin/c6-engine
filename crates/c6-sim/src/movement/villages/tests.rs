@@ -1,9 +1,9 @@
 use super::*;
+use crate::state::Board;
 use crate::{CombatOrder, MovementOrder};
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
-use crate::state::Board;
 
 const ACTOR: PlayerId = PlayerId::new(0);
 const MINOR: PlayerId = PlayerId::new(1);

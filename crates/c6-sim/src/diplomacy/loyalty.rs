@@ -2,6 +2,7 @@
 //! Monument, garrison, Governors) and Governor assignments.
 
 use crate::WorldMut;
+use crate::state::{City, GameState, PlayerKind};
 use crate::{
     economy,
     modifiers::{EvalContext, YieldBatch, has_flag, sum_i32},
@@ -9,7 +10,6 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
-use crate::state::{City, GameState, PlayerKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 

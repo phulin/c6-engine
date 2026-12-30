@@ -4,15 +4,15 @@ pub(crate) mod hostile;
 use super::major;
 use crate::GameEvent;
 use crate::WorldMut;
-use c6_core::PlotId;
-use c6_core::{EntityId, PlayerId};
-use c6_rules::CompiledRules;
-use c6_rules::Era;
 use crate::state::diplomacy::WarCause;
 use crate::state::{
     GameState,
     congress::{Emergency, EmergencyKey, EmergencyKind as Kind, Entrant, Issue, Stage, Vote},
 };
+use c6_core::PlotId;
+use c6_core::{EntityId, PlayerId};
+use c6_rules::CompiledRules;
+use c6_rules::Era;
 
 fn invitees(s: &GameState, key: EmergencyKey, objective: Option<PlotId>) -> Vec<Entrant> {
     s.players()

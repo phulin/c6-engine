@@ -287,9 +287,7 @@ fn advance(
     if mode == AttackMode::Melee {
         // MoveTo(0x10) picks the approach with the actual destination's
         // control exemption. Split off combat to revalidate after movement.
-        let (_, prefix) = q
-            .ordered(u.id, plot, MovePolicy::PREVIEW)?
-            .split_last()?;
+        let (_, prefix) = q.ordered(u.id, plot, MovePolicy::PREVIEW)?.split_last()?;
         return movement(v, u, prefix);
     }
     // ExecuteAttack only repositions a ranged attacker outside weapon range.

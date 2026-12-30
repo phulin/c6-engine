@@ -1,9 +1,9 @@
 //! Independent district output controls. Completion dates and policy choices
 //! are not recoverable from the district inventory.
 use super::*;
+use crate::state::diplomacy::{Deal, Terms};
 use c6_core::CityId;
 use c6_rules::Alliance;
-use crate::state::diplomacy::{Deal, Terms};
 
 pub(super) fn complete(
     w: &mut WorldMut<'_>,

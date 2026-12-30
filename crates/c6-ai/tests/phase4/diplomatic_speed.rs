@@ -4,14 +4,14 @@ use c6_rules::{
     GameSpeed::{self, *},
     GreatPersonClass, Leader,
 };
-use c6_sim::{
-    DiplomacyOrder as Action,
-    diplomacy::{congress, deals},
-};
 use c6_sim::state::{
     PlayerKind::*,
     congress::{Issue, Resolution, Target, Vote},
     diplomacy::{Deal, DiplomaticMission::*, Payment, Terms, WarCause},
+};
+use c6_sim::{
+    DiplomacyOrder as Action,
+    diplomacy::{congress, deals},
 };
 
 fn view(sim: &Simulator, who: PlayerId) -> PlayerView<'_> {

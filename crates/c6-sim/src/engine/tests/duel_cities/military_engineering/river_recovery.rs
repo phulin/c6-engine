@@ -1,7 +1,7 @@
 //! Distinguish the generated floodplain, the river banks and the live crossings.
 use super::*;
-use crate::{BuilderAction, climate::coast};
 use crate::state::climate::Lowland;
+use crate::{BuilderAction, climate::coast};
 
 #[test]
 fn a_shared_bank_blocks_a_second_dam_on_either_floodplain() {

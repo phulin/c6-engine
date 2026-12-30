@@ -3,9 +3,9 @@
 use super::{can_produce, construction::complete_immediate, district_cost, queue};
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, DistrictKind, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, GovernorPromotion, TargetKind};
-use crate::state::{GameState, ProductionItem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Currency {

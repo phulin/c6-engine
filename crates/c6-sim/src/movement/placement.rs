@@ -2,10 +2,10 @@
 //! searches revealed locations by distance, without charging movement.
 use super::{borders, infrastructure, profile::Member};
 use crate::WorldMut;
+use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::EntityId;
 use c6_core::{BitSet, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use crate::state::{GameState, StandingOrder, Unit};
 
 pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
     defenses(r, s, to, None).1

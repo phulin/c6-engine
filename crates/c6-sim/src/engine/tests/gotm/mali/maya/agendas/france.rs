@@ -1,6 +1,6 @@
 use super::*;
-use agendas::strength::start;
 use crate::state::espionage::Spy;
+use agendas::strength::start;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

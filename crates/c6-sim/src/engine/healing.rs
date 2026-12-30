@@ -2,10 +2,10 @@
 //! group and never inherit ordinary unit auras or territory base rates.
 use crate::modifiers::{self, EvalContext};
 use crate::movement::borders::{Territory, territory};
+use crate::state::{GameState, Unit};
 use crate::{SimRuntime, economy};
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
-use crate::state::{GameState, Unit};
 
 /// Formation::ChangeMovesRemaining and combat sample the ability as
 /// the action resolves. A promotion later in the turn cannot undo it.

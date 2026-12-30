@@ -3,9 +3,9 @@ use super::placement;
 mod expulsion;
 use crate::WorldMut;
 use crate::modifiers::{EvalContext, has_flag};
+use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag, UnitDef};
-use crate::state::{GameState, PlayerKind};
 pub(crate) use expulsion::{annexed, center, submerging, transferred};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! XP2 distinguishes a scalar selection from a path, even a one-element path.
 use super::{CommandError, Simulator};
-use c6_core::{BitMask128, CivicKind, TechKind};
 use crate::state::Player;
+use c6_core::{BitMask128, CivicKind, TechKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

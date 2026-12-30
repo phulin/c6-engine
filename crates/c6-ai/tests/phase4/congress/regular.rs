@@ -1,10 +1,10 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
-use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 use c6_sim::state::{
     ProductionItem, ProductionOrder,
     congress::{Target, UnitCost, WorkObject},
 };
+use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 
 fn vote(target: Target, support: bool, votes: u16) -> Command {
     Command::Vote(Vote {

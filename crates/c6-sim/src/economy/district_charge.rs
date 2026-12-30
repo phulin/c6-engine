@@ -1,9 +1,9 @@
 //! Immediate production contributions by units with build charges.
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, TargetKind};
-use crate::state::{GameState, ProductionItem};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Contribution {

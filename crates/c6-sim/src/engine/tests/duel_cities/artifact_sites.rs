@@ -1,4 +1,9 @@
 use super::*;
+use crate::state::{
+    archaeology::{Artifact, Record, Source},
+    diplomacy::Terms,
+    works::{Slot, Venue, Work},
+};
 use crate::{
     Command,
     diplomacy::deals::Order,
@@ -6,11 +11,6 @@ use crate::{
 };
 use c6_core::{PlotId, UnitId};
 use c6_rules::{Era, Feature, Terrain, WorkKind};
-use crate::state::{
-    archaeology::{Artifact, Record, Source},
-    diplomacy::Terms,
-    works::{Slot, Venue, Work},
-};
 
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
@@ -229,8 +229,8 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
 
 #[test]
 fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
-    use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
     use crate::state::Report;
+    use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);

@@ -6,7 +6,11 @@ use c6_sim::state::{
     congress::{Entrant, Stage},
 };
 
-fn record(kind: Kind, stage: Stage, scores: &[(PlayerId, i32)]) -> c6_sim::state::congress::Competition {
+fn record(
+    kind: Kind,
+    stage: Stage,
+    scores: &[(PlayerId, i32)],
+) -> c6_sim::state::congress::Competition {
     c6_sim::state::congress::Competition {
         kind,
         stage,

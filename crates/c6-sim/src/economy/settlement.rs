@@ -5,13 +5,13 @@ use super::{amenity_modifiers, city_housing, housing_growth_percent, reassign_ci
 use crate::WorldMut;
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
     Precise,
     fixed::{CENT, TICK},
 };
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use crate::state::{GameState, ProductionItem};
 
 /// Standard Civ VI growth threshold from population `pop` to `pop + 1` (in hundredths).
 /// `15 + 8*n + floor(n^1.5)` where `n = pop - 1`.
@@ -760,7 +760,11 @@ fn growth_q8(
 
 /// Each AdjustCityGrowth effect contributes its own signed Q8 fraction.
 /// Housing and loyalty multiply the result after happiness is included.
-pub(crate) fn other_growth_q8(rules: &CompiledRules, state: &GameState, c: &crate::state::City) -> i32 {
+pub(crate) fn other_growth_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    c: &crate::state::City,
+) -> i32 {
     let ctx = EvalContext::for_city(c.owner, c.id);
     let migration: i32 = match state
         .congress()

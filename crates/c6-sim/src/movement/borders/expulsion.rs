@@ -2,10 +2,10 @@
 //! rules. They agree on how a formation chooses and applies its alternative.
 use super::{exempt, placement};
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind, Unit};
 use crate::{combat::air, diplomacy::war, movement::orders};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use crate::state::{GameState, PlayerKind, Unit};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cause {

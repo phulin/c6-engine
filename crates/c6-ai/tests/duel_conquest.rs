@@ -4,11 +4,11 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Leader};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
+use c6_sim::state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_sim::{
     CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent, MatchConfig,
     MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder, combat::CombatTarget,
 };
-use c6_sim::state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_view::PlayerView;
 
 #[path = "campaign/finish.rs"]

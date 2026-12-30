@@ -9,13 +9,13 @@ mod review;
 use super::*;
 use c6_core::StockRng;
 use c6_rules::{CompetitionKind as Kind, Device, GreatPersonClass};
-use c6_sim::{
-    DiplomacyOrder, ReligionOrder,
-    combat::weapons::{Launcher, Strike},
-};
 use c6_sim::state::{
     ProductionItem,
     congress::{EmergencyKey, EmergencyKind, Stage},
+};
+use c6_sim::{
+    DiplomacyOrder, ReligionOrder,
+    combat::weapons::{Launcher, Strike},
 };
 
 const D: PlayerId = PlayerId::new(3);

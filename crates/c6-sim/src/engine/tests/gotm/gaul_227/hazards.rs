@@ -1,11 +1,11 @@
 use super::*;
-use crate::{GameEvent, climate, disasters};
-use c6_core::{StockRng, Yields};
-use c6_rules::disasters::{EVENTS, Severity, Source};
 use crate::state::{
     climate::{Deforestation, MapSize},
     disasters::Occurrence,
 };
+use crate::{GameEvent, climate, disasters};
+use c6_core::{StockRng, Yields};
+use c6_rules::disasters::{EVENTS, Severity, Source};
 
 fn record(site: &Value, row: &Value) -> Occurrence {
     let river = site["river"].as_u64().map(|id| id as u32);

@@ -1,9 +1,9 @@
 //! Appeal, legal four-tile sites, visitor output and nearby amenities.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, works::Park};
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use crate::state::{GameState, works::Park};
 
 /// Forestry Management rewards the featured tile and supplies appeal
 /// to all its neighbors. A lake is a water-body tag, not an XP2 feature.

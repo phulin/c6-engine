@@ -305,7 +305,11 @@ impl Player {
         self.instances.add(UnitInstance::Unit(id));
     }
 
-    pub(in crate::state) fn detach_unit(&mut self, id: UnitId, pending: Option<(&crate::state::Unit, bool)>) {
+    pub(in crate::state) fn detach_unit(
+        &mut self,
+        id: UnitId,
+        pending: Option<(&crate::state::Unit, bool)>,
+    ) {
         self.units.retain(|&uid| uid != id);
         let index = self
             .instances
@@ -351,7 +355,9 @@ impl Player {
         })
     }
 
-    pub fn spies_in_slot_order(&self) -> impl Iterator<Item = (u16, &crate::state::espionage::Spy)> + '_ {
+    pub fn spies_in_slot_order(
+        &self,
+    ) -> impl Iterator<Item = (u16, &crate::state::espionage::Spy)> + '_ {
         self.unit_instances().filter_map(|member| match member {
             UnitInstance::Spy(i) => Some((i, self.espionage.spies[usize::from(i)].as_ref()?)),
             UnitInstance::Unit(_) => None,

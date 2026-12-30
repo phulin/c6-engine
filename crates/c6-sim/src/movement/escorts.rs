@@ -1,9 +1,9 @@
 //! Group movement uses the slowest member unless a unit shares
 //! a higher allowance. Individual balances stay on each unit.
 use super::{MoveError, shares_mobility};
+use crate::state::{GameState, Unit};
 use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, FormationClass as Class};
-use crate::state::{GameState, Unit};
 
 /// FinishMoves spends only this member's points. A nonzero debit
 /// synchronizes the formation's moved flag even on a fresh replacement.

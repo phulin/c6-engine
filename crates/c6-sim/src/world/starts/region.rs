@@ -1,5 +1,5 @@
-use c6_core::{EntityId, HexCoord, PlotId};
 use crate::state::Board;
+use c6_core::{EntityId, HexCoord, PlotId};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Region {

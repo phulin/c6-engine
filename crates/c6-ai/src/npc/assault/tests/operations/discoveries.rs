@@ -1,10 +1,10 @@
 use super::*;
-use c6_sim::{CityOrder, GameEvent, ProgressionOrder, UnitOrder, progression};
 use c6_sim::state::{
     income::CENT,
     quests::{Assignment, Quest},
     reports::ResearchCompletion,
 };
+use c6_sim::{CityOrder, GameEvent, ProgressionOrder, UnitOrder, progression};
 
 const A: PlayerId = PlayerId::new(2);
 const B: PlayerId = PlayerId::new(3);

@@ -1,8 +1,8 @@
 //! Queue commands on seed one's actual Chinese settlements. Leave a final
 //! credit on each front and activate the player from a JSON checkpoint.
 use super::*;
-use crate::{CityOrder, Command, GameEvent};
 use crate::state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
+use crate::{CityOrder, Command, GameEvent};
 
 fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     let mut context = crate::SimRuntime::setup();

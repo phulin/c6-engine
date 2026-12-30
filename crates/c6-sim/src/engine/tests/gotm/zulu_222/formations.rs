@@ -2,8 +2,8 @@
 //! Vary the cohort separately from the observed event sequence.
 use super::*;
 use crate::diplomacy::levy;
-use c6_rules::MilitaryFormation::{Army, Corps, Single};
 use crate::state::MomentKey;
+use c6_rules::MilitaryFormation::{Army, Corps, Single};
 
 #[test]
 fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
@@ -423,8 +423,8 @@ fn gotm_222_opening_military_snapshot() {
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with the v28 sight tables"]
 fn gotm_222_submission_battery_sight_and_escort_allowances() {
-    use crate::{MovementOrder, movement};
     use crate::state::{PolicyPlacement, PolicyPosition};
+    use crate::{MovementOrder, movement};
     let read = |key| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
     };

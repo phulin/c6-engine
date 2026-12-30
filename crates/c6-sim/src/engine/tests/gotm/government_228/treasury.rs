@@ -1,8 +1,8 @@
 //! End-of-turn inventory and opening tax are different snapshots.
 use super::*;
-use c6_rules::MilitaryFormation::{Army, Corps, Single};
 use crate::state::diplomacy::{Deal, Terms};
 use crate::state::income::TICK;
+use c6_rules::MilitaryFormation::{Army, Corps, Single};
 
 pub(super) fn check(d: &Value, state: &GameState) {
     let (r, ids) = stock_rules();

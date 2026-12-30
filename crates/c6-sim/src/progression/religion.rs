@@ -47,9 +47,9 @@ pub use pressure::{city_pressure_q8, settle_pressure};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
 use c6_core::{BeliefId, CityId, EntityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
-use crate::state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
 
 /// XP2 rounds the minimum to whole Faith before comparing or spending.
 pub fn pantheon_cost(state: &GameState) -> i64 {

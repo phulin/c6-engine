@@ -2,13 +2,13 @@
 //! of the agreement type. Only active alliances change the balance.
 use super::deals::treaty_duration;
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind};
 use crate::{
     modifiers::{self, EvalContext},
     progression,
 };
 use c6_core::PlayerId;
 use c6_rules::{Alliance, Channel, CompiledRules, StockIds, TargetKind};
-use crate::state::{GameState, PlayerKind};
 
 pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     s.trade_routes().iter().any(|(_, route)| {

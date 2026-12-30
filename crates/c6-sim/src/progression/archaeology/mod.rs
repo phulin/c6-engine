@@ -2,6 +2,11 @@ mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
 use crate::WorldMut;
+use crate::state::{
+    City, GameState, StandingOrder,
+    archaeology::{Artifact, Assignment, Excavation, Record},
+    works::{Slot, Work},
+};
 use crate::{
     GameEvent,
     diplomacy::intelligence::gossip::{self, Gossip},
@@ -10,11 +15,6 @@ use c6_core::{BuildingKind, EntityId, PlayerId, PlotId, ResourceKind, UnitId, Un
 use c6_rules::{
     CompiledRules, WorkKind,
     archaeology::{ARTIFACTS_PER_ERA, artifact_era},
-};
-use crate::state::{
-    City, GameState, StandingOrder,
-    archaeology::{Artifact, Assignment, Excavation, Record},
-    works::{Slot, Work},
 };
 
 /// Resources::OnDistrictConstructed removes an artifact only if the

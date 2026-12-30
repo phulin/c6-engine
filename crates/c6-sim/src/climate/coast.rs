@@ -2,9 +2,9 @@
 //! Water damage is reversible until the second event for that elevation.
 use crate::WorldMut;
 use crate::economy;
+use crate::state::{City, GameState, ProductionItem};
 use c6_core::{CityId, PlotId, ResourceKind, RouteTier};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use crate::state::{City, GameState, ProductionItem};
 
 pub(crate) fn multiplier(s: &GameState, city: &City) -> i32 {
     // XP2 counts submerged tiles for pricing, even though they cannot

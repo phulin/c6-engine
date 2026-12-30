@@ -1,11 +1,11 @@
 //! Exact opening boundaries on the README Duel, saved just before activation.
 use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, Leader, stock_rules};
-use c6_sim::{Command, Simulator, economy, lifecycle, progression};
 use c6_sim::state::{
     GameState,
     income::{CENT, TICK},
 };
+use c6_sim::{Command, Simulator, economy, lifecycle, progression};
 use c6_view::PlayerView;
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);

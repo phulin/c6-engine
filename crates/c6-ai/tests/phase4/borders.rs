@@ -1,8 +1,8 @@
 use super::pacts::reload;
 use super::*;
+use c6_sim::state::diplomacy::{Deal, Payment, Terms};
 use c6_sim::{CombatOrder, DiplomacyOrder, MovementOrder, ProgressionOrder};
 use c6_sim::{diplomacy, progression};
-use c6_sim::state::diplomacy::{Deal, Payment, Terms};
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 

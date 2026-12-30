@@ -2,10 +2,10 @@
 //! handicap before the first unit is initialized.
 use super::{CityStateSelection, MapOptions, landscape, spawn_unit};
 use crate::WorldMut;
+use crate::state::{GameState, Player, PlayerKind};
 use crate::{economy::construction, movement, visibility::units::Source};
 use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
 use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader, StockIds};
-use crate::state::{GameState, Player, PlayerKind};
 
 /// A missing handicap inherits the game value, including for human seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -291,8 +291,13 @@ pub(crate) fn starting_buildings(
                 continue;
             }
             let k = leader.map_or(base, |l| l.building(base));
-            if construction::can_produce(r, w.state(), city, crate::state::ProductionItem::Building(k))
-                .is_ok()
+            if construction::can_produce(
+                r,
+                w.state(),
+                city,
+                crate::state::ProductionItem::Building(k),
+            )
+            .is_ok()
             {
                 construction::create_building(r, w, city, k);
             }

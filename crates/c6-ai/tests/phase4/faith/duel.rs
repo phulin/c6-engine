@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::ReligionId;
 use c6_rules::{BeliefKind, GreatPersonClass::Prophet, Leader};
+use c6_sim::state::{VictoryKind, climate::MapSize};
 use c6_sim::{
     MatchConfig,
     progression::{
@@ -8,7 +9,6 @@ use c6_sim::{
         religion,
     },
 };
-use c6_sim::state::{VictoryKind, climate::MapSize};
 
 fn resume(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();

@@ -2,9 +2,9 @@
 //! envoy counts, including multipliers. Each change settles before the next.
 use crate::WorldMut;
 use crate::progression::ages::{Moment, record_with_rules as record};
+use crate::state::{GameState, MomentKey, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, GovernorKind, GovernorPromotion};
-use crate::state::{GameState, MomentKey, PlayerKind};
 
 pub(crate) struct Influence {
     minor: PlayerId,

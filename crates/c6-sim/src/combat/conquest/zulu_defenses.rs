@@ -1,10 +1,10 @@
+use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem};
 use crate::{
     combat::strikes::{self, Site},
     economy, lifecycle, traits, world,
 };
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem};
 use serde_json::Value;
 
 #[test]

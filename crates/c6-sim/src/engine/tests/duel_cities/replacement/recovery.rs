@@ -2,13 +2,13 @@
 //! transaction. Each order runs again from the serialized pre-order state.
 use super::*;
 use crate::diplomacy::{conquest, deals::Order};
-use c6_core::{DistrictId, MovementPoints};
-use c6_rules::{DistrictRole, Era};
 use crate::state::{
     StandingOrder,
     air::Base,
     diplomacy::{CitySettlement, Terms, WarCause},
 };
+use c6_core::{DistrictId, MovementPoints};
+use c6_rules::{DistrictRole, Era};
 
 fn district(
     w: &mut WorldMut<'_>,

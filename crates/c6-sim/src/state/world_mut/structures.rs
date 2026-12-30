@@ -47,7 +47,11 @@ impl WorldMut<'_> {
         });
     }
 
-    pub fn report_builder(&mut self, unit: c6_core::UnitId, change: crate::state::reports::BuilderChange) {
+    pub fn report_builder(
+        &mut self,
+        unit: c6_core::UnitId,
+        change: crate::state::reports::BuilderChange,
+    ) {
         if let Some(u) = self.state.units.get(unit) {
             self.runtime.output.reports.cities.push(Report::Builder(
                 crate::state::reports::BuilderReport {
@@ -86,7 +90,8 @@ impl WorldMut<'_> {
                 continue;
             }
             let met = self.state.diplomacy.has_met(player, owner);
-            self.runtime.output
+            self.runtime
+                .output
                 .reports
                 .cities
                 .push(Report::WonderNotice(WonderReport {
@@ -103,7 +108,8 @@ impl WorldMut<'_> {
     pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
         use crate::state::reports::{WonderNotice, WonderReport};
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output
+            self.runtime
+                .output
                 .reports
                 .cities
                 .push(Report::WonderNotice(WonderReport {
@@ -115,23 +121,27 @@ impl WorldMut<'_> {
     }
 
     /// Keep the warning in sequence with population and border changes.
-    pub fn report_growth_warning(&mut self, city: CityId, warning: crate::state::reports::GrowthWarning) {
+    pub fn report_growth_warning(
+        &mut self,
+        city: CityId,
+        warning: crate::state::reports::GrowthWarning,
+    ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output
-                .reports
-                .cities
-                .push(Report::CityGrowth(crate::state::reports::GrowthReport {
+            self.runtime.output.reports.cities.push(Report::CityGrowth(
+                crate::state::reports::GrowthReport {
                     player: c.owner,
                     city,
                     warning,
-                }));
+                },
+            ));
         }
     }
 
     pub fn report_loyalty_warning(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             let player = c.owner;
-            self.runtime.output
+            self.runtime
+                .output
                 .reports
                 .cities
                 .push(Report::CityLosingLoyalty { player, city });
@@ -144,20 +154,24 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityReligionChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output
+            self.runtime
+                .output
                 .reports
                 .cities
-                .push(Report::CityReligion(crate::state::reports::CityReligionReport {
-                    player: c.owner,
-                    city,
-                    change,
-                }));
+                .push(Report::CityReligion(
+                    crate::state::reports::CityReligionReport {
+                        player: c.owner,
+                        city,
+                        change,
+                    },
+                ));
         }
     }
 
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output
+            self.runtime
+                .output
                 .reports
                 .cities
                 .push(Report::CityPopulation(
@@ -212,10 +226,10 @@ impl WorldMut<'_> {
     pub(super) fn restore_holy_city(&mut self, plot: PlotId, city: CityId) {
         for (id, faith) in self.state.religions.iter_mut() {
             if faith.holy_city.is_none()
-                && self
-                    .state
-                    .history
-                    .contains(&(faith.founder, crate::state::MomentKey::ReligionFounded(id, plot)))
+                && self.state.history.contains(&(
+                    faith.founder,
+                    crate::state::MomentKey::ReligionFounded(id, plot),
+                ))
             {
                 faith.holy_city = city;
                 self.runtime.nav.reset();
@@ -244,7 +258,10 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(super) fn remove_reactors(&mut self, remove: impl Fn(&crate::state::disasters::Reactor) -> bool) {
+    pub(super) fn remove_reactors(
+        &mut self,
+        remove: impl Fn(&crate::state::disasters::Reactor) -> bool,
+    ) {
         let reactors = &mut self.state.climate.disasters.reactors;
         reactors.retain(|r| !remove(r));
     }

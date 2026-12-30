@@ -1,13 +1,13 @@
 //! Duel campaigns with late-game buildings staged on the opening map.
 use super::*;
-use crate::{CultureOrder, espionage, progression::archaeology};
-use c6_core::StockRng;
-use c6_rules::{Era, WorkKind};
 use crate::state::{
     archaeology::{Artifact, Record, Source},
     espionage::Mission,
     works::{Slot, Venue, Work},
 };
+use crate::{CultureOrder, espionage, progression::archaeology};
+use c6_core::StockRng;
+use c6_rules::{Era, WorkKind};
 
 const BOLOGNA: PlayerId = PlayerId::new(3);
 

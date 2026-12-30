@@ -1,9 +1,9 @@
 //! Closing appointments and promotion flags survive independently of the
 //! project rates. The graphs count promotions and appointments separately.
 use super::*;
+use crate::state::governors::GovernorEvent::*;
 use c6_core::CityId;
 use c6_rules::{GovernorKind::*, GovernorPromotion::*};
-use crate::state::governors::GovernorEvent::*;
 
 pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let roster = pair["governors"].as_array().unwrap();

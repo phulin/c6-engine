@@ -1,11 +1,11 @@
 //! Display the final collections without guessing acquisition or transfer orders.
 use super::*;
 use crate::progression::works;
-use c6_rules::{Era, WorkKind, great_people::individuals, works::WorkId};
 use crate::state::{
     archaeology::{Artifact, Record, Source},
     works::{Authorship, Slot, Venue, Work},
 };
+use c6_rules::{Era, WorkKind, great_people::individuals, works::WorkId};
 
 fn work(row: &Value, slot: Slot) -> Work {
     let origin = PlayerId::new(num(&row["origin"]) as _);
@@ -633,8 +633,8 @@ fn find(row: &Value) -> Artifact {
 #[test]
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_excavation_targets_and_classical_museum() {
-    use crate::{progression::archaeology, world::spawn_unit};
     use crate::state::{archaeology::Excavation, intelligence::CitizenId};
+    use crate::{progression::archaeology, world::spawn_unit};
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();

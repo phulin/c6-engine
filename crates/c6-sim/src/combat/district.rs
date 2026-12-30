@@ -1,8 +1,8 @@
 //! A defensible district has its own garrison and damage counters. Its
 //! outer defense capacity follows the city, even when walls are added later.
 use super::*;
-use c6_core::DistrictId;
 use crate::state::{District, PlayerKind};
+use c6_core::DistrictId;
 
 pub(super) struct Defenses {
     pub owner: PlayerId,

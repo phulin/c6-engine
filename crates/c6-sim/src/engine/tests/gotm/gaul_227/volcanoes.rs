@@ -1,6 +1,6 @@
 use super::*;
-use c6_core::{CityId, ResourceKind, Yields};
 use crate::state::MomentKey;
+use c6_core::{CityId, ResourceKind, Yields};
 
 pub(super) fn restore_eruption(pair: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(pair["start"]["plots"][3252]["r"], "RESOURCE_STONE");

@@ -1,8 +1,8 @@
 use crate::diplomacy;
 use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
-use c6_core::{PlayerId, PlotId};
 use crate::state::diplomacy::{DiplomaticMission, Representation};
+use c6_core::{PlayerId, PlotId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,9 +1,9 @@
 //! Army and fleet formation, adjacent siege support and damage allocation.
 use crate::SimRuntime;
 use crate::WorldMut;
+use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, MilitaryFormation, UnitClass};
-use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Merge {

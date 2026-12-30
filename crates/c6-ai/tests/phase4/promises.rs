@@ -1,10 +1,10 @@
 use super::pacts::reload;
 use super::*;
-use c6_sim::{DiplomacyOrder, UnitOrder};
 use c6_sim::state::diplomacy::{
     PromiseKind::{self, *},
     WarCause,
 };
+use c6_sim::{DiplomacyOrder, UnitOrder};
 
 fn settle(unit: UnitId) -> Command {
     Command::Unit(UnitOrder::FoundCity {

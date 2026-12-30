@@ -1,13 +1,13 @@
 //! The completed building, the internal district and the collection can
 //! have different lifetimes on the same plot.
 use super::*;
+use crate::state::works::{Slot, Venue, Work};
 use crate::{
     modifiers::{self, EvalContext},
     progression::{culture, government, parks, works},
 };
 use c6_core::{UnitId, WonderKind, Yields};
 use c6_rules::{Channel, GreatPersonClass, RuleFlag, TargetKind, WorkKind};
-use crate::state::works::{Slot, Venue, Work};
 
 fn kind(key: &str) -> WonderKind {
     stock_rules()

@@ -2,14 +2,14 @@
 //! room for incoming ones without applying any part of a rejected deal.
 mod settlement;
 use crate::WorldMut;
-use crate::{GameEvent, espionage, progression::works};
-use c6_core::{CityId, PlayerId};
-use c6_rules::{CompiledRules, StockIds};
 use crate::state::{
     GameState, PlayerKind,
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Work, WorkIdentity},
 };
+use crate::{GameEvent, espionage, progression::works};
+use c6_core::{CityId, PlayerId};
+use c6_rules::{CompiledRules, StockIds};
 use settlement::{Item, Ledger};
 
 #[derive(Default)]

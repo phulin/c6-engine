@@ -1,8 +1,8 @@
 //! Scout sightings, delivery and recruitment for barbarian outposts.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 use crate::state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport};
+use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 
 /// A unit may reveal several improvements in a single step. Keep the first
 /// eligible report in sight traversal order, then commit the cooldowns once.

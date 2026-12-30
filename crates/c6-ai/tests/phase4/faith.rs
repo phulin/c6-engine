@@ -10,8 +10,8 @@ mod pilgrimage;
 mod worship;
 use super::*;
 use c6_core::BeliefId;
-use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 
 fn belief(key: &str) -> BeliefId {
     stock_rules()

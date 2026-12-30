@@ -3,11 +3,11 @@
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
 use c6_core::{PlayerId, Rng};
 use c6_rules::{CityState, Leader};
+use c6_sim::state::{PlayerKind, ProductionItem};
 use c6_sim::{
     CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder,
     economy::trade,
 };
-use c6_sim::state::{PlayerKind, ProductionItem};
 use c6_view::PlayerView;
 
 const QIN: PlayerId = PlayerId::new(1);

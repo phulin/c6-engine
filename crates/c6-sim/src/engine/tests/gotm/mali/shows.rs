@@ -2,12 +2,12 @@
 //! The game turn and result are observations. RNG draws and unit orders are supplied.
 use super::*;
 use crate::WorldMut;
-use crate::{diplomacy::intelligence::gossip, progression::concerts, world::spawn_unit};
-use c6_core::{CityId, StockRng};
 use crate::state::{
     intelligence::{CitizenId, Contact, Gossip, Source},
     works::Band,
 };
+use crate::{diplomacy::intelligence::gossip, progression::concerts, world::spawn_unit};
+use c6_core::{CityId, StockRng};
 
 fn load() -> GameState {
     let pair: Value = serde_json::from_reader(

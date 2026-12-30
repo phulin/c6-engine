@@ -114,8 +114,8 @@ pub(super) fn location(state: &GameState, ctx: &EvalContext, pred: &Predicate) -
 mod tests {
     use super::*;
     use crate::economy::{city_yields, plot_yields};
-    use c6_rules::{Leader, Terrain, stock_rules};
     use crate::state::{Board, Player};
+    use c6_rules::{Leader, Terrain, stock_rules};
 
     #[test]
     fn plot_sources_match_full_scan_for_city_border_and_changed_ownership() {

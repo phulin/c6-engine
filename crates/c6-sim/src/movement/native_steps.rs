@@ -3,10 +3,10 @@
 //! and feed the actual isolated observations through the same command path.
 use super::*;
 use crate::movement::search::MovementPolicy as Policy;
+use crate::state::{Board, Player, PlayerKind};
 use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
 use c6_core::{Direction, MovementPoints as Mp, UnitKind};
 use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
-use crate::state::{Board, Player, PlayerKind};
 use serde_json::Value;
 
 type Hex = (u16, u16);
@@ -545,8 +545,12 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
     assert_eq!(path[2].plot, defender);
     assert_eq!(path[3].plot, goal);
     assert!(
-        q.ordered(warrior, PlotId::new(54), Policy::KNOWN.avoiding_water(exposure))
-            .is_none()
+        q.ordered(
+            warrior,
+            PlotId::new(54),
+            Policy::KNOWN.avoiding_water(exposure)
+        )
+        .is_none()
     );
 }
 
@@ -1228,10 +1232,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
         // and a ranged escort cannot enter the intact enemy encampment.
         let known = q.ordered(scout, goal, Policy::KNOWN).unwrap();
         assert_eq!(known[0].remaining.is_zero(), !pillaged);
-        assert_eq!(
-            q.ordered(captive, post, Policy::KNOWN).is_some(),
-            pillaged
-        );
+        assert_eq!(q.ordered(captive, post, Policy::KNOWN).is_some(), pillaged);
         assert!(q.ordered(captive, post, Policy::PROJECTED).is_some());
     }
 }
@@ -1518,7 +1519,11 @@ fn a_vacated_post_protects_only_the_requested_destination() {
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let initial = q.civilian_danger();
     assert!(
-        q.ordered(builder, post, Policy::PROJECTED.avoiding(&initial.for_goal(post)))
+        q.ordered(
+            builder,
+            post,
+            Policy::PROJECTED.avoiding(&initial.for_goal(post))
+        )
         .is_some()
     );
     w.move_unit(guard, start);
@@ -1527,11 +1532,19 @@ fn a_vacated_post_protects_only_the_requested_destination() {
     crate::visibility::refresh_all(r, &mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     assert!(
-        q.ordered(builder, post, Policy::PROJECTED.avoiding(&initial.for_goal(post)))
+        q.ordered(
+            builder,
+            post,
+            Policy::PROJECTED.avoiding(&initial.for_goal(post))
+        )
         .is_some()
     );
     assert!(
-        q.ordered(builder, attacker, Policy::PROJECTED.avoiding(&initial.for_goal(attacker)))
+        q.ordered(
+            builder,
+            attacker,
+            Policy::PROJECTED.avoiding(&initial.for_goal(attacker))
+        )
         .is_none()
     );
     #[cfg(feature = "native-replay")]
@@ -1542,7 +1555,11 @@ fn a_vacated_post_protects_only_the_requested_destination() {
     }
     let refreshed = q.civilian_danger();
     assert!(
-        q.ordered(builder, attacker, Policy::PROJECTED.avoiding(&refreshed.for_goal(attacker)))
+        q.ordered(
+            builder,
+            attacker,
+            Policy::PROJECTED.avoiding(&refreshed.for_goal(attacker))
+        )
         .is_some()
     );
 }
@@ -1575,10 +1592,7 @@ fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
                 .contains(destination.index())
         );
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
-        assert!(
-            q.ordered(unit, destination, Policy::PREVIEW)
-                .is_none()
-        );
+        assert!(q.ordered(unit, destination, Policy::PREVIEW).is_none());
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         sim.execute(
             actor,
@@ -1710,10 +1724,18 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         let risk = q.civilian_danger();
         assert!(
-            q.ordered(builder, post, Policy::PROJECTED.avoiding(&risk.for_goal(post)))
+            q.ordered(
+                builder,
+                post,
+                Policy::PROJECTED.avoiding(&risk.for_goal(post))
+            )
             .is_some()
         );
-        let route = q.ordered(builder, PlotId::new(54), Policy::PROJECTED.avoiding(&risk.for_goal(PlotId::new(54))));
+        let route = q.ordered(
+            builder,
+            PlotId::new(54),
+            Policy::PROJECTED.avoiding(&risk.for_goal(PlotId::new(54))),
+        );
         assert_eq!(route.is_some(), feature == Feature::Woods);
     }
 }
@@ -1832,7 +1854,11 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
         let danger = q.civilian_danger();
         assert_eq!(danger.levels[post.index()] > 0, pillaged);
         assert_eq!(
-            q.ordered(prophet, post, Policy::PROJECTED.avoiding(&danger.for_goal(post)))
+            q.ordered(
+                prophet,
+                post,
+                Policy::PROJECTED.avoiding(&danger.for_goal(post))
+            )
             .is_some_and(|path| path.last().is_some_and(|step| step.turn == 0)),
             !pillaged
         );
@@ -1880,14 +1906,22 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         assert_eq!(q.capture_risk()[hill.index()], 0);
         let risk = q.civilian_danger();
         assert_eq!(
-            q.ordered(builder, hill, Policy::PROJECTED.avoiding(&risk.for_goal(hill)))
+            q.ordered(
+                builder,
+                hill,
+                Policy::PROJECTED.avoiding(&risk.for_goal(hill))
+            )
             .is_some(),
             guarded
         );
         // Standard 46, 174598. Even a guarded hill exposed to archer
         // fire is unsafe as an overnight stop on a longer route.
         assert!(
-            q.ordered(builder, PlotId::new(53), Policy::PROJECTED.avoiding(&risk.for_goal(PlotId::new(53))))
+            q.ordered(
+                builder,
+                PlotId::new(53),
+                Policy::PROJECTED.avoiding(&risk.for_goal(PlotId::new(53)))
+            )
             .is_none()
         );
     }
@@ -1971,7 +2005,11 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     assert!(risk[hill.index()] > 0);
     let risk = q.civilian_danger();
     let detour = q
-        .ordered(builder, hill, Policy::PROJECTED.avoiding(&risk.for_goal(hill)))
+        .ordered(
+            builder,
+            hill,
+            Policy::PROJECTED.avoiding(&risk.for_goal(hill)),
+        )
         .unwrap();
     assert_ne!(detour[0].plot, hill);
     assert_eq!(detour.last().unwrap().plot, hill);
@@ -2044,12 +2082,8 @@ fn routes_price_roads_built_in_fog() {
     }
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     for path in [
-        q.ordered(warrior, goal, Policy::MOVE)
-            .unwrap()
-            .to_vec(),
-        q.ordered(warrior, goal, Policy::ATTACK)
-            .unwrap()
-            .to_vec(),
+        q.ordered(warrior, goal, Policy::MOVE).unwrap().to_vec(),
+        q.ordered(warrior, goal, Policy::ATTACK).unwrap().to_vec(),
     ] {
         assert_eq!(
             (path[0].plot, path[1].plot, path[1].turn),
@@ -2084,7 +2118,11 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
     crate::visibility::refresh_all(r, &mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let path = q
-        .ordered(chariot, PlotId::new(55), Policy::KNOWN.avoiding_water(&[0; 108]))
+        .ordered(
+            chariot,
+            PlotId::new(55),
+            Policy::KNOWN.avoiding_water(&[0; 108]),
+        )
         .unwrap();
     assert_eq!(
         path.iter()
@@ -2142,7 +2180,11 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         assert_eq!(q.capture_risk()[goal.index()], 0);
         let risk = q.civilian_danger();
         assert_eq!(
-            q.ordered(builder, goal, Policy::PROJECTED.avoiding(&risk.for_goal(goal)))
+            q.ordered(
+                builder,
+                goal,
+                Policy::PROJECTED.avoiding(&risk.for_goal(goal))
+            )
             .is_some(),
             influence == 0
         );
@@ -2342,7 +2384,11 @@ fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
         assert_eq!(risk.levels[start.index()], 0);
         assert_eq!(q.observed_influence()[goal.index()], u16::from(visible));
         let path = q
-            .ordered(builder, goal, Policy::PROJECTED.avoiding(&risk.for_goal(goal)))
+            .ordered(
+                builder,
+                goal,
+                Policy::PROJECTED.avoiding(&risk.for_goal(goal)),
+            )
             .unwrap();
         assert_eq!(path.last().unwrap().turn > 0, visible);
     }

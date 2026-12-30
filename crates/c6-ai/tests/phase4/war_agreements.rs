@@ -7,11 +7,11 @@ use c6_sim::diplomacy::{
     agreements::Kind::{self, *},
     deals::Order::{Accept, Offer},
 };
-use c6_sim::{CityOrder, DiplomacyOrder, MovementOrder};
 use c6_sim::state::diplomacy::{
     Payment, Terms, WarAgreement,
     WarCause::{self, *},
 };
+use c6_sim::{CityOrder, DiplomacyOrder, MovementOrder};
 
 const D: PlayerId = PlayerId::new(3);
 const E: PlayerId = PlayerId::new(4);

@@ -1,8 +1,8 @@
 //! Separate city construction counts and the two original-building graphs.
 use super::*;
 use crate::progression::culture;
-use c6_rules::Era;
 use crate::state::ProductionOrder;
+use c6_rules::Era;
 
 #[test]
 #[ignore = "requires GOTM 228 wonder moments and city reports"]

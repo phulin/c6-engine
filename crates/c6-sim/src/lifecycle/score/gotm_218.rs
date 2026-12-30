@@ -1,9 +1,9 @@
 //! Observations, not commands. See scripts/gotm/218.md.
 use super::*;
 use crate::lifecycle::apply_found_city;
+use crate::state::{Board, Player};
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use crate::state::{Board, Player};
 use serde_json::Value;
 
 fn number(v: &Value) -> u32 {

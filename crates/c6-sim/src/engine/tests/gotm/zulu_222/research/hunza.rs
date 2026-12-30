@@ -1,11 +1,11 @@
 use super::*;
+use crate::state::{Clan, income::TICK};
 use crate::{progression, world};
 use c6_core::{RouteTier, TribeId};
 use c6_rules::{
     CityState, Era,
     barbarians::{TribeKind, TribeName},
 };
-use crate::state::{Clan, income::TICK};
 
 fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
     let (r, i) = stock_rules();

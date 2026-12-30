@@ -1,11 +1,11 @@
 use super::*;
 use c6_core::{ImprovementKind, ResourceKind, Yields};
 use c6_rules::Feature;
+use c6_sim::state::{climate::Lowland, works::Park};
 use c6_sim::{
     BuilderAction::{self, *},
     progression::parks::appeal,
 };
-use c6_sim::state::{climate::Lowland, works::Park};
 
 fn command(builder: UnitId, action: BuilderAction) -> Command {
     Command::Unit(UnitOrder::BuilderAction { builder, action })

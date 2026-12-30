@@ -1,11 +1,11 @@
 use super::*;
 use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
+use c6_sim::state::ProductionItem;
 use c6_sim::{DiplomacyOrder, ProgressionOrder};
 use c6_sim::{
     modifiers::{self, EvalContext},
     progression,
 };
-use c6_sim::state::ProductionItem;
 
 pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
     w.edit_governors(A, |gov, posts| {

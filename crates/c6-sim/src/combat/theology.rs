@@ -1,9 +1,9 @@
 //! Religious combat uses the normal damage rolls and an independent strength stat.
 use super::modifiers;
 use crate::WorldMut;
+use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules};
-use crate::state::{GameState, Unit};
 
 /// Filter by carried faith before comparing base religious strength.
 /// Equal strengths keep arrival order. A plot-only query has no attacker.

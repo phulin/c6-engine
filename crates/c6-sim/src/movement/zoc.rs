@@ -1,8 +1,8 @@
 //! Same source rules for local step checks and batched navigation projection.
+use crate::state::{GameState, Unit};
 use crate::{SimRuntime, modifiers};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
-use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {

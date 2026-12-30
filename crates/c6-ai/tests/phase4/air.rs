@@ -3,8 +3,8 @@ use c6_sim::combat::{
     self,
     air::{Order, available_base},
 };
-use c6_sim::{CombatOrder, MovementOrder};
 use c6_sim::state::{ProductionItem, air::Base};
+use c6_sim::{CombatOrder, MovementOrder};
 
 fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let def = stock_rules().0.unit(kind);

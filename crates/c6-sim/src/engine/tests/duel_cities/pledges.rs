@@ -1,10 +1,10 @@
 use super::*;
+use crate::state::diplomacy::{FirstMeeting, FirstMeetingStage, PromiseKind::Troops, WarCause};
 use crate::{Command, DiplomacyOrder, GameEvent, progression};
 use c6_rules::{
     Difficulty,
     modifier::opinion::Opinion::{self, *},
 };
-use crate::state::diplomacy::{FirstMeeting, FirstMeetingStage, PromiseKind::Troops, WarCause};
 use diplomacy::{borders, opinion, statements};
 
 fn reload(w: &WorldMut<'_>) -> GameState {

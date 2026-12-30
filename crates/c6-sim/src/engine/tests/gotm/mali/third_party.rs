@@ -2,8 +2,8 @@
 use super::*;
 use crate::WorldMut;
 use crate::diplomacy::{opinion, statements};
-use c6_rules::{Alliance, modifier::opinion::Opinion::*};
 use crate::state::diplomacy::{Deal, Terms, WarCause};
+use c6_rules::{Alliance, modifier::opinion::Opinion::*};
 
 fn agreement(w: &mut WorldMut<'_>, turn: u32, a: u32, b: u32, alliance: Option<Alliance>) {
     w.set_turn(turn);

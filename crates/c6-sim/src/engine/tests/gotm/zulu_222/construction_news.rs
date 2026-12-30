@@ -1,6 +1,6 @@
 use super::*;
-use c6_rules::Era;
 use crate::state::intelligence::{Contact, Gossip, Occurrence};
+use c6_rules::Era;
 
 #[test]
 #[ignore = "requires GOTM 222 pair, ratings with global construction and district serials"]

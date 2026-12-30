@@ -37,7 +37,10 @@ impl<'a> PlayerView<'a> {
         self.state.unit_name(id)
     }
 
-    pub fn archaeologist_citizen(&self, id: UnitId) -> Option<c6_sim::state::intelligence::CitizenId> {
+    pub fn archaeologist_citizen(
+        &self,
+        id: UnitId,
+    ) -> Option<c6_sim::state::intelligence::CitizenId> {
         self.observed_unit(id)?;
         Some(self.state.archaeology().assignment(id)?.citizen)
     }

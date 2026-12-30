@@ -28,7 +28,10 @@ impl Routes {
         u: &Unit,
         goal: Option<PlotId>,
     ) -> Option<&'a [Arrival]> {
-        let hint = self.0.iter().find(|r| r.unit == u.id)
+        let hint = self
+            .0
+            .iter()
+            .find(|r| r.unit == u.id)
             .filter(|r| r.goal == goal)
             .and_then(|r| {
                 r.plots
@@ -52,7 +55,12 @@ impl Routes {
         self.remember(u, Some(goal), path)
     }
 
-    fn remember<'a>(&mut self, u: &Unit, goal: Option<PlotId>, path: &'a [Arrival]) -> Option<&'a [Arrival]> {
+    fn remember<'a>(
+        &mut self,
+        u: &Unit,
+        goal: Option<PlotId>,
+        path: &'a [Arrival],
+    ) -> Option<&'a [Arrival]> {
         let slot = self.0.iter().position(|r| r.unit == u.id);
         if path.last().is_some_and(|a| a.turn > 0) {
             let i = slot.unwrap_or_else(|| {

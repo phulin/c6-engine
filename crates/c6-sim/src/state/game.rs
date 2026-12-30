@@ -871,7 +871,10 @@ impl GameState {
         self.players.get(self.suzerain(player.id)?)
     }
 
-    pub fn resource_visibility(&self, id: PlayerId) -> Option<crate::state::entities::ResourceVisibility> {
+    pub fn resource_visibility(
+        &self,
+        id: PlayerId,
+    ) -> Option<crate::state::entities::ResourceVisibility> {
         let player = self.players.get(id)?;
         Some(crate::state::entities::ResourceVisibility {
             own: player.resource_knowledge(),
@@ -976,11 +979,15 @@ impl GameState {
     }
 
     /// Populate a detached scenario or a forecast without gameplay callbacks.
-    pub fn world_mut<'a>(&'a mut self, runtime:&'a mut crate::SimRuntime)->WorldMut<'a>{
-        WorldMut::new(self,runtime,None)
+    pub fn world_mut<'a>(&'a mut self, runtime: &'a mut crate::SimRuntime) -> WorldMut<'a> {
+        WorldMut::new(self, runtime, None)
     }
     /// Live operations update indexes, visibility, and contacts synchronously.
-    pub fn live_world<'a>(&'a mut self,rules:&'a c6_rules::CompiledRules,runtime:&'a mut crate::SimRuntime)->WorldMut<'a>{
-        WorldMut::new(self,runtime,Some(rules))
+    pub fn live_world<'a>(
+        &'a mut self,
+        rules: &'a c6_rules::CompiledRules,
+        runtime: &'a mut crate::SimRuntime,
+    ) -> WorldMut<'a> {
+        WorldMut::new(self, runtime, Some(rules))
     }
 }

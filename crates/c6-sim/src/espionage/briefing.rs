@@ -1,7 +1,7 @@
 //! Information shown to the operative's owner before committing an order.
 use super::*;
-use c6_core::DistrictId;
 use crate::state::{City, intelligence::CitizenId};
+use c6_core::DistrictId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TravelTime {

@@ -1,10 +1,10 @@
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind};
 use c6_core::{BitMask128, EntityId, PlayerId, PlotId, TribeId, UnitKind};
 use c6_rules::{
     CompiledRules, Feature, StockIds, Terrain,
     barbarians::{ClanKind, RecruitTag, TribeKind, TribeName},
 };
-use crate::state::{GameState, PlayerKind};
 
 fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 7] {
     let b = s.board();

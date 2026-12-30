@@ -1,8 +1,8 @@
 //! Ordinary buildings acquire a host plot on first activation, separately
 //! from their progress account. Completion, suspension and repairs keep it.
 use super::{CityId, CompiledRules, GameState, PlotId, ProductionItem, WorldMut};
-use c6_core::BuildingKind;
 use crate::state::{City, Player};
+use c6_core::BuildingKind;
 
 pub(in crate::economy) fn district<'a>(
     r: &CompiledRules,

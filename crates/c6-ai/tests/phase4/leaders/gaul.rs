@@ -1,10 +1,10 @@
 use super::super::*;
 use c6_rules::Leader;
+use c6_sim::state::ProductionItem;
 use c6_sim::{
     economy::construction::{can_produce, complete_item},
     progression::parks::appeal,
 };
-use c6_sim::state::ProductionItem;
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let (r, i) = stock_rules();

@@ -1,8 +1,8 @@
 use super::*;
 use crate::economy::{construction::improvement_site, district_adjacency_yields};
+use crate::state::{Board, Player, PlayerKind};
 use c6_core::{PlayerId, ResourceKind, UnitId};
 use c6_rules::{Leader, disasters::Severity, stock_rules};
-use crate::state::{Board, Player, PlayerKind};
 
 fn add_player(w: &mut WorldMut<'_>) -> PlayerId {
     let (r, ids) = stock_rules();
@@ -129,12 +129,14 @@ fn gotm_218_crabs_lost_under_fog() {
     improvement_site(r, w.state(), actor, shore, ids.kampung).unwrap();
     let gold = district_adjacency_yields(r, w.state(), ids.harbor, shore).gold;
     w.edit_climate(|c| {
-        c.disasters.volcanoes.push(crate::state::disasters::Volcano {
-            plot: vent,
-            named: true,
-            active_since: Some(1),
-            eruptions: [0; 3],
-        })
+        c.disasters
+            .volcanoes
+            .push(crate::state::disasters::Volcano {
+                plot: vent,
+                named: true,
+                active_since: Some(1),
+                eruptions: [0; 3],
+            })
     });
     let event = EVENTS
         .into_iter()

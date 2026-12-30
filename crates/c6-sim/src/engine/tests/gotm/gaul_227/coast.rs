@@ -1,6 +1,6 @@
 use super::*;
-use crate::{GameEvent, climate};
 use crate::state::climate::{Consumption, Fuel, Lowland::*, MapSize};
+use crate::{GameEvent, climate};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]

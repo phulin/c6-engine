@@ -1,8 +1,8 @@
 //! Chicago's first naval unit and American trade grants.
 use super::*;
+use crate::state::MomentKey;
 use crate::{SimRuntime, economy::trade, progression::great_people as gp};
 use c6_rules::{DistrictRole, great_people::individuals};
-use crate::state::MomentKey;
 
 fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> UnitId {
     let r = stock_rules().0;

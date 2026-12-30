@@ -1,10 +1,10 @@
 //! Fixed human auto-explore operation. The region scan is private to
 //! command execution and eligibility. It cannot be used as a map query.
 use super::{SpatialQueries, placement, profile::Member};
+use crate::state::{Board, GameState, Unit};
 use crate::{SimRuntime, visibility};
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Domain, FormationClass};
-use crate::state::{Board, GameState, Unit};
 
 /// Local comparison common to assigned scouts and the explicit human
 /// order. Callers supply only their own projected sight counts.

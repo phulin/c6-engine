@@ -298,7 +298,8 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     let mut sim = crate::Simulator::from_snapshot(s);
     let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .move_unit(unit, PlotId::new(q));
 
         assert_eq!(losing(sim.state()), decline);

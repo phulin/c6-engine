@@ -3,13 +3,13 @@
 use super::shows::{band, found};
 use super::*;
 use crate::WorldMut;
+use crate::state::MomentKey;
 use crate::{
     modifiers::{self, EvalContext},
     progression::concerts,
 };
 use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
-use crate::state::MomentKey;
 
 mod agendas;
 mod labs;
@@ -423,13 +423,13 @@ fn local_luxury_amenities_do_not_change_distribution_priority() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_maya_luxury_distribution() {
     use crate::progression::government;
+    use crate::state::diplomacy::{Deal, Terms};
+    use crate::state::{PolicyPlacement, PolicyPosition};
     use c6_rules::{
         GovernorKind::*,
         GovernorPromotion::*,
         PolicySlotKind::{Diplomatic, Economic, Wildcard},
     };
-    use crate::state::diplomacy::{Deal, Terms};
-    use crate::state::{PolicyPlacement, PolicyPosition};
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -723,9 +723,9 @@ fn policy_cities() -> (GameState, CityId, PlayerId) {
 
 #[test]
 fn rationalism_reattaches_only_on_changed_slot() {
+    use crate::state::{PolicyPlacement, PolicyPosition};
     use crate::{Command, ProgressionOrder, Simulator};
     use c6_rules::PolicySlotKind::{Economic, Wildcard};
-    use crate::state::{PolicyPlacement, PolicyPosition};
     let (r, i) = stock_rules();
     let (mut s, city, _) = policy_cities();
     let mut context = crate::SimRuntime::setup();

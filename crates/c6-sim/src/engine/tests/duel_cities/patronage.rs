@@ -1,11 +1,11 @@
 //! Seed-one capitals with selected delegations and turn clocks.
 use super::*;
-use crate::{Command, GameEvent, ProgressionOrder, modifiers};
-use c6_rules::{Channel, GovernorKind::Amani, GovernorPromotion::*, TargetKind};
 use crate::state::{
     congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
     quests::{Assignment, Quest},
 };
+use crate::{Command, GameEvent, ProgressionOrder, modifiers};
+use c6_rules::{Channel, GovernorKind::Amani, GovernorPromotion::*, TargetKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);

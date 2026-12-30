@@ -416,9 +416,7 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
         let deferred = moves == 3 || river;
         let mut q = v.spatial_queries();
         assert_eq!(
-            q.ordered(unit, p.inland, MovePolicy::PREVIEW)
-                .unwrap()[0]
-                .turn,
+            q.ordered(unit, p.inland, MovePolicy::PREVIEW).unwrap()[0].turn,
             u32::from(deferred)
         );
         sim.execute(

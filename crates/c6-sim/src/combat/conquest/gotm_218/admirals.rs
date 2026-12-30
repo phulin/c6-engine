@@ -1,8 +1,8 @@
 //! The final admiral award and a controlled tie using the same commanders.
 use super::*;
 use crate::progression::ages::military::Victory;
-use c6_rules::great_people::individuals;
 use crate::state::{MomentKey, great_people::Past};
+use c6_rules::great_people::individuals;
 
 #[test]
 fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
@@ -77,6 +77,10 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
 
 #[test]
 fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
+    use crate::state::{
+        espionage::{Mission, Spy, Station},
+        intelligence::{CitizenId, Source},
+    };
     use crate::{
         combat::{CombatTarget, evaluate_unit_strength},
         diplomacy::intelligence,
@@ -85,10 +89,6 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     };
     use c6_core::MovementPoints as Mp;
     use c6_rules::AttackMode;
-    use crate::state::{
-        espionage::{Mission, Spy, Station},
-        intelligence::{CitizenId, Source},
-    };
 
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();

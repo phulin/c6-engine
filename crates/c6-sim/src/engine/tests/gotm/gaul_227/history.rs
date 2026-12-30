@@ -2,9 +2,9 @@
 //! Reconstruct the Recorded History ledger and carry Science through Construction.
 use super::*;
 use crate::progression;
+use crate::state::income::TICK;
 use c6_core::CityId;
 use c6_rules::GovernorPromotion::Connoisseur;
-use crate::state::income::TICK;
 
 mod science;
 mod universities;

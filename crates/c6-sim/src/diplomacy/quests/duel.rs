@@ -1,9 +1,9 @@
 //! Script contact and envoy decisions with two explicit random city-state seats.
 use crate::WorldMut;
+use crate::state::{GameState, diplomacy::WarCause};
 use crate::{SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CityState, GovernorKind, GreatPersonClass, Leader, stock_rules};
-use crate::state::{GameState, diplomacy::WarCause};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);

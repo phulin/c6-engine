@@ -2,12 +2,12 @@
 //! discussion scores events immediately and grants its projects next round.
 use crate::GameEvent;
 use crate::WorldMut;
-use c6_core::PlayerId;
-use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
 use crate::state::{
     GameState,
     congress::{Competition, Entrant, Issue, Stage, Vote},
 };
+use c6_core::PlayerId;
+use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
 
 pub(super) fn propose(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<Issue> {
     let s = w.state();

@@ -1,7 +1,7 @@
 use super::*;
 use crate::economy::{power, stockpile};
-use c6_rules::{MilitaryFormation::*, great_people::actions::Legacy};
 use crate::state::climate::{Consumption, Fuel};
+use c6_rules::{MilitaryFormation::*, great_people::actions::Legacy};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]

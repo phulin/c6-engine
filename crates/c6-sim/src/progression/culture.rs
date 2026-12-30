@@ -4,10 +4,10 @@ mod lens;
 mod locations;
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, Player, PlayerKind, Victory, VictoryKind};
 use c6_core::Q8;
 use c6_core::{BitMask64, PlayerId, ReligionId};
 use c6_rules::{Channel, CompiledRules, RuleFlag, TargetKind};
-use crate::state::{GameState, Player, PlayerKind, Victory, VictoryKind};
 pub use lens::tourism_at;
 
 #[derive(Default)]

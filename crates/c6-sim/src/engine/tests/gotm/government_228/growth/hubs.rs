@@ -3,9 +3,9 @@
 use super::*;
 #[path = "reservations.rs"]
 mod reservations;
+use crate::state::reports::BuilderChange;
 use crate::{BuilderAction, Command, GameEvent, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
-use crate::state::reports::BuilderChange;
 
 fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
     let (r, i) = stock_rules();

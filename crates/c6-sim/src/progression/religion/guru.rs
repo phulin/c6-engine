@@ -1,9 +1,9 @@
 //! Religious healing is local and follows religion, even across borders.
 use crate::SimRuntime;
 use crate::WorldMut;
+use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, training::Training};
-use crate::state::{GameState, Unit};
 
 pub(crate) fn targets(
     r: &CompiledRules,

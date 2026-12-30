@@ -1,8 +1,8 @@
 //! City Religion v5 keeps the previous estimate through some pressure changes.
 use super::*;
 use crate::progression::religion;
-use c6_core::{CityId, ReligionId};
 use crate::state::{NextReligion, Religion};
+use c6_core::{CityId, ReligionId};
 
 fn register(w: &mut WorldMut<'_>, founder: u32, holy_city: CityId) -> ReligionId {
     w.register_religion(Religion {

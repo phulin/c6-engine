@@ -2,12 +2,12 @@
 //! The extended eruption ring instead rolls the whole table on each plot.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
 };
-use crate::state::{GameState, disasters::Occurrence};
 
 use Effect::*;
 use c6_rules::disasters::Effect;
@@ -467,9 +467,9 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
 
 #[test]
 fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_the_deck() {
+    use crate::state::air::Base;
     use crate::{Simulator, world::spawn_unit};
     use c6_rules::{Leader, stock_rules, weather::STORMS};
-    use crate::state::air::Base;
     let (r, i) = stock_rules();
     let event = STORMS
         .into_iter()
@@ -530,11 +530,11 @@ mod survival;
 
 #[test]
 fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
-    use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     use crate::state::{
         Board, Player, PlayerKind,
         intelligence::{Contact, Occurrence as News},
     };
+    use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     let (r, i) = stock_rules();
     let mut state = GameState::new(
         1,

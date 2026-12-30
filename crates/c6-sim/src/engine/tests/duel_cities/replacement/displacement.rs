@@ -3,14 +3,14 @@ use super::{
     grants::{assault, settlement},
     *,
 };
-use crate::{
-    diplomacy::{conquest, deals::Order, loyalty::Rebellion},
-    lifecycle::ownership,
-};
 use crate::state::{
     StandingOrder,
     air::Base,
     diplomacy::{CitySettlement, WarCause},
+};
+use crate::{
+    diplomacy::{conquest, deals::Order, loyalty::Rebellion},
+    lifecycle::ownership,
 };
 
 #[test]

@@ -146,7 +146,8 @@ impl WorldMut<'_> {
             let cleared_heal = u.hp >= Unit::MAX_HP
                 && matches!(
                     u.standing_order,
-                    crate::state::StandingOrder::FortifyUntilHealed | crate::state::StandingOrder::HeldHeal
+                    crate::state::StandingOrder::FortifyUntilHealed
+                        | crate::state::StandingOrder::HeldHeal
                 );
             if cleared_heal {
                 u.standing_order = crate::state::StandingOrder::None;

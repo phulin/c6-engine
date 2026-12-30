@@ -1,8 +1,8 @@
 use super::*;
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_yields};
-use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
+use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 
 fn khmer(w: &mut WorldMut<'_>) {
     let (r, ids) = stock_rules();

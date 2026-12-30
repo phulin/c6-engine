@@ -402,8 +402,8 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
 
 #[test]
 fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_district_signal() {
-    use c6_rules::PolicySlotKind;
     use crate::state::{PolicyPlacement, PolicyPosition, ProductionItem};
+    use c6_rules::PolicySlotKind;
     let (r, i) = stock_rules();
     let legacy = r
         .policies

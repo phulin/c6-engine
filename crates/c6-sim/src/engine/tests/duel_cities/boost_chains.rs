@@ -1,12 +1,12 @@
 //! Branches from the seeded Duel with exact XP2 signal and reward checks.
 use super::*;
 use crate::progression::{self, boosts};
+use crate::state::{Report, income::TICK, reports::ResearchCompletion};
 use c6_core::{PlotId, ResourceKind, TechKind};
 use c6_rules::{
     Dedication, Era,
     boosts::Reward::{self, *},
 };
-use crate::state::{Report, income::TICK, reports::ResearchCompletion};
 
 fn ring(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
     let c = s.cities().get(capital(s, owner)).unwrap();

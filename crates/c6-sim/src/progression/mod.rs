@@ -23,10 +23,10 @@ pub mod works;
 
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, income::CENT};
 use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_core::{Precise, Q8};
 use c6_rules::CompiledRules;
-use crate::state::{GameState, income::CENT};
 
 /// Player::Eras samples both trees once, after empire yields and before cities.
 /// A discovery later in the turn counts for historic moments immediately but
@@ -287,7 +287,10 @@ fn record_civic(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules:
 
 /// CivicModifiers also attach on direct SetCivic, without a discovery
 /// report or any change to the recipient's research queue.
-pub(crate) fn civic_grants(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
+pub(crate) fn civic_grants(
+    p: &mut crate::state::world_mut::PlayerEdit<'_>,
+    def: &c6_rules::CivicDef,
+) {
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
@@ -325,7 +328,12 @@ pub fn boost_tech(
         .player_mut(actor)
         .unwrap()
         .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
-    crate::diplomacy::quests::complete(rules, world, actor, crate::state::quests::Quest::Eureka(tech));
+    crate::diplomacy::quests::complete(
+        rules,
+        world,
+        actor,
+        crate::state::quests::Quest::Eureka(tech),
+    );
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     let before = world
         .state()

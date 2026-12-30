@@ -1,8 +1,8 @@
 //! The ledger identifies the unit and owner but omits coordinates and acquisition method.
 use super::*;
 use crate::WorldMut;
-use crate::{progression, world::spawn_unit};
 use crate::state::MomentKey;
+use crate::{progression, world::spawn_unit};
 
 fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::UnitKind {
     let (r, i) = stock_rules();

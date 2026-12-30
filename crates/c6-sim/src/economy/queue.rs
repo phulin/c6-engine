@@ -1,8 +1,8 @@
 //! District sites keep their initial price and invested production across queue edits.
 use crate::WorldMut;
+use crate::state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
 use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
 use c6_rules::CompiledRules;
-use crate::state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
 
 /// BuildQueue::PreCreateDistrict runs on promotion to the front and
 /// on an immediate purchase, even for a previously reserved site. Refresh

@@ -5,7 +5,12 @@ use crate::state::{
 };
 
 impl WorldMut<'_> {
-    pub(in crate::state) fn adjusted_grievances(&self, a: PlayerId, b: PlayerId, amount: i32) -> i32 {
+    pub(in crate::state) fn adjusted_grievances(
+        &self,
+        a: PlayerId,
+        b: PlayerId,
+        amount: i32,
+    ) -> i32 {
         let c = self.state().congress();
         match c
             .outcome(Target::Grievances(a))

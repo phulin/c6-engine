@@ -1,7 +1,7 @@
 //! T221 closing accounts, separate from earlier postings and worker trials.
 use super::*;
-use c6_rules::ResourceClass::{Bonus, Luxury};
 use crate::state::diplomacy::{Deal, Terms};
+use c6_rules::ResourceClass::{Bonus, Luxury};
 
 #[test]
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]

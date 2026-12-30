@@ -13,9 +13,9 @@ pub(crate) mod units;
 use crate::WorldMut;
 use crate::progression::ages::exploration::Discoveries;
 use crate::runtime::SimRuntime;
+use crate::state::{Board, GameState, Player, RememberedPlot};
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
-use crate::state::{Board, GameState, Player, RememberedPlot};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
@@ -192,7 +192,9 @@ pub(crate) fn resource_reported(
     plot: PlotId,
     resource: &c6_rules::ResourceDef,
 ) -> bool {
-    if player.kind == crate::state::PlayerKind::CityState && player.discovered.contains(plot.index()) {
+    if player.kind == crate::state::PlayerKind::CityState
+        && player.discovered.contains(plot.index())
+    {
         return player.remembered[plot.index()].resource == resource.kind;
     }
     !player.surveyed_without_resources.contains(plot.index())

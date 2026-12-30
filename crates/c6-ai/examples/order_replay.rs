@@ -5,11 +5,11 @@ use c6_core::{
     UnitKind,
 };
 use c6_rules::{Difficulty, Leader, PolicySlotKind};
+use c6_sim::state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
 use c6_sim::{
     CityOrder, Command, MatchConfig, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator,
     StockSetup, UnitOrder,
 };
-use c6_sim::state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
 use c6_view::PlayerView;
 
 fn duel() -> Simulator {

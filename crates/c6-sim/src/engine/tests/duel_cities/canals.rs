@@ -1,12 +1,12 @@
 //! Seed-one Trajan/Qin. Stage the industrial coastline east of Rome.
 use super::*;
+use crate::state::ProductionItem::{District, RepairDistrict, Unit, Wonder};
 use crate::{
     CityOrder, Command, MovementOrder, UnitOrder, disasters, economy::trade,
     movement::SpatialQueries,
 };
 use c6_core::{EntityId, PlotId, ResourceKind, RouteTier, UnitId};
 use c6_rules::{DistrictRole, Feature, Terrain};
-use crate::state::ProductionItem::{District, RepairDistrict, Unit, Wonder};
 
 fn row(x: u32) -> PlotId {
     PlotId::new(16 * 44 + x)
@@ -321,7 +321,9 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
     )
     .unwrap();
     let mut second = checkpoint(sim.state());
-    second.state.live_world(&second.rules, &mut second.runtime)
+    second
+        .state
+        .live_world(&second.rules, &mut second.runtime)
         .set_terrain(diagonal[0], Terrain::Grassland, true);
     second = checkpoint(second.state());
     for (branch, expected) in [(&mut sim, diagonal), (&mut second, [row(40), row(38)])] {

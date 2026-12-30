@@ -1,9 +1,9 @@
 use super::*;
+use crate::state::diplomacy::{Deal, OpinionScore, Payment, PromiseKind, Terms};
 use c6_rules::{
     Alliance as Pact,
     modifier::opinion::Opinion::{self, *},
 };
-use crate::state::diplomacy::{Deal, OpinionScore, Payment, PromiseKind, Terms};
 use diplomacy::{opinion, statements};
 
 fn pair() -> GameState {

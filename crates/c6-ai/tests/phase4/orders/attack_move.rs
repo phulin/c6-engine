@@ -18,9 +18,7 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let v = view(&sim);
     let mut q = v.spatial_queries();
     assert!(q.route(unit, destination).is_none());
-    let path = q
-        .ordered(unit, destination, MovePolicy::PREVIEW)
-        .unwrap();
+    let path = q.ordered(unit, destination, MovePolicy::PREVIEW).unwrap();
     assert_eq!(
         path.iter().map(|a| a.plot).collect::<Vec<_>>(),
         vec![plot(6), destination]
@@ -170,10 +168,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
         assert!(!v.can_step(unit, plot(6)));
         assert!(!v.can_cancel(unit));
         let mut q = v.spatial_queries();
-        assert!(
-            q.ordered(unit, plot(6), MovePolicy::PREVIEW)
-                .is_none()
-        );
+        assert!(q.ordered(unit, plot(6), MovePolicy::PREVIEW).is_none());
         assert!(q.route(unit, plot(6)).is_none());
         issue(
             &mut branch,

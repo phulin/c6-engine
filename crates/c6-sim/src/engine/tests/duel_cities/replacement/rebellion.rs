@@ -2,8 +2,8 @@
 //! to loyalty, then competes with Rome for the independent city.
 use super::*;
 use crate::diplomacy::loyalty;
-use c6_rules::GovernorKind::Victor;
 use crate::state::PlayerKind;
+use c6_rules::GovernorKind::Victor;
 
 fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let (r, i) = stock_rules();

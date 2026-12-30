@@ -133,7 +133,9 @@ fn gotm_228_government_moments_and_closing_score() {
     // the previous overflow nor the opening civic progress is available.
     let mut p = w.player_mut(US).unwrap();
     p.insert_civic(digital);
-    p.set_culture_overflow_precise(i64::from(num(&d["culture_overflow"])) * crate::state::income::TICK);
+    p.set_culture_overflow_precise(
+        i64::from(num(&d["culture_overflow"])) * crate::state::income::TICK,
+    );
     p.set_policy_unlocked_this_turn(true);
     for (id, kind) in late {
         w.add_city_building(id, kind);
@@ -159,7 +161,8 @@ fn gotm_228_government_moments_and_closing_score() {
     p.tourism_mut().departed = departed as i32;
     p.tourism_mut().last_domestic = num(&end["last_domestic"]) as i32;
     p.set_lifetime_culture_precise(
-        i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"])) * crate::state::income::TICK,
+        i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"]))
+            * crate::state::income::TICK,
     );
     assert_eq!(
         crate::progression::culture::domestic_tourists(w.state(), US),

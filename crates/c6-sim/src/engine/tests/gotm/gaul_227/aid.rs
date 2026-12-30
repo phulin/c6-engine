@@ -170,8 +170,8 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_congress_receipts_and_activation_totals() {
-    use c6_rules::{CompetitionKind::WorldsFair, UnitClass::*};
     use crate::state::congress::{Issue, Resolution, Target, Vote};
+    use c6_rules::{CompetitionKind::WorldsFair, UnitClass::*};
     let pair = pair();
     let accounts = pair["favor_accounts"].as_array().unwrap();
     let (r, _) = stock_rules();

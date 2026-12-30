@@ -1,10 +1,10 @@
 use super::*;
 use c6_rules::Feature;
+use c6_sim::state::ProductionItem::{self, District};
 use c6_sim::{
     BuilderAction,
     progression::{culture::city_tourism_per_turn, parks::appeal},
 };
-use c6_sim::state::ProductionItem::{self, District};
 
 fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let (r, i) = stock_rules();

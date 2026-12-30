@@ -1,8 +1,8 @@
 //! Replay only the first full poll, before city founding, movement or contact.
 use super::unit_sight;
+use crate::state::{Board, GameState, reports::SightTerrain};
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use crate::state::{Board, GameState, reports::SightTerrain};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

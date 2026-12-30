@@ -3,9 +3,9 @@
 use super::{queue, reassign_citizens, wonder_sites};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, Player, ProductionItem, WonderSite};
 use c6_core::{CityId, EntityId, PlotId, WonderKind};
 use c6_rules::CompiledRules;
-use crate::state::{GameState, Player, ProductionItem, WonderSite};
 
 pub(super) fn started<'a>(
     state: &'a GameState,

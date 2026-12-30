@@ -1,12 +1,12 @@
 //! Final-map controls, not a reconstruction of the lost construction orders.
 use super::*;
+use crate::state::works::Park;
 use crate::{
     CultureOrder,
     progression::{culture, parks},
     world::spawn_unit,
 };
 use c6_rules::{GovernorKind, GovernorPromotion};
-use crate::state::works::Park;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 228 save pair"]

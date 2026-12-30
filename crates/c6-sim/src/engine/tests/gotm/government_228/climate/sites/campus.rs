@@ -1,7 +1,7 @@
 //! Boston's second American Campus. Placement and completion have different clocks.
 use super::*;
-use crate::{SimRuntime, combat};
 use crate::state::{MomentKey, ProductionOrder};
+use crate::{SimRuntime, combat};
 
 #[test]
 #[ignore = "requires GOTM 228 second Campus serial and moments"]

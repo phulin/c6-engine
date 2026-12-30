@@ -1,12 +1,12 @@
 //! Dated queues, ballots and final modifiers checked against 785829 by mali_226.py.
 use super::*;
-use crate::{
-    diplomacy::congress,
-    espionage::{self as spies, Order},
-};
 use crate::state::{
     congress::{Issue, Resolution, Target, Vote},
     espionage::{Mission::*, Spy, Station},
+};
+use crate::{
+    diplomacy::congress,
+    espionage::{self as spies, Order},
 };
 
 #[test]
@@ -156,8 +156,8 @@ fn gotm_226_pact_and_niani_operation_clocks() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_grievances_at_declaration_and_interception() {
     use crate::diplomacy::{apply_declare_war, statements};
-    use c6_rules::modifier::opinion::Opinion;
     use crate::state::diplomacy::{Deal, GrievanceReason::*, PromiseKind, Terms};
+    use c6_rules::modifier::opinion::Opinion;
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),

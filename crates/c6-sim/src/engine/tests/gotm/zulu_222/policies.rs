@@ -1,7 +1,7 @@
 use super::*;
+use crate::state::{PolicyPlacement, PolicyPosition};
 use crate::{lifecycle, progression::government};
 use c6_rules::PolicySlotKind::{Diplomatic, Economic, Military, Wildcard};
-use crate::state::{PolicyPlacement, PolicyPosition};
 
 #[test]
 fn enacted_cards_survive_expiry_and_are_counted_once() {
@@ -157,7 +157,8 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             if tier == required && data["eurekas"][key]["known"] == 0 {
                 assert_eq!(
                     p.tech_progress_precise(t.index()),
-                    i64::from(num(&data["eurekas"][key]["progress_q8"])) * crate::state::income::TICK
+                    i64::from(num(&data["eurekas"][key]["progress_q8"]))
+                        * crate::state::income::TICK
                 );
             }
         }

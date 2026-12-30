@@ -1,12 +1,12 @@
 use super::{activate, combat_loss, recruitment::classify};
 use crate::SimRuntime;
+use crate::state::{Board, GameState, Player, PlayerKind};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{
     Feature, Terrain,
     barbarians::{TribeKind, TribeName},
     stock_rules,
 };
-use crate::state::{Board, GameState, Player, PlayerKind};
 
 pub(super) const BARB: PlayerId = PlayerId::new(0);
 pub(super) const CAMP: PlotId = PlotId::new(105);
@@ -727,8 +727,8 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
 
 #[test]
 fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activation() {
-    use c6_core::CityId;
     use crate::state::ScoutReport;
+    use c6_core::CityId;
     let mut s = setup();
     run(&mut s, 1);
     let lost = ScoutReport {

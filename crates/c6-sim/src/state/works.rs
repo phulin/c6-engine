@@ -96,7 +96,9 @@ fn read<'de, D: serde::Deserializer<'de>>(de: D, default: i32) -> Result<Points,
     Ok(values)
 }
 
-pub(in crate::state) fn points<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, D::Error> {
+pub(in crate::state) fn points<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Points, D::Error> {
     read(de, 0)
 }
 

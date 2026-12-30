@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::RouteTier;
-use c6_sim::{DiplomacyOrder, MovementOrder, UnitOrder};
 use c6_sim::state::{ProductionItem, ProductionOrder};
+use c6_sim::{DiplomacyOrder, MovementOrder, UnitOrder};
 
 pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
     let (rules, ids) = stock_rules();

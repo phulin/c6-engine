@@ -1,7 +1,7 @@
 //! Sequential activation in XP2 Game::Processor turn order.
 use super::{GameEvent, Simulator, diplomacy};
-use c6_core::{EntityId, PlayerId};
 use crate::state::{GameState, Phase, PlayerKind};
+use c6_core::{EntityId, PlayerId};
 
 /// Stock setup appends the hidden players in allocation order. XP2
 /// processes them in slot order, Free Cities before Barbarians, after

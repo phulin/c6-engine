@@ -1,9 +1,9 @@
 //! Slow coordinate-based oracle for the inward-ring sight rules. Independent
 //! of the sector table, its indexing, and the two-row propagation algorithm.
 use super::visit_sight;
+use crate::state::{Board, GameState};
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use crate::state::{Board, GameState};
 
 pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
     let g = board.geometry();
@@ -102,9 +102,9 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
 
 #[test]
 fn shared_moves_match_full_refresh() {
+    use crate::state::diplomacy::{Deal, Terms};
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    use crate::state::diplomacy::{Deal, Terms};
     let (rules, _) = c6_rules::stock_rules();
     let recipient = PlayerId::new(0);
     let ally = PlayerId::new(1);

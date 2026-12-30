@@ -473,9 +473,7 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
                 // Wander queues the selected destination in one operation.
                 // Verify every waypoint, including the first legal stop.
                 assert_eq!(to, destination);
-                let path = q
-                    .ordered(reserve, destination, MovePolicy::MOVE)
-                    .unwrap();
+                let path = q.ordered(reserve, destination, MovePolicy::MOVE).unwrap();
                 let via = match &cmd {
                     Command::Movement(MovementOrder::MoveVia { via, .. }) => via.as_slice(),
                     _ => &[],

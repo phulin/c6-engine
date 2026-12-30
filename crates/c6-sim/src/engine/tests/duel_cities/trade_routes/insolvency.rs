@@ -1,8 +1,8 @@
 //! Default Duel, staged unlocks and balances. Replay commands from JSON
 //! across the order, tax, fuel and end-of-round boundaries.
 use super::*;
-use crate::{CityOrder, ProgressionOrder};
 use crate::state::income::{CENT, TICK};
+use crate::{CityOrder, ProgressionOrder};
 
 fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
     let actor = sim.state().active_player();

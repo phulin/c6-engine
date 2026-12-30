@@ -2,12 +2,12 @@
 //! shared research. The NPC driver chooses operations in c6-ai.
 use crate::GameEvent;
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{
     CompiledRules, Domain, FormationClass, StockIds,
     barbarians::{RecruitTag, TribeKind, TribeName},
 };
-use crate::state::Board;
 
 /// Only the two size thresholds are needed. The land area flood stops at
 /// impassable tiles, while the water landmass includes ice.
@@ -288,7 +288,9 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>)
         let Some(p) = world.state().players().get(player) else {
             continue;
         };
-        if !p.alive || p.kind != crate::state::PlayerKind::Major || !p.discovered.contains(plot.index())
+        if !p.alive
+            || p.kind != crate::state::PlayerKind::Major
+            || !p.discovered.contains(plot.index())
         {
             continue;
         }

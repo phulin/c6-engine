@@ -1,10 +1,10 @@
 //! Canonical ballot order. World Religion uses a separate tie breaker.
-use c6_core::{EntityId, PlayerId, PlotId};
-use c6_rules::{CityStateCategory, CompiledRules, Feature, GreatPersonClass, Mission, UnitClass};
 use crate::state::{
     GameState,
     congress::{Issue, Target, UnitCost, WorkObject},
 };
+use c6_core::{EntityId, PlayerId, PlotId};
+use c6_rules::{CityStateCategory, CompiledRules, Feature, GreatPersonClass, Mission, UnitClass};
 
 pub(super) fn map_luxuries<'a>(
     r: &'a CompiledRules,

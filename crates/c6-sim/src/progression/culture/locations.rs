@@ -1,9 +1,9 @@
 //! RecordTourism is a separate ledger from international influence. Each
 //! addition rounds independently and belongs to the owner at that time.
 use super::*;
+use crate::state::{City, entities::TourismLocation, works::Venue};
 use c6_core::PlotId;
 use c6_rules::{DistrictRole, ModifierOp, ModifierSource};
-use crate::state::{City, entities::TourismLocation, works::Venue};
 
 #[derive(Default)]
 pub(super) struct Records {

@@ -1,7 +1,7 @@
 //! Seat 3. The ledger and the surviving location arrays supply different coordinates.
 use super::*;
-use crate::world::spawn_unit;
 use crate::state::MomentKey;
+use crate::world::spawn_unit;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

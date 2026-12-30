@@ -1,12 +1,12 @@
 //! Expansion 2 FeatureGenerator and CoastalLowlands map passes.
 use super::rank;
 use crate::WorldMut;
-use c6_core::{EntityId, PlotId};
-use c6_rules::{Feature, Terrain};
 use crate::state::{
     Board,
     climate::{ICE_LOSS_PERCENT, Lowland},
 };
+use c6_core::{EntityId, PlotId};
+use c6_rules::{Feature, Terrain};
 
 fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
@@ -132,8 +132,8 @@ pub(super) fn mark_lowlands(w: &mut WorldMut<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MapProfile, MatchConfig, world::generate_game};
     use crate::state::GameState;
+    use crate::{MapProfile, MatchConfig, world::generate_game};
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
         let mut state = GameState::new(1, 1, 500, Board::new(5, 5, false, Terrain::Grassland), 0);

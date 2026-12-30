@@ -1,12 +1,12 @@
 use super::*;
 use c6_rules::{Alliance, Channel, TargetKind};
-use c6_sim::{
-    modifiers::{EvalContext, sum_yields},
-    progression::{culture, religion},
-};
 use c6_sim::state::{
     Religion,
     diplomacy::{Deal, Terms},
+};
+use c6_sim::{
+    modifiers::{EvalContext, sum_yields},
+    progression::{culture, religion},
 };
 
 fn found_at(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {

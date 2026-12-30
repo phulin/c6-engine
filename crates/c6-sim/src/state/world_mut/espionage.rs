@@ -1,6 +1,8 @@
 //! Spy roster changes and displacement on changes of sovereignty.
 use super::WorldMut;
-use crate::state::espionage::{Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station};
+use crate::state::espionage::{
+    Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station,
+};
 use c6_core::{CityId, PlayerId, PlotId};
 
 impl WorldMut<'_> {
@@ -236,7 +238,8 @@ impl WorldMut<'_> {
         {
             at.owner = c.owner;
         }
-        let plot = |at| crate::state::espionage::post_plot(c6_rules::stock_rules().0, self.state, at);
+        let plot =
+            |at| crate::state::espionage::post_plot(c6_rules::stock_rules().0, self.state, at);
         let from = before.and_then(plot);
         let to = after.and_then(plot);
         // Counterspy starts with Placement::Set, and deactivation

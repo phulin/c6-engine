@@ -1,8 +1,8 @@
 use super::*;
 use c6_rules::Leader;
 use c6_sim::progression;
-use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 use c6_sim::state::ProductionItem::{self, Building, District};
+use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 
 fn t(key: &str) -> c6_core::TechKind {
     stock_rules()

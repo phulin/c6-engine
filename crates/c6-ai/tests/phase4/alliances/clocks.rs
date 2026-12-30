@@ -2,13 +2,13 @@
 use super::duel_shipments::{change, check, pending, view};
 use super::*;
 use c6_rules::{Alliance, Alliance::*, Leader};
-use c6_sim::{
-    DiplomacyOrder,
-    combat::{CombatTarget, evaluate_unit_strength},
-};
 use c6_sim::state::{
     diplomacy::{DiplomaticMission::Embassy, Payment},
     intelligence::Source,
+};
+use c6_sim::{
+    DiplomacyOrder,
+    combat::{CombatTarget, evaluate_unit_strength},
 };
 
 fn terms(kind: Alliance) -> Terms {

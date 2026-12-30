@@ -8,9 +8,9 @@ use super::{
     profile::{Edge, Occupants, TileNav, UnitMoveProfile},
 };
 use crate::SimRuntime;
+use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use crate::state::GameState;
 
 mod live;
 pub(crate) use live::LiveMap;

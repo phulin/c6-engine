@@ -38,5 +38,5 @@ pub use world::{
     StartPosition, StockSetup, Temperature, WorldAge,
 };
 
-pub use state::WorldMut;
 pub use runtime::World;
+pub use state::WorldMut;

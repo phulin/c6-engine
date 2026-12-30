@@ -1,12 +1,12 @@
 //! Opening and wartime city accounting on the README match's actual plots.
 use crate::WorldMut;
+use crate::state::{CitizenFocus, GameState, ProductionItem, ProductionOrder};
 use crate::{
     CaptureDisposition, SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, visibility,
     world::spawn_unit,
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{AttackMode, CityState, Leader, stock_rules};
-use crate::state::{CitizenFocus, GameState, ProductionItem, ProductionOrder};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);

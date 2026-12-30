@@ -1,8 +1,8 @@
 //! Founder-turn spread. City order matters because conversions take effect
 //! immediately, including in cities owned by another player.
 use super::{benefits::player_bonus, *};
-use c6_rules::Alliance;
 use crate::state::City;
+use c6_rules::Alliance;
 
 pub(super) fn local_pressure(
     rules: &CompiledRules,

@@ -1,5 +1,6 @@
 //! Isolate the post-combat handoff. A save pair identifies the acquired
 //! city and its population, but does not identify the attacker or its civics.
+use crate::state::{Board, GameState, Player, PlayerKind};
 use crate::{SimRuntime, diplomacy::loyalty::loyalty_per_turn, lifecycle, traits, world};
 use c6_core::{Direction, PlayerId, PlotId};
 use c6_rules::{
@@ -7,7 +8,6 @@ use c6_rules::{
     MilitaryFormation::{self, *},
     Terrain, stock_rules,
 };
-use crate::state::{Board, GameState, Player, PlayerKind};
 
 struct Site {
     width: u16,
@@ -156,9 +156,9 @@ fn gotm_222_first_conquest() {
 /// condition of the sites and alternate recipients are controlled inputs.
 #[test]
 fn captured_oracle_grants_general_points_even_without_base_points() {
+    use crate::state::ProductionItem;
     use crate::{economy, progression::great_people::settle_great_people};
     use c6_rules::GreatPersonClass as G;
-    use crate::state::ProductionItem;
     let (r, ids) = stock_rules();
     let center = PlotId::new(1235);
     let camp = PlotId::new(1307);
@@ -249,13 +249,13 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
 /// dominance, emergency history or itemized building damage.
 #[test]
 fn captured_capital_pressure_and_surviving_buildings() {
-    use crate::{
-        diplomacy::loyalty::{captured_identity_pressure_q8, identity_pressure_q8},
-        economy,
-    };
     use crate::state::{
         ProductionItem,
         congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
+    };
+    use crate::{
+        diplomacy::loyalty::{captured_identity_pressure_q8, identity_pressure_q8},
+        economy,
     };
     let (r, ids) = stock_rules();
     let board = Board::new(74, 46, true, Terrain::Grassland);

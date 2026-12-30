@@ -1,8 +1,8 @@
 //! Normal ballots use a uniform three-item draw. Only the first draw is
 //! screened against the previous session, and two regular items survive.
 use crate::WorldMut;
-use c6_rules::{CompiledRules, Era};
 use crate::state::congress::Issue;
+use c6_rules::{CompiledRules, Era};
 
 pub(super) fn select(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Issue> {
     use Era::*;

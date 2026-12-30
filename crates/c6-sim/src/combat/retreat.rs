@@ -3,9 +3,9 @@
 use super::{AttackPlan, COMBAT_MAX_EXTRA_DAMAGE, CombatForecast, CombatTarget, compute_damage};
 use crate::WorldMut;
 use crate::movement::{capture, placement};
+use crate::state::Unit;
 use c6_core::{EntityId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules};
-use crate::state::Unit;
 
 pub(super) fn prepare(
     r: &CompiledRules,

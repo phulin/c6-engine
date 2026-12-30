@@ -1,9 +1,9 @@
 //! Resolve all contests against the same favor balances, before refunds.
-use c6_core::PlayerId;
 use crate::state::{
     GameState, PlayerKind,
     congress::{Issue, Resolution, Target, Vote},
 };
+use c6_core::PlayerId;
 
 #[derive(Default)]
 struct Side {

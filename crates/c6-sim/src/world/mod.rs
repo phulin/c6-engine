@@ -45,9 +45,9 @@ pub struct MapOptions {
     pub sea_level: SeaLevel,
 }
 
+use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
-use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.

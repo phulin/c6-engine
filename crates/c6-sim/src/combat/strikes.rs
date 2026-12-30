@@ -5,9 +5,9 @@ use super::{
 };
 use crate::SimRuntime;
 use crate::WorldMut;
+use crate::state::{GameState, Unit};
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, DistrictRole};
-use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Site {

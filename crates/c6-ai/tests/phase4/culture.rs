@@ -5,8 +5,8 @@ use c6_sim::progression::{
     great_people::settle_great_people,
     works::{self, Order},
 };
-use c6_sim::{CultureOrder, UnitOrder};
 use c6_sim::state::works::Slot;
+use c6_sim::{CultureOrder, UnitOrder};
 
 #[test]
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {

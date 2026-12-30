@@ -1,9 +1,9 @@
 //! Apply the event-driven part of beliefs through the normal modifier sources.
 use super::*;
 use crate::diplomacy::intelligence::gossip;
+use crate::state::ProductionItem;
 use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
-use crate::state::ProductionItem;
 
 pub(crate) fn protected_religion(s: &GameState, city: &crate::state::City) -> Option<ReligionId> {
     s.players()

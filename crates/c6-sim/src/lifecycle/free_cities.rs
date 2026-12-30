@@ -1,10 +1,10 @@
 //! XP2 Free Cities retain the previous city's build options through one
 //! period of independence. Their reinforcement clock is per city.
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use crate::{combat, economy, movement, visibility};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{CompiledRules, barbarians::RecruitTag};
-use crate::state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use std::cmp::Reverse;
 
 /// OnCityTransferred runs while the old districts and units still occupy

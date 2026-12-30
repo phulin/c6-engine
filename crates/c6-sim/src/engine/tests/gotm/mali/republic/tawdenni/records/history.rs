@@ -1,7 +1,7 @@
 //! XP2 event data checked independently by observations_226.py --data.
 use super::*;
-use c6_rules::Era;
 use crate::state::MomentKey;
+use c6_rules::Era;
 
 fn score(s: &GameState) -> u32 {
     s.players().get(ACTOR).unwrap().ages.era_score

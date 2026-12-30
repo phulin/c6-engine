@@ -160,7 +160,10 @@ pub enum PreviousProduction {
 }
 
 impl PreviousProduction {
-    pub fn from_item(state: &crate::state::GameState, item: crate::state::ProductionItem) -> Option<Self> {
+    pub fn from_item(
+        state: &crate::state::GameState,
+        item: crate::state::ProductionItem,
+    ) -> Option<Self> {
         use crate::state::ProductionItem as Item;
         Some(match item {
             Item::Unit(kind) | Item::Formation { kind, .. } => Self::Unit(kind),

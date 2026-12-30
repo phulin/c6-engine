@@ -1,11 +1,11 @@
 use super::*;
-use crate::{SimRuntime, economy, progression, world::spawn_unit};
-use c6_core::{BeliefId, CityId, ReligionId};
-use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
 use crate::state::{
     Board, Player, ProductionItem, Religion,
     diplomacy::{Deal, Terms},
 };
+use crate::{SimRuntime, economy, progression, world::spawn_unit};
+use c6_core::{BeliefId, CityId, ReligionId};
+use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
 
 const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);
@@ -383,7 +383,9 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
         crate::lifecycle::apply_found_city(r, ids, &mut w, A, settler, plot, String::new());
     }
     let idle = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
-    w.edit_unit(idle, |u| u.standing_order = crate::state::StandingOrder::Sleep);
+    w.edit_unit(idle, |u| {
+        u.standing_order = crate::state::StandingOrder::Sleep
+    });
     let other = spawn_unit(r, &mut w, A, ids.trader, PlotId::new(108), None);
     crate::lifecycle::ownership::transfer(r, &mut w, old, B, 100);
     let relocated = w.state().units().get(idle).unwrap();

@@ -1,9 +1,9 @@
 //! Default Duel. Slot numbers are local cursors, never entity IDs.
 use super::*;
+use crate::state::UnitInstance::{self, Spy, Unit};
 use crate::{BuilderAction, CombatOrder, UnitOrder};
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{Feature, MilitaryFormation, Terrain};
-use crate::state::UnitInstance::{self, Spy, Unit};
 
 fn slot(s: &GameState, owner: PlayerId, member: UnitInstance) -> usize {
     let p = s.players().get(owner).unwrap();

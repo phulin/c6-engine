@@ -1,10 +1,10 @@
 //! Government changes, restored policy slots and the anarchy interval.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{GovernmentKind, PlayerId, PolicyKind};
-use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 use crate::state::reports::GovernmentEvent;
 use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
+use c6_core::{GovernmentKind, PlayerId, PolicyKind};
+use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};

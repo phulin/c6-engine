@@ -2,9 +2,9 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
+use crate::state::{City, GameState, ProductionItem};
 use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
-use crate::state::{City, GameState, ProductionItem};
 
 use c6_core::{Precise, Q8};
 const ONE: i64 = Q8::ONE;
@@ -625,8 +625,8 @@ pub(super) fn invest(
     // The queue records the finished definition even if a queued successor
     // immediately starts. Direct purchases bypass this production step.
     let zoning = district_plot.is_some();
-    let previous =
-        (completed && !zoning).then(|| crate::state::PreviousProduction::from_item(w.state(), item));
+    let previous = (completed && !zoning)
+        .then(|| crate::state::PreviousProduction::from_item(w.state(), item));
     let carry = if completed {
         let required = replacement.map_or(remaining, |_| {
             (Precise::from_hundredths(old_price).0 - progress).max(0)

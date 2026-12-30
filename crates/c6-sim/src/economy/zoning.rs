@@ -2,9 +2,9 @@
 //! Repeatable districts can change plots without abandoning that work.
 use super::district_cost;
 use crate::WorldMut;
+use crate::state::{City, District, GameState, ProductionItem, ProductionOrder};
 use c6_core::{CityId, DistrictId, DistrictKind};
 use c6_rules::{CompiledRules, DistrictRole};
-use crate::state::{City, District, GameState, ProductionItem, ProductionOrder};
 
 // City placement bypasses PreCreateDistrict. A new city center has a
 // zero stored price until its first repair order locks the player price.

@@ -1,10 +1,10 @@
 use super::aid::{branch, step};
 use super::*;
-use c6_sim::{DiplomacyOrder, ReligionOrder};
 use c6_sim::state::{
     congress::{EmergencyKey, EmergencyKind as Kind, Stage},
     diplomacy::WarCause,
 };
+use c6_sim::{DiplomacyOrder, ReligionOrder};
 const D: PlayerId = PlayerId::new(3);
 const MAJOR: PlayerKind = PlayerKind::Major;
 fn key(kind: Kind) -> EmergencyKey {

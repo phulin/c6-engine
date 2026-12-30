@@ -1,10 +1,10 @@
 //! XP2 native shapes plus the custom rotations in NaturalWonderGenerator.
+use crate::state::Board;
 use c6_core::{Direction, EntityId, PlotId};
 use c6_rules::{
     Feature, Terrain,
     natural::{CoastRule, Footprint, Landmark, WonderTerrain},
 };
-use crate::state::Board;
 
 pub(super) struct Sites<'a> {
     pub board: &'a Board,

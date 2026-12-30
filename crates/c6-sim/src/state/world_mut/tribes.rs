@@ -121,28 +121,32 @@ impl WorldMut<'_> {
     }
 
     pub fn report_camp_cleared(&mut self, player: PlayerId, plot: PlotId) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .sites
             .push(Report::CampCleared { player, plot });
     }
 
     pub fn report_meteor_claimed(&mut self, player: PlayerId, plot: PlotId) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .sites
             .push(Report::MeteorClaimed { player, plot });
     }
 
     pub fn report_village_reward(&mut self, reward: crate::state::reports::VillageReward) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .sites
             .push(Report::VillageReward(reward));
     }
 
     pub fn report_village_claimed(&mut self, player: PlayerId, plot: PlotId) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .sites
             .push(Report::VillageClaimed { player, plot });
@@ -163,7 +167,8 @@ impl WorldMut<'_> {
                 let def = rules.unit(u.kind);
                 (u.plot == plot
                     && def.on_primary_layer()
-                    && self.state.players().get(u.owner)?.kind != crate::state::PlayerKind::Barbarian)
+                    && self.state.players().get(u.owner)?.kind
+                        != crate::state::PlayerKind::Barbarian)
                     .then_some((id, u.owner))
             })
             .min_by_key(|(id, _)| self.state.arrival_order(*id))

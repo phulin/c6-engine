@@ -1,13 +1,13 @@
 //! Same scout and stacked Builder as the phase4 clan movement control.
 //! Check what a scout observes before forced relocation or removal.
 use super::*;
+use crate::state::{Board, Player};
 use crate::{movement::placement, world::spawn_unit};
 use c6_core::{CityId, ImprovementKind, PlotId, TribeId};
 use c6_rules::{
     Terrain,
     barbarians::{ClanKind, TribeKind, TribeName},
 };
-use crate::state::{Board, Player};
 
 fn verify_index(sim: &mut Simulator) {
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
@@ -151,7 +151,12 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
 
     for split in [false, true] {
         let mut sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
-        placement::relocate(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), scout, at);
+        placement::relocate(
+            r,
+            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            scout,
+            at,
+        );
         if split {
             verify_index(&mut sim);
             assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);

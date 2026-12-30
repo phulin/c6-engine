@@ -3,8 +3,8 @@
 use super::*;
 use c6_core::{Direction, PromotionKind};
 use c6_rules::{Feature, Leader, MilitaryFormation, training::Training};
-use c6_sim::{combat, visibility};
 use c6_sim::state::intelligence::{Contact, Gossip};
+use c6_sim::{combat, visibility};
 
 pub(super) fn kind(key: &str) -> UnitKind {
     stock_rules()

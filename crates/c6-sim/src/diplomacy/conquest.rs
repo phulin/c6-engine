@@ -1,15 +1,15 @@
 //! City-specific XP2 grievances, measured at disposition and replayed on cession.
 use crate::WorldMut;
+use crate::state::{
+    City, GameState, PlayerKind,
+    diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
+};
 use crate::{
     GameEvent,
     lifecycle::{self, ownership},
 };
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, Era};
-use crate::state::{
-    City, GameState, PlayerKind,
-    diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
-};
 
 fn share(s: &GameState, holder: PlayerId, causer: PlayerId) -> i32 {
     let d = s.diplomacy();

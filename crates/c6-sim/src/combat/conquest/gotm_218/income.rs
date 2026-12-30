@@ -314,8 +314,8 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
 // The project and its preceding balance are controlled timing inputs.
 #[test]
 fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing() {
-    use c6_rules::GreatPersonClass::Scientist;
     use crate::state::{ProductionItem, ProductionOrder, great_people::Offer};
+    use c6_rules::GreatPersonClass::Scientist;
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = world_for_pair();

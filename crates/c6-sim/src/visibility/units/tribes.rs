@@ -1,9 +1,9 @@
 //! ViewPlotContents calls ViewUnit for each map layer before the sight
 //! manager dispatches OnPlotRevealed for the unit adding sight.
 use super::*;
+use crate::state::PlayerKind;
 use crate::world::barbarians::raids::Sightings;
 use c6_core::TribeId;
-use crate::state::PlayerKind;
 
 pub(super) fn observe(
     r: &CompiledRules,

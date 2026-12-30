@@ -1,12 +1,12 @@
 //! End-to-end simulator tests.
 
 use super::{Command, CommandError, GameEvent, Simulator};
+use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use crate::world::{MapProfile, MatchConfig};
 use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
-use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use std::sync::Arc;
 
 #[test]
@@ -247,11 +247,13 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
     assert_eq!(p.remembered[hidden.index()], memory);
     sim.runtime.output.clear();
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_feature(hidden, c6_rules::Feature::Woods);
 
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-    cold.state.live_world(&cold.rules, &mut cold.runtime)
+    cold.state
+        .live_world(&cold.rules, &mut cold.runtime)
         .set_route(seen, RouteTier::Ancient);
 
     assert_eq!(
@@ -286,7 +288,9 @@ fn each_move_updates_occupancy_and_sight_immediately() {
         .unwrap();
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
-        sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(uid, to);
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .move_unit(uid, to);
         assert!(sim.world().units_at(to).any(|v| v == uid));
         sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     }
@@ -309,9 +313,13 @@ fn roads_during_shared_movement_update_both_memories() {
         .into_iter()
         .find(|p| p.is_some())
         .unwrap();
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .add_envoys(major, minor, 3);
-    visibility::refresh_all(&sim.rules, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
+    visibility::refresh_all(
+        &sim.rules,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+    );
     sim.runtime.output.clear();
     let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.move_unit(id, next);

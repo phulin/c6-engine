@@ -2,13 +2,13 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::progression::government::{Layout, city_slots};
+use crate::state::{GameState, Player, PlayerKind};
 use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
 };
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use crate::state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

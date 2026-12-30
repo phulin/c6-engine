@@ -82,7 +82,12 @@ impl Housing {
     pub(super) fn forecast(v: &PlayerView<'_>, f: c6_view::ProductionForecast<'_>) -> Self {
         Self::new(v, f.city(), f.yields().food, f.net_amenities())
     }
-    pub(super) fn new(v: &PlayerView<'_>, c: &c6_sim::state::City, food: i32, amenities: i32) -> Self {
+    pub(super) fn new(
+        v: &PlayerView<'_>,
+        c: &c6_sim::state::City,
+        food: i32,
+        amenities: i32,
+    ) -> Self {
         Self {
             speed: v.game_speed(),
             population: c.population,
@@ -299,8 +304,8 @@ mod appeal_tests {
     use super::*;
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Era, Terrain, stock_rules};
-    use c6_sim::{SimRuntime, lifecycle, visibility};
     use c6_sim::state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::{SimRuntime, lifecycle, visibility};
 
     #[test]
     fn minor_resort_values_use_current_appeal_and_distinct_tourism_priorities() {

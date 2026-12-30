@@ -634,10 +634,11 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
         [i.urban_planning, league, i.colonization]
     );
     assert_eq!(p.policy_positions(), [slots[0], slots[2], slots[3]]);
-    let add = [(1, i.god_king), (3, i.discipline)].map(|(n, policy)| crate::state::PolicyPlacement {
-        position: slots[n],
-        policy,
-    });
+    let add =
+        [(1, i.god_king), (3, i.discipline)].map(|(n, policy)| crate::state::PolicyPlacement {
+            position: slots[n],
+            policy,
+        });
     let plan = government::prepare(r, w.state(), p, government::Loadout::Edit(&[], &add))
         .unwrap()
         .unwrap();

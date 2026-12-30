@@ -9,8 +9,8 @@ use c6_sim::progression::great_people::{
     Order::{self, *},
     settle_great_people,
 };
-use c6_sim::{CityOrder, ProgressionOrder};
 use c6_sim::state::{ProductionItem, climate::MapSize};
+use c6_sim::{CityOrder, ProgressionOrder};
 
 fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
     PlayerView::from_simulator(sim, id)
@@ -220,7 +220,10 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let award = view.recruitment_moments().next().unwrap();
     assert_eq!(award.person, c.person);
-    assert_eq!(award.kind, c6_sim::state::great_people::RecruitmentKind::Faith);
+    assert_eq!(
+        award.kind,
+        c6_sim::state::great_people::RecruitmentKind::Faith
+    );
     assert_eq!(award.era_score, 3);
     assert_eq!(
         PlayerView::from_simulator(&sim, B)

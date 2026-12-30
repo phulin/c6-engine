@@ -582,16 +582,19 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
         .with_runtime_verification(true);
     for game in [&mut sim, &mut resumed] {
         // Counterfactual peace, then ordinary grant removal and renewal.
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .end_war(seven, six, true);
         check(game, seven, new, true, false);
         check(game, seven, old, false, true);
         check(game, six, remote, false, true);
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .set_emergency_access(six, seven, false);
         check(game, six, remote, false, false);
         check(game, seven, old, false, true);
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .set_emergency_access(six, seven, true);
         check(game, seven, new, true, true);
         check(game, six, remote, false, true);
@@ -644,7 +647,9 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     assert_eq!(report(&sim, old), (true, false));
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for g in [&mut sim, &mut cold] {
-        g.state.live_world(&g.rules, &mut g.runtime).move_unit(unit, new);
+        g.state
+            .live_world(&g.rules, &mut g.runtime)
+            .move_unit(unit, new);
         assert_eq!(report(g, old), (false, false));
         assert_eq!(report(g, new), (true, true));
         assert!(

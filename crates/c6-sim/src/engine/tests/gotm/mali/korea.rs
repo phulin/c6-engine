@@ -1,9 +1,9 @@
 //! Seat 5. observations_226.py checks definition indices and dates in the ledger.
 use super::*;
 use crate::WorldMut;
+use crate::state::MomentKey;
 use crate::{progression, world::spawn_unit};
 use c6_core::{DistrictKind, UnitKind};
-use crate::state::MomentKey;
 
 fn korea(w: &mut WorldMut<'_>, actor: PlayerId, leader: Leader) -> (DistrictKind, UnitKind) {
     let (r, i) = stock_rules();

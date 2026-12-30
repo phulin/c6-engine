@@ -1,11 +1,11 @@
 //! District adjacency before percentage modifiers. Each stock adjacency row
 //! divides and truncates separately (two mines, two mills, two districts...).
 use crate::modifiers::{self, EvalContext};
+use crate::state::GameState;
 use c6_core::{DistrictKind, EntityId, PlotId, Yields};
 use c6_rules::{
     Channel, CompiledRules, DistrictRole::*, Feature, ResourceClass, TargetKind, Terrain, Venue,
 };
-use crate::state::GameState;
 
 pub fn district_adjacency_yields(
     rules: &CompiledRules,

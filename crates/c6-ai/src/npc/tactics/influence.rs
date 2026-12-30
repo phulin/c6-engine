@@ -37,9 +37,9 @@ mod tests {
     use c6_rules::barbarians::{TribeKind, TribeName};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::WorldMut;
+    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     use c6_sim::{RaidOrder, Simulator};
     use c6_sim::{lifecycle, visibility};
-    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     fn plot(x: u32) -> PlotId {
         PlotId::new(3 * 24 + x)
     }

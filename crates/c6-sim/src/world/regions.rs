@@ -5,8 +5,8 @@ mod cuts;
 mod mesh;
 
 use crate::WorldMut;
-use c6_core::{EntityId, HexGeometry, PlotId};
 use crate::state::Board;
+use c6_core::{EntityId, HexGeometry, PlotId};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
 struct Point {
@@ -312,8 +312,8 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>, Vec<[u16
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_rules::Terrain;
     use crate::state::GameState;
+    use c6_rules::Terrain;
 
     #[test]
     fn small_area_cutoff_uses_wrapped_area_but_regions_do_not_cross_the_seam() {

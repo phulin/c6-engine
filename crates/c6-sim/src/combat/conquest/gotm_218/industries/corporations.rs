@@ -1,8 +1,8 @@
 use super::*;
 use crate::WorldMut;
 use crate::progression::works;
-use c6_rules::{StockIds, works::Product};
 use crate::state::{MomentKey, ProductionItem};
+use c6_rules::{StockIds, works::Product};
 
 fn merchant(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId {
     let owner = PlayerId::new(0);

@@ -1,7 +1,7 @@
 //! Production, purchase eligibility and currency-specific costs.
 use super::*;
-use c6_rules::MilitaryFormation;
 use crate::state::congress::UnitCost;
+use c6_rules::MilitaryFormation;
 fn discount(r: &CompiledRules, s: &GameState, city: &crate::state::City, k: UnitKind) -> i32 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     ctx.unit.target = Some(k);

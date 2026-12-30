@@ -1,8 +1,8 @@
 //! Global statistics stay public while identities and local damage respect sight.
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, stock_rules};
-use c6_sim::{SimRuntime, Simulator};
 use c6_sim::state::climate::{Consumption, Fuel};
+use c6_sim::{SimRuntime, Simulator};
 use c6_view::{
     PlayerView,
     climate::{Contributor, FuelFootprint},

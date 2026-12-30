@@ -1,6 +1,7 @@
 //! Tribal village entry. Draw a category before drawing a reward. In particular,
 //! an exhausted research tree does not invalidate a science or culture roll.
 use crate::WorldMut;
+use crate::state::{GameState, Player, PlayerKind, Unit};
 use crate::{
     economy::{construction, stockpile, trade},
     progression::{self, ages, experience, works},
@@ -10,7 +11,6 @@ use c6_rules::{
     CompiledRules,
     villages::{Category, Choice, Reward, Villages},
 };
-use crate::state::{GameState, Player, PlayerKind, Unit};
 
 fn strategic(
     r: &CompiledRules,

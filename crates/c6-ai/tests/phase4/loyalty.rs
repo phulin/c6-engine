@@ -601,21 +601,20 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
     });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    let tick =
-        |s: &mut GameState, context: &mut c6_sim::SimRuntime| {
-            context.clear_reports();
-            assert!(!settle_city_loyalty(
-                sim.rules(),
-                &mut s.world_mut(context),
-                city
-            ));
-            context.reports().cities.as_slice()
+    let tick = |s: &mut GameState, context: &mut c6_sim::SimRuntime| {
+        context.clear_reports();
+        assert!(!settle_city_loyalty(
+            sim.rules(),
+            &mut s.world_mut(context),
+            city
+        ));
+        context.reports().cities.as_slice()
             .iter()
             .filter(
                 |d| matches!(d,c6_sim::state::Report::CityLosingLoyalty{player:A,city:id} if *id==city),
             )
             .count()
-        };
+    };
     assert_eq!(tick(&mut s, &mut context), 1);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert_eq!(tick(&mut s, &mut context), 0);

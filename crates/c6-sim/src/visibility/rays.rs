@@ -1,9 +1,9 @@
 //! Inward dependencies for each offset around a hex. Along a sector of
 //! radius r, offset k has parents k and k-1 on ring r-1. The nearer parent
 //! is selected by comparing 2*k with r. At the midpoint both rays matter.
+use crate::state::Board;
 use c6_core::PlotId;
 use c6_rules::Terrain;
-use crate::state::Board;
 
 #[derive(Clone, Copy, Default)]
 struct Ray {
@@ -248,8 +248,8 @@ pub(super) fn scan<const ORDERED: bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_core::{BitSet, EntityId};
     use crate::state::GameState;
+    use c6_core::{BitSet, EntityId};
     #[test]
     fn open_rings_match_disks_on_edges_and_seams() {
         for (w, wrap) in [(13, false), (13, true), (6, true)] {

@@ -4,9 +4,9 @@
 use super::{sessions, statements};
 use crate::GameEvent;
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind, diplomacy::PromiseKind::Troops};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, FormationClass, modifier::opinion::Opinion};
-use crate::state::{GameState, PlayerKind, diplomacy::PromiseKind::Troops};
 
 fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
     let board = s.board();

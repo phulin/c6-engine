@@ -1,6 +1,12 @@
 //! Retire Great People into a developed Chinese settlement. Branch the
 //! same Duel save into wartime return, recapture and cultural replacement.
 use super::*;
+use crate::state::{
+    diplomacy::{CitySettlement, WarCause},
+    great_people::Past,
+    intelligence::{Contact, Gossip},
+    works::Venue,
+};
 use crate::{
     GameEvent,
     diplomacy::{conquest, deals::Order, loyalty::Rebellion},
@@ -13,12 +19,6 @@ use c6_rules::{
         actions::{Effect, Legacy, Site},
         individuals,
     },
-};
-use crate::state::{
-    diplomacy::{CitySettlement, WarCause},
-    great_people::Past,
-    intelligence::{Contact, Gossip},
-    works::Venue,
 };
 
 pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {

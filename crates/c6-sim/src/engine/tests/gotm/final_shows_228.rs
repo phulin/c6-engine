@@ -2,9 +2,9 @@
 //! either retiree. Keep each closing venue branch independent.
 use super::*;
 use crate::progression::concerts;
+use crate::state::works::Band;
 use c6_core::UnitKind;
 use c6_rules::ConcertResult;
-use crate::state::works::Band;
 
 const USA: PlayerId = PlayerId::new(0);
 

@@ -210,8 +210,8 @@ fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
 #[test]
 #[ignore = "requires the prepared GOTM 218 save pair"]
 fn gotm_218_pending_courser_heals_wait_for_automation() {
-    use crate::{Command, MovementOrder, Simulator};
     use crate::state::StandingOrder;
+    use crate::{Command, MovementOrder, Simulator};
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),

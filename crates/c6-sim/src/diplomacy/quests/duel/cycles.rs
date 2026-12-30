@@ -1,13 +1,13 @@
 //! Seed-one Duel checkpoints. Each restored simulator must reproduce the
 //! live command's report, world, gameplay stream and spatial indexes.
 use super::*;
-use crate::{Command, DiplomacyOrder, world::spawn_unit};
-use c6_core::{PlotId, ReligionId};
-use c6_rules::{Era, Terrain};
 use crate::state::{
     ProductionItem,
     quests::{Assignment, Quest},
 };
+use crate::{Command, DiplomacyOrder, world::spawn_unit};
+use c6_core::{PlotId, ReligionId};
+use c6_rules::{Era, Terrain};
 
 fn objective(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);

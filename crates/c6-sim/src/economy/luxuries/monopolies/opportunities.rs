@@ -1,9 +1,9 @@
 //! Economic::Manager checks empire holdings, independently of whether
 //! the player currently has a builder or a legal city for the enterprise.
 use super::*;
+use crate::state::reports::EnterpriseOpportunity::{self, *};
 use c6_core::{ResourceKind, TechKind};
 use c6_rules::{IndustryRules, works::Product};
-use crate::state::reports::EnterpriseOpportunity::{self, *};
 
 fn eligible(
     r: &CompiledRules,

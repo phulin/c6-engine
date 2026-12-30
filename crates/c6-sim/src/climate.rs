@@ -1,16 +1,16 @@
 //! Gathering Storm resource accounting, deforestation and climate transitions.
 pub(crate) mod coast;
 use crate::WorldMut;
+use crate::state::{
+    PlayerKind,
+    climate::{Climate, Consumption, Deforestation, Fuel},
+};
 use crate::{
     GameEvent,
     modifiers::{EvalContext, sum_i32},
 };
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
-use crate::state::{
-    PlayerKind,
-    climate::{Climate, Consumption, Deforestation, Fuel},
-};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Usage {

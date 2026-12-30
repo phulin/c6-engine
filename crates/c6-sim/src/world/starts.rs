@@ -8,9 +8,9 @@ mod placement;
 mod region;
 use super::{MapScript, MapSettings, MapSize, landscape::neighbors};
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{CityState, CompiledRules, Feature, Leader, StockIds, Terrain, starts::Start};
-use crate::state::Board;
 use region::{Region, Regions};
 
 /// Script GetPlotXY walks rectangular axial deltas, with DX outermost.

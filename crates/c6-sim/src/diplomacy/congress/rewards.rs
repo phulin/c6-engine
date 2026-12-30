@@ -2,8 +2,8 @@
 //! for a placement reward and a separate bracket reward.
 use crate::WorldMut;
 use crate::progression::{self, great_people};
-use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
 use crate::state::congress::{Competition, Standing, standings};
+use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
 
 /// AddFavor checks the modifier owner. All rewards owned by an
 /// emergency use the member bonus, even when the recipient is its target.

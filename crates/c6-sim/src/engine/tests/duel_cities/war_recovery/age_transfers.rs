@@ -1,8 +1,8 @@
 //! City::Manager dispatches construction, restored population, then faith.
 use super::*;
+use crate::state::{MomentKey::*, Report};
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
 use c6_rules::{Age, Dedication, Dedication::*};
-use crate::state::{MomentKey::*, Report};
 
 fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
     context
@@ -233,8 +233,8 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
 
 #[test]
 fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_founder() {
-    use c6_core::{BeliefId, ReligionId};
     use crate::state::{CityFaith, Religion};
+    use c6_core::{BeliefId, ReligionId};
     let (_, i) = stock_rules();
     let (sim, city) = declare();
     for initiated in [false, true] {

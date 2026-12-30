@@ -1,8 +1,8 @@
 use super::*;
 use c6_core::{Direction, RouteTier, Yields};
 use c6_rules::{Era, Leader};
-use c6_sim::{DiplomacyOrder, movement::max_movement};
 use c6_sim::state::{ProductionItem, diplomacy::WarCause};
+use c6_sim::{DiplomacyOrder, movement::max_movement};
 
 fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
     let mut p = w.player_mut(owner).unwrap();

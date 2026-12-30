@@ -1,12 +1,12 @@
 //! XP2 reports unfiltered incidents immediately. Other reports compete
 //! for one notification per observer at the next player turn start.
 use crate::WorldMut;
-use c6_core::{EntityId, PlayerId};
 pub(crate) use crate::state::intelligence::Gossip;
 use crate::state::{
     GameState, PlayerKind,
     intelligence::{ConcertRecord, Incident, Occurrence, Report},
 };
+use c6_core::{EntityId, PlayerId};
 
 fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
     if id == item.subject

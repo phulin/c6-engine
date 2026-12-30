@@ -1,11 +1,11 @@
 use super::*;
 use c6_rules::{Dedication, Era};
 use c6_sim::progression::{self, works};
-use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
 use c6_sim::state::{
     ProductionItem,
     archaeology::{Record, Source},
 };
+use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
 
 fn purchase(city: CityId) -> Command {
     Command::City(CityOrder::PurchaseGold {

@@ -1,15 +1,15 @@
 use super::*;
 use crate::progression::{credit_culture, culture::*, works};
+use crate::state::{
+    VictoryKind,
+    great_people::Past,
+    works::{Venue, Work},
+};
 use c6_core::PlotId;
 use c6_rules::{
     GreatPersonClass, WorkKind,
     great_people::{IndividualId, individuals},
     works::{Artwork, Collection, Object},
-};
-use crate::state::{
-    VictoryKind,
-    great_people::Past,
-    works::{Venue, Work},
 };
 
 pub(super) fn checkpoint(s: &GameState) -> Simulator {
@@ -374,8 +374,8 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
 
 #[test]
 fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building() {
-    use c6_core::UnitId;
     use crate::state::works::Slot;
+    use c6_core::UnitId;
     let (r, i) = stock_rules();
     let mut s = duel();
     let original = capital(&s, CHINA);

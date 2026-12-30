@@ -3,8 +3,8 @@ use super::*;
 use crate::npc::homeland::Reviews;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
-use c6_sim::{SimRuntime, lifecycle, visibility};
 use c6_sim::state::{Board, GameState, Player};
+use c6_sim::{SimRuntime, lifecycle, visibility};
 
 fn independent(
     saved: Option<&serde_json::Value>,

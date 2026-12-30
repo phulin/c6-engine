@@ -1,8 +1,8 @@
 //! Standard XP2 outpost density and weighted selection. A draw consumes a
 //! whole region even if the historical spacing check then vetoes the site.
+use crate::state::{GameState, PlayerKind};
 use c6_core::{BitSet, EntityId, PlotId, StockRng};
 use c6_rules::{Difficulty, Feature};
-use crate::state::{GameState, PlayerKind};
 
 pub(super) const SPACING: u32 = 7;
 const CITY_MIN: u32 = 4;
@@ -180,6 +180,7 @@ impl CampMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::Player;
     use crate::world::barbarians::scenarios::{BARB, CAMP, run, setup};
     use c6_core::PlayerId;
     use c6_rules::{
@@ -187,7 +188,6 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use crate::state::Player;
 
     #[test]
     fn target_truncates_before_first_wave_percentage_and_then_refills_one_at_a_time() {
@@ -376,9 +376,9 @@ mod tests {
 #[cfg(test)]
 mod eligibility {
     use super::*;
+    use crate::state::{WonderSite, climate::Lowland};
     use crate::world::barbarians::scenarios::setup;
     use c6_core::{CityId, NaturalWonderKind, WonderKind};
-    use crate::state::{WonderSite, climate::Lowland};
 
     #[test]
     fn flooded_plots_and_even_passable_natural_wonders_cannot_host_camps() {

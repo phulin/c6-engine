@@ -1,10 +1,10 @@
 //! Spaceport projects and expedition travel at standard game speed.
 use super::ages::{self, Moment};
 use crate::WorldMut;
+use crate::state::{GameState, Player};
 use crate::{GameEvent, economy, visibility};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, SpaceProject};
-use crate::state::{GameState, Player};
 
 pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'static str> {
     if p.space.space_stage != mission.required_stage() {

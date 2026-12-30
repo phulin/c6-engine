@@ -5,9 +5,9 @@ mod income;
 mod path;
 mod travel;
 use crate::WorldMut;
+use crate::state::{GameState, TradeRoute};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::{GameState, TradeRoute};
 #[cfg(test)]
 pub(crate) use travel::settle_route;
 pub use travel::settle_routes;

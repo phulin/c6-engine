@@ -186,9 +186,9 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
 // Hold the seven major routes and four monopolies fixed. Use only the
 // surviving recurring items, without reconstructing earlier exchanges.
 fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
-    use crate::{economy::treasury, engine};
     use crate::state::diplomacy::{Deal, Terms};
     use crate::state::income::TICK;
+    use crate::{economy::treasury, engine};
     let ids = c6_rules::stock_rules().1;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

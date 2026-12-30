@@ -2,14 +2,14 @@
 //! the origin city to the owner's remaining cities in slot order.
 use crate::WorldMut;
 use crate::progression::works::receiving_slots;
+use crate::state::{
+    City, GameState,
+    works::{Slot, Venue, Work},
+};
 use c6_core::{CityId, ResourceKind, UnitId};
 use c6_rules::{
     CompiledRules, WorkKind,
     works::{Collection, Product},
-};
-use crate::state::{
-    City, GameState,
-    works::{Slot, Venue, Work},
 };
 
 fn destination(r: &CompiledRules, s: &GameState, c: &City) -> Option<Slot> {

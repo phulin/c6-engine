@@ -1,6 +1,6 @@
 //! Opening Duel city production. Keep amounts in 1/6400 production.
-use c6_sim::{GameEvent, Simulator};
 use c6_sim::state::ProductionItem;
+use c6_sim::{GameEvent, Simulator};
 use serde_json::json;
 
 fn name(sim: &Simulator, item: ProductionItem) -> String {

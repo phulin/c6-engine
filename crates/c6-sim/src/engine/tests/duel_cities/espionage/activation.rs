@@ -1,7 +1,7 @@
 //! Replay the previous seat's EndTurn, including the round wrap into Rome.
 use super::*;
-use c6_rules::GovernorKind::{self, Amani, Pingala, Victor};
 use crate::state::income::{CENT, TICK};
+use c6_rules::GovernorKind::{self, Amani, Pingala, Victor};
 
 fn assign(governor: GovernorKind, city: CityId) -> Command {
     Command::Progression(ProgressionOrder::AssignGovernor { governor, city })
@@ -599,12 +599,12 @@ mod deaths;
 #[test]
 fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_submerged_post() {
     use crate::climate::coast;
-    use c6_core::PlotId;
-    use c6_rules::disasters::{Severity, Source};
     use crate::state::{
         StandingOrder,
         disasters::{Occurrence, Storm},
     };
+    use c6_core::PlotId;
+    use c6_rules::disasters::{Severity, Source};
     let (r, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
@@ -687,8 +687,8 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
 
 #[test]
 fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
-    use c6_rules::GovernorPromotion::DefenseLogistics;
     use crate::state::governors::GovernorEvent::*;
+    use c6_rules::GovernorPromotion::DefenseLogistics;
     let (r, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);

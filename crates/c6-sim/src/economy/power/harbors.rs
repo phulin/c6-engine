@@ -3,9 +3,9 @@
 use super::free_source_changed;
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::GameState;
 use c6_core::{BitMask64, CityId, EntityId, PlayerId};
 use c6_rules::{Alliance, Channel, CityState, CompiledRules, Predicate, TargetKind};
-use crate::state::GameState;
 
 /// A building can supply power through its own effects or through an
 /// external CityHasBuilding requirement. Commissioning a consumer alone

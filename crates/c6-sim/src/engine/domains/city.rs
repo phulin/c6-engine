@@ -1,12 +1,12 @@
 use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
+use crate::state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use crate::{
     CaptureDisposition,
     economy::{self, Currency},
     lifecycle,
 };
 use c6_core::{CityId, PlayerId, PlotId, UnitKind};
-use crate::state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

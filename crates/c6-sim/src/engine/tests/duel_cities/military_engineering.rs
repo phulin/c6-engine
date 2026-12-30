@@ -1,10 +1,10 @@
 //! Default Duel with later research and the two river banks staged.
 mod river_recovery;
 use super::*;
+use crate::state::ProductionItem::{District, RepairDistrict};
 use crate::{CityOrder, Command, UnitOrder, disasters};
 use c6_core::{Direction, ResourceKind, UnitId};
 use c6_rules::{DistrictRole, Feature, Terrain};
-use crate::state::ProductionItem::{District, RepairDistrict};
 
 fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
@@ -180,7 +180,11 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
     )
     .unwrap();
     let (r, _) = stock_rules();
-    disasters::pillage_district(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), id);
+    disasters::pillage_district(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        id,
+    );
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(id))).unwrap();
     assert_eq!(front(&sim, city).cost, cost);
@@ -195,7 +199,11 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         credit(&mut sim, city, cost - q.progress),
         Some(RepairDistrict(id))
     );
-    disasters::pillage_district(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), id);
+    disasters::pillage_district(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        id,
+    );
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(id))).unwrap();
     assert_eq!(front(&sim, city).cost, cost - cost / 100 * 75 / 100 * 100);
@@ -222,7 +230,9 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
         sim.validate(ROME, &order(city, RepairDistrict(two)))
             .is_err()
     );
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_flooded(p, false);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_flooded(p, false);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(two))).unwrap();
     let cost = front(&sim, city).cost;
@@ -386,7 +396,11 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     assert_eq!(credit(&mut sim, city, full), Some(a));
     let dam = site(sim.state(), a);
     // A new construction order can spend existing repair progress.
-    disasters::pillage_district(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), dam);
+    disasters::pillage_district(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        dam,
+    );
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, b)).unwrap();
     let unfinished = site(sim.state(), b);
@@ -401,7 +415,11 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     );
     // Submerging the unfinished sibling removes all orders of the type.
     // The first surviving instance is complete and keeps its repair work.
-    economy::district_loss::submerged(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), unfinished);
+    economy::district_loss::submerged(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        unfinished,
+    );
     let mut sim = checkpoint(sim.state());
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
     sim.execute(ROME, order(city, repair)).unwrap();

@@ -3,12 +3,12 @@
 use crate::Policy;
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 
+use c6_sim::state::{PlayerKind, ProductionItem};
 use c6_sim::{
     CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
     ReligionOrder, UnitOrder,
 };
 use c6_sim::{Command, Obligation};
-use c6_sim::state::{PlayerKind, ProductionItem};
 use c6_view::PlayerView;
 
 #[derive(Clone, Debug, Default)]

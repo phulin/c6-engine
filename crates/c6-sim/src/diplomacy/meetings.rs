@@ -1,12 +1,12 @@
 //! First-contact statements for a human and a computer major. Statement
 //! order follows Meet's arguments independently of the active turn.
 use crate::WorldMut;
-use c6_core::{PlayerId, PlotId};
-use c6_rules::CompiledRules;
 use crate::state::{
     GameState, PlayerKind,
     diplomacy::{FirstMeeting, FirstMeetingStage as Stage},
 };
+use c6_core::{PlayerId, PlotId};
+use c6_rules::CompiledRules;
 
 const HOSPITALITY_DISTANCE: u32 = 6;
 

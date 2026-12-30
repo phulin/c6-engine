@@ -30,9 +30,9 @@ pub use strikes::apply_city_strike;
 use crate::WorldMut;
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
+use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
-use crate::state::{GameState, StandingOrder, Unit};
 
 const CIVILIAN_DAMAGE: i32 = 65;
 pub const COMBAT_BASE_DAMAGE: i32 = 24;

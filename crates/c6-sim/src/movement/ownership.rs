@@ -5,9 +5,9 @@ use super::{
     profile::{Member, TileNav},
 };
 use crate::WorldMut;
+use crate::state::Unit;
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::Unit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {

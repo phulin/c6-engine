@@ -66,7 +66,8 @@ impl WorldMut<'_> {
                 levy.units.remove(pos);
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.output
+                self.runtime
+                    .output
                     .diplomacy_changed(levy.commander, levy.city_state);
             }
         }
@@ -84,7 +85,8 @@ impl WorldMut<'_> {
             levy.counter_active = false;
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.output
+            self.runtime
+                .output
                 .diplomacy_changed(levy.commander, levy.city_state);
         }
     }
@@ -92,7 +94,8 @@ impl WorldMut<'_> {
     pub fn add_levy(&mut self, levy: crate::state::diplomacy::Levy) {
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output
+        self.runtime
+            .output
             .diplomacy_changed(levy.commander, levy.city_state);
         self.state.diplomacy.levies.push(levy);
     }
@@ -104,7 +107,8 @@ impl WorldMut<'_> {
                 *id = replacement;
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.output
+                self.runtime
+                    .output
                     .diplomacy_changed(levy.commander, levy.city_state);
                 return;
             }
@@ -115,7 +119,8 @@ impl WorldMut<'_> {
         let levy = self.state.diplomacy.levies.remove(index);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output
+        self.runtime
+            .output
             .diplomacy_changed(levy.commander, levy.city_state);
         levy
     }

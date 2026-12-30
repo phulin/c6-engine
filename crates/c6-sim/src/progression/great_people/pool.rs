@@ -1,6 +1,6 @@
 use super::*;
-use c6_rules::{BeliefKind, Era, great_people::recruitment_pool};
 use crate::state::{climate::MapSize, great_people::Past};
+use c6_rules::{BeliefKind, Era, great_people::recruitment_pool};
 
 fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32 {
     let mut points = [30, 60, 120, 240, 420, 660, 960, 1320, 1320][era as usize];

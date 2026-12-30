@@ -2,9 +2,9 @@
 //! Replay each command from the live campaign and a serialized checkpoint.
 use super::*;
 use crate::progression::religion::{self, benefits};
+use crate::state::{Religion, VictoryKind, diplomacy::WarCause};
 use c6_core::ReligionId;
 use c6_rules::{GovernorKind::Moksha, GovernorPromotion::*};
-use crate::state::{Religion, VictoryKind, diplomacy::WarCause};
 
 fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let actor = w.state().cities().get(city).unwrap().owner;

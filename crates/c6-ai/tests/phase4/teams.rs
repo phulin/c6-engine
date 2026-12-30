@@ -2,8 +2,8 @@
 mod victory;
 use super::*;
 use c6_core::{ReligionId, TeamId};
-use c6_sim::{DiplomacyOrder, MatchConfig, TeamMatchError, progression};
 use c6_sim::state::{TeamSetupError, VictoryKind};
+use c6_sim::{DiplomacyOrder, MatchConfig, TeamMatchError, progression};
 
 const MAJOR: PlayerKind = PlayerKind::Major;
 const RED: TeamId = TeamId::new(7);
@@ -135,7 +135,9 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
     assert!(!b.civic_boosts.contains(ids.c_craftsmanship.index()));
 }
 
-fn team_result(setup: impl FnOnce(&mut WorldMut<'_>, [CityId; 3])) -> Option<c6_sim::state::Victory> {
+fn team_result(
+    setup: impl FnOnce(&mut WorldMut<'_>, [CityId; 3]),
+) -> Option<c6_sim::state::Victory> {
     let (sim, ()) = scenario(&[MAJOR; 3], |w| {
         w.initialize_teams(&TEAMS).unwrap();
         let cities = [found(w, A, 2), found(w, B, 10), found(w, C, 18)];

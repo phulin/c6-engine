@@ -1,8 +1,8 @@
 //! Single-threaded, warm searches on a fixed 84x54 board. Run in release mode.
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use c6_sim::{SimRuntime, movement};
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::{SimRuntime, movement};
 use std::{hint::black_box, time::Instant};
 
 fn measure(label: &str, iterations: u32, mut query: impl FnMut(u32) -> usize) {

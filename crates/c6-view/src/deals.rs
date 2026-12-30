@@ -263,7 +263,8 @@ impl<'a> PlayerView<'a> {
                     .into_iter()
                     .filter(move |&positive| {
                         !positive
-                            || stage != c6_sim::state::diplomacy::FirstMeetingStage::HospitalityThanks
+                            || stage
+                                != c6_sim::state::diplomacy::FirstMeetingStage::HospitalityThanks
                     })
                     .map(move |positive| c6_sim::DiplomacyOrder::AnswerFirstMeeting {
                         sender,

@@ -6,8 +6,8 @@ use super::{
 use crate::CaptureDisposition;
 use crate::combat::CombatError;
 use crate::movement::MoveError;
-use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
 use crate::state::ProductionItem;
+use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
 use serde::{Deserialize, Serialize};
 
 impl Command {

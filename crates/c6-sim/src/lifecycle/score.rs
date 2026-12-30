@@ -1,7 +1,7 @@
 //! XP2 Player::Scoring and the enabled ScoringLineItems.
+use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
 use c6_rules::CompiledRules;
-use crate::state::{GameState, PlayerKind};
 
 /// Raw counts before line-item multipliers. Completed wonders also count
 /// as buildings. Research counts include each repeat completion.

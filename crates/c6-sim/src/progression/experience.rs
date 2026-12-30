@@ -2,9 +2,9 @@
 //! Combat rounds modified awards up. Recon discovery awards truncate.
 use crate::WorldMut;
 use crate::modifiers;
+use crate::state::{GameState, PlayerKind, Unit};
 use c6_core::UnitId;
 use c6_rules::{Channel, CityState, CompiledRules, ModifierOp, TargetKind, UnitClass};
-use crate::state::{GameState, PlayerKind, Unit};
 
 pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
     r.unit(u.kind).earns_experience() && !u.can_promote()

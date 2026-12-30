@@ -618,9 +618,7 @@ impl MinorSeat {
                     if danger || owner.is_some_and(|p| v.is_at_war(p)) {
                         let power = targets.influence.get(&mut q);
                         cmd = workers::safest_plot(v, u, self.activation.stops(u.id), power, &[])
-                            .and_then(|to| {
-                                movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
-                            });
+                            .and_then(|to| movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?));
                     }
                 }
                 Action::Rest => {

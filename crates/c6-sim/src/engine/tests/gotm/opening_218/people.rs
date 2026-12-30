@@ -4,12 +4,12 @@ use super::*;
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with the modifier object references"]
 fn gotm_218_opening_person_actions() {
+    use crate::state::great_people::Past;
     use c6_rules::great_people::{
         actions::{Effect, Legacy},
         individuals,
     };
     use c6_rules::{Channel, GreatPersonClass};
-    use crate::state::great_people::Past;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
@@ -135,12 +135,12 @@ fn gotm_218_opening_person_actions() {
 #[test]
 #[ignore = "requires the unit records in C6_GOTM_218_OPENING"]
 fn gotm_218_opening_admiral_retirements() {
+    use crate::state::great_people::Past;
     use c6_rules::MilitaryFormation::{Corps, Single};
     use c6_rules::great_people::{
         actions::{Effect::*, Legacy::IroncladCoal, Reinforcement::Ironclad},
         individuals,
     };
-    use crate::state::great_people::Past;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )

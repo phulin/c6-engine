@@ -150,9 +150,9 @@ impl Simulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::{Board, GameState, Player, PlayerKind};
     use c6_core::{NaturalWonderKind, PlayerId};
     use c6_rules::{Terrain, natural::SITES, stock_rules, training::Training};
-    use crate::state::{Board, GameState, Player, PlayerKind};
 
     const A: PlayerId = PlayerId::new(0);
     const B: PlayerId = PlayerId::new(1);
@@ -252,7 +252,9 @@ mod tests {
         assert!(sim.state.units().get(id).unwrap().can_promote());
         assert_eq!(sim.state.rng().gameplay.call_count(), calls);
         sim.runtime.output.clear();
-        sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(id, EXIT);
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .move_unit(id, EXIT);
 
         assert!(sim.state.units().get(id).unwrap().can_promote());
         {
@@ -292,12 +294,14 @@ mod tests {
     #[test]
     fn consumed_bermuda_spawn_never_retries_when_a_new_exit_appears() {
         let mut sim = fixture();
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .set_terrain(EXIT, Terrain::Coast, false);
         let id = spawn(&mut sim, ENTRY);
 
         let calls = sim.state.rng().gameplay.call_count();
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .set_terrain(EXIT, Terrain::Ocean, false);
         // A terrain edit does not repeat an earlier arrival.
 
@@ -329,9 +333,11 @@ mod tests {
         crate::world::spawn_unit(r, &mut w, B, ids.settler, PlotId::new(0), None);
         crate::world::spawn_unit(r, &mut w, A, ids.settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
-        sim.state.live_world(&sim.rules, &mut sim.runtime).edit_unit(ship, |u| {
-            u.movement = c6_core::MovementPoints::from_whole(1)
-        });
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .edit_unit(ship, |u| {
+                u.movement = c6_core::MovementPoints::from_whole(1)
+            });
 
         assert!(!sim.state.diplomacy().has_met(A, B));
         let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
@@ -363,7 +369,9 @@ mod tests {
             .execute(A, Command::Movement(MovementOrder::Cancel { unit: ship }))
             .unwrap();
         assert!(
-            cancelled.state.live_world(&cancelled.rules, &mut cancelled.runtime)
+            cancelled
+                .state
+                .live_world(&cancelled.rules, &mut cancelled.runtime)
                 .front_teleport(ship)
                 .is_none()
         );
@@ -386,7 +394,8 @@ mod tests {
         assert_eq!(u.plot, EXIT);
         assert_eq!(u.standing_order, crate::state::StandingOrder::None);
         assert!(
-            sim.state.live_world(&sim.rules, &mut sim.runtime)
+            sim.state
+                .live_world(&sim.rules, &mut sim.runtime)
                 .take_waypoints(ship)
                 .is_empty()
         );

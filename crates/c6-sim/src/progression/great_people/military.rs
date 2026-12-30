@@ -1,12 +1,12 @@
 //! Active commanders and effects attached to a particular military unit.
 use crate::WorldMut;
+use crate::state::{GameState, Unit};
 use crate::{SimRuntime, economy, modifiers, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
     great_people::actions::Reinforcement,
 };
-use crate::state::{GameState, Unit};
 
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.

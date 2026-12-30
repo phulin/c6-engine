@@ -135,10 +135,7 @@ fn observed_city_gate_preserves_ranged_and_bombard_district_restrictions() {
         let mut q = v.spatial_queries();
         assert!(v.is_visible(plot(6)));
         assert!(q.route(u, plot(5)).is_none());
-        assert_eq!(
-            q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(),
-            allowed
-        );
+        assert_eq!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(), allowed);
     }
 }
 
@@ -249,10 +246,7 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
         assert!(v.is_visible(plot(6)));
         let mut q = v.spatial_queries();
         assert!(q.route(u, plot(5)).is_none());
-        assert_eq!(
-            q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(),
-            ship
-        );
+        assert_eq!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(), ship);
     }
 }
 

@@ -1,15 +1,15 @@
 //! The saved sources, chosen owners and displays are independent of the
 //! supplied archaeologist arrivals and representative definition rolls.
 use super::*;
+use crate::state::{
+    archaeology::{Record, Source},
+    intelligence::{CitizenId, Gossip, Occurrence},
+};
 use crate::{
     progression::{self, archaeology, works},
     world::spawn_unit,
 };
 use c6_core::StockRng;
-use crate::state::{
-    archaeology::{Record, Source},
-    intelligence::{CitizenId, Gossip, Occurrence},
-};
 
 #[test]
 #[ignore = "requires volcanoes_227.py"]
@@ -320,14 +320,14 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
 /// Supply both inventories exactly as stored, without attributing any
 /// particular transfer orders to Gaul.
 pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::CityId, &Value)]) {
+    use crate::state::{
+        archaeology::Artifact,
+        works::{Authorship, Slot, Venue, Work},
+    };
     use c6_rules::{
         WorkKind,
         great_people::individuals,
         works::{Artwork, Object, WorkId},
-    };
-    use crate::state::{
-        archaeology::Artifact,
-        works::{Authorship, Slot, Venue, Work},
     };
     let (r, _) = stock_rules();
     let (city, capital) = cities[0];

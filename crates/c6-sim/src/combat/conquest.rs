@@ -1,10 +1,10 @@
 //! XP2 melee overkill, city-center destruction and transfer.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{PendingCapture, PlayerKind};
 use crate::{economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::{PendingCapture, PlayerKind};
 
 /// Compare overkill before applying the non-major raze protection.
 /// A tie favors the attacker.

@@ -1,8 +1,8 @@
 //! Stage encounters away from all four starts on seed one's actual Duel.
 use super::*;
+use crate::state::PlayerKind;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Difficulty, Feature, Terrain};
-use crate::state::PlayerKind;
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
@@ -35,7 +35,10 @@ fn field() -> (Simulator, PlotId) {
         w.set_feature(p, Feature::None);
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    visibility::refresh_all(stock_rules().0, &mut sim.state.live_world(&sim.rules, &mut sim.runtime));
+    visibility::refresh_all(
+        stock_rules().0,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+    );
     sim.runtime.output.clear();
     (sim, center)
 }
@@ -89,12 +92,14 @@ fn continuous_sight_of_a_border_change_waits_for_a_fresh_view() {
             .contains(at.index())
     );
     let c = capital(&sim.state, CHINA);
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .claim_plot_for_city(c, at);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .move_unit(observer, shift(at, 3));
         assert!(!game.state.diplomacy().has_met(ROME, CHINA));
         assert!(
@@ -106,7 +111,8 @@ fn continuous_sight_of_a_border_change_waits_for_a_fresh_view() {
                 .visible
                 .contains(at.index())
         );
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .move_unit(observer, shift(at, 2));
         assert!(game.state.diplomacy().has_met(ROME, CHINA));
         writing(&game.state);
@@ -139,13 +145,22 @@ fn hidden_source_needs_a_new_transition_even_after_the_human_surveys_it() {
             .contains(at.index())
     );
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
-    visibility::reveal_capital(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), ROME, source);
+    visibility::reveal_capital(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        ROME,
+        source,
+    );
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        visibility::refresh_all(r, &mut game.state.live_world(&game.rules, &mut game.runtime));
+        visibility::refresh_all(
+            r,
+            &mut game.state.live_world(&game.rules, &mut game.runtime),
+        );
         assert!(!game.state.diplomacy().has_met(ROME, CHINA));
         for to in [shift(at, 4), source] {
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .move_unit(observer, to);
         }
         assert!(game.state.diplomacy().has_met(ROME, CHINA));
@@ -169,7 +184,8 @@ fn human_arrival_requires_human_stationary_viewer_until_sight_crosses() {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
             for (distance, met) in [(3, human_viewer), (2, true)] {
-                game.state.live_world(&game.rules, &mut game.runtime)
+                game.state
+                    .live_world(&game.rules, &mut game.runtime)
                     .move_unit(mover, shift(at, distance));
                 assert_eq!(game.state.diplomacy().has_met(ROME, CHINA), met);
             }
@@ -499,7 +515,9 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
 
     let (r, ids) = stock_rules();
     let mut sim = Simulator::from_snapshot(duel());
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_turn(2);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_turn(2);
     progression::grant_civic(
         r,
         &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
@@ -517,7 +535,10 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
         Err(CommandError::NotActivePlayer)
     );
     let mut events = Vec::new();
-    crate::engine::report_progress(&mut sim.state.live_world(&sim.rules, &mut sim.runtime), &mut events);
+    crate::engine::report_progress(
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        &mut events,
+    );
     sim.record_progression_responses(&events);
     assert_eq!(
         sim.validate(CHINA, &Command::EndTurn),

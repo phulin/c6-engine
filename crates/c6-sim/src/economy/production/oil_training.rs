@@ -1,8 +1,8 @@
 //! GOTM 222 supplies unit types and well locations, not the active army or orders.
+use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 use crate::{economy, lifecycle, traits, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, MilitaryFormation, Terrain, stock_rules};
-use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 
 fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core::CityId) {
     let (r, ids) = stock_rules();

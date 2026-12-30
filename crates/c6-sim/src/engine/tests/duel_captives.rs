@@ -1,13 +1,13 @@
 //! Unit destruction and replacement across movement, combat and settlement.
 use super::*;
 use crate::WorldMut;
-use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
-use c6_core::PlotId;
-use c6_rules::{Leader, Terrain};
 use crate::state::{
     Board, Player, VictoryKind,
     intelligence::{Contact, Gossip},
 };
+use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
+use c6_core::PlotId;
+use c6_rules::{Leader, Terrain};
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);

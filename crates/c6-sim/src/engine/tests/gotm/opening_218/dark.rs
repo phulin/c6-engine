@@ -1,9 +1,9 @@
 //! Classical controls for the Indonesia opening.
 use super::*;
 use crate::WorldMut;
+use crate::state::MomentKey;
 use c6_core::CityId;
 use c6_rules::{CompiledRules, StockIds};
-use crate::state::MomentKey;
 const A: PlayerId = PlayerId::new(0);
 
 pub(super) fn evidence(pair: &Value) {

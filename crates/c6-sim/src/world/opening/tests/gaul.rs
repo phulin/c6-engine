@@ -3,8 +3,8 @@
 use super::*;
 use crate::SimRuntime;
 use crate::combat::{CombatTarget, evaluate_unit_strength};
-use c6_rules::AttackMode;
 use crate::state::ProductionItem;
+use c6_rules::AttackMode;
 
 fn opening() -> GameState {
     opening_at(GameSpeed::Standard)

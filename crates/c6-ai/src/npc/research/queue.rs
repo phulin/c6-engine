@@ -305,8 +305,8 @@ mod tests {
     use crate::npc::NpcDriver;
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::{Command, Simulator, lifecycle};
     use c6_sim::state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::{Command, Simulator, lifecycle};
 
     mod barbarian_opening;
     mod chains;

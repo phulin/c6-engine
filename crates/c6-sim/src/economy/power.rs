@@ -166,7 +166,11 @@ impl Load {
 
 /// Green energy tourism counts all free power, including surplus from
 /// cities without consumers. Regional fuel and project power are temporary.
-pub fn free_power(rules: &CompiledRules, state: &crate::state::GameState, c: &crate::state::City) -> i32 {
+pub fn free_power(
+    rules: &CompiledRules,
+    state: &crate::state::GameState,
+    c: &crate::state::City,
+) -> i32 {
     let city = c.id;
     let actor = c.owner;
     let Some(player) = state.players().get(actor) else {
@@ -245,7 +249,11 @@ pub(crate) fn posting_change<T>(
     result
 }
 
-fn eligible_sources(board: &crate::state::Board, c: &crate::state::City, q: c6_core::PlotId) -> i32 {
+fn eligible_sources(
+    board: &crate::state::Board,
+    c: &crate::state::City,
+    q: c6_core::PlotId,
+) -> i32 {
     let pending = c
         .pending_renewables
         .iter()

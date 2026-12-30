@@ -2,9 +2,9 @@
 //! returns to the remaining bare land for oases and geothermal fissures.
 use super::landscape::neighbors;
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{EntityId, PlotId, StockRng};
 use c6_rules::{Feature, Terrain};
-use crate::state::Board;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum Rainfall {

@@ -1,8 +1,8 @@
 //! The past timeline fixes each offer. The moments independently identify
 //! the birthplaces and classify the awards, including one Gold patronage.
 use super::*;
-use c6_rules::{Era::*, GreatPersonClass};
 use crate::state::great_people::RecruitmentKind;
+use c6_rules::{Era::*, GreatPersonClass};
 
 #[test]
 #[ignore = "requires GOTM 228 recruitment, moment and city histories"]

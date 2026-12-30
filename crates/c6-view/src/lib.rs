@@ -34,12 +34,12 @@ use c6_core::{
     PromotionKind, TechKind, UnitId, Yields,
 };
 use c6_rules::{AttackMode, CompiledRules, GovernorKind, StockIds};
+use c6_sim::state::{City, GameState, Player, PlayerKind, ProductionItem, RememberedPlot, Unit};
 use c6_sim::{
     Obligation, SimRuntime, Simulator,
     combat::{self, CombatForecast},
     diplomacy, economy, lifecycle, movement, progression,
 };
-use c6_sim::state::{City, GameState, Player, PlayerKind, ProductionItem, RememberedPlot, Unit};
 
 /// Read-only view of the world from a single player's fog-of-war perspective.
 pub struct PlayerView<'a> {
@@ -180,7 +180,9 @@ impl<'a> PlayerView<'a> {
         self.state.first_railroad(self.actor)
     }
     /// First enactment of each government tier in chronological order.
-    pub fn government_moments(&self) -> impl Iterator<Item = &'a c6_sim::state::game::GovernmentMoment> {
+    pub fn government_moments(
+        &self,
+    ) -> impl Iterator<Item = &'a c6_sim::state::game::GovernmentMoment> {
         self.state.government_moments(self.actor)
     }
     /// Our first units by strategic resource, domain and formation rank.

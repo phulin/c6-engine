@@ -1,9 +1,9 @@
 //! XP2 picks a uniform quest type, then uniformly draws one eligible target
 //! in database collection order. Each draw advances even for a singleton.
 use super::*;
+use crate::state::Player;
 use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_rules::{DistrictRole, Era, GreatPersonClass as Class, UnitDef};
-use crate::state::Player;
 use std::mem::discriminant;
 
 fn prereq(r: &CompiledRules, tech: Option<TechKind>, civic: Option<CivicKind>) -> Option<Era> {

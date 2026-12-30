@@ -1,8 +1,8 @@
 use super::*;
 use c6_core::{Direction, DistrictKind};
 use c6_rules::{Feature, Leader};
-use c6_sim::{CityOrder, CombatOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{CityOrder, CombatOrder};
 
 #[test]
 fn district_reservation_requires_completion_before_pillage_and_repair() {

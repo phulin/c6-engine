@@ -1,10 +1,10 @@
 //! Concert offers, 3d6 outcome weights and one-time tourism.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip;
+use crate::state::{GameState, PlayerKind, Unit};
 use crate::{GameEvent, modifiers};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
-use crate::state::{GameState, PlayerKind, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Concert {

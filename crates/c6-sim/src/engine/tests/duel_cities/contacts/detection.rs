@@ -1,6 +1,6 @@
 use super::*;
-use c6_core::UnitId;
 use crate::state::espionage::{Assignment, Mission, Spy, Station};
+use c6_core::UnitId;
 
 fn exposed(sim: &Simulator, id: UnitId) -> bool {
     let s = sim.state();
@@ -58,7 +58,8 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
     let mut cold = replay(&sim);
     for detector in [true, false, true] {
         for game in [&mut sim, &mut cold] {
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .edit_unit(donor, |u| {
                     u.kind = if detector { ids.scout } else { ids.warrior }
                 });
@@ -120,7 +121,8 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
     for travel in [true, false, true] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .edit_spies(ROME, |spies| {
                     let assignment = travel.then_some(Assignment {
                         mission: Mission::Travel,
@@ -382,7 +384,8 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
         w.set_emergency_access(ROME, CHINA, true);
         assert!(!sees(game, next));
         oracle(game);
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .end_war(ROME, CHINA, true);
         assert!(sees(game, next));
         assert!(detects(game, at));
@@ -390,12 +393,15 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
         oracle(game);
         // Removing a missing count saturates. A fresh placement then
         // contributes normally, including after a cold runtime rebuild.
-        game.state.live_world(&game.rules, &mut game.runtime).move_unit(scout, at);
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
+            .move_unit(scout, at);
         assert_eq!(
             game.runtime.sight_paths[ROME.index()][at.index()].detected,
             2
         );
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .move_unit(scout, next);
         assert_eq!(
             game.runtime.sight_paths[ROME.index()][at.index()].detected,
@@ -447,7 +453,8 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
     w.set_war(ROME, CHINA, true);
     w.set_emergency_access(ROME, CHINA, true);
     let unit = spawn_unit(r, &mut w, CHINA, i.warrior, at, None);
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .end_war(ROME, CHINA, true);
     let layer = |game: &Simulator| game.runtime.sight_paths[ROME.index()][at.index()];
     assert_eq!((layer(&sim).visible, layer(&sim).detected), (1, 0));

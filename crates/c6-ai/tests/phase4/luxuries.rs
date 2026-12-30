@@ -3,8 +3,8 @@ use super::*;
 use c6_core::ResourceKind;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::economy::luxuries::Supply;
-use c6_sim::{CombatOrder, DiplomacyOrder};
 use c6_sim::state::diplomacy::{Payment, Terms};
+use c6_sim::{CombatOrder, DiplomacyOrder};
 const D: PlayerId = PlayerId::new(3);
 
 fn setup<T>(add: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {

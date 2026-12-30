@@ -3,9 +3,9 @@
 pub(crate) mod monopolies;
 pub(super) use monopolies::takeover;
 mod ranking;
+use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass};
-use crate::state::{GameState, Player, PlayerKind};
 pub(super) use ranking::rank;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

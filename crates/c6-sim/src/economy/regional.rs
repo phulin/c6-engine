@@ -2,12 +2,12 @@
 //! city center. Power is checked in the source city. Yield bonuses attached
 //! to a particular building apply only in its host city.
 use crate::modifiers::{self, EvalContext};
+use crate::state::{City, District, GameState};
 use c6_core::Yields;
 use c6_rules::{
     BuildingDef, Channel, CompiledRules, GovernorPromotion as Promotion, RegionalBuilding,
     RegionalGroup as Group, TargetKind, great_people::actions::Legacy,
 };
-use crate::state::{City, District, GameState};
 
 /// XP2's range grant attaches to the Industrial Zone, Entertainment Complex
 /// and Water Park families, the sources of all regional buildings and plants.

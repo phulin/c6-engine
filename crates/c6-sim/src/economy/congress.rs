@@ -1,12 +1,12 @@
 //! Congress price and production rules. Currency-specific discounts are
 //! applied before purchase rounding and independently of production cost.
 use crate::WorldMut;
-use c6_core::{BuildingKind, PlayerId};
-use c6_rules::{CompiledRules, FormationClass, UnitDef};
 use crate::state::{
     GameState, PlayerKind, ProductionItem,
     congress::{Resolution, Target, UnitCost},
 };
+use c6_core::{BuildingKind, PlayerId};
+use c6_rules::{CompiledRules, FormationClass, UnitDef};
 
 pub(super) fn price(
     s: &GameState,

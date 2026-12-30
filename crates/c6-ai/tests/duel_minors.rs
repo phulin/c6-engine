@@ -3,14 +3,14 @@
 use c6_ai::{HeuristicPolicy, Policy};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, GovernorKind::Amani, GreatPersonClass::Scientist, Leader};
-use c6_sim::{
-    Command, DiplomacyOrder, MovementOrder, ProgressionOrder, Simulator, UnitOrder, economy,
-    progression::great_people::{Currency, Order},
-};
 use c6_sim::state::{
     GameState, PlayerKind,
     income::{CENT, TICK},
     quests::Quest,
+};
+use c6_sim::{
+    Command, DiplomacyOrder, MovementOrder, ProgressionOrder, Simulator, UnitOrder, economy,
+    progression::great_people::{Currency, Order},
 };
 use c6_view::PlayerView;
 

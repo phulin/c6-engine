@@ -1,9 +1,9 @@
 //! History for XP2 unit creation, military formations, promotion and combat.
 use super::{Moment, record_with_rules as record};
 use crate::WorldMut;
+use crate::state::{MomentKey, PlayerKind};
 use c6_core::{PlayerId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, Domain, GreatPersonClass, MilitaryFormation};
-use crate::state::{MomentKey, PlayerKind};
 
 pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
     let s = w.state();

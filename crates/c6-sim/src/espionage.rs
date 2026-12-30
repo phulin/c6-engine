@@ -17,11 +17,11 @@ mod sabotage;
 pub(crate) use sabotage::best_boost;
 mod scandal;
 use crate::WorldMut;
+use crate::state::espionage::{Assignment, Mission, Spy, Station};
+use crate::state::{GameState, Player, PlayerKind};
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
-use crate::state::espionage::{Assignment, Mission, Spy, Station};
-use crate::state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,10 +1,10 @@
 use super::*;
 use c6_rules::{Device, Era, WeaponProject};
-use c6_sim::{ReligionOrder, progression};
 use c6_sim::state::{
     ProductionItem,
     intelligence::{Contact, Incident, Report},
 };
+use c6_sim::{ReligionOrder, progression};
 
 fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u8) {
     w.set_met(observer, subject);

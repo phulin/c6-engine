@@ -6,12 +6,12 @@ pub(crate) use activation::{active, district_bonus};
 mod conversions;
 mod plots;
 mod resources;
+use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
     TargetKind, UnitClass,
 };
-use crate::state::{GameState, PlayerKind};
 pub(crate) use plots::PlotSources;
 use resources::LocalResources;
 pub(crate) use resources::{TradeDestination, improved_types};

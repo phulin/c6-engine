@@ -1,8 +1,10 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, MatchRunner, Policy};
 use c6_rules::{Alliance::Research, Leader};
+use c6_sim::state::diplomacy::{
+    DiplomaticMission::Delegation, Representation, Terms, WarCause::Formal,
+};
 use c6_sim::{DiplomacyOrder::*, MatchConfig, diplomacy::deals::Order::*};
-use c6_sim::state::diplomacy::{DiplomaticMission::Delegation, Representation, Terms, WarCause::Formal};
 
 fn view(sim: &Simulator, player: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, player).unwrap()

@@ -137,7 +137,11 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
             }
             6 => {
                 assert!(
-                    q.ordered(other, plot(4), c6_sim::movement::search::MovementPolicy::MOVE)
+                    q.ordered(
+                        other,
+                        plot(4),
+                        c6_sim::movement::search::MovementPolicy::MOVE
+                    )
                     .is_none()
                 );
                 assert!(q.take_path_to(id, plot(4)).is_none());

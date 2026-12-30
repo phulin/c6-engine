@@ -1,5 +1,6 @@
 //! Owner-only power forecasts for a single activation.
 use super::{Delivery, dispatch, military_upkeep};
+use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 use crate::{
     GameEvent,
     diplomacy::loyalty,
@@ -10,7 +11,6 @@ use crate::{
 use c6_core::Q8;
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
 use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
-use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CityPower {
@@ -437,9 +437,9 @@ fn project(
             GameEvent::CivicCompleted { player, civic } if player == actor => {
                 opening.civics.push(civic)
             }
-            GameEvent::UnitDisbanded { player, unit } if player == actor => {
-                opening.disbanded.push(crate::state::UnitInstance::Unit(unit))
-            }
+            GameEvent::UnitDisbanded { player, unit } if player == actor => opening
+                .disbanded
+                .push(crate::state::UnitInstance::Unit(unit)),
             GameEvent::SpyDisbanded { player, spy } if player == actor => {
                 opening.disbanded.push(crate::state::UnitInstance::Spy(spy))
             }

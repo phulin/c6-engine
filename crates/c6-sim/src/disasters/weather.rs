@@ -4,15 +4,15 @@ mod placement;
 use super::{damage, events::roll};
 use crate::GameEvent;
 use crate::WorldMut;
+use crate::state::{
+    GameState,
+    disasters::{Drought, Occurrence, Storm},
+};
 use c6_core::{PlotId, Yields};
 use c6_rules::{
     CompiledRules, DistrictRole,
     disasters::Source,
     weather::{DROUGHTS, STORMS, Weather},
-};
-use crate::state::{
-    GameState,
-    disasters::{Drought, Occurrence, Storm},
 };
 pub(crate) use placement::footprint;
 #[cfg(test)]
@@ -332,13 +332,13 @@ fn lose_fertility(w: &mut WorldMut<'_>, p: PlotId, phase: u8, record: &mut Occur
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::Board;
     use c6_rules::{
         GameSpeed::{self, *},
         Terrain,
         disasters::{Intensity, Severity, accident_weight},
         stock_rules,
     };
-    use crate::state::Board;
 
     fn field(speed: GameSpeed, limit: u32) -> GameState {
         GameState::new_at_speed(

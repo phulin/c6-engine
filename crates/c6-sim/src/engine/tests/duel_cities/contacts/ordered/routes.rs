@@ -98,10 +98,7 @@ fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
         q.ordered(unit, east, Policy::PREVIEW).unwrap()[0].plot,
         east
     );
-    assert_eq!(
-        q.ordered(unit, goal, Policy::MOVE).unwrap()[0].plot,
-        ne
-    );
+    assert_eq!(q.ordered(unit, goal, Policy::MOVE).unwrap()[0].plot, ne);
     for order in [
         MovementOrder::MoveTo {
             unit,
@@ -168,7 +165,8 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_active_player(previous);
     assert_eq!(leg(&mut sim, Command::EndTurn), [destination]);
     for id in [unit, guard] {
@@ -224,7 +222,9 @@ fn attack_into_fog_checks_a_new_encampment() {
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     let unit = spawn_unit(r, &mut w, ROME, ids.scout, shift(goal, -1), None);
-    sim.state.live_world(&sim.rules, &mut sim.runtime).move_unit(unit, start);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .move_unit(unit, start);
     let mut w = sim.state.live_world(&sim.rules, &mut sim.runtime);
     w.claim_plot_for_city(city, goal);
     economy::complete_item(
@@ -620,7 +620,8 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         w.set_route(start, RouteTier::Modern);
         w.set_route(middle, road);
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .update_player_sight(ROME, |s, _, _| {
                 s.discovered.remove(middle.index());
                 s.visible.remove(middle.index());
@@ -1109,17 +1110,19 @@ fn rejoin_civilian_route(rough: bool) {
         u.movement = MovementPoints::ONE;
     });
     sim.runtime.output.clear();
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-        civilian,
-        [destination, next]
-            .map(|plot| crate::state::game::Waypoint {
-                plot,
-                turn: turn + u32::from(rough && plot == destination),
-                tunnel: false,
-                unseen: false,
-            })
-            .to_vec(),
-    );
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_waypoints(
+            civilian,
+            [destination, next]
+                .map(|plot| crate::state::game::Waypoint {
+                    plot,
+                    turn: turn + u32::from(rough && plot == destination),
+                    tunnel: false,
+                    unseen: false,
+                })
+                .to_vec(),
+        );
     sim.finish_unit_orders(MOHENJO, &mut vec![]);
     let u = sim.state.units().get(civilian).unwrap();
     assert_eq!(u.plot, east);
@@ -1147,17 +1150,19 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
     });
     sim.runtime.output.clear();
     let tomorrow = sim.state.turn() + 1;
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-        id,
-        [destination, next]
-            .map(|plot| crate::state::game::Waypoint {
-                plot,
-                turn: tomorrow + 2 * u32::from(plot == destination),
-                tunnel: false,
-                unseen: false,
-            })
-            .to_vec(),
-    );
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_waypoints(
+            id,
+            [destination, next]
+                .map(|plot| crate::state::game::Waypoint {
+                    plot,
+                    turn: tomorrow + 2 * u32::from(plot == destination),
+                    tunnel: false,
+                    unseen: false,
+                })
+                .to_vec(),
+        );
     sim.finish_unit_orders(MOHENJO, &mut vec![]);
     let prophet = sim.state.units().get(id).unwrap();
     assert_eq!(prophet.plot, east);
@@ -1223,19 +1228,21 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             } else {
                 vec![destination, next]
             };
-            sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-                id,
-                path.into_iter()
-                    .map(|plot| crate::state::game::Waypoint {
-                        plot,
-                        turn,
-                        tunnel: false,
-                        // Standard 44, 117191. The prior move already
-                        // brought the hill into view before automation.
-                        unseen: !civilian && blocker.is_none() && plot == next,
-                    })
-                    .collect(),
-            );
+            sim.state
+                .live_world(&sim.rules, &mut sim.runtime)
+                .set_waypoints(
+                    id,
+                    path.into_iter()
+                        .map(|plot| crate::state::game::Waypoint {
+                            plot,
+                            turn,
+                            tunnel: false,
+                            // Standard 44, 117191. The prior move already
+                            // brought the hill into view before automation.
+                            unseen: !civilian && blocker.is_none() && plot == next,
+                        })
+                        .collect(),
+                );
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
@@ -1270,20 +1277,26 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
             u.movement = MovementPoints::ONE;
         });
         sim.runtime.output.clear();
-        sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-            waiting,
-            [destination, next]
-                .map(|plot| crate::state::game::Waypoint {
-                    plot,
-                    turn,
-                    tunnel: false,
-                    unseen: false,
-                })
-                .to_vec(),
-        );
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .set_waypoints(
+                waiting,
+                [destination, next]
+                    .map(|plot| crate::state::game::Waypoint {
+                        plot,
+                        turn,
+                        tunnel: false,
+                        unseen: false,
+                    })
+                    .to_vec(),
+            );
         let plan = crate::movement::prepare_step(r, &sim.state, &sim.runtime, MOHENJO, other, next)
             .unwrap();
-        crate::movement::apply_step(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), plan);
+        crate::movement::apply_step(
+            r,
+            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            plan,
+        );
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(waiting).unwrap();
         assert_eq!(u.plot, if incoming == ids.builder { east } else { start });
@@ -1397,17 +1410,19 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
         });
         sim.runtime.output.clear();
         let turn = sim.state.turn();
-        sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-            id,
-            [destination, blocked, stop]
-                .map(|plot| crate::state::game::Waypoint {
-                    plot,
-                    turn: if plot == stop { turn } else { turn + 1 },
-                    tunnel: false,
-                    unseen: initially_hidden && plot == blocked,
-                })
-                .to_vec(),
-        );
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .set_waypoints(
+                id,
+                [destination, blocked, stop]
+                    .map(|plot| crate::state::game::Waypoint {
+                        plot,
+                        turn: if plot == stop { turn } else { turn + 1 },
+                        tunnel: false,
+                        unseen: initially_hidden && plot == blocked,
+                    })
+                    .to_vec(),
+            );
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(u.plot, if initially_hidden { east } else { stop });
@@ -1441,17 +1456,19 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     };
     assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);
     sim.runtime.output.clear();
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-        unit,
-        [destination, stop]
-            .map(|plot| crate::state::game::Waypoint {
-                plot,
-                turn: if plot == stop { turn } else { turn + 1 },
-                tunnel: false,
-                unseen: plot == stop,
-            })
-            .to_vec(),
-    );
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_waypoints(
+            unit,
+            [destination, stop]
+                .map(|plot| crate::state::game::Waypoint {
+                    plot,
+                    turn: if plot == stop { turn } else { turn + 1 },
+                    tunnel: false,
+                    unseen: plot == stop,
+                })
+                .to_vec(),
+        );
     assert_eq!(advance(&mut sim, Policy::projected(false, true)), stop);
 }
 
@@ -1550,17 +1567,19 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     });
     sim.runtime.output.clear();
     let tomorrow = sim.state.turn() + 1;
-    sim.state.live_world(&sim.rules, &mut sim.runtime).set_waypoints(
-        builder,
-        [destination, woods]
-            .map(|plot| crate::state::game::Waypoint {
-                plot,
-                turn: tomorrow + u32::from(plot == destination),
-                tunnel: false,
-                unseen: false,
-            })
-            .to_vec(),
-    );
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .set_waypoints(
+            builder,
+            [destination, woods]
+                .map(|plot| crate::state::game::Waypoint {
+                    plot,
+                    turn: tomorrow + u32::from(plot == destination),
+                    tunnel: false,
+                    unseen: false,
+                })
+                .to_vec(),
+        );
     sim.finish_unit_orders(MOHENJO, &mut vec![]);
     let u = sim.state.units().get(builder).unwrap();
     assert_eq!(u.plot, west);

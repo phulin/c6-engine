@@ -1,9 +1,9 @@
 //! Resolve primary-layer occupants in reverse arrival order. Ordinary movement
 //! places the group before capture. Combat and coastal raids attempt it first.
 use crate::WorldMut;
+use crate::state::GameState;
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::GameState;
 
 /// A multi-unit captor tests CanAddUnit, including colocation, against
 /// the victim's original formation. Success does not link the new unit.

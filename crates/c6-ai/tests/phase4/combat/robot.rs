@@ -1,7 +1,7 @@
 use super::*;
 use c6_rules::UnitClass;
-use c6_sim::{CombatOrder, MovementOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{CombatOrder, MovementOrder};
 
 fn kind() -> UnitKind {
     stock_rules()

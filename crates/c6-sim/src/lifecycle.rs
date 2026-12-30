@@ -10,9 +10,9 @@ pub(crate) use structures::move_capital;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
+use crate::state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use crate::state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
 
 pub const CITY_MIN_RANGE: u32 = 3;
 

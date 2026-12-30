@@ -1,9 +1,9 @@
 //! Four persistent Alert nodes on the closing map. Only the aircraft
 //! retains a running operation after several rounds without a sighting.
 use super::*;
+use crate::state::{MomentKey, air::Base};
 use crate::{MovementOrder, combat::air, economy, movement::orders};
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
-use crate::state::{MomentKey, air::Base};
 
 const A: PlayerId = PlayerId::new(0);
 
@@ -51,7 +51,8 @@ fn gotm_228_alerts_and_first_aircraft() {
     // Isolate the two automation passes needed to reach sentry for
     // each ground unit. Supply closing ranks and locations throughout.
     for (&unit, row) in roster.iter().zip(rows) {
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .set_turn(num(&row["turn"]));
         alert(&mut sim, unit);
         assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
@@ -207,7 +208,8 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     )
     .unwrap();
     assert!(combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true).is_err());
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_war(actor, rival, true);
     assert!(
         combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true)
@@ -305,7 +307,9 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
         sim.finish_unit_orders(A, &mut events);
-        sim.state.live_world(&sim.rules, &mut sim.runtime).set_turn(turn);
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
+            .set_turn(turn);
         sim.continue_activation(A, &mut events);
     }
     let u = sim.state().units().get(id).unwrap();

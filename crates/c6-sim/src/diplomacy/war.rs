@@ -1,10 +1,10 @@
 //! XP2 team declarations expand into directed pairs. Defensive pacts respond only to a primary
 //! declaration. City-states follow their suzerain on either side of every war.
 use crate::WorldMut;
+use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use crate::{GameEvent, progression};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
-use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 
 /// Team declarations run in ascending player order. An unteamed side
 /// (notably a city-state) makes the declaration strictly bilateral.

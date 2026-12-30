@@ -2,10 +2,10 @@
 mod resources;
 use crate::GameEvent;
 use crate::WorldMut;
-use c6_core::PlayerId;
-use c6_rules::{CompiledRules, StockIds};
 use crate::state::diplomacy::{Deal, Payment, Terms};
 use crate::state::{GameState, PlayerKind};
+use c6_core::PlayerId;
+use c6_rules::{CompiledRules, StockIds};
 pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 

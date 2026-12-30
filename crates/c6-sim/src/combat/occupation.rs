@@ -2,10 +2,10 @@
 //! occupants of one layer, after a military unit moves onto their plot.
 use super::theology;
 use crate::WorldMut;
+use crate::state::{GameState, StandingOrder, Unit};
 use crate::{GameEvent, SimRuntime, economy::trade};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
-use crate::state::{GameState, StandingOrder, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {

@@ -3,12 +3,12 @@
 use super::{emergency, major, targets};
 use crate::GameEvent;
 use crate::WorldMut;
-use c6_core::PlayerId;
-use c6_rules::CompiledRules;
 use crate::state::{
     GameState,
     congress::{EmergencyKey, Issue, Resolution, Target, Vote},
 };
+use c6_core::PlayerId;
+use c6_rules::CompiledRules;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

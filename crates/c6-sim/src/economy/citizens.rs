@@ -2,10 +2,10 @@
 //! yield once. The city center contributes separately without using population.
 use crate::WorldMut;
 use crate::modifiers::{PlotSources, YieldBatch};
+use crate::state::{City, GameState, YieldMask};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
-use crate::state::{City, GameState, YieldMask};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Jobs {

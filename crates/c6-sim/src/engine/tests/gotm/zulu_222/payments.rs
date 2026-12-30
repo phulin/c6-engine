@@ -1,8 +1,8 @@
 //! Price alternative orders using dated discoveries. The moment records
 //! identify the unit types but carry neither a purchase nor an origin.
 use super::*;
-use c6_rules::MilitaryFormation::{Army, Corps};
 use crate::state::MomentKey;
+use c6_rules::MilitaryFormation::{Army, Corps};
 
 #[test]
 #[ignore = "requires GOTM 222 pair, ratings with construction counts and historic moments"]

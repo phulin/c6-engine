@@ -1,8 +1,8 @@
 //! Target era in archaeological records is the defender's personal era.
 use super::*;
+use crate::state::archaeology::Source;
 use crate::{progression::archaeology, world::barbarians};
 use c6_rules::Era;
-use crate::state::archaeology::Source;
 
 #[test]
 #[ignore = "requires the GOTM 222 pair and moments"]
@@ -391,8 +391,8 @@ fn gotm_222_clan_bribe() {
 #[test]
 #[ignore = "requires GOTM 222 pair, clan ledgers and moments"]
 fn gotm_222_clan_bribes_after_retirement() {
-    use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind, TribeName};
     use crate::state::income::TICK;
+    use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind, TribeName};
     let read = |key| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
     };
@@ -633,7 +633,8 @@ fn gotm_222_clan_replacement_sight() {
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 1)]
     );
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .move_unit(trader, PlotId::new(1463));
 
     assert_eq!(

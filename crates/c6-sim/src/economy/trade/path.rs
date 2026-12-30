@@ -6,9 +6,9 @@ use crate::movement::{
     portal_area::{Links, Terrain as Part},
     queue,
 };
+use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
-use crate::state::{GameState, Player, PlayerKind};
 
 // IsRouteAllowed checks these before consulting either directed edge.
 // Even domestic routes require a revealed origin.

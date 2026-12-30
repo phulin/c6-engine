@@ -1,12 +1,12 @@
 //! A working deal quotes both sides at today's amounts. Accepting the
 //! resulting proposal validates the negotiated items without repricing them.
 use crate::economy::{luxuries, stockpile};
-use c6_core::{BitMask64, ResourceKind};
-use c6_rules::{CompiledRules, ResourceClass, ResourceDef};
 use crate::state::{
     GameState, Player,
     diplomacy::{Attachment, Payment, Terms},
 };
+use c6_core::{BitMask64, ResourceKind};
+use c6_rules::{CompiledRules, ResourceClass, ResourceDef};
 
 #[derive(Default)]
 struct Inventory {

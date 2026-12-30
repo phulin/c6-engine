@@ -371,11 +371,11 @@ fn gotm_218_opening_through_foreign_trade() {
             _ => {}
         }
     }
+    use crate::state::governors::GovernorEvent::TitlesGranted;
     use c6_rules::{
         GovernorKind::Pingala,
         GovernorPromotion::{Connoisseur, Researcher},
     };
-    use crate::state::governors::GovernorEvent::TitlesGranted;
     let grant = GameEvent::GovernorChanged {
         player: a,
         event: TitlesGranted(1),

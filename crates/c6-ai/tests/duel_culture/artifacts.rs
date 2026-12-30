@@ -25,7 +25,10 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             // both leaders win the game diplomatically before the expedition.
             let mut cmd = direct(v, rng, center, marched);
             if let Command::Vote(ref mut ballot) = cmd {
-                if matches!(ballot.choice.target, c6_sim::state::congress::Target::Player(_)) {
+                if matches!(
+                    ballot.choice.target,
+                    c6_sim::state::congress::Target::Player(_)
+                ) {
                     ballot.choice.target = c6_sim::state::congress::Target::Player(ROME);
                     ballot.choice.support = false;
                 } else if (v.turn() / 30) % 2 == v.actor().raw() {

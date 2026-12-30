@@ -7,15 +7,15 @@ use super::ages::Recruitment;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
-use c6_core::{PlayerId, PlotId, UnitId};
-use c6_rules::{
-    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
-    great_people::IndividualId,
-};
 use crate::state::{
     GameState, PlayerKind, StandingOrder, Unit,
     great_people::Offer,
     income::{CENT, TICK},
+};
+use c6_core::{PlayerId, PlotId, UnitId};
+use c6_rules::{
+    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
+    great_people::IndividualId,
 };
 pub use pool::initialize;
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,11 @@ pub(super) fn finish_activation(
 
 /// DoReligion samples last turn's earnings before the Great People step.
 /// Project earnings join this balance and recruitment refunds do not.
-pub(crate) fn unused_faith_q8(rules: &CompiledRules, s: &GameState, p: &crate::state::Player) -> i64 {
+pub(crate) fn unused_faith_q8(
+    rules: &CompiledRules,
+    s: &GameState,
+    p: &crate::state::Player,
+) -> i64 {
     Class::ALL
         .into_iter()
         .map(|class| {

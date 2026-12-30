@@ -1,8 +1,8 @@
 //! Instant resolutions act once. Ongoing effects read Congress outcomes.
 use crate::WorldMut;
 use crate::progression::government::Layout;
-use c6_rules::CompiledRules;
 use crate::state::congress::{Resolution, Target};
+use c6_rules::CompiledRules;
 
 // Removing the old wildcard and adding a new one are separate BuildSlots
 // calls, even if exactly the same government wins both sessions.

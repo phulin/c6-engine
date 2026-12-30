@@ -1,13 +1,13 @@
 //! Replay selected unit actions using the terrain, city, diplomatic ties,
 //! nearby units and player effects observed in the Windows game.
 use super::{Simulator, StandingOrder, Unit};
+use crate::state::{Board, GameState, Player, PlayerKind};
 use crate::{Command, MovementOrder, movement, world};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitKind};
 use c6_rules::{
     Age, Dedication, Feature, GreatPersonClass, Terrain, great_people::individuals, stock_rules,
     training::Training,
 };
-use crate::state::{Board, GameState, Player, PlayerKind};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
@@ -286,9 +286,10 @@ fn predict(
     let attacks = crate::combat::attacks_per_turn(r, sim.state(), current);
     match case {
         Case::RestoreMoves | Case::RestoreAttacks | Case::Upkeep => sim.restore_unit(unit),
-        Case::FinishMoves => {
-            movement::finish_unit_moves(&mut sim.state.live_world(&sim.rules, &mut sim.runtime), unit)
-        }
+        Case::FinishMoves => movement::finish_unit_moves(
+            &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+            unit,
+        ),
         Case::TacticalFinish => {
             sim.execute(
                 actor,

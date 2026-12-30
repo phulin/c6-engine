@@ -2,9 +2,9 @@
 //! Reconstruct active bonuses normally and keep only the uncancelled ticks.
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, ModifierSource, TargetKind};
-use crate::state::GameState;
 
 fn remainder(row: &ModifierDef) -> i32 {
     let ModifierOp::AddPercent(percent) = row.op else {
@@ -71,8 +71,8 @@ pub(crate) fn retract(
     actor: PlayerId,
     rows: &[ModifierDef],
 ) {
-    use c6_rules::Predicate;
     use crate::state::entities::ConstructionRounding;
+    use c6_rules::Predicate;
     for row in rows {
         let ticks = remainder(row);
         if ticks == 0 {

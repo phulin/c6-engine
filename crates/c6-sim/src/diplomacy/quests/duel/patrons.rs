@@ -1,7 +1,7 @@
 use super::*;
+use crate::state::congress::{Issue, Resolution, Target, Vote};
 use crate::{CaptureDisposition, Command, DiplomacyOrder, world::spawn_unit};
 use c6_rules::{CityStateCategory, Era};
-use crate::state::congress::{Issue, Resolution, Target, Vote};
 use diplomacy::{congress, levy, war};
 
 fn reload(s: &GameState) -> GameState {

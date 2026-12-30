@@ -2,13 +2,13 @@
 //! completed wonders, received envoys and culture.
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
     Precise,
     fixed::{CENT, TICK},
 };
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use crate::state::{GameState, PlayerKind};
 
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;

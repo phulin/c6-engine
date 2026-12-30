@@ -5,14 +5,14 @@ pub use overview::{MoveStatus, MuseumProgress, move_status, museum_progress};
 use crate::GameEvent;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{
+    City, GameState,
+    works::{Authorship, Slot, Venue, Work},
+};
 use c6_core::{BuildingKind, PlayerId, UnitId, Yields};
 use c6_rules::{
     CompiledRules, WorkKind,
     works::{Artwork, Collection, Object, WorkId},
-};
-use crate::state::{
-    City, GameState,
-    works::{Authorship, Slot, Venue, Work},
 };
 use serde::{Deserialize, Serialize};
 

@@ -1,12 +1,12 @@
 //! Resident diplomatic missions. A proposal is not a payment or a source
 //! of information until the host accepts it.
 use crate::WorldMut;
-use c6_core::{EntityId, PlayerId};
-use c6_rules::{CompiledRules, DistrictRole, StockIds};
 use crate::state::{
     GameState, PlayerKind,
     diplomacy::{DiplomaticMission as Mission, Representation},
 };
+use c6_core::{EntityId, PlayerId};
+use c6_rules::{CompiledRules, DistrictRole, StockIds};
 
 pub fn available(
     ids: StockIds,

@@ -1,8 +1,8 @@
 //! GOTM 226 seat 4. The two unique moments are recorded, the action sequence is controlled.
 use super::*;
+use crate::state::MomentKey;
 use crate::{diplomacy::levy, modifiers, movement, world::spawn_unit};
 use c6_rules::{AttackMode, RuleFlag};
-use crate::state::MomentKey;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]

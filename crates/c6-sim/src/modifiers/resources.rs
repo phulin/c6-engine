@@ -1,6 +1,6 @@
+use crate::state::{City, GameState};
 use c6_core::PlotId;
 use c6_rules::{CompiledRules, ResourceClass};
-use crate::state::{City, GameState};
 
 pub(super) fn assigned_plots<'a>(
     state: &'a GameState,

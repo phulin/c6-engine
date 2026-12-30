@@ -3,12 +3,12 @@
 use super::{casus, war};
 use crate::GameEvent;
 use crate::WorldMut;
-use c6_core::PlayerId;
-use c6_rules::{CompiledRules, StockIds};
 use crate::state::{
     GameState, PlayerKind,
     diplomacy::{Deal, Terms, WarAgreement, WarCause},
 };
+use c6_core::PlayerId;
+use c6_rules::{CompiledRules, StockIds};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

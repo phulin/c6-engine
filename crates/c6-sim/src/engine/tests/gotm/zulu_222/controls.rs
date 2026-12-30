@@ -383,8 +383,8 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
 // so vary when the plot owner learns Natural History, including transfer.
 #[test]
 fn gotm_222_neighborhood_over_antiquity() {
-    use c6_rules::Era;
     use crate::state::archaeology::{Record, Source};
+    use c6_rules::Era;
     let (r, i) = stock_rules();
     let a = r.archaeology.unwrap();
     let plot = PlotId::new(58 + 21 * 74);

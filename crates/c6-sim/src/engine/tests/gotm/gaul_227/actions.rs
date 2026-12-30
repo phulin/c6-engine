@@ -1,10 +1,10 @@
 //! Private signals are distinct from delivered reports and the complete deck.
 use super::*;
-use crate::{Command, ProgressionOrder, Simulator, diplomacy::intelligence, progression};
 use crate::state::{
     PolicyPlacement, PolicyPosition,
     intelligence::{Contact, Gossip, Occurrence},
 };
+use crate::{Command, ProgressionOrder, Simulator, diplomacy::intelligence, progression};
 
 const B: PlayerId = PlayerId::new(1);
 

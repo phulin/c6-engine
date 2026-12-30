@@ -1,7 +1,7 @@
 use super::*;
 use crate::lifecycle::apply_found_city;
-use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, Terrain, stock_rules};
 use crate::state::Board;
+use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, Terrain, stock_rules};
 
 const A: PlayerId = PlayerId::new(0);
 fn at(x: u32, y: u32) -> PlotId {

@@ -170,8 +170,8 @@ fn closing_accounts(
     completed: [(c6_core::CityId, c6_core::BuildingKind); 2],
 ) {
     use crate::progression::great_people as gp;
-    use c6_rules::{GreatPersonClass as Class, great_people::individuals};
     use crate::state::great_people::Offer;
+    use c6_rules::{GreatPersonClass as Class, great_people::individuals};
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();

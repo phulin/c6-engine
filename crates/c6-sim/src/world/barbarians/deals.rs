@@ -2,12 +2,12 @@
 use super::{clans, interaction};
 use crate::WorldMut;
 use crate::movement::{orders, placement};
+use crate::state::{ClanTransaction, GameState, PlayerKind};
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules,
     barbarians::{ClanDeal, ClanKind, TribeKind},
 };
-use crate::state::{ClanTransaction, GameState, PlayerKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClanOffer {

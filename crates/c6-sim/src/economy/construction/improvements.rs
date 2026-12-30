@@ -1,9 +1,9 @@
 //! Stock improvement sites, action validation and build charge resolution.
 use crate::WorldMut;
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
+use crate::state::GameState;
 use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use crate::state::GameState;
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(

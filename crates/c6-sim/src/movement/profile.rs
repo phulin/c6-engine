@@ -2,9 +2,9 @@
 //! terrain, border, stacking, escort and cost rules.
 use super::{MoveError, StepCost, infrastructure};
 use crate::modifiers::{self, MovementSite};
+use crate::state::{GameState, Unit};
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
-use crate::state::{GameState, Unit};
 
 const WATER: u8 = 1;
 const OCEAN: u8 = 2;

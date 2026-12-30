@@ -1,12 +1,12 @@
 //! Distinguish the private ownership chronology from discovery notifications.
 use super::*;
-use crate::{GameEvent, progression};
-use c6_rules::boosts::Reward::{Eureka, Inspiration};
 use crate::state::{
     GovernmentReview,
     income::{CENT, TICK},
     intelligence::{Gossip, Occurrence},
 };
+use crate::{GameEvent, progression};
+use c6_rules::boosts::Reward::{Eureka, Inspiration};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]

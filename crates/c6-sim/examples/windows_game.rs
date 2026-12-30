@@ -9,8 +9,8 @@ mod opening;
 mod raids;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_sim::movement::search::MovementPolicy as Policy;
-use c6_sim::{CityOrder, Command, MovementOrder as Move, ProgressionOrder, Simulator, UnitOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{CityOrder, Command, MovementOrder as Move, ProgressionOrder, Simulator, UnitOrder};
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -1344,7 +1344,9 @@ impl Game {
                 let city = city.ok_or("missing city")?;
                 let focus = match p["wire"].as_str() {
                     Some("0100000000000000000000000000000001") => c6_sim::state::CitizenFocus::Food,
-                    Some("0100000000000000000000000000000000") => c6_sim::state::CitizenFocus::Balanced,
+                    Some("0100000000000000000000000000000000") => {
+                        c6_sim::state::CitizenFocus::Balanced
+                    }
                     _ => return Err(format!("unknown citizen focus {p}")),
                 };
                 Command::City(CityOrder::SetCitizenFocus { city, focus })

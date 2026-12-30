@@ -1,10 +1,10 @@
 use super::*;
 use c6_rules::{Channel, GovernorKind as G, Leader, TargetKind, WorkKind};
+use c6_sim::state::works::{Slot, Venue, Work};
 use c6_sim::{
     modifiers::{self, EvalContext},
     movement,
 };
-use c6_sim::state::works::{Slot, Venue, Work};
 
 fn dido(w: &mut WorldMut<'_>) {
     let (r, i) = stock_rules();

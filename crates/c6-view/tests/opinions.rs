@@ -1,10 +1,10 @@
 use c6_core::PlayerId;
 use c6_rules::{Difficulty, Leader, modifier::opinion::Opinion};
-use c6_sim::{Command, DiplomacyOrder, Simulator};
 use c6_sim::state::{
     GameState,
     diplomacy::{DiplomaticMission, FirstMeeting, FirstMeetingStage, Representation},
 };
+use c6_sim::{Command, DiplomacyOrder, Simulator};
 use c6_view::{OpinionModifier, PlayerView};
 
 const A: PlayerId = PlayerId::new(0);

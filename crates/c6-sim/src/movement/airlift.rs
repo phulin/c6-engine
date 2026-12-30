@@ -1,8 +1,8 @@
 //! Land units can airlift an entire formation between airports. A
 //! paradrop moves only the issuing unit, including from an airstrip.
 use super::*;
-use c6_rules::{DistrictRole, training::Training};
 use crate::state::air::Base;
+use c6_rules::{DistrictRole, training::Training};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flight {

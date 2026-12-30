@@ -27,7 +27,8 @@ impl WorldMut<'_> {
         resource: ResourceKind,
         opportunity: crate::state::reports::EnterpriseOpportunity,
     ) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .progress
             .push(Report::EnterpriseOpportunity {
@@ -43,7 +44,8 @@ impl WorldMut<'_> {
         resource: ResourceKind,
         amount: i32,
     ) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .progress
             .push(Report::ResourceConsumed {
@@ -59,7 +61,8 @@ impl WorldMut<'_> {
         plot: PlotId,
         resource: ResourceKind,
     ) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .progress
             .push(Report::ResourceDiscovered {
@@ -69,8 +72,13 @@ impl WorldMut<'_> {
             });
     }
 
-    pub fn report_government(&mut self, player: PlayerId, event: crate::state::reports::GovernmentEvent) {
-        self.runtime.output
+    pub fn report_government(
+        &mut self,
+        player: PlayerId,
+        event: crate::state::reports::GovernmentEvent,
+    ) {
+        self.runtime
+            .output
             .reports
             .progress
             .push(Report::Government { player, event });
@@ -79,7 +87,8 @@ impl WorldMut<'_> {
     /// Consume the newly completed research in notification order, including
     /// repeated Future items and boosts triggered in the other tree.
     pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .progress
             .extract_if(.., |r| matches!(r, Report::ResearchCompleted(_)))

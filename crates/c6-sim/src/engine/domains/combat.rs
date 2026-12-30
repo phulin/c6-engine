@@ -2,11 +2,11 @@ use crate::combat::strikes;
 use crate::combat::strikes::Site;
 use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
+use crate::state::StandingOrder;
 use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
-use crate::state::StandingOrder;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

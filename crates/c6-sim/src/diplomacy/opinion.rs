@@ -2,12 +2,12 @@
 //! signal. Changing a route or the signed balance between signals does not
 //! retroactively change that snapshot.
 use crate::WorldMut;
-use c6_core::{EntityId, PlayerId};
-use c6_rules::modifier::opinion::Opinion::{self, *};
 use crate::state::{
     GameState, PlayerKind,
     diplomacy::{OpinionScore, PromiseKind},
 };
+use c6_core::{EntityId, PlayerId};
+use c6_rules::modifier::opinion::Opinion::{self, *};
 
 fn balance(s: &GameState, owner: PlayerId, other: PlayerId) -> i32 {
     let d = s.diplomacy();

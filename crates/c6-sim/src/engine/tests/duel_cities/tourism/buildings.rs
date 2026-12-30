@@ -111,8 +111,8 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
 
 #[test]
 fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer() {
-    use c6_rules::Terrain;
     use crate::state::WonderSite;
+    use c6_rules::Terrain;
 
     let (r, i) = stock_rules();
     let mut s = duel();

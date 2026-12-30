@@ -1,8 +1,8 @@
 use super::*;
+use crate::state::ConstructionRequest as Request;
 use crate::{CityOrder, Command, UnitOrder};
 use c6_core::{ResourceKind, UnitId};
 use c6_rules::{Feature, Terrain};
-use crate::state::ConstructionRequest as Request;
 
 fn checkpoint(s: &GameState) -> Simulator {
     let mut s = reload(s);

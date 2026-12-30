@@ -2,9 +2,9 @@
 //! Transfers, repairs and later changes to adjacency do not trigger them.
 use super::{Moment, record_with_rules as record};
 use crate::WorldMut;
+use crate::state::{MomentKey as Key, PlayerKind};
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictRole, Terrain};
-use crate::state::{MomentKey as Key, PlayerKind};
 
 pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     let s = w.state();

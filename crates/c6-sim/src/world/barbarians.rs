@@ -13,9 +13,9 @@ pub(crate) use placement::CampMap;
 mod scenarios;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::PlayerKind;
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
-use crate::state::PlayerKind;
 pub(crate) use recruitment::{activate, combat_loss};
 
 /// TurnManager samples the era even for barbarians, before AI control
@@ -193,8 +193,8 @@ pub(super) fn disperse(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_rules::{Terrain, stock_rules};
     use crate::state::{Board, GameState, Player};
+    use c6_rules::{Terrain, stock_rules};
 
     #[test]
     fn free_research_and_rounding_follow_the_standard_rules() {

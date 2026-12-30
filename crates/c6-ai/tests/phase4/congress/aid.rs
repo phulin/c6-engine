@@ -1,10 +1,10 @@
 use super::*;
-use c6_sim::{DiplomacyOrder, diplomacy::deals::Order};
 use c6_sim::state::{
     ProductionItem,
     congress::{EmergencyKey, EmergencyKind, Stage},
     diplomacy::{Payment, Terms},
 };
+use c6_sim::{DiplomacyOrder, diplomacy::deals::Order};
 
 const D: PlayerId = PlayerId::new(3);
 const KEY: EmergencyKey = EmergencyKey {
@@ -464,10 +464,12 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
             );
         }
         w.edit_congress(|c| {
-            c.emergencies[0].entrants.push(c6_sim::state::congress::Entrant {
-                player: A,
-                score: 200,
-            })
+            c.emergencies[0]
+                .entrants
+                .push(c6_sim::state::congress::Entrant {
+                    player: A,
+                    score: 200,
+                })
         });
     });
     let sim = step(&sim, 62);

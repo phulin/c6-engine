@@ -2,10 +2,10 @@
 //! unit charges only the attacker. Defensible districts charge the group.
 use super::{AttackPlan, CombatTarget};
 use crate::WorldMut;
+use crate::state::GameState;
 use crate::{SimRuntime, movement};
 use c6_core::MovementPoints;
 use c6_rules::{AttackMode, CompiledRules, Domain};
-use crate::state::GameState;
 
 #[derive(Clone, Copy)]
 pub(super) struct Advance {

@@ -5,13 +5,13 @@ use super::{
     landscape::{areas, neighbors},
 };
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{
     BitSet,
     Direction::{self, *},
     EntityId, PlotId, StockRng,
 };
 use c6_rules::{Feature, Terrain};
-use crate::state::Board;
 
 type Bank = (PlotId, u32, u8);
 

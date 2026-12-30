@@ -6,9 +6,9 @@ pub(crate) mod ownership;
 pub mod quests;
 pub(crate) mod settlement;
 use crate::WorldMut;
+use crate::state::{MomentKey, Player, PlayerKind};
 use c6_core::PlayerId;
 use c6_rules::{Age, Dedication, Era};
-use crate::state::{MomentKey, Player, PlayerKind};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Recruitment {

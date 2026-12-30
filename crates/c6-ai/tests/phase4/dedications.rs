@@ -5,8 +5,8 @@ use c6_rules::{
     Era::*,
 };
 use c6_sim::progression::{self, ages};
-use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
 
 fn dedicate(w: &mut WorldMut<'_>, age: Age, choices: &[Dedication]) {
     w.edit_age(A, |p| {

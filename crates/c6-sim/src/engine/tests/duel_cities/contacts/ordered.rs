@@ -1,7 +1,7 @@
 use super::*;
+use crate::state::StandingOrder;
 use crate::{Command, MovementOrder};
 use c6_core::{MovementPoints, UnitId};
-use crate::state::StandingOrder;
 
 fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
     let mut restored = replay(sim);
@@ -37,7 +37,9 @@ fn moving_target_contact_matches_one_publication_per_placement() {
         };
         for (unit, to) in steps {
             for game in [&mut sim, &mut cold, &mut reference] {
-                game.state.live_world(&game.rules, &mut game.runtime).move_unit(unit, to);
+                game.state
+                    .live_world(&game.rules, &mut game.runtime)
+                    .move_unit(unit, to);
             }
         }
         for game in [&mut sim, &mut cold] {
@@ -85,7 +87,12 @@ fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
     let first = spawn_unit(r, &mut w, ROME, ids.settler, at, None);
     let second = spawn_unit(r, &mut w, ROME, ids.settler, shift(at, 1), None);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
-    visibility::reveal_capital(r, &mut sim.state.live_world(&sim.rules, &mut sim.runtime), CHINA, at);
+    visibility::reveal_capital(
+        r,
+        &mut sim.state.live_world(&sim.rules, &mut sim.runtime),
+        CHINA,
+        at,
+    );
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     execute(
         &mut sim,
@@ -161,7 +168,8 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
             .find(|(_, p)| p.kind == PlayerKind::Barbarian)
             .unwrap()
             .0;
-        sim.state.live_world(&sim.rules, &mut sim.runtime)
+        sim.state
+            .live_world(&sim.rules, &mut sim.runtime)
             .set_active_player(previous);
         execute(&mut sim, previous, Command::EndTurn);
         let waiting = sim.state.units().get(unit).unwrap();
@@ -217,7 +225,8 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_active_player(previous);
     execute(&mut sim, previous, Command::EndTurn);
     let scout = sim.state.units().get(unit).unwrap();
@@ -311,7 +320,8 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_active_player(previous);
     execute(&mut sim, previous, Command::EndTurn);
     assert!(visible(&sim, enemy));
@@ -339,7 +349,9 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
     assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
     // The first draw selects SendTradeRoute. The second would select
     // a quest requiring another draw to choose a target.
-    *sim.state.live_world(&sim.rules, &mut sim.runtime).gameplay_rng() = c6_core::StockRng::from_seed(0);
+    *sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .gameplay_rng() = c6_core::StockRng::from_seed(0);
     execute(
         &mut sim,
         ROME,

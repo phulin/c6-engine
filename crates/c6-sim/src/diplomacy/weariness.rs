@@ -5,9 +5,9 @@ use crate::combat::{
     weapons::{Launcher, Strike},
 };
 use crate::modifiers::{self, EvalContext};
+use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, TargetKind};
-use crate::state::{GameState, PlayerKind};
 
 /// Combat members retain their original players. The combat plot, on the
 /// other hand, is queried after combat and can already belong to the victor.

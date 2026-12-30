@@ -1,15 +1,15 @@
 use super::*;
 use c6_rules::{Alliance, Channel, Leader, TargetKind};
+use c6_sim::state::{
+    ProductionItem, TradeRoute,
+    diplomacy::{Deal, Terms},
+};
 use c6_sim::{
     diplomacy::{
         self, alliances,
         deals::{self, Order::*},
     },
     modifiers::{self, EvalContext},
-};
-use c6_sim::state::{
-    ProductionItem, TradeRoute,
-    diplomacy::{Deal, Terms},
 };
 
 fn terms(kind: Alliance) -> Terms {

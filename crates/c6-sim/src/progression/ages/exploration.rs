@@ -2,9 +2,9 @@
 use super::{Moment, record_with_rules as record};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, MomentKey, PlayerKind};
 use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::{GameState, MomentKey, PlayerKind};
 
 fn major(s: &GameState, id: PlayerId) -> bool {
     s.players()

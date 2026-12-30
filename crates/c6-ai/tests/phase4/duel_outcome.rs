@@ -7,11 +7,11 @@ mod score;
 mod sessions;
 use super::*;
 use c6_rules::{CityState, Era, Leader};
-use c6_sim::{MatchConfig, diplomacy::congress};
 use c6_sim::state::{
     Phase, Victory, VictoryKind,
     congress::{Issue, Resolution, Target, Vote},
 };
+use c6_sim::{MatchConfig, diplomacy::congress};
 
 fn duel() -> GameState {
     let sim = Simulator::new_stock_with_leaders(

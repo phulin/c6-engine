@@ -1,12 +1,12 @@
 //! City::Manager::CreateUnit, CanTrain and the separate purchase check.
 use super::*;
+use crate::state::{ProductionItem::Unit, air::Base};
 use crate::{CityOrder, Command, MovementOrder};
 use c6_core::EntityId;
 use c6_core::{DistrictId, DistrictKind, PlotId, UnitId, UnitKind};
 use c6_rules::{
     DistrictRole, Feature, GovernorKind, GovernorPromotion, Terrain, UnitClass, training::Training,
 };
-use crate::state::{ProductionItem::Unit, air::Base};
 
 fn checkpoint(mut s: GameState) -> Simulator {
     visibility::refresh_all(

@@ -1,8 +1,8 @@
 //! XP2 world wonder site selection, including the two water crossings.
 use super::{CITY_WORK_RADIUS, placement};
+use crate::state::{City, GameState, Player, PlayerKind};
 use c6_core::{Direction, DistrictKind, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictRole, Feature, Terrain, WonderDef};
-use crate::state::{City, GameState, Player, PlayerKind};
 
 pub(super) fn occupied(
     rules: &CompiledRules,

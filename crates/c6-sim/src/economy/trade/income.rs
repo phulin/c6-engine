@@ -3,10 +3,10 @@
 use super::{active_post, path::Search};
 use crate::modifiers::{EvalContext, TradeDestination, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
+use crate::state::{City, GameState};
 use c6_core::Q8;
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_rules::{Channel, CompiledRules};
-use crate::state::{City, GameState};
 
 /// Prefer the actual itinerary, including when later infrastructure changes
 /// make another path cheaper. For a preview, use the same search as dispatch.

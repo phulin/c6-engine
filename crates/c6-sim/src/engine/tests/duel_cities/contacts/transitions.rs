@@ -1,11 +1,11 @@
 //! First-ring gains interleaved with placement on the opening Duel board.
 use super::*;
+use crate::state::diplomacy::Levy;
 use crate::{
     Command, DiplomacyOrder,
     movement::ownership::{self, Source},
 };
 use c6_core::{ImprovementKind, UnitId};
-use crate::state::diplomacy::Levy;
 
 fn seen(game: &Simulator, owner: PlayerId, at: PlotId) -> bool {
     game.state
@@ -189,7 +189,9 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
             None,
         );
         assert!(exposed(game));
-        game.state.live_world(&game.rules, &mut game.runtime).remove_unit(id);
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
+            .remove_unit(id);
         assert!(!exposed(game));
     }
     assert_eq!(sim.state, cold.state);
@@ -229,7 +231,8 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     ] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .edit_district(district, |d| {
                     d.pillaged = pillaged;
                     d.max_hp = hp;
@@ -331,7 +334,8 @@ fn last_observed_claim_survives_departure_and_a_second_transfer() {
             assert_eq!(p.remembered[at.index()].owner(), Some(CHINA));
             assert_eq!(game.state.board().owner(at), Some(MOHENJO));
             assert!(!game.state.diplomacy().has_met(ROME, CHINA));
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .move_unit(scout, shift(at, 2));
             let p = game.state.players().get(ROME).unwrap();
             assert_eq!(p.remembered[at.index()].owner(), Some(MOHENJO));

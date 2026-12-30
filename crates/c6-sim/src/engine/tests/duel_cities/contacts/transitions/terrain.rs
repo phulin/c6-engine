@@ -18,7 +18,9 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
         let mut cold = replay(&sim);
 
         for game in [&mut sim, &mut cold] {
-            game.state.live_world(&game.rules, &mut game.runtime).move_unit(donor, at);
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
+                .move_unit(donor, at);
 
             diplomacy::influence::grant(
                 r,
@@ -29,16 +31,20 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
             );
 
             if open_first {
-                game.state.live_world(&game.rules, &mut game.runtime)
+                game.state
+                    .live_world(&game.rules, &mut game.runtime)
                     .set_feature(blocker, Feature::None);
 
                 // Clearing the forest updates memory. The scout keeps
                 // its previous sight until placement runs again.
                 assert!(!seen(game, ROME, target));
-                game.state.live_world(&game.rules, &mut game.runtime)
+                game.state
+                    .live_world(&game.rules, &mut game.runtime)
                     .move_unit(donor, away);
 
-                game.state.live_world(&game.rules, &mut game.runtime).move_unit(donor, at);
+                game.state
+                    .live_world(&game.rules, &mut game.runtime)
+                    .move_unit(donor, at);
 
                 assert!(seen(game, ROME, target));
                 {
@@ -52,7 +58,8 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
                     ));
                 }
             }
-            game.state.live_world(&game.rules, &mut game.runtime)
+            game.state
+                .live_world(&game.rules, &mut game.runtime)
                 .move_unit(donor, away);
 
             let mut w = game.state.live_world(&game.rules, &mut game.runtime);
@@ -272,7 +279,8 @@ fn construction_after_departure_refreshes_only_the_improvement_report() {
             at,
             None,
         );
-        game.state.live_world(&game.rules, &mut game.runtime)
+        game.state
+            .live_world(&game.rules, &mut game.runtime)
             .move_unit(scout, shift(at, 4));
         let mut w = game.state.live_world(&game.rules, &mut game.runtime);
         w.set_feature(at, Feature::Woods);

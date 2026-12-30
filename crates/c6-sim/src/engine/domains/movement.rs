@@ -2,8 +2,8 @@ use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::movement;
 use crate::movement::search::MovementPolicy;
-use c6_core::{PlayerId, PlotId, UnitId};
 use crate::state::StandingOrder;
+use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 //! Replayable controller decisions. A preview changes neither the stream nor the game.
 use super::{Command, CommandError, CommandReport, Simulator};
-use c6_core::{PlayerId, StockRng};
 use crate::state::{GameState, PlayerKind};
+use c6_core::{PlayerId, StockRng};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

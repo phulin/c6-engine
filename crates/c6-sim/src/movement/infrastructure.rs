@@ -1,9 +1,9 @@
 //! Water crossings and engineer-built mountain passages.
 use super::{MoveError, StepPlan};
 use crate::SimRuntime;
+use crate::state::GameState;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Terrain};
-use crate::state::GameState;
 
 /// Coastal centers include one-tile lakes. Completing a Canal or Panama
 /// also marks every adjacent city navigable, regardless of ownership.

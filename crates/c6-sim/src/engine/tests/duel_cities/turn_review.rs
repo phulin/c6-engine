@@ -1,7 +1,7 @@
 use super::*;
+use crate::state::StandingOrder;
 use crate::{Command, CommandError, MovementOrder, Obligation};
 use c6_rules::Difficulty;
-use crate::state::StandingOrder;
 
 fn resume(s: &GameState) -> Simulator {
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap())

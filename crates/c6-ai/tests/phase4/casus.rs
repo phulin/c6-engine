@@ -1,8 +1,8 @@
 use super::pacts::reload;
 use super::*;
 use c6_rules::{Age, Channel, Dedication, Era, Leader};
-use c6_sim::{DiplomacyOrder, ReligionOrder};
 use c6_sim::state::diplomacy::{Deal, Terms, WarCause, WarCause::*};
+use c6_sim::{DiplomacyOrder, ReligionOrder};
 
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;

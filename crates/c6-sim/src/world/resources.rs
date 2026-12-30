@@ -1,9 +1,9 @@
 //! Gathering Storm ResourceGenerator.
 use super::{MapScript, MapSize, StartPosition, rank};
 use crate::WorldMut;
+use crate::state::{Board, GameState};
 use c6_core::{EntityId, PlotId, ResourceKind, StockRng};
 use c6_rules::{CompiledRules, Feature, ResourceClass, Terrain, resources::Distribution};
-use crate::state::{Board, GameState};
 
 #[derive(Clone, Copy)]
 struct Site {

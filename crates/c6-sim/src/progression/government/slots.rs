@@ -1,8 +1,8 @@
 //! BuildSlots uses physical order when deciding which position stays open.
 use super::*;
+use crate::state::PolicyPosition;
 use Slot::{Diplomatic, Economic, Military, Wildcard};
 use c6_rules::Channel::*;
-use crate::state::PolicyPosition;
 
 const CLASSES: [Slot; 4] = [Military, Economic, Diplomatic, Wildcard];
 

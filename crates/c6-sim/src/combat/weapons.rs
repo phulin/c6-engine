@@ -5,10 +5,10 @@ mod delivery;
 use super::air::{self, required_hp};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::state::{GameState, Player};
 use crate::{SimRuntime, diplomacy};
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Device, Domain};
-use crate::state::{GameState, Player};
 pub use delivery::{Forecast, Projection, forecast, project};
 use serde::{Deserialize, Serialize};
 

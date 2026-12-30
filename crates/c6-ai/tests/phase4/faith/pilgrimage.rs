@@ -5,11 +5,11 @@ use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
 use c6_core::{ReligionId, Rng};
 use c6_rules::{GreatPersonClass::Prophet, Leader};
+use c6_sim::state::{Phase, VictoryKind};
 use c6_sim::{
     MatchConfig,
     progression::great_people::{Currency, Order},
 };
-use c6_sim::state::{Phase, VictoryKind};
 
 fn start() -> (Simulator, CityId, CityId, CityId) {
     let (r, ids) = stock_rules();

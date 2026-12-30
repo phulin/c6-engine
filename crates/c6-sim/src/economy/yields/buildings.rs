@@ -1,5 +1,6 @@
 //! Local building yields and the district policies that multiply them.
 use crate::modifiers::{self, EvalContext};
+use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, Yields};
 use c6_rules::{
     BuildingDef,
@@ -9,7 +10,6 @@ use c6_rules::{
     ModifierOp, Predicate,
     TargetKind::City,
 };
-use crate::state::GameState;
 
 /// CityHasHighAdjacencyDistrict uses the district's yield without multipliers.
 pub(super) fn policy_percent(

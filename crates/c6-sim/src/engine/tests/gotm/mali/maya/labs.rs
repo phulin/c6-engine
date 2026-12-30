@@ -442,8 +442,8 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         .iter()
         .find(|v| v["plot"] == 2780)
         .unwrap();
-    use c6_rules::{great_people::individuals, works::WorkId};
     use crate::state::works::{Authorship, Slot, Venue, Work};
+    use c6_rules::{great_people::individuals, works::WorkId};
     for (key, index, creator, ordinal, turn) in [
         ("amphitheater", 0, "beatrix_potter", 0, 216),
         ("museum_art", 2, "jang_seung_eop", 1, 218),

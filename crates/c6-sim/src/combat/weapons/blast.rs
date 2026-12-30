@@ -1,11 +1,11 @@
 use super::*;
-use crate::{combat::strength, economy};
-use c6_core::{BitMask64, CityId, DistrictId};
-use c6_rules::DistrictRole;
 use crate::state::{
     ProductionItem,
     espionage::{Assignment, Mission, Station},
 };
+use crate::{combat::strength, economy};
+use c6_core::{BitMask64, CityId, DistrictId};
+use c6_rules::DistrictRole;
 
 pub(super) fn hits(base: i32, resistance: u8) -> i16 {
     let reduction = base * strength::damage_fraction_q8(i32::from(resistance)) / 256;

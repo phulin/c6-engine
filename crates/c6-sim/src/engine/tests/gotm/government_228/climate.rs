@@ -7,12 +7,12 @@ mod sites;
 mod storms;
 use super::*;
 use crate::WorldMut;
-use c6_core::{RouteTier, Yields};
-use c6_rules::disasters::{Severity, Source};
 use crate::state::{
     climate::{Consumption, Deforestation, Fuel, MapSize},
     disasters::Occurrence,
 };
+use c6_core::{RouteTier, Yields};
+use c6_rules::disasters::{Severity, Source};
 
 const A: PlayerId = PlayerId::new(0);
 
@@ -228,7 +228,8 @@ fn gotm_228_jungle_fire() {
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
-    let name = crate::state::disasters::EventLocation::City(rows[5]["name"].as_str().unwrap().into());
+    let name =
+        crate::state::disasters::EventLocation::City(rows[5]["name"].as_str().unwrap().into());
     assert_eq!(c.disasters.historical_location(5), Some(&name));
     assert_eq!(w.state().current_random_event_at(q), Some(&event(&rows[5])));
     assert!(w.state().current_random_event().is_none());

@@ -1,10 +1,10 @@
 //! GOTM 222 reports trained types but no combatants. Exercise both recorded
 //! anti-cavalry units under identical conditions on a controlled board.
 use super::*;
+use crate::state::{Board, Player};
 use crate::{traits, world};
 use c6_core::Direction;
 use c6_rules::{Leader, MilitaryFormation::*, Terrain, stock_rules};
-use crate::state::{Board, Player};
 
 fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let (r, ids) = stock_rules();

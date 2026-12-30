@@ -2,8 +2,8 @@ use super::*;
 use c6_core::DistrictId;
 use c6_rules::{GovernorKind, GovernorPromotion};
 use c6_sim::combat::{CombatTarget, compute_damage};
-use c6_sim::{CityOrder, CombatOrder, MovementOrder};
 use c6_sim::state::{District, ProductionItem, ProductionOrder};
+use c6_sim::{CityOrder, CombatOrder, MovementOrder};
 
 pub(super) fn fort(w: &mut WorldMut<'_>, city: CityId) -> DistrictId {
     let center = w.state().board().district(plot(7)).unwrap();

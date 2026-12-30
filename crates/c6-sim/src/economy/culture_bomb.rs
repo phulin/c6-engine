@@ -1,9 +1,9 @@
 //! Capture neighboring territory when a qualifying district or improvement completes.
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use crate::state::ProductionItem;
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
-use crate::state::ProductionItem;
 
 // BuildImprovement checks the unit owner's triggers. DoCultureBombAt
 // awards land to the owning city, which may belong to a city-state.

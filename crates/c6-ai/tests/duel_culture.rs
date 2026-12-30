@@ -3,13 +3,13 @@
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId, Rng};
 use c6_rules::Leader;
+use c6_sim::state::{PlayerKind, ProductionItem::*, VictoryKind};
 use c6_sim::{
     CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, ReligionOrder, Simulator,
     UnitOrder,
     diplomacy::deals::Order::{Accept, Offer},
     progression::works::Order::Create,
 };
-use c6_sim::state::{PlayerKind, ProductionItem::*, VictoryKind};
 use c6_view::PlayerView;
 
 #[path = "campaign/finish.rs"]

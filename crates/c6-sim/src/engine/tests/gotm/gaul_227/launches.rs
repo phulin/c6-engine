@@ -535,8 +535,8 @@ fn fair(
     cities: &[c6_core::CityId],
     grants: c6_core::ProjectKind,
 ) {
-    use c6_rules::{CompetitionKind::WorldsFair, GreatPersonClass as G};
     use crate::state::congress::{Competition, Entrant, Stage};
+    use c6_rules::{CompetitionKind::WorldsFair, GreatPersonClass as G};
     let (r, _) = stock_rules();
     let earned = &pair["gaul_gp"][1];
     let last: i32 = G::TIMELINE

@@ -1,10 +1,10 @@
 use super::*;
+use crate::state::diplomacy::FirstMeetingStage::*;
 use crate::{
     Command, CommandError, DiplomacyOrder, MovementOrder, Obligation,
     diplomacy::meetings::{contact, pending},
 };
 use c6_rules::modifier::opinion::Opinion::FriendlyMeeting;
-use crate::state::diplomacy::FirstMeetingStage::*;
 
 fn center(s: &GameState, player: PlayerId) -> PlotId {
     s.cities().get(capital(s, player)).unwrap().plot
@@ -327,11 +327,14 @@ fn first_meeting_closes_on_war_elimination_or_forced_round_wrap() {
     human(&mut w, ROME);
     contact(stock_rules().0, &mut w, ROME, CHINA, at);
     let mut war = replay(&sim);
-    war.state.live_world(&war.rules, &mut war.runtime)
+    war.state
+        .live_world(&war.rules, &mut war.runtime)
         .set_war(CHINA, ROME, true);
     assert!(war.state.diplomacy().first_meetings().is_empty());
     let mut defeat = replay(&sim);
-    defeat.state.live_world(&defeat.rules, &mut defeat.runtime)
+    defeat
+        .state
+        .live_world(&defeat.rules, &mut defeat.runtime)
         .mark_defeated(CHINA);
     assert!(defeat.state.diplomacy().first_meetings().is_empty());
     let turn = sim.state.turn();

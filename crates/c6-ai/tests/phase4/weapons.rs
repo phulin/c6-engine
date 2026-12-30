@@ -1,8 +1,8 @@
 use super::*;
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, maintenance};
-use c6_sim::{DiplomacyOrder, UnitOrder};
 use c6_sim::state::ProductionItem;
+use c6_sim::{DiplomacyOrder, UnitOrder};
 
 #[test]
 fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {

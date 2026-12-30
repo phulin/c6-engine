@@ -1,11 +1,11 @@
 //! A production district, the resulting birth location and recruitment news.
 use super::*;
 use crate::progression::great_people as gp;
-use c6_rules::{DistrictRole, GreatPersonClass, great_people::individuals};
 use crate::state::{
     MomentKey,
     intelligence::{Contact, Gossip, Occurrence as News},
 };
+use c6_rules::{DistrictRole, GreatPersonClass, great_people::individuals};
 
 fn contact(w: &mut WorldMut<'_>, actor: PlayerId) {
     // The private archive begins with the first visibility history.

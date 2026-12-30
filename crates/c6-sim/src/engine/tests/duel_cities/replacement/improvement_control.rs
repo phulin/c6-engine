@@ -2,10 +2,10 @@
 //! before giving the opposing side control of the surrounding units.
 use super::grants::{assault, settlement};
 use super::*;
+use crate::state::{air::Base, climate::Lowland};
 use crate::{BuilderAction, climate, disasters};
 use c6_core::{ImprovementKind, ResourceKind};
 use c6_rules::Feature;
-use crate::state::{air::Base, climate::Lowland};
 
 fn sites<const N: usize>(s: &GameState) -> [PlotId; N] {
     let b = s.board();

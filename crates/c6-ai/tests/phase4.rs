@@ -1,12 +1,12 @@
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
+use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_sim::{
     CaptureDisposition as Choice, Command, CommandError, GameEvent, Obligation, SimRuntime,
     Simulator, economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
-use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);

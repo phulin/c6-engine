@@ -67,7 +67,8 @@ impl WorldMut<'_> {
     }
 
     pub fn report_trading_post(&mut self, report: crate::state::reports::TradingPostReport) {
-        self.runtime.output
+        self.runtime
+            .output
             .reports
             .progress
             .push(Report::TradingPostCreated(report));

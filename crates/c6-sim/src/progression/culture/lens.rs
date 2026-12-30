@@ -1,8 +1,8 @@
 //! Live GetTourismAt values. The lens visits a single owned site regardless
 //! of working range. Neither the city total nor the ledger is a sum of these.
 use super::*;
-use c6_core::PlotId;
 use crate::state::{City, works::Venue};
+use c6_core::PlotId;
 
 pub fn tourism_at(r: &CompiledRules, s: &GameState, plot: PlotId) -> i32 {
     let b = s.board();

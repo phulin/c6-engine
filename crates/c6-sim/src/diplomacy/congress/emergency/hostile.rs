@@ -1,8 +1,8 @@
 //! XP2 EmergencyAlliances, incidents, membership and hostile objectives.
 use super::*;
 use crate::diplomacy::war;
-use c6_core::{CityId, EntityId, ReligionId, UnitId};
 use crate::state::{PlayerKind, congress::EmergencyReward};
+use c6_core::{CityId, EntityId, ReligionId, UnitId};
 mod ranking;
 
 pub(super) fn invited(

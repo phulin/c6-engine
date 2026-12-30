@@ -1,8 +1,8 @@
 //! Primary declarations only. Defensive pacts and suzerainty have independent entry rules.
 use crate::modifiers::{EvalContext, has_flag};
+use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, Dedication, RuleFlag, StockIds};
-use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 
 pub fn can_declare_war_with_cause(
     r: &CompiledRules,

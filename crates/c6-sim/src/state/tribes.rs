@@ -217,7 +217,12 @@ impl Tribe {
 
     /// Operation Defend Units runs throughout Barbarian City Attack,
     /// but only during the pillaging stage of Raid City.
-    pub fn defending_member(&self, turn: u32, speed: c6_rules::GameSpeed, u: &crate::state::Unit) -> bool {
+    pub fn defending_member(
+        &self,
+        turn: u32,
+        speed: c6_rules::GameSpeed,
+        u: &crate::state::Unit,
+    ) -> bool {
         let Some(e) = &self.expedition else {
             return false;
         };
@@ -232,7 +237,12 @@ impl Tribe {
 
     /// Ship release and healing pillage require actual damage in addition
     /// to eligibility for the defensive operation.
-    pub fn protects_raider(&self, turn: u32, speed: c6_rules::GameSpeed, u: &crate::state::Unit) -> bool {
+    pub fn protects_raider(
+        &self,
+        turn: u32,
+        speed: c6_rules::GameSpeed,
+        u: &crate::state::Unit,
+    ) -> bool {
         let Some(e) = &self.expedition else {
             return false;
         };

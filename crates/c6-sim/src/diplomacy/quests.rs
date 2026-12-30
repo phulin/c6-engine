@@ -2,12 +2,12 @@
 //! world eras. Completion and cancellation leave the slot empty until refresh.
 mod selection;
 use crate::WorldMut;
-use c6_core::{EntityId, PlayerId, PlotId};
-use c6_rules::CompiledRules;
 use crate::state::{
     City, GameState, PlayerKind,
     quests::{Assignment, Quest},
 };
+use c6_core::{EntityId, PlayerId, PlotId};
+use c6_rules::CompiledRules;
 
 fn capital(s: &GameState, minor: PlayerId) -> Option<&City> {
     s.cities().get(s.players().get(minor)?.capital)

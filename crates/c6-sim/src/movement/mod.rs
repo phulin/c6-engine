@@ -41,9 +41,9 @@ pub use zoc::projects as exerts_control;
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
+use crate::state::{GameState, StandingOrder};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
-use crate::state::{GameState, StandingOrder};
 
 /// Effective permission for a single unit, independent of the remaining
 /// movement balance and the destination's ocean restriction.

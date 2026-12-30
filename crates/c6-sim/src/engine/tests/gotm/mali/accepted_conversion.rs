@@ -1,6 +1,7 @@
 //! T243 majority controls. City faith and contact are inputs, not reconstructed actions.
 use super::*;
 use crate::WorldMut;
+use crate::state::Religion;
 use crate::{
     diplomacy::opinion,
     progression::{
@@ -10,7 +11,6 @@ use crate::{
 };
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_rules::{ReligionKind, modifier::opinion::Opinion::AcceptedConversion};
-use crate::state::Religion;
 
 fn register(w: &mut WorldMut<'_>, actor: u32, kind: ReligionKind) -> ReligionId {
     w.register_religion_with_identity(

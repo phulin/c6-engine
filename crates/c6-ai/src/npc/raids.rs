@@ -3,12 +3,12 @@
 use super::{MinorSeat, TacticalOrder};
 use c6_core::{TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
+use c6_sim::state::{Expedition, ExpeditionProgress, Tribe};
 use c6_sim::{
     Command,
     movement::{SpatialQueries, SpatialScratch},
 };
 use c6_sim::{MovementOrder, RaidOrder};
-use c6_sim::state::{Expedition, ExpeditionProgress, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 

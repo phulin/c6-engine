@@ -1,6 +1,6 @@
 use super::*;
-use crate::{progression, world::barbarians};
 use crate::state::income::TICK;
+use crate::{progression, world::barbarians};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]

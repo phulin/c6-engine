@@ -2,10 +2,10 @@
 
 use super::trade;
 use crate::modifiers::{self, EvalContext, PlotSources};
+use crate::state::GameState;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use crate::state::GameState;
 
 pub(super) mod buildings;
 mod districts;

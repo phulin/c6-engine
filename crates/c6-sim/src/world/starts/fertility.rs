@@ -1,9 +1,9 @@
 //! XP2 StartPositioner scores the individual plot before assigning
 //! rectangular regions and applying the edge and distance penalties.
 use super::Region;
+use crate::state::GameState;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{CompiledRules, Era, Feature, ResourceClass, Terrain};
-use crate::state::GameState;
 
 pub(super) fn base(r: &CompiledRules, s: &GameState, p: PlotId) -> u32 {
     let b = s.board();

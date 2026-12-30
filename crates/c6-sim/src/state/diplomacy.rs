@@ -356,7 +356,12 @@ impl DiplomacyMatrix {
         self.cells[i].representation = value;
     }
 
-    pub(in crate::state) fn set_occupation_claim(&mut self, owner: PlayerId, prior: PlayerId, value: bool) {
+    pub(in crate::state) fn set_occupation_claim(
+        &mut self,
+        owner: PlayerId,
+        prior: PlayerId,
+        value: bool,
+    ) {
         let i = self.idx(owner, prior);
         self.cells[i].occupies_original_city = value;
     }
@@ -371,7 +376,12 @@ impl DiplomacyMatrix {
         self.cells[i].influence_blocked = blocked;
     }
 
-    pub(in crate::state) fn set_history(&mut self, a: PlayerId, b: PlayerId, history: DiplomaticHistory) {
+    pub(in crate::state) fn set_history(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        history: DiplomaticHistory,
+    ) {
         let i = self.idx(a, b);
         self.cells[i].history = history;
     }
@@ -735,7 +745,12 @@ impl DiplomacyMatrix {
         }
     }
 
-    pub(in crate::state) fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {
+    pub(in crate::state) fn set_open_borders(
+        &mut self,
+        host: PlayerId,
+        visitor: PlayerId,
+        open: bool,
+    ) {
         if host == visitor {
             return;
         }
@@ -750,7 +765,12 @@ impl DiplomacyMatrix {
         }
     }
 
-    pub(in crate::state) fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
+    pub(in crate::state) fn add_envoys(
+        &mut self,
+        sender: PlayerId,
+        city_state: PlayerId,
+        delta: u16,
+    ) {
         self.ensure_player(sender);
         self.ensure_player(city_state);
         let idx = self.idx(sender, city_state);
@@ -760,7 +780,12 @@ impl DiplomacyMatrix {
             .max(self.cells[idx].envoys_sent);
     }
 
-    pub(in crate::state) fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
+    pub(in crate::state) fn remove_envoys(
+        &mut self,
+        sender: PlayerId,
+        city_state: PlayerId,
+        n: u16,
+    ) {
         let i = self.idx(sender, city_state);
         self.cells[i].envoys_sent = self.cells[i].envoys_sent.saturating_sub(n);
     }
@@ -772,12 +797,22 @@ impl DiplomacyMatrix {
         self.cells[idx].wartime_detonations += 1;
     }
 
-    pub(in crate::state) fn change_weariness(&mut self, player: PlayerId, rival: PlayerId, amount: i32) {
+    pub(in crate::state) fn change_weariness(
+        &mut self,
+        player: PlayerId,
+        rival: PlayerId,
+        amount: i32,
+    ) {
         let idx = self.idx(player, rival);
         self.cells[idx].weariness = self.cells[idx].weariness.saturating_add(amount).max(0);
     }
 
-    pub(in crate::state) fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
+    pub(in crate::state) fn add_grievances(
+        &mut self,
+        against: PlayerId,
+        victim: PlayerId,
+        amount: i32,
+    ) {
         self.ensure_player(against);
         self.ensure_player(victim);
         let idx = self.idx(against, victim);

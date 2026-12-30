@@ -582,7 +582,9 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let ids = stock_rules().1;
         if close_source {
             w.edit_works(city, |works| {
-                works.retain(|work| work.slot.venue == c6_sim::state::works::Venue::Building(ids.palace))
+                works.retain(|work| {
+                    work.slot.venue == c6_sim::state::works::Venue::Building(ids.palace)
+                })
             });
         } else {
             w.edit_works(home, |works| {

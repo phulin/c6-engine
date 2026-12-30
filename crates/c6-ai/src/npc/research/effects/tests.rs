@@ -2,8 +2,8 @@ use super::*;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::WorldMut;
-use c6_sim::{SimRuntime, lifecycle, visibility};
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::{SimRuntime, lifecycle, visibility};
 fn plot(x: u32) -> PlotId {
     PlotId::new(3 * 24 + x)
 }

@@ -1,7 +1,7 @@
 //! XP2 samples each empire yield at its own step of activation.
 use super::{GameEvent, diplomacy, economy, progression};
-use c6_core::{CityId, PlayerId};
 use crate::state::{GameState, GovernmentReview};
+use c6_core::{CityId, PlayerId};
 
 /// Report city changes in their original interleaved order.
 pub(in crate::engine) fn report_city_changes(

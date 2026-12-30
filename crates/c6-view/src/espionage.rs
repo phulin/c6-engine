@@ -14,8 +14,8 @@ pub struct SpyDestination<'a> {
     pub time: TravelTime,
     pub districts: Vec<DistrictKind>,
 }
-use c6_sim::{Command, espionage::Order};
 use c6_sim::state::{Phase, espionage::Mission};
+use c6_sim::{Command, espionage::Order};
 
 impl PlayerView<'_> {
     pub(crate) fn district_icons(&self, city: &City) -> Vec<DistrictKind> {

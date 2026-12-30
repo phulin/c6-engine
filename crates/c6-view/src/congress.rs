@@ -40,7 +40,9 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    pub fn competitions(&self) -> impl Iterator<Item = &'a c6_sim::state::congress::Competition> + '_ {
+    pub fn competitions(
+        &self,
+    ) -> impl Iterator<Item = &'a c6_sim::state::congress::Competition> + '_ {
         self.state
             .congress()
             .competitions

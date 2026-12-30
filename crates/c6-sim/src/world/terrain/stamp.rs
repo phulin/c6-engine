@@ -2,9 +2,9 @@
 //! Nonzero board identifiers store the one-based database row.
 use super::super::{MapSettings, landscape::neighbors};
 use crate::WorldMut;
+use crate::state::Board;
 use c6_core::{EntityId, PlotId};
 use c6_rules::Terrain;
-use crate::state::Board;
 
 const CONTINENTS: usize = 43;
 const EMPTY: u8 = 254;

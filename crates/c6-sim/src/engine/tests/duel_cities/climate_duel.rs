@@ -186,7 +186,9 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
             .has_building(ids.library)
     );
     assert!(sim.state().climate().melting_ice.is_empty());
-    let mut w = protected.state.live_world(&protected.rules, &mut protected.runtime);
+    let mut w = protected
+        .state
+        .live_world(&protected.rules, &mut protected.runtime);
     economy::complete_item(r, &mut w, city, ProductionItem::Building(barrier));
     assert!(!w.state().board().is_flooded(farm));
     assert!(w.state().board().is_improvement_pillaged(farm));
@@ -247,13 +249,16 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
     let visible = |s: &GameState| s.players().get(ROME).unwrap().visible.contains(p.index());
     assert!(!visible(sim.state()));
     assert_eq!(sim.state().board().owner(p), None);
-    sim.state.live_world(&sim.rules, &mut sim.runtime)
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
         .set_improvement_by(p, ids.mine, Some(ROME));
 
     assert!(visible(sim.state()));
     assert!(!sim.state().climate().disasters.river(2).unwrap().named);
     let mut sim = checkpoint(sim.state());
-    sim.state.live_world(&sim.rules, &mut sim.runtime).place_meteor(p);
+    sim.state
+        .live_world(&sim.rules, &mut sim.runtime)
+        .place_meteor(p);
 
     assert!(sim.state().board().has_meteor(p));
     assert!(!visible(sim.state()));
@@ -263,8 +268,8 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
 
 #[test]
 fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
-    use c6_rules::WorkKind;
     use crate::state::works::{Slot, Venue, Work};
+    use c6_rules::WorkKind;
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
@@ -327,7 +332,9 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         .find(|d| d.blocks_coastal_flooding)
         .unwrap()
         .kind;
-    let mut w = protected.state.live_world(&protected.rules, &mut protected.runtime);
+    let mut w = protected
+        .state
+        .live_world(&protected.rules, &mut protected.runtime);
     economy::complete_item(r, &mut w, city, ProductionItem::Building(barrier));
     for n in 4..=7 {
         phase(&mut sim, n);
@@ -361,8 +368,8 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
 
 #[test]
 fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() {
-    use crate::{BuilderAction, Command, UnitOrder};
     use crate::state::climate::Deforestation;
+    use crate::{BuilderAction, Command, UnitOrder};
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
@@ -543,8 +550,8 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
 
 #[test]
 fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
-    use crate::{BuilderAction, Command, UnitOrder};
     use crate::state::disasters::{Drought, Occurrence};
+    use crate::{BuilderAction, Command, UnitOrder};
     let (r, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);

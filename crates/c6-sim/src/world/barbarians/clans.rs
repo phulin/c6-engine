@@ -1,13 +1,13 @@
 //! Barbarian Clans activation and conversion.
 pub(super) mod live;
 use crate::WorldMut;
+use crate::state::{Player, PlayerKind};
 use crate::{
     lifecycle,
     movement::{ownership, placement},
 };
 use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
 use c6_rules::{CompiledRules, StockIds};
-use crate::state::{Player, PlayerKind};
 
 // XP2 refreshes all records on tribe creation, city founding and post-load.
 // Retirement alone does not stop a later payment contributing to conversion.
@@ -172,13 +172,13 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
 mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
+    use crate::state::Clan;
     use c6_core::{PlotId, StockRng};
     use c6_rules::{
         CityState, Difficulty, Terrain,
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use crate::state::Clan;
 
     #[test]
     fn progress_roll_boundary_invalid_sites_and_last_slot() {

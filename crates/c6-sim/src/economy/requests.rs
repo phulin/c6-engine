@@ -1,9 +1,9 @@
 //! The operation carries a proposed location. The queue keeps the actual
 //! construction account separate so an alternate request never moves it.
 use super::{construction::OrderCheck, placement, sites, wonder_sites};
+use crate::state::{ConstructionRequest, GameState, ProductionItem};
 use c6_core::CityId;
 use c6_rules::CompiledRules;
-use crate::state::{ConstructionRequest, GameState, ProductionItem};
 
 /// Resolve against today's map. A waiting order repeats this at activation.
 pub fn construction_target(
