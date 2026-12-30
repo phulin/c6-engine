@@ -749,25 +749,6 @@ pub(crate) use grants::{
     grant_in_city, grant_meteor_unit,
 };
 
-/// Set default production order for a newly founded city (helper for initial setup).
-pub fn default_opening_order(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> ProductionOrder {
-    let owner = state.cities().get(city_id).unwrap().owner;
-    let warrior = rules
-        .leader(state.players().get(owner).and_then(|p| p.leader))
-        .map_or(UnitKind::Warrior, |d| d.unit(UnitKind::Warrior));
-    let item = ProductionItem::Unit(warrior);
-    let cost = production_cost_hundredths(rules, state, owner, item);
-    ProductionOrder {
-        item,
-        progress: 0,
-        fraction: 0,
-        cost,
-    }
-}
 
 pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId, kind: UnitKind) {
     let def = world.rules().unit(kind);

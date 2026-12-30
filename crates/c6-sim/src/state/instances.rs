@@ -76,13 +76,6 @@ pub struct UnitTurnEnd {
 }
 
 impl UnitTurnEnd {
-    pub fn next_unit(&mut self, state: &GameState) -> Option<UnitId> {
-        loop {
-            if let UnitInstance::Unit(id) = self.next_instance(state)? {
-                return Some(id);
-            }
-        }
-    }
 
     pub fn next_instance(&mut self, state: &GameState) -> Option<UnitInstance> {
         let slots = &state.players().get(self.owner)?.instances.slots;

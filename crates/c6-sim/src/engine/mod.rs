@@ -158,20 +158,6 @@ impl Simulator {
         self.world_mut().gameplay_rng().below(u32::from(bound))
     }
 
-    /// XP2 can choose policies during civic completion, before faith and production.
-    /// Keep the request until the matching seat can legally make the change.
-    #[cfg(feature = "native-replay")]
-    pub fn request_opening_policies(
-        &mut self,
-        actor: PlayerId,
-        policies: Vec<c6_core::PolicyKind>,
-    ) {
-        assert!(self.runtime.scratch.opening_policies.is_empty());
-        self.runtime
-            .scratch
-            .opening_policies
-            .push_back((actor, OpeningPolicy::Cards(policies)));
-    }
 
     #[cfg(feature = "native-replay")]
     pub fn request_opening_policy_slots(

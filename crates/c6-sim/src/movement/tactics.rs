@@ -414,20 +414,6 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
-    /// Known plots touching unexplored terrain, indexed solely by this
-    /// observer's discovery bitset. This does not perform a path search.
-    pub fn observed_boundary(&mut self) -> impl Iterator<Item = PlotId> + '_ {
-        let g = self.state.board().geometry();
-        let boundary = self
-            .state
-            .players()
-            .get(self.actor)
-            .and_then(|p| self.scratch.frontiers.boundary(g, &p.discovered));
-        boundary
-            .into_iter()
-            .flat_map(|b| b.iter_ones())
-            .map(|i| PlotId::new(i as u32))
-    }
 
     /// A least-turn path through known land or water to a legal stop
     /// adjacent to an undiscovered hex. Empty if already on the frontier.

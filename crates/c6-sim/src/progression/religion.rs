@@ -6,9 +6,6 @@ pub mod benefits;
 pub mod conversion;
 pub(crate) mod guru;
 
-pub fn can_religious_heal(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> bool {
-    religious_healing(world, actor, unit).next().is_some()
-}
 
 /// Visible targets and HP restored, including a wounded healer itself.
 pub fn religious_healing(

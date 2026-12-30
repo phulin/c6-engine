@@ -110,23 +110,6 @@ impl crate::Leader {
 }
 
 impl Opinion {
-    pub const fn random_agenda(self) -> Option<crate::RandomAgenda> {
-        use crate::RandomAgenda::*;
-        Some(match self {
-            HighHappiness | LowHappiness => FunLoving,
-            HighIndustry | LowIndustry => Industrialist,
-            HighFaith | LowFaith => Devout,
-            SycophantGolden | SycophantDark => Sycophant,
-            SympathizerGolden | SympathizerDark => Sympathizer,
-            HighStandingArmy | LowStandingArmy => StandingArmy,
-            GreatPeopleLeading | GreatPeopleLagging => GreatPersonAdvocate,
-            TurtlerPeaceful | TurtlerConquest => Turtler,
-            Fleet => GreatWhiteFleet,
-            Exploitation => Exploitative,
-            Environment => Environmentalist,
-            _ => return None,
-        })
-    }
 
     /// XP2 Lord of Mines compares the lower cutoff as a float. Only
     /// the upper cutoff truncates and guarantees a place for rank one.

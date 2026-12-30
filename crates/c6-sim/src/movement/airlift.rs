@@ -152,12 +152,4 @@ impl Flight {
             && self.plan(world, actor, id, to, true).is_ok()
     }
 
-    pub fn listed(self, world: crate::World<'_>, actor: PlayerId, id: UnitId, to: PlotId) -> bool {
-        let s = world.state;
-        let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
-            return false;
-        };
-        self.can_land(world, actor, id, to)
-            && (self != Self::Airlift || self.field(world.rules, s, actor, to, Some(u.plot), true))
-    }
 }

@@ -18,9 +18,6 @@ impl Supply {
     pub fn available(self) -> i32 {
         (self.domestic - self.exported).max(0)
     }
-    pub fn provides_amenities(self) -> bool {
-        self.domestic > self.exported || self.imported > 0
-    }
 }
 
 /// Amani copies only while established in a city belonging to an eligible

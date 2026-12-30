@@ -28,10 +28,6 @@ pub fn food_threshold_at_speed(pop: u16, speed: c6_rules::GameSpeed) -> i32 {
     (speed.adjust_q8(q8) >> 8) * 100
 }
 
-/// Standard culture cost for the next cultural tile (in hundredths).
-pub fn border_culture_cost_hundredths(k: u16) -> i32 {
-    border_culture_cost_at_speed(k, c6_rules::GameSpeed::Standard)
-}
 
 /// City::Culture drops the fractional power term before speed scaling.
 pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {

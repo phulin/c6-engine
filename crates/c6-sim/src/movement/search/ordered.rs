@@ -155,20 +155,6 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
     queue.nodes.clear();
     queue.open.clear();
     let planning = q.planning();
-    #[cfg(feature = "native-replay")]
-    let inspect = q.goal.is_some_and(|goal| {
-        std::env::var("C6_SEARCH")
-            .is_ok_and(|v| v == format!("{},{}", origin.plot.index(), goal.index()))
-    });
-    #[cfg(feature = "native-replay")]
-    if inspect {
-        eprintln!(
-            "search {:?} {:?} future={}",
-            origin.plot,
-            q.goal,
-            q.projection.is_some()
-        );
-    }
     s.visits.clear();
     if planning {
         s.visits.push(Visit {
@@ -201,16 +187,6 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 end = queue.nodes[end.parent as usize];
             }
             s.results.reverse();
-            #[cfg(feature = "native-replay")]
-            if inspect {
-                eprintln!(
-                    "route {:?}",
-                    s.results
-                        .iter()
-                        .map(|p| (p.plot.index(), p.turn + 1, p.remaining.q8()))
-                        .collect::<Vec<_>>()
-                );
-            }
             return true;
         }
         // The planner lists stops when removed from the weighted open
@@ -378,17 +354,6 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         }
                         return;
                     }
-                    #[cfg(feature = "native-replay")]
-                    if inspect {
-                        eprintln!(
-                            "add {} {} {} {} {}",
-                            at.plot.index(),
-                            at.turn + 1,
-                            child.at.remaining.q8(),
-                            child.known,
-                            child.total
-                        );
-                    }
                     *slot = (s.generation, queue.push(child));
                     if !PROBE
                         && (!planning || mode.policy.exploring())
@@ -398,17 +363,6 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         let mut partial = child;
                         partial.known = add(known, at.remaining.q8().saturating_mul(1000));
                         partial.at.remaining = Mp::ZERO;
-                        #[cfg(feature = "native-replay")]
-                        if inspect {
-                            eprintln!(
-                                "add {} {} {} {} {}",
-                                at.plot.index(),
-                                at.turn + 1,
-                                partial.at.remaining.q8(),
-                                partial.known,
-                                partial.total
-                            );
-                        }
                         queue.push(partial);
                     }
                 },

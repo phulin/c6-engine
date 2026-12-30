@@ -3,16 +3,6 @@ use super::*;
 use c6_core::UnitKind;
 use c6_rules::AbilityTags as Tags;
 
-/// Health damage penalty: up to `-10` CS linearly with missing HP.
-#[inline]
-pub fn health_penalty(hp: i16, max_hp: i16) -> i32 {
-    if hp >= max_hp || max_hp <= 0 {
-        return 0;
-    }
-    let missing = (max_hp - hp).max(0) as i32;
-    let pct_damaged = (missing * 100) / max_hp as i32;
-    -(pct_damaged / 10)
-}
 
 /// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
 fn count_adjacent_allies(

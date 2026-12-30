@@ -69,13 +69,6 @@ impl Rng {
         }
     }
 
-    /// Inclusive integer in `low..=high`.
-    #[inline]
-    pub fn range_inclusive(&mut self, low: i32, high: i32) -> i32 {
-        debug_assert!(low <= high);
-        let span = (high as i64 - low as i64 + 1) as u32;
-        low + self.below(span) as i32
-    }
 
     #[inline]
     pub fn shuffle<T>(&mut self, slice: &mut [T]) {
