@@ -11,7 +11,6 @@ enum Influence {
     RangedExposure,
 }
 
-#[cfg(feature = "native-replay")]
 impl CivilianDanger {
     pub(crate) fn extend_capture(&mut self, q: &mut SpatialQueries<'_>) {
         let mut current = Vec::new();

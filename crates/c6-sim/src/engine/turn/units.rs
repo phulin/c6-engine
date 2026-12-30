@@ -273,15 +273,15 @@ impl Simulator {
             // Standard 44, 284097. Closing automation sees the
             // route through the archer's vacated post. Keep the
             // activation threats as well (Standard 43, 143946).
-            #[cfg(feature = "native-replay")]
             if avoid_capture
                 && !*surveyed
-                && let Some((owner, initial)) = &mut self.initial_danger
-                && *owner == actor
+                && self.state.active_player() == actor
+                && let Some(mut initial) = self.state.initial_danger.take()
             {
                 let mut q =
                     movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
                 initial.extend_capture(&mut q);
+                self.state.initial_danger = Some(initial);
                 *surveyed = true;
             }
             let projection = if returning || retry || avoid_capture {
@@ -358,14 +358,9 @@ impl Simulator {
     }
 
     fn automation_after_orders(&self, actor: PlayerId) -> bool {
-        // With an external AI, its recorded orders arrive after activation.
-        // Stock matches own their automation and can continue immediately.
-        #[cfg(feature = "native-replay")]
-        if self.external_ai {
-            return true;
-        }
         let p = self.state.players().get(actor).unwrap();
-        p.human_difficulty.is_some()
+        self.state.external_controller(actor)
+            || p.human_difficulty.is_some()
             || matches!(
                 p.kind,
                 crate::state::PlayerKind::Barbarian | crate::state::PlayerKind::CityState
@@ -613,9 +608,8 @@ fn computer_fortification_waits_for_the_order_after_restoring_moves() {
     let u = sim.state.units().get(unit).unwrap();
     assert!(!u.is_waiting() && u.has_pending_operation());
     assert_eq!(u.standing_order, StandingOrder::QueuedFortify);
-    #[cfg(feature = "native-replay")]
     {
-        sim.external_ai = true;
+        sim.world_mut().set_external_controller(actor, true);
     }
     sim.activate_units(actor);
     sim.resume_orders(actor);
@@ -745,9 +739,8 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
         allow_attack: false,
     };
     assert_eq!(sim.state.units().get(unit).unwrap().standing_order, held);
-    #[cfg(feature = "native-replay")]
     {
-        sim.external_ai = true;
+        sim.world_mut().set_external_controller(actor, true);
         sim.activate_units(actor);
         sim.resume_orders(actor);
         let u = sim.state.units().get(unit).unwrap();

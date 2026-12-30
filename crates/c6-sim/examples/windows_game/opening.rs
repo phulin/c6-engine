@@ -53,6 +53,9 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    for i in 0..17 {
+        w.set_external_controller(c6_core::PlayerId::new(i), true);
+    }
     let plots = frame["plots"].as_array().unwrap();
     assert_eq!(plots.len(), 3404);
     let mut regions = vec![];
@@ -164,7 +167,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             )
         })
         .collect();
-    Simulator::from_recorded_map(state, cfg, setup, &starts, rng).unwrap()
+    Simulator::from_map(state, cfg, setup, &starts, rng).unwrap()
 }
 
 pub fn validate(header: &Value, frame: &Value) -> Result<(), String> {

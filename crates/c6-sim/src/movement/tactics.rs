@@ -31,7 +31,7 @@ pub struct AttackPosition {
 }
 
 /// Threats assessed at activation, including positions held by defenders.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CivilianDanger {
     pub levels: Vec<u16>,
     guarded: Vec<PlotId>,

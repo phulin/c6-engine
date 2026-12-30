@@ -193,7 +193,33 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_active_player(&mut self, player: PlayerId) {
+        if self.state.active_player != player {
+            self.state.initial_danger = None;
+        }
         self.state.active_player = player;
+    }
+
+    /// External controllers supply orders after readiness, before automation.
+    pub fn set_external_controller(&mut self, actor: PlayerId, external: bool) {
+        if external {
+            self.state.external_controllers.insert(actor.index());
+        } else {
+            self.state.external_controllers.remove(actor.index());
+        }
+    }
+
+    pub(crate) fn offer_choice(&mut self, choice: super::PendingChoice) {
+        use super::PendingChoice::*;
+        let actor = match choice {
+            Technology(p) | Civic(p, _) | Policies(p) => p,
+        };
+        if self.state.external_controller(actor) && actor != self.state.active_player() {
+            self.state.pending_choices.push(choice);
+        }
+    }
+
+    pub(crate) fn close_choices(&mut self) {
+        self.state.pending_choices.clear();
     }
 
     pub fn set_phase(&mut self, phase: Phase) {

@@ -349,13 +349,12 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
     assert_eq!(recorded.state(), uninterrupted.state());
 }
 
-#[cfg(feature = "native-replay")]
 #[test]
-fn recorded_research_choice_requires_an_immediate_technology_completion() {
+fn off_turn_research_choice_requires_an_immediate_technology_completion() {
     use crate::{Command, CommandError, ProgressionOrder, progression};
 
     let mut sim = Simulator::from_snapshot(duel());
-    sim.external_ai = true;
+    sim.world_mut().set_external_controller(CHINA, true);
     let choose = |tech| Command::Progression(ProgressionOrder::ChooseTech { tech });
     let next = choose(TechKind::AnimalHusbandry);
     let mut w = sim.world_mut();
@@ -379,7 +378,6 @@ fn recorded_research_choice_requires_an_immediate_technology_completion() {
     );
 }
 
-#[cfg(feature = "native-replay")]
 #[test]
 fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     use crate::{
@@ -387,14 +385,14 @@ fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     };
     let mut sim = Simulator::from_snapshot(duel());
     let minor = c6_core::PlayerId::new(2);
-    sim.external_ai = true;
+    sim.world_mut().set_external_controller(minor, true);
     let mut w = sim.world_mut();
     w.set_turn(2);
     progression::grant_civic(&mut w, minor, CivicKind::CodeOfLaws);
     w.player_mut(minor)
         .unwrap()
         .set_current_civic(Some(CivicKind::ForeignTrade));
-    w.runtime_mut().civic_choices.clear();
+    w.close_choices();
     progression::grant_civic(&mut w, minor, CivicKind::PoliticalPhilosophy);
     let vote = |report| {
         Command::Progression(ProgressionOrder::QueueCivic {
@@ -423,21 +421,23 @@ fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     );
 }
 
-#[cfg(feature = "native-replay")]
 #[test]
-fn recorded_government_review_requires_an_immediate_civic_completion() {
+fn off_turn_government_review_requires_an_immediate_civic_completion() {
     use crate::{Command, CommandError, ProgressionOrder, progression};
 
     let r = stock_rules();
     let mut sim = Simulator::from_snapshot(duel());
     sim.world_mut().set_turn(2);
+    sim.world_mut().set_external_controller(CHINA, true);
     progression::grant_civic(&mut sim.world_mut(), CHINA, CivicKind::PoliticalPhilosophy);
+    sim.world_mut().set_external_controller(CHINA, false);
     let adopt = |government| Command::Progression(ProgressionOrder::SetGovernment { government });
     assert_eq!(
         sim.validate(CHINA, &adopt(GovernmentKind::Autocracy)),
         Err(CommandError::NotActivePlayer)
     );
-    sim.external_ai = true;
+    sim.world_mut().set_external_controller(CHINA, true);
+    sim = Simulator::from_snapshot(sim.snapshot());
     assert_eq!(
         sim.validate(CHINA, &Command::EndTurn),
         Err(CommandError::NotActivePlayer)

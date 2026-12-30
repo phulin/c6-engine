@@ -473,18 +473,12 @@ impl Simulator {
         // City-states also keep this snapshot. In Standard 45, 253132,
         // an archer reveals a scout after activation. The builder at
         // 253153 still walks into its reach.
-        #[cfg(feature = "native-replay")]
-        if self.external_ai {
-            self.initial_danger = matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
-                .then(|| {
-                    let mut q = crate::movement::SpatialQueries::new(
-                        self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                    );
-                    (actor, q.civilian_danger())
-                });
+        if self.state.external_controller(actor)
+            && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
+        {
+            let mut q =
+                crate::movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
+            self.state.initial_danger = Some(Box::new(q.civilian_danger()));
         }
         self.resume_orders(actor);
 

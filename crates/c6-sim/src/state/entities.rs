@@ -41,6 +41,15 @@ pub enum Phase {
     OrdersComplete,
 }
 
+/// Optional responses to a discovery during another seat's order. The
+/// next committed order closes the window, including when it is a reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PendingChoice {
+    Technology(PlayerId),
+    Civic(PlayerId, CivicKind),
+    Policies(PlayerId),
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VictoryKind {

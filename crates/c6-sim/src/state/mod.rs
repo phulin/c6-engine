@@ -46,8 +46,8 @@ pub use board::{Board, RememberedPlot, WonderSite};
 pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
     AgeProgress, Anarchy, Arsenal, BarbarianCamp, CitizenFocus, City, District, NalandaReward,
-    Phase, Player, PlayerKind, ProductionItem, ProductionOrder, Religion, SpaceProgress,
-    StandingOrder, TradeRoute, Unit, Victory, VictoryKind, YieldMask,
+    PendingChoice, Phase, Player, PlayerKind, ProductionItem, ProductionOrder, Religion,
+    SpaceProgress, StandingOrder, TradeRoute, Unit, Victory, VictoryKind, YieldMask,
 };
 pub use game::{GameState, MomentKey, PendingCapture};
 pub use world_mut::{TeamSetupError, WorldMut};

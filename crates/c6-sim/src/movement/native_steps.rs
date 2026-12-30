@@ -1452,7 +1452,6 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 
 // Standard 44, 284097. The archer moves before the builder's pending
 // order runs. A horseman can now reach one tile beyond that post.
-#[cfg(feature = "native-replay")]
 #[test]
 fn closing_capture_risk_extends_beyond_a_vacated_guard() {
     let r = stock_rules();
@@ -1548,7 +1547,6 @@ fn a_vacated_post_protects_only_the_requested_destination() {
         )
         .is_none()
     );
-    #[cfg(feature = "native-replay")]
     {
         let mut closing = initial.clone();
         closing.extend_capture(&mut q);

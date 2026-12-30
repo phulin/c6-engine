@@ -66,12 +66,6 @@ pub struct SimRuntime {
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
     pub(crate) trace: Option<Vec<crate::Observation>>,
-    #[cfg(feature = "native-replay")]
-    pub(crate) tech_choices: c6_core::BitMask64,
-    #[cfg(feature = "native-replay")]
-    pub(crate) civic_choices: Vec<(PlayerId, c6_core::CivicKind)>,
-    #[cfg(feature = "native-replay")]
-    pub(crate) policy_choices: c6_core::BitMask64,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
     /// Built by the first movement query, then updated on each plot edit.

@@ -8,37 +8,37 @@ use progression::works;
 
 impl Simulator {
     // Only the preceding order can open an off-turn research or policy choice.
-    fn may_interrupt(&self, actor: PlayerId, command: &Command) -> bool {
-        #[cfg(feature = "native-replay")]
-        if self.external_ai
+    fn can_respond(&self, actor: PlayerId, command: &Command) -> bool {
+        if self.state.external_controller(actor)
             && let Command::Progression(order) = command
             && let Some(p) = self.state.players().get(actor)
             && p.human_difficulty.is_none()
         {
             use super::ProgressionOrder;
 
-            let choices = &self.runtime;
+            use crate::state::PendingChoice::*;
+            let choices = self.state.pending_choices();
             return match order {
                 // A defensive kill can finish Bronze Working by eureka.
                 // XP2 chooses the next technology during combat (Standard 46, 115315).
                 ProgressionOrder::ChooseTech { .. } => {
                     p.current_tech.is_none()
-                        && choices.tech_choices.contains(actor.index())
+                        && choices.contains(&Technology(actor))
                 }
                 ProgressionOrder::QueueCivic {
                     mode: super::ResearchMode::CivicCompletion { report },
                     ..
                 } => p.research_reports.get(*report).is_some_and(|signal| {
                     matches!(signal.completion, crate::state::reports::ResearchCompletion::Civic { player, civic }
-                        if player == actor && choices.civic_choices.contains(&(actor,civic)))
+                        if player == actor && choices.contains(&Civic(actor,civic)))
                 }),
                 ProgressionOrder::SetGovernment { .. } => {
                     progression::government::needs_review(&self.state, p)
-                        && choices.civic_choices.iter().any(|&(id,_)|id==actor)
+                        && choices.iter().any(|c|matches!(c,Civic(id,_) if *id==actor))
                 }
                 ProgressionOrder::SetPolicies { .. } | ProgressionOrder::EditPolicySlots { .. } => {
                     p.policy_unlocked_this_turn
-                        && choices.policy_choices.contains(actor.index())
+                        && choices.contains(&Policies(actor))
                 }
                 _ => false,
             };
@@ -66,7 +66,7 @@ impl Dispatch<'_> {
             }
             return Err(CommandError::GameFinished);
         }
-        if sim.state.active_player() != actor && !sim.may_interrupt(actor, command) {
+        if sim.state.active_player() != actor && !sim.can_respond(actor, command) {
             return Err(CommandError::NotActivePlayer);
         }
         let player = sim

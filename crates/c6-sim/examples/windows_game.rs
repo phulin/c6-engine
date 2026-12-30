@@ -2168,7 +2168,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                         game.orders
                     ));
                 }
-                game.sim.replay_choice(num(&d[3]).try_into().unwrap());
+                game.sim.world_mut().gameplay_rng().below(num(&d[3]));
                 game.ai += 1;
             }
         }

@@ -33,7 +33,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 404;
+pub const SNAPSHOT_VERSION: u32 = 405;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +252,9 @@ pub struct GameState {
     pub(in crate::state) active_player: PlayerId,
     pub(in crate::state) revived_this_turn: BitMask64,
     pub(in crate::state) phase: Phase,
+    pub(in crate::state) external_controllers: BitMask64,
+    pub(in crate::state) pending_choices: Vec<super::PendingChoice>,
+    pub(crate) initial_danger: Option<Box<crate::movement::CivilianDanger>>,
     #[serde(default)]
     pub(in crate::state) pending_capture: Option<PendingCapture>,
     pub(in crate::state) victory: Option<Victory>,
@@ -393,6 +396,9 @@ impl GameState {
             active_player: PlayerId::new(0),
             revived_this_turn: BitMask64::EMPTY,
             phase: Phase::Decisions,
+            external_controllers: Default::default(),
+            pending_choices: Vec::new(),
+            initial_danger: None,
             pending_capture: None,
             victory: None,
             victory_options: crate::state::VictoryOptions::default(),
@@ -566,6 +572,14 @@ impl GameState {
     }
 
     #[inline]
+    pub fn external_controller(&self, actor: PlayerId) -> bool {
+        self.external_controllers.contains(actor.index())
+    }
+
+    pub fn pending_choices(&self) -> &[super::PendingChoice] {
+        &self.pending_choices
+    }
+
     pub fn phase(&self) -> Phase {
         self.phase
     }

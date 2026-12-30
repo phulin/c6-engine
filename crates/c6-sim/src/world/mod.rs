@@ -479,8 +479,7 @@ fn populate(
     }
 }
 
-#[cfg(feature = "native-replay")]
-pub(crate) fn populate_recording(
+pub(crate) fn populate_map(
     world: &mut crate::WorldMut<'_>,
     cfg: MatchConfig,
     setup: StockSetup<'_>,

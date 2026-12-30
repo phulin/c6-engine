@@ -77,10 +77,6 @@ pub struct Simulator {
     state: GameState,
     runtime: SimRuntime,
     reconciled: bool,
-    #[cfg(feature = "native-replay")]
-    external_ai: bool,
-    #[cfg(feature = "native-replay")]
-    initial_danger: Option<(PlayerId, crate::movement::CivilianDanger)>,
 }
 
 impl Simulator {
@@ -109,10 +105,8 @@ impl Simulator {
         Ok(sim)
     }
 
-    /// Initialize the stock seats on a recorded turn-one map. Only the
-    /// pre-activation opening can set the synchronized random stream.
-    #[cfg(feature = "native-replay")]
-    pub fn from_recorded_map(
+    /// Populate a custom map and start the first activation.
+    pub fn from_map(
         mut state: GameState,
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
@@ -122,22 +116,14 @@ impl Simulator {
         state.content = cfg.content;
         let mut context = SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        crate::world::populate_recording(&mut world, cfg, setup, starts)?;
+        crate::world::populate_map(&mut world, cfg, setup, starts)?;
         if world.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut world);
         }
         *world.gameplay_rng() = opening_rng;
         let mut sim = Self::from_scenario(state);
-        sim.external_ai = true;
         sim.initialize_match();
         Ok(sim)
-    }
-
-    /// Replay the native AI’s random choices.
-    /// Advance normally, with no way to load a later seed or skip to a count.
-    #[cfg(feature = "native-replay")]
-    pub fn replay_choice(&mut self, bound: u16) -> u32 {
-        self.world_mut().gameplay_rng().below(u32::from(bound))
     }
 
     #[cfg(feature = "native-replay")]
@@ -207,10 +193,6 @@ impl Simulator {
             state,
             runtime,
             reconciled: false,
-            #[cfg(feature = "native-replay")]
-            external_ai: false,
-            #[cfg(feature = "native-replay")]
-            initial_danger: None,
         }
     }
 

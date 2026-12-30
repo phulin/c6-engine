@@ -303,13 +303,12 @@ impl Simulator {
             movement::search::move_to(self.rules, &self.state, &mut self.runtime, cursor, goal)
         } else {
             query = movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
-            #[cfg(feature = "native-replay")]
             let initial = self
+                .state
                 .initial_danger
                 .as_ref()
-                .filter(|(p, _)| *p == actor && order.avoids_capture())
-                .map(|(_, risk)| risk.for_goal(goal));
-            #[cfg(feature = "native-replay")]
+                .filter(|_| self.state.active_player() == actor && order.avoids_capture())
+                .map(|risk| risk.for_goal(goal));
             let order = initial
                 .as_deref()
                 .map_or(order, |levels| order.avoiding(levels));

@@ -308,8 +308,7 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
             }),
         );
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
-        #[cfg(feature = "native-replay")]
-        w.runtime_mut().policy_choices.insert(actor.index());
+        w.offer_choice(crate::state::PendingChoice::Policies(actor));
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);
     } else {
@@ -360,8 +359,7 @@ fn enact(
     let tier = w.rules().government(gov).tier;
     super::ages::record(w, actor, super::ages::Moment::GovernmentTier(tier));
     super::boosts::government(w, actor, tier);
-    #[cfg(feature = "native-replay")]
-    w.runtime_mut().policy_choices.insert(actor.index());
+    w.offer_choice(crate::state::PendingChoice::Policies(actor));
 }
 
 pub(crate) struct Layout {
@@ -454,8 +452,7 @@ impl Layout {
             if !lost_slot {
                 p.policy_unlocked_this_turn = true;
             } else if gov.is_some() {
-                #[cfg(feature = "native-replay")]
-                w.runtime_mut().policy_choices.insert(actor.index());
+                w.offer_choice(crate::state::PendingChoice::Policies(actor));
             }
         }
         crate::movement::borders::policies(w, actor);

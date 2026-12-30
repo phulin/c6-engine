@@ -118,13 +118,9 @@ impl<'a> Dispatch<'a> {
             return None;
         };
         sim.runtime.changes = Default::default();
+        sim.world_mut().close_choices();
         #[cfg(feature = "native-replay")]
-        {
-            sim.runtime.tech_choices = Default::default();
-            sim.runtime.policy_choices = Default::default();
-            sim.runtime.civic_choices.clear();
-            sim.runtime.scratch.spawn_draws.clear();
-        }
+        sim.runtime.scratch.spawn_draws.clear();
         if let Some(cursor) = cursor {
             *sim.world_mut().gameplay_rng() = cursor;
         }

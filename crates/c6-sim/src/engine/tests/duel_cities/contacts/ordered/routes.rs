@@ -1432,12 +1432,11 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     assert_eq!(advance(&mut sim, Policy::projected(false, true)), stop);
 }
 
-#[cfg(feature = "native-replay")]
 #[test]
 fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     let r = stock_rules();
     let (mut sim, goal) = field();
-    sim.external_ai = true;
+    sim.world_mut().set_external_controller(MOHENJO, true);
     let start = shift(goal, -1);
     let look = sim
         .state
