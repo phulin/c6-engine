@@ -27,7 +27,7 @@ impl WorldMut<'_> {
             district.outer_hp = outer_hp;
             district.outer_max_hp = outer_max_hp;
             let host = district.city;
-            self.state.refresh_city(host);
+            self.state.touch_city(host);
         }
     }
 

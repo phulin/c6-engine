@@ -5,11 +5,6 @@ use crate::state::congress::{
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::CompetitionKind;
 impl WorldMut<'_> {
-    fn congress_written(&mut self) {
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_bonuses();
-    }
-
     pub fn set_emergency_objective_and_key(
         &mut self,
         index: usize,
@@ -19,7 +14,7 @@ impl WorldMut<'_> {
         let e = &mut self.state.congress.emergencies[index];
         e.key = key;
         e.objective = objective;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
     pub fn score_armed_emergency(&mut self, actor: PlayerId, target: PlayerId) {
         for e in &mut self.state.congress.emergencies {
@@ -31,48 +26,44 @@ impl WorldMut<'_> {
                 p.score = p.score.saturating_add(5);
             }
         }
-        self.congress_written();
     }
     pub fn set_congress_agenda(&mut self, agenda: Vec<Issue>) {
         self.state.congress.agenda = agenda;
-        self.congress_written();
     }
     pub fn set_congress_next_session(&mut self, turn: u32) {
         self.state.congress.next_session = turn;
-        self.congress_written();
     }
     pub fn set_congress_last_special_session(&mut self, turn: Option<u32>) {
         self.state.congress.last_special_session = turn;
-        self.congress_written();
     }
     pub fn clear_congress_resolutions(&mut self) {
         self.state.congress.resolutions.clear();
-        self.congress_written();
+        self.runtime.changes.supply_changed = true;
+        self.state.refresh_trade_terms();
     }
     pub fn set_congress_resolutions(&mut self, values: Vec<Resolution>) {
         self.state.congress.resolutions = values;
-        self.congress_written();
+        self.runtime.changes.supply_changed = true;
+        self.state.refresh_trade_terms();
     }
 
     pub fn add_competition_entrant_at(&mut self, index: usize, entrant: Entrant) {
         self.state.congress.competitions[index]
             .entrants
             .push(entrant);
-        self.congress_written();
     }
     pub fn set_competition_stage_at(&mut self, index: usize, stage: Stage) {
         self.state.congress.competitions[index].stage = stage;
-        self.congress_written();
     }
     pub fn add_emergency_entrant_at(&mut self, index: usize, entrant: Entrant) {
         self.state.congress.emergencies[index]
             .entrants
             .push(entrant);
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
     pub fn set_emergency_key_at(&mut self, index: usize, key: EmergencyKey) {
         self.state.congress.emergencies[index].key = key;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn set_emergency_progress(&mut self, key: EmergencyKey, progress: u8) {
@@ -83,45 +74,39 @@ impl WorldMut<'_> {
             .find(|e| e.key == key)
             .unwrap()
             .progress = progress;
-        self.congress_written();
     }
 
     pub fn set_emergencies(&mut self, values: Vec<Emergency>) {
         self.state.congress.emergencies = values;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
     pub fn push_emergencies(&mut self, values: impl IntoIterator<Item = Emergency>) {
         self.state.congress.emergencies.extend(values);
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn set_congress_wants_meeting(&mut self, player: PlayerId, wants: bool) {
         self.state.congress.delegate_mut(player).wants_meeting = wants;
-        self.congress_written();
     }
 
     pub fn mark_congress_considered(&mut self, player: PlayerId, turn: u32) {
         self.state.congress.delegate_mut(player).considered = Some(turn);
-        self.congress_written();
     }
 
     pub fn submit_congress_turn(&mut self, player: PlayerId, turn: u32, in_session: bool) {
         let d = self.state.congress.delegate_mut(player);
         d.completed = Some(turn);
         d.submitted = in_session;
-        self.congress_written();
     }
 
     pub fn mark_emergency_review(&mut self, player: PlayerId, turn: u32) {
         self.state.congress.delegate_mut(player).review_notice = Some(turn);
-        self.congress_written();
     }
 
     pub fn set_entering_diplomatic_favor(&mut self, balances: &[(PlayerId, i32)]) {
         for &(id, favor) in balances {
             self.state.congress.delegate_mut(id).entering_favor = favor;
         }
-        self.congress_written();
     }
 
     pub fn cast_congress_ballot(&mut self, player: PlayerId, vote: Vote, turn: u32) {
@@ -131,23 +116,22 @@ impl WorldMut<'_> {
             d.submitted = true;
             d.completed = Some(turn);
         }
-        self.congress_written();
     }
 
     pub fn set_congress_ballot(&mut self, player: PlayerId, vote: Vote) {
         self.state.congress.set_ballot(player, vote);
-        self.congress_written();
     }
 
     pub fn take_congress_ballots(&mut self) -> Vec<(PlayerId, Vote)> {
         let ballots = std::mem::take(&mut self.state.congress.ballots);
-        self.congress_written();
+
         ballots
     }
 
     pub fn take_congress_resolutions(&mut self) -> Vec<Resolution> {
         let out = std::mem::take(&mut self.state.congress.resolutions);
-        self.congress_written();
+        self.runtime.changes.supply_changed = true;
+        self.state.refresh_trade_terms();
         out
     }
 
@@ -158,7 +142,7 @@ impl WorldMut<'_> {
             d.submitted = false;
         }
         let agenda = std::mem::take(&mut c.agenda);
-        self.congress_written();
+
         agenda
     }
 
@@ -177,12 +161,10 @@ impl WorldMut<'_> {
         c.decided_proposals.retain(|(_, key)| active.contains(key));
         c.next_session = turn + interval;
         c.agenda = agenda;
-        self.congress_written();
     }
 
     pub fn set_congress_luxury_targets(&mut self, kinds: Vec<ResourceKind>) {
         self.state.congress.luxury_targets = Some(kinds);
-        self.congress_written();
     }
 
     pub fn record_congress_resolution(
@@ -192,12 +174,12 @@ impl WorldMut<'_> {
         ballots: &[(PlayerId, Vote)],
     ) {
         self.state.congress.record_decision(turn, winner, ballots);
-        self.congress_written();
     }
 
     pub fn add_congress_resolution(&mut self, resolution: Resolution) {
         self.state.congress.resolutions.push(resolution);
-        self.congress_written();
+        self.runtime.changes.supply_changed = true;
+        self.state.refresh_trade_terms();
     }
 
     pub fn clear_congress_holy_majority(&mut self, plot: PlotId) {
@@ -205,7 +187,6 @@ impl WorldMut<'_> {
             .congress
             .last_holy_majorities
             .retain(|e| e.0 != plot);
-        self.congress_written();
     }
 
     pub fn record_congress_holy_majority(&mut self, plot: PlotId, religion: c6_core::ReligionId) {
@@ -217,12 +198,10 @@ impl WorldMut<'_> {
             .congress
             .last_holy_majorities
             .push((plot, religion));
-        self.congress_written();
     }
 
     pub fn add_congress_agenda_issue(&mut self, issue: Issue) {
         self.state.congress.agenda.push(issue);
-        self.congress_written();
     }
 
     pub fn score_competition(&mut self, actor: PlayerId, kind: CompetitionKind, points: i32) {
@@ -242,12 +221,10 @@ impl WorldMut<'_> {
             return;
         };
         entrant.score = entrant.score.saturating_add(points);
-        self.congress_written();
     }
 
     pub fn propose_competition(&mut self, competition: Competition) {
         self.state.congress.competitions.push(competition);
-        self.congress_written();
     }
 
     pub fn resolve_competition(
@@ -273,19 +250,16 @@ impl WorldMut<'_> {
             event.stage = Stage::Rejected;
             event.end = event.start;
         }
-        self.congress_written();
     }
 
     pub fn remove_player_from_competitions(&mut self, player: PlayerId) {
         for event in &mut self.state.congress.competitions {
             event.entrants.retain(|e| e.player != player);
         }
-        self.congress_written();
     }
 
     pub fn remove_competition(&mut self, kind: CompetitionKind) {
         self.state.congress.competitions.retain(|e| e.kind != kind);
-        self.congress_written();
     }
 
     pub fn replace_competition(&mut self, competition: Competition) {
@@ -297,7 +271,6 @@ impl WorldMut<'_> {
             .find(|e| e.kind == competition.kind)
             .unwrap();
         *event = competition;
-        self.congress_written();
     }
 
     pub fn set_competition_stage(&mut self, kind: CompetitionKind, stage: Stage) {
@@ -308,7 +281,6 @@ impl WorldMut<'_> {
             .find(|e| e.kind == kind)
             .unwrap()
             .stage = stage;
-        self.congress_written();
     }
 
     pub fn reject_competition(&mut self, kind: CompetitionKind) {
@@ -321,12 +293,11 @@ impl WorldMut<'_> {
             .unwrap();
         event.stage = Stage::Rejected;
         event.end = event.start;
-        self.congress_written();
     }
 
     pub fn propose_emergency(&mut self, emergency: Emergency) {
         self.state.congress.emergencies.push(emergency);
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn reject_invalid_emergencies(&mut self, invalid: &[usize]) {
@@ -348,12 +319,10 @@ impl WorldMut<'_> {
             });
             self.state.congress.decided_proposals.extend(moved);
         }
-        self.congress_written();
     }
 
     pub fn submit_emergency_discussion(&mut self, player: PlayerId, key: EmergencyKey) {
         self.state.congress.proposals.push((player, key));
-        self.congress_written();
     }
 
     pub fn prune_duplicate_emergency_proposals(&mut self) {
@@ -366,7 +335,6 @@ impl WorldMut<'_> {
                 true
             }
         });
-        self.congress_written();
     }
 
     pub fn open_emergency_session(&mut self, key: EmergencyKey, entrants: Vec<Entrant>, turn: u32) {
@@ -379,7 +347,6 @@ impl WorldMut<'_> {
             .entrants = entrants;
         self.state.congress.agenda.push(Issue::Emergency(key));
         self.state.congress.last_special_session = Some(turn);
-        self.congress_written();
     }
 
     pub fn resolve_emergency(
@@ -415,7 +382,7 @@ impl WorldMut<'_> {
             e.stage = Stage::Rejected;
             e.end = e.start;
         }
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn remove_player_from_emergencies(&mut self, player: PlayerId) {
@@ -430,12 +397,12 @@ impl WorldMut<'_> {
                 e.end = e.start;
             }
         }
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn remove_emergency(&mut self, index: usize) -> Emergency {
         let removed = self.state.congress.emergencies.remove(index);
-        self.congress_written();
+        self.state.refresh_trade_terms();
         removed
     }
 
@@ -443,7 +410,7 @@ impl WorldMut<'_> {
         let e = &mut self.state.congress.emergencies[index];
         e.stage = Stage::Rejected;
         e.end = e.start;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn activate_emergency(&mut self, index: usize, objective: Option<PlotId>) {
@@ -451,7 +418,7 @@ impl WorldMut<'_> {
         e.stage = Stage::Active;
         e.objective = objective;
         e.success = false;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn complete_emergency(&mut self, index: usize, turn: u32, success: bool) {
@@ -459,7 +426,7 @@ impl WorldMut<'_> {
         e.stage = Stage::Completed;
         e.end = turn.saturating_sub(1);
         e.success = success;
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 
     pub fn apply_emergency_progress(
@@ -479,7 +446,6 @@ impl WorldMut<'_> {
             let p = &mut self.state.congress.emergencies[i].entrants[j];
             p.score = p.score.saturating_add(n);
         }
-        self.congress_written();
     }
 
     pub fn award_aid_emergency_scores(
@@ -506,7 +472,6 @@ impl WorldMut<'_> {
                     .saturating_add(per_turn * duration as i32);
             }
         }
-        self.congress_written();
     }
 
     pub fn mark_conquest_emergency_success(&mut self, previous: PlayerId, plot: PlotId) {
@@ -524,7 +489,6 @@ impl WorldMut<'_> {
                 e.success = true;
             }
         }
-        self.congress_written();
     }
 
     pub fn mark_liberation_emergency_success(&mut self, plot: PlotId) {
@@ -536,11 +500,10 @@ impl WorldMut<'_> {
                 e.success = true;
             }
         }
-        self.congress_written();
     }
 
     pub fn add_emergency_reward(&mut self, reward: EmergencyReward) {
         self.state.congress.emergency_rewards.push(reward);
-        self.congress_written();
+        self.state.refresh_trade_terms();
     }
 }

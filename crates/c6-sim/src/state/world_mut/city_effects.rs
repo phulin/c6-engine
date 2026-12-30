@@ -73,12 +73,12 @@ impl WorldMut<'_> {
         for slot in &mut c.construction_rounding.wonders[start as usize..=end as usize] {
             *slot += ticks;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn adjust_military_rounding(&mut self, id: CityId, ticks: i32) {
         let c = self.state.cities.get_mut(id).unwrap();
         c.construction_rounding.military += ticks;
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn adjust_construction_rounding(
         &mut self,
@@ -95,7 +95,7 @@ impl WorldMut<'_> {
             &mut data.buildings
         };
         ConstructionRounding::record(rows, kind, ticks);
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn adjust_production_rounding(&mut self, id: CityId, channel: Channel, ticks: i32) {
         let c = self.state.cities.get_mut(id).unwrap();
@@ -104,7 +104,7 @@ impl WorldMut<'_> {
             Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
             _ => c.project_rounding.all += ticks,
         };
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn grant_extra_district(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
@@ -132,13 +132,13 @@ impl WorldMut<'_> {
     pub(crate) fn increase_orbital_speed(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
         c.orbital_speed = c.orbital_speed.saturating_add(1);
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn build_terrestrial_laser(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
         c.terrestrial_lasers = c.terrestrial_lasers.saturating_add(1);
         c.refresh_power_demand(self.rules);
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn accumulate_city_pressure(&mut self, id: CityId, actor: PlayerId, pressure: i64) {
         let c = self.state.cities.get_mut(id).unwrap();

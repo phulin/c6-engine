@@ -88,7 +88,7 @@ impl WorldMut<'_> {
     pub fn change_era_score(&mut self, player: PlayerId, delta: u32) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.era_score = p.facts.ages.era_score.saturating_add(delta);
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
@@ -106,7 +106,7 @@ impl WorldMut<'_> {
     pub fn set_era_score(&mut self, player: PlayerId, score: u32) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.era_score = score;
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
@@ -127,21 +127,21 @@ impl WorldMut<'_> {
     pub fn set_era_start_shift(&mut self, player: PlayerId, shift: i32) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.era_start_shift = shift;
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
     pub fn set_age_threshold_adjustment(&mut self, player: PlayerId, adjustment: i16) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.age_threshold_adjustment = adjustment;
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
     pub fn set_dedication_choices(&mut self, player: PlayerId, choices: u8) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.dedication_choices = choices;
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
@@ -156,7 +156,7 @@ impl WorldMut<'_> {
     pub fn snapshot_era_scores(&mut self, player: PlayerId) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.previous_scores = [p.facts.ages.scores(), p.facts.ages.previous_scores[0]];
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 
@@ -196,7 +196,7 @@ impl WorldMut<'_> {
     pub fn record_park_created(&mut self, player: PlayerId) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.has_created_park = true;
-            self.refresh_player_effects(player);
+            self.state.touch_player(player);
         }
     }
 }

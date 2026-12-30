@@ -682,7 +682,7 @@ impl WorldMut<'_> {
     pub fn set_governor_titles(&mut self, id: PlayerId, value: u8) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_governor_titles(value);
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
@@ -762,7 +762,7 @@ impl WorldMut<'_> {
     pub fn remember_government(&mut self, id: PlayerId, tier: u8, government: GovernmentKind) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.remember_government(tier, government);
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn set_policy_adjacency(
@@ -1067,13 +1067,13 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.religion_progress = value;
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn add_governor_titles(&mut self, id: PlayerId, count: u8) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_governor_titles(p.governor_titles.saturating_add(count));
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
 
@@ -1194,7 +1194,7 @@ impl WorldMut<'_> {
     pub fn consider_governors(&mut self, id: PlayerId) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.consider_governors();
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn clear_turn_reports(&mut self, id: PlayerId) {

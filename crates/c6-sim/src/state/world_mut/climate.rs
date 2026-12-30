@@ -13,12 +13,10 @@ impl WorldMut<'_> {
 
     pub fn set_climate_map_size(&mut self, size: Option<MapSize>) {
         self.state.climate.map_size = size;
-        self.state.refresh_climate();
     }
 
     pub fn set_climate_phase(&mut self, phase: u8) {
         self.state.climate.phase = phase;
-        self.state.refresh_climate();
     }
 
     pub fn advance_climate_phase(&mut self, phase: u8, turn: u32) {
@@ -29,7 +27,6 @@ impl WorldMut<'_> {
             c6_rules::disasters::Severity::Phase(phase),
             PlotId::NONE,
         ));
-        self.state.refresh_climate();
     }
 
     pub(crate) fn consume_fuel(
@@ -141,18 +138,16 @@ impl WorldMut<'_> {
 
     pub fn set_hazard_chances(&mut self, chances: crate::state::climate::HazardChances) {
         self.state.climate.hazard_chances = chances;
-        self.state.refresh_climate();
     }
 
     pub fn activate_volcano(&mut self, site: usize, turn: u32, activate: bool) {
         self.state.climate.disasters.volcanoes[site].active_since = activate.then_some(turn);
-        self.state.refresh_climate();
     }
 
     pub fn add_disaster_history(&mut self, record: Occurrence) -> usize {
         let index = self.state.climate.disasters.history.len();
         self.state.climate.disasters.history.push(record);
-        self.state.refresh_climate();
+
         index
     }
 
@@ -170,7 +165,6 @@ impl WorldMut<'_> {
             d.active_fires.push(d.history.len());
         }
         d.history.push(record);
-        self.state.refresh_climate();
     }
 
     pub fn update_disaster_indexes(&mut self, next: u32) {
@@ -208,20 +202,23 @@ impl WorldMut<'_> {
         c.project_emissions = 0;
         c.route_emissions = 0;
         c.unit_emissions = 0;
-        self.state.refresh_climate();
+        self.refresh_great_bath();
     }
 
     pub fn set_climate_modifier_percent(&mut self, percent: i32) {
         self.state.climate.modifier_percent = percent;
-        self.state.refresh_climate();
     }
     pub fn add_drought_record(&mut self, drought: Drought) {
+        let plots = drought.plots;
         self.state.climate.disasters.droughts.push(drought);
-        self.state.refresh_climate();
+        for p in plots {
+            if p.is_some() {
+                self.state.refresh_plot(p);
+            }
+        }
     }
     pub fn add_storm_record(&mut self, storm: Storm) {
         self.state.climate.disasters.storms.push(storm);
-        self.state.refresh_climate();
     }
 
     pub fn set_climate_fixture(
@@ -234,7 +231,6 @@ impl WorldMut<'_> {
         c.phase = phase;
         c.map_size = map_size;
         c.deforestation_points = deforestation_points;
-        self.state.refresh_climate();
     }
     pub fn set_climate_account_totals(
         &mut self,
@@ -247,7 +243,6 @@ impl WorldMut<'_> {
         a.current = current;
         a.previous = previous;
         a.captured = captured;
-        self.state.refresh_climate();
     }
     pub fn set_climate_totals(
         &mut self,
@@ -263,7 +258,6 @@ impl WorldMut<'_> {
         c.project_emissions = project;
         c.route_emissions = route;
         c.unit_emissions = unit;
-        self.state.refresh_climate();
     }
 
     pub fn start_drought(
@@ -279,7 +273,11 @@ impl WorldMut<'_> {
             active: true,
             plots,
         });
-        self.state.refresh_climate();
+        for p in plots {
+            if p.is_some() {
+                self.state.refresh_plot(p);
+            }
+        }
     }
 
     pub fn start_storm(&mut self, history: usize, center: PlotId, name: Option<(PlayerId, u8)>) {
@@ -290,17 +288,21 @@ impl WorldMut<'_> {
             affected: vec![],
             name,
         });
-        self.state.refresh_climate();
     }
 
     pub fn end_drought(&mut self, index: usize) {
         self.state.climate.disasters.droughts[index].active = false;
-        self.state.refresh_climate();
+        let plots = self.state.climate.disasters.droughts[index].plots;
+        for p in plots {
+            if p.is_some() {
+                self.state.refresh_plot(p);
+            }
+        }
     }
 
     pub fn take_storm_affected(&mut self, index: usize) -> Vec<PlotId> {
         let plots = std::mem::take(&mut self.state.climate.disasters.storms[index].affected);
-        self.state.refresh_climate();
+
         plots
     }
 
@@ -318,7 +320,18 @@ impl WorldMut<'_> {
         storm.turn_end_plots.push(record.current);
         storm.active = !last;
         storm.affected = affected;
-        self.state.refresh_climate();
+    }
+
+    fn refresh_great_bath(&mut self) {
+        if let Some(city) = self
+            .rules
+            .wonders
+            .iter()
+            .find(|w| w.prevents_floods)
+            .and_then(|w| self.state.operating_wonder_city(w.kind))
+        {
+            self.state.refresh_city(city);
+        }
     }
 
     pub fn record_event_count(
@@ -334,41 +347,36 @@ impl WorldMut<'_> {
             &mut d.volcanoes[site].eruptions
         };
         counts[severity.index()] += 1;
-        self.state.refresh_climate();
+        if river.is_some() {
+            self.refresh_great_bath();
+        }
     }
 
     pub fn expire_fires(&mut self, turn: u32) {
         let d = &mut self.state.climate.disasters;
         d.active_fires.retain(|&idx| d.history[idx].end_turn > turn);
-        self.state.refresh_climate();
     }
 
     pub fn set_carbon_account_current(&mut self, owner: PlayerId, current: i32) {
         self.state.climate.account_mut(owner).current = current;
-        self.state.refresh_climate();
     }
 
     pub fn set_carbon_account_captured(&mut self, owner: PlayerId, captured: i32) {
         self.state.climate.account_mut(owner).captured = captured;
-        self.state.refresh_climate();
     }
     pub fn add_carbon_fuel(&mut self, owner: PlayerId, fuel: Fuel) {
         self.state.climate.account_mut(owner).fuels.push(fuel);
-        self.state.refresh_climate();
     }
     pub fn add_melting_ice(&mut self, plot: PlotId, phase: u8) {
         self.state.climate.melting_ice.push((plot, phase));
-        self.state.refresh_climate();
     }
     pub fn set_reactor_ages(&mut self, age: u32) {
         for reactor in &mut self.state.climate.disasters.reactors {
             reactor.age = age;
         }
-        self.state.refresh_climate();
     }
     pub fn set_reactor_accident_turn(&mut self, site: usize, turn: Option<u32>) {
         self.state.climate.disasters.reactors[site].last_accident_turn = turn;
-        self.state.refresh_climate();
     }
     pub fn set_river_named(&mut self, id: u32, named: bool) {
         if let Some(river) = self
@@ -381,21 +389,17 @@ impl WorldMut<'_> {
         {
             river.named = named;
         }
-        self.state.refresh_climate();
     }
     pub fn set_all_volcanoes_named(&mut self, named: bool) {
         for volcano in &mut self.state.climate.disasters.volcanoes {
             volcano.named = named;
         }
-        self.state.refresh_climate();
     }
     pub fn set_volcanoes(&mut self, volcanoes: Vec<crate::state::disasters::Volcano>) {
         self.state.climate.disasters.volcanoes = volcanoes;
-        self.state.refresh_climate();
     }
 
     pub fn set_deforestation_points(&mut self, points: i32) {
         self.state.climate.deforestation_points = points;
-        self.state.refresh_climate();
     }
 }

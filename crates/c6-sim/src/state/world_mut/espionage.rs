@@ -396,7 +396,7 @@ impl WorldMut<'_> {
         let old = std::mem::replace(slot, agent);
         player.place_spy_instance(index, old.map_or(0, |a| a.promotions.count()));
         self.spy_placement(owner, index as u16, old, false);
-        self.refresh_player_effects(owner);
+        self.state.touch_player(owner);
     }
 
     pub fn recruit_spy(&mut self, owner: PlayerId, spy: Spy) -> usize {
@@ -508,7 +508,7 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.rank = rank;
-            self.refresh_player_effects(owner);
+            self.state.touch_player(owner);
         }
     }
     pub fn set_spy_citizen(&mut self, owner: PlayerId, index: usize, citizen: Option<CitizenId>) {
@@ -534,7 +534,7 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion.index());
-            self.refresh_player_effects(owner);
+            self.state.touch_player(owner);
         }
     }
     pub fn add_spy_promotion_choice_index(
@@ -550,7 +550,7 @@ impl WorldMut<'_> {
             .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion);
-            self.refresh_player_effects(owner);
+            self.state.touch_player(owner);
         }
     }
     pub fn add_spy_choice(
@@ -613,7 +613,7 @@ impl WorldMut<'_> {
             spy.choices = BitMask192::default();
             spy.rank = spy.rank.saturating_add(1);
             spy.moves_spent = true;
-            self.refresh_player_effects(owner);
+            self.state.touch_player(owner);
         }
     }
     pub fn remove_captured_spies_named(
@@ -656,12 +656,12 @@ impl WorldMut<'_> {
         contact: crate::state::intelligence::Contact,
     ) {
         self.state.intelligence.record(observer, other, contact);
-        self.refresh_player_effects(observer);
-        self.refresh_player_effects(other);
+        self.state.touch_player(observer);
+        self.state.touch_player(other);
     }
     pub fn record_citizen_name(&mut self, player: PlayerId, citizen: CitizenId) {
         self.state.intelligence.name(player, citizen);
-        self.refresh_player_effects(player);
+        self.state.touch_player(player);
     }
     pub fn learn_gossip(
         &mut self,
@@ -669,7 +669,7 @@ impl WorldMut<'_> {
         fact: crate::state::intelligence::KnownGossip,
     ) {
         self.state.intelligence.learn(player, fact);
-        self.refresh_player_effects(player);
+        self.state.touch_player(player);
     }
     pub(crate) fn queue_gossip_candidate(
         &mut self,
@@ -690,7 +690,7 @@ impl WorldMut<'_> {
             .observer_mut(observer)
             .wonders
             .push(fact);
-        self.refresh_player_effects(observer);
+        self.state.touch_player(observer);
     }
     pub fn record_disaster_sighting(
         &mut self,
@@ -707,7 +707,7 @@ impl WorldMut<'_> {
         } else {
             knowledge.disasters.push(fact);
         }
-        self.refresh_player_effects(observer);
+        self.state.touch_player(observer);
     }
     pub fn record_volcanic_activity(&mut self, plot: c6_core::PlotId, active: bool) {
         for i in 0..self.state.players.slot_count() {
@@ -720,7 +720,7 @@ impl WorldMut<'_> {
                 let k = self.state.intelligence.observer_mut(observer);
                 k.volcanic_activity.retain(|(p, _)| *p != plot);
                 k.volcanic_activity.push((plot, active));
-                self.refresh_player_effects(observer);
+                self.state.touch_player(observer);
             }
         }
     }
@@ -740,25 +740,25 @@ impl WorldMut<'_> {
                 let k = self.state.intelligence.observer_mut(observer);
                 k.flood_protection.retain(|(p, _, _)| *p != plot);
                 k.flood_protection.push((plot, owner, severity));
-                self.refresh_player_effects(observer);
+                self.state.touch_player(observer);
             }
         }
     }
     pub fn assign_quest(&mut self, assignment: crate::state::quests::Assignment) {
         self.state.quests.assign(assignment);
-        self.refresh_player_effects(assignment.actor);
-        self.refresh_player_effects(assignment.minor);
+        self.state.touch_player(assignment.actor);
+        self.state.touch_player(assignment.minor);
     }
     pub fn finish_quest(&mut self, assignment: crate::state::quests::Assignment, success: bool) {
         self.state.quests.finish(assignment, success);
-        self.refresh_player_effects(assignment.actor);
-        self.refresh_player_effects(assignment.minor);
+        self.state.touch_player(assignment.actor);
+        self.state.touch_player(assignment.minor);
     }
     pub fn cleanup_quests(&mut self) {
         self.state.quests.cleanup();
     }
     pub fn cancel_quests_for(&mut self, player: PlayerId) {
         self.state.quests.cancel_for(player);
-        self.refresh_player_effects(player);
+        self.state.touch_player(player);
     }
 }

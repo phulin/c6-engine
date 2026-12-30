@@ -468,16 +468,39 @@ impl GameState {
         }
     }
 
-    pub(super) fn refresh_climate(&mut self) {
+    pub(super) fn refresh_trade_terms(&mut self) {
         if !self.derived.warm() {
             return;
         }
         self.derived_mut().advance();
         self.derived_mut().floods = Default::default();
-        self.refresh_owned_tiles();
-        self.refresh_income();
-        for i in 0..self.cities().slot_count() {
-            self.refresh_sites(CityId::from_index(i), None);
+        let mut cities = Vec::new();
+        for (_, r) in self.trade_routes().iter() {
+            cities.extend([r.origin, r.destination]);
+        }
+        cities.sort_unstable();
+        cities.dedup();
+        for id in cities {
+            self.refresh_route_total(id);
+        }
+    }
+    pub(super) fn refresh_era_yields(&mut self) {
+        if !self.derived.warm() {
+            return;
+        }
+        let r = self.content.compiled();
+        let affected: Vec<_> = self
+            .cities()
+            .iter()
+            .filter_map(|(id, c)| {
+                c.buildings
+                    .iter_ones()
+                    .any(|i| r.buildings[i].faith_per_era != 0)
+                    .then_some(id)
+            })
+            .collect();
+        for id in affected {
+            self.refresh_parts(id);
         }
     }
     pub(super) fn refresh_bonuses(&mut self) {
