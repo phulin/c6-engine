@@ -128,7 +128,23 @@ fn add(cost: u32, extra: u32) -> u32 {
     cost.saturating_add(extra).min(i32::MAX as u32)
 }
 
-pub(super) fn walk(
+/// TestMoveTo only needs to know whether a path exists. Expand the plots
+/// nearest the goal first, using only ones where the unit could wait. The
+/// weighted search visits every one of them too, whatever its route there,
+/// and can always continue from it. A failure here proves nothing.
+pub(super) fn probe(
+    q: &Query<'_>,
+    s: &mut PathScratch,
+    origin: Arrival,
+    mode: &Projection<'_>,
+) -> bool {
+    origin.can_stop
+        && q.goal.is_some()
+        && q.profile.never_stalls()
+        && walk::<true, true>(q, s, origin, mode)
+}
+
+pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
     q: &Query<'_>,
     s: &mut PathScratch,
     origin: Arrival,
@@ -310,7 +326,7 @@ pub(super) fn walk(
                 }
             }
             let mut blocked_goal = false;
-            q.traverse::<false, false, true>(
+            q.traverse::<false, SOLO, true>(
                 node.at,
                 node.parent == NONE,
                 to,
@@ -339,7 +355,14 @@ pub(super) fn walk(
                         blocked_goal = true;
                         return;
                     }
-                    let known = add(node.known, edge_score(q, mode, at, cost));
+                    if PROBE && (slot.0 == s.generation || !at.can_stop) {
+                        return;
+                    }
+                    let known = if PROBE {
+                        q.goal.map_or(0, |g| q.geom.distance(to, g))
+                    } else {
+                        add(node.known, edge_score(q, mode, at, cost))
+                    };
                     let child = Node {
                         at,
                         parent: id,
@@ -367,7 +390,8 @@ pub(super) fn walk(
                         );
                     }
                     *slot = (s.generation, queue.push(child));
-                    if (!planning || mode.policy.exploring())
+                    if !PROBE
+                        && (!planning || mode.policy.exploring())
                         && !at.remaining.is_zero()
                         && Some(to) != q.goal
                     {

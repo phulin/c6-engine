@@ -40,28 +40,26 @@ pub(super) fn repair_route(
 }
 
 fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
-    (0..=10)
-        .flat_map(|radius| v.ring(u.plot, radius))
-        .find(|&p| {
-            let Some(owner) = v.visible_owning_city(p) else {
-                return false;
-            };
-            let Some(m) = v.remembered_plot(p) else {
-                return false;
-            };
-            m.owner() == Some(v.actor())
-                && m.improvement.is_none()
-                && m.resource.is_some()
-                && {
-                    let k = m.resource;
-                    matches!(
-                        v.rules().resource(k).class,
-                        ResourceClass::Luxury | ResourceClass::Strategic
-                    )
-                }
-                && v.owned_cities()
-                    .any(|(id, c)| id == owner && v.distance(c.plot, p) >= 4)
-        })
+    v.neighborhood(u.plot, 10).find(|&p| {
+        let Some(owner) = v.visible_owning_city(p) else {
+            return false;
+        };
+        let Some(m) = v.remembered_plot(p) else {
+            return false;
+        };
+        m.owner() == Some(v.actor())
+            && m.improvement.is_none()
+            && m.resource.is_some()
+            && {
+                let k = m.resource;
+                matches!(
+                    v.rules().resource(k).class,
+                    ResourceClass::Luxury | ResourceClass::Strategic
+                )
+            }
+            && v.owned_cities()
+                .any(|(id, c)| id == owner && v.distance(c.plot, p) >= 4)
+    })
 }
 
 #[derive(Clone, Copy)]

@@ -436,6 +436,8 @@ pub(super) enum Target<'a> {
         policy: RoutePolicy,
         avoid: Option<Exposure<'a>>,
     },
+    /// Whether an ordinary order would find any path. Leaves no usable results.
+    Test(PlotId),
     Reach(u32),
     /// Scout capture danger uses the personal movement budget through control.
     ScoutCaptureReach,
@@ -628,6 +630,17 @@ pub(super) fn run<const SINGLE: bool>(
     limit: usize,
     prepared: Option<&mut Start>,
 ) -> bool {
+    let (test, target) = match target {
+        Target::Test(goal) => (
+            true,
+            Target::Order {
+                goal: Some(goal),
+                policy: RoutePolicy::MOVE,
+                avoid: None,
+            },
+        ),
+        other => (false, other),
+    };
     let policy = match target {
         Target::Order { policy, .. } => Some(policy),
         _ => None,
@@ -687,6 +700,7 @@ pub(super) fn run<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
+        Target::Test(_) => unreachable!("converted to an order above"),
         Target::Order { goal, policy, .. } => {
             let Some(player) = state.players().get(u.owner) else {
                 return false;
@@ -865,8 +879,20 @@ pub(super) fn run<const SINGLE: bool>(
     let capacity = maximum
         .max(remaining)
         .max(land_remaining.unwrap_or(Mp::ZERO));
+    // Choose once, outside the search loop. An unescorted unit without a
+    // commander has no split balance and its terrain allowances are final.
+    let solo = q.profile.escort[0].is_none() && q.commanders.is_empty();
     if let Some(mode) = projection {
-        return ordered::walk(&q, s, origin, &mode);
+        let found = if !solo {
+            ordered::walk::<false, false>(&q, s, origin, &mode)
+        } else {
+            test && ordered::probe(&q, s, origin, &mode)
+                || ordered::walk::<true, false>(&q, s, origin, &mode)
+        };
+        if !found {
+            regions.distrust();
+        }
+        return found;
     }
     if candidate.is_some() && (nav.has_portals() || q.min_edge == 0) {
         return false;
@@ -888,9 +914,7 @@ pub(super) fn run<const SINGLE: bool>(
     }
     // A single A* pass breaks ties deterministically by known cost and
     // insertion order. Tactical reach still uses its bounded Dial queue.
-    // Choose once, outside the search loop. An unescorted unit without a
-    // commander has no split balance and its terrain allowances are final.
-    let found = if q.profile.escort[0].is_none() && q.commanders.is_empty() {
+    let found = if solo {
         walk::<SINGLE, true>(&q, s, origin, capacity, frontier, limit)
     } else {
         walk::<SINGLE, false>(&q, s, origin, capacity, frontier, limit)

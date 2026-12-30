@@ -946,6 +946,12 @@ impl GameState {
         if !self.diplomacy().city_state_peace(player, city_state) {
             return false;
         }
+        // Three envoys are the least that can lead. Finding who does means
+        // comparing every player.
+        let ally = self.ally_at_level(player, c6_rules::Alliance::Economic, 3);
+        if ally.is_none() && self.effective_envoys(player, city_state) < 3 {
+            return false;
+        }
         if let Some(kind) = self.players().get(city_state).and_then(|p| p.city_state)
             && self
                 .congress()
@@ -954,10 +960,8 @@ impl GameState {
         {
             return false;
         }
-        self.suzerain(city_state).is_some_and(|owner| {
-            owner == player
-                || self.ally_at_level(player, c6_rules::Alliance::Economic, 3) == Some(owner)
-        })
+        self.suzerain(city_state)
+            .is_some_and(|owner| owner == player || ally == Some(owner))
     }
 
     /// Check the live envoy lead and Economic alliance sharing for a named minor.

@@ -45,7 +45,8 @@ impl NavView {
 #[derive(Default, Debug)]
 pub(crate) struct Navigation {
     layer: Layer,
-    regions: Regions,
+    /// By the player whose exploration masks the map.
+    regions: Vec<Regions>,
 }
 
 impl Clone for Navigation {
@@ -123,13 +124,32 @@ struct Components {
     topology: u64,
     unexplored: Option<TileNav>,
     explored: BitSet,
+    /// Usable portal links when labeled.
+    links: usize,
+    /// A search found no path that the labels allowed.
+    distrusted: bool,
 }
 
 impl Components {
     fn matches(&self, nav: &Nav<'_>) -> bool {
+        self.same_map(nav) && self.explored == *nav.exits
+    }
+
+    fn same_map(&self, nav: &Nav<'_>) -> bool {
         self.topology == nav.map.topology()
             && self.unexplored == nav.explored.map(|_| nav.unexplored)
-            && self.explored == *nav.exits
+    }
+
+    /// Exploring can only close ground that was assumed to be open. Older
+    /// labels then still join everything that is connected now. They may
+    /// permit a hopeless search, but never reject a possible one.
+    fn permits(&self, nav: &Nav<'_>, pass: impl Fn(TileNav) -> bool) -> bool {
+        !self.distrusted
+            && nav.explored.is_some()
+            && pass(nav.unexplored)
+            && self.same_map(nav)
+            && self.explored.is_subset(nav.exits)
+            && self.links == nav.links().count()
     }
 
     fn prepare(
@@ -140,9 +160,11 @@ impl Components {
         portals: bool,
         pass: impl Fn(TileNav) -> bool,
     ) {
-        if self.matches(nav) {
+        if self.permits(nav, &pass) || self.matches(nav) {
             return;
         }
+        self.distrusted = false;
+        self.links = nav.links().count();
         self.topology = nav.map.topology();
         self.unexplored = nav.explored.map(|_| nav.unexplored);
         self.explored.clone_from(nav.exits);
@@ -212,6 +234,12 @@ pub(super) struct Regions {
 }
 
 impl Regions {
+    /// Label the map again before the next check, if it has changed.
+    pub fn distrust(&mut self) {
+        self.land.distrusted = true;
+        self.sea.distrusted = true;
+    }
+
     fn land(&mut self, g: &HexGeometry, nav: &Nav<'_>) -> &[u32] {
         self.land
             .prepare(g, nav, &mut self.pending, true, TileNav::land);
@@ -364,9 +392,13 @@ impl Navigation {
             self.layer.project(r, s, rt, actor, view.observer())?;
             self.layer.key = Some(key);
         }
+        let viewer = view.observer().unwrap_or(actor).index();
+        if self.regions.len() <= viewer {
+            self.regions.resize_with(viewer + 1, Regions::default);
+        }
         Some((
             view_of(&self.layer, r, s, rt, actor, view)?,
-            &mut self.regions,
+            &mut self.regions[viewer],
         ))
     }
 }

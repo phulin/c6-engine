@@ -137,10 +137,7 @@ fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
         c6_rules::Channel::Amenities,
         c6_rules::Channel::GrowthPercent,
     ] {
-        for m in rules
-            .modifiers
-            .candidates(c6_rules::TargetKind::City, channel, None)
-        {
+        for m in rules.modifiers.slice(c6_rules::TargetKind::City, channel) {
             if let Some((district, minor)) = crate::modifiers::district_bonus(m)
                 && (last.kind == district || restored.replaces == Some(district))
                 && s.has_city_state_bonus(owner, minor)

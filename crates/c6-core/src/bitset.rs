@@ -148,7 +148,16 @@ impl<'de> Deserialize<'de> for BitMask192 {
     }
 }
 
+impl From<BitMask128> for BitMask192 {
+    #[inline]
+    fn from(mask: BitMask128) -> Self {
+        Self([mask.0 as u64, (mask.0 >> 64) as u64, 0])
+    }
+}
+
 impl BitMask192 {
+    pub const CAPACITY: usize = 192;
+
     pub fn iter_ones(self) -> impl Iterator<Item = usize> {
         self.0
             .into_iter()
@@ -205,6 +214,11 @@ impl BitSet {
     #[inline]
     pub fn len(&self) -> usize {
         self.len
+    }
+
+    /// False for sets over different ranges.
+    pub fn is_subset(&self, of: &Self) -> bool {
+        self.len == of.len && self.words.iter().zip(&of.words).all(|(a, b)| a & !b == 0)
     }
 
     #[inline]

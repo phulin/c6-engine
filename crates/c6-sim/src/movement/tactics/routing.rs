@@ -162,6 +162,12 @@ impl<'a> SpatialQueries<'a> {
         &self.scratch.paths.results
     }
 
+    /// TestMoveTo(0) checks access with ordinary weights and permissions.
+    pub(in crate::movement) fn test_goal(&mut self, unit: UnitId, goal: PlotId) -> bool {
+        self.own(unit)
+            .is_some_and(|u| self.run::<false>(u, Target::Test(goal), None))
+    }
+
     /// Planning::CanReach includes visible occupied targets under
     /// ALLOW_ATTACK placement, before deciding which weapon to use.
     pub fn can_reach_defender(&mut self, unit: UnitId, goal: PlotId, turns: u32) -> bool {

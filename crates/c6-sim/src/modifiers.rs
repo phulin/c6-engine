@@ -13,6 +13,8 @@ use c6_rules::{
     TargetKind, UnitClass,
 };
 pub(crate) use plots::PlotSources;
+mod present;
+use present::Present;
 use resources::LocalResources;
 pub(crate) use resources::{TradeDestination, improved_types};
 
@@ -224,12 +226,8 @@ pub(crate) fn matching_modifiers<'r>(
     channel: Channel,
     ctx: &'r EvalContext,
 ) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
-    let entries =
-        rules
-            .modifiers
-            .candidates(target, channel, ctx.unit.get(state).map(|u| &u.promotions));
-    entries
-        .iter()
+    Present::new(state, ctx, target)
+        .entries(rules, target, channel)
         .chain(rules.modifiers.traits(
             state.players().get(ctx.player).and_then(|p| p.leader),
             target,

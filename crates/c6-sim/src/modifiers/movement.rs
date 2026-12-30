@@ -74,11 +74,9 @@ pub(crate) fn movement_bonuses(
     let leader = state.players().get(u.owner).and_then(|p| p.leader);
     let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
-    let shared = rules
-        .modifiers
-        .candidates(target, channel, Some(&u.promotions));
-    for m in shared
-        .iter()
+    let present = Present::new(state, &ctx, target);
+    for m in present
+        .entries(rules, target, channel)
         .chain(rules.modifiers.traits(leader, target, channel))
     {
         let ModifierOp::Add(n) = m.def.op else {

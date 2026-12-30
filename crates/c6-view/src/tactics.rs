@@ -512,6 +512,15 @@ impl<'a> PlayerView<'a> {
         self.world.board().geometry().in_radius(center, radius)
     }
 
+    /// Successive rings around a plot, starting with itself.
+    pub fn neighborhood(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
+        self.world
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(center, radius)
+    }
+
     pub fn ring(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
         let g = self.world.board().geometry();
         g.neighborhood(center, radius)

@@ -26,10 +26,7 @@ impl WorldMut<'_> {
                     }
                 }
             }
-            for m in r
-                .modifiers
-                .candidates(TargetKind::City, Channel::CityPower, None)
-            {
+            for m in r.modifiers.slice(TargetKind::City, Channel::CityPower) {
                 if let ModifierSource::Building(k) = m.source
                     && c.has_operating_building(k)
                     && m.def.predicate == Predicate::EstablishedPromotion(promotion)

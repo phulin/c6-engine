@@ -68,6 +68,9 @@ pub(super) fn bonuses(
 
 impl Query<'_> {
     pub(super) fn bonuses_at(&self, plot: PlotId) -> [u8; crate::movement::profile::CAPACITY] {
+        if self.commanders.is_empty() {
+            return Default::default();
+        }
         bonuses(&self.commanders, |s| {
             s.origin
                 .is_none_or(|p| self.geom.distance(p, plot) <= s.radius)

@@ -811,6 +811,16 @@ impl UnitMoveProfile {
         })
     }
 
+    /// A new activation always brings movement, wherever it starts. A ship
+    /// has none for the approach to a city from the sea.
+    pub fn never_stalls(&self) -> bool {
+        self.path_base.iter().all(|mp| !mp.is_zero())
+            && self.allowances[0]
+                .iter()
+                .flatten()
+                .all(|mp| !mp.is_zero() && !mp.add_signed_whole(self.clear_start[0]).is_zero())
+    }
+
     pub fn path_base(&self, water: bool) -> Mp {
         self.path_base[water as usize]
     }

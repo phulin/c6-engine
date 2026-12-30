@@ -218,7 +218,7 @@ pub(crate) fn posting_change<T>(
         });
         let building = || {
             r.modifiers
-                .candidates(TargetKind::City, Channel::CityPower, None)
+                .slice(TargetKind::City, Channel::CityPower)
                 .iter()
                 .any(|m| {
                     matches!(m.source, ModifierSource::Building(_))

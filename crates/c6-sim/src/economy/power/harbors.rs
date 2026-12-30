@@ -85,7 +85,7 @@ impl Cardiff {
                 .filter(|&id| {
                     let ctx = EvalContext::for_city(actor, id);
                     r.modifiers
-                        .candidates(TargetKind::City, Channel::CityPower, None)
+                        .slice(TargetKind::City, Channel::CityPower)
                         .iter()
                         .any(|m| {
                             let Predicate::All(parts) = &m.def.predicate else {

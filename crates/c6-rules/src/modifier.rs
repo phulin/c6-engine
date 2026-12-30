@@ -2,8 +2,8 @@
 
 use crate::defs::{AttackMode, Domain, Era, Feature, Ruleset, Terrain, UnitClass};
 use c6_core::{
-    BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, PromotionKind, TechKind,
-    UnitKind, WonderKind, Yields,
+    BitMask192, BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, PromotionKind,
+    TechKind, UnitKind, WonderKind, Yields,
 };
 use serde::{Deserialize, Serialize};
 
@@ -585,25 +585,64 @@ impl ModifierDef {
     }
 }
 
-/// Fast path for mixed buckets queried for almost every unit. The compact
-/// slice retains catalog order, including effects after the promotion block.
-#[derive(Clone, Debug, Default)]
-struct MixedBucket {
-    base: Vec<CompiledModifier>,
-    mask: c6_core::BitMask192,
+/// Consecutive entries of a bucket whose sources have the same type, in
+/// catalog order. A context without any of the sources skips the whole run.
+#[derive(Clone, Debug)]
+pub struct SourceRun {
+    pub sources: Sources,
+    range: std::ops::Range<u32>,
 }
 
-impl MixedBucket {
-    fn compile(entries: &[CompiledModifier]) -> Self {
-        let mut out = Self::default();
-        for m in entries {
-            if let ModifierSource::Promotion(id) = m.source {
-                out.mask.insert(id.index());
-            } else {
-                out.base.push(m.clone());
-            }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sources {
+    /// Test each entry.
+    Any,
+    Belief,
+    Policy(BitMask192),
+    Government(BitMask192),
+    Building(BitMask192),
+    District(BitMask192),
+    Promotion(BitMask192),
+    Unit(BitMask192),
+}
+
+impl Sources {
+    fn of(source: ModifierSource) -> Self {
+        let (group, index): (fn(BitMask192) -> Self, _) = match source {
+            ModifierSource::Belief(..) => return Self::Belief,
+            ModifierSource::Policy(k) => (Self::Policy, k.index()),
+            ModifierSource::Government(k) => (Self::Government, k.index()),
+            ModifierSource::Building(k) => (Self::Building, k.index()),
+            ModifierSource::District(k) => (Self::District, k.index()),
+            ModifierSource::Promotion(k) => (Self::Promotion, k.index()),
+            ModifierSource::Unit(k) => (Self::Unit, k.index()),
+            _ => return Self::Any,
+        };
+        // Larger catalogs than a mask can describe are always tested.
+        if index >= BitMask192::CAPACITY {
+            return Self::Any;
         }
-        out
+        let mut mask = BitMask192::default();
+        mask.insert(index);
+        group(mask)
+    }
+
+    /// Extend a run by one more source of the same type.
+    fn join(&mut self, other: Self) -> bool {
+        use Sources::*;
+        match (self, other) {
+            (Any, Any) | (Belief, Belief) => true,
+            (Policy(a), Policy(b))
+            | (Government(a), Government(b))
+            | (Building(a), Building(b))
+            | (District(a), District(b))
+            | (Promotion(a), Promotion(b))
+            | (Unit(a), Unit(b)) => {
+                a.union_with(&b);
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -646,8 +685,9 @@ pub struct CompiledModifiers {
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
     flag_sources: Vec<Option<FlagSources>>,
-    combat: MixedBucket,
-    movement: MixedBucket,
+    /// Shared entries by source type, indexed through `run_offsets`.
+    runs: Vec<SourceRun>,
+    run_offsets: Vec<u32>,
 }
 
 impl CompiledModifiers {
@@ -714,12 +754,6 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
-        let combat = MixedBucket::compile(
-            &buckets[Self::bucket_index(TargetKind::Combat, Channel::CombatStrength)],
-        );
-        let movement = MixedBucket::compile(
-            &buckets[Self::bucket_index(TargetKind::Unit, Channel::MovementAllowance)],
-        );
         let flag_sources = buckets[Self::FLAGS..]
             .iter()
             .map(|entries| FlagSources::compile(entries, rules.units.len()))
@@ -768,13 +802,32 @@ impl CompiledModifiers {
         {
             return Err((m.source, m.def.channel, m.def.op));
         }
+        let mut runs: Vec<SourceRun> = Vec::new();
+        let mut run_offsets = vec![0];
+        for bucket in offsets[..=Self::HOOKS].windows(2) {
+            let first = runs.len();
+            for i in bucket[0]..bucket[1] {
+                let sources = Sources::of(entries[i as usize].source);
+                if let Some(run) = runs[first..].last_mut()
+                    && run.sources.join(sources)
+                {
+                    run.range.end = i + 1;
+                } else {
+                    runs.push(SourceRun {
+                        sources,
+                        range: i..i + 1,
+                    });
+                }
+            }
+            run_offsets.push(runs.len() as u32);
+        }
         Ok(Self {
             entries,
             offsets,
             promotion_sources,
             flag_sources,
-            combat,
-            movement,
+            runs,
+            run_offsets,
         })
     }
 
@@ -867,23 +920,16 @@ impl CompiledModifiers {
             .is_none_or(|mask| mask.intersects(learned))
     }
 
+    /// The runs of `slice(target, channel)`, in order.
     #[inline]
-    pub fn candidates(
-        &self,
-        target: TargetKind,
-        channel: Channel,
-        learned: Option<&c6_core::BitMask192>,
-    ) -> &[CompiledModifier] {
-        let bucket = match (target, channel) {
-            (TargetKind::Combat, Channel::CombatStrength) => &self.combat,
-            (TargetKind::Unit, Channel::MovementAllowance) => &self.movement,
-            _ => return self.slice(target, channel),
-        };
-        if learned.is_some_and(|mask| bucket.mask.intersects(mask)) {
-            self.slice(target, channel)
-        } else {
-            &bucket.base
-        }
+    pub fn runs(&self, target: TargetKind, channel: Channel) -> &[SourceRun] {
+        let i = Self::bucket_index(target, channel);
+        &self.runs[self.run_offsets[i] as usize..self.run_offsets[i + 1] as usize]
+    }
+
+    #[inline]
+    pub fn run(&self, run: &SourceRun) -> &[CompiledModifier] {
+        &self.entries[run.range.start as usize..run.range.end as usize]
     }
 
     #[inline]

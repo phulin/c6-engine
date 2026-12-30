@@ -58,5 +58,5 @@ pub use defs::*;
 pub use modifier::{
     Channel, CombatTrigger, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef,
     ModifierHook, ModifierOp, ModifierSource, PostTrigger, Predicate, ReligionMetric, RewardYield,
-    RuleFlag, TargetKind, UnitTrigger,
+    RuleFlag, SourceRun, Sources, TargetKind, UnitTrigger,
 };
