@@ -204,7 +204,6 @@ impl StartRows {
 
 pub(crate) fn install(r: &mut Ruleset) {
     use Era::*;
-    let u = |key: &str| r.units.iter().find(|d| d.key == key).unwrap().kind;
     let (war, spear, scout, sword) = (
         UnitKind::Warrior,
         UnitKind::Spearman,
@@ -212,18 +211,18 @@ pub(crate) fn install(r: &mut Ruleset) {
         UnitKind::Swordsman,
     );
     let (pike, cross, skirm, shot, musket) = (
-        u("pikeman"),
-        u("crossbowman"),
-        u("skirmisher"),
-        u("pike_and_shot"),
-        u("musketman"),
+        UnitKind::Pikeman,
+        UnitKind::Crossbowman,
+        UnitKind::Skirmisher,
+        UnitKind::PikeAndShot,
+        UnitKind::Musketman,
     );
     let (ranger, field, at, infantry, gun) = (
-        u("ranger"),
-        u("field_cannon"),
-        u("at_crew"),
-        u("infantry"),
-        u("machine_gun"),
+        UnitKind::Ranger,
+        UnitKind::FieldCannon,
+        UnitKind::AtCrew,
+        UnitKind::Infantry,
+        UnitKind::MachineGun,
     );
     #[rustfmt::skip]
     let rows=[
@@ -234,7 +233,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         (Industrial,2,(skirm,2),(cross,2),shot,Some((shot,0)),[shot,cross,musket],"scientific_theory ballistics military_science rifling","colonialism nationalism","arena lighthouse market temple amphitheater consulate"),
         (Modern,3,(ranger,3),(field,2),ranger,Some((shot,0)),[shot,field,musket],"flight replaceable_parts steel refining","mobilization","medieval_walls university workshop"),
         (Atomic,3,(ranger,3),(field,3),at,Some((at,1)),[infantry,field,infantry],"combined_arms plastics computers","","renaissance_walls bank shipyard chancery"),
-        (Information,4,(u("spec_ops"),3),(gun,3),at,Some((at,1)),[infantry,gun,infantry],"guidance_systems","","sewer zoo ferris_wheel aquarium"),
+        (Information,4,(UnitKind::SpecOps,3),(gun,3),at,Some((at,1)),[infantry,gun,infantry],"guidance_systems","","sewer zoo ferris_wheel aquarium"),
     ];
     for (era, settlers, recon, combat, bonus, guard, minor, techs, civics, buildings) in rows {
         assert_eq!(era as usize, r.starts.len());

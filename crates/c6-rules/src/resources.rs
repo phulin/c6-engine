@@ -2,6 +2,7 @@
 //! ResourceGenerator iterates native database order, independent of
 //! the public ResourceKind indices retained in saved games.
 use crate::{Feature, HarvestDef, ResourceClass, ResourceDef, Ruleset, Terrain};
+use c6_core::CivicKind;
 use c6_core::TechKind;
 use c6_core::{ImprovementKind, ResourceKind, Yields};
 use serde::{Deserialize, Serialize};
@@ -156,20 +157,10 @@ impl ResourceDef {
 }
 
 pub(crate) fn install(r: &mut Ruleset) {
-    let rig = r
-        .improvements
-        .iter()
-        .find(|i| i.key == "offshore_oil_rig")
-        .unwrap()
-        .kind;
+    let rig = c6_core::ImprovementKind::OffshoreOilRig;
     r.resources[ResourceKind::Oil.index()].water_improvement = Some(rig);
     let boats = ImprovementKind::FishingBoats;
-    let celestial = r
-        .techs
-        .iter()
-        .find(|t| t.key == "celestial_navigation")
-        .unwrap()
-        .kind;
+    let celestial = TechKind::CelestialNavigation;
     let gain = |tech, food, gold| {
         Some(HarvestDef {
             tech,
@@ -290,37 +281,105 @@ pub enum YieldRequirement {
 }
 
 fn bonuses(r: &mut Ruleset, rig: ImprovementKind) {
-    let tech =
-        |key: &str| YieldRequirement::Tech(r.techs.iter().find(|t| t.key == key).unwrap().kind);
-    let civic =
-        |key: &str| YieldRequirement::Civic(r.civics.iter().find(|c| c.key == key).unwrap().kind);
     let food = Yields::whole(1, 0, 0, 0, 0, 0);
     let prod = Yields::whole(0, 1, 0, 0, 0, 0);
     let gold = Yields::whole(0, 0, 2, 0, 0, 0);
     for (imp, requirement, yields) in [
         (
             ImprovementKind::Camp,
-            civic("mercantilism"),
+            YieldRequirement::Civic(CivicKind::Mercantilism),
             Yields::whole(1, 1, 0, 0, 0, 0),
         ),
-        (ImprovementKind::Camp, tech("synthetic_materials"), gold),
-        (ImprovementKind::FishingBoats, tech("cartography"), gold),
-        (ImprovementKind::FishingBoats, tech("plastics"), food),
-        (ImprovementKind::FishingBoats, civic("colonialism"), prod),
-        (ImprovementKind::Mine, tech("apprenticeship"), prod),
-        (ImprovementKind::Mine, tech("industrialization"), prod),
-        (ImprovementKind::Mine, tech("smart_materials"), prod),
-        (ImprovementKind::Pasture, tech("stirrups"), food),
-        (ImprovementKind::Pasture, tech("replaceable_parts"), prod),
-        (ImprovementKind::Pasture, tech("robotics"), food),
-        (ImprovementKind::Plantation, tech("scientific_theory"), food),
-        (ImprovementKind::Plantation, civic("globalization"), gold),
-        (ImprovementKind::Plantation, civic("feudalism"), food),
-        (ImprovementKind::Quarry, tech("rocketry"), prod),
-        (ImprovementKind::Quarry, tech("gunpowder"), prod),
-        (ImprovementKind::Quarry, tech("predictive_systems"), prod),
-        (ImprovementKind::OilWell, tech("predictive_systems"), prod),
-        (rig, tech("predictive_systems"), prod),
+        (
+            ImprovementKind::Camp,
+            YieldRequirement::Tech(TechKind::SyntheticMaterials),
+            gold,
+        ),
+        (
+            ImprovementKind::FishingBoats,
+            YieldRequirement::Tech(TechKind::Cartography),
+            gold,
+        ),
+        (
+            ImprovementKind::FishingBoats,
+            YieldRequirement::Tech(TechKind::Plastics),
+            food,
+        ),
+        (
+            ImprovementKind::FishingBoats,
+            YieldRequirement::Civic(CivicKind::Colonialism),
+            prod,
+        ),
+        (
+            ImprovementKind::Mine,
+            YieldRequirement::Tech(TechKind::Apprenticeship),
+            prod,
+        ),
+        (
+            ImprovementKind::Mine,
+            YieldRequirement::Tech(TechKind::Industrialization),
+            prod,
+        ),
+        (
+            ImprovementKind::Mine,
+            YieldRequirement::Tech(TechKind::SmartMaterials),
+            prod,
+        ),
+        (
+            ImprovementKind::Pasture,
+            YieldRequirement::Tech(TechKind::Stirrups),
+            food,
+        ),
+        (
+            ImprovementKind::Pasture,
+            YieldRequirement::Tech(TechKind::ReplaceableParts),
+            prod,
+        ),
+        (
+            ImprovementKind::Pasture,
+            YieldRequirement::Tech(TechKind::Robotics),
+            food,
+        ),
+        (
+            ImprovementKind::Plantation,
+            YieldRequirement::Tech(TechKind::ScientificTheory),
+            food,
+        ),
+        (
+            ImprovementKind::Plantation,
+            YieldRequirement::Civic(CivicKind::Globalization),
+            gold,
+        ),
+        (
+            ImprovementKind::Plantation,
+            YieldRequirement::Civic(CivicKind::Feudalism),
+            food,
+        ),
+        (
+            ImprovementKind::Quarry,
+            YieldRequirement::Tech(TechKind::Rocketry),
+            prod,
+        ),
+        (
+            ImprovementKind::Quarry,
+            YieldRequirement::Tech(TechKind::Gunpowder),
+            prod,
+        ),
+        (
+            ImprovementKind::Quarry,
+            YieldRequirement::Tech(TechKind::PredictiveSystems),
+            prod,
+        ),
+        (
+            ImprovementKind::OilWell,
+            YieldRequirement::Tech(TechKind::PredictiveSystems),
+            prod,
+        ),
+        (
+            rig,
+            YieldRequirement::Tech(TechKind::PredictiveSystems),
+            prod,
+        ),
     ] {
         r.improvements[imp.index()]
             .bonus_yields

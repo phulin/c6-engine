@@ -60,11 +60,10 @@ pub(super) fn populate(r: &mut Ruleset) {
             influence_threshold,
             envoys,
             favor,
-            modifiers: governments::active(key, &r.buildings, &r.districts),
+            modifiers: governments::active(key, &r.buildings),
         });
     }
     use PolicyRestriction::{DarkAge, Government, Legacy, None as Standard};
-    let gov = |key: &str| r.governments.iter().find(|g| g.key == key).unwrap().kind;
     // ID order. Each row gives the key, name, slot, unlock, obsoleting civics and restriction.
     #[rustfmt::skip]
     let policies: [(_, _, _, _, &[&str], _); _] = [
@@ -74,7 +73,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         ("agoge", "Agoge", Military, "craftsmanship", &["feudalism"], Standard),
         ("colonization", "Colonization", Economic, "early_empire", &["scorched_earth"], Standard),
         ("conscription", "Conscription", Military, "state_workforce", &["mobilization"], Standard),
-        ("oligarchic_legacy", "Oligarchic Legacy", Wildcard, "", &[], Legacy(gov("oligarchy"))),
+        ("oligarchic_legacy", "Oligarchic Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Oligarchy)),
         ("survey", "Survey", Military, "code_of_laws", &["colonialism"], Standard),
         ("ilkum", "Ilkum", Economic, "craftsmanship", &["feudalism"], Standard),
         ("caravansaries", "Caravansaries", Economic, "foreign_trade", &["mercantilism"], Standard),
@@ -148,17 +147,17 @@ pub(super) fn populate(r: &mut Ruleset) {
         ("nuclear_espionage", "Nuclear Espionage", Diplomatic, "nuclear_program", &[], Standard),
         ("police_state", "Police State", Diplomatic, "ideology", &[], PolicyRestriction::Removed),
         ("economic_union", "Economic Union", Economic, "ideology", &[], Standard),
-        ("finest_hour", "Finest Hour", Wildcard, "suffrage", &[], Government(gov("democracy"))),
+        ("finest_hour", "Finest Hour", Wildcard, "suffrage", &[], Government(GovernmentKind::Democracy)),
         ("arsenal_of_democracy", "Arsenal Of Democracy", Diplomatic, "suffrage", &[], PolicyRestriction::Removed),
-        ("new_deal", "New Deal", Economic, "suffrage", &[], Government(gov("democracy"))),
+        ("new_deal", "New Deal", Economic, "suffrage", &[], Government(GovernmentKind::Democracy)),
         ("lightning_warfare", "Lightning Warfare", Military, "ideology", &[], Standard),
-        ("third_alternative", "Third Alternative", Military, "totalitarianism", &[], Government(gov("fascism"))),
-        ("martial_law", "Martial Law", Wildcard, "totalitarianism", &[], Government(gov("fascism"))),
+        ("third_alternative", "Third Alternative", Military, "totalitarianism", &[], Government(GovernmentKind::Fascism)),
+        ("martial_law", "Martial Law", Wildcard, "totalitarianism", &[], Government(GovernmentKind::Fascism)),
         ("gunboat_diplomacy", "Gunboat Diplomacy", Diplomatic, "ideology", &[], Standard),
         ("five_year_plan", "Five Year Plan", Economic, "ideology", &[], Standard),
-        ("collectivization", "Collectivization", Economic, "class_struggle", &[], Government(gov("communism"))),
+        ("collectivization", "Collectivization", Economic, "class_struggle", &[], Government(GovernmentKind::Communism)),
         ("patriotic_war", "Patriotic War", Military, "class_struggle", &[], PolicyRestriction::Removed),
-        ("defense_of_motherland", "Defense Of Motherland", Wildcard, "class_struggle", &[], Government(gov("communism"))),
+        ("defense_of_motherland", "Defense Of Motherland", Wildcard, "class_struggle", &[], Government(GovernmentKind::Communism)),
         ("cryptography", "Cryptography", Diplomatic, "cold_war", &[], Standard),
         ("international_waters", "International Waters", Military, "cold_war", &[], Standard),
         ("containment", "Containment", Diplomatic, "cold_war", &[], Standard),
@@ -205,14 +204,14 @@ pub(super) fn populate(r: &mut Ruleset) {
         ("cyber_warfare", "Cyber Warfare", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
         ("automated_workforce", "Automated Workforce", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
         ("disinformation_campaign", "Disinformation Campaign", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
-        ("autocratic_legacy", "Autocratic Legacy", Wildcard, "", &[], Legacy(gov("autocracy"))),
-        ("republican_legacy", "Republican Legacy", Wildcard, "", &[], Legacy(gov("classical_republic"))),
-        ("monarchic_legacy", "Monarchic Legacy", Wildcard, "", &[], Legacy(gov("monarchy"))),
-        ("theocratic_legacy", "Theocratic Legacy", Wildcard, "", &[], Legacy(gov("theocracy"))),
-        ("merchant_republican_legacy", "Merchant Republican Legacy", Wildcard, "", &[], Legacy(gov("merchant_republic"))),
-        ("fascist_legacy", "Fascist Legacy", Wildcard, "", &[], Legacy(gov("fascism"))),
-        ("communist_legacy", "Communist Legacy", Wildcard, "", &[], Legacy(gov("communism"))),
-        ("democratic_legacy", "Democratic Legacy", Wildcard, "", &[], Legacy(gov("democracy"))),
+        ("autocratic_legacy", "Autocratic Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Autocracy)),
+        ("republican_legacy", "Republican Legacy", Wildcard, "", &[], Legacy(GovernmentKind::ClassicalRepublic)),
+        ("monarchic_legacy", "Monarchic Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Monarchy)),
+        ("theocratic_legacy", "Theocratic Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Theocracy)),
+        ("merchant_republican_legacy", "Merchant Republican Legacy", Wildcard, "", &[], Legacy(GovernmentKind::MerchantRepublic)),
+        ("fascist_legacy", "Fascist Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Fascism)),
+        ("communist_legacy", "Communist Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Communism)),
+        ("democratic_legacy", "Democratic Legacy", Wildcard, "", &[], Legacy(GovernmentKind::Democracy)),
     ];
     for (key, name, slot, unlock, obsolete, restriction) in policies {
         let kind = PolicyKind::new(r.policies.len() as u16);

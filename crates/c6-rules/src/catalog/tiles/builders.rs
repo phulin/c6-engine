@@ -6,8 +6,6 @@ use c6_core::{CivicKind, ImprovementKind, TechKind};
 pub(in crate::catalog) fn install(r: &mut Ruleset) {
     use Feature::{Floodplains, GeothermalFissure, Rainforest, Reef, VolcanicSoil, Woods};
     use ImprovementNeighbor::{District, Improvement, SeaResource};
-    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
-    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
     let feature = |f| (f, None);
     let volcanic = feature(VolcanicSoil);
     let food = Yields::whole(1, 0, 0, 0, 0, 0);
@@ -20,12 +18,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
         required_progress,
         obsolete,
     };
-    let seastead = r
-        .improvements
-        .iter()
-        .find(|i| i.key == "seastead")
-        .unwrap()
-        .kind;
+    let seastead = c6_core::ImprovementKind::Seastead;
     if let Some(d) = r.districts.iter_mut().find(|d| d.key == "observatory") {
         d.science_improvements = Some((ImprovementKind::Farm, ImprovementKind::Plantation));
     }
@@ -34,13 +27,13 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
             "farm" => {
                 imp.allowed_terrains = terrain_mask(&[Terrain::Grassland, Terrain::Plains]);
                 imp.valid_features = vec![volcanic, feature(Floodplains)];
-                imp.hills_civic = Some(civic("civil_engineering"));
-                let parts = Some(Tech(tech("replaceable_parts")));
+                imp.hills_civic = Some(CivicKind::CivilEngineering);
+                let parts = Some(Tech(TechKind::ReplaceableParts));
                 imp.adjacency.push(row(
                     Improvement(ImprovementKind::Farm),
                     2,
                     food,
-                    Some(Civic(civic("feudalism"))),
+                    Some(Civic(CivicKind::Feudalism)),
                     parts,
                 ));
                 imp.adjacency.push(row(
@@ -55,21 +48,15 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
             "lumber_mill" => {
                 imp.allowed_terrains = 0;
                 imp.valid_features =
-                    vec![feature(Woods), (Rainforest, Some(civic("mercantilism")))];
-                for key in ["steel", "cybernetics"] {
-                    imp.bonus_yields.push((Tech(tech(key)), production));
+                    vec![feature(Woods), (Rainforest, Some(CivicKind::Mercantilism))];
+                for key in [TechKind::Steel, TechKind::Cybernetics] {
+                    imp.bonus_yields.push((Tech(key), production));
                 }
             }
             "fort" | "roman_fort" | "missile_silo" | "airstrip" | "beach_resort" => {
                 imp.valid_features.push(volcanic);
                 if imp.key == "roman_fort" {
-                    imp.exclusive_builder = Some(
-                        r.units
-                            .iter()
-                            .find(|u| u.key == "roman_legion")
-                            .unwrap()
-                            .kind,
-                    );
+                    imp.exclusive_builder = Some(c6_core::UnitKind::RomanLegion);
                 }
                 if imp.silo || imp.air_slots > 0 || imp.seaside_resort {
                     imp.clear_site_hills = Some(0);
@@ -95,18 +82,18 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                     None,
                     None,
                 ));
-                imp.production_civic = Some(civic("civil_engineering"));
-                imp.housing_tech = Some(tech("mass_production"));
+                imp.production_civic = Some(CivicKind::CivilEngineering);
+                imp.housing_tech = Some(TechKind::MassProduction);
                 imp.food_tourism_tech = Some(TechKind::Flight);
             }
             "ice_hockey_rink" => {
                 imp.civilization = Some(crate::Civilization::Canada);
-                imp.prereq_civic = Some(civic("colonialism"));
+                imp.prereq_civic = Some(CivicKind::Colonialism);
                 imp.culture_tourism_tech = Some(TechKind::Flight);
                 imp.appeal = 2;
                 imp.amenities = 1;
                 imp.bonus_yields.push((
-                    Civic(civic("professional_sports")),
+                    Civic(CivicKind::ProfessionalSports),
                     Yields::whole(2, 2, 0, 0, 0, 0),
                 ));
                 imp.adjacency.push(row(
@@ -116,12 +103,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                     None,
                     None,
                 ));
-                let stadium = r
-                    .buildings
-                    .iter()
-                    .find(|d| d.key == "stadium")
-                    .unwrap()
-                    .kind;
+                let stadium = c6_core::BuildingKind::Stadium;
                 imp.adjacency.push(row(
                     ImprovementNeighbor::AdjacentBuilding(stadium),
                     1,
@@ -168,7 +150,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                 imp.clear_site_hills = Some(imp.allowed_terrains);
                 imp.appeal = 2;
                 imp.bonus_yields
-                    .push((Civic(civic("natural_history")), culture));
+                    .push((Civic(CivicKind::NaturalHistory), culture));
                 imp.culture_tourism_tech = Some(TechKind::Flight);
                 imp.adjacency.push(row(
                     ImprovementNeighbor::OnFeature(Floodplains),
@@ -192,10 +174,10 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                 imp.requires_adjacent_bonus_or_luxury = true;
                 imp.excludes_adjacent_copy = true;
                 imp.clear_site_hills = Some(imp.allowed_terrains);
-                imp.production_civic = Some(civic("civil_service"));
+                imp.production_civic = Some(CivicKind::CivilService);
                 imp.housing_civic = imp.production_civic;
-                let conservation = Some(Civic(civic("conservation")));
-                let cartography = Some(Tech(tech("cartography")));
+                let conservation = Some(Civic(CivicKind::Conservation));
+                let cartography = Some(Tech(TechKind::Cartography));
                 let gold = Yields::whole(0, 0, 1, 0, 0, 0);
                 imp.adjacency.extend([
                     row(Resource(Bonus), 2, food, None, conservation),
@@ -213,7 +195,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                     GovernorPromotion::ParksAndRecreation,
                     Yields::whole(0, 0, 0, 0, 3, 0),
                 ));
-                imp.prereq_civic = Some(civic("games_and_recreation"));
+                imp.prereq_civic = Some(CivicKind::GamesAndRecreation);
                 imp.excludes_adjacent_copy = true;
                 imp.appeal = 2;
                 imp.water_amenity = true;

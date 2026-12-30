@@ -398,8 +398,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         });
     }
     let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;
-    let conservation = r.civics.iter().find(|c| c.key == "conservation").expect("Conservation").kind;
-    let mut buildings: Vec<&str> = Vec::new();
+    let conservation = c6_core::CivicKind::Conservation;
     macro_rules! wonder {
         ($key:literal,$name:literal,$req:expr,$cost:literal,$amenities:literal,$housing:literal,
          $yields:expr,$coast:literal,$river:literal,$mountain:literal,$district:literal,
@@ -570,7 +569,6 @@ pub(crate) fn install(r: &mut Ruleset) {
                 modifiers.push(ModifierDef{target:TargetKind::City,channel:Channel::TradeSent,predicate,op:ModifierOp::AddYields(y)});
             }
         }
-        buildings.push(key);
         use crate::works::Collection::*;
         let (work_slots, collection) = match key {
             "palace" => (1, Open),
@@ -646,146 +644,145 @@ pub(crate) fn install(r: &mut Ruleset) {
             grants_trade_route:matches!(key,"market"|"sukiennice"|"lighthouse"),modifiers,
         });
     }
-    let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     if r.content.ethiopia {
-        links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);
+        links(&mut r.buildings[BuildingKind::Chancery.index()], &[BuildingKind::Consulate], &[]);
         for (key,channel,amount) in [
-            ("consulate",Channel::InfluencePerTurn,2),
-            ("consulate",Channel::EncampmentSpyDefense,1),
-            ("chancery",Channel::InfluencePerTurn,3),
-            ("chancery",Channel::CounterspySciencePerLevel,50),
+            (BuildingKind::Consulate,Channel::InfluencePerTurn,2),
+            (BuildingKind::Consulate,Channel::EncampmentSpyDefense,1),
+            (BuildingKind::Chancery,Channel::InfluencePerTurn,3),
+            (BuildingKind::Chancery,Channel::CounterspySciencePerLevel,50),
         ] {
-            r.buildings[id(key).index()].modifiers.push(ModifierDef {
+            r.buildings[key.index()].modifiers.push(ModifierDef {
                 target:TargetKind::Player,channel,predicate:Predicate::Always,op:ModifierOp::Add(amount)
             });
         }
     }
-    r.buildings[id("basilikoi_paides").index()].modifiers.push(ModifierDef {
+    r.buildings[BuildingKind::BasilikoiPaides.index()].modifiers.push(ModifierDef {
         target:TargetKind::City,channel:Channel::TrainedSciencePercent,predicate:Predicate::Always,op:ModifierOp::AddPercent(25)
     });
-    links(&mut r.buildings[id("basilikoi_paides").index()], &[], &[id("stable")]);
-    for key in ["barracks", "basilikoi_paides", "stable", "ordu", "armory", "military_academy"] {
-        r.buildings[id(key).index()].modifiers.push(ModifierDef {
+    links(&mut r.buildings[BuildingKind::BasilikoiPaides.index()], &[], &[BuildingKind::Stable]);
+    for key in [BuildingKind::Barracks, BuildingKind::BasilikoiPaides, BuildingKind::Stable, BuildingKind::Ordu, BuildingKind::Armory, BuildingKind::MilitaryAcademy] {
+        r.buildings[key.index()].modifiers.push(ModifierDef {
             target: TargetKind::City,
             channel: Channel::StockpileCapacity,
             predicate: Predicate::Always,
             op: ModifierOp::Add(10),
         });
     }
-    links(&mut r.buildings[id("barracks").index()], &[], &[id("stable")]);
-    links(&mut r.buildings[id("stable").index()], &[], &[id("barracks")]);
-    links(&mut r.buildings[id("temple").index()], &[id("shrine")], &[]);
-    links(&mut r.buildings[id("prasat").index()], &[id("shrine")], &[]);
-    r.buildings[id("prasat").index()].modifiers.push(ModifierDef{
+    links(&mut r.buildings[BuildingKind::Barracks.index()], &[], &[BuildingKind::Stable]);
+    links(&mut r.buildings[BuildingKind::Stable.index()], &[], &[BuildingKind::Barracks]);
+    links(&mut r.buildings[BuildingKind::Temple.index()], &[BuildingKind::Shrine], &[]);
+    links(&mut r.buildings[BuildingKind::Prasat.index()], &[BuildingKind::Shrine], &[]);
+    r.buildings[BuildingKind::Prasat.index()].modifiers.push(ModifierDef{
         target:TargetKind::City, channel:Channel::YieldFlat,
         predicate:Predicate::Always,op:ModifierOp::PerPopulation(Yields{culture:50,..Yields::ZERO})
     });
-    links(&mut r.buildings[id("stave_church").index()], &[id("shrine")], &[]);
+    links(&mut r.buildings[BuildingKind::StaveChurch.index()], &[BuildingKind::Shrine], &[]);
     let golden =Predicate::Any(vec![Predicate::Age(Age::Golden), Predicate::Age(Age::Heroic)]);
-    r.buildings[id("tsikhe").index()].modifiers.extend([
+    r.buildings[BuildingKind::Tsikhe.index()].modifiers.extend([
         ModifierDef { target:TargetKind::City,channel:Channel::YieldFlat,predicate:golden.clone(),op:ModifierOp::AddYields(Yields::whole(0,0,0,0,0,4)) },
         ModifierDef {target:TargetKind::City,channel:Channel::TourismFlat,predicate:Predicate::All(vec![golden,Predicate::HasCivic(conservation)]),op:ModifierOp::Add(3)}
     ]);
-    for (wall, amount) in [("arena",1),("tlachtli",1),("ancient_walls",1),("medieval_walls",2),("renaissance_walls",3),("tsikhe",3)] {
-        r.buildings[id(wall).index()].modifiers.push(ModifierDef {
+    for (wall, amount) in [(BuildingKind::Arena,1),(BuildingKind::Tlachtli,1),(BuildingKind::AncientWalls,1),(BuildingKind::MedievalWalls,2),(BuildingKind::RenaissanceWalls,3),(BuildingKind::Tsikhe,3)] {
+        r.buildings[wall.index()].modifiers.push(ModifierDef {
             target: TargetKind::City,
             channel: Channel::TourismFlat,
             predicate: Predicate::HasCivic(conservation),
             op: ModifierOp::Add(amount),
         });
     }
-    links(&mut r.buildings[id("medieval_walls").index()], &[id("ancient_walls")], &[]);
-    links(&mut r.buildings[id("university").index()], &[id("library")], &[]);
-    links(&mut r.buildings[id("madrasa").index()], &[id("library")], &[]);
-    links(&mut r.buildings[id("armory").index()], &[id("barracks"), id("stable")], &[]);
-    links(&mut r.buildings[id("shipyard").index()], &[id("lighthouse")], &[]);
-    links(&mut r.buildings[id("bank").index()], &[id("market")], &[]);
-    links(&mut r.buildings[id("renaissance_walls").index()], &[id("medieval_walls")], &[]);
-    links(&mut r.buildings[id("museum_art").index()], &[id("amphitheater")], &[id("museum_artifact")]);
-    links(&mut r.buildings[id("museum_artifact").index()], &[id("amphitheater")], &[id("museum_art")]);
-    links(&mut r.buildings[id("factory").index()], &[id("workshop")], &[]);
-    links(&mut r.buildings[id("electronics_factory").index()], &[id("workshop")], &[]);
-    links(&mut r.buildings[id("stock_exchange").index()], &[id("bank")], &[]);
-    links(&mut r.buildings[id("military_academy").index()], &[id("armory")], &[]);
-    links(&mut r.buildings[id("zoo").index()], &[id("arena")], &[]);
-    links(&mut r.buildings[id("seaport").index()], &[id("shipyard")], &[]);
-    links(&mut r.buildings[id("nuclear_power_plant").index()], &[id("factory")], &[id("coal_power_plant"), id("oil_power_plant")]);
-    links(&mut r.buildings[id("broadcast_center").index()], &[id("museum_art"), id("museum_artifact")], &[]);
-    links(&mut r.buildings[id("film_studio").index()], &[id("museum_art"), id("museum_artifact")], &[]);
-    links(&mut r.buildings[id("research_lab").index()], &[id("university")], &[]);
-    links(&mut r.buildings[id("airport").index()], &[id("hangar")], &[]);
-    links(&mut r.buildings[id("stadium").index()], &[id("zoo")], &[]);
-    links(&mut r.buildings[id("cathedral").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("gurdwara").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("meeting_house").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("mosque").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("pagoda").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("synagogue").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("wat").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("stupa").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("dar_e_mehr").index()], &[id("temple")], &[]);
-    links(&mut r.buildings[id("aquarium").index()], &[id("ferris_wheel")], &[]);
-    links(&mut r.buildings[id("aquatics_center").index()], &[id("aquarium")], &[]);
-    links(&mut r.buildings[id("gov_tall").index()], &[], &[id("gov_wide"), id("gov_conquest")]);
-    links(&mut r.buildings[id("gov_wide").index()], &[], &[id("gov_tall"), id("gov_conquest")]);
-    links(&mut r.buildings[id("gov_conquest").index()], &[], &[id("gov_tall"), id("gov_wide")]);
-    links(&mut r.buildings[id("gov_citystates").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")]);
-    links(&mut r.buildings[id("gov_spies").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_faith"), id("queens_bibliotheque")]);
-    links(&mut r.buildings[id("gov_faith").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_spies"), id("queens_bibliotheque")]);
-    links(&mut r.buildings[id("gov_military").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_culture"), id("gov_science")]);
-    links(&mut r.buildings[id("gov_culture").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_military"), id("gov_science")]);
-    links(&mut r.buildings[id("gov_science").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_military"), id("gov_culture")]);
-    links(&mut r.buildings[id("food_market").index()], &[], &[id("shopping_mall")]);
-    links(&mut r.buildings[id("shopping_mall").index()], &[], &[id("food_market")]);
-    links(&mut r.buildings[id("ordu").index()], &[], &[id("barracks")]);
-    links(&mut r.buildings[id("tsikhe").index()], &[id("medieval_walls")], &[]);
-    links(&mut r.buildings[id("coal_power_plant").index()], &[id("factory")], &[id("oil_power_plant"), id("nuclear_power_plant")]);
-    links(&mut r.buildings[id("oil_power_plant").index()], &[id("factory")], &[id("coal_power_plant"), id("nuclear_power_plant")]);
-    links(&mut r.buildings[id("grand_bazaar").index()], &[id("market")], &[]);
-    links(&mut r.buildings[id("queens_bibliotheque").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_spies"), id("gov_faith")]);
-    links(&mut r.buildings[id("thermal_bath").index()], &[id("arena")], &[]);
+    links(&mut r.buildings[BuildingKind::MedievalWalls.index()], &[BuildingKind::AncientWalls], &[]);
+    links(&mut r.buildings[BuildingKind::University.index()], &[BuildingKind::Library], &[]);
+    links(&mut r.buildings[BuildingKind::Madrasa.index()], &[BuildingKind::Library], &[]);
+    links(&mut r.buildings[BuildingKind::Armory.index()], &[BuildingKind::Barracks, BuildingKind::Stable], &[]);
+    links(&mut r.buildings[BuildingKind::Shipyard.index()], &[BuildingKind::Lighthouse], &[]);
+    links(&mut r.buildings[BuildingKind::Bank.index()], &[BuildingKind::Market], &[]);
+    links(&mut r.buildings[BuildingKind::RenaissanceWalls.index()], &[BuildingKind::MedievalWalls], &[]);
+    links(&mut r.buildings[BuildingKind::MuseumArt.index()], &[BuildingKind::Amphitheater], &[BuildingKind::MuseumArtifact]);
+    links(&mut r.buildings[BuildingKind::MuseumArtifact.index()], &[BuildingKind::Amphitheater], &[BuildingKind::MuseumArt]);
+    links(&mut r.buildings[BuildingKind::Factory.index()], &[BuildingKind::Workshop], &[]);
+    links(&mut r.buildings[BuildingKind::ElectronicsFactory.index()], &[BuildingKind::Workshop], &[]);
+    links(&mut r.buildings[BuildingKind::StockExchange.index()], &[BuildingKind::Bank], &[]);
+    links(&mut r.buildings[BuildingKind::MilitaryAcademy.index()], &[BuildingKind::Armory], &[]);
+    links(&mut r.buildings[BuildingKind::Zoo.index()], &[BuildingKind::Arena], &[]);
+    links(&mut r.buildings[BuildingKind::Seaport.index()], &[BuildingKind::Shipyard], &[]);
+    links(&mut r.buildings[BuildingKind::NuclearPowerPlant.index()], &[BuildingKind::Factory], &[BuildingKind::CoalPowerPlant, BuildingKind::OilPowerPlant]);
+    links(&mut r.buildings[BuildingKind::BroadcastCenter.index()], &[BuildingKind::MuseumArt, BuildingKind::MuseumArtifact], &[]);
+    links(&mut r.buildings[BuildingKind::FilmStudio.index()], &[BuildingKind::MuseumArt, BuildingKind::MuseumArtifact], &[]);
+    links(&mut r.buildings[BuildingKind::ResearchLab.index()], &[BuildingKind::University], &[]);
+    links(&mut r.buildings[BuildingKind::Airport.index()], &[BuildingKind::Hangar], &[]);
+    links(&mut r.buildings[BuildingKind::Stadium.index()], &[BuildingKind::Zoo], &[]);
+    links(&mut r.buildings[BuildingKind::Cathedral.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Gurdwara.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::MeetingHouse.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Mosque.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Pagoda.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Synagogue.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Wat.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Stupa.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::DarEMehr.index()], &[BuildingKind::Temple], &[]);
+    links(&mut r.buildings[BuildingKind::Aquarium.index()], &[BuildingKind::FerrisWheel], &[]);
+    links(&mut r.buildings[BuildingKind::AquaticsCenter.index()], &[BuildingKind::Aquarium], &[]);
+    links(&mut r.buildings[BuildingKind::GovTall.index()], &[], &[BuildingKind::GovWide, BuildingKind::GovConquest]);
+    links(&mut r.buildings[BuildingKind::GovWide.index()], &[], &[BuildingKind::GovTall, BuildingKind::GovConquest]);
+    links(&mut r.buildings[BuildingKind::GovConquest.index()], &[], &[BuildingKind::GovTall, BuildingKind::GovWide]);
+    links(&mut r.buildings[BuildingKind::GovCitystates.index()], &[BuildingKind::GovTall, BuildingKind::GovWide, BuildingKind::GovConquest], &[BuildingKind::GovSpies, BuildingKind::GovFaith, BuildingKind::QueensBibliotheque]);
+    links(&mut r.buildings[BuildingKind::GovSpies.index()], &[BuildingKind::GovTall, BuildingKind::GovWide, BuildingKind::GovConquest], &[BuildingKind::GovCitystates, BuildingKind::GovFaith, BuildingKind::QueensBibliotheque]);
+    links(&mut r.buildings[BuildingKind::GovFaith.index()], &[BuildingKind::GovTall, BuildingKind::GovWide, BuildingKind::GovConquest], &[BuildingKind::GovCitystates, BuildingKind::GovSpies, BuildingKind::QueensBibliotheque]);
+    links(&mut r.buildings[BuildingKind::GovMilitary.index()], &[BuildingKind::GovCitystates, BuildingKind::GovSpies, BuildingKind::GovFaith, BuildingKind::QueensBibliotheque], &[BuildingKind::GovCulture, BuildingKind::GovScience]);
+    links(&mut r.buildings[BuildingKind::GovCulture.index()], &[BuildingKind::GovCitystates, BuildingKind::GovSpies, BuildingKind::GovFaith, BuildingKind::QueensBibliotheque], &[BuildingKind::GovMilitary, BuildingKind::GovScience]);
+    links(&mut r.buildings[BuildingKind::GovScience.index()], &[BuildingKind::GovCitystates, BuildingKind::GovSpies, BuildingKind::GovFaith, BuildingKind::QueensBibliotheque], &[BuildingKind::GovMilitary, BuildingKind::GovCulture]);
+    links(&mut r.buildings[BuildingKind::FoodMarket.index()], &[], &[BuildingKind::ShoppingMall]);
+    links(&mut r.buildings[BuildingKind::ShoppingMall.index()], &[], &[BuildingKind::FoodMarket]);
+    links(&mut r.buildings[BuildingKind::Ordu.index()], &[], &[BuildingKind::Barracks]);
+    links(&mut r.buildings[BuildingKind::Tsikhe.index()], &[BuildingKind::MedievalWalls], &[]);
+    links(&mut r.buildings[BuildingKind::CoalPowerPlant.index()], &[BuildingKind::Factory], &[BuildingKind::OilPowerPlant, BuildingKind::NuclearPowerPlant]);
+    links(&mut r.buildings[BuildingKind::OilPowerPlant.index()], &[BuildingKind::Factory], &[BuildingKind::CoalPowerPlant, BuildingKind::NuclearPowerPlant]);
+    links(&mut r.buildings[BuildingKind::GrandBazaar.index()], &[BuildingKind::Market], &[]);
+    links(&mut r.buildings[BuildingKind::QueensBibliotheque.index()], &[BuildingKind::GovTall, BuildingKind::GovWide, BuildingKind::GovConquest], &[BuildingKind::GovCitystates, BuildingKind::GovSpies, BuildingKind::GovFaith]);
+    links(&mut r.buildings[BuildingKind::ThermalBath.index()], &[BuildingKind::Arena], &[]);
     wonder!("stonehenge", "Stonehenge", Tech("astrology"), 180, 0, 0, Yields::whole(0, 0, 0, 0, 0, 2), false, false, false, "", "stone", "", &[]);
     wonder!("pyramids", "Pyramids", Tech("masonry"), 220, 0, 0, Yields::whole(0, 0, 0, 0, 2, 0), false, false, false, "", "", "", &[]);
     wonder!("oracle", "Oracle", Civic("mysticism"), 290, 0, 0, Yields::whole(0, 0, 0, 0, 1, 1), false, false, false, "", "", "", &[]);
     wonder!("hanging_gardens", "Hanging Gardens", Tech("irrigation"), 180, 0, 2, Yields::ZERO, false, true, false, "", "", "", &[]);
-    wonder!("great_lighthouse", "Great Lighthouse", Tech("celestial_navigation"), 290, 0, 0, Yields::whole(0, 0, 3, 0, 0, 0), false, false, false, "harbor", "", "", &[id("lighthouse")]);
+    wonder!("great_lighthouse", "Great Lighthouse", Tech("celestial_navigation"), 290, 0, 0, Yields::whole(0, 0, 3, 0, 0, 0), false, false, false, "harbor", "", "", &[BuildingKind::Lighthouse]);
     wonder!("colossus", "Colossus", Tech("shipbuilding"), 400, 0, 0, Yields::whole(0, 0, 3, 0, 0, 0), false, false, false, "harbor", "", "", &[]);
     wonder!("petra", "Petra", Tech("mathematics"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
-    wonder!("colosseum", "Colosseum", Civic("games_and_recreation"), 400, 2, 0, Yields::whole(0, 0, 0, 0, 2, 0), false, false, false, "entertainment_complex", "", "", &[id("arena")]);
-    wonder!("great_library", "Great Library", Civic("recorded_history"), 400, 0, 0, Yields::whole(0, 0, 0, 2, 0, 0), false, false, false, "campus", "", "", &[id("library")]);
-    wonder!("mahabodhi_temple", "Mahabodhi Temple", Civic("theology"), 400, 0, 0, Yields::whole(0, 0, 0, 0, 0, 4), false, false, false, "holy_site", "", "", &[id("temple")]);
-    wonder!("terracotta_army", "Terracotta Army", Tech("construction"), 400, 0, 0, Yields::ZERO, false, false, false, "encampment", "", "", &[id("barracks"), id("stable")]);
+    wonder!("colosseum", "Colosseum", Civic("games_and_recreation"), 400, 2, 0, Yields::whole(0, 0, 0, 0, 2, 0), false, false, false, "entertainment_complex", "", "", &[BuildingKind::Arena]);
+    wonder!("great_library", "Great Library", Civic("recorded_history"), 400, 0, 0, Yields::whole(0, 0, 0, 2, 0, 0), false, false, false, "campus", "", "", &[BuildingKind::Library]);
+    wonder!("mahabodhi_temple", "Mahabodhi Temple", Civic("theology"), 400, 0, 0, Yields::whole(0, 0, 0, 0, 0, 4), false, false, false, "holy_site", "", "", &[BuildingKind::Temple]);
+    wonder!("terracotta_army", "Terracotta Army", Tech("construction"), 400, 0, 0, Yields::ZERO, false, false, false, "encampment", "", "", &[BuildingKind::Barracks, BuildingKind::Stable]);
     wonder!("hagia_sophia", "Hagia Sophia", Tech("buttress"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 4), false, false, false, "holy_site", "", "", &[]);
     wonder!("alhambra", "Alhambra", Tech("castles"), 710, 2, 0, Yields::ZERO, false, false, false, "encampment", "", "", &[]);
     wonder!("chichen_itza", "Chichen Itza", Civic("guilds"), 710, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("mont_st_michel", "Mont St Michel", Civic("divine_right"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 2), false, false, false, "", "", "", &[]);
     wonder!("venetian_arsenal", "Venetian Arsenal", Tech("mass_production"), 920, 0, 0, Yields::ZERO, false, false, false, "industrial_zone", "", "", &[]);
-    wonder!("great_zimbabwe", "Great Zimbabwe", Tech("banking"), 920, 0, 0, Yields::whole(0, 0, 5, 0, 0, 0), false, false, false, "commercial_hub", "cattle", "", &[id("market")]);
+    wonder!("great_zimbabwe", "Great Zimbabwe", Tech("banking"), 920, 0, 0, Yields::whole(0, 0, 5, 0, 0, 0), false, false, false, "commercial_hub", "cattle", "", &[BuildingKind::Market]);
     wonder!("forbidden_city", "Forbidden City", Tech("printing"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 5, 0), false, false, false, "city_center", "", "", &[]);
     wonder!("potala_palace", "Potala Palace", Tech("astronomy"), 1060, 0, 0, Yields::whole(0, 0, 0, 0, 2, 3), false, false, true, "", "", "", &[]);
-    wonder!("ruhr_valley", "Ruhr Valley", Tech("industrialization"), 1240, 0, 0, Yields::ZERO, false, true, false, "industrial_zone", "", "", &[id("factory")]);
+    wonder!("ruhr_valley", "Ruhr Valley", Tech("industrialization"), 1240, 0, 0, Yields::ZERO, false, true, false, "industrial_zone", "", "", &[BuildingKind::Factory]);
     wonder!("bolshoi_theatre", "Bolshoi Theatre", Civic("opera_ballet"), 1240, 0, 0, Yields::ZERO, false, false, false, "theater_square", "", "", &[]);
-    wonder!("oxford_university", "Oxford University", Tech("scientific_theory"), 1240, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[id("university")]);
-    wonder!("big_ben", "Big Ben", Tech("economics"), 1450, 0, 0, Yields::whole(0, 0, 6, 0, 0, 0), false, true, false, "commercial_hub", "", "", &[id("bank")]);
+    wonder!("oxford_university", "Oxford University", Tech("scientific_theory"), 1240, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[BuildingKind::University]);
+    wonder!("big_ben", "Big Ben", Tech("economics"), 1450, 0, 0, Yields::whole(0, 0, 6, 0, 0, 0), false, true, false, "commercial_hub", "", "", &[BuildingKind::Bank]);
     wonder!("hermitage", "Hermitage", Civic("natural_history"), 1450, 0, 0, Yields::ZERO, false, true, false, "", "", "", &[]);
     wonder!("eiffel_tower", "Eiffel Tower", Tech("steel"), 1620, 0, 0, Yields::ZERO, false, false, false, "city_center", "", "", &[]);
     wonder!("broadway", "Broadway", Civic("mass_media"), 1620, 0, 0, Yields::ZERO, false, false, false, "theater_square", "", "", &[]);
     wonder!("cristo_redentor", "Cristo Redentor", Civic("mass_media"), 1620, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, false, false, "", "", "", &[]);
-    wonder!("estadio_do_maracana", "Estadio Do Maracana", Civic("professional_sports"), 1740, 2, 0, Yields::whole(0, 0, 0, 0, 6, 0), false, false, false, "entertainment_complex", "", "", &[id("stadium")]);
+    wonder!("estadio_do_maracana", "Estadio Do Maracana", Civic("professional_sports"), 1740, 2, 0, Yields::whole(0, 0, 0, 0, 6, 0), false, false, false, "entertainment_complex", "", "", &[BuildingKind::Stadium]);
     wonder!("sydney_opera_house", "Sydney Opera House", Civic("cultural_heritage"), 1850, 0, 0, Yields::whole(0, 0, 0, 0, 8, 0), false, false, false, "harbor", "", "", &[]);
     wonder!("temple_artemis", "Temple Artemis", Tech("archery"), 180, 0, 3, Yields::whole(4, 0, 0, 0, 0, 0), false, false, false, "", "", "camp", &[]);
     r.suzerainty_wonder=Some(WonderKind::new(r.wonders.len() as u16));
     wonder!("kilwa_kisiwani", "Kilwa Kisiwani", Tech("machinery"), 710, 0, 0, Yields::ZERO, true, false, false, "", "", "", &[]);
-    wonder!("kotoku_in", "Kotoku In", Civic("divine_right"), 710, 0, 0, Yields::ZERO, false, false, false, "holy_site", "", "", &[id("temple")]);
+    wonder!("kotoku_in", "Kotoku In", Civic("divine_right"), 710, 0, 0, Yields::ZERO, false, false, false, "holy_site", "", "", &[BuildingKind::Temple]);
     wonder!("casa_de_contratacion", "Casa De Contratacion", Tech("cartography"), 920, 0, 0, Yields::ZERO, false, false, false, "government", "", "", &[]);
     wonder!("st_basils_cathedral", "St Basils Cathedral", Civic("reformed_church"), 920, 0, 0, Yields::ZERO, false, false, false, "city_center", "", "", &[]);
     wonder!("taj_mahal", "Taj Mahal", Civic("humanism"), 920, 0, 0, Yields::ZERO, false, true, false, "", "", "", &[]);
     wonder!("statue_liberty", "Statue Liberty", Civic("civil_engineering"), 1240, 0, 0, Yields::ZERO, false, false, false, "harbor", "", "", &[]);
-    wonder!("amundsen_scott_research_station", "Amundsen Scott Research Station", Civic("rapid_deployment"), 1620, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[id("research_lab")]);
+    wonder!("amundsen_scott_research_station", "Amundsen Scott Research Station", Civic("rapid_deployment"), 1620, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[BuildingKind::ResearchLab]);
     wonder!("great_bath", "Great Bath", Tech("pottery"), 180, 1, 3, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("machu_picchu", "Machu Picchu", Tech("engineering"), 400, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), false, false, false, "", "", "", &[]);
     wonder!("meenakshi_temple", "Meenakshi Temple", Civic("civil_service"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 3), false, false, false, "holy_site", "", "", &[]);
-    wonder!("university_sankore", "University Sankore", Tech("education"), 710, 0, 0, Yields::whole(0, 0, 0, 3, 0, 1), false, false, false, "campus", "", "", &[id("university")]);
+    wonder!("university_sankore", "University Sankore", Tech("education"), 710, 0, 0, Yields::whole(0, 0, 0, 3, 0, 1), false, false, false, "campus", "", "", &[BuildingKind::University]);
     wonder!("orszaghaz", "Orszaghaz", Tech("sanitation"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, true, false, "", "", "", &[]);
     wonder!("panama_canal", "Panama Canal", Tech("steam_power"), 920, 0, 0, Yields::whole(0, 0, 10, 0, 0, 0), false, false, false, "", "", "", &[]);
     wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
@@ -797,7 +794,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("jebel_barkal", "Jebel Barkal", Tech("iron_working"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("huey_teocalli", "Huey Teocalli", Tech("military_tactics"), 710, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("etemenanki", "Etemenanki", Tech("writing"), 220, 0, 0, Yields::whole(0,0,0,2,0,0), false, false, false, "", "", "", &[]);
-    wonder!("statue_of_zeus", "Statue of Zeus", Civic("military_training"), 400, 0, 0, Yields::whole(0,0,3,0,0,0), false, false, false, "encampment", "", "", &[id("barracks")]);
+    wonder!("statue_of_zeus", "Statue of Zeus", Civic("military_training"), 400, 0, 0, Yields::whole(0,0,3,0,0,0), false, false, false, "encampment", "", "", &[BuildingKind::Barracks]);
     wonder!("torre_de_belem", "Torre de Belém", Civic("mercantilism"), 920, 0, 0, Yields::whole(0,0,5,0,0,0), false, false, false, "harbor", "", "", &[]);
     wonder!("biosphere", "Biosphère", Tech("synthetic_materials"), 1740, 0, 0, Yields::ZERO, false, true, false, "neighborhood", "", "", &[]);
     r.forest_planting=Some(conservation);
@@ -806,19 +803,19 @@ pub(crate) fn install(r: &mut Ruleset) {
         target:TargetKind::Plot, channel:Channel::Appeal, op:ModifierOp::Add(1),
         predicate:Predicate::OldGrowthWoods,
     });
-    let preserve = r.content.vietnam_kublai_khan.then(|| district_id("preserve"));
-    let hippodrome = district_id("hippodrome");
+    let preserve = DistrictKind::Preserve;
+    let hippodrome = DistrictKind::Hippodrome;
     let exclusions = [
-        ("entertainment_complex", "water_entertainment_complex"),
-        ("street_carnival", "water_street_carnival"),
-    ].map(|(land, water)| (district_id(land), district_id(water)));
-    if let Some(preserve) = preserve {
+        (DistrictKind::EntertainmentComplex, DistrictKind::WaterEntertainmentComplex),
+        (DistrictKind::StreetCarnival, DistrictKind::WaterStreetCarnival),
+    ];
+    {
         r.districts[preserve.index()].adjacent_appeal_yields=[
-            ("grove",2,3,Yields::whole(1,0,0,0,0,1)),
-            ("grove",4,100,Yields::whole(2,0,0,0,2,2)),
-            ("sanctuary",2,3,Yields::whole(0,0,1,1,0,0)),
-            ("sanctuary",4,100,Yields::whole(0,2,2,2,0,0)),
-        ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:id(key),minimum,maximum,yields}).collect();
+            (BuildingKind::Grove,2,3,Yields::whole(1,0,0,0,0,1)),
+            (BuildingKind::Grove,4,100,Yields::whole(2,0,0,0,2,2)),
+            (BuildingKind::Sanctuary,2,3,Yields::whole(0,0,1,1,0,0)),
+            (BuildingKind::Sanctuary,4,100,Yields::whole(0,2,2,2,0,0)),
+        ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:key,minimum,maximum,yields}).collect();
     }
     let (complex, park) = exclusions[0];
     r.districts[hippodrome.index()].replaces = Some(complex);

@@ -75,12 +75,7 @@ pub(super) fn install(r: &mut Ruleset) {
         ]),
         PerHighestAllianceLevel(50),
     );
-    let industrialization = r
-        .techs
-        .iter()
-        .find(|d| d.key == "industrialization")
-        .unwrap()
-        .kind;
+    let industrialization = c6_core::TechKind::Industrialization;
     let production = PerImprovedResourceType(None, Yields::whole(0, 1, 0, 0, 0, 0));
     city(YieldFlat, ReceivesCityStateBonus(Johannesburg), production);
     city(
@@ -91,12 +86,7 @@ pub(super) fn install(r: &mut Ruleset) {
         ]),
         production,
     );
-    let seaport = r
-        .buildings
-        .iter()
-        .find(|b| b.key == "seaport")
-        .unwrap()
-        .kind;
+    let seaport = BuildingKind::Seaport;
     for building in [BuildingKind::Lighthouse, BuildingKind::Shipyard, seaport] {
         city(
             CityPower,
@@ -154,7 +144,7 @@ pub(super) fn install(r: &mut Ruleset) {
         ReceivesCityStateBonus(Singapore),
         PerMajorTradingPartner(Yields::whole(0, 2, 0, 0, 0, 0)),
     );
-    let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
+    let stable = BuildingKind::Stable;
     for (class, requires) in [
         (
             General,

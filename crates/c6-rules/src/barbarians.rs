@@ -354,14 +354,7 @@ mod tests {
             assert_eq!(best(tag, start, none), Some(name));
         }
         let mut techs = start;
-        techs.insert(
-            r.techs
-                .iter()
-                .find(|t| t.key == "rifling")
-                .unwrap()
-                .kind
-                .index(),
-        );
+        techs.insert(c6_core::TechKind::Rifling.index());
         for tag in [Ranged, MobileRanged, Recon] {
             assert_eq!(best(tag, techs, none), Some("ranger"));
         }

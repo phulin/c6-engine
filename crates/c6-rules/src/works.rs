@@ -166,6 +166,9 @@ macro_rules! products {
         impl Product {
             pub const ALL: [Self; 28] = [$(Self::$variant),+];
 
+            pub fn resource(self) -> c6_core::ResourceKind {
+                match self { $(Self::$variant => c6_core::ResourceKind::$variant),+ }
+            }
             pub fn key(self) -> &'static str {
                 match self { $(Self::$variant => $key),+ }
             }

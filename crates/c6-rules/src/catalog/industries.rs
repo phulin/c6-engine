@@ -9,9 +9,7 @@ pub(super) fn install(r: &mut Ruleset) {
     use ModifierOp::{Add, AddPercent, AddYields, GreatPersonPoints};
     use Predicate::{All, Any, CityIndustry, IndustryUnit, ProducingBuildingIn};
     for product in Product::ALL {
-        let Some(res) = r.resources.iter().find(|res| res.key == product.key()) else {
-            continue;
-        };
+        let res = &r.resources[product.resource().index()];
         let kind = ProjectKind::new(r.projects.len() as u16);
         if r.content.project_enabled(kind) {
             r.industry

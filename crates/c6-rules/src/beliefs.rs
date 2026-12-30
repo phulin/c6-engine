@@ -1,5 +1,6 @@
 //! Pantheons, religious tenets and their one-time and recurring effects.
 use crate::*;
+use c6_core::ImprovementKind;
 use c6_core::{BeliefId, Yields};
 
 pub(super) fn populate(r: &mut Ruleset) {
@@ -107,8 +108,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
     let effect = ModifierDef::new;
     let city = |ch, pred, n| effect(City, ch, pred, crate::Channel::scalar(ch, n));
     let building = |key: &str| HasBuilding(r.buildings.iter().find(|b| b.key == key).unwrap().kind);
-    let improvement =
-        |key: &str| Improvement(r.improvements.iter().find(|i| i.key == key).unwrap().kind);
     let plot = |pred, y| effect(Plot, YieldFlat, pred, AddYields(y));
     let year = |op| effect(Player, YieldFlat, Always, op);
     let faith = |n| Yields::whole(0, 0, 0, 0, 0, n);
@@ -191,13 +190,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             crate::ModifierDef::flag(
                 crate::RuleFlag::FaithUnit,
                 All(vec![
-                    UnitType(
-                        r.units
-                            .iter()
-                            .find(|u| u.key == "warrior_monk")
-                            .unwrap()
-                            .kind,
-                    ),
+                    UnitType(c6_core::UnitKind::WarriorMonk),
                     building("temple"),
                 ]),
             ),
@@ -279,18 +272,21 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             Yields::whole(0, 2, 0, 0, 0, 0),
         )],
         "god_of_the_sea" => vec![plot(
-            improvement("fishing_boats"),
+            Improvement(ImprovementKind::FishingBoats),
             Yields::whole(0, 1, 0, 0, 0, 0),
         )],
         "god_of_the_open_sky" => vec![plot(
-            improvement("pasture"),
+            Improvement(ImprovementKind::Pasture),
             Yields::whole(0, 0, 0, 0, 1, 0),
         )],
-        "goddess_of_the_hunt" => vec![plot(improvement("camp"), Yields::whole(1, 1, 0, 0, 0, 0))],
-        "stone_circles" => vec![plot(improvement("quarry"), faith(2))],
+        "goddess_of_the_hunt" => vec![plot(
+            Improvement(ImprovementKind::Camp),
+            Yields::whole(1, 1, 0, 0, 0, 0),
+        )],
+        "stone_circles" => vec![plot(Improvement(ImprovementKind::Quarry), faith(2))],
         "religious_idols" => vec![plot(
             All(vec![
-                improvement("mine"),
+                Improvement(ImprovementKind::Mine),
                 Any(vec![
                     ImprovedResource(ResourceClass::Bonus),
                     ImprovedResource(ResourceClass::Luxury),
@@ -299,7 +295,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             faith(2),
         )],
         "goddess_of_festivals" => vec![plot(
-            improvement("plantation"),
+            Improvement(ImprovementKind::Plantation),
             Yields::whole(0, 0, 0, 0, 1, 0),
         )],
         "god_of_the_forge" => vec![city(
@@ -370,12 +366,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         )],
         "itinerant_preachers" => vec![effect(Player, PressureRange, Always, Add(3))],
         "scripture" => {
-            let printing = r
-                .techs
-                .iter()
-                .find(|t| t.key == "printing")
-                .expect("Printing")
-                .kind;
+            let printing = c6_core::TechKind::Printing;
             vec![
                 effect(Player, PressurePercent, Always, AddPercent(25)),
                 effect(Player, PressurePercent, HasTech(printing), AddPercent(25)),

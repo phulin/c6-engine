@@ -1,5 +1,6 @@
 //! One-time construction rewards and recurring, ownership-dependent effects.
 use crate::{Era, ModifierDef, Ruleset};
+use c6_core::CivicKind;
 use c6_core::{DistrictKind, ImprovementKind};
 use c6_core::{UnitKind, Yields as Y};
 use serde::{Deserialize, Serialize};
@@ -52,7 +53,6 @@ pub(crate) fn populate(r: &mut Ruleset) {
             u.wonder_training = Some((w.kind, t));
         }
     }
-    let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let effect = ModifierDef::new;
     let player = |channel, v| effect(Player, channel, Always, crate::Channel::scalar(channel, v));
     let pct = |predicate, production, science, culture, faith| {
@@ -74,12 +74,7 @@ pub(crate) fn populate(r: &mut Ruleset) {
     use crate::AbilityTags as Tags;
     let naval_combat = || AbilityTags(Tags::ADMIRAL);
     let route = || player(TradeCapacity, 1);
-    let enlightenment = r
-        .civics
-        .iter()
-        .find(|c| c.key == "the_enlightenment")
-        .unwrap()
-        .kind;
+    let enlightenment = CivicKind::TheEnlightenment;
     r.global_modifiers.push(effect(
         Player,
         ReligiousTourismPenalty,
@@ -100,7 +95,7 @@ pub(crate) fn populate(r: &mut Ruleset) {
             "stonehenge" => vec![ProphetOrApostle(UnitKind::Apostle)],
             "angkor_wat" => vec![PopulationAllCities {
                 amount: 1,
-                inspiration: c6_core::CivicKind::EarlyEmpire,
+                inspiration: CivicKind::EarlyEmpire,
             }],
             "pyramids" => vec![Units(UnitKind::Builder, 1)],
             "broadway" => vec![Inspiration(Era::Atomic)],
@@ -127,17 +122,17 @@ pub(crate) fn populate(r: &mut Ruleset) {
                 count: 2,
             }],
             "kilwa_kisiwani" => vec![Envoys(3)],
-            "kotoku_in" => vec![Units(unit("warrior_monk"), 4)],
+            "kotoku_in" => vec![Units(UnitKind::WarriorMonk, 4)],
             "casa_de_contratacion" => vec![GovernorTitles(3)],
             "statue_liberty" => vec![VictoryPoints(4)],
-            "meenakshi_temple" => vec![Units(unit("guru"), 2)],
+            "meenakshi_temple" => vec![Units(UnitKind::Guru, 2)],
             _ => vec![],
         };
         let mods = match w.key.as_str() {
             "meenakshi_temple" => vec![effect(
                 City,
                 UnitPurchaseDiscount,
-                UnitType(unit("guru")),
+                UnitType(UnitKind::Guru),
                 AddPercent(30),
             )],
             "angkor_wat" => vec![effect(City, Housing, Always, Add(1))],
@@ -146,13 +141,7 @@ pub(crate) fn populate(r: &mut Ruleset) {
                 here(),
             )],
             "mont_st_michel" => {
-                w.grants_promotion = Some(
-                    r.promotions
-                        .iter()
-                        .find(|p| p.key == "martyr")
-                        .unwrap()
-                        .kind,
-                );
+                w.grants_promotion = Some(c6_core::PromotionKind::Martyr);
                 vec![]
             }
             "cristo_redentor" => vec![
@@ -305,7 +294,7 @@ pub(crate) fn populate(r: &mut Ruleset) {
                 Any(vec![
                     UnitType(UnitKind::Missionary),
                     UnitType(UnitKind::Apostle),
-                    UnitType(unit("inquisitor")),
+                    UnitType(UnitKind::Inquisitor),
                 ]),
                 Add(1),
             )],

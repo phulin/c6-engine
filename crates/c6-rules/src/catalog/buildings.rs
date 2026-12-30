@@ -1,6 +1,7 @@
 //! Effects that depend on the resource catalog or the state of the host city.
 use super::*;
 use c6_core::BuildingKind;
+use c6_core::TechKind;
 
 pub(super) fn install(r: &mut Ruleset) {
     government_plaza(r);
@@ -218,7 +219,7 @@ pub(super) fn install(r: &mut Ruleset) {
         (
             "marae",
             Channel::TourismPerFeature,
-            Predicate::HasTech(c6_core::TechKind::Flight),
+            Predicate::HasTech(TechKind::Flight),
             ModifierOp::Add(1),
         ),
         (
@@ -276,12 +277,7 @@ pub(super) fn install(r: &mut Ruleset) {
             op,
         });
     }
-    let electricity = r
-        .techs
-        .iter()
-        .find(|t| t.key == "electricity")
-        .expect("Electricity")
-        .kind;
+    let electricity = TechKind::Electricity;
     r.buildings
         .iter_mut()
         .find(|b| b.key == "electronics_factory")

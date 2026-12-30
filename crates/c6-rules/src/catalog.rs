@@ -214,11 +214,7 @@ pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
             r.projects.len(),
             "carbon_recapture",
             "Carbon Recapture",
-            r.districts
-                .iter()
-                .find(|d| d.key == "industrial_zone")
-                .unwrap()
-                .kind,
+            c6_core::DistrictKind::IndustrialZone,
             400,
         )
     });

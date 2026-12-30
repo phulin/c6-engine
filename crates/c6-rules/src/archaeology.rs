@@ -30,9 +30,8 @@ pub fn artifact_era(kind: u8) -> Option<Era> {
 }
 
 pub(crate) fn install(r: &mut Ruleset) {
-    let civic = |name: &str| r.civics.iter().find(|d| d.key == name).unwrap().kind;
-    let history = civic("natural_history");
-    let heritage = civic("cultural_heritage");
+    let history = CivicKind::NaturalHistory;
+    let heritage = CivicKind::CulturalHeritage;
     let mut site = |sea_resource: bool, key: &str, name: &str, reveal| {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
@@ -54,19 +53,9 @@ pub(crate) fn install(r: &mut Ruleset) {
         kind
     };
     r.archaeology = Some(Archaeology {
-        combustion: r.techs.iter().find(|d| d.key == "combustion").unwrap().kind,
-        archaeologist: r
-            .units
-            .iter()
-            .find(|d| d.key == "archaeologist")
-            .unwrap()
-            .kind,
-        museum: r
-            .buildings
-            .iter()
-            .find(|d| d.key == "museum_artifact")
-            .unwrap()
-            .kind,
+        combustion: c6_core::TechKind::Combustion,
+        archaeologist: c6_core::UnitKind::Archaeologist,
+        museum: c6_core::BuildingKind::MuseumArtifact,
         history,
         heritage,
         antiquity: site(false, "antiquity_site", "Antiquity Site", history),

@@ -1,6 +1,7 @@
 //! Gathering Storm improvements made available through city-states.
 use super::*;
 use crate::{CityState, CityState::*, resources::YieldRequirement::*};
+use c6_core::{CivicKind, TechKind};
 
 pub(super) struct Site {
     pub city: CityState,
@@ -118,9 +119,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
     use ImprovementNeighbor::{
         Coastal, District, Improvement, OwnedDistrict, Resource, VolcanicSoilNearby,
     };
-    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
-    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
-    let flight = Some(tech("flight"));
+    let flight = Some(TechKind::Flight);
     let culture = Yields::whole(0, 0, 0, 0, 1, 0);
     let faith = Yields::whole(0, 0, 0, 0, 0, 1);
     let food = Yields::whole(1, 0, 0, 0, 0, 0);
@@ -135,7 +134,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
         };
         match d.city_state {
             Some(Armagh) => {
-                d.housing_civic = Some(civic("colonialism"));
+                d.housing_civic = Some(CivicKind::Colonialism);
                 d.religious_healing = 15;
                 d.adjacency.push(row(OwnedDistrict, 2, faith, None, None));
             }
@@ -146,7 +145,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
             }
             Some(LaVenta) => {
                 d.faith_tourism_tech = flight;
-                let humanism = Some(Civic(civic("humanism")));
+                let humanism = Some(Civic(CivicKind::Humanism));
                 for f in [Feature::Woods, Feature::Rainforest] {
                     let source = ImprovementNeighbor::Feature(f);
                     d.adjacency.push(row(source, 2, faith, None, humanism));
@@ -154,14 +153,14 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                 }
             }
             Some(Cahokia) => {
-                d.amenity_limit_civic = Some(civic("natural_history"));
-                d.housing_civic = Some(civic("cultural_heritage"));
-                let parts = Some(Tech(tech("replaceable_parts")));
+                d.amenity_limit_civic = Some(CivicKind::NaturalHistory);
+                d.housing_civic = Some(CivicKind::CulturalHeritage);
+                let parts = Some(Tech(TechKind::ReplaceableParts));
                 d.adjacency.push(row(
                     OwnedDistrict,
                     2,
                     food,
-                    Some(Civic(civic("feudalism"))),
+                    Some(Civic(CivicKind::Feudalism)),
                     parts,
                 ));
                 d.adjacency.push(row(OwnedDistrict, 1, food, parts, None));
@@ -169,12 +168,12 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
             Some(Nazca) => {
                 d.appeal = 1;
                 d.unworkable = true;
-                d.nazca_unlocks = Some((civic("civil_service"), tech("mass_production")));
+                d.nazca_unlocks = Some((CivicKind::CivilService, TechKind::MassProduction));
             }
             Some(RapaNui) => {
                 d.culture_tourism_tech = flight;
                 d.excludes_adjacent_woods_and_rainforest = true;
-                let fairs = Some(Civic(c6_core::CivicKind::MedievalFaires));
+                let fairs = Some(Civic(CivicKind::MedievalFaires));
                 d.adjacency
                     .push(row(Improvement(d.kind), 2, culture, None, fairs));
                 d.adjacency
@@ -185,7 +184,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
             }
             Some(Caguana) => {
                 d.culture_tourism_tech = flight;
-                let exploration = Some(Civic(civic("exploration")));
+                let exploration = Some(Civic(CivicKind::Exploration));
                 for source in [
                     Resource(ResourceClass::Bonus),
                     District(c6_core::DistrictKind::EntertainmentComplex),
@@ -196,7 +195,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                 }
             }
             Some(Nalanda) => {
-                let theory = Some(Tech(tech("scientific_theory")));
+                let theory = Some(Tech(TechKind::ScientificTheory));
                 for district in &r.districts {
                     let source = District(district.kind);
                     match district.key.as_str() {

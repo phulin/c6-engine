@@ -4,11 +4,7 @@ use c6_core::{
     BuildingKind, CivicKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind,
 };
 
-pub(crate) fn populate(
-    def: &mut LeaderDef,
-    building: impl Fn(&str) -> c6_core::BuildingKind,
-    unit: impl Fn(&str) -> c6_core::UnitKind,
-) {
+pub(crate) fn populate(def: &mut LeaderDef) {
     let grants = match def.leader {
         Leader::Victoria => vec![
             ForeignContinentTradeCapacity(1),
@@ -204,7 +200,7 @@ pub(crate) fn populate(
                     TourismFlat,
                     All(vec![
                         HasTech(TechKind::Flight),
-                        HasBuilding(building("prasat")),
+                        HasBuilding(BuildingKind::Prasat),
                         HasDistrict(DistrictKind::HolySite),
                         PopulationAtLeast(n),
                     ]),
@@ -284,8 +280,8 @@ pub(crate) fn populate(
                 Add(2),
             ),
             city(StockpileCapacity, HasBuilding(BuildingKind::Lighthouse), 10),
-            city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
-            city(StockpileCapacity, HasBuilding(building("seaport")), 10),
+            city(StockpileCapacity, HasBuilding(BuildingKind::Shipyard), 10),
+            city(StockpileCapacity, HasBuilding(BuildingKind::Seaport), 10),
         ],
         C::Gaul => vec![
             plot(Improvement(ImprovementKind::Mine), culture),
@@ -414,11 +410,16 @@ pub(crate) fn populate(
             ];
             // The Ikanda trait grants each operating building its own yields.
             // Its district has no separate condition on these changes.
-            for key in ["barracks", "stable", "armory", "military_academy"] {
+            for building in [
+                BuildingKind::Barracks,
+                BuildingKind::Stable,
+                BuildingKind::Armory,
+                BuildingKind::MilitaryAcademy,
+            ] {
                 abilities.push(effect(
                     City,
                     BuildingYieldChange,
-                    HasBuilding(building(key)),
+                    HasBuilding(building),
                     AddYields(gold + gold + science),
                 ));
             }
@@ -663,7 +664,7 @@ pub(crate) fn populate(
         Leader::Suleiman => vec![city(
             PopulationOnTraining,
             All(vec![
-                UnitType(unit("suleiman_janissary")),
+                UnitType(UnitKind::SuleimanJanissary),
                 Not(Box::new(FoundedByAnotherPlayer)),
             ]),
             -1,
@@ -830,7 +831,7 @@ pub(crate) fn populate(
                 crate::RuleFlag::DoubleUnitTraining,
                 Any(vec![
                     PromotionClass(U::LightCavalry),
-                    UnitType(unit("scythian_horse_archer")),
+                    UnitType(UnitKind::ScythianHorseArcher),
                 ]),
             ),
         ],
@@ -865,7 +866,7 @@ pub(crate) fn populate(
             let cavalry = Any(vec![
                 PromotionClass(U::LightCavalry),
                 PromotionClass(U::HeavyCavalry),
-                UnitType(unit("mongolian_keshig")),
+                UnitType(UnitKind::MongolianKeshig),
             ]);
             // Capture is attached directly. The strength modifier first grants
             // an ability, so the recipient must also have a matching tag.

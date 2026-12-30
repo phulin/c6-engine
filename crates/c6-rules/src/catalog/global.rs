@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::TechKind;
 pub(super) fn espionage(r: &mut Ruleset, computers: TechKind, spy: UnitKind) {
     // TECH_GRANT_SPY adds capacity only. The Agency also creates an agent.
     r.global_modifiers.push(ModifierDef {
@@ -24,14 +25,9 @@ pub(super) fn espionage(r: &mut Ruleset, computers: TechKind, spy: UnitKind) {
 }
 
 pub(super) fn tourism(r: &mut Ruleset) {
-    let printing = r.techs.iter().find(|t| t.key == "printing").unwrap().kind;
-    let computers = r.techs.iter().find(|t| t.key == "computers").unwrap().kind;
-    let environmentalism = r
-        .civics
-        .iter()
-        .find(|c| c.key == "environmentalism")
-        .unwrap()
-        .kind;
+    let printing = TechKind::Printing;
+    let computers = TechKind::Computers;
+    let environmentalism = c6_core::CivicKind::Environmentalism;
     r.global_modifiers.extend([
         ModifierDef {
             target: TargetKind::City,

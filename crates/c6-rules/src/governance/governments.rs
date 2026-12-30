@@ -2,9 +2,10 @@
 //! Only the shared part follows a player into a different government.
 use super::{Yields, trade};
 use crate::{
-    AbilityTags as Tags, BuildingDef, Channel::*, DistrictDef, ModifierDef, ModifierOp::*,
-    Predicate::*, TargetKind::*,
+    AbilityTags as Tags, BuildingDef, Channel::*, ModifierDef, ModifierOp::*, Predicate::*,
+    TargetKind::*,
 };
+use c6_core::{BuildingKind, DistrictKind};
 
 fn effect(
     target: crate::TargetKind,
@@ -21,11 +22,15 @@ fn effect(
 }
 
 pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
-    let has = |name: &str| HasBuilding(buildings.iter().find(|d| d.key == name).unwrap().kind);
     match key {
         "autocracy" => {
             let yields = AddYields(Yields::whole(1, 1, 1, 1, 1, 1));
-            let mut rows = vec![effect(City, YieldFlat, has("palace"), yields.clone())];
+            let mut rows = vec![effect(
+                City,
+                YieldFlat,
+                HasBuilding(BuildingKind::Palace),
+                yields.clone(),
+            )];
             for tier in 1..=3 {
                 let options = buildings
                     .iter()
@@ -58,10 +63,30 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
             effect(City, Housing, SpecialtyDistricts(1), Add(1)),
         ],
         "monarchy" => vec![
-            effect(City, Housing, has("ancient_walls"), Add(1)),
-            effect(City, Housing, has("medieval_walls"), Add(1)),
-            effect(City, Housing, has("renaissance_walls"), Add(1)),
-            effect(City, DiplomaticFavor, has("renaissance_walls"), Add(2)),
+            effect(
+                City,
+                Housing,
+                HasBuilding(BuildingKind::AncientWalls),
+                Add(1),
+            ),
+            effect(
+                City,
+                Housing,
+                HasBuilding(BuildingKind::MedievalWalls),
+                Add(1),
+            ),
+            effect(
+                City,
+                Housing,
+                HasBuilding(BuildingKind::RenaissanceWalls),
+                Add(1),
+            ),
+            effect(
+                City,
+                DiplomaticFavor,
+                HasBuilding(BuildingKind::RenaissanceWalls),
+                Add(2),
+            ),
         ],
         "theocracy" => vec![
             effect(Unit, TheologicalStrength, ReligiousUnit, Add(5)),
@@ -108,13 +133,8 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
     }
 }
 
-pub(super) fn active(
-    key: &str,
-    buildings: &[BuildingDef],
-    districts: &[DistrictDef],
-) -> Vec<ModifierDef> {
+pub(super) fn active(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
     let mut rows = legacy(key, buildings);
-    let has = |key: &str| HasDistrict(districts.iter().find(|d| d.key == key).unwrap().kind);
     let science = |amount| {
         effect(
             City,
@@ -148,10 +168,15 @@ pub(super) fn active(
                 effect(
                     City,
                     LocalYieldPercent,
-                    has("commercial_hub"),
+                    HasDistrict(DistrictKind::CommercialHub),
                     production.clone(),
                 ),
-                effect(City, LocalYieldPercent, has("encampment"), production),
+                effect(
+                    City,
+                    LocalYieldPercent,
+                    HasDistrict(DistrictKind::Encampment),
+                    production,
+                ),
             ]);
             science(-10)
         }

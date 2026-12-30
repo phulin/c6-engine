@@ -1,5 +1,6 @@
 //! Stock XP2 Golden and Heroic Age modifiers.
 use super::*;
+use c6_core::{ResourceKind, UnitKind};
 
 pub(super) fn install(r: &mut Ruleset) {
     use Channel::*;
@@ -7,18 +8,17 @@ pub(super) fn install(r: &mut Ruleset) {
     use ModifierOp::*;
     use Predicate::{All, Always, Any, GoldenDedication, UnitType};
     use TargetKind::*;
-    let unit = |key: &str| UnitType(r.units.iter().find(|u| u.key == key).unwrap().kind);
     let religious = Any(vec![
-        unit("missionary"),
-        unit("apostle"),
-        unit("inquisitor"),
+        UnitType(UnitKind::Missionary),
+        UnitType(UnitKind::Apostle),
+        UnitType(UnitKind::Inquisitor),
     ]);
     // Other land civilian tags are already faith purchases or untrainable.
     let civilian = Any(vec![
-        unit("settler"),
-        unit("builder"),
-        unit("trader"),
-        unit("archaeologist"),
+        UnitType(UnitKind::Settler),
+        UnitType(UnitKind::Builder),
+        UnitType(UnitKind::Trader),
+        UnitType(UnitKind::Archaeologist),
     ]);
     r.global_modifiers.push(ModifierDef::flag(
         crate::RuleFlag::FaithUnit,
@@ -63,14 +63,17 @@ pub(super) fn install(r: &mut Ruleset) {
         Monumentality,
         Unit,
         MovementAllowance,
-        unit("builder"),
+        UnitType(UnitKind::Builder),
         Add(2),
     );
     add(
         Monumentality,
         City,
         UnitPurchaseDiscount,
-        Any(vec![unit("builder"), unit("settler")]),
+        Any(vec![
+            UnitType(UnitKind::Builder),
+            UnitType(UnitKind::Settler),
+        ]),
         AddPercent(30),
     );
     add(
@@ -174,13 +177,12 @@ pub(super) fn install(r: &mut Ruleset) {
         Predicate::UnitDomain(Domain::Air),
         AddPercent(100),
     );
-    let resource = |key: &str| r.resources.iter().find(|d| d.key == key).unwrap().kind;
-    let uranium = resource("uranium");
+    let uranium = ResourceKind::Uranium;
     add(
         SkyAndStars,
         Plot,
         ResourceExtraction,
-        Predicate::PlotResource(resource("aluminum")),
+        Predicate::PlotResource(ResourceKind::Aluminum),
         Add(2),
     );
     add(
@@ -199,14 +201,12 @@ pub(super) fn install(r: &mut Ruleset) {
     );
     r.global_modifiers.push(ModifierDef::flag(
         crate::RuleFlag::TradePlunderImmunity,
-        All(vec![GoldenDedication(ReformTheCoinage), unit("trader")]),
+        All(vec![
+            GoldenDedication(ReformTheCoinage),
+            UnitType(UnitKind::Trader),
+        ]),
     ));
-    let robot = r
-        .units
-        .iter()
-        .find(|d| d.key == "giant_death_robot")
-        .unwrap()
-        .kind;
+    let robot = UnitKind::GiantDeathRobot;
     r.global_modifiers.push(ModifierDef::grant(
         crate::Grant::CapitalUnit(crate::UnitTrigger::Dedication(AutomatonWarfare), robot),
         GoldenDedication(AutomatonWarfare),

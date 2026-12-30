@@ -235,337 +235,331 @@ impl Leader {
         Self::HaraldVarangian,
     ];
     fn definition(self, r: &Ruleset) -> LeaderDef {
-        let unit = |key: &str| {
-            r.units
-                .iter()
-                .find(|u| u.key == key)
-                .unwrap_or_else(|| panic!("missing unit {key}"))
-                .kind
-        };
-        let district = |key: &str| {
-            r.districts
-                .iter()
-                .find(|u| u.key == key)
-                .unwrap_or_else(|| panic!("missing district {key}"))
-                .kind
-        };
-        let building = |key: &str| {
-            r.buildings
-                .iter()
-                .find(|u| u.key == key)
-                .unwrap_or_else(|| panic!("missing building {key}"))
-                .kind
-        };
         let (civilization, bias, unlocks): (Civilization, StartBias, &[Unlock]) = match self {
             Self::TeddyRoosevelt => (
                 Civilization::America,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("american_rough_rider"), Some(unit("cuirassier"))),
-                    Unlock::Unit(unit("american_p51"), Some(unit("fighter"))),
-                    Unlock::Building(building("film_studio"), Some(building("broadcast_center"))),
+                    Unlock::Unit(UnitKind::AmericanRoughRider, Some(UnitKind::Cuirassier)),
+                    Unlock::Unit(UnitKind::AmericanP51, Some(UnitKind::Fighter)),
+                    Unlock::Building(
+                        BuildingKind::FilmStudio,
+                        Some(BuildingKind::BroadcastCenter),
+                    ),
                 ],
             ),
             Self::BullMoose => (
                 Civilization::America,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("american_p51"), Some(unit("fighter"))),
-                    Unlock::Building(building("film_studio"), Some(building("broadcast_center"))),
+                    Unlock::Unit(UnitKind::AmericanP51, Some(UnitKind::Fighter)),
+                    Unlock::Building(
+                        BuildingKind::FilmStudio,
+                        Some(BuildingKind::BroadcastCenter),
+                    ),
                 ],
             ),
             Self::Saladin => (
                 Civilization::Arabia,
                 StartBias::Desert,
                 &[
-                    Unlock::Unit(unit("arabian_mamluk"), Some(unit("knight"))),
-                    Unlock::Building(building("madrasa"), Some(building("university"))),
+                    Unlock::Unit(UnitKind::ArabianMamluk, Some(UnitKind::Knight)),
+                    Unlock::Building(BuildingKind::Madrasa, Some(BuildingKind::University)),
                 ],
             ),
             Self::Pedro => (
                 Civilization::Brazil,
                 StartBias::Jungle,
                 &[
-                    Unlock::Unit(unit("brazilian_minas_geraes"), Some(unit("battleship"))),
+                    Unlock::Unit(UnitKind::BrazilianMinasGeraes, Some(UnitKind::Battleship)),
                     Unlock::District(
-                        district("street_carnival"),
-                        Some(district("entertainment_complex")),
+                        DistrictKind::StreetCarnival,
+                        Some(DistrictKind::EntertainmentComplex),
                     ),
                     Unlock::District(
-                        district("water_street_carnival"),
-                        Some(district("water_entertainment_complex")),
+                        DistrictKind::WaterStreetCarnival,
+                        Some(DistrictKind::WaterEntertainmentComplex),
                     ),
                 ],
             ),
             Self::QinShiHuang => (
                 Civilization::China,
                 StartBias::None,
-                &[Unlock::Unit(unit("chinese_crouching_tiger"), None)],
+                &[Unlock::Unit(UnitKind::ChineseCrouchingTiger, None)],
             ),
             Self::Cleopatra | Self::Ramses => (
                 Civilization::Egypt,
                 StartBias::River,
-                &[Unlock::Unit(unit("egyptian_chariot_archer"), None)],
+                &[Unlock::Unit(UnitKind::EgyptianChariotArcher, None)],
             ),
             Self::Victoria => (
                 Civilization::England,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("english_seadog"), Some(unit("privateer"))),
-                    Unlock::Unit(unit("english_redcoat"), Some(unit("line_infantry"))),
-                    Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
+                    Unlock::Unit(UnitKind::EnglishSeadog, Some(UnitKind::Privateer)),
+                    Unlock::Unit(UnitKind::EnglishRedcoat, Some(UnitKind::LineInfantry)),
+                    Unlock::District(DistrictKind::RoyalNavyDockyard, Some(DistrictKind::Harbor)),
                 ],
             ),
             Self::Catherine => (
                 Civilization::France,
                 StartBias::River,
                 &[Unlock::Unit(
-                    unit("french_garde_imperiale"),
-                    Some(unit("line_infantry")),
+                    UnitKind::FrenchGardeImperiale,
+                    Some(UnitKind::LineInfantry),
                 )],
             ),
             Self::Frederick => (
                 Civilization::Germany,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("german_uboat"), Some(unit("submarine"))),
-                    Unlock::District(district("hansa"), Some(district("industrial_zone"))),
+                    Unlock::Unit(UnitKind::GermanUboat, Some(UnitKind::Submarine)),
+                    Unlock::District(DistrictKind::Hansa, Some(DistrictKind::IndustrialZone)),
                 ],
             ),
             Self::Gorgo => (
                 Civilization::Greece,
                 StartBias::Hills,
                 &[
-                    Unlock::Unit(unit("greek_hoplite"), Some(unit("spearman"))),
-                    Unlock::District(district("acropolis"), Some(district("theater_square"))),
+                    Unlock::Unit(UnitKind::GreekHoplite, Some(UnitKind::Spearman)),
+                    Unlock::District(DistrictKind::Acropolis, Some(DistrictKind::TheaterSquare)),
                 ],
             ),
             Self::Pericles => (
                 Civilization::Greece,
                 StartBias::Hills,
                 &[
-                    Unlock::Unit(unit("greek_hoplite"), Some(unit("spearman"))),
-                    Unlock::District(district("acropolis"), Some(district("theater_square"))),
+                    Unlock::Unit(UnitKind::GreekHoplite, Some(UnitKind::Spearman)),
+                    Unlock::District(DistrictKind::Acropolis, Some(DistrictKind::TheaterSquare)),
                 ],
             ),
             Self::Gandhi => (
                 Civilization::India,
                 StartBias::River,
-                &[Unlock::Unit(unit("indian_varu"), None)],
+                &[Unlock::Unit(UnitKind::IndianVaru, None)],
             ),
             Self::Chandragupta => (
                 Civilization::India,
                 StartBias::River,
-                &[Unlock::Unit(unit("indian_varu"), None)],
+                &[Unlock::Unit(UnitKind::IndianVaru, None)],
             ),
             Self::Hojo => (
                 Civilization::Japan,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("japanese_samurai"), Some(unit("man_at_arms"))),
-                    Unlock::Building(building("electronics_factory"), Some(building("factory"))),
+                    Unlock::Unit(UnitKind::JapaneseSamurai, Some(UnitKind::ManAtArms)),
+                    Unlock::Building(
+                        BuildingKind::ElectronicsFactory,
+                        Some(BuildingKind::Factory),
+                    ),
                 ],
             ),
             Self::Mvemba => (
                 Civilization::Kongo,
                 StartBias::Jungle,
                 &[
-                    Unlock::Unit(unit("kongo_shield_bearer"), Some(unit("swordsman"))),
-                    Unlock::District(district("mbanza"), Some(district("neighborhood"))),
+                    Unlock::Unit(UnitKind::KongoShieldBearer, Some(UnitKind::Swordsman)),
+                    Unlock::District(DistrictKind::Mbanza, Some(DistrictKind::Neighborhood)),
                 ],
             ),
             Self::HaraldVarangian => (
                 Civilization::Norway,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("norwegian_berserker"), Some(unit("man_at_arms"))),
-                    Unlock::Building(building("stave_church"), Some(building("temple"))),
+                    Unlock::Unit(UnitKind::NorwegianBerserker, Some(UnitKind::ManAtArms)),
+                    Unlock::Building(BuildingKind::StaveChurch, Some(BuildingKind::Temple)),
                 ],
             ),
             Self::Harald => (
                 Civilization::Norway,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("norwegian_berserker"), Some(unit("man_at_arms"))),
-                    Unlock::Unit(unit("norwegian_longship"), Some(unit("galley"))),
-                    Unlock::Building(building("stave_church"), Some(building("temple"))),
+                    Unlock::Unit(UnitKind::NorwegianBerserker, Some(UnitKind::ManAtArms)),
+                    Unlock::Unit(UnitKind::NorwegianLongship, Some(UnitKind::Galley)),
+                    Unlock::Building(BuildingKind::StaveChurch, Some(BuildingKind::Temple)),
                 ],
             ),
             Self::Trajan => (
                 Civilization::Rome,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("roman_legion"), Some(unit("swordsman"))),
-                    Unlock::District(district("bath"), Some(district("aqueduct"))),
+                    Unlock::Unit(UnitKind::RomanLegion, Some(UnitKind::Swordsman)),
+                    Unlock::District(DistrictKind::Bath, Some(DistrictKind::Aqueduct)),
                 ],
             ),
             Self::Peter => (
                 Civilization::Russia,
                 StartBias::Tundra,
                 &[
-                    Unlock::Unit(unit("russian_cossack"), Some(unit("cavalry"))),
-                    Unlock::District(district("lavra"), Some(district("holy_site"))),
+                    Unlock::Unit(UnitKind::RussianCossack, Some(UnitKind::Cavalry)),
+                    Unlock::District(DistrictKind::Lavra, Some(DistrictKind::HolySite)),
                 ],
             ),
             Self::Tomyris => (
                 Civilization::Scythia,
                 StartBias::Plains,
-                &[Unlock::Unit(unit("scythian_horse_archer"), None)],
+                &[Unlock::Unit(UnitKind::ScythianHorseArcher, None)],
             ),
             Self::Philip => (
                 Civilization::Spain,
                 StartBias::Coast,
                 &[Unlock::Unit(
-                    unit("spanish_conquistador"),
-                    Some(unit("musketman")),
+                    UnitKind::SpanishConquistador,
+                    Some(UnitKind::Musketman),
                 )],
             ),
             Self::Gilgamesh => (
                 Civilization::Sumeria,
                 StartBias::River,
-                &[Unlock::Unit(unit("sumerian_war_cart"), None)],
+                &[Unlock::Unit(UnitKind::SumerianWarCart, None)],
             ),
             Self::Poundmaker => (
                 Civilization::Cree,
                 StartBias::None,
-                &[Unlock::Unit(unit("cree_okihtcitaw"), Some(unit("scout")))],
+                &[Unlock::Unit(
+                    UnitKind::CreeOkihtcitaw,
+                    Some(UnitKind::Scout),
+                )],
             ),
             Self::Wilhelmina => (
                 Civilization::Netherlands,
                 StartBias::River,
                 &[Unlock::Unit(
-                    unit("de_zeven_provincien"),
-                    Some(unit("frigate")),
+                    UnitKind::DeZevenProvincien,
+                    Some(UnitKind::Frigate),
                 )],
             ),
             Self::Tamar => (
                 Civilization::Georgia,
                 StartBias::Hills,
                 &[
-                    Unlock::Unit(unit("georgian_khevsureti"), Some(unit("man_at_arms"))),
-                    Unlock::Building(building("tsikhe"), Some(building("renaissance_walls"))),
+                    Unlock::Unit(UnitKind::GeorgianKhevsureti, Some(UnitKind::ManAtArms)),
+                    Unlock::Building(BuildingKind::Tsikhe, Some(BuildingKind::RenaissanceWalls)),
                 ],
             ),
             Self::Seondeok | Self::Sejong => (
                 Civilization::Korea,
                 StartBias::Hills,
                 &[
-                    Unlock::Unit(unit("korean_hwacha"), Some(unit("field_cannon"))),
-                    Unlock::District(district("seowon"), Some(district("campus"))),
+                    Unlock::Unit(UnitKind::KoreanHwacha, Some(UnitKind::FieldCannon)),
+                    Unlock::District(DistrictKind::Seowon, Some(DistrictKind::Campus)),
                 ],
             ),
             Self::Lautaro => (
                 Civilization::Mapuche,
                 StartBias::Mountains,
-                &[Unlock::Unit(unit("mapuche_malon_raider"), None)],
+                &[Unlock::Unit(UnitKind::MapucheMalonRaider, None)],
             ),
             Self::GenghisKhan => (
                 Civilization::Mongolia,
                 StartBias::Plains,
                 &[
-                    Unlock::Unit(unit("mongolian_keshig"), None),
-                    Unlock::Building(building("ordu"), Some(building("stable"))),
+                    Unlock::Unit(UnitKind::MongolianKeshig, None),
+                    Unlock::Building(BuildingKind::Ordu, Some(BuildingKind::Stable)),
                 ],
             ),
             Self::RobertTheBruce => (
                 Civilization::Scotland,
                 StartBias::Hills,
                 &[Unlock::Unit(
-                    unit("scottish_highlander"),
-                    Some(unit("ranger")),
+                    UnitKind::ScottishHighlander,
+                    Some(UnitKind::Ranger),
                 )],
             ),
             Self::Shaka => (
                 Civilization::Zulu,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("zulu_impi"), Some(unit("pikeman"))),
-                    Unlock::District(district("ikanda"), Some(district("encampment"))),
+                    Unlock::Unit(UnitKind::ZuluImpi, Some(UnitKind::Pikeman)),
+                    Unlock::District(DistrictKind::Ikanda, Some(DistrictKind::Encampment)),
                 ],
             ),
             Self::Laurier => (
                 Civilization::Canada,
                 StartBias::Tundra,
-                &[Unlock::Unit(unit("canada_mountie"), None)],
+                &[Unlock::Unit(UnitKind::CanadaMountie, None)],
             ),
             Self::Matthias => (
                 Civilization::Hungary,
                 StartBias::River,
                 &[
-                    Unlock::Unit(unit("hungary_black_army"), Some(unit("courser"))),
-                    Unlock::Unit(unit("hungary_huszar"), Some(unit("cavalry"))),
-                    Unlock::Building(building("thermal_bath"), Some(building("zoo"))),
+                    Unlock::Unit(UnitKind::HungaryBlackArmy, Some(UnitKind::Courser)),
+                    Unlock::Unit(UnitKind::HungaryHuszar, Some(UnitKind::Cavalry)),
+                    Unlock::Building(BuildingKind::ThermalBath, Some(BuildingKind::Zoo)),
                 ],
             ),
             Self::Pachacuti => (
                 Civilization::Inca,
                 StartBias::Mountains,
-                &[Unlock::Unit(unit("inca_warakaq"), Some(unit("skirmisher")))],
+                &[Unlock::Unit(
+                    UnitKind::IncaWarakaq,
+                    Some(UnitKind::Skirmisher),
+                )],
             ),
             Self::MansaMusa => (
                 Civilization::Mali,
                 StartBias::Desert,
                 &[
-                    Unlock::Unit(unit("mali_mandekalu_cavalry"), Some(unit("knight"))),
-                    Unlock::District(district("suguba"), Some(district("commercial_hub"))),
+                    Unlock::Unit(UnitKind::MaliMandekaluCavalry, Some(UnitKind::Knight)),
+                    Unlock::District(DistrictKind::Suguba, Some(DistrictKind::CommercialHub)),
                 ],
             ),
             Self::Kupe => (
                 Civilization::Maori,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("maori_toa"), Some(unit("swordsman"))),
-                    Unlock::Building(building("marae"), Some(building("amphitheater"))),
+                    Unlock::Unit(UnitKind::MaoriToa, Some(UnitKind::Swordsman)),
+                    Unlock::Building(BuildingKind::Marae, Some(BuildingKind::Amphitheater)),
                 ],
             ),
             Self::Suleiman => (
                 Civilization::Ottomans,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("ottoman_barbary_corsair"), Some(unit("privateer"))),
-                    Unlock::Unit(unit("suleiman_janissary"), Some(unit("musketman"))),
-                    Unlock::Building(building("grand_bazaar"), Some(building("bank"))),
+                    Unlock::Unit(UnitKind::OttomanBarbaryCorsair, Some(UnitKind::Privateer)),
+                    Unlock::Unit(UnitKind::SuleimanJanissary, Some(UnitKind::Musketman)),
+                    Unlock::Building(BuildingKind::GrandBazaar, Some(BuildingKind::Bank)),
                 ],
             ),
             Self::Dido => (
                 Civilization::Phoenicia,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("phoenicia_bireme"), Some(unit("galley"))),
-                    Unlock::District(district("cothon"), Some(district("harbor"))),
+                    Unlock::Unit(UnitKind::PhoeniciaBireme, Some(UnitKind::Galley)),
+                    Unlock::District(DistrictKind::Cothon, Some(DistrictKind::Harbor)),
                 ],
             ),
             Self::Kristina => (
                 Civilization::Sweden,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("sweden_carolean"), Some(unit("pike_and_shot"))),
-                    Unlock::Building(building("queens_bibliotheque"), None),
+                    Unlock::Unit(UnitKind::SwedenCarolean, Some(UnitKind::PikeAndShot)),
+                    Unlock::Building(BuildingKind::QueensBibliotheque, None),
                 ],
             ),
             Self::EleanorEngland => (
                 Civilization::England,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("english_seadog"), Some(unit("privateer"))),
-                    Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
+                    Unlock::Unit(UnitKind::EnglishSeadog, Some(UnitKind::Privateer)),
+                    Unlock::District(DistrictKind::RoyalNavyDockyard, Some(DistrictKind::Harbor)),
                 ],
             ),
             Self::Hammurabi => (
                 Civilization::Babylon,
                 StartBias::River,
                 &[
-                    Unlock::Unit(unit("babylonian_sabum_kibittum"), None),
-                    Unlock::Building(building("palgum"), Some(BuildingKind::WaterMill)),
+                    Unlock::Unit(UnitKind::BabylonianSabumKibittum, None),
+                    Unlock::Building(BuildingKind::Palgum, Some(BuildingKind::WaterMill)),
                 ],
             ),
             Self::Joao => (
                 Civilization::Portugal,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("portuguese_nau"), Some(UnitKind::Caravel)),
+                    Unlock::Unit(UnitKind::PortugueseNau, Some(UnitKind::Caravel)),
                     Unlock::Building(
-                        building("navigation_school"),
+                        BuildingKind::NavigationSchool,
                         Some(BuildingKind::University),
                     ),
                 ],
@@ -574,85 +568,88 @@ impl Leader {
                 Civilization::Macedon,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("macedonian_hypaspist"), Some(unit("swordsman"))),
-                    Unlock::Unit(unit("macedonian_hetairoi"), Some(unit("horseman"))),
-                    Unlock::Building(building("basilikoi_paides"), Some(building("barracks"))),
+                    Unlock::Unit(UnitKind::MacedonianHypaspist, Some(UnitKind::Swordsman)),
+                    Unlock::Unit(UnitKind::MacedonianHetairoi, Some(UnitKind::Horseman)),
+                    Unlock::Building(BuildingKind::BasilikoiPaides, Some(BuildingKind::Barracks)),
                 ],
             ),
             Self::Cyrus => (
                 Civilization::Persia,
                 StartBias::None,
                 &[Unlock::Unit(
-                    unit("persian_immortal"),
-                    Some(unit("swordsman")),
+                    UnitKind::PersianImmortal,
+                    Some(UnitKind::Swordsman),
                 )],
             ),
             Self::Jadwiga => (
                 Civilization::Poland,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("polish_hussar"), Some(unit("cuirassier"))),
-                    Unlock::Building(building("sukiennice"), Some(building("market"))),
+                    Unlock::Unit(UnitKind::PolishHussar, Some(UnitKind::Cuirassier)),
+                    Unlock::Building(BuildingKind::Sukiennice, Some(BuildingKind::Market)),
                 ],
             ),
             Self::Montezuma => (
                 Civilization::Aztec,
                 StartBias::None,
                 &[
-                    Unlock::Unit(unit("aztec_eagle_warrior"), Some(unit("warrior"))),
-                    Unlock::Building(building("tlachtli"), Some(building("arena"))),
+                    Unlock::Unit(UnitKind::AztecEagleWarrior, Some(UnitKind::Warrior)),
+                    Unlock::Building(BuildingKind::Tlachtli, Some(BuildingKind::Arena)),
                 ],
             ),
             Self::JohnCurtin => (
                 Civilization::Australia,
                 StartBias::Coast,
-                &[Unlock::Unit(unit("digger"), Some(unit("infantry")))],
+                &[Unlock::Unit(UnitKind::Digger, Some(UnitKind::Infantry))],
             ),
             Self::Amanitore => (
                 Civilization::Nubia,
                 StartBias::Desert,
-                &[Unlock::Unit(unit("nubian_pitati"), Some(UnitKind::Archer))],
+                &[Unlock::Unit(UnitKind::NubianPitati, Some(UnitKind::Archer))],
             ),
             Self::LadySixSky => (
                 Civilization::Maya,
                 StartBias::Plains,
-                &[Unlock::Unit(unit("mayan_hulche"), Some(UnitKind::Archer))],
+                &[Unlock::Unit(UnitKind::MayanHulche, Some(UnitKind::Archer))],
             ),
             Self::LadyTrieu => (
                 Civilization::Vietnam,
                 StartBias::Jungle,
                 &[
-                    Unlock::District(district("thanh"), Some(DistrictKind::Encampment)),
-                    Unlock::Unit(unit("vietnamese_voi_chien"), Some(UnitKind::Crossbowman)),
+                    Unlock::District(DistrictKind::Thanh, Some(DistrictKind::Encampment)),
+                    Unlock::Unit(UnitKind::VietnameseVoiChien, Some(UnitKind::Crossbowman)),
                 ],
             ),
             Self::Gitarja => (
                 Civilization::Indonesia,
                 StartBias::Coast,
-                &[Unlock::Unit(unit("indonesian_jong"), Some(unit("frigate")))],
+                &[Unlock::Unit(
+                    UnitKind::IndonesianJong,
+                    Some(UnitKind::Frigate),
+                )],
             ),
             Self::Jayavarman => (
                 Civilization::Khmer,
                 StartBias::River,
                 &[
-                    Unlock::Unit(unit("khmer_domrey"), Some(unit("trebuchet"))),
-                    Unlock::Building(building("prasat"), Some(building("temple"))),
+                    Unlock::Unit(UnitKind::KhmerDomrey, Some(UnitKind::Trebuchet)),
+                    Unlock::Building(BuildingKind::Prasat, Some(BuildingKind::Temple)),
                 ],
             ),
             Self::Ambiorix => (
                 Civilization::Gaul,
                 StartBias::None,
                 &[
-                    Unlock::District(district("oppidum"), Some(DistrictKind::IndustrialZone)),
-                    Unlock::Unit(unit("gaul_gaesatae"), Some(UnitKind::Warrior)),
+                    Unlock::District(DistrictKind::Oppidum, Some(DistrictKind::IndustrialZone)),
+                    Unlock::Unit(UnitKind::GaulGaesatae, Some(UnitKind::Warrior)),
                 ],
             ),
             Self::EleanorFrance => (
                 Civilization::France,
                 StartBias::River,
                 &[Unlock::Unit(
-                    unit("french_garde_imperiale"),
-                    Some(unit("line_infantry")),
+                    UnitKind::FrenchGardeImperiale,
+                    Some(UnitKind::LineInfantry),
                 )],
             ),
         };
@@ -679,14 +676,9 @@ impl Leader {
             forest_planting_unlock: None,
             building_feature_yields: Vec::new(),
             district_tech_unlock: (self == Leader::QinShiHuang)
-                .then(|| (district("canal"), c6_core::TechKind::Masonry)),
-            move_capital_project: (self == Leader::Dido).then(|| {
-                r.projects
-                    .iter()
-                    .find(|p| p.key == "cothon_capital_move")
-                    .unwrap()
-                    .kind
-            }),
+                .then(|| (DistrictKind::Canal, c6_core::TechKind::Masonry)),
+            move_capital_project: (self == Leader::Dido)
+                .then(|| c6_core::ProjectKind::CothonCapitalMove),
             ignores_water_housing: civilization == Civilization::Maya,
             adjacent_luxury_amenities: civilization == Civilization::Maya,
             improvement_housing: (civilization == Civilization::Maya)
@@ -713,11 +705,11 @@ impl Leader {
         };
         if civilization == Civilization::Maya && r.content.maya_gran_colombia {
             def.unlocks.push(Unlock::District(
-                district("observatory"),
+                DistrictKind::Observatory,
                 Some(DistrictKind::Campus),
             ));
         }
-        crate::traits::populate(&mut def, building, unit);
+        crate::traits::populate(&mut def);
         def
     }
 }

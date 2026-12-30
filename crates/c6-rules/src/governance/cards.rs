@@ -3,6 +3,7 @@ use crate::{
     Channel::*, DistrictRole as D, GreatPersonClass as G, ModifierDef, ModifierOp::*, Predicate::*,
     Ruleset, TargetKind::*, UnitClass as U,
 };
+use c6_core::ImprovementKind;
 use c6_core::Yields as Y;
 
 pub(super) fn attach(r: &mut Ruleset) {
@@ -173,13 +174,7 @@ pub(super) fn attach(r: &mut Ruleset) {
             m(
                 Plot,
                 YieldFlat,
-                Improvement(
-                    r.improvements
-                        .iter()
-                        .find(|i| i.key == "farm")
-                        .expect("farm")
-                        .kind,
-                ),
+                Improvement(ImprovementKind::Farm),
                 AddYields(Y::whole(1, 0, 0, 0, 0, 0)),
             ),
             m(City, Housing, Always, Add(2)),
@@ -238,14 +233,7 @@ pub(super) fn attach(r: &mut Ruleset) {
                 City,
                 FreeResource,
                 district("spaceport"),
-                ResourceGrant(
-                    r.resources
-                        .iter()
-                        .find(|d| d.key == "aluminum")
-                        .expect("aluminum")
-                        .kind,
-                    3,
-                ),
+                ResourceGrant(c6_core::ResourceKind::Aluminum, 3),
             ),
         ],
     );
@@ -377,20 +365,8 @@ pub(super) fn attach(r: &mut Ruleset) {
                 City,
                 DistrictPlacementGoldPerAppeal,
                 All(vec![
-                    ProducingDistrictType(
-                        r.districts
-                            .iter()
-                            .find(|d| d.key == "neighborhood")
-                            .unwrap()
-                            .kind,
-                    ),
-                    ReplacingImprovement(
-                        r.improvements
-                            .iter()
-                            .find(|i| i.key == "farm")
-                            .unwrap()
-                            .kind,
-                    ),
+                    ProducingDistrictType(c6_core::DistrictKind::Neighborhood),
+                    ReplacingImprovement(ImprovementKind::Farm),
                 ]),
                 Add(100),
             ),
