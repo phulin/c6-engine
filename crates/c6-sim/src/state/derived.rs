@@ -127,16 +127,17 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
-    fn refresh_tiles(&mut self, plots: &BitSet) {
+    fn refresh_tiles(&mut self, plots: &[PlotId]) {
         let r = self.content.compiled();
         // Every appeal value must be current before calculating yields.
-        for i in plots.iter_ones() {
-            let appeal =
-                crate::progression::parks::calculate_appeal(r, self, PlotId::from_index(i));
+        for &p in plots {
+            let i = p.index();
+            let appeal = crate::progression::parks::calculate_appeal(r, self, p);
             Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
         }
-        for i in plots.iter_ones() {
-            let tile = crate::economy::TileDerived::build(r, self, PlotId::from_index(i));
+        for &p in plots {
+            let i = p.index();
+            let tile = crate::economy::TileDerived::build(r, self, p);
             Arc::make_mut(&mut self.derived_mut().tiles)[i] = tile;
         }
     }
@@ -190,14 +191,13 @@ impl GameState {
     }
 
     fn refresh_owned_tiles(&mut self) {
-        let mut plots = BitSet::new(self.board().plot_count());
-        for i in 0..plots.len() {
-            if self.board().owner(PlotId::from_index(i)).is_some() {
-                plots.insert(i);
-            }
-        }
+        let plots: Vec<_> = (0..self.board().plot_count())
+            .map(PlotId::from_index)
+            .filter(|&p| self.board().owner(p).is_some())
+            .collect();
         self.refresh_tiles(&plots);
     }
+
     pub(super) fn unlink_city(&mut self, id: CityId) {
         if self.derived.warm() {
             let d = self.derived_mut();
@@ -251,12 +251,14 @@ impl GameState {
             }
         }
         self.derived_mut().effects = effects;
-        let mut plots = BitSet::new(self.board().plot_count());
+        let mut plots = Vec::new();
         for (_, c) in self.cities().iter() {
             if c.owner == id {
                 self.mark_territory(&mut plots, c);
             }
         }
+        plots.sort_unstable();
+        plots.dedup();
         self.refresh_tiles(&plots);
         self.refresh_income();
         for i in 0..self.cities().slot_count() {
@@ -268,9 +270,9 @@ impl GameState {
         self.refresh_supplies();
     }
 
-    fn mark_territory(&self, plots: &mut BitSet, c: &super::City) {
+    fn mark_territory(&self, plots: &mut Vec<PlotId>, c: &super::City) {
         for &p in &c.territory {
-            plots.insert(p.index());
+            plots.push(p);
             for n in self
                 .board()
                 .geometry()
@@ -279,7 +281,7 @@ impl GameState {
                 .filter_map(PlotId::into_option)
             {
                 if self.board().owner(n).is_some() {
-                    plots.insert(n.index());
+                    plots.push(n);
                 }
             }
         }
@@ -294,8 +296,10 @@ impl GameState {
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_city(self, id);
         self.derived_mut().effects = effects;
-        let mut plots = BitSet::new(self.board().plot_count());
+        let mut plots = Vec::new();
         self.mark_territory(&mut plots, self.cities().get(id).unwrap());
+        plots.sort_unstable();
+        plots.dedup();
         self.refresh_tiles(&plots);
         self.refresh_income();
         self.refresh_sites(id, None);
@@ -316,40 +320,52 @@ impl GameState {
         }
         self.update_map_tile(p);
         self.refresh_nearby_yields(p);
-        for i in 0..self.cities().slot_count() {
-            let id = CityId::from_index(i);
-            let Some(c) = self.cities().get(id) else {
-                continue;
-            };
-            if self.board().geometry().distance(c.plot, p) <= 5
-                || self.board().city_owner(p) == Some(id)
-            {
-                self.refresh_sites(id, Some(p));
-            }
+        // A candidate plot lies within three hexes of its center and
+        // lasting site rules look up to two hexes beyond the candidate.
+        let mut centers = self.centers_near(p, 5);
+        if let Some(id) = self.board().city_owner(p)
+            && !centers.contains(&id)
+        {
+            centers.push(id);
+        }
+        for id in centers {
+            self.refresh_sites(id, Some(p));
         }
         self.refresh_supplies();
     }
 
+    fn centers_near(&self, p: PlotId, radius: u16) -> Vec<CityId> {
+        let mut centers = Vec::new();
+        for q in self.board().geometry().neighborhood(p, radius) {
+            if let Some((id, _)) = self.city_at_plot(q)
+                && !centers.contains(&id)
+            {
+                centers.push(id);
+            }
+        }
+        centers
+    }
+
     fn refresh_nearby_yields(&mut self, p: PlotId) {
-        let mut plots = BitSet::new(self.board().plot_count());
-        for n in self
+        let mut plots = Vec::new();
+        let mut cities = Vec::new();
+        for q in self
             .board()
             .geometry()
             .neighborhood(p, self.content.compiled().modifiers.plot_radius)
         {
-            if self.board().owner(n).is_some() {
-                plots.insert(n.index());
+            if self.board().owner(q).is_some() {
+                plots.push(q);
+                if let Some(id) = self.board().city_owner(q)
+                    && !cities.contains(&id)
+                {
+                    cities.push(id);
+                }
             }
         }
         self.refresh_tiles(&plots);
-        for i in 0..self.cities().slot_count() {
-            let id = CityId::from_index(i);
-            let Some(c) = self.cities().get(id) else {
-                continue;
-            };
-            if c.territory.iter().any(|q| plots.contains(q.index())) {
-                self.refresh_parts(id);
-            }
+        for id in cities {
+            self.refresh_parts(id);
         }
     }
 
