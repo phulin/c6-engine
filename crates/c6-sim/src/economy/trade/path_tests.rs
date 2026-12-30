@@ -130,7 +130,16 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                 }
                 assert_eq!(result.is_ok(), reached, "seed {seed} {from}-{to}");
                 assert_eq!(path, expected, "seed {seed} {from}-{to}");
-                if all.floods[0].depends_on(&all.map, dest, goal) {
+                if s.derived()
+                    .floods
+                    .0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|f| f.key == Some((origin, false)) && f.actor == actor)
+                    .unwrap()
+                    .depends_on(&all.map, dest, goal)
+                {
                     special += 1;
                 } else {
                     shared += 1;

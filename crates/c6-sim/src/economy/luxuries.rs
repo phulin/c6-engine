@@ -83,6 +83,16 @@ pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply
 }
 
 pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+    if std::ptr::eq(r, s.content.compiled())
+        && s.players().get(p.id).is_some_and(|pl| std::ptr::eq(pl, p))
+        && let Some(slots) = s.derived().supply.get(p.id.index())
+    {
+        return **slots[usize::from(bonus)]
+            .get_or_init(|| std::sync::Arc::new(count(r, s, p, bonus)));
+    }
+    count(r, s, p, bonus)
+}
+fn count(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
     let mut supply = [Supply::default(); 64];
     domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {

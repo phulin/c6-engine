@@ -377,6 +377,7 @@ impl<'a> WorldMut<'a> {
         let territory = city.territory.clone();
         let inserted = self.state.cities.insert(city);
         self.state.changed(Change::City(id));
+        self.state.changed(Change::Cities);
         self.state.changed(Change::Player(owner));
         debug_assert_eq!(id, inserted);
         for p in territory {
@@ -441,8 +442,44 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
-        self.state.changed(Change::City(id));
+        // Balance, queue and health edits don't change the city's effect
+        // sources or construction sites. Compare the inputs to those stores.
+        let sources = |c: &City| {
+            (
+                (
+                    c.population,
+                    c.majority_religion(),
+                    c.buildings,
+                    c.pillaged_buildings,
+                    c.building_legacies,
+                    c.engineers,
+                    c.medici_bank,
+                    c.occupied,
+                ),
+                (
+                    c.territory.clone(),
+                    c.districts.clone(),
+                    c.wonder_districts.clone(),
+                    c.works.clone(),
+                    c.zoning.clone(),
+                    c.building_plots.clone(),
+                    c.pending_renewables.clone(),
+                    c.building_eras.clone(),
+                ),
+                (
+                    c.erased_building_cards,
+                    c.erased_building_percent.clone(),
+                    c.erased_consulate_faith,
+                    c.power_demand,
+                    c.power_supplied,
+                    c.incoming_trade_bonuses,
+                    c.loyalty,
+                ),
+            )
+        };
         if let Some(c) = self.state.cities.get_mut(id) {
+            let before = sources(c);
+            let workers = c.worked_plots.clone();
             let owner = c.owner;
             let plot = c.plot;
             let previous = c.population;
@@ -463,10 +500,19 @@ impl<'a> WorldMut<'a> {
             debug_assert_eq!(plot, c.plot, "a city cannot move");
             let changed = buildings != (c.buildings, c.pillaged_buildings);
             let trade = posts != c.trading_posts;
+            let change = if before != sources(c) {
+                Change::City(id)
+            } else if workers != c.worked_plots {
+                Change::Workers(id)
+            } else {
+                Change::CityStatus(id)
+            };
+            self.state.changed(change);
             if changed {
                 self.state.changed(Change::Player(owner));
             }
             if trade {
+                self.state.changed(Change::Posts);
                 self.state.changed(Change::Trade(owner));
             }
         }
@@ -499,6 +545,7 @@ impl<'a> WorldMut<'a> {
 
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
         self.state.changed(Change::City(city_id));
+        self.state.changed(Change::Cities);
         self.state.changed(Change::Player(owner));
         self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
@@ -688,6 +735,7 @@ impl<'a> WorldMut<'a> {
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;
+        self.state.changed(Change::Cities);
         self.state
             .diplomacy
             .city_reports

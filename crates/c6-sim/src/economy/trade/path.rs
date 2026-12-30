@@ -9,6 +9,7 @@ use crate::movement::{
 use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
+use std::sync::{Arc, Mutex};
 
 // IsRouteAllowed checks these before consulting either directed edge.
 // Even domestic routes require a revealed origin.
@@ -180,8 +181,31 @@ impl Map<'_> {
 /// expand the same plots in the same order whatever their destination.
 /// Later destinations resume where the previous one stopped. Two rules do
 /// name the destination, and any plot where they could apply is noted.
+/// Immutable snapshots can share a partially expanded flood. Forking copies
+/// the frontier only when one sibling needs to expand it further.
 #[derive(Default)]
+pub(crate) struct Floods(Mutex<Vec<Arc<Flood>>>);
+impl Clone for Floods {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.0.lock().unwrap().clone()))
+    }
+}
+impl Floods {
+    pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId) {
+        self.0.get_mut().unwrap().retain(|f| {
+            !f.closed.contains(p.index())
+                && !g
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .any(|n| n.is_some() && f.closed.contains(n.index()))
+        });
+    }
+}
+#[derive(Default, Clone)]
 pub(super) struct Flood {
+    actor: PlayerId,
+    water: bool,
+    sea_range: u32,
     key: Option<(CityId, bool)>,
     start: PlotId,
     land: u32,
@@ -198,6 +222,9 @@ impl Flood {
     fn begin(&mut self, map: &Map<'_>, origin: CityId, start: PlotId, restricted: bool) {
         let count = map.state.board().plot_count();
         self.key = Some((origin, restricted));
+        self.actor = map.player.id;
+        self.water = map.water;
+        self.sea_range = map.sea_range;
         self.start = start;
         self.land = if restricted { 3 } else { LAND_TRADE_RANGE };
         self.labels.clear();
@@ -368,6 +395,7 @@ fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
 pub(super) enum Itinerary<'a> {
     Forward(&'a [PlotId]),
     Reverse(&'a [PlotId]),
+    Shared(Arc<Flood>, PlotId),
     Fresh(&'a Flood, PlotId),
 }
 
@@ -376,6 +404,7 @@ impl Itinerary<'_> {
         match self {
             Self::Forward(path) => path.to_vec(),
             Self::Reverse(path) => path.iter().rev().copied().collect(),
+            Self::Shared(flood, goal) => flood.path(goal),
             Self::Fresh(flood, goal) => flood.path(goal),
         }
     }
@@ -386,8 +415,6 @@ impl Itinerary<'_> {
 pub struct Search<'a> {
     pub(super) map: Map<'a>,
     restrict_land: bool,
-    /// Domestic and other destinations, which may differ in land range.
-    floods: [Flood; 2],
     single: Flood,
 }
 
@@ -414,7 +441,6 @@ impl<'a> Search<'a> {
                 portals: None,
             },
             restrict_land,
-            floods: Default::default(),
             single: Flood::default(),
         }
     }
@@ -539,22 +565,35 @@ impl<'a> Search<'a> {
             .ok_or("unknown origin")?
             .plot;
         let restricted = self.restrict_land && !self.map.player.cities.contains(&destination);
-        let flood = &mut self.floods[usize::from(restricted)];
-        if flood.key != Some((origin, restricted)) {
-            flood.begin(&self.map, origin, start, restricted);
+        let mut floods = self.map.state.derived().floods.0.lock().unwrap();
+        let index = floods
+            .iter()
+            .position(|f| f.key == Some((origin, restricted)) && f.actor == self.map.player.id)
+            .unwrap_or_else(|| {
+                floods.push(Arc::default());
+                floods.len() - 1
+            });
+        let flood = &mut floods[index];
+        if flood.key.is_none()
+            || flood.start != start
+            || flood.water != self.map.water
+            || flood.sea_range != self.map.sea_range
+        {
+            Arc::make_mut(flood).begin(&self.map, origin, start, restricted);
         }
-        let mut found = flood.reach(&mut self.map, goal, None);
-        let mut source = &*flood;
-        if flood.depends_on(&self.map, destination, goal) {
-            let single = &mut self.single;
-            single.begin(&self.map, origin, start, restricted);
-            found = single.reach(&mut self.map, goal, Some(destination));
-            source = single;
+        let found = flood.closed.contains(goal.index())
+            || Arc::make_mut(flood).reach(&mut self.map, goal, None);
+        if !flood.depends_on(&self.map, destination, goal) {
+            return found
+                .then(|| Itinerary::Shared(flood.clone(), goal))
+                .ok_or("no trade path within range");
         }
-        if !found {
-            return Err("no trade path within range");
-        }
-        Ok(Itinerary::Fresh(source, goal))
+        drop(floods);
+        self.single.begin(&self.map, origin, start, restricted);
+        self.single
+            .reach(&mut self.map, goal, Some(destination))
+            .then_some(Itinerary::Fresh(&self.single, goal))
+            .ok_or("no trade path within range")
     }
 }
 

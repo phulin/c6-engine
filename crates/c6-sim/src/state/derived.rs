@@ -45,6 +45,9 @@ pub(crate) struct Derived {
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
+    pub(crate) floods: crate::economy::trade::Floods,
+    pub(crate) neighbors: Vec<OnceLock<Vec<(CityId, u32)>>>,
+    pub(crate) supply: Vec<[OnceLock<Arc<[crate::economy::luxuries::Supply; 64]>>; 2]>,
     tiles: OnceLock<Arc<Vec<crate::economy::TileDerived>>>,
 
     pub(crate) sites: Vec<OnceLock<Arc<crate::economy::sites::Sites>>>,
@@ -58,6 +61,8 @@ pub(super) enum Change {
     Congress,
     Player(PlayerId),
     City(CityId),
+    Workers(CityId),
+    CityStatus(CityId),
     Unit {
         id: UnitId,
         from: Option<PlotId>,
@@ -65,6 +70,8 @@ pub(super) enum Change {
     },
     Relations(PlayerId, PlayerId),
     Trade(PlayerId),
+    Posts,
+    Cities,
 }
 
 impl Derived {
@@ -106,6 +113,9 @@ impl GameState {
                 player_tick: vec![0; self.players().slot_count()],
                 city_tick: vec![0; self.cities().slot_count()],
                 units: Arc::new(UnitIndex::new(self)),
+                floods: Default::default(),
+                neighbors: vec![OnceLock::new(); self.cities().slot_count()],
+                supply: vec![Default::default(); self.players().slot_count()],
             })
         })
     }
@@ -127,6 +137,7 @@ impl GameState {
             let d = Arc::make_mut(d);
             match change {
                 Change::Tile(p) => {
+                    d.floods.tile(self.board.geometry(), p);
                     for cell in &mut d.sites {
                         if cell.get().is_some_and(|sites| {
                             self.board.geometry().distance(sites.center, p) <= 5
@@ -335,8 +346,25 @@ impl Cache {
             v[i] = tick;
         };
         use Change::*;
+        if !matches!(
+            change,
+            Unit { .. } | UnitStats(_) | Workers(_) | CityStatus(_)
+        ) {
+            for pair in &mut d.supply {
+                for cell in pair {
+                    cell.take();
+                }
+            }
+        }
+        if matches!(change, Relations(..) | Posts | Cities | Climate) {
+            d.floods = Default::default();
+        }
+
         match change {
-            Unit { .. } | UnitStats(_) => {}
+            Unit { .. } | UnitStats(_) | CityStatus(_) => {}
+            Workers(id) => {
+                d.parts[id.index()].take();
+            }
             Player(id) => {
                 for cell in &mut d.parts {
                     if cell.get().is_some_and(|p| p.owner == id) {
@@ -365,6 +393,14 @@ impl Cache {
             Player(id) => {
                 d.effects.player_changed(id);
                 touch(&mut d.player_tick, id.index());
+            }
+            Workers(id) | CityStatus(id) => touch(&mut d.city_tick, id.index()),
+            Posts => {}
+            Cities => {
+                d.neighbors.resize_with(d.city_tick.len(), OnceLock::new);
+                for cell in &mut d.neighbors {
+                    cell.take();
+                }
             }
             Trade(id) => touch(&mut d.player_tick, id.index()),
             City(id) => {

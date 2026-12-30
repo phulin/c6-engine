@@ -195,11 +195,29 @@ fn pressure_for_owner(
     }
 
     let geom = state.board().geometry();
-    for (id, source) in state.cities().iter() {
-        let dist = geom.distance(city.plot, source.plot);
-        if dist > LOYALTY_RADIUS + 1 {
-            continue;
-        }
+    let nearby = || {
+        state
+            .cities()
+            .iter()
+            .filter_map(|(id, source)| {
+                let dist = geom.distance(city.plot, source.plot);
+                (dist <= LOYALTY_RADIUS + 1).then_some((id, dist))
+            })
+            .collect::<Vec<_>>()
+    };
+    let hypothetical;
+    let neighbors = if state
+        .cities()
+        .get(city.id)
+        .is_some_and(|c| c.plot == city.plot)
+    {
+        state.derived().neighbors[city.id.index()].get_or_init(nearby)
+    } else {
+        hypothetical = nearby();
+        &hypothetical
+    };
+    for &(id, dist) in neighbors {
+        let source = state.cities().get(id).unwrap();
         let other = source.owner;
         let Some(p) = state.players().get(other) else {
             continue;
