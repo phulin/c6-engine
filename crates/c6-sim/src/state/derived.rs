@@ -1,5 +1,6 @@
 //! Snapshot-local indexes. Clones share computed entries until the first edit.
 //! An unobserved map needs no maintenance during generation.
+mod supply;
 use super::GameState;
 use crate::economy::{self, envoys, regional};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
@@ -51,7 +52,8 @@ pub(crate) struct Derived {
     pub(crate) trade: crate::economy::trade::TradeIncome,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
-    pub(crate) supply: Arc<Vec<[[crate::economy::luxuries::Supply; 64]; 2]>>,
+    pub(crate) supply: Vec<Arc<supply::Inventory>>,
+    deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
     tiles: Arc<Vec<crate::economy::TileDerived>>,
 
     pub(crate) envoys: Vec<Arc<envoys::Schedule>>,
@@ -109,11 +111,16 @@ impl GameState {
                 floods: Default::default(),
                 neighbors: Vec::new(),
                 supply: Default::default(),
+                deposits: Default::default(),
             }));
             for (id, route) in self.trade_routes().iter() {
                 work.derived_mut().trade.register(id, route);
             }
+            work.derived_mut()
+                .supply
+                .resize_with(self.players().slot_count(), Default::default);
             work.refresh_cities();
+            work.init_supplies();
             work.derived.values.take().unwrap()
         })
     }
@@ -255,19 +262,6 @@ impl GameState {
         self.derived_mut().sites[i] = Some(sites);
     }
 
-    fn refresh_supplies(&mut self) {
-        let r = self.content.compiled();
-        let mut supply = vec![
-            [[crate::economy::luxuries::Supply::default(); 64]; 2];
-            self.players().slot_count()
-        ];
-        for (id, p) in self.players().iter() {
-            supply[id.index()] =
-                [false, true].map(|bonus| crate::economy::luxuries::count(r, self, p, bonus));
-        }
-        self.derived_mut().supply = Arc::new(supply);
-    }
-
     fn refresh_owned_tiles(&mut self) {
         let plots: Vec<_> = (0..self.board().plot_count())
             .map(PlotId::from_index)
@@ -316,7 +310,9 @@ impl GameState {
                 .unwrap_or_default();
             self.derived_mut().neighbors[i] = neighbors;
         }
-        self.refresh_supplies();
+        for i in 0..self.players().slot_count() {
+            self.refresh_privileges(PlayerId::from_index(i));
+        }
     }
 
     pub(super) fn refresh_player(&mut self, id: PlayerId) {
@@ -346,7 +342,8 @@ impl GameState {
         for cid in cities {
             self.refresh_sites(cid, None);
         }
-        self.refresh_supplies();
+        self.refresh_resource_knowledge(id);
+        self.refresh_privileges(id);
     }
 
     fn refresh_territory(&mut self, mut plots: Vec<PlotId>, cities: &[CityId]) {
@@ -432,7 +429,7 @@ impl GameState {
             self.refresh_city_trade(id);
             self.refresh_sites(id, Some(p));
         }
-        self.refresh_supplies();
+        self.refresh_deposit(p);
     }
 
     fn centers_near(&self, p: PlotId, radius: u16) -> Vec<CityId> {
@@ -491,7 +488,9 @@ impl GameState {
         self.refresh_all_effects();
         self.refresh_owned_tiles();
         self.refresh_income();
-        self.refresh_supplies();
+        for i in 0..self.players().slot_count() {
+            self.refresh_privileges(PlayerId::from_index(i));
+        }
     }
     pub(super) fn refresh_relations(&mut self, a: PlayerId, b: PlayerId) {
         self.derived.relations(a, b);

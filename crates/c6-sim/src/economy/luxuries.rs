@@ -87,7 +87,7 @@ pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) 
         && s.players().get(p.id).is_some_and(|pl| std::ptr::eq(pl, p))
         && let Some(slots) = s.derived().supply.get(p.id.index())
     {
-        return slots[usize::from(bonus)];
+        return slots.rows[usize::from(bonus)];
     }
     count(r, s, p, bonus)
 }
@@ -145,7 +145,7 @@ pub fn supply(r: &CompiledRules, s: &GameState, p: &Player, k: ResourceKind) -> 
     inventory(r, s, p).get(k.index()).copied()
 }
 
-pub(super) fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
+pub(crate) fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
     let b = s.board();
     b.district(plot)
         .and_then(|d| s.districts().get(d))

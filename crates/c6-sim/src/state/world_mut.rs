@@ -829,8 +829,12 @@ impl<'a> WorldMut<'a> {
             &mut d.terms.request
         };
         payment.gold_per_turn = 0;
-        payment.resources.drain(..preceding);
+        let expired: Vec<_> = payment.resources.drain(..preceding).collect();
         let (a, b) = (d.from, d.to);
+        let other = if payer == a { b } else { a };
+        for (kind, n) in expired {
+            self.state.delivery(payer, other, kind, -i32::from(n));
+        }
         self.payment_changed(a, b);
     }
 
@@ -868,6 +872,10 @@ impl<'a> WorldMut<'a> {
             _ => unreachable!("instant item is not a recurring payment"),
         }
         let (a, b) = (d.from, d.to);
+        if let Item::Resource(k, n) = item {
+            self.state
+                .delivery(payer, if payer == a { b } else { a }, k, i32::from(n));
+        }
         self.payment_changed(a, b);
     }
 
@@ -879,6 +887,8 @@ impl<'a> WorldMut<'a> {
             self.declaration(a, b, deal.terms.friendship, alliance);
         }
         self.state.diplomacy.deals.push(deal);
+        self.state
+            .add_deliveries(self.state.diplomacy.deals.len() - 1);
         if active {
             let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
@@ -898,6 +908,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
         let deal = self.state.diplomacy.deals.remove(index);
+        self.state.end_deliveries(&deal);
         let (a, b) = (deal.from, deal.to);
         if deal.active {
             let old = self.state.diplomacy.get(a, b);

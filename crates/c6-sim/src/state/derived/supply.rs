@@ -1,0 +1,279 @@
+//! Domestic extraction, minor transfers and treaty deliveries have different
+//! lifetimes. Losing the last deposit does not end a treaty payment.
+use super::*;
+use crate::economy::luxuries::{Supply, copies_from, extracted};
+use crate::state::{PlayerKind, diplomacy::Deal};
+use c6_core::ResourceKind;
+use c6_rules::{GovernorPromotion, ResourceClass};
+
+#[derive(Clone)]
+pub(crate) struct Inventory {
+    pub(crate) rows: [[Supply; 64]; 2],
+    deposits: [i32; 64],
+    grants: [i32; 64],
+    recipients: Vec<Recipient>,
+}
+
+impl Default for Inventory {
+    fn default() -> Self {
+        Self {
+            rows: [[Supply::default(); 64]; 2],
+            deposits: [0; 64],
+            grants: [0; 64],
+            recipients: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Recipient {
+    id: PlayerId,
+    patron: bool,
+    affluence: bool,
+}
+
+impl GameState {
+    pub(super) fn init_supplies(&mut self) {
+        let n = self.players().slot_count();
+        self.derived_mut().supply.resize_with(n, Default::default);
+        for i in 0..self.board().plot_count() {
+            self.refresh_deposit(PlotId::from_index(i));
+        }
+        for i in 0..n {
+            self.refresh_resource_knowledge(PlayerId::from_index(i));
+        }
+        for i in 0..n {
+            self.refresh_privileges(PlayerId::from_index(i));
+        }
+        for i in 0..self.diplomacy().deals().len() {
+            self.add_deliveries(i);
+        }
+    }
+
+    fn stock(&mut self, id: PlayerId) -> &mut Inventory {
+        let inventories = &mut self.derived_mut().supply;
+        if inventories.len() <= id.index() {
+            inventories.resize_with(id.index() + 1, Default::default);
+        }
+        Arc::make_mut(&mut inventories[id.index()])
+    }
+
+    fn deposit(&self, p: PlotId) -> Option<(PlayerId, ResourceKind)> {
+        let board = self.board();
+        let k = board.resource(p)?;
+        let rules = self.content.compiled();
+        if !matches!(
+            rules.resource(k).class,
+            ResourceClass::Luxury | ResourceClass::Bonus
+        ) || !(board.wonder(p).is_some() || extracted(rules, self, p, k))
+        {
+            return None;
+        }
+        let city = self.cities().get(board.city_owner(p)?)?;
+        Some((city.owner, k))
+    }
+
+    pub(super) fn refresh_deposit(&mut self, p: PlotId) {
+        let current = self.deposit(p);
+        let old = self.derived().deposits.get(&p).copied();
+        if old == current {
+            return;
+        }
+        if let Some((id, k)) = old {
+            Arc::make_mut(&mut self.derived_mut().deposits).remove(&p);
+            self.stock(id).deposits[k.index()] -= 1;
+            self.refresh_domestic(id, k);
+        }
+        if let Some((id, k)) = current {
+            Arc::make_mut(&mut self.derived_mut().deposits).insert(p, (id, k));
+            self.stock(id).deposits[k.index()] += 1;
+            self.refresh_domestic(id, k);
+        }
+    }
+
+    pub(in crate::state) fn refresh_resource_knowledge(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.stock(id);
+        for def in &self.content.compiled().resources {
+            let k = def.kind;
+            let stock = &self.derived().supply[id.index()];
+            if stock.deposits[k.index()] != 0
+                || stock.rows[1][k.index()].domestic != 0
+                || self
+                    .players()
+                    .get(id)
+                    .is_some_and(|p| p.free_luxuries.iter().any(|&(kind, _)| kind == k))
+            {
+                self.refresh_domestic(id, k);
+            }
+        }
+    }
+
+    pub(in crate::state) fn refresh_domestic(&mut self, id: PlayerId, k: ResourceKind) {
+        if !self.derived.warm() {
+            return;
+        }
+        let Some(p) = self.players().get(id) else {
+            return;
+        };
+        let def = self.content.compiled().resource(k);
+        let free: i32 = p
+            .free_luxuries
+            .iter()
+            .filter(|&&(kind, _)| kind == k)
+            .map(|&(_, n)| i32::from(n))
+            .sum();
+        let seen = self.sees_resource(p, def);
+        let stock = self.stock(id);
+        let n = if seen { stock.deposits[k.index()] } else { 0 };
+        let mut delta = [0; 2];
+        for (b, row) in stock.rows.iter_mut().enumerate() {
+            let amount = free
+                + if b == 1 || def.class == ResourceClass::Luxury {
+                    n
+                } else {
+                    0
+                };
+            delta[b] = amount - std::mem::replace(&mut row[k.index()].domestic, amount);
+        }
+        if delta != [0; 2] {
+            for recipient in stock.recipients.clone() {
+                self.transfer_resource(recipient, k, delta);
+            }
+        }
+    }
+
+    fn transfer_resource(&mut self, to: Recipient, k: ResourceKind, amount: [i32; 2]) {
+        let copies = i32::from(to.patron)
+            + i32::from(
+                to.affluence && self.content.compiled().resource(k).class == ResourceClass::Luxury,
+            );
+        for (b, row) in self.stock(to.id).rows.iter_mut().enumerate() {
+            row[k.index()].imported += copies * amount[if to.patron { b } else { 0 }];
+        }
+    }
+
+    pub(in crate::state) fn refresh_privileges(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let Some(p) = self.players().get(id) else {
+            return;
+        };
+        let r = self.content.compiled();
+        if p.kind == PlayerKind::Major {
+            let mut grants = [0; 64];
+            for m in crate::modifiers::Evaluation::for_player(r, self, id).matching(
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::LuxuryImport,
+            ) {
+                if let c6_rules::ModifierOp::ResourceGrant(k, n) = m.def.op {
+                    grants[k.index()] += n;
+                }
+            }
+            let stock = self.stock(id);
+            for (i, &grant) in grants.iter().enumerate() {
+                let delta = grant - std::mem::replace(&mut stock.grants[i], grant);
+                for row in &mut stock.rows {
+                    row[i].imported += delta;
+                }
+            }
+        } else if p.kind == PlayerKind::CityState {
+            let patron = self.suzerain(id);
+            let new: Vec<_> = self
+                .players()
+                .iter()
+                .filter_map(|(recipient, major)| {
+                    let patron = patron == Some(recipient);
+                    let affluence = copies_from(self, major, p, GovernorPromotion::Affluence);
+                    (patron || affluence).then_some(Recipient {
+                        id: recipient,
+                        patron,
+                        affluence,
+                    })
+                })
+                .collect();
+            let old = std::mem::replace(&mut self.stock(id).recipients, new.clone());
+            for (recipients, sign) in [(&old, -1), (&new, 1)] {
+                for &to in recipients {
+                    if old.contains(&to) && new.contains(&to) {
+                        continue;
+                    }
+                    for def in &r.resources {
+                        let k = def.kind;
+                        let amount = std::array::from_fn(|b| {
+                            sign * self.derived().supply[id.index()].rows[b][k.index()].domestic
+                        });
+                        if amount != [0; 2] {
+                            self.transfer_resource(to, k, amount);
+                        }
+                    }
+                }
+            }
+            self.refresh_resource_knowledge(id);
+        }
+    }
+
+    pub(in crate::state) fn delivery(
+        &mut self,
+        from: PlayerId,
+        to: PlayerId,
+        k: ResourceKind,
+        n: i32,
+    ) {
+        if !self.derived.warm() {
+            return;
+        }
+        if self
+            .players()
+            .get(from)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        {
+            for row in &mut self.stock(from).rows {
+                row[k.index()].exported += n;
+            }
+        }
+        if self
+            .players()
+            .get(to)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        {
+            for row in &mut self.stock(to).rows {
+                row[k.index()].imported += n;
+            }
+        }
+    }
+    pub(in crate::state) fn add_deliveries(&mut self, index: usize) {
+        if !self.derived.warm() {
+            return;
+        }
+        let d = &self.diplomacy().deals()[index];
+        if !d.active {
+            return;
+        }
+        let (a, b) = (d.from, d.to);
+        for (from, to, resources) in [
+            (a, b, d.terms.give.resources.clone()),
+            (b, a, d.terms.request.resources.clone()),
+        ] {
+            for (k, n) in resources {
+                self.delivery(from, to, k, i32::from(n));
+            }
+        }
+    }
+    pub(in crate::state) fn end_deliveries(&mut self, d: &Deal) {
+        if !d.active {
+            return;
+        }
+        for (a, b, items) in [
+            (d.from, d.to, &d.terms.give.resources),
+            (d.to, d.from, &d.terms.request.resources),
+        ] {
+            for &(k, n) in items {
+                self.delivery(a, b, k, -i32::from(n));
+            }
+        }
+    }
+}

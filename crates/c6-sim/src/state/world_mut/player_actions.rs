@@ -921,7 +921,8 @@ impl WorldMut<'_> {
     pub fn set_free_luxuries(&mut self, id: PlayerId, value: Vec<(ResourceKind, u8)>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.free_luxuries = value;
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
+            self.state.refresh_resource_knowledge(id);
         }
     }
     pub fn set_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, value: i32) {
@@ -1116,7 +1117,8 @@ impl WorldMut<'_> {
     pub fn add_free_luxury(&mut self, id: PlayerId, resource: ResourceKind, count: u8) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.free_luxuries.push((resource, count));
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
+            self.state.refresh_domestic(id, resource);
         }
     }
 
