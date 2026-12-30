@@ -1,7 +1,7 @@
 //! Mutations that coordinate multiple player fields or affect other stores.
 use super::{Player, PlayerId, WorldMut};
 use crate::state::reports::ResearchCompletion;
-use c6_core::Precise;
+use c6_core::{EntityId, Precise};
 use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
 mod moments;
 mod promotion;
@@ -88,10 +88,35 @@ impl WorldMut<'_> {
             if !alive {
                 player.research_reports.clear();
             }
-            self.state.refresh_relations(id, id);
+            self.state.derived.relations(id, id);
+            self.roster_influence(id);
             self.runtime.changes.roster_changed = true;
         }
     }
+    pub(super) fn roster_influence(&mut self, id: PlayerId) {
+        if !self.state.derived.warm() {
+            return;
+        }
+        let minor = self.state.players.get(id).unwrap().kind == crate::state::PlayerKind::CityState;
+        for i in 0..self.state.players.slot_count() {
+            let other = PlayerId::from_index(i);
+            let (sender, host) = if minor { (other, id) } else { (id, other) };
+            if self
+                .state
+                .players
+                .get(host)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+                && self.state.effective_envoys(sender, host) > 0
+            {
+                self.influence_changed(sender, host);
+            }
+        }
+        if minor && let Some(patron) = self.state.suzerain(id) {
+            self.patron_bonus(patron);
+        }
+        self.refresh_player_effects(id);
+    }
+
     pub fn retain_district_bonus(
         &mut self,
         id: PlayerId,

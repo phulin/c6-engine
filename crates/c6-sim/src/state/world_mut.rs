@@ -807,7 +807,7 @@ impl<'a> WorldMut<'a> {
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, a, b);
-            self.state.refresh_bonuses();
+            self.partners_changed(a, b);
         }
     }
 
@@ -817,7 +817,6 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.state.refresh_bonuses();
     }
 
     pub(crate) fn expire_deal_payment(&mut self, index: usize, payer: PlayerId, preceding: usize) {
@@ -885,9 +884,8 @@ impl<'a> WorldMut<'a> {
         if active && (deal.terms.friendship || alliance) {
             self.declaration(a, b, deal.terms.friendship, alliance);
         }
+        self.state.deal_deliveries(&deal, 1);
         self.state.diplomacy.deals.push(deal);
-        self.state
-            .add_deliveries(self.state.diplomacy.deals.len() - 1);
         if active {
             let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
@@ -902,12 +900,14 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.state.refresh_bonuses();
+        if active && alliance {
+            self.partners_changed(a, b);
+        }
     }
 
     pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
         let deal = self.state.diplomacy.deals.remove(index);
-        self.state.end_deliveries(&deal);
+        self.state.deal_deliveries(&deal, -1);
         let (a, b) = (deal.from, deal.to);
         if deal.active {
             let old = self.state.diplomacy.get(a, b);
@@ -925,7 +925,9 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.state.refresh_bonuses();
+        if deal.active && deal.terms.alliance.is_some() {
+            self.partners_changed(a, b);
+        }
         deal
     }
 
@@ -952,7 +954,7 @@ impl<'a> WorldMut<'a> {
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, a, b);
-            self.state.refresh_bonuses();
+            self.contact_changed(a, b);
         }
     }
 
@@ -964,6 +966,57 @@ impl<'a> WorldMut<'a> {
             .diplomacy_changed(&mut self.state.derived, host, visitor);
     }
 
+    fn patron_bonus(&mut self, patron: PlayerId) {
+        self.refresh_player_effects(patron);
+        if let Some(ally) = self
+            .state
+            .ally_at_level(patron, c6_rules::Alliance::Economic, 3)
+        {
+            self.refresh_player_effects(ally);
+        }
+    }
+
+    // Amani can change both the envoy thresholds and the copies received
+    // through Affluence without changing who holds the lead.
+    fn influence_changed(&mut self, sender: PlayerId, minor: PlayerId) {
+        if !self.state.derived.warm() {
+            return;
+        }
+        let old = self.state.supplying_patron(minor);
+        let new = self.state.suzerain(minor);
+        self.state.envoy_thresholds(sender);
+        if old == new {
+            self.state.refresh_privileges(minor);
+        } else {
+            self.state.refresh_player(minor);
+            for id in old.into_iter().chain(new) {
+                self.patron_bonus(id);
+            }
+        }
+    }
+
+    fn contact_changed(&mut self, a: PlayerId, b: PlayerId) {
+        for (sender, minor) in [(a, b), (b, a)] {
+            if self
+                .state
+                .players
+                .get(minor)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+            {
+                self.influence_changed(sender, minor);
+                if self.state.receives_suzerain_bonus(sender, minor) {
+                    self.refresh_player_effects(sender);
+                }
+            }
+        }
+    }
+
+    fn partners_changed(&mut self, a: PlayerId, b: PlayerId) {
+        self.contact_changed(a, b);
+        self.refresh_player_effects(a);
+        self.refresh_player_effects(b);
+    }
+
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
         let old = self.state.suzerain(city_state);
         self.credit_envoys(sender, city_state, delta);
@@ -973,11 +1026,9 @@ impl<'a> WorldMut<'a> {
         let new = self.state.suzerain(minor);
         if old != new {
             if let Some(p) = old {
-                self.refresh_player_effects(p);
                 self.change_shared_sight(minor, p, false);
             }
             if let Some(p) = new {
-                self.refresh_player_effects(p);
                 self.change_shared_sight(minor, p, true);
             }
         }
@@ -990,7 +1041,7 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, sender, city_state);
-        self.state.refresh_bonuses();
+        self.influence_changed(sender, city_state);
     }
 
     pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
@@ -1004,7 +1055,7 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, sender, city_state);
-        self.state.refresh_bonuses();
+        self.influence_changed(sender, city_state);
     }
 
     /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.

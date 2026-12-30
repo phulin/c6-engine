@@ -301,6 +301,7 @@ impl WorldMut<'_> {
                     .changes
                     .diplomacy_changed(&mut self.state.derived, player, c.owner);
                 previous = Some(c.owner);
+                self.influence_changed(player, c.owner);
             }
         }
         true

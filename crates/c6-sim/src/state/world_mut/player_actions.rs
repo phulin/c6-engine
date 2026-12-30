@@ -1237,25 +1237,25 @@ impl WorldMut<'_> {
     pub fn set_surprise_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.surprise_war_turn = turn;
-            self.state.refresh_relations(id, id);
+            self.state.touch_player(id);
         }
     }
     pub fn set_war_received_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.war_received_turn = turn;
-            self.state.refresh_relations(id, id);
+            self.state.touch_player(id);
         }
     }
     pub fn set_territorial_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.territorial_war_turn = turn;
-            self.state.refresh_relations(id, id);
+            self.state.touch_player(id);
         }
     }
     pub fn set_liberation_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.liberation_war_turn = turn;
-            self.state.refresh_relations(id, id);
+            self.state.touch_player(id);
         }
     }
 }
@@ -1368,7 +1368,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .city_state = value;
-        self.refresh_player_effects(id);
+        self.roster_influence(id);
     }
 
     pub fn set_diplomatic_victory_points(&mut self, id: PlayerId, value: i32) {

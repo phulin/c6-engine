@@ -45,9 +45,16 @@ impl GameState {
         for i in 0..n {
             self.refresh_privileges(PlayerId::from_index(i));
         }
-        for i in 0..self.diplomacy().deals().len() {
-            self.add_deliveries(i);
-        }
+    }
+
+    pub(in crate::state) fn supplying_patron(&self, id: PlayerId) -> Option<PlayerId> {
+        self.derived()
+            .supply
+            .get(id.index())?
+            .recipients
+            .iter()
+            .find(|r| r.patron)
+            .map(|r| r.id)
     }
 
     fn stock(&mut self, id: PlayerId) -> &mut Inventory {
@@ -245,25 +252,7 @@ impl GameState {
             }
         }
     }
-    pub(in crate::state) fn add_deliveries(&mut self, index: usize) {
-        if !self.derived.warm() {
-            return;
-        }
-        let d = &self.diplomacy().deals()[index];
-        if !d.active {
-            return;
-        }
-        let (a, b) = (d.from, d.to);
-        for (from, to, resources) in [
-            (a, b, d.terms.give.resources.clone()),
-            (b, a, d.terms.request.resources.clone()),
-        ] {
-            for (k, n) in resources {
-                self.delivery(from, to, k, i32::from(n));
-            }
-        }
-    }
-    pub(in crate::state) fn end_deliveries(&mut self, d: &Deal) {
+    pub(in crate::state) fn deal_deliveries(&mut self, d: &Deal, sign: i32) {
         if !d.active {
             return;
         }
@@ -272,7 +261,7 @@ impl GameState {
             (d.to, d.from, &d.terms.request.resources),
         ] {
             for &(k, n) in items {
-                self.delivery(a, b, k, -i32::from(n));
+                self.delivery(a, b, k, sign * i32::from(n));
             }
         }
     }

@@ -1,5 +1,5 @@
 use super::*;
-use c6_core::{BeliefId, PlayerId, ReligionId};
+use c6_core::{BeliefId, ReligionId};
 use c6_rules::BeliefKind;
 impl WorldMut<'_> {
     pub fn set_religion_belief(
@@ -21,8 +21,19 @@ impl WorldMut<'_> {
         if let Some(player) = self.state.players.get_mut(religion.founder) {
             religion.update_order(&mut player.religion_progress.belief_order);
         }
-        for i in 0..self.state.players.slot_count() {
-            self.refresh_player_effects(PlayerId::from_index(i));
+        let founder = religion.founder;
+        self.refresh_player_effects(founder);
+        if kind != BeliefKind::Founder {
+            let cities: Vec<_> = self
+                .state
+                .cities
+                .iter()
+                .filter(|(_, c)| c.owner != founder && c.majority_religion() == Some(id))
+                .map(|(id, _)| id)
+                .collect();
+            for city in cities {
+                self.state.refresh_city(city);
+            }
         }
     }
 }

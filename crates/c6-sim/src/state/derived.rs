@@ -121,6 +121,9 @@ impl GameState {
                 .resize_with(self.players().slot_count(), Default::default);
             work.init_cities();
             work.init_supplies();
+            for deal in self.diplomacy().deals() {
+                work.deal_deliveries(deal, 1);
+            }
             work.derived.values.take().unwrap()
         })
     }
@@ -528,22 +531,13 @@ impl GameState {
             self.refresh_parts(id);
         }
     }
-    pub(super) fn refresh_bonuses(&mut self) {
-        if !self.derived.warm() {
-            return;
-        }
-        self.derived_mut().advance();
-        self.refresh_all_effects();
-        self.refresh_owned_tiles();
-        self.refresh_income();
-        for i in 0..self.players().slot_count() {
-            self.refresh_privileges(PlayerId::from_index(i));
+    pub(super) fn envoy_thresholds(&mut self, sender: PlayerId) {
+        if self.derived.warm() {
+            self.touch_player(sender);
+            self.refresh_envoys(sender);
         }
     }
-    pub(super) fn refresh_relations(&mut self, a: PlayerId, b: PlayerId) {
-        self.derived.relations(a, b);
-        self.refresh_bonuses();
-    }
+
     fn refresh_route_total(&mut self, city: CityId) {
         if self.derived().trade.at(city).is_empty() {
             return;
