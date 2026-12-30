@@ -347,7 +347,7 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         w.set_lifetime_culture(rival, 10_000);
         w.set_tourism_departed(rival, 1);
         w.resize_tourism_flows(host, 2, Default::default());
-        w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((rival.index()) as u32), 1);
+        w.set_tourism_flow_visitors(host, rival, 1);
         let mut sim = restore(&s);
         assert_eq!(
             c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),

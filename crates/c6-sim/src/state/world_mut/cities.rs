@@ -6,11 +6,7 @@ use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 impl WorldMut<'_> {
     pub fn set_city_population(&mut self, id: CityId, population: u16) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let previous = city.population;
-            city.population = population;
-            if previous != population {
-                city.population_pressure(previous);
-            }
+            city.set_population(population);
         }
         self.state.refresh_city(id);
     }
@@ -659,7 +655,6 @@ impl WorldMut<'_> {
 
     pub fn set_district_completed(&mut self, id: DistrictId, value: bool) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.completed = value;
             self.district_activity(before);
@@ -684,7 +679,6 @@ impl WorldMut<'_> {
 
     pub fn set_district_kind(&mut self, id: DistrictId, value: DistrictKind) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.kind = value;
             self.district_activity(before);
@@ -693,7 +687,6 @@ impl WorldMut<'_> {
 
     pub fn set_district_max_hp(&mut self, id: DistrictId, value: i16) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.max_hp = value;
             self.district_activity(before);
@@ -726,12 +719,11 @@ impl WorldMut<'_> {
 
     pub fn change_city_population(&mut self, id: CityId, delta: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let previous = city.population;
-            city.population =
-                (i32::from(city.population) + delta).clamp(0, i32::from(u16::MAX)) as u16;
-            if previous != city.population {
-                city.population_pressure(previous);
-            }
+            city.set_population(
+                i32::from(city.population)
+                    .saturating_add(delta)
+                    .clamp(0, i32::from(u16::MAX)) as u16,
+            );
         }
         self.state.refresh_city(id);
     }
@@ -749,7 +741,7 @@ impl WorldMut<'_> {
                 city.buildings.remove(kind.index());
             }
         }
-        self.state.refresh_city(id);
+        self.structure_changed(id);
     }
 
     pub fn set_city_building_pillaged(
@@ -765,7 +757,7 @@ impl WorldMut<'_> {
                 city.pillaged_buildings.remove(kind.index());
             }
         }
-        self.state.refresh_city(id);
+        self.structure_changed(id);
     }
 
     pub fn set_city_building_era(
@@ -1103,12 +1095,8 @@ impl WorldMut<'_> {
 
     pub fn set_city_population_and_food(&mut self, id: CityId, population: u16, food: i32) {
         if let Some(c) = self.state.cities.get_mut(id) {
-            let previous = c.population;
-            c.population = population;
+            c.set_population(population);
             c.food_stored = food;
-            if previous != population {
-                c.population_pressure(previous);
-            }
         }
         self.state.refresh_city(id);
     }
@@ -1188,8 +1176,7 @@ impl WorldMut<'_> {
             c.wonder_amenities = 0;
             c.engineers = Default::default();
             c.first_city_at_founding = first;
-            let _previous = c.population;
-            c.population = population;
+            c.set_population(population);
             c.citizen_focus = crate::state::entities::CitizenFocus::Balanced;
             c.locked_plots.clear();
             c.worked_plots.clear();
@@ -1212,7 +1199,7 @@ impl WorldMut<'_> {
             c.districts = districts;
             c.buildings = buildings;
         }
-        self.state.refresh_city(id);
+        self.structure_changed(id);
     }
 
     pub fn reset_city_after_transfer(&mut self, id: CityId, loyalty: i16) {
@@ -1260,15 +1247,14 @@ impl WorldMut<'_> {
         district: Option<DistrictId>,
     ) -> (Vec<DistrictId>, c6_core::BitMask128) {
         let result = if let Some(c) = self.state.cities.get_mut(id) {
-            let previous = (
+            (
                 std::mem::replace(&mut c.districts, district.into_iter().collect()),
                 std::mem::replace(&mut c.buildings, c6_core::BitMask128::EMPTY),
-            );
-            previous
+            )
         } else {
             (Vec::new(), c6_core::BitMask128::EMPTY)
         };
-        self.state.refresh_city(id);
+        self.structure_changed(id);
         result
     }
 

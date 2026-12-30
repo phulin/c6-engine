@@ -172,7 +172,7 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_lifetime_culture(B, 10_000);
-    w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
+    w.set_cumulative_tourism(A, B, 400);
     c6_sim::progression::culture::settle_tourism(&mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();

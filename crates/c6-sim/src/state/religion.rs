@@ -228,6 +228,11 @@ impl City {
         self.add_pressure_q8(religion, amount);
     }
 
+    pub(in crate::state) fn set_population(&mut self, population: u16) {
+        let previous = std::mem::replace(&mut self.population, population);
+        self.population_pressure(previous);
+    }
+
     pub(in crate::state) fn population_pressure(&mut self, previous: u16) {
         if self.population > previous {
             let faith = self.majority_at(previous).unwrap_or(ReligionId::NONE);

@@ -10,7 +10,6 @@ impl WorldMut<'_> {
         d.construction_cost = 0;
         d.suspended_progress = 0;
         d.suspended_fraction = 0;
-        let _city = d.city;
         self.district_activity(before);
     }
     pub(crate) fn transfer_district_defenses(&mut self, id: DistrictId, kind: DistrictKind) {
@@ -38,7 +37,6 @@ impl WorldMut<'_> {
         d.suspended_progress = 0;
         d.suspended_fraction = 0;
         d.strikes_remaining = 0;
-        let _city = d.city;
         self.district_activity(before);
     }
     pub(crate) fn place_palace(&mut self, id: CityId, palace: BuildingKind) {

@@ -25,7 +25,7 @@ fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
 }
 
 impl WorldMut<'_> {
-    fn structure_changed(&mut self, city: CityId) {
+    pub(super) fn structure_changed(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             let owner = c.owner;
             self.state.touch_city(city);

@@ -258,7 +258,7 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_lifetime_culture(B, 10_000);
-    w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
+    w.set_cumulative_tourism(A, B, 400);
     // Before DoCulture the new visitor has not yet left B. At that
     // point one visitor would only tie B's domestic count.
     let view_sim = Simulator::from_snapshot(w.state().clone());

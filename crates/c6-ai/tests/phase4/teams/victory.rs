@@ -211,7 +211,7 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
     w.set_space_stage(A, 4);
     w.set_expedition_distance(A, c6_rules::SpaceProject::DISTANCE);
     w.resize_tourism_flows(A, 2, Default::default());
-    w.set_tourism_flow_visitors(A, c6_core::PlayerId::new((B.index()) as u32), 2);
+    w.set_tourism_flow_visitors(A, B, 2);
     assert!(!state.reached_turn_limit());
     assert!(lifecycle::evaluate_victory(&state).is_none());
     assert_eq!(progression::culture::visiting_tourists(&state, A), 2);
@@ -245,13 +245,13 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         w.set_lifetime_culture(B, 20_000);
         for id in [A, C] {
             w.resize_tourism_flows(id, 4, Default::default());
-            w.set_tourism_flow_visitors(id, c6_core::PlayerId::new((B.index()) as u32), 2);
+            w.set_tourism_flow_visitors(id, B, 2);
         }
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .set_tourism_flow_visitors(C, c6_core::PlayerId::new((B.index()) as u32), 3);
+        .set_tourism_flow_visitors(C, B, 3);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), d);
@@ -268,11 +268,7 @@ fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitor
     w.set_met(host, source);
     let n = w.state().players().slot_count();
     w.resize_tourism_flows(host, n, Default::default());
-    w.set_tourism_flow_visitors(
-        host,
-        c6_core::PlayerId::new((source.index()) as u32),
-        visitors,
-    );
+    w.set_tourism_flow_visitors(host, source, visitors);
 }
 
 #[test]

@@ -17,9 +17,9 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
         w.set_lifetime_culture(B, 50_000);
         w.set_lifetime_culture(C, 30_000);
         // At three starting majors, A attracts 4 and C attracts 3 from B.
-        w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 2400);
-        w.set_cumulative_tourism(C, c6_core::PlayerId::new((B.index()) as u32), 1800);
-        w.set_cumulative_tourism(C, c6_core::PlayerId::new((A.index()) as u32), 9000);
+        w.set_cumulative_tourism(A, B, 2400);
+        w.set_cumulative_tourism(C, B, 1800);
+        w.set_cumulative_tourism(C, A, 9000);
         w.set_lifetime_culture(A, 100_000);
     });
     let mut s = sim.snapshot();
@@ -72,7 +72,7 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
         w.set_lifetime_culture(B, 20_000);
-        w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
+        w.set_cumulative_tourism(A, B, 400);
     });
     let mut s = sim.snapshot();
     for (citizens, dominant, victory) in [
@@ -175,7 +175,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         w.add_city_building(a, BuildingKind::MedievalWalls);
         w.set_met(A, B);
         w.set_lifetime_culture(B, 10_000);
-        w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
+        w.set_cumulative_tourism(A, B, 400);
         b
     });
     let mut state = sim.snapshot();
@@ -254,7 +254,7 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             w.set_met(A, B);
             w.set_lifetime_culture(B, 19_999);
-            w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 399);
+            w.set_cumulative_tourism(A, B, 399);
         });
         let mut s = sim.snapshot();
         settle(&mut s, A);
@@ -262,7 +262,7 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         assert_eq!(domestic_tourists(&s, B), 1);
         assert!(evaluate_culture_victory(&s).is_none());
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 1);
+            .change_cumulative_tourism(A, B, 1);
         settle(&mut s, A);
         assert_eq!(visiting_tourists(&s, A), 1);
         assert_eq!(domestic_tourists(&s, B), 0);
@@ -276,7 +276,7 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         w.set_met(A, B);
         w.set_lifetime_culture(B, 120_000);
         w.set_lifetime_culture(C, 90_000);
-        w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 600);
+        w.set_cumulative_tourism(A, B, 600);
     });
     let mut s = sim.snapshot();
     let check = |s: &GameState, b, c, victory| {
@@ -304,7 +304,7 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         let mut w = s.world_mut(&mut context);
         w.set_last_domestic_tourism(B, 11);
         w.set_last_domestic_tourism(C, 9);
-        w.change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 600);
+        w.change_cumulative_tourism(A, B, 600);
     }
     settle(&mut s, A);
     // Two visitors vs ten residents. One new visitor and one new
@@ -315,7 +315,7 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         let mut w = s.world_mut(&mut context);
         w.set_met(A, C);
         w.set_last_domestic_tourism(B, 10);
-        w.change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 600);
+        w.change_cumulative_tourism(A, B, 600);
     }
     settle(&mut s, A);
     check(&s, Some(4), Some(8), Some(8));

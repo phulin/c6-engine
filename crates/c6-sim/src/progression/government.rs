@@ -456,9 +456,7 @@ pub(crate) fn unlock_legacy(r: &CompiledRules, p: &mut crate::state::Player, tie
 /// Destruction retracts unlocked cards of the building's tier. Losing an
 /// active legacy opens its slot without granting a government change.
 pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
-    let _r = w.rules();
-    let changed = w.lose_government_legacy(owner, tier);
-    if changed {
+    if w.lose_government_legacy(owner, tier) {
         crate::movement::borders::policies(w, owner);
     }
 }

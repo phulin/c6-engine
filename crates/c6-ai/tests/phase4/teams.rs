@@ -208,7 +208,7 @@ fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_team
         w.set_met(C, B);
         w.set_lifetime_culture(A, 90000);
         w.resize_tourism_flows(C, 3, Default::default());
-        w.set_tourism_flow_visitors(C, c6_core::PlayerId::new((B.index()) as u32), 2);
+        w.set_tourism_flow_visitors(C, B, 2);
     })
     .unwrap();
     assert_eq!((v.kind, v.winner), (VictoryKind::Culture, A));
