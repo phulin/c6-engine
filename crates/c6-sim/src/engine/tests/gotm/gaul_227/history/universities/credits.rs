@@ -41,7 +41,7 @@ fn activate(
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
     production(&mut opening, report, turn, base);
-    let result = economy::settle_opening(w, city, opening).unwrap();
+    let result = economy::settle_opening(w, city, opening, crate::Activation::Live).unwrap();
     w.edit_city(city, |c| c.worked_plots = jobs);
     result.completed
 }

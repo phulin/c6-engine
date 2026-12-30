@@ -1,6 +1,5 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
-use crate::Activation;
 use c6_core::UnitKind;
 pub(super) mod income;
 mod roster;
@@ -9,7 +8,7 @@ mod units;
 use super::Simulator;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
-use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
+use crate::{diplomacy, economy, lifecycle, progression, visibility};
 use c6_core::{BitMask64, EntityId, PlayerId};
 
 pub(super) fn align_minors(w: &mut crate::WorldMut<'_>) {
@@ -398,28 +397,6 @@ impl Simulator {
         }
     }
 
-    // The opening AI edit belongs to a civic unlock. A legal paid edit
-    // earlier in the turn would spend gold and change city yields too soon.
-    #[cfg(feature = "native-replay")]
-    fn apply_opening_policies(&mut self, actor: PlayerId) -> bool {
-        let mut applied = false;
-        while let Some((seat, policies)) = self.opening_policies.front()
-            && *seat == actor
-            && let Some(player) = self.state.players().get(actor)
-            && player.policy_unlocked_this_turn
-            && let Ok(change) = policies.prepare(self, actor)
-        {
-            if let super::OpeningPolicy::Government(gov) = *policies {
-                progression::government::adopt(&mut self.world_mut(), actor, gov);
-            } else if let Some(change) = change {
-                change.apply(&mut self.world_mut(), actor);
-            }
-            self.opening_policies.pop_front();
-            applied = true;
-        }
-        applied
-    }
-
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId) {
@@ -461,100 +438,7 @@ impl Simulator {
         if player_kind != PlayerKind::Barbarian {
             diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor);
-            let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
-            #[cfg(not(feature = "native-replay"))]
-            income::opening_income(&mut w, actor, &mut cities, Activation::Live);
-            #[cfg(feature = "native-replay")]
-            let mut w = {
-                let opening =
-                    income::opening_before_faith(&mut w, actor, &mut cities, Activation::Live);
-                // The replay can change policies after culture, before Religion
-                // samples the capital's God King yield.
-                let faith = if self.apply_opening_policies(actor) {
-                    economy::treasury::budget(&self.rules, &self.state, actor, |_, _| {})
-                        .total
-                        .faith
-                } else {
-                    opening.gross.faith
-                };
-                let mut w = self.world_mut();
-                income::credit_faith(&mut w, actor, faith);
-                w
-            };
-            let extracted = income::activate_components(&mut w, actor, Activation::Live);
-
-            crate::combat::history::snapshot(&mut w, actor);
-            // Trade activation precedes city production and unit operations.
-            // A trader completed or returned this turn misses this refresh.
-            economy::trade::refresh_itineraries(&mut w, actor);
-            // Stats samples after trade. Opening civic awards already count
-            // for Nobel Peace, while city projects enter the next interval.
-            if player_kind == PlayerKind::Major
-                && w.state().players().get(actor).is_some_and(|p| {
-                    p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0
-                })
-            {
-                w.player_mut(actor).unwrap().record_favor_at_activation();
-            }
-            diplomacy::agendas::stats(&mut w, actor);
-            // Player Stats advances the expedition after passive conversions
-            // and before the individual cities process their opening turns.
-            declare_pending_victory(&mut w);
-            progression::space::advance(&mut w, actor);
-            declare_pending_victory(&mut w);
-
-            progression::activate_era(&mut w, actor);
-            // Rebase and capture improvements after era changes, before cities.
-            crate::combat::air::opening(&mut w, actor);
-
-            // 5. Settle production, growth, borders, loyalty and citizen assignments.
-            let mut rebellions = Vec::new();
-            for (cid, _) in cities.drain(..) {
-                // Cities see redistributed luxuries and earlier cities' completions.
-                let opening = economy::opening_yields(
-                    &mut modifiers::YieldBatch::new(&self.rules, &self.state),
-                    cid,
-                );
-                let mut world = self.world_mut();
-                let Some(mut step) = economy::settle_opening(&mut world, cid, opening) else {
-                    continue;
-                };
-
-                // Both production (Standard 45, 152382) and population
-                // growth (Standard 46, 251221) can inspire a civic. Apply
-                // its policy change before the next city takes its turn.
-                let refresh = step.completed.is_some();
-                #[cfg(feature = "native-replay")]
-                let refresh = self.apply_opening_policies(actor) || refresh;
-                if refresh {
-                    // Arrivals and policy changes can affect loyalty.
-                    step.output = economy::opening_yields(
-                        &mut modifiers::YieldBatch::new(&self.rules, &self.state),
-                        cid,
-                    );
-                }
-                let mut world = self.world_mut();
-
-                if let Some(target) = economy::finish_city(&mut world, cid, step.output) {
-                    rebellions.push((cid, target));
-                }
-            }
-            // Finish every city's pressure calculation before moving any borders.
-            let mut w = self.world_mut();
-            for (cid, target) in rebellions {
-                if let Some(new_owner) = lifecycle::ownership::rebel(&mut w, cid, target) {
-                    w.observe(crate::Observation::CityRebelled {
-                        city: cid,
-                        previous_owner: actor,
-                        new_owner,
-                    });
-                }
-            }
-            // XP2 dispatches plants after production and ownership transfers.
-            economy::power::dispatch_with_notices(&mut w, actor, Some(extracted));
-            economy::stockpile::check_notifications(&mut w, actor);
-            economy::trade::check_capacity_notification(&mut w, actor);
-            self.runtime.scratch.opening = cities;
+            economy::power::activate_economy(&mut w, actor, None);
         } else {
             crate::world::barbarians::activate_research(&mut self.world_mut(), actor);
             if self.awaiting_barbarian_research(actor) {
@@ -667,4 +551,48 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
             .era_start_score,
         23
     );
+}
+// The opening AI edit belongs to a civic unlock. A legal paid edit
+// earlier in the turn would spend gold and change city yields too soon.
+#[cfg(feature = "native-replay")]
+pub(crate) fn apply_opening_policies(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> bool {
+    let mut applied = false;
+    while let Some((seat, policies)) = w.runtime().scratch.opening_policies.front()
+        && *seat == actor
+        && let Some(player) = w.state().players().get(actor)
+        && player.policy_unlocked_this_turn
+        && let Ok(change) = policies.prepare(w.as_world(), actor)
+    {
+        if let super::OpeningPolicy::Government(gov) = *policies {
+            progression::government::adopt(w, actor, gov);
+        } else if let Some(change) = change {
+            change.apply(w, actor);
+        }
+        w.runtime_mut().scratch.opening_policies.pop_front();
+        applied = true;
+    }
+    applied
+}
+
+pub(crate) fn record_stats(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+    crate::combat::history::snapshot(w, actor);
+    // Trade activation precedes city production and unit operations.
+    // A trader completed or returned this turn misses this refresh.
+    economy::trade::refresh_itineraries(w, actor);
+    // Stats samples after trade. Opening civic awards already count
+    // for Nobel Peace, while city projects enter the next interval.
+    if w.state().players().get(actor).unwrap().kind == PlayerKind::Major
+        && w.state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0)
+    {
+        w.player_mut(actor).unwrap().record_favor_at_activation();
+    }
+    diplomacy::agendas::stats(w, actor);
+    // Player Stats advances the expedition after passive conversions
+    // and before the individual cities process their opening turns.
+    declare_pending_victory(w);
+    progression::space::advance(w, actor);
+    declare_pending_victory(w);
 }

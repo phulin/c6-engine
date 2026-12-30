@@ -87,6 +87,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
     climate::sample(d, &mut w);
     let extraction = economy::stockpile::collect(&mut w, actor);
     economy::power::military_upkeep(&mut w, actor);
+    crate::economy::power::refresh_demand(&mut w, actor);
     economy::power::dispatch(&mut w, actor, Some(extraction));
     let p = w.state().players().get(actor).unwrap();
     for (name, k) in fuel {

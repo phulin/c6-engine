@@ -150,6 +150,7 @@ fn gotm_222_strategic_balances() {
     }
     let extracted = stockpile::collect(&mut w, a);
     power::military_upkeep(&mut w, a);
+    crate::economy::power::refresh_demand(&mut w, a);
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
     w.runtime_mut().clear_reports();
     stockpile::check_notifications(&mut w, a);

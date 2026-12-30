@@ -115,6 +115,7 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
     let extracted = economy::stockpile::collect(w, A);
     assert_eq!(extracted[ResourceKind::Coal.index()], 3);
     power::military_upkeep(w, A);
+    crate::economy::power::refresh_demand(w, A);
     let deliveries = power::dispatch(w, A, Some(extracted));
     let s = w.state();
     let total = s
@@ -240,6 +241,7 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
                 }
             }
         }
+        crate::economy::power::refresh_demand(w, A);
         let deliveries = power::dispatch(w, A, Some(extracted));
         let fuel = match t {
             167 => 2,

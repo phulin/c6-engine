@@ -84,7 +84,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     economy::queue::suspend(&mut paused, capital, front);
     let opening =
         economy::opening_yields(&mut modifiers::YieldBatch::new(r, paused.state()), capital);
-    economy::settle_opening(&mut paused, capital, opening).unwrap();
+    economy::settle_opening(&mut paused, capital, opening, crate::Activation::Live).unwrap();
     let city = paused.state().cities().get(capital).unwrap();
     assert!(city.suspended.contains(&front));
     assert_eq!(
@@ -113,7 +113,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     let mut events = crate::SimRuntime::setup();
     let mut trial = chop.world_mut(&mut events);
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), second);
-    economy::settle_opening(&mut trial, second, opening).unwrap();
+    economy::settle_opening(&mut trial, second, opening, crate::Activation::Live).unwrap();
     order(
         &mut trial,
         second,
@@ -369,7 +369,7 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
             assert_eq!(e["Production"][&t], 12);
         }
         if turn < 84 {
-            economy::settle_opening(&mut trial, city, y).unwrap();
+            economy::settle_opening(&mut trial, city, y, crate::Activation::Live).unwrap();
         }
     }
 }

@@ -90,6 +90,7 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     let extraction = stockpile::collect(&mut w, A);
     power::military_upkeep(&mut w, A);
     // No plant demand is supplied. The independent power counters are zero.
+    crate::economy::power::refresh_demand(&mut w, A);
     assert!(power::dispatch(&mut w, A, Some(extraction)).is_empty());
     let s = w.state();
     let p = s.players().get(A).unwrap();

@@ -91,6 +91,7 @@ pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
     // Supply two Coal for eight Power and one Oil for the queued Biplane.
     w.player_mut(actor).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     w.player_mut(actor).unwrap().strategic_stock[ResourceKind::Oil.index()] = 1;
+    crate::economy::power::refresh_demand(w, actor);
     let deliveries = economy::power::dispatch(w, actor, None);
     assert_eq!(deliveries.len(), 3);
     for row in d["cities"].as_array().unwrap() {

@@ -49,7 +49,7 @@ pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Opti
         &mut modifiers::YieldBatch::new(rules, world.state()),
         city_id,
     );
-    let step = settle_opening(world, city_id, opening)?;
+    let step = settle_opening(world, city_id, opening, Activation::Live)?;
     if let Some(target) = finish_city(world, city_id, step.output) {
         crate::lifecycle::ownership::rebel(world, city_id, target);
     }
@@ -62,19 +62,10 @@ pub(crate) fn settle_opening(
     world: &mut WorldMut<'_>,
     city_id: CityId,
     opening: super::OpeningYields,
-) -> Option<CityStep> {
-    through_borders(world, city_id, opening, Activation::Live, None)
-}
-
-pub(super) fn through_borders(
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-    opening: super::OpeningYields,
     turn: Activation,
-    funded: Option<crate::state::ProductionItem>,
 ) -> Option<CityStep> {
     let rules = world.rules();
-    let mut step = production_and_growth(world, city_id, opening, turn, funded)?;
+    let mut step = production_and_growth(world, city_id, opening, turn)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
     let owner = c.owner;
@@ -129,7 +120,6 @@ fn production_and_growth(
     city_id: CityId,
     opening: super::OpeningYields,
     turn: Activation,
-    funded: Option<crate::state::ProductionItem>,
 ) -> Option<CityStep> {
     let rules = world.rules();
     // (a) Production.
@@ -151,7 +141,6 @@ fn production_and_growth(
         city_id,
         Credit::Turn {
             turn,
-            funded,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },

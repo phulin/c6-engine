@@ -395,7 +395,6 @@ pub(super) enum Credit {
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
         turn: Activation,
-        funded: Option<ProductionItem>,
         production_q8: i64,
         overflow_cap_q8: i64,
     },
@@ -522,7 +521,10 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         return None;
     }
     let funded = match gain {
-        Credit::Turn { funded, .. } => funded,
+        Credit::Turn {
+            turn: Activation::Forecast(item),
+            ..
+        } => item,
         _ => None,
     };
     if let Credit::Turn {

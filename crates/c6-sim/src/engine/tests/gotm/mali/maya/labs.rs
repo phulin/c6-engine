@@ -63,6 +63,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     // Only the three positive fuel deliveries survive in these cities.
     // Supply the five converted units. This does not reconstruct income.
     w.player_mut(owner).unwrap().strategic_stock[ResourceKind::Coal.index()] = 5;
+    crate::economy::power::refresh_demand(&mut w, owner);
     let deliveries = power::dispatch(&mut w, owner, None);
     assert_eq!(
         deliveries

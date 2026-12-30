@@ -184,7 +184,7 @@ pub(super) fn pyramids(s: &GameState) {
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     assert_eq!(rate(w.state()), 7);
     let mut live = w.state().clone();
-    let preview = engine::opening_income(&mut w, actor, &mut vec![], Activation::Forecast);
+    let preview = engine::opening_income(&mut w, actor, &mut vec![], Activation::Forecast(None));
     assert_eq!(preview.tourism.locations, [(plot, 8)]);
     assert!(
         w.state()

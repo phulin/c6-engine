@@ -333,7 +333,7 @@ pub(super) fn activate(
     culture: i64,
     turn: Activation,
 ) -> Option<()> {
-    let forecast = turn == Activation::Forecast;
+    let forecast = turn != Activation::Live;
     let s = w.state();
     if s.congress()
         .outcome(crate::state::congress::Target::Borders(owner))

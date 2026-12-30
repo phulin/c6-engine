@@ -1,4 +1,4 @@
-//! Owner-only power forecasts for a single activation.
+//! Economic activation and owner-visible projections of the same city sequence.
 use super::{Delivery, dispatch};
 use crate::Activation;
 use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
@@ -394,73 +394,139 @@ fn project(
         );
     }
     stockpile::trim(&mut w, actor);
-    let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
-    let statement = engine::opening_income(&mut w, actor, &mut roster, Activation::Forecast);
+    let result = activate_economy(&mut w, actor, Some(Projection { state, order }))?;
+    Some((result, projected))
+}
 
-    let p = w.state().players().get(actor)?;
-    let opening = OpeningSettlement {
-        unused_faith_q8: statement.unused_faith_q8,
-        tourism_credits: statement.tourism.locations,
-        international_tourism: statement.tourism.international,
-        tax: statement.tax,
-        gold_precise: p.gold_precise(),
-        faith_precise: p.faith_precise(),
-        bankruptcy_amenities: p.bankruptcy_amenities,
-        active_policies: p.active_policies.clone(),
+#[derive(Clone, Copy)]
+pub(crate) struct Projection<'a> {
+    state: &'a GameState,
+    order: Option<(CityId, ProductionItem)>,
+}
+
+/// Income through power dispatch, in city roster order. Only a projection
+/// captures intermediate balances and can stop at an unknown outcome.
+pub(crate) fn activate_economy(
+    w: &mut crate::WorldMut<'_>,
+    actor: PlayerId,
+    projection: Option<Projection<'_>>,
+) -> Option<PowerForecast> {
+    let r = w.rules();
+    let scope = if projection.is_some() {
+        Activation::Forecast(None)
+    } else {
+        Activation::Live
     };
-    progression::religion::project_pressure(&mut w, actor)?;
-    // Espionage runs after treasury and before city production. A lost post
-    // diverts even a future arrival immediately. Never check the actual
-    // owner of a destination outside the player's current sight.
-    let owner = state.players().get(actor)?;
-    for &index in owner.off_map_spies() {
-        let agent = owner.espionage.spies[usize::from(index)]?;
-        if agent.escape.is_none()
-            && let Some(plot) = agent.return_plot
-            && !owner.visible.contains(plot.index())
-        {
-            return None;
+    let mut roster = std::mem::take(&mut w.runtime_mut().scratch.opening);
+    let statement = engine::opening_income(w, actor, &mut roster, scope);
+    let opening = if let Some(Projection { state, .. }) = projection {
+        let p = w.state().players().get(actor)?;
+        let opening = OpeningSettlement {
+            unused_faith_q8: statement.unused_faith_q8,
+            tourism_credits: statement.tourism.locations,
+            international_tourism: statement.tourism.international,
+            tax: statement.tax,
+            gold_precise: p.gold_precise(),
+            faith_precise: p.faith_precise(),
+            bankruptcy_amenities: p.bankruptcy_amenities,
+            active_policies: p.active_policies.clone(),
+        };
+        progression::religion::project_pressure(w, actor)?;
+        // Espionage runs after treasury and before city production. A lost post
+        // diverts even a future arrival immediately. Never check the actual
+        // owner of a destination outside the player's current sight.
+        let owner = state.players().get(actor)?;
+        for &index in owner.off_map_spies() {
+            let agent = owner.espionage.spies[usize::from(index)]?;
+            if agent.escape.is_none()
+                && let Some(plot) = agent.return_plot
+                && !owner.visible.contains(plot.index())
+            {
+                return None;
+            }
         }
+
+        Some((state, opening))
+    } else {
+        None
+    };
+    let extracted = engine::activate_components(w, actor, scope);
+    let opening_expedition_speed = if projection.is_some() {
+        progression::space::speed(r, w.state(), actor)
+    } else {
+        engine::turn::record_stats(w, actor);
+        0
+    };
+    progression::activate_era(w, actor);
+    if projection.is_none() {
+        crate::combat::air::opening(w, actor);
     }
-    let extracted = engine::activate_components(&mut w, actor, Activation::Forecast);
-    // Player Stats samples the existing stations before cities build any
-    // new ones. Logistics can power a station until its own completion.
-    let opening_expedition_speed = progression::space::speed(r, w.state(), actor);
-    progression::activate_era(&mut w, actor);
-    let favor = w.state().players().get(actor)?.diplomatic_favor;
-    let mut activation = Vec::with_capacity(roster.len());
+    let favor = w.state().players().get(actor).unwrap().diplomatic_favor;
+    let mut activation = Vec::new();
     let mut rebellions = Vec::new();
-    // Tax can vacate a training site before even the first city acts.
-    for (city, _) in roster {
-        check_projection(state, &w, actor)?;
+    // Each city sees its predecessors' completions, but pressure precedes all transfers.
+    for (city, _) in roster.drain(..) {
+        if let Some(Projection { state, .. }) = projection {
+            check_projection(state, w, actor)?;
+        }
         let s = w.state();
-        let c = s.cities().get(city)?;
-        let religion_before_production = c.majority_religion();
-        let border_count = c.culture_border_count;
-        let preview = c.next_culture_plot;
         let output = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city);
-        let before_production =
-            CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
-        let funded = order.filter(|(id, _)| *id == city).map(|(_, item)| item);
-        let step = economy::settlement::through_borders(
-            &mut w,
-            city,
-            output,
-            Activation::Forecast,
-            funded,
-        )?;
-        if funded.is_some() && step.completed != funded {
-            return None;
+        let funded = projection
+            .and_then(|p| p.order)
+            .filter(|(id, _)| *id == city)
+            .map(|(_, item)| item);
+        let turn = if projection.is_some() {
+            Activation::Forecast(funded)
+        } else {
+            Activation::Live
+        };
+        let before = if projection.is_some() {
+            let c = s.cities().get(city)?;
+            let power = CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
+            Some((
+                c.majority_religion(),
+                c.culture_border_count,
+                c.next_culture_plot,
+                power,
+            ))
+        } else {
+            None
+        };
+        let Some(mut step) = economy::settle_opening(w, city, output, turn) else {
+            if projection.is_some() {
+                return None;
+            }
+            continue;
+        };
+        if let Some(Projection { state, .. }) = projection {
+            if funded.is_some() && step.completed != funded {
+                return None;
+            }
+            check_projection(state, w, actor)?;
+            if !loyalty::can_project(state, w.as_world(), city, step.output) {
+                return None;
+            }
+        } else {
+            // Production and growth can unlock policies before loyalty.
+            #[cfg(feature = "native-replay")]
+            let changed = engine::turn::apply_opening_policies(w, actor);
+            #[cfg(not(feature = "native-replay"))]
+            let changed = false;
+            if changed || step.completed.is_some() {
+                step.output = economy::opening_yields(
+                    &mut crate::modifiers::YieldBatch::new(r, w.state()),
+                    city,
+                );
+            }
         }
-        // Include a newly trained garrison even for the last city.
-        check_projection(state, &w, actor)?;
-        if !loyalty::can_project(state, w.as_world(), city, step.output) {
-            return None;
-        }
-        let transfer = economy::finish_city(&mut w, city, step.output);
+        let transfer = economy::finish_city(w, city, step.output);
         if let Some(target) = transfer {
             rebellions.push((city, target));
         }
+        let Some((religion_before_production, border_count, preview, before_production)) = before
+        else {
+            continue;
+        };
         let s = w.state();
         let c = s.cities().get(city)?;
         activation.push(CityActivation {
@@ -483,25 +549,44 @@ fn project(
             worked_plots: c.worked_plots.clone(),
         });
     }
+    w.runtime_mut().scratch.opening = roster;
     for (city, target) in rebellions {
-        // New defenders and displaced units can depend on hidden plots.
-        let c = state.cities().get(city)?;
-        let p = state.players().get(actor)?;
-        if !state
-            .board()
-            .geometry()
-            .neighborhood(c.plot, 3)
-            .all(|plot| p.visible.contains(plot.index()))
-        {
-            return None;
+        if let Some(Projection { state, .. }) = projection {
+            // New defenders and displaced units can depend on hidden plots.
+            let c = state.cities().get(city)?;
+            let p = state.players().get(actor)?;
+            if !state
+                .board()
+                .geometry()
+                .neighborhood(c.plot, 3)
+                .all(|plot| p.visible.contains(plot.index()))
+            {
+                return None;
+            }
         }
-        crate::lifecycle::ownership::rebel(&mut w, city, target)?;
+        match crate::lifecycle::ownership::rebel(w, city, target) {
+            Some(new_owner) => w.observe(crate::Observation::CityRebelled {
+                city,
+                previous_owner: actor,
+                new_owner,
+            }),
+            None if projection.is_some() => return None,
+            None => {}
+        }
     }
-    if w.state().players().get(actor)?.cities.len() != activation.len() {
-        economy::settlement::refresh_supply(&mut w, actor);
+    if projection.is_some() {
+        if w.state().players().get(actor)?.cities.len() != activation.len() {
+            economy::settlement::refresh_supply(w, actor);
+        }
+        super::refresh_demand(w, actor);
     }
-    let deliveries = dispatch(&mut w, actor, Some(extracted));
-    check_projection(state, &w, actor)?;
+    let deliveries = dispatch(w, actor, Some(extracted));
+    let Some((state, opening)) = opening else {
+        economy::stockpile::check_notifications(w, actor);
+        economy::trade::check_capacity_notification(w, actor);
+        return None;
+    };
+    check_projection(state, w, actor)?;
     let s = w.state();
     let p = s.players().get(actor)?;
     let mut cities = Vec::with_capacity(p.cities.len());
@@ -522,35 +607,32 @@ fn project(
             .and_then(|c| c.score(actor))
             .unwrap_or(0)
     };
-    Some((
-        PowerForecast {
-            great_people: person_accounts(r, s, p),
-            closing_unused_faith_q8: budget.unused_faith_q8,
-            opening,
-            opening_expedition_speed,
-            expedition_speed: progression::space::speed(r, s, actor),
-            opening_income_q8: statement.gross,
-            opening_net_gold_precise: statement.net_precise,
-            gold_budget: budget.gold,
-            activation,
-            owner_co2: s
-                .climate()
-                .account(actor)
-                .map_or(0, |a| a.co2(r, s.game_speed(), false)),
-            project_favor: p.diplomatic_favor - favor,
-            project_accords_points: accords_score(s) - accords_score(state),
-            cities,
-            deliveries,
-            fuel: p.power_fuel.clone(),
-            stock: p.strategic_stock.clone(),
-            military_shortages: p.shortages,
-            unit_emissions: s.climate().unit_emissions - state.climate().unit_emissions,
-            power_emissions: s.climate().power_emissions - state.climate().power_emissions,
-            net_yields,
-            closing_income_q8: budget.total,
-        },
-        projected,
-    ))
+    Some(PowerForecast {
+        great_people: person_accounts(r, s, p),
+        closing_unused_faith_q8: budget.unused_faith_q8,
+        opening,
+        opening_expedition_speed,
+        expedition_speed: progression::space::speed(r, s, actor),
+        opening_income_q8: statement.gross,
+        opening_net_gold_precise: statement.net_precise,
+        gold_budget: budget.gold,
+        activation,
+        owner_co2: s
+            .climate()
+            .account(actor)
+            .map_or(0, |a| a.co2(r, s.game_speed(), false)),
+        project_favor: p.diplomatic_favor - favor,
+        project_accords_points: accords_score(s) - accords_score(state),
+        cities,
+        deliveries,
+        fuel: p.power_fuel.clone(),
+        stock: p.strategic_stock.clone(),
+        military_shortages: p.shortages,
+        unit_emissions: s.climate().unit_emissions - state.climate().unit_emissions,
+        power_emissions: s.climate().power_emissions - state.climate().power_emissions,
+        net_yields,
+        closing_income_q8: budget.total,
+    })
 }
 
 /// Reject a new *type* even when no deposit exists. Testing the actual

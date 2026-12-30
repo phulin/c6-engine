@@ -68,7 +68,7 @@ fn grants_credit(w: &mut WorldMut<'_>, city: CityId) {
     // Industrialization adds one to each of the five worked Mines.
     opening.production_q8 = 31 * 256 * 110 / 100;
     opening.overflow_cap_q8 = opening.production_q8;
-    economy::settle_opening(w, city, opening).unwrap();
+    economy::settle_opening(w, city, opening, crate::Activation::Live).unwrap();
     w.edit_city(city, |c| c.worked_plots = jobs);
 }
 

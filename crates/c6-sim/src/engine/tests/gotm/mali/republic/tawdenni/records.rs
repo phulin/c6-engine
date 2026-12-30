@@ -300,7 +300,7 @@ fn gotm_226_tadmekka_prayers() {
             history["Production"][turn.to_string()],
             opening.production_q8 / 256
         );
-        let step = economy::settle_opening(&mut w, city, opening).unwrap();
+        let step = economy::settle_opening(&mut w, city, opening, crate::Activation::Live).unwrap();
         assert_eq!(step.completed, (turn == 107).then_some(prayers), "T{turn}");
         let award = unused(w.state()) - before;
         assert_eq!(award, if turn == 107 { 28 * 256 } else { 0 });

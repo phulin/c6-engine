@@ -97,7 +97,7 @@ impl Activation {
     ) {
         match self {
             Self::Live => change_precise(world, actor, class, amount),
-            Self::Forecast => {
+            Self::Forecast(_) => {
                 world.change_person_points_precise(actor, class, amount);
             }
         }

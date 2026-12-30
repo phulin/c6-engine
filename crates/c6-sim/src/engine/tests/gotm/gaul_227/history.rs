@@ -345,7 +345,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 let mut probe = branch.world_mut(&mut context);
                 probe.edit_city(second, |c| c.queue[0].progress += extra_carry);
                 assert_eq!(
-                    economy::settle_opening(&mut probe, second, opening)
+                    economy::settle_opening(&mut probe, second, opening, crate::Activation::Live)
                         .unwrap()
                         .completed,
                     Some(gardens)
@@ -353,7 +353,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
             }
             let from = w.runtime().trace().len();
-            let step = economy::settle_opening(&mut w, second, opening).unwrap();
+            let step =
+                economy::settle_opening(&mut w, second, opening, crate::Activation::Live).unwrap();
             if (77..=84).contains(&t) {
                 if let Some(added) = w.runtime().trace()[from..].iter().find_map(|e| match e {
                     crate::Observation::ProductionCredited { city, added, .. }

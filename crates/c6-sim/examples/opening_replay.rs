@@ -2,7 +2,7 @@
 //! Bounds are observations from the seed-one Linux XP2 Duel. The simulator
 //! exposes stream checkpoints, not individual calls (see scripts/native).
 use c6_core::{PlayerId, StockRng};
-use c6_rules::{Leader, stock_rules};
+use c6_rules::Leader;
 use c6_sim::{MatchConfig, Simulator, world};
 use serde::Deserialize;
 use serde_json::{Value, json};

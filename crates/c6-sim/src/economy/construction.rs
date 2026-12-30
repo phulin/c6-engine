@@ -666,7 +666,7 @@ pub(super) fn finish_order(
             super::wonders::reward(world, city_id, kind, plot);
             match turn {
                 Activation::Live => crate::progression::boosts::wonder(world, owner, def.era),
-                Activation::Forecast => {
+                Activation::Forecast(_) => {
                     crate::progression::boosts::wonder_triggers(world, owner, def.era)
                 }
             }

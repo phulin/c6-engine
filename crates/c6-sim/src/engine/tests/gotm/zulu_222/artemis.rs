@@ -145,7 +145,7 @@ pub(super) fn compare(
                 opening.overflow_cap_q8 = amount;
                 opening.yields.production = (amount * 100 / 256) as i32;
             }
-            let result = economy::settle_opening(&mut w, city, opening)
+            let result = economy::settle_opening(&mut w, city, opening, crate::Activation::Live)
                 .unwrap()
                 .completed;
             policies::discoveries(&mut w, actor, turn);

@@ -78,7 +78,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
-    let step = economy::settle_opening(w, city, opening).unwrap();
+    let step = economy::settle_opening(w, city, opening, crate::Activation::Live).unwrap();
     assert_eq!(step.food_change_q8, if turn <= 8 { 512 } else { 768 });
     assert_eq!(
         step.completed,
@@ -186,7 +186,7 @@ fn gotm_228_growth_starvation_and_recovery() {
             food_q8: i64::from(num(&e["Food"][t.to_string()])) * 256,
             ..Default::default()
         };
-        economy::settle_opening(&mut w, city, opening).unwrap();
+        economy::settle_opening(&mut w, city, opening, crate::Activation::Live).unwrap();
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.food_stored, if t == 142 { 3200 } else { 0 });
         assert_eq!(c.population, e["Population"][(t + 1).to_string()]);
@@ -247,7 +247,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         // A projection only. Keep orders empty and hold the jobs and routes constant.
         w.set_turn(204);
         w.edit_city(id, |c| c.queue.clear());
-        let step = economy::settle_opening(&mut w, id, opening).unwrap();
+        let step = economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
         assert_eq!(step.food_change_q8, forecast.change_q8);
         let next = w.state().cities().get(id).unwrap();
         assert_eq!(
@@ -328,7 +328,7 @@ pub(super) fn borders(d: &Value, s: &GameState) {
         let levels = city.culture_border_count;
         let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
         let calls = w.state().rng().gameplay.call_count();
-        economy::settle_opening(&mut w, id, opening).unwrap();
+        economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
         assert_eq!(
             w.state().rng().gameplay.call_count() - calls,
             if center == 2741 { 1 } else { 2 }
@@ -356,7 +356,7 @@ fn training_population_retries_idle_workers_before_food() {
     });
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 512);
-    let step = economy::settle_opening(&mut w, city, opening).unwrap();
+    let step = economy::settle_opening(&mut w, city, opening, crate::Activation::Live).unwrap();
     assert_eq!(step.completed, Some(item));
     // Two new grassland jobs give a surplus of two. The dry capital
     // has one spare Housing, halving positive growth.
@@ -417,7 +417,7 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
             assert_eq!(
-                economy::settle_opening(&mut w, city, opening)
+                economy::settle_opening(&mut w, city, opening, crate::Activation::Live)
                     .unwrap()
                     .completed,
                 Some(item)
@@ -553,7 +553,7 @@ pub(super) fn second_city(
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-            let step = economy::settle_opening(w, id, opening).unwrap();
+            let step = economy::settle_opening(w, id, opening, crate::Activation::Live).unwrap();
             let expected = if turn == 36 && id == capital {
                 Some(settler)
             } else if turn == 44 && id == second {

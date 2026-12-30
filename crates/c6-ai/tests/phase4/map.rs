@@ -355,7 +355,6 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     use c6_sim::{MapOptions, Rainfall};
     // Compare streams at map completion. Starting the first activation
     // also samples gameplay events whose eligibility depends on terrain.
-    let rules = c6_rules::stock_rules();
     let make = |rainfall| {
         c6_sim::world::generate(
             MatchConfig::default(),

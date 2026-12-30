@@ -21,25 +21,6 @@ pub(crate) fn opening_income(
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
     scope: Activation,
 ) -> Statement {
-    let statement = opening_before_faith(world, actor, cities, scope);
-    credit_faith(world, actor, statement.gross.faith);
-    statement
-}
-
-pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
-    let p = world.player_mut(actor).unwrap();
-    p.set_faith_precise(crate::state::income::balance_after(
-        p.faith_precise(),
-        faith_q8 * crate::state::income::TICK,
-    ));
-}
-
-pub(super) fn opening_before_faith(
-    world: &mut crate::WorldMut<'_>,
-    actor: PlayerId,
-    cities: &mut Vec<(CityId, economy::OpeningYields)>,
-    scope: Activation,
-) -> Statement {
     let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
@@ -72,7 +53,7 @@ pub(super) fn opening_before_faith(
 
     let expired_deals = match scope {
         Activation::Live => diplomacy::deals::after_tax(world),
-        Activation::Forecast => diplomacy::deals::forecast_after_tax(world, actor),
+        Activation::Forecast(_) => diplomacy::deals::forecast_after_tax(world, actor),
     };
 
     if scope == Activation::Live {
@@ -99,12 +80,24 @@ pub(super) fn opening_before_faith(
             progression::culture::settle_with_notices(world, actor);
             Default::default()
         }
-        Activation::Forecast => progression::culture::forecast(world, actor),
+        Activation::Forecast(_) => progression::culture::forecast(world, actor),
     };
     let expired = progression::expire_policies(world, actor);
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
     }
+    // Replay AI can take a free policy change at the civic unlock, before faith.
+    #[cfg(feature = "native-replay")]
+    if scope == Activation::Live && super::apply_opening_policies(world, actor) {
+        opening.total.faith = economy::treasury::budget(rules, world.state(), actor, |_, _| {})
+            .total
+            .faith;
+    }
+    let p = world.player_mut(actor).unwrap();
+    p.set_faith_precise(crate::state::income::balance_after(
+        p.faith_precise(),
+        opening.total.faith * crate::state::income::TICK,
+    ));
     Statement {
         unused_faith_q8: opening.unused_faith_q8,
         tourism,
@@ -135,7 +128,7 @@ pub(crate) fn activate_components(
             progression::great_people::settle_great_people(w, actor);
             diplomacy::influence_income(w, actor);
         }
-        Activation::Forecast => progression::great_people::accrue(w, actor, scope),
+        Activation::Forecast(_) => progression::great_people::accrue(w, actor, scope),
     }
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new

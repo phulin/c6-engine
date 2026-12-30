@@ -284,7 +284,7 @@ fn gotm_227_imported_resources() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
-    let step = economy::settle_opening(&mut w, id, opening).unwrap();
+    let step = economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
     assert_eq!(step.food_change_q8, 22 * 172);
     assert_eq!(
         w.state().cities().get(id).unwrap().growth_notices.housing,
@@ -555,7 +555,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         let mut y =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         y.food_q8 = food * 256;
-        economy::settle_opening(&mut w, id, y).unwrap();
+        economy::settle_opening(&mut w, id, y, crate::Activation::Live).unwrap();
         let mut events = Vec::new();
         events.extend_from_slice(context.notices());
         if t == 19 {

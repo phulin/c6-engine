@@ -45,5 +45,5 @@ pub use state::WorldMut;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Activation {
     Live,
-    Forecast,
+    Forecast(Option<state::ProductionItem>),
 }

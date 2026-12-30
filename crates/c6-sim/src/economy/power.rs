@@ -8,8 +8,8 @@ use c6_rules::CompiledRules;
 
 mod harbors;
 pub(crate) use harbors::{Cardiff, building_change};
-mod forecast;
-pub use forecast::*;
+mod activation;
+pub use activation::*;
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.
@@ -433,6 +433,7 @@ pub(crate) fn fully_powered(
 
 pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId) {
     military_upkeep(world, actor);
+    refresh_demand(world, actor);
     dispatch(world, actor, None);
 }
 
@@ -588,14 +589,8 @@ impl Load {
     }
 }
 
-pub(crate) fn dispatch(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    extraction: Option<[i32; 64]>,
-) -> Vec<Delivery> {
+pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = world.rules();
-    // Standalone settlement includes the city's power activation.
-    // The turn engine calls dispatch_with_notices after finish_city.
     let count = world
         .state()
         .players()
@@ -614,10 +609,9 @@ pub(crate) fn dispatch(
             world.edit_city(city, |c| c.refresh_power_demand(rules));
         }
     }
-    dispatch_with_notices(world, actor, extraction)
 }
 
-pub(crate) fn dispatch_with_notices(
+pub(crate) fn dispatch(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     extraction: Option<[i32; 64]>,

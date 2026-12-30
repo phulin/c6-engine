@@ -590,7 +590,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
             w.edit_city(home, |c| c.queue.clear());
         }
         w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
-        power::dispatch_with_notices(&mut w, CHINA, None);
+        power::dispatch(&mut w, CHINA, None);
         notices.extend(
             w.runtime_mut()
                 .take_notices()

@@ -11,7 +11,7 @@ pub(crate) mod healing;
 mod orders;
 #[cfg(test)]
 mod tests;
-mod turn;
+pub(crate) mod turn;
 pub(crate) use turn::income::{activate_components, opening_income};
 mod validation;
 
@@ -32,8 +32,8 @@ pub enum TeamMatchError {
 }
 
 #[cfg(feature = "native-replay")]
-#[derive(Clone)]
-enum OpeningPolicy {
+#[derive(Clone, Debug)]
+pub(crate) enum OpeningPolicy {
     Government(c6_core::GovernmentKind),
     Cards(Vec<c6_core::PolicyKind>),
     Placements(Vec<crate::state::PolicyPlacement>),
@@ -45,11 +45,11 @@ enum OpeningPolicy {
 impl OpeningPolicy {
     fn prepare(
         &self,
-        sim: &Simulator,
+        world: crate::World<'_>,
         actor: PlayerId,
     ) -> Result<Option<progression::government::PolicyChange>, CommandError> {
         use progression::government::{self, Loadout};
-        let (r, s) = (sim.rules(), &sim.state);
+        let (r, s) = (world.rules, world.state);
         let player = s
             .players()
             .get(actor)
@@ -80,8 +80,6 @@ pub struct Simulator {
     runtime: SimRuntime,
     pub(crate) verify_runtime: bool,
     reconciled: bool,
-    #[cfg(feature = "native-replay")]
-    opening_policies: std::collections::VecDeque<(PlayerId, OpeningPolicy)>,
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
@@ -170,8 +168,10 @@ impl Simulator {
         actor: PlayerId,
         policies: Vec<c6_core::PolicyKind>,
     ) {
-        assert!(self.opening_policies.is_empty());
-        self.opening_policies
+        assert!(self.runtime.scratch.opening_policies.is_empty());
+        self.runtime
+            .scratch
+            .opening_policies
             .push_back((actor, OpeningPolicy::Cards(policies)));
     }
 
@@ -181,8 +181,10 @@ impl Simulator {
         actor: PlayerId,
         add: Vec<crate::state::PolicyPlacement>,
     ) {
-        assert!(self.opening_policies.is_empty());
-        self.opening_policies
+        assert!(self.runtime.scratch.opening_policies.is_empty());
+        self.runtime
+            .scratch
+            .opening_policies
             .push_back((actor, OpeningPolicy::Placements(add)));
     }
 
@@ -195,19 +197,23 @@ impl Simulator {
         government: c6_core::GovernmentKind,
         slots: Vec<(usize, c6_core::PolicyKind)>,
     ) {
-        assert!(self.opening_policies.is_empty());
-        self.opening_policies
+        assert!(self.runtime.scratch.opening_policies.is_empty());
+        self.runtime
+            .scratch
+            .opening_policies
             .push_back((actor, OpeningPolicy::Government(government)));
         if !slots.is_empty() {
-            self.opening_policies
+            self.runtime
+                .scratch
+                .opening_policies
                 .push_back((actor, OpeningPolicy::Slots(slots)));
         }
     }
 
     #[cfg(feature = "native-replay")]
     pub fn check_opening_policies(&self) -> Result<(), CommandError> {
-        if let Some((actor, cmd)) = self.opening_policies.front() {
-            cmd.prepare(self, *actor)?;
+        if let Some((actor, cmd)) = self.runtime.scratch.opening_policies.front() {
+            cmd.prepare(self.world(), *actor)?;
             return Err(CommandError::Rule(
                 "policy request did not run during activation".into(),
             ));
@@ -240,8 +246,6 @@ impl Simulator {
             runtime,
             verify_runtime: false,
             reconciled: false,
-            #[cfg(feature = "native-replay")]
-            opening_policies: Default::default(),
             #[cfg(feature = "native-replay")]
             external_ai: false,
             #[cfg(feature = "native-replay")]
