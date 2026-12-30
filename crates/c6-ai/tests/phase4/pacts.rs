@@ -35,7 +35,7 @@ pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     w.set_active_player(actor);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 pub(super) fn accept_peace(
     sim: &mut Simulator,

@@ -208,9 +208,8 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
     let saved = bincode::serialize(&state).unwrap();
-    let mut live = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut live = Simulator::from_snapshot(state);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     for sim in [&mut live, &mut replay] {
         let v = PlayerView::from_simulator(sim, A).unwrap();
         let jobs = v.managed_plots(city).unwrap();

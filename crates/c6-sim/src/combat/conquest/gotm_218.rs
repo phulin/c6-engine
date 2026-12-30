@@ -286,7 +286,7 @@ fn gotm_218_final_coastal_transfers() {
         assert_eq!(w.state().district_snapshot(id).unwrap().hp, 100);
         w.set_active_player(owner);
         lifecycle::ownership::resolve(&mut w, city, crate::CaptureDisposition::Keep);
-        let mut sim = crate::Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = crate::Simulator::from_snapshot(s);
         for seat in [owner, defender] {
             sim.execute(seat, crate::Command::ForceEndTurn).unwrap();
         }

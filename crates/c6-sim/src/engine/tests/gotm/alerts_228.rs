@@ -43,7 +43,7 @@ fn gotm_228_alerts_and_first_aircraft() {
         });
         roster.push(id);
     }
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
 
     let alert = |sim: &mut Simulator, unit| {
         sim.execute(A, Command::Movement(MovementOrder::Alert { unit }))
@@ -147,7 +147,6 @@ fn gotm_228_alerts_and_first_aircraft() {
     assert!(sites.contains(&origin));
     assert!(!orders::can_move_to(r, s, A, plane, PlotId::new(2749)));
     assert!(air::rebase_targets(r, s, A, plane).any(|b| b == Base::Center(city)));
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[test]

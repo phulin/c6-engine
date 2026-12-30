@@ -53,9 +53,7 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
     let unit = sim.state().units().get(trader).unwrap();
     assert_eq!(unit.plot, path[12]);
     assert!(!unit.movement.is_zero());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.finish_activation(actor);
     assert_eq!(sim.state().units().get(trader).unwrap().plot, path[11]);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

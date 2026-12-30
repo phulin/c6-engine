@@ -159,7 +159,7 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
             });
         }
         let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, plot, None);
-        let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_scenario(state);
         sim.execute(
             actor,
             Command::Unit(UnitOrder::FoundCity {
@@ -350,7 +350,7 @@ fn gotm_227_acquired_campus_and_mine_border() {
         .techs
         .insert(c6_core::TechKind::Mining.index());
     let builder = crate::world::spawn_unit(&mut w, gaul, UnitKind::Builder, site, None);
-    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state);
     sim.execute(
         gaul,
         Command::Unit(UnitOrder::ImproveTile {

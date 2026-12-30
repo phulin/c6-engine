@@ -43,7 +43,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         age.dedications
             .insert(Dedication::ExodusOfTheEvangelists as usize);
     });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(&mut sim, Command::GreatPerson(Order::Recruit(offer.person)));
     let prophet = sim
@@ -263,7 +263,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     issue(
         &mut sim,
         Command::Unit(UnitOrder::EstablishTradeRoute {

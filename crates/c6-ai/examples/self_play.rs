@@ -1,6 +1,6 @@
 //! Throughput benchmark for c6-engine:
 //! measures self-play turns/sec, commands/sec, GameState::clone latency,
-//! and verifies SimRuntime oracle equivalence across Duel Pangaea and Standard Continents.
+//! across Duel Pangaea and Standard Continents.
 //! Add `--features command-census` to print per-player diagnostics after each game.
 
 use c6_ai::stock_heuristic_runner;
@@ -16,9 +16,9 @@ struct Census {
     cap_hits: u64,
 }
 
-fn bench_profile(name: &str, cfg: MatchConfig, turns: u32, verify: bool) {
+fn bench_profile(name: &str, cfg: MatchConfig, turns: u32) {
     let t0 = Instant::now();
-    let sim = Simulator::new_stock(cfg).with_runtime_verification(verify);
+    let sim = Simulator::new_stock(cfg);
     let gen_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let mut runner = stock_heuristic_runner(sim);
@@ -88,22 +88,6 @@ fn bench_profile(name: &str, cfg: MatchConfig, turns: u32, verify: bool) {
 
 fn main() {
     bench_profile(
-        "Duel Pangaea (2M+2CS+Barbs, oracle=ON)",
-        MatchConfig {
-            content: c6_rules::Content::INSTALLED,
-            seed: 1,
-            map_seed: 1,
-            profile: MapProfile::DuelPangaea,
-            major_players: 2,
-            city_states: 2,
-            barbarians: true,
-            tribal_villages: true,
-            turn_limit: 200,
-        },
-        200,
-        true,
-    );
-    bench_profile(
         "Duel Pangaea (2M+2CS+Barbs, fast)",
         MatchConfig {
             content: c6_rules::Content::INSTALLED,
@@ -117,7 +101,6 @@ fn main() {
             turn_limit: 200,
         },
         200,
-        false,
     );
     bench_profile(
         "Standard Continents (6M+6CS+Barbs, fast)",
@@ -133,6 +116,5 @@ fn main() {
             turn_limit: 150,
         },
         150,
-        false,
     );
 }

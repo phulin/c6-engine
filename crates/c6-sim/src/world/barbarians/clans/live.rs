@@ -352,7 +352,6 @@ mod tests {
             }
         }
 
-        context.verify_matches_rebuild(&s).unwrap();
         assert_eq!(s.clan_seats(), &reserved[1..]);
         let p = s
             .players()

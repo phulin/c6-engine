@@ -88,7 +88,7 @@ fn gotm_227_claimants_across_accessions() {
         ownership::rebel(&mut w, city, Rebellion::Join(recipient)).unwrap();
         w.set_active_player(recipient);
         ownership::queue_accession(&mut w, recipient);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         assert_eq!(sim.state().pending_capture().unwrap().city, city);
         assert!(sim.validate(recipient, &Command::EndTurn).is_err());
         sim.execute(recipient, Command::ForceEndTurn).unwrap();
@@ -349,7 +349,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                     continue;
                 }
                 assert_eq!(target, None);
-                let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+                let mut sim = Simulator::from_snapshot(s);
                 sim.continue_activation(free);
                 s = sim.snapshot();
                 let f = s

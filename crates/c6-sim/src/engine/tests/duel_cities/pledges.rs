@@ -126,7 +126,7 @@ fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     request(&mut w);
-    let mut sim = Simulator::from_snapshot(reload(&w)).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(reload(&w));
     let cmd = Command::Diplomacy(DiplomacyOrder::AnswerPromise {
         requester: CHINA,
         kind: Troops,

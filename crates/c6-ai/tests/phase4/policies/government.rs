@@ -186,8 +186,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 .any(|r| r.kind == Gossip::Anarchy(GovernmentKind::Chiefdom))
         );
         let bytes = bincode::serialize(sim.state()).unwrap();
-        let mut loaded = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-            .with_runtime_verification(true);
+        let mut loaded = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
         for turn in 1..=3 {
             for id in [A, B] {
                 let report = sim.execute(id, Command::EndTurn).unwrap();
@@ -293,8 +292,7 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
         sim.execute(A, arrange(vec![placed(slot, 0, PolicyKind::Discipline)]))
             .unwrap();
         let save = serde_json::to_vec(sim.state()).unwrap();
-        let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
-            .with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
@@ -498,7 +496,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .great_people_mut()
         .current[c6_rules::GreatPersonClass::Scientist as usize] = None;
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     assert!(
         !PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -615,8 +613,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let p = sim.state().players().get(A).unwrap();
     assert!(p.has_policy(ilkum.kind) && p.has_enacted_policy(ilkum.kind));
     assert!(!p.has_policy_effects(ilkum.kind));

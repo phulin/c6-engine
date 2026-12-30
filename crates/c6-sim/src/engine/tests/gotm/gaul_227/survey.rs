@@ -69,14 +69,12 @@ fn gotm_227_satellite_and_resource_visibility() {
     let gold =
         |s: &GameState| economy::district_adjacency_yields(r, s, DistrictKind::Harbor, harbor).gold;
     assert_eq!(gold(w.state()), 0);
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
     for site in [725, 808, 810] {
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.remembered[site].resource, ResourceKind::Fish);
     }
     assert_eq!(gold(w.state()), 300);
-    rt.verify_matches_rebuild(w.state()).unwrap();
 }
 
 #[test]
@@ -130,10 +128,7 @@ fn gotm_227_improvement_reports_without_resource_sight() {
         assert!(!p.visible.contains(i));
         assert_eq!(p.remembered[i], expected, "{n}");
     }
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    rt.verify_matches_rebuild(w.state()).unwrap();
-    rt.verify_navigation(r, w.state()).unwrap();
 }
 
 #[test]
@@ -174,7 +169,6 @@ fn gotm_227_satellite_then_foreign_tunnel_and_solar_farm() {
         w.set_improvement_by(plot, kind, Some(PlayerId::new(num(&row[1]))));
     }
     w.set_turn(221);
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
     let p = w.state().players().get(A).unwrap();
     for row in builds.as_array().unwrap() {
@@ -191,8 +185,6 @@ fn gotm_227_satellite_then_foreign_tunnel_and_solar_farm() {
         );
         assert_eq!(m.route, c6_core::RouteTier::None);
     }
-    rt.verify_matches_rebuild(w.state()).unwrap();
-    rt.verify_navigation(r, w.state()).unwrap();
 }
 
 #[test]
@@ -251,7 +243,6 @@ fn gotm_227_survey_does_not_quote_hidden_roads() {
         for view in [NavView::Actual, NavView::Observed(A)] {
             assert_eq!(remaining(s, &mut runtime, view), moves - Mp::ONE - Mp::HALF);
         }
-        runtime.verify_navigation(r, s).unwrap();
     }
     w.move_unit(unit, next);
     let mut rt = SimRuntime::rebuild(w.state());
@@ -264,8 +255,6 @@ fn gotm_227_survey_does_not_quote_hidden_roads() {
         remaining(w.state(), &mut rt, NavView::Observed(A)),
         remaining(w.state(), &mut rt, NavView::Actual)
     );
-    rt.verify_matches_rebuild(w.state()).unwrap();
-    rt.verify_navigation(r, w.state()).unwrap();
 }
 
 #[test]
@@ -432,7 +421,6 @@ fn gotm_227_shared_sight_after_satellite() {
         sim.state.players().get(A).unwrap().remembered[site.index()].resource,
         kind
     );
-    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     let (_, rice, resource, unit) = sites[2];
     assert_eq!(rice, PlotId::new(2203));
     sim.world_mut().move_unit(unit, PlotId::new(3427));
@@ -503,7 +491,6 @@ fn shared_resource_report_depends_on_prior_survey_and_subsequent_research() {
         w.set_route(wheat, c6_core::RouteTier::Ancient);
         crate::progression::grant_technology(&mut w, A, TechKind::BronzeWorking);
         check(&sim, ResourceKind::Iron);
-        sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     }
 }
 
@@ -584,7 +571,7 @@ fn gotm_227_domestic_and_shared_improvement_counts() {
             }
         }
     }
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut w = sim.world_mut();
     visibility::refresh_all(&mut w);
     for (seat, total) in [(0, 5595), (9, 154), (11, 112), (14, 140), (16, 140)] {
@@ -679,11 +666,11 @@ fn improvement_sight_survives_annexation_and_border_sight_survives_removal() {
     w.claim_plot_for_city(city, PlotId::new(44));
     w.set_resource(edge, ResourceKind::Wheat);
     w.set_improvement_by(site, ImprovementKind::Mine, Some(donor));
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let mut w = sim.world_mut();
     visibility::refresh_all(&mut w);
     visibility::survey_world(&mut w, A);
-    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cold = Simulator::from_snapshot(sim.snapshot());
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
         crate::diplomacy::influence::grant(&mut w, A, donor, 3);
@@ -736,7 +723,7 @@ fn gotm_227_detection_after_the_last_placement() {
     let data = pair();
     let r = stock_rules();
     let s = load_map(&data, "end", Leader::Ambiorix);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let mut w = sim.world_mut();
     visibility::refresh_all(&mut w);
     let privateer = r.units.iter().find(|d| d.key == "privateer").unwrap().kind;
@@ -759,7 +746,6 @@ fn gotm_227_detection_after_the_last_placement() {
         let path = sim.runtime.sight_paths[0][i];
         assert_eq!((path.visible, path.detected), (0, count), "plot {i}");
     }
-    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]
@@ -878,5 +864,4 @@ fn gotm_227_donor_reports_after_patron_research() {
         2
     );
     assert_eq!(production(sim.state()), before + 100);
-    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }

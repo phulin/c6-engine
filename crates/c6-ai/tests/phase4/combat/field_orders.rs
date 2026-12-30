@@ -16,7 +16,6 @@ fn view(sim: &Simulator) -> PlayerView<'_> {
 
 fn resume(s: &Simulator) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 #[test]

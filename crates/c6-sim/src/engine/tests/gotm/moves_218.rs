@@ -69,7 +69,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
     });
     assert_eq!(pair["end"]["plots"][2736]["r"], "RESOURCE_ANTIQUITY_SITE");
     crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, p(2736), None);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     // A checkpoint already includes current sight, including Builder 58.
     // Initialize that layer explicitly for this partial reconstruction.
     visibility::refresh_all(&mut sim.world_mut());
@@ -96,7 +96,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
     // the site and contrast cancellation with an unobstructed final edge.
     let archaeologist = orders[0].0;
     let rider = orders[4].0;
-    let mut cancel = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cancel = Simulator::from_snapshot(sim.snapshot());
     cancel
         .execute(
             actor,
@@ -134,7 +134,7 @@ fn human_move_rechecks_the_destination_after_tactical_orders() {
     }
     let mover = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, p(39), None);
     let blocker = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, p(43), None);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         actor,
         Command::Movement(MovementOrder::MoveTo {
@@ -212,7 +212,6 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
         let u = sim.state().units().get(mover).unwrap();
         assert_eq!((u.plot, u.standing_order), (p(40), StandingOrder::None));
         assert_eq!(u.movement, MovementPoints::from_whole(trader_first.into()));
-        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
 }
 

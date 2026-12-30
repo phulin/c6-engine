@@ -20,7 +20,7 @@ fn checkpoint(s: GameState) -> Simulator {
     let bytes = bincode::serialize(&s).unwrap();
     let restored = bincode::deserialize(&bytes).unwrap();
     assert_eq!(s, restored);
-    Simulator::from_snapshot(restored).with_runtime_verification(true)
+    Simulator::from_snapshot(restored)
 }
 
 fn stage<T>(

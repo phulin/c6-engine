@@ -40,7 +40,7 @@ fn resume(sim: &Simulator, turn: u32, actor: PlayerId) -> Simulator {
     let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
     w.set_active_player(actor);
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 fn route(w: &mut WorldMut<'_>, origin: CityId, destination: CityId) {
     w.add_trade_route(TradeRoute {

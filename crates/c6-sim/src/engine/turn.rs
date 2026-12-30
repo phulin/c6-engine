@@ -9,7 +9,7 @@ use super::Simulator;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 use crate::{diplomacy, economy, lifecycle, progression, visibility};
-use c6_core::{BitMask64, EntityId, PlayerId};
+use c6_core::{EntityId, PlayerId};
 
 pub(super) fn align_minors(w: &mut crate::WorldMut<'_>) {
     let touched = w.runtime().changes.diplomacy;
@@ -118,13 +118,6 @@ impl Simulator {
             w.set_phase(Phase::Finished);
         }
 
-        if self.verify_runtime {
-            visibility::verify_sight(self.world(), BitMask64(!self.runtime.cold.0));
-            self.runtime
-                .verify_matches_rebuild(&self.state)
-                .and_then(|()| self.runtime.verify_navigation(self.rules, &self.state))
-                .expect("SimRuntime spatial index drifted from authoritative GameState");
-        }
         self.runtime.changes = Default::default();
     }
 

@@ -91,7 +91,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(id);
-        sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(state);
         for tier in 1..=4 {
             let mut choices = r.governments.iter().filter(|g| g.tier == tier);
             let first = choices.next().unwrap().kind;
@@ -112,7 +112,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
                 let mut w = state.world_mut(&mut context);
                 w.set_turn(turn);
                 w.player_mut(id).unwrap().policy_unlocked_this_turn = true;
-                sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+                sim = Simulator::from_snapshot(state);
                 sim.execute(
                     id,
                     Command::Progression(ProgressionOrder::SetGovernment { government }),

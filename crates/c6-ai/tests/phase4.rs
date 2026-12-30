@@ -101,10 +101,7 @@ fn scenario_at_speed<T>(
     }
     let out = setup(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
-    (
-        Simulator::from_scenario(state).with_runtime_verification(true),
-        out,
-    )
+    (Simulator::from_scenario(state), out)
 }
 
 /// In recovery fixtures A has deactivated. Complete the other fresh
@@ -160,8 +157,7 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
     assert_eq!(saved.cities().get(city).unwrap().loyalty, 50);
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         view.legal_dispositions(city).collect::<Vec<_>>(),
@@ -212,7 +208,7 @@ fn raze_and_liberation_branch_from_one_capture() {
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
-    let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut branch = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
         A,
         Command::City(CityOrder::ResolveCapture {
@@ -733,7 +729,7 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
             .contains(shared.index())
     );
     sim.execute(A, command(second, 9)).unwrap();
-    let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(sim.snapshot());
     for game in [&mut sim, &mut resumed] {
         game.execute(A, command(first, 7)).unwrap();
         game.execute(A, command(second, 8)).unwrap();
@@ -804,7 +800,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         [leader, monasticism]
     );
     w.set_active_player(B);
-    let mut resumed = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(state);
     resumed.execute(B, Command::EndTurn).unwrap();
     let p = resumed.state().players().get(A).unwrap();
     assert_eq!(p.active_policies, [monasticism]);

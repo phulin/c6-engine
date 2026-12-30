@@ -43,7 +43,7 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     p.set_civic_progress_precise(global.index(), (2880 * 120 - 100) * CENT);
 
     assert!(progression::boost_civic(&mut w, me, global));
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let reports = &sim.state().players().get(me).unwrap().research_reports;
     assert_eq!(
         reports.iter().map(|r| r.completion).collect::<Vec<_>>(),
@@ -78,8 +78,7 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     play(&mut sim, me, &mut driver, push(synthetic, 0));
     let mut cold = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let mut other = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
     );

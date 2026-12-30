@@ -412,7 +412,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(view.can_contribute_project_production(unit));
         assert!(!view.can_contribute_district_production(unit));
@@ -433,7 +433,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
             UnitKind::Builder,
             10,
         );
-        let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let sim = Simulator::from_snapshot(s);
         assert!(sim.validate(A, &project_command(next)).is_err());
         let mut s = sim.snapshot();
         economy::settle_city_activation(
@@ -479,7 +479,7 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
         .edit_city(city, |c| {
             c.queue[0].progress = c.queue[0].cost - 1;
         });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let report = sim.trace_decision(A, project_command(unit)).unwrap();
     assert!(report.contains(&c6_sim::Observation::ProductionCompleted {
         city,

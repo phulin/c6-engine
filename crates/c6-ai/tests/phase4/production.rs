@@ -22,8 +22,7 @@ fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionIt
     let result = economy::credit_production(&mut w, city, amount);
     c6_sim::visibility::refresh_all(&mut w);
     let saved = serde_json::to_vec(&state).unwrap();
-    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     result
 }
 fn work(sim: &Simulator, city: CityId) -> (i32, u8) {
@@ -191,7 +190,7 @@ fn unassigned_turn_production_rolls_forward_only_once() {
         w.state().cities().get(city).unwrap().production_overflow,
         expected
     );
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     set(&mut sim, city, Train(UnitKind::Scout));
     credit(&mut sim, city, 100);
     credit(&mut sim, city, 200);

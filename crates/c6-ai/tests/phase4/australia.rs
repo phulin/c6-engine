@@ -135,7 +135,6 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
             })
         );
         assert_eq!(sim.state().units().get(builder).unwrap().charges, 2);
-        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
 }
 

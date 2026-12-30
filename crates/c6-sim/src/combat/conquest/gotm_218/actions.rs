@@ -89,7 +89,7 @@ fn gotm_218_policy_occurrences_follow_command_order() {
             }
         }
         let change = p.government != prior;
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         if change {
             sim.execute(
                 OWNER,
@@ -164,7 +164,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
         economy::actions::base_upgrade_price(r, s, OWNER, UnitKind::Galley).unwrap()
     };
     let full = price(&s);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         OWNER,
         Command::Progression(ProgressionOrder::SetPolicies {
@@ -192,7 +192,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
             add: vec![card],
         })
     };
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let before = sim.snapshot();
     assert!(sim.execute(OWNER, edit(vec![pos, pos])).is_err());
     assert!(sim.execute(OWNER, edit(vec![])).is_err());
@@ -245,7 +245,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
         clear: vec![economic.position, military.position],
         add: vec![economic, military],
     });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let result = sim.execute(OWNER, command.clone()).unwrap();
     let events: Vec<_> = result
         .into_iter()
@@ -271,7 +271,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
     assert!(sim.execute(OWNER, command.clone()).is_err());
     let mut s = sim.snapshot();
     s.world_mut(&mut context).set_turn(58);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(OWNER, command).unwrap();
     assert_eq!(
         sim.state()

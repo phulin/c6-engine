@@ -100,7 +100,7 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             .unwrap()
             .civics
             .insert(unlock.index());
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()

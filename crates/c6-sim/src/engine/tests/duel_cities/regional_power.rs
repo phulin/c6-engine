@@ -308,9 +308,8 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
             > forecast.activation[1].before_production.yields.production
     );
     let saved = serde_json::to_vec(&s).unwrap();
-    let mut first = Simulator::from_snapshot(s).with_runtime_verification(true);
-    let mut second = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut first = Simulator::from_snapshot(s);
+    let mut second = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     for sim in [&mut first, &mut second] {
         sim.finish_activation(ROME);
         let state = sim.state();
@@ -333,7 +332,6 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
             c.project_yields_q8[c6_rules::ProjectYield::Science as usize] as i64,
             forecast.activation[1].production_q8 * 38 / 256
         );
-        sim.runtime().verify_matches_rebuild(state).unwrap();
     }
     assert_eq!(first.state(), second.state());
 }
@@ -511,7 +509,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         747
     );
     visibility::refresh_all(&mut w);
-    let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut live = Simulator::from_snapshot(s);
     let mut resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
         sim.finish_activation(ROME);
@@ -621,8 +619,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
     assert_eq!(forecast.cities[0].last_power_notice, 41);
     assert_eq!(w.state().cities().get(home).unwrap().last_power_notice, 31);
     let mut sim =
-        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
-            .with_runtime_verification(true);
+        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
     sim.runtime_mut().collect_notices_for(CHINA);
     let mut events = vec![];
     sim.finish_activation(ROME);

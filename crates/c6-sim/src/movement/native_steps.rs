@@ -87,7 +87,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
         .find(|p| p.plot == to)
         .unwrap();
     assert_eq!(at.unit_remaining, Some(Mp::from_whole(end)), "turn {turn}");
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         actor,
         Command::Movement(MovementOrder::MoveUnit { unit: id, to }),
@@ -1600,7 +1600,7 @@ fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
         );
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         assert!(q.ordered(unit, destination, Policy::PREVIEW).is_none());
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(
             actor,
             Command::Movement(MovementOrder::AttackMove { unit, destination }),
@@ -1820,7 +1820,7 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         let route = q.ordered(unit, destination, Policy::PREVIEW).unwrap();
         assert_eq!(route[0].plot, if stacked { flank } else { destination });
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(
             actor,
             Command::Movement(MovementOrder::AttackMove { unit, destination }),

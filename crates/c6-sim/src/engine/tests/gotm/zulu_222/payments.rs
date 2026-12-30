@@ -144,7 +144,7 @@ fn gotm_222_formation_payments() {
             economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
             Some(price)
         );
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         sim.execute(actor, Command::City(CityOrder::PurchaseGold { city, item }))
             .unwrap();
         let saved: GameState =

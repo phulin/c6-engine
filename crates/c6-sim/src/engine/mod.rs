@@ -77,7 +77,6 @@ pub struct Simulator {
     rules: &'static CompiledRules,
     state: GameState,
     runtime: SimRuntime,
-    pub(crate) verify_runtime: bool,
     reconciled: bool,
     #[cfg(feature = "native-replay")]
     external_ai: bool,
@@ -239,7 +238,6 @@ impl Simulator {
             rules,
             state,
             runtime,
-            verify_runtime: false,
             reconciled: false,
             #[cfg(feature = "native-replay")]
             external_ai: false,
@@ -250,11 +248,6 @@ impl Simulator {
             #[cfg(feature = "native-replay")]
             initial_danger: None,
         }
-    }
-
-    pub fn with_runtime_verification(mut self, enabled: bool) -> Self {
-        self.verify_runtime = enabled;
-        self
     }
 
     #[inline]

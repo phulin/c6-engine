@@ -424,7 +424,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(inquisitor, |u| u.movement = u.movement_start);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, purge).unwrap();
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.pressure_q8(other), 100 * 256);

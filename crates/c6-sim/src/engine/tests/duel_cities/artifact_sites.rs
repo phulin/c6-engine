@@ -169,7 +169,7 @@ fn switch(sim: Simulator, actor: PlayerId) -> Simulator {
     state
         .world_mut(&mut crate::SimRuntime::setup())
         .set_active_player(actor);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     let x = work(&mut w, rome, BOLOGNA, 0);
     let y = work(&mut w, china, ROME, 1);
     work(&mut w, china, CHINA, 2);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let mut terms = Terms::default();
     terms.give.works.push(x.identity().unwrap());
     terms.request.works.push(y.identity().unwrap());

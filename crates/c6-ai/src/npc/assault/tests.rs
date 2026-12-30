@@ -25,7 +25,7 @@ fn duel() -> Simulator {
 fn edit(sim: &Simulator, f: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = sim.snapshot();
     f(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn setup(sim: &Simulator, actor: PlayerId) -> (Simulator, CityId) {
@@ -121,11 +121,8 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
             policy_rng: war.state().rng().policy,
         };
         let bytes = bincode::serialize(&checkpoint).unwrap();
-        let mut restored = crate::MatchRunner::from_snapshot(
-            bincode::deserialize(&bytes).unwrap(),
-            Vec::new(),
-            true,
-        );
+        let mut restored =
+            crate::MatchRunner::from_snapshot(bincode::deserialize(&bytes).unwrap(), Vec::new());
         let mut live = war;
         for step in [&mut live, &mut restored.sim] {
             step.execute_decision(actor, decision.clone()).unwrap();

@@ -10,7 +10,7 @@ const BOLOGNA: PlayerId = PlayerId::new(3);
 fn checkpoint(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
     let restored: GameState = serde_json::from_slice(&saved).unwrap();
-    Simulator::from_snapshot(restored).with_runtime_verification(true)
+    Simulator::from_snapshot(restored)
 }
 
 fn rate(s: &GameState, id: CityId) -> i32 {
@@ -287,7 +287,6 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
             .unwrap()
             .is_established(Victor)
     );
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

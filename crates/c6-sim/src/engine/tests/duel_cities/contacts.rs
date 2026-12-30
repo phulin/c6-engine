@@ -35,7 +35,7 @@ fn field() -> (Simulator, PlotId) {
         w.set_terrain(p, Terrain::Grassland, false);
         w.set_feature(p, Feature::None);
     }
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     visibility::refresh_all(&mut sim.world_mut());
     sim.runtime.changes = Default::default();
     (sim, center)
@@ -48,7 +48,6 @@ fn shift(p: PlotId, n: i32) -> PlotId {
 fn replay(sim: &Simulator) -> Simulator {
     let encoded = serde_json::to_vec(sim.state()).unwrap();
     Simulator::from_snapshot(serde_json::from_slice(&encoded).unwrap())
-        .with_runtime_verification(true)
 }
 
 fn human(w: &mut WorldMut<'_>, id: PlayerId) {

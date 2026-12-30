@@ -193,7 +193,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_turn(7);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.producible_items(city).contains(&item));
     assert!(

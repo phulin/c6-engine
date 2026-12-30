@@ -6,7 +6,7 @@ use c6_sim::state::congress::{Issue::WorldReligion, Resolution, Target, Vote};
 fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     edit(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {

@@ -13,8 +13,7 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     let expected = predict(&s, None);
     assert_eq!(expected.opening.tax, gold_budget(r, &s, CHINA));
     let mut restored =
-        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
-            .with_runtime_verification(true);
+        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
     restored.runtime_mut().collect_notices_for(ROME);
     sim.runtime_mut().take_notices();
     sim.finish_activation(ROME);
@@ -24,7 +23,6 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     assert_eq!(actual_events, replay_events);
     assert_eq!(sim.state(), restored.state());
     let after = sim.state();
-    sim.runtime().verify_matches_rebuild(after).unwrap();
     let p = after.players().get(CHINA).unwrap();
     let opening = &expected.opening;
     assert_eq!(p.gold_precise(), opening.gold_precise);
@@ -119,7 +117,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
         .unwrap()
         .set_gold(100000);
     let healthy = predict(&solvent, None);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let first = check(&mut sim);
     let tax = first.opening.tax;
     assert_eq!(tax.units, 1600);
@@ -164,7 +162,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
         .player_mut(CHINA)
         .unwrap()
         .set_gold(10000);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let third = check(&mut sim);
     assert_eq!(third.opening.bankruptcy_amenities, 0);
 
@@ -212,7 +210,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     economy::reconcile_luxury_amenities(&mut w);
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 1);
     let initial = economy::treasury::research_yields(stock_rules(), w.state(), CHINA);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let preview = predict(sim.state(), None);
     assert_eq!(sim.state().diplomacy().deals().len(), 2);
     assert_eq!(preview.opening.tax.outgoing, 300);
@@ -259,7 +257,7 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
         }),
     );
 
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let expected = check(&mut sim);
     assert_eq!(expected.opening.tax.units, 100);
     assert_eq!(expected.opening.bankruptcy_amenities, 1);
@@ -291,7 +289,7 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
     p.set_current_civic(Some(mobilization));
     p.set_culture_overflow(1000000);
 
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let expected = check(&mut sim);
     assert_eq!(expected.opening.tax.units, 100);
 

@@ -58,7 +58,7 @@ fn relocate(sim: &Simulator, unit: UnitId, x: u32) -> Simulator {
     let mut w = state.world_mut(&mut context);
     w.move_unit(unit, plot(x));
     c6_sim::visibility::refresh_all(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn purchase_dig_resume_choose_and_theme() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = u.movement_start);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(3) }),
@@ -148,7 +148,7 @@ fn purchase_dig_resume_choose_and_theme() {
         let restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
         assert_eq!(restored.archaeology(), state.archaeology());
-        sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(restored);
         let choices = PlayerView::from_simulator(&sim, A)
             .unwrap()
             .artifact_player_choices()
@@ -282,7 +282,7 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let mut w = state.world_mut(&mut log);
     w.player_mut(A).unwrap().civics.insert(d.heritage.index());
     w.set_war(A, B, true);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
     sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
         .unwrap();
@@ -495,7 +495,7 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     w.archaeology_mut().sites.retain(|s| s.plot != plot(13));
     w.set_terrain(plot(13), Terrain::Grassland, false);
     site(&mut w, 13, C, false);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
     sim = relocate(&sim, unit, 11);
@@ -542,8 +542,7 @@ fn spent_extraction_completes_before_choosing_and_leaves_hold_without_a_pending_
     let unit = sim.state().archaeology().assignments[0].unit;
     sim = relocate(&sim, unit, 3);
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     let command = Command::Culture(CultureOrder::ExtractArtifact { unit });
     assert_eq!(
         sim.execute(A, command.clone()).unwrap(),

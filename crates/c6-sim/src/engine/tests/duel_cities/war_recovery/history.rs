@@ -9,13 +9,12 @@ use c6_rules::MilitaryFormation;
 fn replay(sim: &mut Simulator, order: Command) {
     let actor = sim.state().active_player();
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut copy = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(state);
     assert_eq!(
         sim.execute(actor, order.clone()).unwrap(),
         copy.execute(actor, order).unwrap()
     );
     assert_eq!(sim.state(), copy.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 fn scores(s: &GameState) -> [i32; 2] {

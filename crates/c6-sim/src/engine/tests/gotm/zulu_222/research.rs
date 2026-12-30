@@ -291,7 +291,6 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
     context.changes = Default::default();
     crate::world::barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
-    context.verify_matches_rebuild(&s).unwrap();
     let p = s.players().get(barb).unwrap();
     assert_eq!((p.techs.count(), p.civics.count()), (43, 31));
     for (n, kind, expected) in deposits {

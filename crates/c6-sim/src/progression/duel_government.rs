@@ -23,7 +23,7 @@ fn settle_qin(w: &mut WorldMut<'_>) -> CityId {
 }
 
 fn activate_qin(state: GameState) -> (Simulator, Vec<crate::Observation>) {
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let events = sim.trace_decision(ROME, Command::EndTurn).unwrap();
     (sim, events)
 }
@@ -174,7 +174,7 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     assert!(validate_policies(r, w.state(), ROME, &cards).is_err());
     let cost = policy_unlock_cost(r, w.state(), ROME);
     w.player_mut(ROME).unwrap().set_gold(cost);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         ROME,
         Command::Progression(ProgressionOrder::SetPolicies {
@@ -383,7 +383,7 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         .unwrap()
         .techs
         .insert(TechKind::Masonry.index());
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let report = sim
         .trace_decision(
             QIN,
@@ -439,7 +439,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
     assert_eq!(p.ages.age, Age::Heroic);
     assert!(!government::eligible(r, w.state(), p, card));
     assert_eq!(xp(w.state()), base + 256);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let dedication = c6_rules::Dedication::ALL
         .into_iter()
         .find(|d| d.offered(Era::Modern))

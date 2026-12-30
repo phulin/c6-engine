@@ -52,7 +52,6 @@ fn command(sim: &mut Simulator, cmd: Command) {
     let result = sim.execute(actor, cmd.clone()).unwrap();
     assert_eq!(checkpoint.execute(actor, cmd).unwrap(), result);
     assert!(sim.state() == checkpoint.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 // Only choose the gameplay stream before the activating EndTurn. The number

@@ -70,8 +70,7 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
         }
         if step == 9 {
             let save = serde_json::to_vec(sim.state()).unwrap();
-            sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
-                .with_runtime_verification(true);
+            sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         }
         let report = sim.execute(A, Command::EndTurn).unwrap();
         let posts = report
@@ -755,7 +754,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
         .player_mut(A)
         .unwrap()
         .trade_capacity = 0;
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     advance(&mut sim, A);
     advance(&mut sim, B);
     assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 0);
@@ -798,7 +797,7 @@ fn spent_trader_can_reach_the_minimum_one_circuit_earlier() {
     state
         .world_mut(&mut context)
         .edit_unit(trader, |u| u.movement = MovementPoints::ZERO);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     for day in 1..=20u32 {
         sim.execute(A, Command::EndTurn).unwrap();
         let s = sim.state();

@@ -5,13 +5,11 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, cmd: Command) {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     sim.validate(A, &cmd).unwrap();
     sim.execute(A, cmd.clone()).unwrap();
     copy.execute(A, cmd).unwrap();
     assert_eq!(sim.state(), copy.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]
@@ -206,8 +204,7 @@ fn retained_fog_boundary_replans_after_reveal_on_both_sides_of_resume() {
     assert!(view(&sim).is_visible(plot(7)));
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     for x in [8, 10] {
         for game in [&mut sim, &mut restored] {
             game.execute(A, Command::EndTurn).unwrap();

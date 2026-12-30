@@ -10,8 +10,7 @@ pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> Vec<Observa
     let decision = decision.into();
     assert!(sim.state().victory().is_none());
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     let report = sim.trace_decision(actor, decision.clone()).unwrap();
     assert_eq!(resumed.trace_decision(actor, decision).unwrap(), report);
     assert_eq!(sim.state().rng(), resumed.state().rng());

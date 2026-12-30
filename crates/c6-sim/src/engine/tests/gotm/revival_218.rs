@@ -107,8 +107,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     let gift = found(&mut w, a, 2332);
     ownership::transfer(&mut w, gift, b, 100);
     let bytes = serde_json::to_vec(&state).unwrap();
-    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
     assert!(sim.state().players().get(b).unwrap().alive);
     assert_eq!(sim.state().revived_this_turn(b), !alive);
     let favor = sim.state().players().get(a).unwrap().diplomatic_favor;

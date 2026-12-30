@@ -144,7 +144,7 @@ fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
     let spaceport = s.board().district(plot(3)).unwrap();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_district(spaceport, |d| d.pillaged = true);
-    sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(s);
     assert_eq!(credit(&mut sim, a, 1300), None);
     check(&sim, 30, 30);
     assert_eq!(work(&sim, a), (0, 0));
@@ -211,7 +211,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
                 p.techs.insert(t.index());
             }
             p.strategic_stock[ResourceKind::Uranium.index()] = amount;
-            let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut game = Simulator::from_snapshot(state);
             set(&mut game, city, item);
             assert_eq!(
                 PlayerView::from_simulator(&game, A)
@@ -279,7 +279,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(A);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     attack(&mut sim, warrior, 8);
     assert_eq!(sim.state().cities().get(city).unwrap().owner, A);
     assert_eq!(

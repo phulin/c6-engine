@@ -399,7 +399,7 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
             .validate(A, &heal(guru))
             .is_err()
     );
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, heal(guru)).unwrap();
     assert!(sim.state().units().get(guru).is_none());
     assert_eq!(sim.state().units().get(foreign).unwrap().hp, 90);
@@ -598,7 +598,7 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_war(A, B, true);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     attack(&mut sim, attacker, 8);
     assert_eq!(sim.state().cities().get(city).unwrap().owner, A);
     assert!(!sim.state().units().get(warrior).unwrap().can_promote());

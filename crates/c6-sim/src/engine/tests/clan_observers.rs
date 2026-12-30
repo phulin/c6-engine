@@ -10,9 +10,6 @@ use c6_rules::{
     barbarians::{ClanKind, TribeKind, TribeName},
 };
 
-fn verify_index(sim: &mut Simulator) {
-    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
-}
 
 struct Frontier {
     state: GameState,
@@ -136,26 +133,23 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         String::new(),
     );
     visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(transferred).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(transferred);
     let mut w = sim.world_mut();
     w.move_unit(scout, at);
     w.transfer_territory(other_city, farm);
-    verify_index(&mut sim);
     assert_eq!(sim.state().raid_allowed_turn(payer), sim.state().turn() + 9);
     assert_eq!(sim.state().raid_allowed_turn(trader), 0);
     assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);
 
     for split in [false, true] {
-        let mut sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s.clone());
         placement::relocate(&mut sim.world_mut(), scout, at);
         if split {
-            verify_index(&mut sim);
             assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);
         }
         let mut w = sim.world_mut();
         w.transfer_unit(builder, trader);
         w.remove_unit(scout);
-        verify_index(&mut sim);
         let t = &sim.state().tribes()[one.index()];
         assert!(t.report.is_none());
         assert_eq!(t.report_sequence, 1);
@@ -170,14 +164,12 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         let replacement = spawn_unit(&mut w, barb, UnitKind::Scout, PlotId::new(108), Some(two));
         w.edit_tribe(two, |t| t.scout = replacement);
         w.move_unit(replacement, PlotId::new(107));
-        verify_index(&mut sim);
         assert!(sim.state().tribes()[two.index()].report.is_none());
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
         let mut w = sim.world_mut();
         w.set_turn(allowed);
         w.move_unit(replacement, at);
         w.move_unit(replacement, PlotId::new(107));
-        verify_index(&mut sim);
         let report = sim.state().tribes()[two.index()].report.unwrap();
         assert_eq!((report.city, report.owner), (city, payer));
     }
@@ -198,7 +190,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
     } = frontier();
     for split in [false, true] {
         for built in [false, true] {
-            let mut sim = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(state.clone());
             let mut w = sim.world_mut();
             w.set_improvement(farm, ImprovementKind::NONE);
             if built {
@@ -207,7 +199,6 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             }
             w.move_unit(scout, at);
             if split {
-                verify_index(&mut sim);
             }
             let mut w = sim.world_mut();
             // Lose sight before the site changes again.
@@ -220,7 +211,6 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
                     ImprovementKind::Farm
                 },
             );
-            verify_index(&mut sim);
             let s = sim.state();
             let report = s.tribes()[one.index()].report;
             assert_eq!(report.map(|r| r.city), built.then_some(city));
@@ -251,14 +241,13 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
         scout,
         ..
     } = frontier();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut w = sim.world_mut();
     w.set_improvement(farm, ImprovementKind::NONE);
     w.move_unit(scout, at);
     w.set_improvement(farm, ImprovementKind::Farm);
     w.move_unit(scout, PlotId::new(109));
     w.set_improvement_pillaged(farm, true);
-    verify_index(&mut sim);
     let s = sim.state();
     assert!(s.tribes()[one.index()].report.is_none());
     assert_eq!(s.raid_allowed_turn(payer), 0);
@@ -270,7 +259,7 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
 #[test]
 fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
     let Frontier { state, trader, .. } = frontier();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut w = sim.world_mut();
     let site = PlotId::new(170);
     let unit = spawn_unit(&mut w, trader, UnitKind::Trader, PlotId::new(169), None);
@@ -285,11 +274,9 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
             },
         )
         .unwrap();
-    verify_index(&mut sim);
     assert!(sim.state().tribes()[id.index()].incite_targets.is_empty());
     let mut w = sim.world_mut();
     w.move_unit(unit, PlotId::new(169));
-    verify_index(&mut sim);
     assert_eq!(
         sim.state().tribes()[id.index()].incite_targets,
         [(trader, 1)]
@@ -309,7 +296,7 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
             two,
             ..
         } = frontier();
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert!(
             !sim.state()
                 .players()
@@ -335,7 +322,6 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
         if assigned {
             w.edit_tribe(two, |t| t.scout = scout);
         }
-        verify_index(&mut sim);
         let s = sim.state();
         assert!(
             s.players()

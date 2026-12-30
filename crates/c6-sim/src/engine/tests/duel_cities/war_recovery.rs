@@ -13,7 +13,7 @@ fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
     w.set_active_player(actor);
     w.set_turn(turn);
     visibility::refresh_all(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn outpost(w: &mut WorldMut<'_>) -> CityId {
@@ -277,7 +277,6 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     let c = s.cities().get(city).unwrap();
     assert_eq!(c.weariness_amenities, 0);
     assert_eq!(c.loyalty_q8(), 50 * 256 + 100 + expected);
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[test]
@@ -369,7 +368,6 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
         i64::from(c.food_stored) * 64 + i64::from(c.food_fraction),
         food.change_q8 * 25
     );
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[test]

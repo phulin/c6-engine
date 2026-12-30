@@ -6,7 +6,6 @@ use c6_rules::Difficulty;
 
 fn resume(s: &GameState) -> Simulator {
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 #[test]

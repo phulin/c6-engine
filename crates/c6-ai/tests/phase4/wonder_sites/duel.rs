@@ -11,7 +11,7 @@ const QIN: PlayerId = B;
 fn checkpoint(s: &GameState) -> Simulator {
     let restored: GameState = bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap();
     assert_eq!(&restored, s);
-    Simulator::from_snapshot(restored).with_runtime_verification(true)
+    Simulator::from_snapshot(restored)
 }
 
 fn stage<T>(sim: &mut Simulator, actor: PlayerId, f: impl FnOnce(&mut WorldMut<'_>) -> T) -> T {

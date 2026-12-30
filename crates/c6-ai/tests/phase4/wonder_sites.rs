@@ -155,8 +155,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         )
         .is_err()
     );
-    let mut sim =
-        Simulator::from_snapshot(credit(&sim, city, 1234)).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(credit(&sim, city, 1234));
     sim.execute(
         A,
         Command::City(CityOrder::CancelProduction { city, index: 0 }),
@@ -166,8 +165,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     let restored: GameState = bincode::deserialize(&binary).unwrap();
     assert_eq!(&restored, sim.state());
     let saved = serde_json::to_vec(&restored).unwrap();
-    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     assert!(!legal(sim.state(), other, k, 10));
     set(&mut sim, city, item);
     assert_eq!(
@@ -197,8 +195,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
             (city, rival)
         });
         set(&mut sim, city, site(k, 3));
-        let mut sim =
-            Simulator::from_snapshot(credit(&sim, city, 1199)).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(credit(&sim, city, 1199));
         let scout = ProductionItem::Unit(UnitKind::Scout);
         if suspended {
             set(&mut sim, city, scout);
@@ -212,7 +209,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(B);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         set(&mut sim, rival, site(k, 18));
         let mut state = credit(&sim, rival, 29000);
         assert_eq!(state.wonder_city(k), Some(rival));
@@ -358,7 +355,7 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(B);
-    let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut other = Simulator::from_snapshot(state);
     set(&mut other, rival, site(k, 17));
     let lost = credit(&other, rival, 92000);
     assert_eq!(lost.cities().get(home).unwrap().production_salvage, 2050);
@@ -709,7 +706,7 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         let mut w = state.world_mut(&mut context);
         let unit = spawn(&mut w, B, UnitKind::Warrior, 3);
         w.set_active_player(B);
-        let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut other = Simulator::from_snapshot(state);
         assert!(
             !PlayerView::from_simulator(&other, B)
                 .unwrap()

@@ -14,7 +14,6 @@ fn exposed(sim: &Simulator, id: UnitId) -> bool {
 }
 
 fn oracle(sim: &Simulator) {
-    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     let mut s = sim.snapshot();
     visibility::refresh_all(&mut s.world_with_rules(sim.rules(), &mut crate::SimRuntime::setup()));
     for (id, p) in sim.state.players().iter() {

@@ -27,7 +27,7 @@ fn load(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
     let state = serde_json::from_slice(&saved).unwrap();
     assert_eq!(s, &state);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn act(unit: UnitId, action: BuilderAction) -> Command {

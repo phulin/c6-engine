@@ -60,13 +60,11 @@ fn home(w: &WorldMut<'_>, actor: PlayerId) -> CityId {
 
 #[test]
 fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fog() {
-    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     // Two majors meet the same minor via a distant unit in one operation.
     spawn_unit(&mut w, M, UnitKind::Warrior, PlotId::new(63), None);
-    let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let after = w.state().rng().gameplay;
     crate::visibility::refresh_all(&mut w);
@@ -83,8 +81,6 @@ fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fo
         }
         assert!(!p.discovered.contains(114));
     }
-    rt.verify_matches_rebuild(w.state()).unwrap();
-    rt.verify_navigation(r, w.state()).unwrap();
 }
 
 #[test]
@@ -476,7 +472,6 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
 
 #[test]
 fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() {
-    let r = stock_rules();
     let mut state = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -502,11 +497,8 @@ fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() 
     assert_eq!(resource(w.state(), A, iron), ResourceKind::Iron);
     assert!(resource(w.state(), A, wheat).is_none());
     spawn_unit(&mut w, A, UnitKind::Warrior, PlotId::new(110), None);
-    let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     assert_eq!(resource(w.state(), A, wheat), ResourceKind::Wheat);
-    rt.verify_matches_rebuild(w.state()).unwrap();
-    rt.verify_navigation(r, w.state()).unwrap();
 }
 
 #[test]

@@ -111,7 +111,7 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(u, |u| u.xp = 0);
-    sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(s);
     for x in [6, 5] {
         sim.execute(
             A,
@@ -188,8 +188,7 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
     );
     assert_eq!(sim.state().units().get(ram).unwrap().plot, plot(5));
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     for p in [A, B] {
         assert_eq!(
             sim.execute(p, Command::ForceEndTurn).unwrap(),
@@ -243,7 +242,7 @@ fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
         (plot(13), StandingOrder::HeldTeleport)
     );
     assert_eq!(sim.state().rng().gameplay.call_count(), calls + 1);
-    let mut replay = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(sim.snapshot());
     for actor in [A, B] {
         assert_eq!(
             sim.execute(actor, Command::ForceEndTurn).unwrap(),

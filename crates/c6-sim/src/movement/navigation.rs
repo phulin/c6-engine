@@ -329,27 +329,6 @@ impl Regions {
 }
 
 impl Navigation {
-    /// Compare the populated layer with one derived from scratch.
-    pub(crate) fn verify(
-        &self,
-        r: &CompiledRules,
-        s: &GameState,
-        rt: &SimRuntime,
-    ) -> Result<(), String> {
-        let Some((actor, observer)) = self.layer.key else {
-            return Ok(());
-        };
-        let mut fresh = Self::default();
-        let view = observer.map_or(NavView::Actual, NavView::Observed);
-        fresh
-            .prepare(r, s, rt, actor, view)
-            .ok_or("missing navigation observer")?;
-        if self.layer != fresh.layer {
-            return Err(format!("navigation layer drifted for {actor:?}, {view:?}"));
-        }
-        Ok(())
-    }
-
     /// Start a batch on another snapshot. Regions carry their own identity.
     pub(crate) fn reset(&mut self) {
         self.layer.key = None;

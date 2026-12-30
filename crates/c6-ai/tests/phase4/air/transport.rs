@@ -354,8 +354,7 @@ fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
     .unwrap();
     let mut game = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(game.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let v = PlayerView::from_simulator(&game, A).unwrap();
     assert_eq!(v.unit_recovery(guard), Some(15));
     assert_eq!(v.unit_recovery(builder), Some(0));

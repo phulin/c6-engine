@@ -26,7 +26,7 @@ fn view(sim: &Simulator, a: PlayerId) -> PlayerView<'_> {
 
 fn restore(s: &GameState) -> Simulator {
     let bytes = bincode::serialize(s).unwrap();
-    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
 }
 
 fn issue(sim: &mut Simulator, cmd: Command) {
@@ -127,8 +127,7 @@ fn opening() -> Simulator {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     settle_and_approach(&mut sim, AYUTTHAYA);
     contact(
         &mut sim,
@@ -312,8 +311,7 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     settle_and_approach(&mut sim, mohenjo);
     step(&mut sim, 606);
     assert_eq!(view(&sim, ROME).effective_envoys(mohenjo), Some(1));

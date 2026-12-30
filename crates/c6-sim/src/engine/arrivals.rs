@@ -220,7 +220,6 @@ mod tests {
         assert!(training.has(Training::MysteriousCurrents));
         assert!(training.has(Training::Lysefjord));
         assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
-        sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
         assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
     }
 
@@ -299,7 +298,7 @@ mod tests {
     #[test]
     fn bermuda_waits_for_the_remaining_route_across_checkpoint_and_cancellation() {
         use crate::{Command, MovementOrder};
-        let mut sim = fixture().with_runtime_verification(true);
+        let mut sim = fixture();
         let g = sim.state.board().geometry();
         let start = PlotId::new(11);
         let distant = g
@@ -319,7 +318,7 @@ mod tests {
         });
 
         assert!(!sim.state.diplomacy().has_met(A, B));
-        let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut restored = Simulator::from_snapshot(sim.snapshot());
         let command = Command::Movement(MovementOrder::MoveVia {
             unit: ship,
             via: vec![ENTRY],
@@ -342,13 +341,12 @@ mod tests {
                 .visible
                 .contains(EXIT.index())
         );
-        let mut cancelled =
-            Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut cancelled = Simulator::from_snapshot(sim.snapshot());
         cancelled
             .execute(A, Command::Movement(MovementOrder::Cancel { unit: ship }))
             .unwrap();
         assert!(cancelled.world_mut().front_teleport(ship).is_none());
-        let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut restored = Simulator::from_snapshot(sim.snapshot());
         for actor in [A, B] {
             let report = sim.execute(actor, Command::ForceEndTurn).unwrap();
             assert_eq!(

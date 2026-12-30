@@ -176,7 +176,7 @@ fn replay(mut s: GameState, case: Case) {
             .map(|rk| (rk, src.upgrade_resource_cost)),
         "{key}"
     );
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(CHINA, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
     let s = sim.state();

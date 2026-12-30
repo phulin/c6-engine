@@ -82,7 +82,7 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .pillage_building(city, BuildingKind::Library);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         set(&mut sim, city, RepairBuilding(BuildingKind::Library));
         credit(&mut sim, city, 100);
         assert_eq!(work(&sim, city), (expected, 0));

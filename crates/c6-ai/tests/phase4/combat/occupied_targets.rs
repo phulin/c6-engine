@@ -115,7 +115,7 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
     let mut w = branch.world_mut(&mut context);
     w.set_active_player(B);
     w.edit_unit(winner, |u| u.hp = 1);
-    let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(branch);
     sim.execute(B, strike(retaker, to)).unwrap();
     let s = sim.state();
     assert!(s.units().get(first).is_none());
@@ -238,7 +238,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         let restored: MatchSnapshot =
             bincode::deserialize(&bincode::serialize(&save).unwrap()).unwrap();
         assert!(save == restored);
-        let mut other = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
+        let mut other = Simulator::from_snapshot(restored.state);
         let mut copy = NpcDriver::from_state(restored.npc_ai);
         let decision = ai.decide(&sim);
         let replay = copy.decide(&other);
@@ -312,7 +312,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(B);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let v = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(
             v.visible_target(AttackMode::Melee, plot(5)),

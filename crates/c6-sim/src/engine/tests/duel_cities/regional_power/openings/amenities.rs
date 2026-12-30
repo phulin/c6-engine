@@ -536,7 +536,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
             next.prereq_resource.filter(|_| cost > 0).map(|k| (k, cost))
         );
         assert_eq!(grants(&state), early);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(CHINA, Command::Unit(UnitOrder::UpgradeUnit { unit }))
             .unwrap();
         let expected = if next.prereq_resource.is_some() {

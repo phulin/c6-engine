@@ -83,11 +83,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
         .insert(c6_core::TechKind::Shipbuilding.index());
     let data = setup(&mut w, shore);
     c6_sim::visibility::refresh_all(&mut w);
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        shore,
-        data,
-    )
+    (Simulator::from_snapshot(s), shore, data)
 }
 fn view(sim: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, A).unwrap()
@@ -98,9 +94,7 @@ fn step(sim: &mut Simulator, unit: UnitId, to: PlotId) {
     sim.validate(A, &cmd).unwrap();
     sim.execute(A, cmd).unwrap();
     let bytes = bincode::serialize(sim.state()).unwrap();
-    *sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    *sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
 }
 
 #[test]

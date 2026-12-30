@@ -66,7 +66,7 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 state
                     .world_mut(&mut context)
                     .edit_unit(apostle, |u| u.religion = Some(id));
-                sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+                sim = Simulator::from_snapshot(state);
                 let view = PlayerView::from_simulator(&sim, A).unwrap();
                 assert!(
                     !view

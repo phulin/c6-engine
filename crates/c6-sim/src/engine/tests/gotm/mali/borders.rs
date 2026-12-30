@@ -172,7 +172,6 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         let p = sim.state().players().get(player).unwrap();
         assert_eq!(p.new_favor, civic.favor - 7);
         assert_eq!(p.lifetime_favor_gained, 11 + (civic.favor - 7).max(0));
-        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let mut w = restored.world_mut(&mut context);

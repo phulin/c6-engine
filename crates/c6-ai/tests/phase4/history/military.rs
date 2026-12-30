@@ -91,7 +91,7 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
                 .world_mut(&mut c6_sim::SimRuntime::setup())
                 .set_active_player(owner);
             let before = score(&state, owner);
-            let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(state);
             sim.execute(
                 owner,
                 Command::Unit(UnitOrder::MergeUnits {
@@ -158,7 +158,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
         });
     for (spy, points) in [(0, 0), (1, 2), (2, 1)] {
         let before = score(&state, A);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Promote { spy, promotion }))
             .unwrap();
         assert_eq!(score(sim.state(), A), before + points);
@@ -241,7 +241,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
             // general at 3 out of range. A ranged attacker remains at 5.
             let points = if !naval && used == 1 { 3 } else { points };
             let before = score(&state, A);
-            let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(state);
             sim.execute(
                 A,
                 Command::Combat(CombatOrder::Attack {

@@ -63,7 +63,7 @@ fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     change(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]

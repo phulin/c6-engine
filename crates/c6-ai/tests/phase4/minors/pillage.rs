@@ -428,8 +428,7 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
     assert!(p.current_tech.is_none());
     assert_eq!(p.research_reports.len(), 1);
     let snapshot = bincode::serialize(sim.state()).unwrap();
-    let mut restored = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
-        .with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let legal = view.available_techs();
     let mut driver = NpcDriver::new();

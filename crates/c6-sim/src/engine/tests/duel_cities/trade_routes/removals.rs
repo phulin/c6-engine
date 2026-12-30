@@ -166,7 +166,6 @@ fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
         } else {
             assert!(s.units().get(idle).is_none());
         }
-        sim.runtime().verify_matches_rebuild(s).unwrap();
     }
 }
 

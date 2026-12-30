@@ -13,7 +13,7 @@ fn ready(mut state: GameState) -> Simulator {
     visibility::refresh_all(
         &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
     );
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 mod collections;
@@ -32,7 +32,7 @@ fn replay_events(sim: &mut Simulator, cmd: Command) -> Vec<crate::Notice> {
     let actor = sim.state().active_player();
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(sim.state(), &state);
-    let mut saved = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut saved = Simulator::from_snapshot(state);
     let report = sim
         .execute(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
@@ -243,7 +243,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         sim.validate(ROME, &decide(city, CaptureDisposition::Liberate))
             .is_err()
     );
-    let mut keep = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut keep = Simulator::from_snapshot(sim.snapshot());
     replay(&mut keep, decide(city, CaptureDisposition::Keep));
     assert!(keep.state().cities().get(city).unwrap().occupied);
     assert!(

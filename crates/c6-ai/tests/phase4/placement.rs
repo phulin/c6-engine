@@ -66,7 +66,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     state.world_mut(&mut context).set_active_player(B);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let before = sim.snapshot();
     assert!(
         !PlayerView::from_simulator(&sim, B)
@@ -104,7 +104,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     assert_eq!(economy::credit_production(&mut w, city, 0), Some(item));
     w.set_active_player(B);
     w.move_unit(raider, plot(3));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
         .unwrap();
     assert!(sim.state().districts().get(district).unwrap().pillaged);
@@ -119,7 +119,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     assert!(economy::can_produce(sim.rules(), w.state(), city, RepairDistrict(district)).is_err());
     w.set_fallout(plot(3), 0);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::City(CityOrder::SetProduction {
@@ -333,7 +333,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     );
     assert!(instant.board().district(plot(3)).is_some());
     w.set_active_player(B);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let rival_item = site(kind, 18);
     sim.execute(
         B,

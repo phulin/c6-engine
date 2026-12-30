@@ -34,8 +34,7 @@ fn each_ship_searches_the_map_revealed_by_earlier_expulsions() {
     );
     let mut resumed = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     declare(&mut sim);
     declare(&mut resumed);
     assert_eq!(sim.state(), resumed.state());

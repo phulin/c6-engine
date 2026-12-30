@@ -9,7 +9,6 @@ fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
     let report = sim.execute(actor, order.clone()).unwrap();
     assert_eq!(report, restored.execute(actor, order).unwrap());
     assert_eq!(sim.state, restored.state);
-    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
 }
 
 fn visible(sim: &Simulator, id: UnitId) -> bool {

@@ -37,7 +37,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
         .unwrap()
         .civics
         .insert(CivicKind::CodeOfLaws.index());
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let set =
         |cards: Vec<_>| Command::Progression(ProgressionOrder::SetPolicies { policies: cards });
     assert!(
@@ -260,7 +260,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         }
     }
     assert_eq!(p.policies_enacted(), 27);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         actor,
         Command::Progression(ProgressionOrder::SetPolicySlots {
@@ -745,7 +745,7 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         card(1, PolicyKind::Colonization),
     ]);
     let edit = |add| Command::Progression(ProgressionOrder::EditPolicySlots { clear: vec![], add });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let mut add = vec![
         card(0, serfdom),
         card(1, PolicyKind::UrbanPlanning),

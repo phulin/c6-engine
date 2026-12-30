@@ -46,8 +46,7 @@ fn one_link_charges_one_leg_and_the_trader_reverses_after_reload() {
                     .is_err()
                 );
                 let data = serde_json::to_vec(&sim.snapshot()).unwrap();
-                sim = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap())
-                    .with_runtime_verification(true);
+                sim = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap());
             }
             sim.execute(A, Command::EndTurn).unwrap();
             assert_eq!(

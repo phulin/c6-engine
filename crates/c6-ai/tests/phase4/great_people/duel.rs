@@ -54,7 +54,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
         &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         A,
     );
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert!(choice(&sim, A, G::Scientist).unwrap().claimed_by_you);
     perform(&mut sim, A, Recruit(offer.person));
     let p = sim.state().players().get(A).unwrap();

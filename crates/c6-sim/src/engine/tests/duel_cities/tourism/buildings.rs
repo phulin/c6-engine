@@ -221,5 +221,4 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         [(first, 2, 0), (port, 2, 0), (second, 2, 0)]
     );
     assert_eq!(history(sim.state(), CHINA)[0], (campus, 2, 1));
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

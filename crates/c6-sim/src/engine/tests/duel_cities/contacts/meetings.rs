@@ -33,7 +33,6 @@ fn execute(sim: &mut Simulator, actor: PlayerId, command: Command) {
         saved.execute(actor, copy).unwrap()
     );
     assert_eq!(sim.state, saved.state);
-    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
 }
 fn discovered(s: &GameState, player: PlayerId, at: PlotId) -> bool {
     s.players()

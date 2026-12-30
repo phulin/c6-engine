@@ -590,7 +590,7 @@ fn retired_people_still_count_for_enlightenment_and_each_class_grants_its_own_bo
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .remove_unit(unit);
-        sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(state);
     }
 }
 

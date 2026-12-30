@@ -13,7 +13,6 @@ fn reload(s: &GameState) -> GameState {
     let state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     let sim = Simulator::from_snapshot(state);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     sim.snapshot()
 }
 

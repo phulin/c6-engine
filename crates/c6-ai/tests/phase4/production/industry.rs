@@ -6,7 +6,6 @@ use c6_sim::state::air::Base;
 fn resume(s: &GameState) -> Simulator {
     let checkpoint = bincode::serialize(s).unwrap();
     Simulator::from_snapshot(bincode::deserialize(&checkpoint).unwrap())
-        .with_runtime_verification(true)
 }
 
 #[test]

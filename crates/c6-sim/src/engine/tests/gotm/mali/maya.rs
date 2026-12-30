@@ -759,7 +759,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
         position: PolicyPosition { slot, index },
     };
     let set = |s, placements| {
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         sim.execute(
             owner,
             Command::Progression(ProgressionOrder::SetPolicySlots { placements }),

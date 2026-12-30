@@ -409,7 +409,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     );
     w.move_unit(first, plot(21));
     w.move_unit(second, plot(20));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::Religion(ReligionOrder::SpreadReligion { unit: second }),
@@ -466,7 +466,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     let mut w = branch.world_mut(&mut context);
     w.complete_wonder(basil, capital, plot(18));
     c6_sim::visibility::refresh_all(&mut w);
-    let mut branch = Simulator::from_snapshot(branch).with_runtime_verification(true);
+    let mut branch = Simulator::from_snapshot(branch);
     branch
         .execute(
             A,

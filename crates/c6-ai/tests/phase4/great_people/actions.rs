@@ -56,7 +56,7 @@ pub(super) fn setup(
             plot(3)
         },
     );
-    let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let sim = Simulator::from_snapshot(state);
     (sim, city, unit)
 }
 
@@ -394,7 +394,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
                 cost: 90000,
             }]
         });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, unit);
     assert_eq!(sim.state().players().get(A).unwrap().space.space_stage, 1);
     assert_eq!(
@@ -573,7 +573,7 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
         let guard = spawn(&mut w, A, UnitKind::Warrior, x);
         w.link_escort(guard, u);
         let balance = w.state().units().get(guard).unwrap().movement;
-        sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(state);
         sim.execute(A, command.clone()).unwrap();
         assert_eq!(sim.state().board().city_owner(plot(x)), Some(city));
         let soldier = sim.state().units().get(guard).unwrap();
@@ -701,7 +701,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .complete_wonder(stage, city, plot(1));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::GreatWork(works::Order::Create {

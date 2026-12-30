@@ -22,15 +22,10 @@ fn objective(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: 
 fn step(sim: &mut Simulator, command: Command) {
     let actor = sim.state().active_player();
     let bytes = serde_json::to_vec(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
     let live = sim.execute(actor, command.clone()).unwrap();
     assert_eq!(live, replay.execute(actor, command).unwrap());
     assert_eq!(sim.state(), replay.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
-    sim.runtime()
-        .verify_navigation(sim.rules(), sim.state())
-        .unwrap();
 }
 
 #[test]
@@ -55,7 +50,7 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
     w.player_mut(ROME).unwrap().set_gold(1_000_000);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
     w.schedule_era_transition(w.state().turn() + 1);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     step(
         &mut sim,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy {

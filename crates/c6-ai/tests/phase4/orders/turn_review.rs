@@ -117,7 +117,7 @@ fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_revi
     let mut w = snapshot.world_mut(&mut context);
     w.set_met(A, PlayerId::new(3));
     w.player_mut(A).unwrap().set_governor_titles(1);
-    let mut sim = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(snapshot);
     assert_eq!(
         view(&sim).turn_reviews(),
         [Pantheon, Envoys, AppointOrPromoteGovernor]

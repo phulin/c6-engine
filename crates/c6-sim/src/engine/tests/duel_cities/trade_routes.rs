@@ -62,7 +62,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
     let state: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(s, &state);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {

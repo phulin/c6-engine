@@ -39,8 +39,7 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(sim.state().units().get(p.units[1]).unwrap().kind, k);
     let settler = p.units[0];
@@ -175,8 +174,7 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
     });
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     sim.execute(A, charge(unit)).unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
@@ -249,7 +247,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
         *state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .gameplay_rng() = super::combat::capture_seed(AttackMode::Melee, roll);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
         rng.below(12);
@@ -493,7 +491,7 @@ fn eagle_conversion_copies_only_positive_build_charges() {
         let mut s = sim.snapshot();
         *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
             super::combat::capture_seed(AttackMode::Melee, 0);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         attack(&mut sim, unit, 8);
         let (_, builder) = sim
             .state()

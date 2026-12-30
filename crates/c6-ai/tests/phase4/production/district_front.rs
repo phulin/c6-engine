@@ -197,7 +197,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
         .unwrap()
         .techs
         .insert(TechKind::Mining.index());
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = v
         .district_forecast_cost(city, DistrictKind::Campus, plot(3))
@@ -329,7 +329,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(A);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     attack(&mut sim, warrior, 8);
     assert!(sim.state().districts().get(id).is_none());
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());

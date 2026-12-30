@@ -18,7 +18,7 @@ fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<Producti
         city,
         production * 100,
     );
-    *sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(state);
     result
 }
 

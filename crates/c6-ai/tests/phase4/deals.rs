@@ -37,7 +37,7 @@ fn switch(sim: &Simulator, actor: PlayerId) -> Simulator {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(actor);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]

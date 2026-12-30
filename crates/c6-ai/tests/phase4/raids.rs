@@ -202,7 +202,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_tribe(t, |t| t.boldness = 10);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let before = sim.snapshot();
     for recruits in [
         vec![units[0], units[0]],
@@ -280,7 +280,6 @@ fn resume(mut state: GameState) -> Simulator {
         &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
     );
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {

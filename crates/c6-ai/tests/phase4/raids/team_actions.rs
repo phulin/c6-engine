@@ -297,7 +297,6 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             Box::new(c6_ai::HeuristicPolicy::new()),
             Box::new(c6_ai::HeuristicPolicy::new()),
         ],
-        false,
     );
     let mut orders = expected.iter();
     assert!(!expected.is_empty());

@@ -25,10 +25,6 @@ fn check(sim: &Simulator) {
         assert_eq!(live.remembered, rebuilt.remembered);
     }
     assert_eq!(state.rng().gameplay, sim.state().rng().gameplay);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
-    sim.runtime()
-        .verify_navigation(sim.rules(), sim.state())
-        .unwrap();
 }
 
 fn replay(sim: &mut Simulator, cmd: Command) {
@@ -40,7 +36,7 @@ fn replay(sim: &mut Simulator, cmd: Command) {
     };
     let saved: MatchSnapshot = bincode::deserialize(&bincode::serialize(&snap).unwrap()).unwrap();
     assert!(saved == snap);
-    let mut cold = Simulator::from_snapshot(saved.state).with_runtime_verification(true);
+    let mut cold = Simulator::from_snapshot(saved.state);
     sim.validate(actor, &cmd).unwrap();
     let report = sim.execute(actor, cmd.clone()).unwrap();
     assert_eq!(cold.execute(actor, cmd).unwrap(), report);

@@ -75,7 +75,7 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
         p.techs.insert(TechKind::Machinery.index());
         p.set_gold(100000);
     }
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
     assert_eq!(plan.next_kind, UnitKind::Crossbowman);
     credit(&mut sim, city, 113);
@@ -105,7 +105,7 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
         .player_mut(A)
         .unwrap()
         .strategic_stock[ResourceKind::Iron.index()] = 20;
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     for i in 1..=2 {
         credit(&mut sim, city, 100);
         assert_eq!(
@@ -157,7 +157,7 @@ fn a_replacement_finishing_on_first_credit_uses_the_original_overflow_limit() {
         .unwrap()
         .techs
         .insert(TechKind::Archery.index());
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert_eq!(credit(&mut sim, city, 5300), Some(Train(UnitKind::Archer)));
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.production_overflow, 2800);

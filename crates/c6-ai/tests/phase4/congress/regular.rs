@@ -26,7 +26,7 @@ fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
         c.agenda = issues.to_vec();
         assert!(c.ballots.is_empty());
     };
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 
 fn enact(sim: &Simulator, choices: &[(Target, bool)]) -> Simulator {

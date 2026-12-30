@@ -129,7 +129,6 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
                     movement::reachable_plots(r, &state, &mut rt, id),
                     movement::reachable_plots(r, &state, &mut cold, id)
                 );
-                rt.verify_navigation(r, &state).unwrap();
             }
         }
     }

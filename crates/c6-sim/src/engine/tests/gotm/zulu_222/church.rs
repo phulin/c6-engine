@@ -123,7 +123,7 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     let plot = PlotId::new(2082);
     let unit = crate::world::spawn_unit(&mut w, actor, cavalry, plot, None);
     let before = w.state().players().get(actor).unwrap().faith;
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(actor, Command::Combat(CombatOrder::Pillage { unit }))
         .unwrap();
     let s = sim.state();

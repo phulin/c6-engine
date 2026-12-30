@@ -168,8 +168,7 @@ fn one_tick_breaks_a_tie_and_rejecting_preserves_other_influence() {
     );
     let mut branch = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     branch
         .execute(
             C,

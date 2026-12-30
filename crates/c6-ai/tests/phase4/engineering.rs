@@ -195,8 +195,7 @@ fn improvement_repair_and_removal_have_distinct_ownership_and_fallout_rules() {
             },
         );
         for (op, valid) in [(RepairImprovement, repair), (RemoveImprovement, remove)] {
-            let mut branch =
-                Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+            let mut branch = Simulator::from_snapshot(sim.snapshot());
             let view = PlayerView::from_simulator(&branch, A).unwrap();
             assert_eq!(view.builder_action_yields(id, op).is_some(), valid);
             assert_eq!(branch.execute(A, action(id, op)).is_ok(), valid);

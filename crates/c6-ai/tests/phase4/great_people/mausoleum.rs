@@ -92,7 +92,7 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| u.charges = charges);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let item = ProductionItem::Wonder {
             kind: mausoleum(),
             plot: plot(3),
@@ -170,7 +170,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         actions::activate(&mut sim, unit);
         let item = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -255,7 +255,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 }
                 s.world_mut(&mut c6_sim::SimRuntime::setup())
                     .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
-                sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+                sim = Simulator::from_snapshot(s);
             }
         }
         assert!(sim.state().units().get(unit).is_none());

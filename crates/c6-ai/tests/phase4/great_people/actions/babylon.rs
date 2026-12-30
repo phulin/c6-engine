@@ -152,10 +152,7 @@ fn visit(name: &str, war: bool) -> (Simulator, UnitId) {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(gp, plot(14));
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        gp,
-    )
+    (Simulator::from_snapshot(s), gp)
 }
 
 #[test]
@@ -232,11 +229,7 @@ fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
     let target = if name == "ibn_fadlan" { 3 } else { 7 };
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(gp, plot(target));
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        city,
-        gp,
-    )
+    (Simulator::from_snapshot(s), city, gp)
 }
 
 #[test]
@@ -287,7 +280,7 @@ fn perry_makes_peace_before_taking_suzerainty() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_war(A, C, true);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, gp);
     assert!(!sim.state().is_at_war(A, C));
     assert_eq!(sim.state().suzerain(C), Some(A));
@@ -301,7 +294,7 @@ fn raffles_gift_preserves_fractional_loyalty() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.set_loyalty_q8(18532));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, gp);
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(
@@ -335,7 +328,7 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
         }
         w.set_war(A, B, true);
         w.begin_war(C, A, Suzerain(B));
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let mut resumed = restore(&sim, A);
         let cmd = Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp });
         let report = sim.trace_decision(A, cmd.clone()).unwrap();
@@ -413,7 +406,7 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_district(camp, |d| d.pillaged = pillaged);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         activate(&mut sim, gp);
         let sites: Vec<_> = sim
             .state()
@@ -449,7 +442,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(gp, plot(8));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, gp);
     assert_eq!(sim.state().great_people().adjacency_tourism.len(), 2);
     sim.execute(

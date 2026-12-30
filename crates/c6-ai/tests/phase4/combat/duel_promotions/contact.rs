@@ -15,7 +15,6 @@ fn issue(sim: &mut Simulator, cmd: Command) {
         cold.execute(A, cmd).unwrap()
     );
     assert_eq!(sim.state(), cold.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

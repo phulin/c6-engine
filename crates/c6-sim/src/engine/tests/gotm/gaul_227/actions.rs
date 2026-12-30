@@ -259,7 +259,7 @@ fn gotm_227_private_occurrences() {
         if cards.is_empty() && government.is_none() {
             continue;
         }
-        let mut sim = Simulator::from_snapshot(trial).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(trial);
         if let Some(government) = government {
             sim.execute(
                 A,
@@ -325,7 +325,7 @@ fn gotm_227_private_occurrences() {
         p.era = Era::Renaissance;
         p.civics.insert(def.prereq_civic.unwrap().index());
         p.policy_unlocked_this_turn = true;
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         sim.execute(
             A,
             Command::Progression(ProgressionOrder::EditPolicySlots {

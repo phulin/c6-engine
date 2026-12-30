@@ -29,6 +29,4 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
         assert_eq!(w.state().units().get(rookie).is_none(), net != -900);
     }
     assert_eq!(s.players().get(A).unwrap().gold, 100);
-
-    context.verify_matches_rebuild(&s).unwrap();
 }

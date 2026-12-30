@@ -86,8 +86,7 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
         });
     });
     let checkpoint = serde_json::to_vec(sim.state()).unwrap();
-    let mut restored = Simulator::from_snapshot(serde_json::from_slice(&checkpoint).unwrap())
-        .with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(serde_json::from_slice(&checkpoint).unwrap());
     for game in [&mut sim, &mut restored] {
         game.execute(B, Command::EndTurn).unwrap();
 

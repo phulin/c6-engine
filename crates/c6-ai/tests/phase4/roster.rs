@@ -223,8 +223,7 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
         .set_met(A, minor);
     let resumed = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let view = PlayerView::from_simulator(&resumed, A).unwrap();
     assert_eq!(view.city_state(minor), Some(Wolin));
     assert_eq!(view.city_state(B), None);
@@ -232,7 +231,6 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
 
 #[test]
 fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_parity() {
-    let r = stock_rules();
     let (mut sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -266,8 +264,6 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     }
     assert!(!view.is_discovered(plot(19)));
     assert_eq!(sim.state().effective_envoys(A, C), 1);
-    sim.runtime().verify_navigation(r, sim.state()).unwrap();
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let resumed = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
     );

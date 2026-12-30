@@ -35,7 +35,7 @@ fn restore(sim: &Simulator, id: PlayerId) -> Simulator {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(id);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn claims(b_balance: i32) -> Simulator {
@@ -171,7 +171,7 @@ fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_world_era(Era::Modern);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     perform(&mut sim, A, Recruit(writer));
     let sim = restore(&sim, A);
     let p = sim.state().players().get(A).unwrap();
@@ -640,11 +640,11 @@ fn both_publication_commands_report_one_activation_before_creation() {
     let slot = c6_sim::progression::works::creation(r, base.state(), A, unit)
         .unwrap()
         .slot;
-    let mut sim = Simulator::from_snapshot(base.snapshot()).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(base.snapshot());
     let direct = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    let mut alias = Simulator::from_snapshot(base.snapshot()).with_runtime_verification(true);
+    let mut alias = Simulator::from_snapshot(base.snapshot());
     let selected = alias
         .execute(
             A,

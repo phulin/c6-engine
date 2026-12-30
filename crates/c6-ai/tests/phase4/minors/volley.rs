@@ -270,7 +270,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         .edit_unit(friend, |u| {
             u.promotions.insert(elite.index());
         });
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));
     let mut q = v.spatial_queries();

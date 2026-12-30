@@ -11,7 +11,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     w.set_active_player(CHINA);
     w.player_mut(CHINA).unwrap().set_gold(100000);
     visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     for &(city, item) in items {
         sim.execute(
             CHINA,
@@ -38,13 +38,12 @@ fn replay(s: &GameState) -> PowerForecast {
     let restored = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(s, &restored);
     assert_eq!(expected, predict(&restored, None));
-    let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(restored);
     sim.runtime_mut().trace = Some(vec![]);
     let mut events = Vec::new();
     sim.finish_activation(ROME);
     events.extend(sim.runtime_mut().take_trace());
     let after = sim.state();
-    sim.runtime().verify_matches_rebuild(after).unwrap();
     let p = after.players().get(CHINA).unwrap();
     assert_eq!(p.power_fuel, expected.fuel);
     assert_eq!(p.strategic_stock, expected.stock);

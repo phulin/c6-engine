@@ -161,7 +161,7 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
                 )
                 .is_err()
         );
-        sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(s);
         activate(&mut sim, gp);
         sim = restore(&sim, A);
         assert!(sim.state().units().get(id).unwrap().can_promote());
@@ -307,7 +307,7 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     // Publish the staged arrivals before taking the pre-activation snapshot.
     c6_sim::visibility::refresh_all(&mut w);
     assert!(w.state().diplomacy().has_met(A, B));
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     activate(&mut sim, gp);
     let s = sim.state();
     assert!(s.units().get(old).is_none() && s.units().get(near).is_none());
@@ -640,8 +640,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     }
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     for id in [guard, charge] {
         assert_eq!(
             movement::max_movement(r, sim.state(), id),
@@ -765,13 +764,13 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
             .person = person;
         let cost = w.state().great_people().offer(G::General).unwrap().cost;
         w.change_person_points(A, G::General, cost * 100);
-        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(s);
         perform(&mut branch, A, Recruit(person));
         let mut s = branch.snapshot();
         let general = *s.players().get(A).unwrap().units.last().unwrap();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(general, plot(4));
-        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(s);
         activate(&mut branch, general);
         assert!(branch.state().units().get(archer).unwrap().can_promote());
         assert_eq!(bonus(&branch, archer, Channel::ExperiencePercent), 0);

@@ -9,7 +9,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut s = reload(s);
     let mut context = crate::SimRuntime::setup();
     visibility::refresh_all(&mut s.world_with_rules(stock_rules(), &mut context));
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 
 fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {

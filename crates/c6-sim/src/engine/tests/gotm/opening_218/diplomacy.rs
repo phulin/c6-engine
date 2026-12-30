@@ -536,7 +536,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     // Isolate one sightless explicit contribution and a moving source.
     // The earlier positions and registration dates are control inputs.
     w.retain_detection(&[(seven, remote)]);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut w = sim.world_mut();
     let unit = world::spawn_unit(&mut w, six, UnitKind::Warrior, old, None);
     w.set_emergency_access(six, seven, true);
@@ -560,8 +560,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     check(&sim, seven, old, false, true);
     check(&sim, seven, new, false, false);
     let encoded = serde_json::to_vec(sim.state()).unwrap();
-    let mut resumed = Simulator::from_snapshot(serde_json::from_slice(&encoded).unwrap())
-        .with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(serde_json::from_slice(&encoded).unwrap());
     for game in [&mut sim, &mut resumed] {
         // Counterfactual peace, then ordinary grant removal and renewal.
         game.world_mut().end_war(seven, six, true);
@@ -595,7 +594,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     w.begin_war(z, a, WarCause::Suzerain(one));
     w.mark_defeated(z);
     w.reset_wars_on_defeat(z);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
 
     let [old, new] = [1808, 1812].map(PlotId::new);
     let mut w = sim.world_mut();
@@ -614,7 +613,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     assert_eq!(report(&sim, old), (false, false));
     crate::diplomacy::influence::take_suzerainty(&mut sim.world_mut(), a, z);
     assert_eq!(report(&sim, old), (true, false));
-    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cold = Simulator::from_snapshot(sim.snapshot());
     for g in [&mut sim, &mut cold] {
         g.world_mut().move_unit(unit, new);
         assert_eq!(report(g, old), (false, false));

@@ -55,7 +55,7 @@ fn only_the_revealing_recon_unit_gets_wonder_xp_once_even_with_shared_sight() {
         assert_eq!(sim.state().units().get(other).unwrap().xp, 0);
         let state: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut loaded = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut loaded = Simulator::from_snapshot(state);
         loaded.execute(A, step(8)).unwrap();
         assert_eq!(loaded.state().units().get(unit).unwrap().xp, expected);
     }
@@ -132,7 +132,7 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
             u.attacks_remaining = 1;
             u.acted_this_turn = false;
         });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::Combat(CombatOrder::Attack {

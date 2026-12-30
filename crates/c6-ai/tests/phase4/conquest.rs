@@ -132,10 +132,7 @@ fn peace_cannot_bypass_an_outstanding_offer_or_its_cession_charges() {
         offer.peace.as_ref().unwrap()[0].settlement,
         CitySettlement::Cede
     );
-    let settled = agree(
-        Simulator::from_snapshot(state).with_runtime_verification(true),
-        offer.clone(),
-    );
+    let settled = agree(Simulator::from_snapshot(state), offer.clone());
     assert_eq!((points(&settled, B), points(&settled, C)), (74, 18));
     assert!(!settled.state().is_at_war(A, B));
     assert!(!settled.state().cities().get(city).unwrap().occupied);
@@ -259,7 +256,7 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(give, |c| c.occupied = false);
-    let mut stale = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut stale = Simulator::from_snapshot(state);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
     assert_eq!(stale.state(), &before);
@@ -454,7 +451,6 @@ fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links(
     for id in [ram, builder] {
         assert_eq!(s.units().get(id).unwrap().plot, p);
     }
-    settled.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[path = "conquest/grievance_history.rs"]

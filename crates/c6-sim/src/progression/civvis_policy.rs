@@ -25,7 +25,7 @@ struct Poll {
 }
 
 fn install_opening(s: GameState) -> GameState {
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         ROME,
         Command::Progression(ProgressionOrder::SetPolicies {

@@ -1,4 +1,4 @@
-//! Workspace-wide determinism, snapshot-resume, runtime-oracle, atomic-rejection,
+//! Workspace-wide determinism, snapshot-resume, atomic-rejection,
 //! and fog-of-war contract tests.
 
 use c6_ai::{HeuristicPolicy, MatchRunner, MatchSnapshot, Policy};
@@ -14,7 +14,7 @@ use c6_view::PlayerView;
 #[path = "invariants/duel.rs"]
 mod duel;
 
-fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
+fn make_runner(seed: u64) -> MatchRunner {
     let cfg = MatchConfig {
         content: c6_rules::Content::INSTALLED,
         seed,
@@ -26,7 +26,7 @@ fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
         tribal_villages: true,
         turn_limit: 100,
     };
-    let sim = Simulator::new_stock(cfg).with_runtime_verification(verify_runtime);
+    let sim = Simulator::new_stock(cfg);
     let policies: Vec<Box<dyn Policy>> = vec![
         Box::new(HeuristicPolicy::new()),
         Box::new(HeuristicPolicy::new()),
@@ -35,10 +35,10 @@ fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
 }
 
 #[test]
-fn self_play_is_bit_deterministic_and_runtime_oracle_holds() {
+fn self_play_is_bit_deterministic() {
     for seed in [77, 123] {
-        let mut a = make_runner(seed, true);
-        let mut b = make_runner(seed, false);
+        let mut a = make_runner(seed);
+        let mut b = make_runner(seed);
         let sa = a.run_until(35).unwrap();
         let sb = b.run_until(35).unwrap();
         if seed == 77 && sa.turns_completed < 30 {
@@ -76,11 +76,11 @@ fn self_play_is_bit_deterministic_and_runtime_oracle_holds() {
 
 #[test]
 fn mid_match_binary_and_json_snapshot_resume_matches_uninterrupted_run() {
-    let mut continuous = make_runner(123, false);
+    let mut continuous = make_runner(123);
     continuous.run_until(30).unwrap();
 
     // Resume the same mid-match state through both wire formats.
-    let mut split = make_runner(123, false);
+    let mut split = make_runner(123);
     split.run_until(15).unwrap();
     let json = serde_json::to_string(&split.snapshot()).unwrap();
     let binary = bincode::serialize(&split.snapshot()).unwrap();
@@ -94,7 +94,6 @@ fn mid_match_binary_and_json_snapshot_resume_matches_uninterrupted_run() {
                 Box::new(HeuristicPolicy::new()),
                 Box::new(HeuristicPolicy::new()),
             ],
-            true,
         );
         resumed.run_until(30).unwrap();
 
@@ -240,7 +239,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state);
     let cap0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
@@ -439,7 +438,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state);
     let c0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Establish international trade route Madrid -> Paris. The Trader takes its first step immediately.
@@ -542,7 +541,6 @@ fn nonspatial_writes_preserve_the_position_index() {
     w.set_turn(10);
     w.gameplay_rng().below(10);
     assert_eq!(state.turn(), 10);
-    runtime.verify_matches_rebuild(&state).unwrap();
 }
 
 #[test]

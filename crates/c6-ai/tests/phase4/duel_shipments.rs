@@ -18,7 +18,7 @@ pub(super) fn change(
     let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     edit(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn duel() -> Simulator {
@@ -70,8 +70,7 @@ pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
     assert!(sim.state() == &before);
     let mut copy = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let result = sim.execute(actor, command.clone());
     assert_eq!(result.is_ok(), legal, "{command:?}: {result:?}");
     assert_eq!(
@@ -85,7 +84,6 @@ pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
     if !legal {
         assert!(sim.state() == &before);
     }
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

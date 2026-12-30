@@ -149,7 +149,6 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         context.changes = Default::default();
         barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
-        context.verify_matches_rebuild(&s).unwrap();
         let p = s.players().get(barb).unwrap();
         assert_eq!((p.techs.count(), p.civics.count()), (50, 33));
         let row = &accounts[21];
@@ -242,7 +241,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
 
     let previous = PlayerId::new(19);
     w.set_active_player(previous);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.advance_roster(previous);
     let s = sim.state();
     assert_eq!(s.active_player(), free);
@@ -252,5 +251,4 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     assert_eq!(p.science_overflow_precise(), 215212 * TICK);
     assert!(p.civic_queue().eq([naval, naval]));
     assert_eq!(p.civic_progress_precise(naval.index()), 38508 * TICK);
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }

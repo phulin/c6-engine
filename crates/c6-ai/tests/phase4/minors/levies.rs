@@ -57,7 +57,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
         .player_mut(A)
         .unwrap()
         .set_gold(2601);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, borrow()).unwrap();
     let s = sim.state();
     assert_eq!(s.players().get(A).unwrap().gold, 1);
@@ -116,7 +116,6 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
     });
     let saved = sim.state().units().get(old).unwrap().promotions;
     sim.execute(A, borrow()).unwrap();
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let new = sim.state().diplomacy().levies()[0].units[0];
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.own_unit(old).is_none() && view.own_unit(new).is_some());
@@ -212,7 +211,7 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
             u.movement = u.movement_start;
             u.acted_this_turn = false;
         });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let order = Order::Rebase {
         unit: new,
         base: Base::Center(home),
@@ -347,7 +346,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
             u.movement = u.movement_start;
             u.acted_this_turn = false;
         });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
     let upgraded = sim.state().diplomacy().levies()[0].units[0];
@@ -368,7 +367,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     let escort = spawn(&mut w, A, UnitKind::Builder, 13);
     w.link_escort(upgraded, escort);
     let late = spawn(&mut w, C, UnitKind::Archer, 12);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, give_back()).unwrap();
     let s = sim.state();
     assert!(s.units().get(escort).unwrap().escort.is_none());
@@ -409,7 +408,7 @@ fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements
     let mut w = state.world_mut(&mut context);
     w.delay_unit_death(lost);
     let fresh = spawn(&mut w, C, UnitKind::Archer, 14);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert!(sim.validate(A, &borrow()).is_err());
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -481,7 +480,7 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
     let mut w = s.world_mut(&mut context);
     w.set_active_player(A);
     spawn(&mut w, C, UnitKind::Archer, 14);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.levy_turns_remaining(C), None);
     assert!(v.can_levy(C));

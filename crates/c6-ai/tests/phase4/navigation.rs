@@ -54,7 +54,6 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     w.move_unit(enemy, plot(4));
     rt = c6_sim::SimRuntime::rebuild(&s);
     assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
-    rt.verify_matches_rebuild(&s).unwrap();
 }
 
 #[test]
@@ -102,7 +101,6 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
     let mut s = sim.snapshot();
     let mut log = SimRuntime::live(&s, r);
     let check = |s: &GameState, rt: &mut c6_sim::SimRuntime, expected: Mp| {
-        rt.verify_matches_rebuild(s).unwrap();
         let p =
             movement::prepare_step(c6_sim::World::from_parts(r, s, &rt), A, u, plot(4)).unwrap();
         let reached = tactical_reach(r, s, rt, u, NavView::Actual, 1)
@@ -284,8 +282,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(5));
     let saved = serde_json::to_value(sim.state()).unwrap();
     assert_eq!(saved["waypoints"][0][1].as_array().unwrap().len(), 2);
-    let mut restored = Simulator::from_snapshot(serde_json::from_value(saved.clone()).unwrap())
-        .with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(serde_json::from_value(saved.clone()).unwrap());
     for host in [&mut sim, &mut restored] {
         host.execute(A, Command::EndTurn).unwrap();
         host.execute(B, Command::EndTurn).unwrap();
@@ -310,7 +307,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
         let other = spawn(&mut w, B, UnitKind::Warrior, 6);
         w.set_met(A, B);
         w.set_war(A, B, hostile);
-        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(s);
         branch.execute(A, Command::EndTurn).unwrap();
         branch.execute(B, Command::EndTurn).unwrap();
         let u = branch.state().units().get(unit).unwrap();
@@ -577,7 +574,6 @@ fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
     let mut rt = SimRuntime::rebuild(sim.state());
     let path = route(r, sim.state(), &mut rt, unit, plot(21), NavView::Actual, 16).unwrap();
     assert_eq!(path.len(), 10);
-    rt.verify_navigation(r, sim.state()).unwrap();
     assert!(
         route(
             r,

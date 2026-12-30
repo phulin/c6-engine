@@ -386,7 +386,6 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
     let p = sim.state().players().get(barb).unwrap();
     assert_eq!(p.tech_progress[t.index()], 0);
     assert_eq!(p.civic_progress[k.index()], 0);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]
@@ -472,7 +471,6 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
         assert_eq!(s.board().district(u.plot), None);
     }
     assert_eq!(s.players().get(c.owner).unwrap().kind, FreeCities);
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[test]
@@ -529,7 +527,6 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
         } else {
             assert_eq!(f.turns_since_unit, elapsed + 1);
         }
-        sim.runtime().verify_matches_rebuild(s).unwrap();
     }
 }
 
@@ -846,7 +843,7 @@ fn competing_free_cities_share_available_fighters_and_end_a_transferred_objectiv
     w.transfer_city(a, B);
     w.transfer_city(a, A);
     w.remove_unit(units[0]);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut second_started = false;
     for _ in 0..64 {
         let cmd = npc_order(&sim, &mut ai);

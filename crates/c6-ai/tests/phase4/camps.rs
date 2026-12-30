@@ -299,7 +299,7 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
         w.set_active_player(owner);
         w.remove_unit(unit);
         let fresh = spawn(&mut w, owner, UnitKind::Warrior, 7);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         assert_eq!(
             PlayerView::from_simulator(&sim, owner)
                 .unwrap()

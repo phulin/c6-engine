@@ -30,8 +30,7 @@ fn duel_opening_grants_monument_palace_and_post_before_first_production() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let settler = sim.state().players().get(A).unwrap().units[0];
     sim.execute(
         A,
@@ -292,7 +291,7 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         .unwrap()
         .techs
         .insert(TechKind::Apprenticeship.index());
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let fort = r
         .improvements

@@ -309,7 +309,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_city(city, |c| c.siphoned_gold = owed);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::EndTurn).unwrap();
         (
             sim.state().players().get(B).unwrap().gold,
@@ -402,8 +402,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     assert_eq!(sim.state(), &before);
     let mut caught = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let report = caught
         .execute(A, escape(DistrictKind::CommercialHub))
         .unwrap();
@@ -483,7 +482,7 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
         *restored
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .gameplay_rng() = escape_seed(range);
-        let mut after = Simulator::from_snapshot(restored).with_runtime_verification(true);
+        let mut after = Simulator::from_snapshot(restored);
         after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         assert_eq!(
             after.state().cities().get(city).unwrap().works.len(),
@@ -563,7 +562,7 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = escape_seed(135..160);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert_eq!(
         sim.state().players().get(A).unwrap().espionage.spies[0]
@@ -753,7 +752,7 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
             }
         }
         *w.gameplay_rng() = escape_seed(181..196);
-        let mut after = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut after = Simulator::from_snapshot(s);
         after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         let state = after.state();
         assert_eq!(state.cities().get(target).unwrap().works.len(), 2);

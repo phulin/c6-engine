@@ -118,11 +118,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
             .is_ok()
         })
         .unwrap();
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        city,
-        site,
-    )
+    (Simulator::from_snapshot(s), city, site)
 }
 
 struct Flight {
@@ -339,8 +335,7 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
         (A, VictoryKind::Science, f.sim.state().turn())
     );
     assert!(victory.turn < 500);
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
     assert!(f.orders.iter().any(|(_, d)| !d.draws().is_empty()));
     for (actor, cmd) in f.orders {
         replay.execute_decision(actor, cmd).unwrap();

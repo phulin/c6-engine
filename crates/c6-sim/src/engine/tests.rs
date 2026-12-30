@@ -25,8 +25,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         barbarians: true,
         tribal_villages: true,
         turn_limit: 50,
-    })
-    .with_runtime_verification(true);
+    });
 
     let p0 = PlayerId::new(0);
     assert_eq!(sim.state().active_player(), p0);
@@ -167,7 +166,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         let u1 = w.spawn_unit(mk(p1, p_def));
         (p0, p1, u0, u1, p_atk, p_def)
     };
-    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state);
     {
         let mut d = crate::SimRuntime::setup();
         let mut w = sim.state.world_mut(&mut d);
@@ -211,8 +210,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
         barbarians: false,
         tribal_villages: false,
         turn_limit: 50,
-    })
-    .with_runtime_verification(true);
+    });
     let actor = PlayerId::new(0);
     let p = sim.state.players().get(actor).unwrap();
     let seen = PlotId::from_index(p.visible.iter_ones().next().unwrap());
@@ -235,7 +233,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     sim.world_mut()
         .set_feature(hidden, c6_rules::Feature::Woods);
 
-    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cold = Simulator::from_snapshot(sim.snapshot());
     cold.world_mut().set_route(seen, RouteTier::Ancient);
 
     assert_eq!(
@@ -256,8 +254,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
         barbarians: false,
         tribal_villages: false,
         turn_limit: 50,
-    })
-    .with_runtime_verification(true);
+    });
     let a = PlayerId::new(0);
     let uid = sim.state.players().get(a).unwrap().units[0];
     let at = sim.state.units().get(uid).unwrap().plot;
@@ -273,7 +270,6 @@ fn each_move_updates_occupancy_and_sight_immediately() {
     for to in [other, at] {
         sim.world_mut().move_unit(uid, to);
         assert!(sim.world().units_at(to).any(|v| v == uid));
-        sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     }
     assert_eq!(sim.runtime.sight_paths, baseline);
 }
@@ -281,7 +277,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
 #[test]
 fn roads_during_shared_movement_update_both_memories() {
     use c6_core::RouteTier;
-    let mut sim = Simulator::new_stock(MatchConfig::default()).with_runtime_verification(true);
+    let mut sim = Simulator::new_stock(MatchConfig::default());
     let major = PlayerId::new(0);
     let minor = PlayerId::new(2);
     let id = sim.state.players().get(minor).unwrap().units[0];

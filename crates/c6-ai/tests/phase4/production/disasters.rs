@@ -48,8 +48,7 @@ fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Op
         .find(|r| accept(&mut r.clone()))
         .unwrap();
     let before = serde_json::to_vec(&state).unwrap();
-    *sim = Simulator::from_snapshot(serde_json::from_slice(&before).unwrap())
-        .with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(serde_json::from_slice(&before).unwrap());
     let report = sim.trace_decision(B, Command::EndTurn).unwrap();
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let restored: GameState = serde_json::from_slice(&saved).unwrap();
@@ -472,8 +471,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
     let e = roll_round(&mut sim, |rng| (31..33).contains(&rng.below(2000))).unwrap();
     assert_eq!((e.source, e.plot), (Source::MeteorShower, target));
     let saved = serde_json::to_vec(sim.state()).unwrap();
-    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible_meteor(target) && view.is_visible_goody(target));
     assert!(!view.is_visible_village(target));

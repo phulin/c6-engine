@@ -190,7 +190,7 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
             .unwrap();
         player.active_policies_mut().push(valor.kind);
     }
-    let mut resumed = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(snapshot);
     next(&mut resumed);
     assert!(view(&resumed).ready_to_move(unit));
     assert_eq!(view(&resumed).own_unit(unit).unwrap().hp, 70);

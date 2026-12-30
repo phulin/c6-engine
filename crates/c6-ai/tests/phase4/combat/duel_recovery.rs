@@ -9,7 +9,7 @@ fn view(game: &Simulator) -> PlayerView<'_> {
 }
 fn resume(game: &Simulator) -> Simulator {
     let bytes = bincode::serialize(game.state()).unwrap();
-    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
 }
 
 #[test]

@@ -184,7 +184,7 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
                 u.acted_this_turn = false;
             });
         }
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let first = checkpoint_order(&sim, &mut ai);
         sim.execute(C, first).unwrap();
         assert_eq!(

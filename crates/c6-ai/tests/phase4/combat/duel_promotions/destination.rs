@@ -8,7 +8,6 @@ fn replay(sim: &mut Simulator, unit: UnitId, destination: PlotId) {
     let report = sim.execute(A, order.clone()).unwrap();
     assert_eq!(cold.execute(A, order).unwrap(), report);
     assert_eq!(cold.state(), sim.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

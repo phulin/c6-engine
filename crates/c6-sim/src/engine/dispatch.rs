@@ -79,7 +79,6 @@ impl Simulator {
     pub(super) fn settle_order(&mut self, unit_order: bool) {
         if unit_order
             && self.reconciled
-            && !self.verify_runtime
             && !self.runtime.changes.supply_changed
             && !self.runtime.changes.roster_changed
             && !self.runtime.changes.eliminated

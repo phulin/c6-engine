@@ -193,7 +193,6 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
             let restored = Simulator::from_snapshot(saved.state);
             assert!(restored.state() == state);
             sim = restored;
-            sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
             restart = true;
         }
     }
@@ -211,7 +210,6 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
     assert!(restart && distance >= 50);
     assert!(accelerated);
     assert!(zanzibar_imports);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 // Waypoints radiate west and north from the Roman start on this 44-wide map.

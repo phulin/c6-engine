@@ -82,9 +82,8 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         );
         assert_eq!(forecast, predict(&s, None));
         let saved = serde_json::to_vec(&s).unwrap();
-        let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
-        let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-            .with_runtime_verification(true);
+        let mut live = Simulator::from_snapshot(s);
+        let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
         for sim in [&mut live, &mut replay] {
             sim.finish_activation(ROME);
             let state = sim.state();

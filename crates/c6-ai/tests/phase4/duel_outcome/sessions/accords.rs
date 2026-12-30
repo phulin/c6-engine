@@ -175,7 +175,7 @@ fn policies() -> Vec<Box<dyn Policy>> {
 fn resume(r: &MatchRunner) -> MatchRunner {
     let bytes = bincode::serialize(&r.snapshot()).unwrap();
     let snapshot: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
-    MatchRunner::from_snapshot(snapshot, policies(), true)
+    MatchRunner::from_snapshot(snapshot, policies())
 }
 
 #[test]

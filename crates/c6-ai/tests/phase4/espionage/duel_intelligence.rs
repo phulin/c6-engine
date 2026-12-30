@@ -74,7 +74,6 @@ fn setup() -> GameState {
 
 fn restore(state: &GameState) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(state).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 fn view(sim: &Simulator, player: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, player).unwrap()

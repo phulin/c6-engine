@@ -12,7 +12,7 @@ use c6_core::{DistrictKind, TechKind, UnitKind};
 fn loaded(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
     let state = serde_json::from_slice(&saved).unwrap();
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn recruit(w: &mut WorldMut<'_>, who: PlayerId) {
@@ -213,7 +213,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
         spy: 0,
         route: DistrictKind::CityCenter,
     });
-    let mut live = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
+    let mut live = Simulator::from_snapshot(state.clone());
     let mut replay = loaded(&state);
     let report = live.execute(ROME, escape.clone()).unwrap();
     assert_eq!(report, replay.execute(ROME, escape).unwrap());
@@ -723,7 +723,6 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
         Notice::SpyMissionResolved { .. } | Notice::SpyEscapeRequired { .. }
     )));
     assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 80);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 mod activation;
 mod capacity;

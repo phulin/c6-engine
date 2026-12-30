@@ -481,14 +481,12 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
         {
             // Fork only the belief selection, leaving the map, production
             // and populace intact. The prospective buildings must change.
-            let mut branch =
-                Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+            let mut branch = Simulator::from_snapshot(sim.snapshot());
             let individual = branch.state().great_people().individual(prophet).unwrap();
             let mut commit = |order| {
                 branch.execute(actor, Command::Religion(order)).unwrap();
                 let bytes = bincode::serialize(branch.state()).unwrap();
-                branch = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-                    .with_runtime_verification(true);
+                branch = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
                 branch.snapshot()
             };
             let pending = commit(ReligionOrder::ActivateProphet { prophet });
@@ -849,8 +847,7 @@ fn qin_converts_rome() {
                 spreads += 1;
                 if v.forecast_spread(unit).unwrap().majority == p.religion {
                     reload(&mut sim, &mut npc, &mut rng);
-                    let mut branch =
-                        Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+                    let mut branch = Simulator::from_snapshot(sim.snapshot());
                     branch
                         .execute(
                             QIN,

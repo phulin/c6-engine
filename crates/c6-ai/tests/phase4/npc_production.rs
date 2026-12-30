@@ -51,10 +51,7 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_turn(sim.state().turn() + 1);
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        ai,
-    )
+    (Simulator::from_snapshot(s), ai)
 }
 
 #[test]
@@ -427,7 +424,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(actor);
-        *sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        *sim = Simulator::from_snapshot(state);
     };
     // Suspend the threatened city in RemoveAll, then interrupt the
     // peaceful city immediately after it queues its default build.
@@ -760,7 +757,7 @@ fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
         let mut w = s.world_mut(&mut context);
         w.set_turn(2);
         w.player_mut(C).unwrap().set_gold(100);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let cmd = next(&sim, &mut driver);
         if wounded {
             assert!(!matches!(cmd, Command::Unit(UnitOrder::Delete { .. })));
@@ -801,7 +798,7 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         p.techs.insert(TechKind::Archery.index());
         p.set_gold(gold);
 
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let order = next(&sim, &mut driver);
         assert!(matches!(
             order,
@@ -859,7 +856,7 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let mut w = s.world_mut(&mut context);
     w.transfer_city(city, A);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
@@ -932,7 +929,7 @@ fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
         let mut w = s.world_mut(&mut context);
         w.player_mut(C).unwrap().set_gold_precise(boundary - offset);
         let archer = spawn(&mut w, C, UnitKind::Archer, 12);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let mut driver = ai.clone();
         let first = next(&sim, &mut driver);
         assert_eq!(first, Command::City(CityOrder::PurchaseGold { city, item }));

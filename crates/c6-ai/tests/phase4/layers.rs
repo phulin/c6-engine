@@ -248,7 +248,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     assert!(sim.validate(A, &vote(ReligionId::NONE)).is_err());
     sim.execute(A, vote(faith)).unwrap();
     sim.execute(B, vote(faith)).unwrap();
-    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
     let before = sim.state().players().get(A).unwrap().diplomatic_favor;
     sim.execute(A, cmd).unwrap();
     assert_eq!(

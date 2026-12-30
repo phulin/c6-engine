@@ -87,7 +87,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
                 .insert(r.unit(kind).prereq_tech.unwrap().index());
         }
     }
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.faith_unit_cost(city, nihang), Some(8500));
     for (k, percent) in [
@@ -223,7 +223,7 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     });
     let barrier = building("flood_barrier");
     for (b, price) in [(BuildingKind::Barracks, 18_000), (barrier, 16_000)] {
-        let mut game = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut game = Simulator::from_snapshot(sim.snapshot());
         let view = PlayerView::from_simulator(&game, A).unwrap();
         assert_eq!(view.faith_building_cost(city, b), Some(price));
         game.execute(

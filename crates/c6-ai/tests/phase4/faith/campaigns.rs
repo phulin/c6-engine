@@ -72,7 +72,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let other = spawn_at(&mut w, B, UnitKind::Missionary, PlotId::new(496));
     w.edit_unit(other, |u| u.religion = Some(qin));
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {
         let a = PlayerView::from_simulator(sim, A).unwrap();
         let b = PlayerView::from_simulator(sim, B).unwrap();
@@ -236,7 +236,7 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     let mut w = s.world_mut(&mut context);
     let settler = spawn_at(&mut w, A, UnitKind::Settler, lost.plot);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     issue(
         &mut sim,
         Command::Unit(UnitOrder::FoundCity {

@@ -134,7 +134,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
         1
     );
     assert!(w.state().cities().get(city).unwrap().fully_powered(r));
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     assert_eq!(credit(&mut sim, city, 1000), None);
     assert_eq!(
         sim.state().cities().get(city).unwrap().project_yields_q8,

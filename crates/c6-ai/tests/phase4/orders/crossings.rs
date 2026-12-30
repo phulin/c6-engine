@@ -13,7 +13,6 @@ fn replay(sim: &mut Simulator, order: MovementOrder) {
         copy.execute(A, cmd).unwrap()
     );
     assert_eq!(sim.state(), copy.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

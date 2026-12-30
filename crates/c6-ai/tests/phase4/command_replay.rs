@@ -55,8 +55,7 @@ fn recorded_orders_replay_from_checkpoint_with_identical_events_and_state() {
         (city, spawn(w, A, UnitKind::Warrior, 4))
     });
     let bytes = bincode::serialize(live.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     let commands = vec![
         Command::Progression(ProgressionOrder::ChooseTech {
             tech: TechKind::Mining,

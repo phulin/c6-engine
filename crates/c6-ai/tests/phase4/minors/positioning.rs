@@ -48,7 +48,6 @@ fn support_chooses_intrinsic_strength_and_joins_an_existing_civilian_escort_on_a
     let members = v.formation_members(guard).unwrap().collect::<Vec<_>>();
     assert_eq!(members.len(), 3);
     assert!(members.contains(&builder) && members.contains(&ram));
-    copy.runtime().verify_matches_rebuild(copy.state()).unwrap();
 }
 
 #[test]

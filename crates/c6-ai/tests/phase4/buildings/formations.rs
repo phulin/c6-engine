@@ -316,8 +316,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     );
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let corps = Formation {
         kind: UnitKind::Swordsman,
         rank: Corps,

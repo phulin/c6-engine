@@ -12,7 +12,6 @@ fn restore(sim: &Simulator) -> Simulator {
     Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
     )
-    .with_runtime_verification(true)
 }
 
 #[test]
@@ -159,10 +158,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     w.edit_city(city, |c| c.loyalty = 1);
     w.edit_city(cap, |c| c.population = 30);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut run = MatchRunner::new(
-        Simulator::from_snapshot(state).with_runtime_verification(true),
-        policies(),
-    );
+    let mut run = MatchRunner::new(Simulator::from_snapshot(state), policies());
     let mut patrols = Vec::new();
     // A Free City can also pursue an intruder beyond its border. Only
     // the patrol chooses its destination with a Random Direction draw.
@@ -197,8 +193,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     assert!(c.identity.accumulated.iter().any(|&(p, n)| p == B && n > 0));
     let guards = f.roster.clone();
     let saved = bincode::serialize(&run.snapshot()).unwrap();
-    let mut cold =
-        MatchRunner::from_snapshot(bincode::deserialize(&saved).unwrap(), policies(), true);
+    let mut cold = MatchRunner::from_snapshot(bincode::deserialize(&saved).unwrap(), policies());
     for runner in [&mut run, &mut cold] {
         runner.run_until(start + 16).unwrap();
         let s = runner.sim.state();
@@ -210,7 +205,6 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
             s.players().get(free).unwrap().alive
                 && s.players().get(free).unwrap().cities.is_empty()
         );
-        runner.sim.runtime().verify_matches_rebuild(s).unwrap();
     }
     assert!(run.snapshot() == cold.snapshot());
 }

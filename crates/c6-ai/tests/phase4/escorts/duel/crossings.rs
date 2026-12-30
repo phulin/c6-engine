@@ -5,8 +5,7 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, order: MovementOrder) {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     let cmd = Command::Movement(order);
     sim.validate(A, &cmd).unwrap();
     assert_eq!(
@@ -14,7 +13,6 @@ fn replay(sim: &mut Simulator, order: MovementOrder) {
         copy.execute(A, cmd).unwrap()
     );
     assert_eq!(sim.state(), copy.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

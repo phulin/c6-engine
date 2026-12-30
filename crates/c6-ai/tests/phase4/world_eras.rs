@@ -134,8 +134,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
         .era = Era::Ancient;
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     while sim.state().turn() < 40 {
         round(&mut sim);
         round(&mut restored);

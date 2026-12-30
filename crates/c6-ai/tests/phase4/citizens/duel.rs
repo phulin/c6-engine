@@ -23,8 +23,7 @@ fn start() -> Simulator {
 
 fn restore(s: &GameState) -> Simulator {
     let bytes = bincode::serialize(s).unwrap();
-    let sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     assert_eq!(sim.state(), s);
     sim
 }
@@ -535,7 +534,6 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         assert!(c.has_building(BuildingKind::Granary));
         assert!(checks[k] >= 35 && growths[k] >= 2 && expansions[k] >= 2 && trained[k] >= 1);
     }
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

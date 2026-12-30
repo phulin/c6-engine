@@ -46,8 +46,7 @@ fn round(sim: &mut Simulator, phase: u8) {
     sim.execute(B, Command::EndTurn).unwrap();
 
     let saved = serde_json::to_vec(sim.state()).unwrap();
-    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     assert_eq!(sim.state().climate().phase, phase);
 }
 

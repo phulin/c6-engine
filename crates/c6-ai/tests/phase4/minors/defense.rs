@@ -114,7 +114,6 @@ fn restore(s: MatchSnapshot) -> MatchRunner {
     MatchRunner::from_snapshot(
         bincode::deserialize(&bincode::serialize(&s).unwrap()).unwrap(),
         vec![],
-        true,
     )
 }
 
@@ -203,7 +202,7 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         assert!(old.len() >= 2, "{old:?}");
         let save = live.snapshot();
         assert_eq!(save.policy_rng, policy);
-        let mut live = MatchRunner::from_snapshot(save.clone(), vec![], true);
+        let mut live = MatchRunner::from_snapshot(save.clone(), vec![]);
         let mut copy = restore(save);
         let mut commands = Vec::new();
         let mut replay = Vec::new();

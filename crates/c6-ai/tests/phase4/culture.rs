@@ -205,7 +205,7 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
         .unwrap();
     assert!(state.parks().is_empty());
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::Culture(CultureOrder::CreatePark {
@@ -250,7 +250,7 @@ fn mountie_spends_both_park_charges_and_stays_in_service() {
                 u.movement = u.movement_start;
                 u.acted_this_turn = false;
             });
-            sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+            sim = Simulator::from_snapshot(s);
         }
         let north = plot(x);
         assert!(

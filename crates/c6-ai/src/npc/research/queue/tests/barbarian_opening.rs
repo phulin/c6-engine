@@ -11,8 +11,7 @@ fn opening() -> (Simulator, PlayerId) {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     loop {
         let actor = s.state().active_player();
         if s.state().players().get(actor).unwrap().kind == PlayerKind::Barbarian {
@@ -38,8 +37,7 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     }
     assert!(s.state().camps().is_empty());
     let saved = bincode::serialize(s.state()).unwrap();
-    let mut restored = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     let decision =
         NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&s, actor).unwrap());
     assert_eq!(decision.draws(), &[(5, 0), (6, 4), (5, 1)]);

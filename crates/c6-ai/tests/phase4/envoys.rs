@@ -62,7 +62,7 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(second, |c| c.add_religion_pressure(ReligionId::NONE, 2000));
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, send).unwrap();
     assert_eq!(sim.state().effective_envoys(A, C), 6);
 }

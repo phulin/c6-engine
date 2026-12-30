@@ -15,7 +15,6 @@ fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = sim.snapshot();
     change(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 #[test]

@@ -56,18 +56,12 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
     }
     w.change_person_points(A, Prophet, 6000);
     c6_sim::visibility::refresh_all(&mut w);
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        rome,
-        frontier,
-        china,
-    )
+    (Simulator::from_snapshot(s), rome, frontier, china)
 }
 
 fn reload(sim: &Simulator) -> Simulator {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let restored = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let restored = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     assert_eq!(sim.state(), restored.state());
     restored
 }

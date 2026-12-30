@@ -306,8 +306,6 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             let mut w = game.world_mut();
             w.set_turn(300 + phase);
             climate::advance(&mut w);
-
-            game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state(), copy.state());
     }

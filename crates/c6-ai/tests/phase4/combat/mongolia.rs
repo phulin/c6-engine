@@ -44,7 +44,7 @@ fn mongol_horde_compares_raw_weapon_strength_and_a_combat_prize_blocks_melee_adv
         let mut s = sim.snapshot();
         *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
             capture_seed(AttackMode::Melee, roll);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
         rng.below(12);

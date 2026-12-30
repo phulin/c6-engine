@@ -41,7 +41,7 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = c6_core::StockRng::from_seed(1);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let mut driver = NpcDriver::new();
     let mut issued = 0;
     for _ in 0..16 {

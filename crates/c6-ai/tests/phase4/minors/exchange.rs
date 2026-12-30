@@ -675,7 +675,7 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
                     actor = new;
                 }
             }
-            let mut live = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut live = Simulator::from_snapshot(state);
             let entry = Command::Movement(MovementOrder::MoveUnit {
                 unit: actor,
                 to: plot(13),

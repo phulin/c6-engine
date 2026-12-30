@@ -46,7 +46,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(engineer, |u| u.charges = charges);
-        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(s);
         branch.execute(A, build(engineer)).unwrap();
         assert_eq!(branch.state().board().route(plot(5)), IndustrialRoad);
         assert_eq!(
@@ -73,7 +73,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         p.strategic_stock[ResourceKind::Iron.index()] = iron;
         p.strategic_stock[ResourceKind::Coal.index()] = coal;
         p.techs.insert(TechKind::IronWorking.index());
-        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(s);
         if reserve {
             branch
                 .execute(
@@ -141,7 +141,7 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
         let start = score(&state, owner);
         let x = if owner == A { 1 } else { 13 };
         for (id, earned) in units.into_iter().zip([0, points, points]) {
-            let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(state);
             check(&sim, id, Some(Railroad));
             sim.execute(owner, build(id)).unwrap();
             assert_eq!(score(sim.state(), owner), start + earned);

@@ -10,7 +10,7 @@ pub(super) fn replay(sim: &mut Simulator, ai: &mut NpcDriver, actor: PlayerId) -
     let policy = sim.state().rng().policy;
     let snapshot = bincode::serialize(&(sim.state(), ai.state())).unwrap();
     let (state, seat) = bincode::deserialize(&snapshot).unwrap();
-    let mut copy = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(state);
     let mut restored = NpcDriver::from_state(seat);
     let mut issued = Vec::new();
     for _ in 0..32 {

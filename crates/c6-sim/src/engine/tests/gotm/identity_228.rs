@@ -199,7 +199,7 @@ fn gotm_228_empty_assault_is_still_active() {
         .roster
         .clone();
     assert_eq!(units.len(), 2);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         free,
         Command::Raid(RaidOrder::ReserveFreeCityUnit {
@@ -298,7 +298,7 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     assert_eq!(i32::from(c.outer_max_hp), num(&row["defenses"]) as i32);
     let item = ProductionItem::Building(BuildingKind::MedievalWalls);
     let order = Command::City(crate::CityOrder::SetProduction { city, item });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(free, order).unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);

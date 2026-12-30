@@ -464,7 +464,6 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     });
     let resume = |s: &GameState| {
         Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
-            .with_runtime_verification(true)
     };
     let mut sim = resume(&state);
     for turn in 0..3 {

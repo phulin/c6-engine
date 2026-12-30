@@ -42,8 +42,7 @@ fn seats() -> Vec<Box<dyn Policy>> {
 fn restore(r: &MatchRunner) -> MatchRunner {
     let snapshot = r.snapshot();
     let saved = bincode::serialize(&snapshot).unwrap();
-    let restored =
-        MatchRunner::from_snapshot(bincode::deserialize(&saved).unwrap(), seats(), false);
+    let restored = MatchRunner::from_snapshot(bincode::deserialize(&saved).unwrap(), seats());
     assert_eq!(snapshot, restored.snapshot());
     restored
 }
@@ -99,7 +98,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     w.move_unit(soldier, start);
     w.player_mut(A).unwrap().set_gold(2500);
     c6_sim::visibility::refresh_all(&mut w);
-    r = MatchRunner::from_snapshot(checkpoint, seats(), false);
+    r = MatchRunner::from_snapshot(checkpoint, seats());
     for id in [A, B] {
         assert!(
             view(&r.sim, id)
@@ -148,7 +147,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
             .civics
             .insert(c6_core::CivicKind::CivilService.index());
     }
-    r = MatchRunner::from_snapshot(checkpoint, seats(), false);
+    r = MatchRunner::from_snapshot(checkpoint, seats());
     let alliance = Terms {
         alliance: Some(Research),
         ..Default::default()

@@ -154,7 +154,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 3;
     economy::reconcile_luxury_amenities(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut terms = view(&sim, A).peace_terms(B).unwrap();
     terms.give = Payment {
         works: vec![writing],

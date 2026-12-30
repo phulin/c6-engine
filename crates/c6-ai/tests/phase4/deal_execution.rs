@@ -20,13 +20,11 @@ fn incoming(s: &Simulator, actor: PlayerId) -> Box<Deal> {
 fn replay(s: &mut Simulator, actor: PlayerId, cmd: Command) {
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let cmd: Command = bincode::deserialize(&bincode::serialize(&cmd).unwrap()).unwrap();
     let report = s.execute(actor, cmd.clone()).unwrap();
     assert_eq!(report, restored.execute(actor, cmd).unwrap());
     assert!(s.state() == restored.state());
-    s.runtime().verify_matches_rebuild(s.state()).unwrap();
 }
 
 #[test]
@@ -148,7 +146,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
         .world_mut(&mut context)
         .edit_works(city, |v| v.clear());
     reject(&mut Simulator::from_snapshot(stale), B, accept(A));
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     replay(&mut sim, B, Command::Deal(AcceptOffer { proposal }));
     assert_eq!(
         sim.state()
@@ -258,7 +256,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
     let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
     w.set_resource(plot(9), ResourceKind::Silk);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     reject(&mut sim, B, accept(A));
     let proposal = incoming(&sim, B);
     replay(

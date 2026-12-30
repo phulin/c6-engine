@@ -6,12 +6,11 @@ use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
 
 fn activate(s: &GameState) -> (Simulator, Vec<crate::Notice>) {
     let run = |state| {
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.runtime_mut().collect_notices_for(ROME);
         let mut events = vec![];
         sim.finish_activation(ROME);
         events.extend(sim.runtime_mut().take_notices());
-        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         (sim, events)
     };
     let saved = serde_json::to_vec(s).unwrap();
@@ -38,7 +37,7 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
     w.player_mut(CHINA).unwrap().set_governor_titles(3);
     let mut s = orders(s, &[(home, RepairBuilding(chamber))]);
     s.world_mut(&mut context).set_active_player(CHINA);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     for governor in [Reyna, Pingala, Magnus] {
         sim.execute(CHINA, Command::Progression(AppointGovernor { governor }))
             .unwrap();

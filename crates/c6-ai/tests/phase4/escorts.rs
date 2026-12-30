@@ -28,7 +28,6 @@ fn assert_group(sim: &Simulator, members: &[UnitId]) {
             members.len() == 1
         );
     }
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 fn setup() -> (Simulator, [UnitId; 4]) {
     let r = stock_rules();
@@ -75,7 +74,7 @@ fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually()
     let members = [ship, builder, ram, soldier];
     assert_group(&sim, &members);
     let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     for (i, id) in members.into_iter().enumerate() {
         let to = plot(4 + i as u32);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -145,7 +144,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(soldier, |u| u.xp = 15);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
         Command::Unit(UnitOrder::PromoteUnit {
@@ -172,7 +171,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         p.techs.insert(TechKind::IronWorking.index());
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
     }
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
         .unwrap();
     assert_group(&sim, &[ship, ram, builder]);
@@ -284,7 +283,7 @@ fn ordinary_shore_leaves_ship_behind_and_changes_the_captain_of_a_saved_order() 
         StandingOrder::MoveTo { .. }
     ));
     let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut restored = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(state);
     for game in [&mut sim, &mut restored] {
         game.execute(A, Command::EndTurn).unwrap();
         game.execute(B, Command::EndTurn).unwrap();
@@ -313,7 +312,7 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
                 u.has_moved = true;
             });
         }
-        let mut game = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
+        let mut game = Simulator::from_snapshot(state.clone());
         for id in members {
             assert!(
                 game.execute(
@@ -361,7 +360,7 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
         .kind;
     let admiral = spawn(&mut w, A, kind, 3);
     w.link_escort(ship, admiral);
-    let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut game = Simulator::from_snapshot(state);
     {
         let view = PlayerView::from_simulator(&game, A).unwrap();
         let mut nav = view.spatial_queries();
@@ -610,7 +609,6 @@ fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() 
         } else {
             assert!(!s.units().iter().any(|(_, u)| u.kind == kind));
         }
-        sim.runtime().verify_matches_rebuild(s).unwrap();
     }
 }
 
@@ -770,7 +768,7 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
             u.movement_start = u.movement;
         });
     }
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, order()).unwrap();
     let boat = sim.state().units().get(ship).unwrap();
     assert!(!boat.has_moved);

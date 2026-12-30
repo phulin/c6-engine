@@ -54,12 +54,11 @@ fn ready(mut s: GameState) -> Simulator {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     visibility::refresh_all(&mut w);
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let bytes = serde_json::to_vec(sim.state()).unwrap();
-    let mut copy = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
     let events = sim.trace_decision(ROME, cmd.clone()).unwrap();
     assert_eq!(events, copy.trace_decision(ROME, cmd).unwrap());
     assert_eq!(sim.state(), copy.state());

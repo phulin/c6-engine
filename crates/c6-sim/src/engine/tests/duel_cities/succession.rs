@@ -16,7 +16,7 @@ const BOLOGNA: PlayerId = PlayerId::new(3);
 fn checkpoint(s: &GameState) -> Simulator {
     let state = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId) -> ReligionId {

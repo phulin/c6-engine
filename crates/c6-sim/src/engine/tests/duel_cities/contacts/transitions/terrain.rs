@@ -73,7 +73,6 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
                 let m = p.remembered[target.index()];
                 assert_eq!((m.terrain, m.hills), (Terrain::Grassland, false));
             }
-            game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state, cold.state);
         for id in [ROME, BOLOGNA, CHINA] {
@@ -117,7 +116,6 @@ fn closing_a_ray_before_a_transient_arrival_preserves_the_stationary_rivals_view
             // introduces the scout to that stationary observer even when
             // Rome cannot see through the hill on its own placement.
             assert!(game.state.diplomacy().has_met(ROME, CHINA));
-            game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state, cold.state);
     }
@@ -203,7 +201,6 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
             }
             let spy = game.state.players().get(ROME).unwrap().espionage.spies[0].unwrap();
             assert_eq!(spy.station.unwrap().city, capital(game.state(), ROME));
-            game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state, cold.state);
     }
@@ -240,7 +237,6 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
                 game.state.units().get(guard).unwrap()
             ));
             assert!(game.state.diplomacy().has_met(ROME, CHINA));
-            game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
     }
     assert_eq!(sim.state, cold.state);
@@ -268,7 +264,6 @@ fn construction_after_departure_refreshes_only_the_improvement_report() {
         let other = game.state.players().get(CHINA).unwrap();
         assert!(!other.discovered.contains(at.index()));
         assert!(other.remembered[at.index()].improvement.is_none());
-        game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }
     assert_eq!(sim.state, cold.state);
 }

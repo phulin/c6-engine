@@ -41,14 +41,13 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
             );
         }
     }
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 
 fn execute(sim: &mut Simulator, actor: PlayerId, cmd: Command) {
     let mut replay = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let active = sim.state().active_player();
     assert_eq!(
         sim.execute(actor, cmd.clone()).unwrap(),

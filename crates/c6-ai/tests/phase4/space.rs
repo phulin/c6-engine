@@ -158,8 +158,7 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
     let saved = serde_json::to_vec(sim.state()).unwrap();
     for mut host in [
         sim,
-        Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-            .with_runtime_verification(true),
+        Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap()),
     ] {
         assert!(lifecycle::evaluate_victory(host.state()).is_none());
         host.execute(A, Command::EndTurn).unwrap();
@@ -218,8 +217,7 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
     assert_eq!((speed(&sim, A), speed(&sim, B)), (1, 3));
     attack(&mut sim, attacker, 9);
     let snapshot = bincode::serialize(sim.state()).unwrap();
-    let mut sim = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
     sim.execute(
         A,
         Command::City(CityOrder::ResolveCapture {

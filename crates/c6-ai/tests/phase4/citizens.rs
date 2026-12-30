@@ -93,8 +93,7 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
             slots as i32 * per * (100 + pct) / 100
         );
         let data = serde_json::to_vec(sim.state()).unwrap();
-        let mut restored = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap())
-            .with_runtime_verification(true);
+        let mut restored = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap());
         assert_eq!(job(&restored, city, p), job(&sim, city, p));
         restored.execute(A, manage(city, p)).unwrap();
         assert_eq!(job(&restored, city, p).unwrap().locked, 0);
@@ -190,7 +189,7 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
         city,
         ProductionItem::RepairBuilding(BuildingKind::ResearchLab),
     );
-    let mut restored = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut restored = Simulator::from_snapshot(state);
     restored.execute(A, focus(city, Focus::Science)).unwrap();
     let lab = job(&restored, city, plot(4)).unwrap();
     assert_eq!((lab.capacity, lab.locked, lab.workers), (3, 0, 1));
@@ -516,7 +515,7 @@ fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
         for building in [BuildingKind::University, BuildingKind::Library] {
             w.pillage_building(city, building);
         }
-        let mut sim = Simulator::from_snapshot(saved).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(saved);
         assert!(job(&sim, city, p).is_none());
         assert!(sim.execute(B, manage(city, p)).is_err());
         let view = PlayerView::from_simulator(&sim, A).unwrap();

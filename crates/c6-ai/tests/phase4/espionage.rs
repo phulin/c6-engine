@@ -54,10 +54,7 @@ pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<Notice>) {
     espionage::settle(&mut w, A);
     let events = w.runtime_mut().take_notices();
     c6_sim::visibility::refresh_all(&mut w);
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        events,
-    )
+    (Simulator::from_snapshot(s), events)
 }
 
 pub(super) fn operate(mission: Mission) -> Command {
@@ -535,11 +532,7 @@ fn heist() -> (Simulator, CityId, CityId) {
             });
         }
     });
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        home,
-        city,
-    )
+    (Simulator::from_snapshot(s), home, city)
 }
 
 #[test]

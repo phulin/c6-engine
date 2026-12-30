@@ -168,7 +168,6 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         let mut replay = crate::MatchRunner::from_snapshot(
             bincode::deserialize(&bincode::serialize(&checkpoint).unwrap()).unwrap(),
             Vec::new(),
-            true,
         );
         let mut log = vec![];
         let mut upgrades = vec![];

@@ -22,7 +22,7 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
             u.movement = u.movement_start;
             u.acted_this_turn = false;
         });
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]

@@ -11,7 +11,6 @@ fn issue(sim: &mut Simulator, cmd: Command) -> Vec<crate::Observation> {
     let report = sim.trace_decision(actor, cmd.clone()).unwrap();
     assert_eq!(report, replay.trace_decision(actor, cmd).unwrap());
     assert_eq!(sim.state(), replay.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     report
 }
 

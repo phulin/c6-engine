@@ -210,7 +210,7 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
     grant_civic(&mut w, QIN, civic);
     grant_civic(&mut w, QIN, civic);
     assert_eq!(w.state().players().get(QIN).unwrap().era, Era::Ancient);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(ROME, crate::Command::EndTurn).unwrap();
     assert!(
         sim.state()

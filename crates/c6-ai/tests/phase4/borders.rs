@@ -307,7 +307,7 @@ fn overlapping_grants_expel_only_on_final_directional_expiry() {
         diplomacy::deals::settle(&mut w);
         assert_eq!(foreign(&s, u, B), turn < 12);
         assert_eq!(foreign(&s, v, A), turn < 15);
-        sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(s);
     }
 }
 

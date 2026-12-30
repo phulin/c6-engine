@@ -22,7 +22,7 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
                     .push((g, city, g.turns_to_establish() - u8::from(!established)));
             });
         }
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert!(
             sim.execute(
                 A,
@@ -44,7 +44,7 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
         }
         set(&mut sim, city, item);
         assert_eq!(balance(&sim, ResourceKind::Iron), (4, 0));
-        let mut training = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut training = Simulator::from_snapshot(sim.snapshot());
         credit(&mut training, city, 1);
         assert_eq!(balance(&training, ResourceKind::Iron), (0, 0));
         sim.execute(
@@ -136,7 +136,7 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 u.acted_this_turn = false;
             });
         }
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let infantry = economy::actions::prepare_upgrade(r, sim.state(), A, line).unwrap();
         assert_eq!(infantry.resource, None);
         let before = sim.state().players().get(A).unwrap().gold;

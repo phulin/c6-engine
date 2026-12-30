@@ -22,7 +22,7 @@ fn restore(s: &GameState) -> Simulator {
     let saved = serde_json::to_vec(s).unwrap();
     let restored = serde_json::from_slice(&saved).unwrap();
     assert_eq!(s, &restored);
-    Simulator::from_snapshot(restored).with_runtime_verification(true)
+    Simulator::from_snapshot(restored)
 }
 
 fn field() -> GameState {

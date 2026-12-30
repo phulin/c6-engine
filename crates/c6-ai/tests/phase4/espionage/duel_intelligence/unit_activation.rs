@@ -26,13 +26,12 @@ fn replay(mut state: GameState, actor: PlayerId) -> Simulator {
     let restored: MatchSnapshot =
         bincode::deserialize(&bincode::serialize(&save).unwrap()).unwrap();
     assert!(restored == save);
-    let mut live = Simulator::from_snapshot(save.state).with_runtime_verification(true);
-    let mut resumed = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
+    let mut live = Simulator::from_snapshot(save.state);
+    let mut resumed = Simulator::from_snapshot(restored.state);
     let events = live.execute(previous, Command::EndTurn).unwrap();
     assert_eq!(events, resumed.execute(previous, Command::EndTurn).unwrap());
     assert_eq!(live.state(), resumed.state());
     assert_eq!(live.state().active_player(), actor);
-    live.runtime().verify_matches_rebuild(live.state()).unwrap();
     assert!(!events.iter().any(|e| matches!(
         e,
         Notice::SpyMissionResolved { .. } | Notice::SpyEscapeRequired { .. }

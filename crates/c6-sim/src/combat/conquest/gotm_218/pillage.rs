@@ -244,7 +244,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
         w.edit_unit(id, |u| u.hp = hp);
         id
     });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let heal = |unit| Command::Movement(MovementOrder::FortifyUntilHealed { unit });
     sim.execute(a, heal(first)).unwrap();
     for seat in [a, b] {
@@ -254,7 +254,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
     let mut s = sim.snapshot();
     s.world_mut(&mut context)
         .edit_unit(second, |u| u.movement = Mp::ONE);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(a, heal(second)).unwrap();
     for seat in [a, b] {
         sim.execute(seat, Command::ForceEndTurn).unwrap();
@@ -269,7 +269,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
         assert_eq!(u.standing_order, StandingOrder::FortifyUntilHealed);
         assert!(!movement::orders::ready_to_move(sim.state(), a, id));
     }
-    let mut cancel = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cancel = Simulator::from_snapshot(sim.snapshot());
     cancel
         .execute(a, Command::Movement(MovementOrder::Cancel { unit: second }))
         .unwrap();

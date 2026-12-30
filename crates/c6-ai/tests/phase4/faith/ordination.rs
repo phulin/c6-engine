@@ -118,7 +118,7 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
             }
         }
         w.player_mut(A).unwrap().launched_inquisition = true;
-        let mut repaired = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut repaired = Simulator::from_snapshot(s);
         for k in [UnitKind::Apostle, guru, inquisitor, UnitKind::Missionary] {
             assert_eq!(
                 quote(&repaired, city, k).unwrap().plot,

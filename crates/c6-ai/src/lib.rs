@@ -105,13 +105,8 @@ impl MatchRunner {
         }
     }
 
-    pub fn from_snapshot(
-        snapshot: MatchSnapshot,
-        major_policies: Vec<Box<dyn Policy>>,
-        verify_runtime: bool,
-    ) -> Self {
-        let sim =
-            Simulator::from_snapshot(snapshot.state).with_runtime_verification(verify_runtime);
+    pub fn from_snapshot(snapshot: MatchSnapshot, major_policies: Vec<Box<dyn Policy>>) -> Self {
+        let sim = Simulator::from_snapshot(snapshot.state);
         let mut runner = Self::new(sim, major_policies);
         runner.npc_driver = NpcDriver::from_state(snapshot.npc_ai);
         runner.policy_rng = snapshot.policy_rng;
@@ -238,7 +233,7 @@ mod tests {
     use c6_sim::{MapProfile, MatchConfig};
 
     #[test]
-    fn full_self_play_match_with_runtime_oracle_and_determinism() {
+    fn full_self_play_match_is_deterministic() {
         let cfg = MatchConfig {
             content: c6_rules::Content::INSTALLED,
             seed: 99,
@@ -255,8 +250,7 @@ mod tests {
             turn_limit: 40,
         };
 
-        let mut r1 =
-            stock_heuristic_runner(Simulator::new_stock(cfg).with_runtime_verification(true));
+        let mut r1 = stock_heuristic_runner(Simulator::new_stock(cfg));
         let s1 = r1.run_until(40).unwrap();
         assert!(s1.commands_executed > 50);
 

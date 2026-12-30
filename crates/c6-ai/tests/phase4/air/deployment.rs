@@ -68,7 +68,7 @@ fn patrol_can_return_to_its_own_reserved_slot_and_ignores_other_layers() {
             u.movement = u.movement_start;
             u.acted_this_turn = false;
         });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()

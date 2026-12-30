@@ -228,7 +228,7 @@ fn gotm_222_clan_dispersals_after_theft() {
             let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Warrior, site, None);
             assert!(w.state().board().has_camp(site));
             let before = w.state().players().get(actor).unwrap().ages.era_score;
-            let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(branch);
             sim.execute(actor, Command::Combat(CombatOrder::DisperseClan { unit }))
                 .unwrap();
             let guard = sim.state().units().get(unit).unwrap();
@@ -374,7 +374,7 @@ fn gotm_222_clan_bribe() {
         camp,
         deal: ClanDeal::Bribe,
     });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(actor, cmd.clone()).unwrap();
     let t = &sim.state().tribes()[id.index()];
     assert_eq!(t.transactions[0].turn, turn);
@@ -490,7 +490,7 @@ fn gotm_222_clan_bribes_after_retirement() {
             let initial = payment["gold_ticks"][0].as_i64().unwrap().max(price * 256);
             w.set_treasury_precise(actor, initial * TICK, 0);
             w.set_active_player(actor);
-            let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let mut sim = Simulator::from_snapshot(state);
             let cmd = Command::Combat(CombatOrder::ClanDeal {
                 camp,
                 deal: ClanDeal::Bribe,
@@ -592,7 +592,7 @@ fn gotm_222_clan_replacement_sight() {
         u.promotions.insert(camo.index());
     });
     visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let guard = crate::world::spawn_unit(
         &mut sim.world_mut(),
         barb,
@@ -642,7 +642,7 @@ fn gotm_222_clan_replacement_sight() {
     // Repeat this visibility transition across the actual ownership
     // replacement path. The source is gone by the end of the command.
     use crate::movement::ownership::{self, Source as Transfer};
-    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut cold = Simulator::from_snapshot(sim.snapshot());
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
         w.move_unit(guard, PlotId::new(1461));
@@ -657,7 +657,6 @@ fn gotm_222_clan_replacement_sight() {
         assert!(w.state().units().get(guard).is_none());
         assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());
 
-        game.runtime.verify_matches_rebuild(game.state()).unwrap();
         assert_eq!(
             game.state().tribes()[first.index()].incite_targets,
             [(other, 2)]

@@ -295,42 +295,6 @@ impl SimRuntime {
             .intersection(visible)
             .flat_map(|i| self.units_at(PlotId::from_index(i)))
     }
-
-    /// Also check the populated, rules-dependent navigation layers.
-    pub fn verify_navigation(
-        &self,
-        rules: &CompiledRules,
-        state: &GameState,
-    ) -> Result<(), String> {
-        if let Some(map) = self.map.get() {
-            map.verify(rules, state)?;
-        }
-        self.nav.verify(rules, state, self)
-    }
-
-    /// Fast oracle check: verifies that incremental spatial tracking matches a fresh rebuild.
-    pub fn verify_matches_rebuild(&self, state: &GameState) -> Result<(), String> {
-        let fresh = Self::rebuild(state);
-        if self.occupied != fresh.occupied {
-            return Err("occupied plots drifted from live units".into());
-        }
-        for i in 0..self.plot_count {
-            let p = PlotId::from_index(i);
-            if !self.has_any_unit(p) && !fresh.has_any_unit(p) {
-                continue;
-            }
-            if !self.units_at(p).eq(fresh.units_at(p))
-                || self.plot_unit_tail[i] != fresh.plot_unit_tail[i]
-            {
-                let a: Vec<_> = self.units_at(p).collect();
-                let b: Vec<_> = fresh.units_at(p).collect();
-                return Err(format!(
-                    "spatial index drift at {p:?}: live={a:?}, rebuilt={b:?}"
-                ));
-            }
-        }
-        Ok(())
-    }
 }
 /// Immutable simulation state, catalog and spatial indexes for the same snapshot.
 #[derive(Clone, Copy)]

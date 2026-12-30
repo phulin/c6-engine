@@ -49,15 +49,12 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.congress_mut().next_session = 330;
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
-    (
-        Simulator::from_snapshot(s).with_runtime_verification(true),
-        data,
-    )
+    (Simulator::from_snapshot(s), data)
 }
 
 fn checkpoint(sim: &Simulator) -> Simulator {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
 }
 
 fn plane(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, base: Base) -> UnitId {

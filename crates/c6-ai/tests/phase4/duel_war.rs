@@ -50,7 +50,7 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     c6_sim::visibility::refresh_all(
         &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
     );
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     attack(&mut sim, unit, 8);
     sim.execute(
         A,
@@ -155,7 +155,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     w.edit_unit(visitor, |u| u.standing_order = StandingOrder::Sleep);
     w.set_active_player(B);
     w.set_turn(3);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(B, Command::Diplomacy(Denounce { target: A }))
         .unwrap();
     sim.execute(
@@ -204,7 +204,7 @@ fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
     let mut w = state.world_mut(&mut context);
     w.change_weariness(A, C, 2050);
     let visitor = spawn(&mut w, A, UnitKind::Warrior, 7);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let send = Command::Diplomacy(SendEnvoy { city_state: C });
     sim.execute(A, send.clone()).unwrap();
     assert_eq!(sim.state().suzerain(C), None);

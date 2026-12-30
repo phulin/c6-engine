@@ -80,7 +80,7 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
                 7,
             )
         });
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         sim.execute(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
         assert!(!view(&sim).can_cancel(unit));

@@ -253,7 +253,7 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
             .player_mut(A)
             .unwrap()
             .set_faith(price);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()

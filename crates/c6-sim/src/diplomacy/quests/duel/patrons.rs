@@ -164,7 +164,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     crate::visibility::refresh_all(&mut w);
     w.set_active_player(CHINA);
     let execute = |state| {
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(
             CHINA,
             Command::Diplomacy(DiplomacyOrder::SendEnvoy {

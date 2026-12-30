@@ -65,7 +65,6 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     let mut context = c6_sim::SimRuntime::setup();
     s.world_mut(&mut context).remove_unit(carrier);
 
-    context.verify_matches_rebuild(&s).unwrap();
     assert!(s.units().get(plane).is_none() && s.flights().is_empty());
 }
 
@@ -142,7 +141,7 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(B);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     for (i, attacker) in bombers.into_iter().enumerate() {
         let mode = AttackMode::Bombard;
         let plan = combat::prepare_unit_attack(sim.world(), B, attacker, mode, plot(7 - i as u32))

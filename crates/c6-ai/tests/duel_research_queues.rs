@@ -22,7 +22,6 @@ fn duel() -> Simulator {
         },
     )
     .unwrap()
-    .with_runtime_verification(true)
 }
 fn tech(mode: ResearchMode, selection: ResearchSelection<TechKind>) -> Command {
     Command::Progression(QueueTech { selection, mode })
@@ -87,8 +86,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     );
     let mut replay = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let orders = [
         tech(Prepend, Single(TechKind::Mining)),
         tech(Append, Path(vec![TechKind::Pottery, TechKind::Irrigation])),
@@ -152,7 +150,7 @@ fn scalar_and_path_changes_preserve_partial_progress() {
         .set_current_tech(Some(TechKind::Pottery));
     progression::credit_science(&mut w, A, 137);
     progression::credit_culture(&mut w, A, 149);
-    s = Simulator::from_snapshot(state).with_runtime_verification(true);
+    s = Simulator::from_snapshot(state);
     let mut run = |cmd| {
         s.execute(A, cmd).unwrap();
     };
@@ -307,9 +305,8 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     p.set_science_overflow(2500);
     p.set_culture_overflow(2000);
     let mut replay =
-        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
-            .with_runtime_verification(true);
-    let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
+        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
+    let mut live = Simulator::from_snapshot(s);
     let mut events = Vec::new();
     for _ in 0..10 {
         let actor = live.state().active_player();

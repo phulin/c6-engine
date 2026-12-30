@@ -123,7 +123,7 @@ fn field_attack_beyond_home_ring_follows_suzerain_and_stops_on_allegiance_change
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(C);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let mut ai = NpcDriver::new();
         let issued = replay(&mut sim, &mut ai, C);
         assert_eq!(defenders(&ai), [defender]);

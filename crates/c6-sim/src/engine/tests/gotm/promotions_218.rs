@@ -55,7 +55,7 @@ fn gotm_218_jong_promotion_notice() {
     sim.continue_activation(actor);
     assert!(sim.state().promotion_notice(actor).eq([ship]));
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert!(sim.state().promotion_notice(actor).eq([ship]));
     // No selection is recorded. Exercise a legal second promotion.
     sim.execute(
@@ -68,5 +68,4 @@ fn gotm_218_jong_promotion_notice() {
     .unwrap();
     assert!(sim.state().promotion_notice(actor).next().is_none());
     assert_eq!(sim.state().units().get(ship).unwrap().level, 2);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

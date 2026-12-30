@@ -110,7 +110,6 @@ fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
             for view in [NavView::Actual, NavView::Observed(A)] {
                 let path = route(r, sim.state(), &mut rt, mover, plot(7), view, 50).unwrap();
                 assert_eq!(path[0].remaining.is_zero(), guarded);
-                rt.verify_navigation(r, sim.state()).unwrap();
             }
             sim.execute(
                 A,

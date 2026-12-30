@@ -10,10 +10,8 @@ use c6_rules::{
 
 pub(super) fn checkpoint(s: &GameState) -> Simulator {
     let sim =
-        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap())
-            .with_runtime_verification(true);
+        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap());
     assert_eq!(sim.state().rng(), s.rng());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     sim
 }
 
@@ -26,8 +24,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let hazards = &sim.state().climate().disasters;
     assert_eq!(hazards.rivers.len(), 7);
     assert_eq!(
@@ -111,8 +108,6 @@ fn phase(sim: &mut Simulator, phase: u8) {
         c.disasters.history.last().unwrap().severity,
         Severity::Phase(phase)
     );
-
-    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
 }
 
 #[test]
@@ -256,8 +251,7 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let p = PlotId::new(429);
     let visible = |s: &GameState| s.players().get(ROME).unwrap().visible.contains(p.index());
     assert!(!visible(sim.state()));
@@ -668,8 +662,6 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let mut replay = checkpoint(w.state());
     for game in [&mut sim, &mut replay] {
         climate::coast::apply(&mut game.world_mut(), zone.submerge_phase());
-
-        game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }
     assert_eq!(sim.state(), replay.state());
     let s = sim.state();

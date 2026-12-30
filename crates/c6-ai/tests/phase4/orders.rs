@@ -19,7 +19,6 @@ fn view(s: &Simulator) -> PlayerView<'_> {
 }
 fn restore(s: &Simulator) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 fn next(s: &mut Simulator) {
     for p in [A, B] {
@@ -242,7 +241,7 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let mut w = state.world_mut(&mut context);
     w.edit_unit(unit, |u| u.hp = 99);
     let builder = spawn(&mut w, A, UnitKind::Builder, 5);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let v = view(&sim);
     assert!(v.can_heal(unit) && !v.can_sleep(unit));
     assert!(!v.can_heal(builder) && !v.can_fortify(builder) && v.can_sleep(builder));
@@ -355,7 +354,7 @@ fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
             u.movement = MovementPoints::ZERO;
             u.eligible_to_heal = false;
         });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(view(&sim).can_wake(unit));
     next(&mut sim);

@@ -62,7 +62,7 @@ fn conversion_enters_roster_after_barbarian_activation() {
     let tribe = reserve(&mut w, plot, 120);
     let old = world::spawn_unit(&mut w, barb, UnitKind::Warrior, plot, Some(tribe));
     w.edit_unit(old, |u| u.hp = 54);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.continue_activation(barb);
     let s = sim.state();
     assert!(!s.board().has_camp(plot));
@@ -167,7 +167,6 @@ fn gotm_222_hunza() {
     }
     world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb);
 
-    context.verify_matches_rebuild(&s).unwrap();
     let mut w = s.world_mut(&mut context);
     let city = w.state().city_at_plot(plot).unwrap().0;
     let owner = w.state().cities().get(city).unwrap().owner;

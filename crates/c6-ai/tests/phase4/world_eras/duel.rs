@@ -202,7 +202,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
-    let mut sim = reload(&state).with_runtime_verification(true);
+    let mut sim = reload(&state);
     sim.execute(seat, Command::EndTurn).unwrap();
 
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
@@ -235,7 +235,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.set_active_player(seat);
     w.schedule_era_transition(121);
     w.edit_age(A, |a| a.era_score = 33);
-    let mut sim = reload(&s).with_runtime_verification(true);
+    let mut sim = reload(&s);
     sim.execute(seat, Command::EndTurn).unwrap();
 
     assert!(sim.state().players().get(A).unwrap().has_policy(card));
@@ -261,7 +261,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.set_active_player(seat);
     w.set_turn(180);
     w.schedule_era_transition(181);
-    let mut next = reload(&state).with_runtime_verification(true);
+    let mut next = reload(&state);
     let report = next.trace_decision(seat, Command::EndTurn).unwrap();
     assert_eq!(
         report,
@@ -300,7 +300,7 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
             a.dedications.insert(Dedication::SkyAndStars as usize);
         });
         w.edit_age(B, |a| a.age = Age::Dark);
-        let mut sim = reload(&s).with_runtime_verification(true);
+        let mut sim = reload(&s);
         let events = sim.trace_decision(seat, Command::EndTurn).unwrap();
         assert!(sim.state().victory().is_some(), "{events:?}");
 

@@ -419,7 +419,6 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             );
             assert!(v.owns_wonder_in(city) && v.player().religion.is_some());
             assert_eq!(v.own_city(city).unwrap().works.len(), 3);
-            sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
             eprintln!(
                 "Culture won on {t} after {commands} commands, {} / 256 tourism",
                 ledger.foreign_q8

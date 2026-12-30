@@ -172,8 +172,7 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
             unit
         });
         let bytes = bincode::serialize(game.state()).unwrap();
-        let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-            .with_runtime_verification(true);
+        let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
         let new = upgrade(&mut game, old);
         assert_eq!(upgrade(&mut replay, old), new);
         assert_eq!(game.state(), replay.state());

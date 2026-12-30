@@ -200,8 +200,7 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
     assert!(p.has_tech(techs[0]));
     let known = p.techs;
     let save = serde_json::to_vec(sim.state()).unwrap();
-    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
     sim.execute(A, build(second, Nalanda)).unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().techs, known);
 }

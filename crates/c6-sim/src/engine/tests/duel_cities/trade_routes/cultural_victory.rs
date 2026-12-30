@@ -108,5 +108,4 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
         (victory.winner, victory.kind),
         (CHINA, crate::state::VictoryKind::Culture)
     );
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

@@ -12,7 +12,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     assert_eq!(s, &state);
     let mut context = crate::SimRuntime::setup();
     visibility::refresh_all(&mut state.world_with_rules(stock_rules(), &mut context));
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 type Fixture = (Simulator, CityId, [ProductionItem; 2], [UnitId; 2]);
 fn stage() -> Fixture {

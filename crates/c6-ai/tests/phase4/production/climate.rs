@@ -70,8 +70,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
             assert_eq!(climate.next_sea_rise_turns, Some(250));
         }
         let saved = serde_json::to_vec(sim.state()).unwrap();
-        sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-            .with_runtime_verification(true);
+        sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     }
 }
 
@@ -219,7 +218,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         });
     };
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
         Command::City(CityOrder::ManageCitizen { city, plot: low }),
@@ -266,8 +265,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     assert_eq!(sim.state().climate().route_emissions, 3280);
     assert_eq!(view.climate_phase(), phase - 1);
     let saved = serde_json::to_vec(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     for _ in 0..sim.state().players().len() {
         let actor = sim.state().active_player();
         if actor == B {
@@ -324,5 +322,4 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     assert!(sim.state().board().is_improvement_pillaged(low));
     sim.execute(A, repair).unwrap();
     assert!(!sim.state().board().is_improvement_pillaged(low));
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }

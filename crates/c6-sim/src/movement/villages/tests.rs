@@ -184,7 +184,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     *w.gameplay_rng() = rng;
     rng.below(3600);
     rng.below(55);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let report = sim
         .execute(
             ACTOR,
@@ -410,7 +410,7 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
         let enemy = spawn_unit(&mut w, MINOR, victim, HUT, None);
         w.edit_unit(enemy, |u| u.hp = 1);
         crate::visibility::refresh_all(&mut w);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         sim.execute(
             ACTOR,
             Command::Combat(CombatOrder::Attack {

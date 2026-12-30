@@ -3,7 +3,6 @@ use c6_core::UnitKind;
 
 fn reload(s: &GameState) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 #[test]

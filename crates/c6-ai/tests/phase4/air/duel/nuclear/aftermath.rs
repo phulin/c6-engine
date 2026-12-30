@@ -169,7 +169,7 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
     let mut w = state.world_mut(&mut context);
     let cleaner = spawn_at(&mut w, A, UnitKind::Builder, strike.target);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut replay = checkpoint(&sim);
     let action = c6_sim::BuilderAction::CleanFallout;
     let clean = Command::Unit(c6_sim::UnitOrder::BuilderAction {

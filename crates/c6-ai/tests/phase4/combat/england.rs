@@ -88,7 +88,7 @@ fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll
         *state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .gameplay_rng() = seed;
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert_eq!(
             preview(&sim, a),
             Some(CapturePreview {
@@ -133,7 +133,7 @@ fn surviving_nau_charges_transfer_to_the_new_prize_without_its_owner_unlock() {
     let mut s = sim.snapshot();
     *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
         capture_seed(AttackMode::Ranged, 50);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, fire(a)).unwrap();
     let s = sim.state();
     assert!(s.units().get(b).is_none());

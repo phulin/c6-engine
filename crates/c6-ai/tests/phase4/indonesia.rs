@@ -417,7 +417,7 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
         }
     }
     let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert!(sim.state().units().get(charge).unwrap().movement.is_zero());
     sim.execute(
         A,
@@ -596,7 +596,7 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
     let mut w = state.world_mut(&mut context);
     w.remove_unit(second);
     assert!(w.state().promotion_notice(A).eq([first]));
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     let dismiss = Command::Unit(UnitOrder::DismissPromotionNotice);
     sim.execute(A, dismiss.clone()).unwrap();
     assert!(sim.validate(A, &dismiss).is_err());
@@ -655,7 +655,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
     assert!(w.state().promotion_notice(A).eq([new]));
     w.dismiss_promotion_notice(A);
     w.edit_unit(new, |u| u.movement = MovementPoints::ONE);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
         Command::Unit(UnitOrder::MergeUnits {

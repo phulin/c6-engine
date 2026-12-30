@@ -8,8 +8,7 @@ fn view(s: &Simulator) -> PlayerView<'_> {
 fn issue(s: &mut Simulator, order: ProgressionOrder) {
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let command = Command::Progression(order);
     let report = s.execute(A, command.clone()).unwrap();
     assert_eq!(report, restored.execute(A, command).unwrap());
@@ -124,7 +123,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     for _ in 0..5 {
         state.world_mut(&mut context).advance_governors(A);
     }
-    let mut s = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut s = Simulator::from_snapshot(state);
     assert_eq!(totals(&s), (base_h, base_a));
     issue(
         &mut s,
@@ -150,7 +149,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     for _ in 0..2 {
         state.world_mut(&mut context).advance_governors(A);
     }
-    let mut s = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut s = Simulator::from_snapshot(state);
     assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(2));
     issue(&mut s, assign(city));
     assert_eq!(totals(&s), (base_h, base_a));

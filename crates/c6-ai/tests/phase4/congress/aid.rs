@@ -37,7 +37,7 @@ pub(super) fn branch(
     let mut w = state.world_mut(&mut context);
     w.set_active_player(id);
     setup(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 pub(super) fn step(sim: &Simulator, turn: u32) -> Simulator {
@@ -161,7 +161,7 @@ fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on
         before - 10
     );
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     assert_eq!(sim.state().active_player(), B);
     assert!(sim.execute(B, ballot(false, 1)).is_err());
     sim.execute(B, ballot(true, 1)).unwrap();

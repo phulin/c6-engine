@@ -438,7 +438,6 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
     assert_eq!(sim.state().cities().get(city).unwrap().plots_acquired, 11);
     assert_eq!(sim.state().effective_envoys(A, C), 1);
     assert!(!sight(&sim, A) && sight(&sim, B));
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

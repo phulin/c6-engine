@@ -166,7 +166,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
             .player_mut(A)
             .unwrap()
             .set_gold(price);
-        sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(state);
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()

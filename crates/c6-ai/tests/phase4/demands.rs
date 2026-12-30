@@ -21,7 +21,7 @@ fn grant(s: &Simulator, actor: PlayerId, edit: impl FnOnce(&mut WorldMut<'_>)) -
     let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     edit(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 fn reject(sim: &mut Simulator, actor: PlayerId, cmd: Command) {
     let old = sim.snapshot();

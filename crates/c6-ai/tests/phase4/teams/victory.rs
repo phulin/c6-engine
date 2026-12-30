@@ -4,7 +4,7 @@ use c6_sim::state::{Phase, VictoryOptions};
 
 fn restore(sim: &Simulator) -> Simulator {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         .tourism
         .from[B.index()]
     .visitors = 3;
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), d);
     assert!(sim.state().victory().is_none());
@@ -394,7 +394,7 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
         &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
         B,
     );
-    sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(s);
     attack(&mut sim, unit, 8);
     let s = sim.snapshot();
     assert_eq!(s.pending_capture().unwrap().city, b);
@@ -402,7 +402,7 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
     let claim = s.pending_victory().unwrap();
     assert_eq!((claim.winner, claim.kind), (B, VictoryKind::Religion));
     assert!(s.victory().is_none() && lifecycle::evaluate_victory(&s).is_none());
-    let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let sim = Simulator::from_snapshot(s);
     for mut live in [restore(&sim), sim] {
         live.execute(
             A,

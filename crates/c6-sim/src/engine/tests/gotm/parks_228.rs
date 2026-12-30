@@ -210,7 +210,7 @@ fn final_map(d: &Value) -> GameState {
             tile,
             None,
         );
-        let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_scenario(state);
         sim.execute(
             actor,
             Command::Culture(CultureOrder::CreatePark { naturalist, north }),

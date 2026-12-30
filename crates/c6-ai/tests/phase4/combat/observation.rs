@@ -67,8 +67,7 @@ fn duel_drone_moves_into_position_before_a_veteran_shot_and_replay() {
         100,
     );
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     assert_eq!(
         sim.execute(A, fire(gun, to)).unwrap(),
         replay.execute(A, fire(gun, to)).unwrap()
@@ -359,7 +358,7 @@ fn escort_changes_sample_live_allowances_and_preserve_the_original_groups_moved_
         );
     }
     sim.execute(A, step(convoy, 3)).unwrap();
-    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
     // The old formation retains its flag. The departing balloon forms a
     // new one at full allowance and can take the expensive first step.
     sim.execute(A, Command::Movement(BreakEscort { unit: charge }))

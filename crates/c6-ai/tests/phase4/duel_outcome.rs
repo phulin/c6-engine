@@ -36,7 +36,7 @@ fn duel() -> GameState {
 
 fn restore(s: &GameState) -> Simulator {
     let bytes = bincode::serialize(s).unwrap();
-    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
 }
 
 fn ballot(target: Target, support: bool) -> Command {

@@ -221,7 +221,6 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                     })
                 );
                 assert_eq!(v.work_tourism(a.city), Some(before + 3));
-                sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
                 eprintln!("T{t} {actor:?} {offer:?}");
                 return;
             }

@@ -5,7 +5,6 @@ fn reload(sim: &Simulator) -> Simulator {
     Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
     )
-    .with_runtime_verification(true)
 }
 
 fn enter(unit: UnitId, attack: bool) -> Command {

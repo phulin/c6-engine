@@ -613,7 +613,7 @@ fn shared_alliance_sight_awards_a_new_continent_once() {
         Age::Normal,
         &[HicSuntDracones],
     );
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     sim.execute(C, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

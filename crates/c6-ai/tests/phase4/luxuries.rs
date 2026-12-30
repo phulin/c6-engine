@@ -104,8 +104,7 @@ fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_bounda
             .is_err()
     );
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     for t in 2..=31 {
         sim = boundary(&sim, t);
         assert_eq!(

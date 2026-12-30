@@ -17,8 +17,7 @@ fn step(unit: UnitId, to: PlotId) -> Command {
 }
 fn replay(sim: &mut Simulator, command: Command) {
     let bytes = bincode::serialize(sim.state()).unwrap();
-    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
+    let mut copy = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
     assert_eq!(
         sim.execute(A, command.clone()).unwrap(),
         copy.execute(A, command).unwrap()

@@ -302,7 +302,7 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     w.set_active_player(B);
     let id = w.state().board().district(plot(10)).unwrap();
     w.edit_district(id, |d| d.hp -= 1);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     assert!(
         !PlayerView::from_simulator(&sim, B)
             .unwrap()

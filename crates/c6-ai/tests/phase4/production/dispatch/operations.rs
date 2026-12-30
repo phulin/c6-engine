@@ -322,7 +322,7 @@ fn rome() -> (GameState, CityId) {
         },
     );
     w.edit_city(city, |c| c.production_overflow = 30000);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     for kind in [BuildingKind::Workshop, BuildingKind::Factory] {
         sim.execute(
             A,
@@ -351,9 +351,8 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
             Building(BuildingKind::CoalPowerPlant)
         };
         let saved = bincode::serialize(&state).unwrap();
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-        let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
-            .with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
+        let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
         let mut rng = sim.state().rng().policy;
         let mut npc = NpcDriver::new();
         let mut policies = [HeuristicPolicy::new(), HeuristicPolicy::new()];
@@ -461,7 +460,7 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(B);
-    let mut game = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut game = Simulator::from_snapshot(s);
     game.execute(B, Command::EndTurn).unwrap();
     let v = PlayerView::from_simulator(&game, A).unwrap();
     assert_eq!(v.player().power_fuel, expected.fuel);

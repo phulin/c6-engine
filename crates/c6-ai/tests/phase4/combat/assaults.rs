@@ -50,7 +50,7 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
             n + 1
         );
         let s = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(s);
         sim.execute(A, fort_shot.clone()).unwrap();
     }
     for shot in [&city_shot, &fort_shot] {
@@ -282,8 +282,7 @@ fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
         )
         .unwrap();
         let saved = bincode::serialize(sim.state()).unwrap();
-        let sim = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
-            .with_runtime_verification(true);
+        let sim = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         for ((site, _), expected) in sites.into_iter().zip(forecasts) {
             assert_eq!(v.forecast_strike(site, guard), Some(expected));

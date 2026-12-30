@@ -50,7 +50,7 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,
         AttackMove {
@@ -82,7 +82,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
-    let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut game = Simulator::from_snapshot(state);
     let destination = plot(10);
     let v = view(&game);
     assert!(!v.is_visible(destination));
@@ -188,7 +188,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
-    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,
         AttackMove {
@@ -203,7 +203,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     w.move_unit(enemy, plot(7));
     let replacement = spawn(&mut w, B, UnitKind::Swordsman, 6);
     c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let mut branch = restore(&sim);
     for sim in [&mut sim, &mut branch] {
         sim.execute(B, Command::EndTurn).unwrap();

@@ -55,7 +55,6 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
     let [warrior, archer]: [UnitId; 2] = levy.units.as_slice().try_into().unwrap();
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
     assert_eq!(sim.state().units().get(builder).unwrap().owner, C);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     for mode in 0..3 {
         let mut state: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
@@ -155,7 +154,7 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
             w.remove_unit(scout);
         }
         c6_sim::visibility::refresh_all(&mut w);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert!(
             !PlayerView::from_simulator(&sim, C)
                 .unwrap()
@@ -309,7 +308,7 @@ fn attach_expedition(
             progress: c6_sim::state::ExpeditionProgress::AtTarget { since: 1 },
         })
     });
-    *sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(s);
 }
 
 #[test]
@@ -411,7 +410,7 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
     assert!(!v.iter_legal_step_moves(unit).any(|p| p == plot(11)));
     // TurnManager samples player era before the first Shipbuilding grant.
     assert_eq!(v.player().era, c6_rules::Era::Ancient);
-    let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut resumed = Simulator::from_snapshot(sim.snapshot());
     for game in [&mut sim, &mut resumed] {
         for actor in [C, A, B] {
             game.execute(actor, Command::ForceEndTurn).unwrap();

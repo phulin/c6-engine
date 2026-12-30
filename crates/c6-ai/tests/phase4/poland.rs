@@ -498,7 +498,7 @@ fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_improvement_pillaged(plot(6), pillaged);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit {

@@ -233,7 +233,7 @@ fn transferring_general_refreshes_the_guard_with_a_nearby_convoy() {
     sim.execute(A, step(convoy, 4)).unwrap();
     assert!(!sim.state().units().get(guard).unwrap().has_moved);
     sim.execute(A, transfer(general, 12)).unwrap();
-    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
     let u = sim.state().units().get(guard).unwrap();
     assert!(u.has_moved);
     assert_eq!(u.movement, MovementPoints::from_whole(2));

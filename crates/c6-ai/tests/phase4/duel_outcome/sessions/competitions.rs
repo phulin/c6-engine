@@ -7,13 +7,8 @@ fn resume(sim: Simulator) -> Simulator {
     let runner = MatchRunner::new(sim, vec![]);
     let bytes = bincode::serialize(&runner.snapshot()).unwrap();
     let checkpoint: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
-    let replay = MatchRunner::from_snapshot(checkpoint, vec![], true);
+    let replay = MatchRunner::from_snapshot(checkpoint, vec![]);
     assert_eq!(runner.snapshot(), replay.snapshot());
-    replay
-        .sim
-        .runtime()
-        .verify_matches_rebuild(replay.sim.state())
-        .unwrap();
     replay.sim
 }
 

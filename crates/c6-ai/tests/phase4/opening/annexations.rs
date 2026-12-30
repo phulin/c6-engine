@@ -122,8 +122,7 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
         .set_active_player(B);
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(),
-    )
-    .with_runtime_verification(true);
+    );
     let view = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(view.legal_step_moves(ship).contains(&plot(6)));
     assert!(

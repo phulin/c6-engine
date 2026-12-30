@@ -26,7 +26,6 @@ fn record(
 
 fn restored(s: GameState) -> Simulator {
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
-        .with_runtime_verification(true)
 }
 
 fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<Notice>) {

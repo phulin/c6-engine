@@ -503,7 +503,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
             turn: 199,
             recipient: Some((actor, officer)),
         });
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     let s = sim.state();
     for (slot, id, maximum) in [
         (1, convoy, 6),
@@ -580,7 +580,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         w.edit_unit(gun, |u| u.formation = Single);
         w.link_escort(gun, convoy);
         assert!(!w.state().units().get(convoy).unwrap().has_moved);
-        let mut trial = Simulator::from_snapshot(branch).with_runtime_verification(true);
+        let mut trial = Simulator::from_snapshot(branch);
         trial
             .execute(
                 actor,
@@ -608,7 +608,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         }),
     )
     .unwrap();
-    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
     for id in [gun, convoy] {
         assert!(sim.state().units().get(id).unwrap().has_moved);
     }
@@ -665,7 +665,7 @@ fn gotm_222_cavalry_replacement_movement() {
     p.set_gold(100000);
     let order = economy::actions::prepare_upgrade(r, w.state(), actor, old).unwrap();
     let id = economy::actions::apply_upgrade(&mut w, actor, order);
-    let s = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let s = Simulator::from_snapshot(state);
     let u = s.state().units().get(id).unwrap();
     assert_eq!(u.kind, cavalry.kind);
     assert_eq!(u.formation, Single);

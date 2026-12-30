@@ -40,8 +40,7 @@ pub(super) fn veteran(w: &mut WorldMut<'_>, id: UnitId, path: &[&str]) {
 
 fn restore(s: &GameState) -> Simulator {
     let saved = bincode::serialize(s).unwrap();
-    let sim = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
-        .with_runtime_verification(true);
+    let sim = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     assert_eq!(sim.state(), s);
     sim
 }

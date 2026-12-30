@@ -212,7 +212,6 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             let mut runner = MatchRunner::from_snapshot(
                 bincode::deserialize(&bytes).unwrap(),
                 vec![Box::new(Capital), Box::new(Capital)],
-                false,
             );
             assert_eq!(runner.run_until(499).unwrap().commands_executed, 0);
             let end = runner
@@ -307,7 +306,6 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             policy_rng: rng,
         },
         vec![Box::new(Capital), Box::new(Capital)],
-        false,
     );
     runner.run_until(501).unwrap();
     assert_eq!(runner.sim.state().turn(), 502);

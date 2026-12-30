@@ -21,7 +21,7 @@ fn rolls(sim: &mut Simulator, wanted: &[u32]) {
             wanted.iter().all(|n| stream.below(12) == *n)
         })
         .unwrap();
-    *sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    *sim = Simulator::from_snapshot(state);
 }
 
 fn strike(attacker: UnitId, mode: AttackMode) -> Command {
@@ -146,7 +146,7 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         );
         assert!(u.movement.is_zero() && !u.can_promote());
         assert!(sim.validate(A, &cmd).is_err());
-        let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut restored = Simulator::from_snapshot(sim.snapshot());
         restored.execute(A, Command::EndTurn).unwrap();
         crate::finish_recovery_round(&mut restored);
         assert_eq!(restored.state().units().get(a).unwrap().hp, end_hp);
@@ -273,7 +273,7 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
         (plot(7), MovementPoints::ONE, 1, 0)
     );
     assert!(v.can_attack(a, Melee, plot(8)) && v.can_heal(a));
-    let mut second = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut second = Simulator::from_snapshot(sim.snapshot());
     attack(&mut second, a, 8);
     assert_eq!(second.state().units().get(a).unwrap().attacks_remaining, 0);
     assert!(second.validate(A, &strike(a, Melee)).is_err());

@@ -211,7 +211,7 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
     );
     for (mode, x) in [(AttackMode::Melee, 8), (AttackMode::Ranged, 9)] {
         assert!(view.can_attack(attacker, mode, plot(x)));
-        let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(sim.snapshot());
         sim.execute(
             A,
             Command::Combat(CombatOrder::Attack {

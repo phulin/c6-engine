@@ -87,7 +87,7 @@ fn gotm_222_final_builder_operations() {
             u.movement = moves;
             u.movement_start = moves;
         });
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         let cmd = Command::Unit(UnitOrder::ImproveTile {
             builder,
             improvement,
@@ -180,7 +180,7 @@ fn gotm_222_final_builder_captures() {
         w.edit_unit(old, |u| u.charges = charges);
         let guard = spawn_unit(&mut w, actor, UnitKind::Warrior, plot, None);
         let id = movement::capture::replace(&mut w, guard, old).unwrap();
-        let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let sim = Simulator::from_snapshot(state);
         let s = sim.state();
         let u = s.units().get(id).unwrap();
         assert_eq!(s.captured_from(id), Some(previous));

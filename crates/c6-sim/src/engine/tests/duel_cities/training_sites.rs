@@ -15,7 +15,6 @@ fn checkpoint(mut s: GameState) -> Simulator {
     );
     let bytes = serde_json::to_vec(&s).unwrap();
     Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
-        .with_runtime_verification(true)
 }
 
 fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) {

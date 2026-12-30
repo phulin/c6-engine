@@ -255,7 +255,6 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
             Box::new(HeuristicPolicy::new()),
             Box::new(HeuristicPolicy::new()),
         ],
-        false,
     );
     let mut orders = expected.into_iter();
     replay

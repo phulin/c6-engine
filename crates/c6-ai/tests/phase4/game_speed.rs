@@ -182,7 +182,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             .player_mut(A)
             .unwrap()
             .set_gold(expected * 100);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, change).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.gold, 0);

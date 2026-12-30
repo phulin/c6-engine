@@ -127,7 +127,7 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
             u.movement = MovementPoints::ONE;
             u.acted_this_turn = false;
         });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: primary }))
         .unwrap();
     assert_eq!(sim.state().unit_grants(primary), Default::default());

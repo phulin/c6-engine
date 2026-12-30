@@ -338,6 +338,6 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
     assert_eq!(s.unit_name(id), None);
     assert_eq!(s.unit_grants(returned), Default::default());
     assert!(s.diplomacy().levies().is_empty());
-    let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let sim = Simulator::from_snapshot(s);
     assert!(checkpoint(&sim).state() == sim.state());
 }

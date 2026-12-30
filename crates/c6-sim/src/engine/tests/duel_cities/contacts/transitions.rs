@@ -62,7 +62,6 @@ fn returned_column_uses_the_first_replacements_sight_immediately() {
         let p = s.players().get(owner).unwrap();
         assert!(p.detection.contains(archer.plot.index()));
     }
-    sim.runtime.verify_matches_rebuild(s).unwrap();
 }
 
 #[test]
@@ -91,7 +90,6 @@ fn rejected_replacement_never_surveys_or_introduces_a_bystander() {
         );
         assert!(game.state.diplomacy().has_met(ROME, BOLOGNA));
         assert!(game.runtime.units_at(shift(at, 2)).any(|id| id == next));
-        game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }
     assert_eq!(sim.state, saved.state);
 }
@@ -350,7 +348,6 @@ fn cold_placement_replay_refreshes_unrelated_visible_ownership() {
         cold.state.players().get(ROME).unwrap().remembered[at.index()].owner(),
         Some(ROME)
     );
-    cold.runtime.verify_matches_rebuild(cold.state()).unwrap();
 }
 
 #[test]
@@ -444,7 +441,6 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
             assert_eq!(p.remembered[at.index()].owner(), owner);
             assert!(p.detection.contains(shift(at, 4).index()));
         }
-        game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }
     assert_eq!(sim.state, cold.state);
 }

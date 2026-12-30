@@ -133,7 +133,8 @@ impl LiveMap {
         }
     }
 
-    pub fn verify(&self, r: &CompiledRules, s: &GameState) -> Result<(), String> {
+    #[cfg(test)]
+    fn verify(&self, r: &CompiledRules, s: &GameState) -> Result<(), String> {
         let fresh = Self::build(r, s);
         for i in 0..fresh.tiles.len() {
             if self.tiles[i] != fresh.tiles[i] || self.sites[i] != fresh.sites[i] {

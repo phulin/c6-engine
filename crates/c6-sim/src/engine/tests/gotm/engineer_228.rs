@@ -46,7 +46,7 @@ fn gotm_228_engineer_path() {
         PlotId::new(num(&d["alerts"][2]["plot"])),
         None,
     );
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     visibility::refresh_all(&mut sim.world_mut());
 
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);

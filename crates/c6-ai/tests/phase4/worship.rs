@@ -368,7 +368,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         w.set_improvement(better, c6_core::ImprovementKind::Farm);
         assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [old]);
         let price = if gold { 51000 } else { 25500 };
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
             view.faith_district_cost(city, DistrictKind::Campus, plot(3)),
@@ -502,7 +502,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assert_eq!(economy::credit_production(&mut w, city, 1350), None);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     let other = District {
         kind: DistrictKind::HolySite,
         plot: plot(1),

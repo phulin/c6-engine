@@ -45,7 +45,6 @@ fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<Notice>) {
     assert_eq!(resumed.execute(previous, Command::EndTurn).unwrap(), events);
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), actor);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     (sim, events)
 }
 

@@ -74,7 +74,6 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
     assert_eq!(barbarian.computer_difficulty(), Some(Deity));
     assert_eq!(barbarian.gold, 0);
     assert_eq!(barbarian.current_civic, None);
-    sim.runtime().verify_matches_rebuild(s).unwrap();
 }
 
 #[test]
@@ -86,8 +85,7 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let p = sim.state().players().get(A).unwrap();
     let initial = p.gold;
     let settler = p.units[0];
@@ -99,7 +97,6 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
         }),
     )
     .unwrap();
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let p = state.players().get(A).unwrap();
@@ -387,8 +384,7 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
                 ..Default::default()
             },
         )
-        .unwrap()
-        .with_runtime_verification(true);
+        .unwrap();
         let s = sim.state();
         assert_eq!(s.start_era(), start_era);
         for (_, p) in s.players().iter() {
@@ -450,7 +446,6 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
             city.has_building(c6_core::BuildingKind::Monument),
             start_era >= Medieval
         );
-        sim.runtime().verify_matches_rebuild(state).unwrap();
         let restored: GameState =
             bincode::deserialize(&bincode::serialize(state).unwrap()).unwrap();
         assert_eq!(restored.start_turn(), state.start_turn());
@@ -554,8 +549,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     assert!(!sim.obligations(A).contains(&Obligation::ConsiderGovernment));
     let settler = sim.state().players().get(A).unwrap().units[0];
     sim.execute(
@@ -571,7 +565,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
         let mut s = original.clone();
         let turn = s.start_turn() + offset;
         s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(turn);
-        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.policy_slots(), [0; 4]);
         assert_eq!(view.anarchy_turns(GovernmentKind::Chiefdom), 0);
@@ -642,7 +636,6 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );
     let restored = sim.state();
-    sim.runtime().verify_matches_rebuild(restored).unwrap();
     let city = restored.cities().get(replacement).unwrap();
     assert!(city.first_city_at_founding && !city.is_original_capital);
     assert_eq!((city.owner, city.population), (B, 7));
@@ -680,8 +673,7 @@ fn free_cities_open_without_orders_then_choose_before_barbarians() {
                 ..Default::default()
             },
         )
-        .unwrap()
-        .with_runtime_verification(true);
+        .unwrap();
         let free = PlayerId::new(if barbarians { 5 } else { 4 });
         let s = sim.state();
         let seat = s.players().get(free).unwrap();

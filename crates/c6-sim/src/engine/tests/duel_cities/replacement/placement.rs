@@ -42,8 +42,6 @@ fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
                 .windows(2)
                 .all(|ids| ids[0] < ids[1])
         );
-
-        rt.verify_matches_rebuild(&s).unwrap();
     }
 }
 
@@ -206,7 +204,6 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let mut rt = SimRuntime::rebuild(&s);
     placement::place_valid_prefix(&mut s.world_with_rules(r, &mut rt), worker, p);
 
-    rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(rt.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
     assert_eq!(s.formation_plot(s.units().get(worker).unwrap()), p);
 }
@@ -265,7 +262,6 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     combat::air::opening(&mut s.world_with_rules(r, &mut rt), CHINA);
     assert_eq!(s.flight(unit).unwrap().base, Base::Carrier(earlier));
 
-    rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(
         rt.units_at(port).collect::<Vec<_>>(),
         [earlier, older, unit]

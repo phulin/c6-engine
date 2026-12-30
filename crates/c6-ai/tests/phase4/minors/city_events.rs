@@ -71,7 +71,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let mut state = changed.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(C);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
             let mut q = v.spatial_queries();
@@ -146,7 +146,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| c.strikes_remaining = 1);
         let next = spawn(&mut w, A, UnitKind::Warrior, 9);
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(state);
         assert!(
             PlayerView::from_simulator(&sim, C)
                 .unwrap()
@@ -218,7 +218,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
     let mut w = state.world_mut(&mut context);
     w.transfer_city(city, B);
     w.transfer_city(city, C);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, C)
             .unwrap()

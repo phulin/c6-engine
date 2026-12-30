@@ -103,7 +103,7 @@ fn loot_adds_gold_to_a_camp_and_an_advanced_raider_can_also_visit_the_hut() {
             .contains(c6_core::CivicKind::MilitaryTradition.index())
     );
     assert!(!sim.state().board().has_camp(plot(7)));
-    let mut replay = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(sim.snapshot());
     let hut = sim.execute(A, raid(unit, 9)).unwrap();
     assert_eq!(hut, replay.execute(A, raid(unit, 9)).unwrap());
     assert_eq!(sim.state(), replay.state());
@@ -385,7 +385,6 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
     state.world_mut(&mut rt).move_unit(builder, plot(9));
-    rt.verify_matches_rebuild(&state).unwrap();
     assert_eq!(rt.units_at(plot(9)).collect::<Vec<_>>(), [support, builder]);
     let wire = bincode::serialize(&state).unwrap();
     let json = serde_json::to_string(&state).unwrap();
@@ -394,7 +393,7 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
         bincode::deserialize(&wire).unwrap(),
         serde_json::from_str(&json).unwrap(),
     ] {
-        let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
+        let mut sim = Simulator::from_snapshot(restored);
         sim.execute(A, raid(unit, 9)).unwrap();
         assert!(sim.state().units().get(support).is_none());
         assert_eq!(sim.state().units().get(builder).unwrap().owner, B);

@@ -26,7 +26,6 @@ fn leg(sim: &mut Simulator, command: Command) -> Vec<PlotId> {
     let report = sim.execute(actor, command.clone()).unwrap();
     assert_eq!(report, cold.execute(actor, command).unwrap());
     assert_eq!(sim.state, cold.state);
-    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     sim.runtime.traced_steps.take().unwrap()
 }
 

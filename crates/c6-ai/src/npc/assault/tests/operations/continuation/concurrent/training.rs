@@ -367,7 +367,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         let copy: crate::MatchSnapshot =
             bincode::deserialize(&bincode::serialize(&saved).unwrap()).unwrap();
         let mut restored = NpcDriver::from_state(copy.npc_ai);
-        let mut replay = Simulator::from_snapshot(copy.state).with_runtime_verification(true);
+        let mut replay = Simulator::from_snapshot(copy.state);
         let mut ended = false;
         for n in 0..128 {
             let decision = npc.decide(&sim);

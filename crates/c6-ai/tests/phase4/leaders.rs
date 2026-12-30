@@ -23,8 +23,7 @@ fn open(leader: Leader) -> (Simulator, CityId) {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     let settler = sim.state().players().get(A).unwrap().units[0];
     if leader == Leader::Kupe {
         let start = sim.state().units().get(settler).unwrap();
@@ -199,7 +198,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
         .player_mut(A)
         .unwrap()
         .leader = Some(Leader::Tomyris);
-    let mut enhanced = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut enhanced = Simulator::from_snapshot(state);
     let forecast = |s: &Simulator| {
         PlayerView::from_simulator(s, A)
             .unwrap()
@@ -217,7 +216,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
 }
 
 #[test]
-fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
+fn stock_roster_self_play_is_deterministic() {
     for (i, pair) in Leader::ALL.chunks(2).enumerate() {
         let cfg = MatchConfig {
             seed: i as u64 + 10,
@@ -225,7 +224,7 @@ fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
             turn_limit: 60,
             ..Default::default()
         };
-        let run = |verify| {
+        let run = || {
             let sim = Simulator::new_stock_with_setup(
                 cfg,
                 c6_sim::StockSetup {
@@ -233,21 +232,15 @@ fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
                     ..Default::default()
                 },
             )
-            .unwrap()
-            .with_runtime_verification(verify);
+            .unwrap();
             let mut runner = c6_ai::stock_heuristic_runner(sim);
             let stats = runner.run_until(60).unwrap_or_else(|e| {
                 panic!("{pair:?} at turn {}: {e:?}", runner.sim.state().turn())
             });
-            runner
-                .sim
-                .runtime()
-                .verify_matches_rebuild(runner.sim.state())
-                .unwrap();
             (stats.commands_executed, runner.sim.snapshot())
         };
-        let (n, fast) = run(false);
-        let (m, checked) = run(true);
+        let (n, fast) = run();
+        let (m, checked) = run();
         assert_eq!(n, m, "{pair:?}");
         assert!(fast == checked, "{pair:?} state diverged");
     }

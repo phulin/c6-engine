@@ -156,7 +156,7 @@ fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
 
 fn replay(s: MatchSnapshot, actor: PlayerId) -> (MatchSnapshot, Vec<Command>) {
     let policy = s.policy_rng;
-    let mut live = MatchRunner::from_snapshot(s, vec![], true);
+    let mut live = MatchRunner::from_snapshot(s, vec![]);
     let mut commands = Vec::new();
     for _ in 0..64 {
         let save = live.snapshot();
@@ -164,7 +164,6 @@ fn replay(s: MatchSnapshot, actor: PlayerId) -> (MatchSnapshot, Vec<Command>) {
         let mut copy = MatchRunner::from_snapshot(
             bincode::deserialize(&bincode::serialize(&save).unwrap()).unwrap(),
             vec![],
-            true,
         );
         let decision = live.npc_driver.decide(&live.sim);
         let restored = copy.npc_driver.decide(&copy.sim);

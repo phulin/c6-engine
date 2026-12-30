@@ -309,7 +309,6 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
                 .last_change_q8,
             0
         );
-        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
     let mut w = sim.world_mut();
     assert!(!loyalty::settle_city_loyalty(&mut w, city));

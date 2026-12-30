@@ -42,7 +42,7 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     // The second city loses ten percentage points for missing amenities.
     assert_eq!(economy::city_net_amenities(r, w.state(), second), -1);
     assert_eq!(opening.total.gold, (1408 + 281) + (128 + 12));
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME);
     let p = sim.state().players().get(CHINA).unwrap();
     assert_eq!(p.faith_precise(), 4 * TICK);

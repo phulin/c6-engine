@@ -57,8 +57,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
         }
         let before = sim.state().players().get(A).unwrap().gold;
         let saved = serde_json::to_vec(sim.state()).unwrap();
-        let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
-            .with_runtime_verification(true);
+        let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
         let site = ProductionItem::District {
             kind: neighborhood,
             plot: plot(3),

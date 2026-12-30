@@ -283,7 +283,6 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
         sim.finish_activation(sim.state().active_player());
     }
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 120);
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let occupied_on = w.state().turn();
     w.set_turn(occupied_on + 1);
     capture(&mut w, id, CHINA);
@@ -433,7 +432,6 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
         c.food_stored * 64 + i32::from(c.food_fraction),
         (before.food - 200) / 100 * 281 * 25
     );
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 #[test]

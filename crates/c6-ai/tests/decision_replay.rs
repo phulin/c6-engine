@@ -31,7 +31,6 @@ fn resume(checkpoint: MatchSnapshot) -> MatchRunner {
             Box::new(HeuristicPolicy::new()),
             Box::new(HeuristicPolicy::new()),
         ],
-        false,
     )
 }
 
@@ -72,7 +71,7 @@ fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
     let bytes = bincode::serialize(&log).unwrap();
     let records: Vec<Entry> = bincode::deserialize(&bytes).unwrap();
     assert_eq!(records, log);
-    let mut replay = Simulator::from_snapshot(initial.state).with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(initial.state);
     let mut activations = Vec::new();
     for (actor, kind, decision, forced) in records {
         assert!(!forced);

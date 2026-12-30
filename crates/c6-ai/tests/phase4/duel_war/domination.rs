@@ -12,7 +12,7 @@ use c6_sim::state::{
 fn restore(sim: &Simulator) -> Simulator {
     let bytes = bincode::serialize(sim.state()).unwrap();
     let s = bincode::deserialize(&bytes).unwrap();
-    Simulator::from_snapshot(s).with_runtime_verification(true)
+    Simulator::from_snapshot(s)
 }
 
 fn keep(city: CityId) -> Command {
@@ -69,8 +69,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             ..Default::default()
         },
     )
-    .unwrap()
-    .with_runtime_verification(true);
+    .unwrap();
     for (owner, expected) in [
         (A, None),
         (B, None),
@@ -153,7 +152,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
         spies.extend([Some(agent(A, home)), Some(captive(A))])
     });
     c6_sim::visibility::refresh_all(&mut w);
-    let mut direct = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut direct = Simulator::from_snapshot(state);
     let mut replay = restore(&direct);
     let commands = [
         Command::Diplomacy(DeclareWar { target: B }),

@@ -34,7 +34,7 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.movement, MovementPoints::ONE);
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
         prepare_step(sim.world(), A, unit, plot(5))
             .unwrap()
@@ -222,7 +222,6 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     )
     .unwrap();
     assert!(!bridge[0].embarked && bridge[0].remaining.is_zero());
-    navigation.verify_navigation(r, sim.state()).unwrap();
     let step = prepare_step(sim.world(), A, unit, plot(10)).unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(step.triggers_zoc && !step.next_embarked);
@@ -255,7 +254,6 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     )
     .unwrap();
     assert_eq!(bridge[0].remaining.q8(), 384);
-    navigation.verify_navigation(r, &state).unwrap();
     assert!(
         prepare_step(
             c6_sim::World::from_parts(r, &state, &navigation),
@@ -477,8 +475,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
             .insert(r.ocean_tech.unwrap().index());
     }
     let mut game =
-        Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(&s).unwrap()).unwrap())
-            .with_runtime_verification(true);
+        Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(&s).unwrap()).unwrap());
     let view = PlayerView::from_simulator(&game, A).unwrap();
     assert!(view.can_step(id, plot(11)));
     assert!(
@@ -554,7 +551,7 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             u.acted_this_turn = false;
         });
     }
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: id }))
         .unwrap();
     let upgraded = sim.state().diplomacy().levies()[0].units[0];

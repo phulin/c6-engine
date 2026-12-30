@@ -42,9 +42,8 @@ fn duel() -> GameState {
 
 fn replay(s: GameState, commands: &[Command]) -> Simulator {
     let bytes = bincode::serialize(&s).unwrap();
-    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
-        .with_runtime_verification(true);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
+    let mut sim = Simulator::from_snapshot(s);
     for cmd in commands {
         let actor = sim.state().active_player();
         let expected = sim.execute(actor, cmd.clone()).unwrap();

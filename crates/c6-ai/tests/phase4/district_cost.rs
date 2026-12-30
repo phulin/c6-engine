@@ -92,7 +92,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
     // 2 completed / 2 unlocked. The 40% discount floors 54 to 32 before scaling.
     assert_eq!(cost(w.state(), holy), 4000);
     assert_eq!(cost(w.state(), site(DistrictKind::Campus, 13)), 6800);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
         Command::City(CityOrder::SetProduction {
@@ -190,7 +190,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     research(&mut s.world_mut(&mut context), TechKind::Mining);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let active = sim
@@ -288,7 +288,7 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
     // Three Campuses raise the average to 1.5 but only reprice Campuses.
     let other = site(DistrictKind::HolySite, 6);
     assert_eq!(cost(&s, other), 6300);
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
         Command::City(CityOrder::SetProduction { city, item: holy }),

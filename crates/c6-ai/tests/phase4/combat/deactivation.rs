@@ -27,7 +27,7 @@ fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
         let restored: MatchSnapshot =
             bincode::deserialize(&bincode::serialize(&saved).unwrap()).unwrap();
         assert!(saved == restored);
-        let mut branch = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
+        let mut branch = Simulator::from_snapshot(restored.state);
         let mut copy = NpcDriver::from_state(restored.npc_ai);
         let decision = driver.decide(sim);
         let replay = copy.decide(&branch);

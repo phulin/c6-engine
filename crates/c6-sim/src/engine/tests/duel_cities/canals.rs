@@ -19,7 +19,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     visibility::refresh_all(
         &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
     );
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 fn canal(x: u32) -> ProductionItem {
@@ -365,7 +365,6 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     check_access(&sim, city, true);
     let mut q = SpatialQueries::from_simulator(&sim, ROME, scratch);
     assert!(q.route(ship, row(37)).is_some());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let mut replay = checkpoint(sim.state());
     for b in [&mut sim, &mut replay] {
         b.execute(ROME, build(city, Unit(UnitKind::Caravel)))

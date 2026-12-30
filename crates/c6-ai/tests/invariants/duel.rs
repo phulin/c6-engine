@@ -139,7 +139,6 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
                     Box::new(HeuristicPolicy::new()),
                     Box::new(HeuristicPolicy::new()),
                 ],
-                false,
             );
             assert!(
                 replay.snapshot() == snapshot,

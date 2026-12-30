@@ -93,7 +93,7 @@ pub(super) fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<
     edit(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     let state = bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap();
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
             .unwrap()
             .can_activate_great_person(general)
     );
-    let mut automatic = Simulator::from_snapshot(s.snapshot()).with_runtime_verification(true);
+    let mut automatic = Simulator::from_snapshot(s.snapshot());
     automatic.execute(A, activate).unwrap();
     let work = create(&mut s, general);
 

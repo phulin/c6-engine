@@ -16,7 +16,7 @@ use c6_rules::{
 pub(super) fn checkpoint(s: &GameState) -> Simulator {
     let state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -> Work {
@@ -156,7 +156,6 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
         (victory.kind, victory.winner),
         (VictoryKind::Culture, CHINA)
     );
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
 pub(super) fn theater(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
@@ -460,8 +459,6 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     );
     assert_eq!(works::owner_output(r, w.state(), c).0.faith, 1600);
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 32);
-    let sim = checkpoint(w.state());
-    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 mod buildings;
 

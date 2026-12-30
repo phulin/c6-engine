@@ -823,6 +823,7 @@ pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
     }
 }
 
+#[cfg(test)]
 fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: PlotId) {
     assert!(
         owner == viewer
@@ -836,6 +837,7 @@ fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: Pl
     );
 }
 
+#[cfg(test)]
 /// Cross-check both the cached path multiplicities and the published view.
 pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
     let rules = world.rules;

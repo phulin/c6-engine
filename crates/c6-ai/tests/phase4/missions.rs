@@ -79,7 +79,7 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
         .player_mut(A)
         .unwrap()
         .set_gold(2499);
-    let mut broke = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut broke = Simulator::from_snapshot(state);
     broke.execute(B, reply(A, true)).unwrap();
     assert_eq!(gold(&broke, B), 10000);
     assert_eq!(view(&broke, B).incoming_mission(A), None);

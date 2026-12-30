@@ -56,7 +56,7 @@ fn access_reveals_reasons_but_only_the_host_values_a_mission() {
     ] {
         s.world_mut(&mut context)
             .set_representation(A, B, Representation::Present(mission));
-        let sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
+        let sim = Simulator::from_snapshot(s.clone());
         assert_eq!(
             view(&sim, A).opinion_of_me(B),
             Some(vec![
@@ -95,7 +95,7 @@ fn first_meeting_owns_the_pair_until_closed() {
         stage: FirstMeetingStage::NeutralGround,
         hospitality: None,
     });
-    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut sim = Simulator::from_snapshot(s);
     for (actor, other) in [(A, B), (B, A)] {
         let v = view(&sim, actor);
         assert!(!v.can_offer_friendship(other));

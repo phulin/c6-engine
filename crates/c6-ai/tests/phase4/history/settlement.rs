@@ -457,6 +457,6 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
         )
         .unwrap();
         assert_eq!(score(sim.state(), A) - before, 4);
-        sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        sim = Simulator::from_snapshot(sim.snapshot());
     }
 }

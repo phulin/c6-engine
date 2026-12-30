@@ -530,7 +530,7 @@ fn campaign(fortified: bool) {
             let bytes = bincode::serialize(&save).unwrap();
             let restored: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
             assert!(save == restored);
-            sim = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
+            sim = Simulator::from_snapshot(restored.state);
             npc = NpcDriver::from_state(restored.npc_ai);
             rng = restored.policy_rng;
             issue(&mut sim, Command::EndTurn);

@@ -229,7 +229,7 @@ fn resume(
     }
     edit(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
-    Simulator::from_snapshot(state).with_runtime_verification(true)
+    Simulator::from_snapshot(state)
 }
 
 // Clearing a site can finish a recruit. Its field orders or garrison
