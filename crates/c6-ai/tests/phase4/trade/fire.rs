@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{
     Difficulty,
     Feature::{self, *},
@@ -55,7 +56,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
                     .unwrap()
                     .set_human_difficulty(Some(Difficulty::Prince));
             }
-            let u = spawn(w, A, stock_rules().1.scout, 2);
+            let u = spawn(w, A, UnitKind::Scout, 2);
             if automated {
                 w.edit_unit(u, |u| u.standing_order = StandingOrder::AutomateExploration);
             }
@@ -118,7 +119,7 @@ fn fire_out_of_sight_does_not_block_formation_routes_or_refresh_influence() {
     for remembered in [BurningWoods, BurntWoods] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w, remembered);
-            spawn(w, A, stock_rules().1.scout, 2)
+            spawn(w, A, UnitKind::Scout, 2)
         });
         let query = |live| {
             let sim = observe(&sim, live, false);
@@ -146,7 +147,7 @@ fn fire_features_use_one_antiquity_weight_until_regrowth() {
 
 #[test]
 fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let triangle = r
         .natural_wonders
         .iter()
@@ -176,9 +177,9 @@ fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() 
 
 #[test]
 fn frontier_hint_on_a_burning_road_has_no_destination_axis_exemption() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-        let unit = spawn(w, A, ids.scout, 2);
+        let unit = spawn(w, A, UnitKind::Scout, 2);
         w.set_feature(plot(3), BurningWoods);
         for x in 2..=6 {
             w.set_route(plot(x), RouteTier::Ancient);

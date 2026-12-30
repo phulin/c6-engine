@@ -1,3 +1,4 @@
+use c6_core::{BuildingKind, DistrictKind, UnitKind, WonderKind};
 #[path = "apostles.rs"]
 mod apostles;
 #[path = "faith/duel.rs"]
@@ -15,7 +16,6 @@ use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 
 fn belief(key: &str) -> BeliefId {
     stock_rules()
-        .0
         .beliefs
         .iter()
         .find(|d| d.key == key)
@@ -25,11 +25,11 @@ fn belief(key: &str) -> BeliefId {
 
 #[test]
 fn pantheon_grants_one_free_unit_without_charging_population() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     assert_eq!(r.beliefs.len(), 59);
     for (belief, kind) in [
-        (ids.belief_religious_settlements, ids.settler),
-        (ids.belief_fertility_rites, ids.builder),
+        (BeliefId::ReligiousSettlements, UnitKind::Settler),
+        (BeliefId::FertilityRites, UnitKind::Builder),
     ] {
         let (mut sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
@@ -72,7 +72,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
 
 #[test]
 fn evangelization_controls_worship_and_faith_purchases() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, prophet)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 18);
@@ -80,18 +80,18 @@ fn evangelization_controls_worship_and_faith_purchases() {
             w,
             home,
             ProductionItem::District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(3),
             },
         );
         w.set_terrain(plot(4), Terrain::Mountain, false);
-        w.add_city_building(home, ids.shrine);
-        w.add_city_building(home, ids.temple);
+        w.add_city_building(home, BuildingKind::Shrine);
+        w.add_city_building(home, BuildingKind::Temple);
         w.player_mut(A).unwrap().set_faith(100_000);
         w.player_mut(A)
             .unwrap()
-            .set_pantheon(Some(ids.belief_god_of_craftsmen));
-        (home, spawn(w, A, ids.great_prophet, 3))
+            .set_pantheon(Some(BeliefId::GodOfCraftsmen));
+        (home, spawn(w, A, UnitKind::GreatProphet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);
     let report = sim
@@ -99,8 +99,8 @@ fn evangelization_controls_worship_and_faith_purchases() {
             A,
             Command::Religion(ReligionOrder::FoundReligion {
                 prophet,
-                founder_belief: ids.belief_tithe,
-                follower_belief: ids.belief_work_ethic,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::WorkEthic,
             }),
         )
         .unwrap();
@@ -133,7 +133,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
             A,
             Command::City(CityOrder::PurchaseFaith {
                 city: home,
-                unit: ids.apostle,
+                unit: UnitKind::Apostle,
             }),
         )
         .unwrap();
@@ -141,7 +141,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let apostle = view
             .owned_units()
-            .find(|(_, u)| u.kind == ids.apostle)
+            .find(|(_, u)| u.kind == UnitKind::Apostle)
             .unwrap()
             .0;
         let available = view.evangelizable_beliefs(apostle).collect::<Vec<_>>();
@@ -161,7 +161,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
     let other = ProductionItem::Building(r.belief(belief("wat")).worship_building.unwrap());
     assert!(economy::can_produce(r, sim.state(), home, other).is_err());
     assert_eq!(
-        economy::faith_purchase_cost_hundredths(r, sim.state(), home, ids.missionary),
+        economy::faith_purchase_cost_hundredths(r, sim.state(), home, UnitKind::Missionary),
         Ok(10500)
     );
     let restored: GameState =
@@ -171,7 +171,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
 
 #[test]
 fn theological_combat_uses_faith_affiliation_without_requiring_war() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let debater = r
         .promotions
         .iter()
@@ -187,8 +187,8 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
                 id: c6_core::ReligionId::NONE,
                 founder: A,
                 holy_city: home,
-                founder_belief: ids.belief_tithe,
-                follower_belief: ids.belief_work_ethic,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::WorkEthic,
                 worship: None,
                 enhancer: None,
             });
@@ -197,13 +197,13 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
                 founder: B,
                 holy_city: near,
                 founder_belief: belief("pilgrimage"),
-                follower_belief: ids.belief_choral_music,
+                follower_belief: BeliefId::ChoralMusic,
                 worship: None,
                 enhancer: None,
             });
-            let attacker = spawn(w, A, ids.apostle, 7);
-            let defender = spawn(w, B, ids.missionary, 8);
-            let friend = spawn(w, B, ids.apostle, 6);
+            let attacker = spawn(w, A, UnitKind::Apostle, 7);
+            let defender = spawn(w, B, UnitKind::Missionary, 8);
+            let friend = spawn(w, B, UnitKind::Apostle, 6);
             w.edit_unit(attacker, |u| {
                 u.religion = Some(first);
                 u.promotions.insert(debater.index());
@@ -252,7 +252,7 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
 
 #[test]
 fn every_belief_has_an_effect_or_a_worship_building() {
-    for d in &stock_rules().0.beliefs {
+    for d in &stock_rules().beliefs {
         assert!(
             !d.modifiers.is_empty() || d.worship_building.is_some() || d.free_unit.is_some(),
             "{}",
@@ -263,7 +263,7 @@ fn every_belief_has_an_effect_or_a_worship_building() {
 
 #[test]
 fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 14);
@@ -271,13 +271,15 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
             w,
             city,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         );
-        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Writing);
         w.player_mut(A).unwrap().set_faith(100_000);
-        let prophet = spawn(w, A, ids.great_prophet, 3);
+        let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(
             w,
             A,
@@ -289,19 +291,27 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_building_cost(city, ids.monument), None);
-    assert_eq!(view.faith_building_cost(city, ids.university), None);
-    let cost = view.faith_building_cost(city, ids.library).unwrap();
-    assert_eq!(cost, 200 * i64::from(r.building(ids.library).cost));
+    assert_eq!(view.faith_building_cost(city, BuildingKind::Monument), None);
+    assert_eq!(
+        view.faith_building_cost(city, BuildingKind::University),
+        None
+    );
+    let cost = view
+        .faith_building_cost(city, BuildingKind::Library)
+        .unwrap();
+    assert_eq!(
+        cost,
+        200 * i64::from(r.building(BuildingKind::Library).cost)
+    );
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .faith_building_cost(city, ids.library),
+            .faith_building_cost(city, BuildingKind::Library),
         None
     );
     let order = Command::City(CityOrder::PurchaseBuildingFaith {
         city,
-        building: ids.library,
+        building: BuildingKind::Library,
     });
     sim.execute(A, order.clone()).unwrap();
     assert!(sim.execute(A, order).is_err());
@@ -311,20 +321,19 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
             .cities()
             .get(city)
             .unwrap()
-            .has_operating_building(ids.library)
+            .has_operating_building(BuildingKind::Library)
     );
 }
 
 #[test]
 fn initiation_rites_apply_on_direct_and_queued_camp_entry() {
-    let ids = stock_rules().1;
     for queued in [false, true] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 18);
             w.claim_pantheon(A, belief("initiation_rites"));
             w.place_camp(plot(6), 1);
-            let unit = spawn(w, A, ids.warrior, 5);
+            let unit = spawn(w, A, UnitKind::Warrior, 5);
             w.edit_unit(unit, |u| u.hp = 27);
             unit
         });
@@ -344,20 +353,22 @@ fn initiation_rites_apply_on_direct_and_queued_camp_entry() {
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.faith, faith + 5000);
         assert_eq!(sim.state().units().get(unit).unwrap().hp, 100);
-        assert!(p.civic_boosts.contains(ids.c_military_tradition.index()));
+        assert!(
+            p.civic_boosts
+                .contains(c6_core::CivicKind::MilitaryTradition.index())
+        );
     }
 }
 
 #[test]
 fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
-    let ids = stock_rules().1;
     let (mut sim, (first, second, minor)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             let home = found(w, A, 2);
             found(w, B, 11);
             let minor = found(w, C, 19);
-            let prophet = spawn(w, A, ids.great_prophet, 2);
+            let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
             let religion = c6_sim::progression::religion::apply_found_religion(
                 w,
                 A,
@@ -366,8 +377,8 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
                 belief("religious_unity"),
                 belief("work_ethic"),
             );
-            let first = spawn(w, A, ids.missionary, 20);
-            let second = spawn(w, A, ids.missionary, 18);
+            let first = spawn(w, A, UnitKind::Missionary, 20);
+            let second = spawn(w, A, UnitKind::Missionary, 18);
             for unit in [first, second] {
                 w.edit_unit(unit, |u| u.religion = Some(religion));
             }
@@ -411,7 +422,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
 
 #[test]
 fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (attacker, defender, capital)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let capital = found(w, B, 19);
@@ -427,10 +438,10 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
                     enhancer: None,
                 })
             };
-        let first = religion(w, A, home, ids.belief_tithe, ids.belief_work_ethic);
+        let first = religion(w, A, home, BeliefId::Tithe, BeliefId::WorkEthic);
         let second = religion(w, B, capital, belief("pilgrimage"), belief("reliquaries"));
-        let attacker = spawn(w, A, ids.apostle, 7);
-        let defender = spawn(w, B, ids.apostle, 8);
+        let attacker = spawn(w, A, UnitKind::Apostle, 7);
+        let defender = spawn(w, B, UnitKind::Apostle, 8);
         w.edit_unit(attacker, |u| u.religion = Some(first));
         let martyr = r
             .promotions
@@ -443,7 +454,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
             u.hp = 1;
             u.promotions.insert(martyr.index());
         });
-        w.add_city_building(capital, ids.temple);
+        w.add_city_building(capital, BuildingKind::Temple);
         (attacker, defender, capital)
     });
     let basil = r
@@ -497,7 +508,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
     use c6_core::{DistrictId, ReligionId, Yields};
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::{EvalContext, sum_yields};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, expected) in [
         ("stewardship", Yields::whole(0, 0, 1, 2, 0, 0)),
         ("tithe", Yields::whole(0, 0, 6, 0, 0, 0)),
@@ -513,7 +524,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
                 founder: A,
                 holy_city: home,
                 founder_belief: belief(key),
-                follower_belief: ids.belief_choral_music,
+                follower_belief: BeliefId::ChoralMusic,
                 worship: None,
                 enhancer: None,
             });
@@ -522,8 +533,8 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
                 c.population = 6;
                 c.add_religion_pressure(rel, 200);
             });
-            w.complete_wonder(ids.pyramids, home, plot(2));
-            w.complete_wonder(ids.stonehenge, home, plot(4));
+            w.complete_wonder(WonderKind::Pyramids, home, plot(2));
+            w.complete_wonder(WonderKind::Stonehenge, home, plot(4));
             let mut add = |city, kind, x, completed, pillaged| {
                 w.insert_district(c6_sim::state::District {
                     id: DistrictId::NONE,
@@ -547,11 +558,11 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
                     last_damage_turn: None,
                 })
             };
-            add(foreign, ids.campus, 10, true, false);
-            add(foreign, ids.commercial_hub, 12, true, false);
-            add(other, ids.campus, 18, true, false);
-            add(home, ids.commercial_hub, 1, false, false);
-            add(home, ids.campus, 5, true, true)
+            add(foreign, DistrictKind::Campus, 10, true, false);
+            add(foreign, DistrictKind::CommercialHub, 12, true, false);
+            add(other, DistrictKind::Campus, 18, true, false);
+            add(home, DistrictKind::CommercialHub, 1, false, false);
+            add(home, DistrictKind::Campus, 5, true, true)
         });
         let income = |s| {
             sum_yields(

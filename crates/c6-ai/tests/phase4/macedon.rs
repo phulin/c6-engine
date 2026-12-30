@@ -1,15 +1,16 @@
 use super::*;
+use c6_core::{CivicKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{GreatPersonClass, Leader};
 use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
 use c6_sim::state::ProductionItem;
 
 fn army() -> (UnitKind, UnitKind, c6_core::BuildingKind) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let l = r.leader(Some(Leader::Alexander)).unwrap();
     (
-        l.unit(i.swordsman),
-        l.unit(i.horseman),
-        l.building(i.barracks),
+        l.unit(UnitKind::Swordsman),
+        l.unit(UnitKind::Horseman),
+        l.building(c6_core::BuildingKind::Barracks),
     )
 }
 fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
@@ -25,7 +26,6 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: 
 }
 #[test]
 fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_disposition() {
-    let (_, i) = stock_rules();
     for (opponent, wonder) in [
         (PlayerKind::Major, true),
         (PlayerKind::Major, false),
@@ -36,19 +36,19 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
             found(w, A, 2);
             let city = found(w, B, 8);
             for (kind, p) in [
-                (i.holy_site, plot(9)),
-                (i.campus, PlotId::new(56)),
-                (i.encampment, PlotId::new(57)),
-                (i.theater_square, PlotId::new(104)),
+                (DistrictKind::HolySite, plot(9)),
+                (DistrictKind::Campus, PlotId::new(56)),
+                (DistrictKind::Encampment, PlotId::new(57)),
+                (DistrictKind::TheaterSquare, PlotId::new(104)),
             ] {
                 district(w, city, kind, p);
             }
             if wonder {
-                w.complete_wonder(i.pyramids, city, PlotId::new(105));
+                w.complete_wonder(c6_core::WonderKind::Pyramids, city, PlotId::new(105));
             }
             w.edit_city(city, |c| c.hp = 1);
             w.set_war(A, B, true);
-            let guard = spawn(w, A, i.warrior, 3);
+            let guard = spawn(w, A, UnitKind::Warrior, 3);
             w.edit_unit(guard, |u| u.hp = 31);
             (spawn(w, A, army().0, 7), guard, city)
         });
@@ -67,11 +67,11 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
         // Reconstructing the transferred districts and wonder fires the
         // ordinary boosts before Macedon's independent draws.
         let p = s.players().get(A).unwrap();
-        assert!(p.tech_boosts.contains(i.mathematics.index()));
-        assert!(p.civic_boosts.contains(i.c_state_workforce.index()));
-        assert!(p.civic_boosts.contains(i.c_military_training.index()));
+        assert!(p.tech_boosts.contains(TechKind::Mathematics.index()));
+        assert!(p.civic_boosts.contains(CivicKind::StateWorkforce.index()));
+        assert!(p.civic_boosts.contains(CivicKind::MilitaryTraining.index()));
         assert_eq!(
-            p.civic_boosts.contains(i.c_drama_and_poetry.index()),
+            p.civic_boosts.contains(CivicKind::DramaAndPoetry.index()),
             wonder
         );
         assert_eq!(
@@ -88,17 +88,16 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
 
 #[test]
 fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition() {
-    let (_, i) = stock_rules();
     for tradition in [false, true] {
         let (sim, (infantry, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             if tradition {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_civic(i.c_military_tradition);
+                    .insert_civic(CivicKind::MilitaryTradition);
             }
             let city = found(w, B, 8);
-            spawn(w, A, i.warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 6);
             (spawn(w, A, army().0, 7), city)
         });
         let strength = |attacking, target, x, y| {
@@ -125,15 +124,14 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
 
 #[test]
 fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
-    let (_, i) = stock_rules();
     for (general, x, bonus) in [(A, 5, 0), (A, 6, 5), (A, 7, 5), (B, 8, 0)] {
         let (mut sim, cavalry) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             found(w, A, 2);
             found(w, B, 18);
             w.set_war(A, B, true);
-            spawn(w, general, i.great_general, x);
-            let victim = spawn(w, B, i.warrior, 8);
+            spawn(w, general, UnitKind::GreatGeneral, x);
+            let victim = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(victim, |u| u.hp = 1);
             spawn(w, A, army().1, 7)
         });
@@ -163,31 +161,30 @@ fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
 
 #[test]
 fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promotion() {
-    let (_, i) = stock_rules();
     let (infantry, cavalry, b) = army();
     for (kind, purchase, pillaged, science, xp) in [
         (infantry, false, false, 2500, 25),
         (cavalry, false, false, 2500, 25),
         (cavalry, true, false, 0, 25),
         (cavalry, false, true, 0, 0),
-        (i.builder, false, false, 0, 0),
-        (i.scout, false, false, 750, 0),
+        (UnitKind::Builder, false, false, 0, 0),
+        (UnitKind::Scout, false, false, 750, 0),
     ] {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             let city = found(w, A, 2);
             found(w, B, 18);
-            district(w, city, i.encampment, plot(3));
+            district(w, city, DistrictKind::Encampment, plot(3));
             w.add_city_building(city, b);
             if pillaged {
                 w.pillage_building(city, b);
             }
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.bronze_working);
-            p.insert_tech(i.iron_working);
-            p.insert_tech(i.horseback_riding);
-            p.strategic_stock_mut()[i.horses.index()] = 20;
-            p.strategic_stock_mut()[i.iron.index()] = 20;
+            p.insert_tech(TechKind::BronzeWorking);
+            p.insert_tech(TechKind::IronWorking);
+            p.insert_tech(TechKind::HorsebackRiding);
+            p.strategic_stock_mut()[ResourceKind::Horses.index()] = 20;
+            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
             p.set_gold(100000);
             city
         });
@@ -195,8 +192,8 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
         let items = PlayerView::from_simulator(&sim, A)
             .unwrap()
             .producible_items(city);
-        assert!(!items.contains(&ProductionItem::Unit(i.horseman)));
-        assert!(!items.contains(&ProductionItem::Unit(i.swordsman)));
+        assert!(!items.contains(&ProductionItem::Unit(UnitKind::Horseman)));
+        assert!(!items.contains(&ProductionItem::Unit(UnitKind::Swordsman)));
         assert!(items.contains(&item));
         sim.execute(
             A,

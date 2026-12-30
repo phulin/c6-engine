@@ -1,13 +1,14 @@
 //! The award timeline and building counters are observations. Balances,
 //! activation sites, movement and the cause of each pair are inputs.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 mod coal;
 use crate::progression::great_people as gp;
 use c6_core::{CityId, MovementPoints};
 use c6_rules::great_people::individuals;
 
 pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitId {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let row = &pair["awards"][index];
     let turn = num(&row[0]);
     assert_eq!(row[1], 0);
@@ -33,10 +34,8 @@ pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitI
 }
 
 fn found(w: &mut WorldMut<'_>, record: &Value) -> CityId {
-    let (_, i) = stock_rules();
     w.set_turn(num(&record["founded"]));
     crate::lifecycle::apply_found_city(
-        i,
         w,
         A,
         UnitId::NONE,
@@ -53,7 +52,7 @@ pub(super) fn activate(
     site: u32,
     turn: u32,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let record = &pair["cities"][index];
     let city = w
         .state()
@@ -67,7 +66,7 @@ pub(super) fn activate(
     // The last interval also contains a Granary before the two defenses.
     if site == 3670 {
         assert_eq!(record["building_keys"][before], "BUILDING_GRANARY");
-        w.add_city_building(city, i.granary);
+        w.add_city_building(city, BuildingKind::Granary);
         before += 1;
     }
     assert_eq!(counts[(turn + 1).to_string()], before + 2);
@@ -75,24 +74,24 @@ pub(super) fn activate(
     let expected = if plot == w.state().cities().get(city).unwrap().plot {
         assert_eq!(keys[before], "BUILDING_CASTLE");
         assert_eq!(keys[before + 1], "BUILDING_WALLS");
-        [i.medieval_walls, i.ancient_walls]
+        [BuildingKind::MedievalWalls, BuildingKind::AncientWalls]
     } else {
         assert_eq!(keys[before], "BUILDING_LIBRARY");
         assert_eq!(keys[before + 1], "BUILDING_UNIVERSITY");
-        [i.library, i.university]
+        [BuildingKind::Library, BuildingKind::University]
     };
     w.move_unit(unit, plot);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
     let action =
-        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit).unwrap();
+        gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit).unwrap();
     let start = w.state().cities().get(city).unwrap().building_eras.len();
-    action.apply(i, w, A, &mut Vec::new());
+    action.apply(w, A, &mut Vec::new());
     let c = w.state().cities().get(city).unwrap();
     let added: Vec<_> = c.building_eras[start..].iter().map(|&(k, _)| k).collect();
     assert_eq!(added, expected);
     assert!(expected.iter().all(|&k| c.has_operating_building(k)));
-    if expected[0] == i.medieval_walls {
+    if expected[0] == BuildingKind::MedievalWalls {
         assert_eq!((c.outer_hp, c.outer_max_hp), (200, 200));
     }
 }
@@ -101,7 +100,7 @@ pub(super) fn activate(
 #[ignore = "requires GOTM 227 grants_227.py JSON"]
 fn gotm_227_newton_and_four_wall_pairs() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -117,10 +116,10 @@ fn gotm_227_newton_and_four_wall_pairs() {
         w.edit_city(city, |c| {
             c.population = num(&record["population"]["117"]) as u16
         });
-        districts::complete(&mut w, city, record, i.campus, site);
+        districts::complete(&mut w, city, record, DistrictKind::Campus, site);
         if n < 4 {
-            w.add_city_building(city, i.library);
-            w.add_city_building(city, i.university);
+            w.add_city_building(city, BuildingKind::Library);
+            w.add_city_building(city, BuildingKind::University);
         }
     }
     gp::initialize(&mut w);
@@ -168,7 +167,7 @@ fn gotm_227_newton_and_four_wall_pairs() {
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_wonder_loss_and_admiral_ties() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -177,7 +176,7 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
     let oppidum = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     let slots = pair["district_slots"].as_array().unwrap();
     let counts = &report(&pair, &records[0])["DistrictsConstructed"];
     assert_eq!(
@@ -237,11 +236,11 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
                 })
                 .unwrap();
             let kind = match site {
-                2670 | 3590 | 3344 | 3262 | 3290 => i.campus,
+                2670 | 3590 | 3344 | 3262 | 3290 => DistrictKind::Campus,
                 3424 | 3592 => oppidum,
-                3508 => i.government_plaza,
-                2839 => i.aqueduct,
-                3013 | 3513 | 3172 => i.harbor,
+                3508 => DistrictKind::Government,
+                2839 => DistrictKind::Aqueduct,
+                3013 | 3513 | 3172 => DistrictKind::Harbor,
                 _ => panic!("unexpected site {site}"),
             };
             districts::complete(&mut w, cities[n], &records[n], kind, site);
@@ -301,13 +300,13 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     use c6_rules::MilitaryFormation::Single;
     use economy::construction::grant_formation;
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let record = &pair["cities"][0];
     let city = found(&mut w, record);
-    districts::complete(&mut w, city, record, i.harbor, 3513);
+    districts::complete(&mut w, city, record, DistrictKind::Harbor, 3513);
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let count = |s: &GameState, key: &str| s.players().get(A).unwrap().unit_built_count(kind(key));
     let built = &pair["unit_counts"];
@@ -336,9 +335,8 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     assert_eq!(w.state().units().get(yi).unwrap().plot, PlotId::new(3513));
     w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
-    let action =
-        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, yi).unwrap();
-    action.apply(i, &mut w, A, &mut Vec::new());
+    let action = gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, yi).unwrap();
+    action.apply(&mut w, A, &mut Vec::new());
     assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
     assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
@@ -354,12 +352,15 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         .find(|m| m["kind"] == "MOMENT_FORMATION_FLEET_FIRST_IN_WORLD")
         .unwrap();
     assert_eq!(fleet["turn"], 160);
-    assert_eq!(fleet["extra"][0][1], r.unit(i.ironclad).collection_index);
+    assert_eq!(
+        fleet["extra"][0][1],
+        r.unit(UnitKind::Ironclad).collection_index
+    );
     let second = w
         .state()
         .units()
         .iter()
-        .find(|(id, u)| *id != first && u.kind == i.ironclad)
+        .find(|(id, u)| *id != first && u.kind == UnitKind::Ironclad)
         .unwrap()
         .0;
     let unlock = r
@@ -426,7 +427,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
 fn gotm_227_barkal_race_notices_and_salvage() {
     use crate::state::reports::{WonderNotice, WonderReport};
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -437,7 +438,6 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     let capital = &pair["cities"][0];
     let home = found(&mut w, capital);
     let host = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         winner,
         UnitId::NONE,
@@ -486,7 +486,9 @@ fn gotm_227_barkal_race_notices_and_salvage() {
             w.set_world_era(Era::Medieval);
         }
         w.set_active_player(owner);
-        w.player_mut(owner).unwrap().insert_tech(i.iron_working);
+        w.player_mut(owner)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::IronWorking);
         w.transfer_territory(city, site);
         order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
     }

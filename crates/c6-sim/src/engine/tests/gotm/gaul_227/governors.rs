@@ -3,6 +3,7 @@
 use super::*;
 use crate::state::governors::GovernorEvent::*;
 use c6_core::CityId;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{GovernorKind::*, GovernorPromotion::*};
 
 pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
@@ -117,7 +118,7 @@ pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
 fn gotm_227_solar_transfer_recalculates_both_loads() {
     use crate::diplomacy::{influence, loyalty};
     let data = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&data, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -145,14 +146,7 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
     // Supply a swap while Reyna is established. The zero entry proves
     // withdrawal at the old host but cannot date it relative to her posting.
     let [recipient, donor] = [2924, 3096].map(|q| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            A,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(q), String::new())
     });
     w.transfer_territory(recipient, PlotId::new(3010));
     w.transfer_territory(donor, site);
@@ -162,15 +156,15 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
         .find(|k| k.key == "solar_farm")
         .unwrap()
         .kind;
-    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
-    economy::apply_build_improvement(i, &mut w, builder, site, solar);
+    let builder = crate::world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
+    economy::apply_build_improvement(&mut w, builder, site, solar);
     w.player_mut(A).unwrap().set_governor_titles(5);
     loyalty::assign_governor(&mut w, A, Reyna, donor);
     for title in [Harbormaster, TaxCollector, Contractor, RenewableEnergy] {
         w.promote_governor(A, title);
     }
     for id in [recipient, donor] {
-        economy::create_building(&mut w, id, i.research_lab);
+        economy::create_building(&mut w, id, BuildingKind::ResearchLab);
     }
     let panel = |w: &WorldMut<'_>, city| {
         let p = economy::power::CityPower::current(r, w.state(), city).unwrap();
@@ -182,7 +176,7 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
     }
     influence::advance(&mut w, A);
     assert_eq!(panel(&w, donor), (4, 3, 0));
-    economy::create_building(&mut w, donor, i.factory);
+    economy::create_building(&mut w, donor, BuildingKind::Factory);
     assert_eq!(panel(&w, donor), (4, 3, 0));
     assert_eq!(panel(&w, recipient), (0, 0, 0));
     let before = economy::city_yields(r, w.state(), donor).science;
@@ -204,7 +198,7 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
 #[test]
 fn renewable_loads_follow_active_sources_only() {
     use crate::diplomacy::{influence, loyalty};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, other) = renewable_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -224,18 +218,18 @@ fn renewable_loads_follow_active_sources_only() {
     for title in [Harbormaster, TaxCollector, RenewableEnergy] {
         w.promote_governor(A, title);
     }
-    economy::create_building(&mut w, city, i.factory);
+    economy::create_building(&mut w, city, BuildingKind::Factory);
     for _ in 0..5 {
         influence::advance(&mut w, A);
     }
     assert_eq!(panel(&w), (0, 0, 0));
-    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
-    economy::apply_build_improvement(i, &mut w, builder, site, solar);
+    let builder = crate::world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
+    economy::apply_build_improvement(&mut w, builder, site, solar);
     assert_eq!(panel(&w), (4, 2, 0));
-    economy::create_building(&mut w, city, i.research_lab);
+    economy::create_building(&mut w, city, BuildingKind::ResearchLab);
     loyalty::assign_governor(&mut w, A, Reyna, other);
     assert_eq!(panel(&w), (2, 5, 3));
-    crate::progression::government::pillage_building(&mut w, city, i.factory);
+    crate::progression::government::pillage_building(&mut w, city, BuildingKind::Factory);
     loyalty::assign_governor(&mut w, A, Reyna, city);
     assert_eq!(panel(&w), (4, 3, 0));
     // A prior fuel delivery survives damage and destruction. Neither a
@@ -244,7 +238,7 @@ fn renewable_loads_follow_active_sources_only() {
         c.power_supplied = 5;
         c.free_power_at_dispatch = 4;
     });
-    crate::progression::government::pillage_building(&mut w, city, i.research_lab);
+    crate::progression::government::pillage_building(&mut w, city, BuildingKind::ResearchLab);
     w.damage_improvement(site);
     assert_eq!(panel(&w), (0, 0, 0));
     let building = |key: &str| r.buildings.iter().find(|d| d.key == key).unwrap().kind;
@@ -270,7 +264,7 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
         progression::space,
     };
     let data = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&data, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -294,14 +288,7 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     assert_eq!(titles[16][0], 204);
     assert_eq!(titles.last().unwrap()[0], 215);
     let [city, other, host] = [2924, 3096, 3461].map(|q| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            A,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(q), String::new())
     });
     let biosphere = r
         .wonders
@@ -360,20 +347,20 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
         economy::power::settle(&mut w, A);
         assert_eq!(power(w.state()), (6, 10, 4, 0));
     }
-    economy::create_building(&mut w, city, i.research_lab);
+    economy::create_building(&mut w, city, BuildingKind::ResearchLab);
     loyalty::assign_governor(&mut w, A, Reyna, other);
     assert_eq!(gold(w.state()), base);
     assert_eq!(power(w.state()), (6, 10, 4, 0)); // no bonus to withdraw
     loyalty::assign_governor(&mut w, A, Reyna, city);
     assert_eq!(power(w.state()), (12, 13, 1, 0));
     assert_eq!(economy::power::free_power_at_plot(r, w.state(), site), 12);
-    crate::progression::government::pillage_building(&mut w, city, i.research_lab);
+    crate::progression::government::pillage_building(&mut w, city, BuildingKind::ResearchLab);
     economy::power::settle(&mut w, A);
     assert_eq!(power(w.state()), (12, 10, 0, 2));
 }
 
 fn renewable_cities() -> (GameState, CityId, CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -392,24 +379,17 @@ fn renewable_cities() -> (GameState, CityId, CityId) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let [city, other] = [42, 47].map(|q| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            A,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(q), String::new())
     });
     (s, city, other)
 }
 
 #[test]
 fn renewable_promotion_leaves_old_requirements_until_reattachment() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, other) = renewable_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

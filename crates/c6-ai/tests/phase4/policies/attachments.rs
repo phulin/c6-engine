@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
 use c6_sim::state::ProductionItem;
 
 #[test]
 fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let neighborhood = r
         .districts
         .iter()
@@ -31,7 +32,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
                 .unwrap()
                 .insert_civic(policy.prereq_civic.unwrap());
             if farm {
-                w.set_improvement(plot(3), i.farm);
+                w.set_improvement(plot(3), c6_core::ImprovementKind::Farm);
                 if damaged {
                     w.set_improvement_pillaged(plot(3), true);
                 }
@@ -61,7 +62,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             kind: neighborhood,
             plot: plot(3),
         };
-        for item in [site, ProductionItem::Unit(i.warrior), site] {
+        for item in [site, ProductionItem::Unit(UnitKind::Warrior), site] {
             let command = || Command::City(CityOrder::SetProduction { city, item });
             sim.execute(A, command()).unwrap();
             replay.execute(A, command()).unwrap();
@@ -94,7 +95,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
 
 #[test]
 fn martial_law_and_propaganda_stack_with_the_fascist_overall_modifier() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let gov = r.governments.iter().find(|g| g.key == "fascism").unwrap();
     for (cards, pct) in [
         (&[][..], 120),
@@ -108,8 +109,8 @@ fn martial_law_and_propaganda_stack_with_the_fascist_overall_modifier() {
             slot(w, cards);
             w.set_war(A, B, true);
             w.set_world_era(c6_rules::Era::Medieval);
-            spawn(w, B, i.warrior, 6);
-            spawn(w, A, i.warrior, 5)
+            spawn(w, B, UnitKind::Warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 5)
         });
         attack(&mut sim, attacker, 6);
         assert_eq!(sim.state().diplomacy().get(A, B).weariness, 56 * pct / 100);
@@ -118,7 +119,7 @@ fn martial_law_and_propaganda_stack_with_the_fascist_overall_modifier() {
 
 #[test]
 fn combat_abilities_respect_tags_opponent_prerequisites_and_suzerain_territory() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -126,11 +127,11 @@ fn combat_abilities_respect_tags_opponent_prerequisites_and_suzerain_territory()
             found(w, B, 18);
             found(w, C, 9);
             let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
-            let warrior = spawn(w, A, i.warrior, 6);
+            let warrior = spawn(w, A, UnitKind::Warrior, 6);
             let robot = spawn(w, A, unit("giant_death_robot"), 5);
             let monk = spawn(w, A, unit("warrior_monk"), 4);
             let enemy = spawn(w, B, unit("giant_death_robot"), 8);
-            let early = spawn(w, B, i.warrior, 7);
+            let early = spawn(w, B, UnitKind::Warrior, 7);
             let strength = |w: &WorldMut<'_>, id, other| {
                 let pos = |id| w.state().units().get(id).unwrap().plot;
                 evaluate_unit_strength(

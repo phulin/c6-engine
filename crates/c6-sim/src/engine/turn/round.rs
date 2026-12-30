@@ -4,7 +4,6 @@ use super::{GameEvent, Simulator, diplomacy, income, progression, report_expirin
 impl Simulator {
     /// One world turn, before Congress ballots or any player activation.
     pub(super) fn begin_world_turn(&mut self, events: &mut Vec<GameEvent>) {
-        let ids = self.stock_ids;
         let mut w = self.world_mut();
 
         diplomacy::sessions::close_all(&mut w);
@@ -32,7 +31,7 @@ impl Simulator {
         // active. Resolve new alliances before diplomacy removes it.
         super::align_minors(&mut w, events);
 
-        diplomacy::deals::start_round(ids, &mut w, events);
+        diplomacy::deals::start_round(&mut w, events);
         // Alliance boosts can complete an envoy quest after cleanup.
         // Inherited wars must cancel opposing quests before era refresh.
         super::align_minors(&mut w, events);
@@ -42,7 +41,6 @@ impl Simulator {
 
     /// Round boundary for the world era and Congress.
     pub(super) fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
-        let ids = self.stock_ids;
         let mut w = self.world_mut();
         diplomacy::decay_grievances(&mut w);
 
@@ -66,7 +64,7 @@ impl Simulator {
             });
         }
 
-        diplomacy::congress::emergency::settle(ids, &mut w, events);
+        diplomacy::congress::emergency::settle(&mut w, events);
         diplomacy::congress::competitions::settle(&mut w, events);
         income::report_progress(&mut w, events);
         diplomacy::award_favor(&mut w);

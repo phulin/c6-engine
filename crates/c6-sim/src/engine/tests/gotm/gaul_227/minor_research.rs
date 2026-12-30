@@ -7,7 +7,7 @@ use crate::{progression, world::barbarians};
 fn gotm_227_nonmajor_research_and_unused_envoys() {
     let pair = pair();
     let accounts = pair["research_accounts"].as_array().unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -79,7 +79,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
                     r.civics.len(),
                     r.units.len(),
                     r.resources.len(),
-                    i.chiefdom,
+                    c6_core::GovernmentKind::Chiefdom,
                 ))
             );
         }

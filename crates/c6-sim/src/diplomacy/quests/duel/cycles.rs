@@ -6,6 +6,7 @@ use crate::state::{
     quests::{Assignment, Quest},
 };
 use crate::{Command, DiplomacyOrder, world::spawn_unit};
+use c6_core::{CivicKind, DistrictKind, TechKind, UnitKind};
 use c6_core::{PlotId, ReligionId};
 use c6_rules::{Era, Terrain};
 
@@ -36,24 +37,23 @@ fn step(sim: &mut Simulator, command: Command) {
 
 #[test]
 fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    objective(&mut w, ROME, BOLOGNA, Quest::Eureka(ids.writing));
-    objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(ids.archer));
+    objective(&mut w, ROME, BOLOGNA, Quest::Eureka(TechKind::Writing));
+    objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(UnitKind::Archer));
     for minor in [MOHENJO, BOLOGNA] {
         w.add_envoys(ROME, minor, 2);
         objective(&mut w, CHINA, minor, Quest::SendTradeRoute);
     }
     let roman = w.state().players().get(ROME).unwrap();
-    assert!(!roman.tech_boosts.contains(ids.writing.index()));
+    assert!(!roman.tech_boosts.contains(TechKind::Writing.index()));
     let target = w.state().cities().get(capital(&w, CHINA)).unwrap().plot;
     w.update_player_sight(MOHENJO, |p, _, _| {
         p.discovered.insert(target.index());
     });
     let plot = w.state().cities().get(capital(&w, BOLOGNA)).unwrap().plot;
-    spawn_unit(&mut w, BOLOGNA, ids.archer, plot, None);
+    spawn_unit(&mut w, BOLOGNA, UnitKind::Archer, plot, None);
     w.player_mut(ROME).unwrap().set_gold(1_000_000);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
     w.schedule_era_transition(w.state().turn() + 1);
@@ -71,7 +71,7 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
             .get(ROME)
             .unwrap()
             .tech_boosts
-            .contains(ids.writing.index())
+            .contains(TechKind::Writing.index())
     );
     assert_eq!(sim.state().quest(ROME, BOLOGNA), None);
     for minor in [MOHENJO, BOLOGNA] {
@@ -97,11 +97,11 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
     assert_eq!(s.world_era(), Era::Classical);
     assert_eq!(
         s.quests().previous(ROME, BOLOGNA),
-        Some(Quest::Eureka(ids.writing))
+        Some(Quest::Eureka(TechKind::Writing))
     );
     assert_eq!(
         s.quests().previous(ROME, MOHENJO),
-        Some(Quest::TrainUnit(ids.archer))
+        Some(Quest::TrainUnit(UnitKind::Archer))
     );
     assert!(!matches!(
         s.quest(ROME, BOLOGNA),
@@ -160,7 +160,7 @@ fn ring(w: &WorldMut<'_>, owner: PlayerId) -> Vec<PlotId> {
 
 #[test]
 fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -188,7 +188,7 @@ fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
     let center = w.state().cities().get(capital(&w, ROME)).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
     district.plot = coast;
-    district.kind = ids.harbor;
+    district.kind = DistrictKind::Harbor;
     district.completed = false;
     w.insert_district(district);
     let mut expected = before;
@@ -198,16 +198,28 @@ fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
 
 #[test]
 fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    objective(&mut w, ROME, BOLOGNA, Quest::ZoneDistrict(ids.campus));
-    objective(&mut w, ROME, MOHENJO, Quest::ZoneDistrict(ids.holy_site));
+    objective(
+        &mut w,
+        ROME,
+        BOLOGNA,
+        Quest::ZoneDistrict(DistrictKind::Campus),
+    );
+    objective(
+        &mut w,
+        ROME,
+        MOHENJO,
+        Quest::ZoneDistrict(DistrictKind::HolySite),
+    );
     let city = capital(&w, CHINA);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
-    for (i, kind) in [ids.campus, ids.holy_site].into_iter().enumerate() {
+    for (i, kind) in [DistrictKind::Campus, DistrictKind::HolySite]
+        .into_iter()
+        .enumerate()
+    {
         district.plot = ring(&w, CHINA)[i];
         district.kind = kind;
         district.completed = i == 0;
@@ -220,13 +232,13 @@ fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites
     assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 0);
     assert_eq!(
         w.state().quest(ROME, MOHENJO),
-        Some(Quest::ZoneDistrict(ids.holy_site))
+        Some(Quest::ZoneDistrict(DistrictKind::HolySite))
     );
 }
 
 #[test]
 fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -246,7 +258,7 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == ROME && u.kind == ids.great_prophet)
+        .find(|(_, u)| u.owner == ROME && u.kind == UnitKind::GreatProphet)
         .unwrap()
         .1;
     assert!(!prophet.movement_start.is_zero());
@@ -267,19 +279,18 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
 
 #[test]
 fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_era() {
-    let (_, ids) = stock_rules();
     for known in [false, true] {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         objective(&mut w, CHINA, MOHENJO, Quest::SendTradeRoute);
         if known {
-            objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(ids.archer));
+            objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(UnitKind::Archer));
         }
         let city = capital(&w, MOHENJO);
         lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
         assert!(w.state().quests().active().is_empty());
-        diplomacy::war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+        diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
         lifecycle::ownership::transfer(&mut w, city, ROME, 100);
         lifecycle::ownership::resolve(&mut w, city, crate::CaptureDisposition::Liberate);
         assert_eq!(w.state().quest(ROME, MOHENJO).is_none(), known);
@@ -297,7 +308,7 @@ fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_e
 }
 
 fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.insert_religion(crate::state::Religion {
         id: ReligionId::NONE,
         founder: ROME,
@@ -308,7 +319,7 @@ fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
             .find(|b| b.key == "papal_primacy")
             .unwrap()
             .id,
-        follower_belief: ids.belief_work_ethic,
+        follower_belief: c6_core::BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     })
@@ -316,13 +327,13 @@ fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
 
 #[test]
 fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let religion = papal_primacy(&mut w);
     objective(&mut w, ROME, MOHENJO, Quest::ConvertCapital(religion));
-    objective(&mut w, ROME, BOLOGNA, Quest::Eureka(ids.writing));
+    objective(&mut w, ROME, BOLOGNA, Quest::Eureka(TechKind::Writing));
     w.add_envoys(ROME, MOHENJO, 2);
     let target = w.state().cities().get(capital(&w, CHINA)).unwrap().plot;
     w.update_player_sight(MOHENJO, |p, _, _| {
@@ -336,7 +347,6 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
 
 #[test]
 fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -351,15 +361,19 @@ fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
     progression::ages::advance(&mut w, Era::Classical);
     let expected = [
         (ROME, MOHENJO, Quest::SendTradeRoute),
-        (CHINA, MOHENJO, Quest::Inspiration(ids.c_state_workforce)),
+        (
+            CHINA,
+            MOHENJO,
+            Quest::Inspiration(CivicKind::StateWorkforce),
+        ),
         (ROME, BOLOGNA, Quest::Recruit(GreatPersonClass::General)),
-        (CHINA, BOLOGNA, Quest::Inspiration(ids.c_foreign_trade)),
+        (CHINA, BOLOGNA, Quest::Inspiration(CivicKind::ForeignTrade)),
     ];
     for (major, minor, quest) in expected {
         assert_eq!(w.state().quest(major, minor), Some(quest));
     }
     assert_eq!(w.state().rng().gameplay.call_count(), 7);
-    progression::grant_civic(&mut w, CHINA, ids.c_state_workforce);
+    progression::grant_civic(&mut w, CHINA, CivicKind::StateWorkforce);
     assert_eq!(w.state().quest(CHINA, MOHENJO), None);
     assert_eq!(w.state().quests().previous(CHINA, MOHENJO), None);
     assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 0);

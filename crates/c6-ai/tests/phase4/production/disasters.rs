@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_core::{Direction, NaturalWonderKind, StockRng, Yields};
 use c6_rules::{
     DistrictRole, Feature, Leader,
@@ -7,7 +8,7 @@ use c6_rules::{
 use c6_sim::state::{ProductionOrder, disasters::Occurrence};
 
 fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simulator, T) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, B, 17);
@@ -15,14 +16,14 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
             w.edit_city(id, |c| {
                 c.population = 3;
                 c.queue.push(ProductionOrder {
-                    item: Train(ids.warrior),
+                    item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
                 });
             });
             let mut p = w.player_mut(owner).unwrap();
-            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
         configure(w, city)
@@ -73,10 +74,10 @@ fn first_time_and_temperature_weights_round_in_stock_order() {
 
 #[test]
 fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _) = prepared(|w, _| {
         floodplain(w, 3);
-        w.set_improvement(plot(3), ids.farm);
+        w.set_improvement(plot(3), ImprovementKind::Farm);
     });
     assert!(sim.state().climate().disasters.river(1).unwrap().named);
     let d = roll_round(&mut sim, |rng| {
@@ -112,7 +113,7 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
 
 #[test]
 fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _) = prepared(|w, city| {
         floodplain(w, 1);
         floodplain(w, 3);
@@ -121,7 +122,7 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
             city,
             plot(1),
         );
-        w.set_improvement(plot(3), ids.farm);
+        w.set_improvement(plot(3), ImprovementKind::Farm);
     });
     let d = roll_round(&mut sim, |rng| {
         if rng.below(2000) >= 26 {
@@ -152,7 +153,7 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
 
 #[test]
 fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (breached, egypt) in [(false, false), (true, false), (true, true)] {
         let (mut sim, _) = prepared(|w, city| {
             floodplain(w, 1);
@@ -176,7 +177,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             if egypt {
                 w.player_mut(A).unwrap().set_leader(Some(Leader::Cleopatra));
             }
-            w.set_improvement(plot(3), ids.farm);
+            w.set_improvement(plot(3), ImprovementKind::Farm);
             w.edit_climate(|c| c.phase = 4);
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) < 26).unwrap();
@@ -197,7 +198,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
 
 #[test]
 fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (warrior, builder, city)) = prepared(|w, city| {
         let k = r
             .natural_wonders
@@ -208,11 +209,11 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
         w.set_feature(plot(3), Feature::Woods);
-        w.set_resource(plot(3), ids.wheat);
-        w.set_resource(plot(5), ids.iron);
+        w.set_resource(plot(3), ResourceKind::Wheat);
+        w.set_resource(plot(5), ResourceKind::Iron);
         (
-            spawn(w, A, ids.warrior, 3),
-            spawn(w, A, ids.builder, 3),
+            spawn(w, A, UnitKind::Warrior, 3),
+            spawn(w, A, UnitKind::Builder, 3),
             city,
         )
     });
@@ -227,7 +228,10 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
     assert!(sim.state().units().get(builder).is_none());
     assert!((11..=30).contains(&sim.state().units().get(warrior).unwrap().hp));
     assert_eq!(sim.state().board().resource(plot(3)), None);
-    assert_eq!(sim.state().board().resource(plot(5)), Some(ids.iron));
+    assert_eq!(
+        sim.state().board().resource(plot(5)),
+        Some(ResourceKind::Iron)
+    );
     assert_eq!(Feature::VolcanicSoil.yield_delta(), Yields::ZERO);
     assert!(d.fertility_added > 0);
 }
@@ -235,7 +239,7 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
 #[test]
 fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     let (mut sim, _) = prepared(|w, _| {
-        spawn(w, A, stock_rules().1.warrior, 2);
+        spawn(w, A, UnitKind::Warrior, 2);
         for x in [3, 10] {
             w.set_terrain(plot(x), Terrain::Mountain, false);
             w.set_feature(plot(x), Feature::Volcano);
@@ -266,7 +270,6 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
 
 #[test]
 fn reinforced_materials_protects_structures_only_during_major_floods() {
-    let (_, ids) = stock_rules();
     for protected in [false, true] {
         let (mut sim, (city, unit)) = prepared(|w, city| {
             floodplain(w, 2);
@@ -275,13 +278,13 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
                 w,
                 city,
                 District {
-                    kind: ids.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(3),
                 },
             );
-            w.add_city_building(city, ids.library);
+            w.add_city_building(city, BuildingKind::Library);
             w.edit_city(city, |city| {
-                city.building_plots.push((ids.library, plot(3)));
+                city.building_plots.push((BuildingKind::Library, plot(3)));
                 city.outer_hp = 100;
                 city.outer_max_hp = 100;
             });
@@ -294,13 +297,13 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
                     gov.sites.push((g, city, g.turns_to_establish()));
                 });
             }
-            (city, spawn(w, A, ids.warrior, 3))
+            (city, spawn(w, A, UnitKind::Warrior, 3))
         });
         let d = roll_round(&mut sim, |rng| (26..45).contains(&rng.below(2000))).unwrap();
         assert_eq!(d.severity, Severity::Major);
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(
-            c.pillaged_buildings.contains(ids.library.index()),
+            c.pillaged_buildings.contains(BuildingKind::Library.index()),
             !protected
         );
         assert!((51..=70).contains(&sim.state().units().get(unit).unwrap().hp));
@@ -316,7 +319,7 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
 #[test]
 fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
     use c6_sim::state::climate::{Consumption, Fuel, MapSize};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _) = prepared(|w, _| {
         let k = r
             .natural_wonders
@@ -329,7 +332,7 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.edit_climate(|c| {
             c.map_size = Some(MapSize::Duel);
             c.account_mut(A).fuels.push(Fuel {
-                resource: ids.coal,
+                resource: ResourceKind::Coal,
                 total: Consumption {
                     raw_q8: 256000,
                     weighted_q8: 256000,
@@ -351,7 +354,6 @@ mod weather;
 
 #[test]
 fn major_flood_damages_fort_walls_built_after_the_district() {
-    let (_, ids) = stock_rules();
     let (mut sim, fort) = prepared(|w, city| {
         floodplain(w, 2);
         floodplain(w, 3);
@@ -359,12 +361,12 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
             w,
             city,
             District {
-                kind: ids.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(3),
             },
         );
         let fort = w.state().board().district(plot(3)).unwrap();
-        w.add_city_building(city, ids.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
@@ -384,7 +386,7 @@ mod reactors;
 
 #[test]
 fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, units) = prepared(|w, _| {
         let k = r
             .natural_wonders
@@ -396,7 +398,7 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
             w.set_natural_wonder(plot(x), NaturalWonderKind::new(k as u16));
             w.set_feature(plot(x), Feature::Volcano);
         }
-        [6, 9].map(|x| spawn(w, A, ids.warrior, x))
+        [6, 9].map(|x| spawn(w, A, UnitKind::Warrior, x))
     });
     assert_eq!(sim.state().climate().disasters.volcanoes.len(), 1);
     let d = roll_round(&mut sim, |rng| rng.below(2000) == 0).unwrap();
@@ -421,14 +423,13 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
 
 #[test]
 fn forest_fire_hits_primary_layer_and_only_reports_visible_ignition() {
-    let (_, ids) = stock_rules();
     let (mut sim, (warrior, builder, missionary)) = prepared(|w, _| {
         w.set_feature(plot(3), Feature::Woods);
-        w.set_improvement(plot(3), ids.farm);
+        w.set_improvement(plot(3), ImprovementKind::Farm);
         (
-            spawn(w, A, ids.warrior, 3),
-            spawn(w, A, ids.builder, 3),
-            spawn(w, A, ids.missionary, 3),
+            spawn(w, A, UnitKind::Warrior, 3),
+            spawn(w, A, UnitKind::Builder, 3),
+            spawn(w, A, UnitKind::Missionary, 3),
         )
     });
     let e = roll_round(&mut sim, |rng| (35..37).contains(&rng.below(2000))).unwrap();
@@ -457,7 +458,6 @@ fn forest_fire_hits_primary_layer_and_only_reports_visible_ignition() {
 
 #[test]
 fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
-    let (_, ids) = stock_rules();
     let target = plot(4);
     let (mut sim, unit) = prepared(|w, _| {
         for i in 0..192 {
@@ -466,7 +466,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
                 w.set_terrain(q, Terrain::Tundra, false)
             }
         }
-        spawn(w, A, ids.scout, 3)
+        spawn(w, A, UnitKind::Scout, 3)
     });
     let e = roll_round(&mut sim, |rng| (31..33).contains(&rng.below(2000))).unwrap();
     assert_eq!((e.source, e.plot), (Source::MeteorShower, target));
@@ -504,6 +504,6 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
         sim.state()
             .units()
             .iter()
-            .any(|(_, u)| u.kind == ids.heavy_chariot && u.owner == A)
+            .any(|(_, u)| u.kind == UnitKind::HeavyChariot && u.owner == A)
     );
 }

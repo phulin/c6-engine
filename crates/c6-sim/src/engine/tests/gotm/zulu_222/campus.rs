@@ -2,9 +2,10 @@
 use super::*;
 use crate::WorldMut;
 use c6_core::CityId;
+use c6_core::{BuildingKind, ImprovementKind, ResourceKind, UnitKind};
 
 pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let plot = PlotId::new(1649);
     assert_eq!(pair["start"]["plots"][1649]["f"], "FEATURE_FOREST");
@@ -21,7 +22,7 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
         .unwrap()
         .training_reports
         .iter()
-        .filter(|(_, k, _)| *k == i.scout)
+        .filter(|(_, k, _)| *k == UnitKind::Scout)
         .count();
     assert_eq!(scouts, 6);
     assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_SCOUT"], 7);
@@ -29,7 +30,7 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     let food = (c.food_stored, c.food_fraction);
     let q = c.queue[0];
     assert_eq!((q.progress, q.fraction, q.cost), (7166, 26, 13100));
-    let builder = crate::world::spawn_unit(w, actor, i.builder, plot, None);
+    let builder = crate::world::spawn_unit(w, actor, UnitKind::Builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -44,27 +45,30 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(food, (c.food_stored, c.food_fraction));
     assert_eq!(c.queue[0].progress, 12366);
-    assert!(economy::can_build_improvement(r, w.state(), actor, builder, i.camp).is_err());
+    assert!(
+        economy::can_build_improvement(r, w.state(), actor, builder, ImprovementKind::Camp)
+            .is_err()
+    );
 }
 
 pub(super) fn camp(w: &mut WorldMut<'_>, city: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let plot = PlotId::new(1649);
     let id = super::refresh_builder(w, plot);
     assert_eq!(
-        economy::can_build_improvement(r, w.state(), actor, id, i.camp),
+        economy::can_build_improvement(r, w.state(), actor, id, ImprovementKind::Camp),
         Ok(plot)
     );
-    economy::apply_build_improvement(i, w, id, plot, i.camp);
+    economy::apply_build_improvement(w, id, plot, ImprovementKind::Camp);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.production_overflow, c.overflow_fraction), (66, 26));
-    order(w, city, ProductionItem::Building(i.library));
+    order(w, city, ProductionItem::Building(BuildingKind::Library));
 }
 
 // Continue only this city. Keep the simulated food, housing and overflow.
 pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     for turn in 87..=94 {
         w.set_turn(turn);
@@ -102,7 +106,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
         let done = economy::settle_city_activation(w, city);
         assert_eq!(
             done,
-            (turn == 93).then_some(ProductionItem::Building(i.library)),
+            (turn == 93).then_some(ProductionItem::Building(BuildingKind::Library)),
             "T{turn}"
         );
         policies::discoveries(w, actor, turn);
@@ -125,7 +129,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
             w.player_mut(actor)
                 .unwrap()
                 .free_luxuries_mut()
-                .extend([(i.wine, 1), (i.diamonds, 1)]);
+                .extend([(ResourceKind::Wine, 1), (ResourceKind::Diamonds, 1)]);
             economy::reconcile_luxury_amenities(w);
         }
     }

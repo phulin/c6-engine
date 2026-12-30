@@ -1,11 +1,12 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Channel, training::Training};
 use c6_sim::MovementOrder;
 use c6_sim::modifiers::unit_bonus;
 
 #[test]
 fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for exit in [true, false] {
         let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -18,11 +19,11 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
             w.set_terrain(plot(15), Terrain::Ocean, false);
             w.set_feature(plot(15), Feature::Ice);
             w.set_terrain(plot(14), Terrain::Ocean, false);
-            spawn(w, A, ids.galley, 14);
+            spawn(w, A, UnitKind::Galley, 14);
             if exit {
                 w.set_terrain(plot(13), Terrain::Ocean, false);
             }
-            spawn(w, A, ids.galley, 4)
+            spawn(w, A, UnitKind::Galley, 4)
         });
         let mut rt = SimRuntime::rebuild(sim.state());
         let path =
@@ -55,8 +56,8 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
 
 #[test]
 fn land_training_and_healing_survive_departure_and_ignore_civilians() {
-    let (r, ids) = stock_rules();
-    for kind_id in [ids.warrior, ids.builder] {
+    let r = stock_rules();
+    for kind_id in [UnitKind::Warrior, UnitKind::Builder] {
         let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 17);
@@ -75,7 +76,7 @@ fn land_training_and_healing_survive_departure_and_ignore_civilians() {
             .unwrap();
         }
         let s = sim.state();
-        let eligible = i32::from(kind_id == ids.warrior);
+        let eligible = i32::from(kind_id == UnitKind::Warrior);
         assert_eq!(s.unit_grants(u).training.strength(false), eligible * 5);
         assert_eq!(
             unit_bonus(r, s, s.units().get(u).unwrap(), Channel::Healing),
@@ -86,7 +87,6 @@ fn land_training_and_healing_survive_departure_and_ignore_civilians() {
 
 #[test]
 fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
-    let (_, ids) = stock_rules();
     let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
@@ -94,7 +94,7 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
         for x in [5, 6] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        spawn(w, A, ids.galley, 6)
+        spawn(w, A, UnitKind::Galley, 6)
     });
     sim.execute(
         A,
@@ -124,7 +124,7 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
 
 #[test]
 fn paititi_pays_the_origin_once_for_international_routes() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let yields = |tiles, owner| {
         let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 2);
@@ -142,11 +142,11 @@ fn paititi_pays_the_origin_once_for_international_routes() {
 
 #[test]
 fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_formation_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, charge, troop, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        for t in [ids.shipbuilding, r.ocean_tech.unwrap()] {
+        for t in [c6_core::TechKind::Shipbuilding, r.ocean_tech.unwrap()] {
             w.player_mut(A).unwrap().insert_tech(t);
         }
         w.set_terrain(plot(4), Terrain::Coast, false);
@@ -154,13 +154,13 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }
         w.set_natural_wonder(plot(5), kind("Bermuda Triangle"));
-        spawn(w, A, ids.galley, 14);
-        let guard = spawn(w, A, ids.galley, 4);
-        let charge = spawn(w, A, ids.builder, 4);
+        spawn(w, A, UnitKind::Galley, 14);
+        let guard = spawn(w, A, UnitKind::Galley, 4);
+        let charge = spawn(w, A, UnitKind::Builder, 4);
         w.edit_unit(charge, |u| u.embarked = true);
         w.link_escort(guard, charge);
-        let troop = spawn(w, A, ids.warrior, 4);
-        let ram = spawn(w, A, ids.battering_ram, 4);
+        let troop = spawn(w, A, UnitKind::Warrior, 4);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 4);
         for member in [troop, ram] {
             w.edit_unit(member, |u| u.embarked = true);
             w.link_escort(guard, member);
@@ -208,7 +208,7 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
 
 #[test]
 fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
@@ -218,7 +218,7 @@ fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }
         w.set_natural_wonder(plot(5), kind("Bermuda Triangle"));
-        let ship = spawn(w, A, i.galley, 4);
+        let ship = spawn(w, A, UnitKind::Galley, 4);
         w.edit_unit(ship, |u| u.movement = MovementPoints::ONE);
         ship
     });

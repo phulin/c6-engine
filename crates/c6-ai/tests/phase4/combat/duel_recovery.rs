@@ -1,5 +1,6 @@
 use super::*;
 use PlayerKind::{Barbarian, FreeCities, Major};
+use c6_core::UnitKind;
 use c6_rules::{Leader, training::Training};
 use duel_promotions::{duel, kind, veteran};
 
@@ -13,11 +14,10 @@ fn resume(game: &Simulator) -> Simulator {
 
 #[test]
 fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote() {
-    let i = stock_rules().1;
     let (mut game, (archer, target)) = duel(|w, [p, _, q]| {
-        let archer = spawn_at(w, A, i.archer, p);
+        let archer = spawn_at(w, A, UnitKind::Archer, p);
         w.edit_unit(archer, |u| u.xp = 14);
-        spawn_at(w, B, i.warrior, q);
+        spawn_at(w, B, UnitKind::Warrior, q);
         (archer, q)
     });
     assert_eq!(
@@ -53,7 +53,6 @@ fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote()
 
 #[test]
 fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multiplies() {
-    let i = stock_rules().1;
     for (owner, city, expected) in [
         (Barbarian, false, 1),
         (FreeCities, false, 1),
@@ -65,10 +64,10 @@ fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multipl
             if city {
                 found(w, B, 8);
             } else {
-                spawn(w, B, i.warrior, 8);
+                spawn(w, B, UnitKind::Warrior, 8);
             }
             w.set_war(A, B, true);
-            let a = spawn(w, A, i.archer, 6);
+            let a = spawn(w, A, UnitKind::Archer, 6);
             veteran(w, a, &["volley"]);
             w.edit_unit_grants(a, |g| {
                 g.training.insert(Training::Barracks);
@@ -95,7 +94,7 @@ fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multipl
 
 #[test]
 fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligibility() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let legion = kind("roman_legion");
     let improvement = r
         .improvements
@@ -108,7 +107,7 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
             let mut p = w.player_mut(A).unwrap();
             p.set_leader(Some(Leader::Trajan));
             p.unique_units_mut().insert(legion.index());
-            p.strategic_stock_mut()[i.iron.index()] = 20;
+            p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
             p.set_gold(100000);
             found(w, A, 2);
             found(w, B, 19);
@@ -149,11 +148,10 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
 
 #[test]
 fn live_movement_allowance_gates_fortification_separately_from_the_heal_order() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
-        let id = spawn(w, A, i.warrior, 7);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let id = spawn(w, A, UnitKind::Warrior, 7);
         veteran(w, id, &["battlecry", "commando"]);
         w.edit_unit(id, |u| u.hp = 55);
         id

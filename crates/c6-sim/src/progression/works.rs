@@ -24,7 +24,7 @@ pub enum Order {
 
 pub fn output(city: &City) -> (Yields, i32) {
     let (y, t, relics) = output_with_theme(
-        c6_rules::stock_rules().0,
+        c6_rules::stock_rules(),
         city,
         RelicBonus::default(),
         None,
@@ -797,8 +797,8 @@ pub(crate) fn relic(
 
 #[test]
 fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
-    let (rules, ids) = c6_rules::stock_rules();
-    let mut s = crate::world::generate_game(rules, ids, Default::default());
+    let rules = c6_rules::stock_rules();
+    let mut s = crate::world::generate_game(rules, Default::default());
     let mut context = crate::SimRuntime::setup();
     let mut world = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
@@ -806,10 +806,12 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
         .state()
         .units()
         .iter()
-        .find_map(|(id, u)| (u.owner == actor && u.kind == ids.settler).then_some((id, u.plot)))
+        .find_map(|(id, u)| {
+            (u.owner == actor && u.kind == c6_core::UnitKind::Settler).then_some((id, u.plot))
+        })
         .unwrap();
     let city =
-        crate::lifecycle::apply_found_city(ids, &mut world, actor, settler, plot, "Capital".into());
+        crate::lifecycle::apply_found_city(&mut world, actor, settler, plot, "Capital".into());
     let building = rules
         .available_buildings()
         .find(|b| b.collection == Collection::Dedicated(WorkKind::Art))
@@ -823,7 +825,7 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     };
     let to = Slot {
         city,
-        venue: Venue::Building(ids.palace),
+        venue: Venue::Building(BuildingKind::Palace),
         index: 0,
     };
     let turn = world.state().turn();

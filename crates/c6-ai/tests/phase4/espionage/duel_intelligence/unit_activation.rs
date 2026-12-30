@@ -1,6 +1,7 @@
 //! Command replay across the owner's unit pass, including the round wrap.
 use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
+use c6_core::UnitKind;
 use c6_sim::state::UnitInstance;
 
 fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) {
@@ -39,15 +40,13 @@ fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) 
 }
 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (_, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    economy::complete_item(w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(w, home, ProductionItem::Unit(UnitKind::Spy));
 }
 
 // A second manually granted spy must leave room for setup's production queue.
 pub(super) fn reserve_training_slot(w: &mut WorldMut<'_>, actor: PlayerId) {
     let extra = stock_rules()
-        .0
         .civics
         .iter()
         .find(|c| c.grants_spy && !w.state().players().get(actor).unwrap().has_civic(c.kind))
@@ -125,7 +124,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
 
 #[test]
 fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (actor, host, held) in [(A, B, false), (B, A, false), (A, B, true), (B, A, true)] {
         let mut state = setup();
         let mut context = c6_sim::SimRuntime::setup();
@@ -168,17 +167,17 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
         w.player_mut(host)
             .unwrap()
-            .insert_tech(r.unit(ids.spearman).prereq_tech.unwrap());
+            .insert_tech(r.unit(UnitKind::Spearman).prereq_tech.unwrap());
         refresh(&mut w);
         let mut sim = restore(w.state());
         dispatch(&mut sim, actor, host);
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
-        let early = spawn_at(&mut w, actor, ids.warrior, positions[0]);
+        let early = spawn_at(&mut w, actor, UnitKind::Warrior, positions[0]);
         recruit(&mut w, actor);
         w.set_turn(10);
-        espionage::settle(ids, &mut w, actor, &mut vec![]);
-        let late = spawn_at(&mut w, actor, ids.warrior, positions[1]);
+        espionage::settle(&mut w, actor, &mut vec![]);
+        let late = spawn_at(&mut w, actor, UnitKind::Warrior, positions[1]);
         for id in [early, late] {
             w.edit_unit(id, |u| {
                 u.xp = u.xp_for_next_level();

@@ -1,5 +1,6 @@
 //! Seeded shared trees, discovery and repeated completion effects.
 use super::*;
+use c6_core::TechKind;
 use c6_rules::{Channel, Era, TargetKind};
 use c6_sim::ProgressionOrder;
 use c6_sim::state::research::Node;
@@ -9,7 +10,7 @@ use c6_sim::{
 };
 
 fn layout(seed: u64) -> GameState {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         seed,
         7,
@@ -41,7 +42,7 @@ fn check(nodes: &[Node], all: &[Node]) {
 
 #[test]
 fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut empty = false;
     let mut different = false;
     for seed in 0..128 {
@@ -87,7 +88,7 @@ fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
 
 #[test]
 fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -115,7 +116,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::new(idx as u16));
+            .insert_tech(TechKind::new(idx as u16));
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.technology_node(tech), Some(node));
@@ -143,7 +144,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
 
 #[test]
 fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -170,7 +171,7 @@ fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites(
 
 #[test]
 fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -221,7 +222,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
 
 #[test]
 fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, B, 15);
         found(w, A, 2)
@@ -279,7 +280,7 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
 
 #[test]
 fn seasteads_and_mitigation_award_diplomatic_victory_points() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -306,10 +307,14 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
 
 #[test]
 fn buttress_replaces_the_two_direct_shipbuilding_edges() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
     let buttress = tech("buttress");
-    assert!(r.tech(buttress).prereqs.contains(i.shipbuilding.index()));
+    assert!(
+        r.tech(buttress)
+            .prereqs
+            .contains(TechKind::Shipbuilding.index())
+    );
     for (key, count) in [("cartography", 1), ("mass_production", 3)] {
         let target = tech(key);
         let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -323,14 +328,14 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
                 }
             }
             w.player_mut(A).unwrap().insert_tech(buttress);
-            w.player_mut(B).unwrap().insert_tech(i.shipbuilding);
+            w.player_mut(B).unwrap().insert_tech(TechKind::Shipbuilding);
         });
         for actor in [A, B] {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
             let edges = view.technology_node(target).unwrap().prereqs;
             assert_eq!(edges.count(), count);
             assert!(edges.contains(buttress.index()));
-            assert!(!edges.contains(i.shipbuilding.index()));
+            assert!(!edges.contains(TechKind::Shipbuilding.index()));
             assert_eq!(view.available_techs().contains(&target), actor == A);
         }
         assert!(
@@ -345,7 +350,7 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
 
 #[test]
 fn future_civic_replaces_both_information_era_defaults_across_restore() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let future = r.civics.iter().find(|d| d.repeatable).unwrap();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);

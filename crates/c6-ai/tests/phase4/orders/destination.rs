@@ -1,16 +1,16 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
 
 #[test]
 fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_transit() {
-    let i = stock_rules().1;
     for blocker in [A, B, C] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 3], |w| {
             w.set_war(A, B, true);
-            let unit = spawn(w, A, i.horseman, 5);
-            spawn(w, blocker, i.warrior, 6);
-            spawn(w, B, i.warrior, 7);
+            let unit = spawn(w, A, UnitKind::Horseman, 5);
+            spawn(w, blocker, UnitKind::Warrior, 6);
+            spawn(w, B, UnitKind::Warrior, 7);
             for p in w.state().board().geometry().neighbors_raw(plot(7)) {
                 if p != plot(6) {
                     w.set_terrain(p, Terrain::Mountain, false);
@@ -20,7 +20,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
                         A,
                         p,
                         c6_sim::visibility::snapshot_plot_for_player(
-                            stock_rules().0,
+                            stock_rules(),
                             w.state(),
                             A,
                             p,
@@ -46,8 +46,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
 
 #[test]
 fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
-    let i = stock_rules().1;
-    for kind in [i.warrior, i.archer] {
+    for kind in [UnitKind::Warrior, UnitKind::Archer] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 7);
@@ -65,7 +64,7 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
                 .remaining
                 .is_zero()
         );
-        if kind == i.archer {
+        if kind == UnitKind::Archer {
             assert!(
                 q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none(),
                 "{kind:?}"
@@ -99,15 +98,14 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
 
 #[test]
 fn peaceful_theological_destination_checks_the_carried_faith() {
-    let i = stock_rules().1;
     for same in [true, false] {
         let (mut sim, (unit, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 1);
             let away = found(w, B, 20);
             let a = crate::layers::religion(w, A, home);
             let b = crate::layers::religion(w, B, away);
-            let unit = spawn(w, A, i.apostle, 5);
-            let enemy = spawn(w, B, i.apostle, 7);
+            let unit = spawn(w, A, UnitKind::Apostle, 5);
+            let enemy = spawn(w, B, UnitKind::Apostle, 7);
             w.edit_unit(unit, |u| u.religion = Some(a));
             w.edit_unit(enemy, |u| u.religion = Some(if same { a } else { b }));
             (unit, enemy)
@@ -136,22 +134,22 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
 
 #[test]
 fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for escort in [false, true] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let away = found(w, B, 20);
             found(w, A, 1);
             w.set_war(A, B, true);
             w.claim_plot_for_city(away, plot(5));
-            let unit = spawn(w, A, i.warrior, 5);
+            let unit = spawn(w, A, UnitKind::Warrior, 5);
             if escort {
-                let other = spawn(w, A, i.builder, 5);
+                let other = spawn(w, A, UnitKind::Builder, 5);
                 w.link_escort(unit, other);
                 w.edit_unit(other, |u| u.movement = MovementPoints::ZERO);
             }
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
-            spawn(w, A, i.scout, 10);
-            spawn(w, B, i.warrior, 9);
+            spawn(w, A, UnitKind::Scout, 10);
+            spawn(w, B, UnitKind::Warrior, 9);
             for kind in [EmergencyKind::Military, EmergencyKind::Nuclear] {
                 w.edit_congress(|g| {
                     g.emergencies.push(Emergency {
@@ -203,11 +201,10 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
 
 #[test]
 fn ranged_pursuit_can_reach_a_defender_without_booking_an_illegal_melee_attack() {
-    let i = stock_rules().1;
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
-        spawn(w, B, i.warrior, 7);
-        spawn(w, A, i.archer, 5)
+        spawn(w, B, UnitKind::Warrior, 7);
+        spawn(w, A, UnitKind::Archer, 5)
     });
     let v = view(&sim);
     let mut q = v.spatial_queries();

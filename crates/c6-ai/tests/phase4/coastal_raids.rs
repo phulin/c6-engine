@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, ImprovementKind, UnitKind};
 use c6_rules::{Leader, villages::Category};
 use c6_sim::{CityOrder, CombatOrder, UnitOrder};
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -19,7 +19,6 @@ fn ship(w: &mut WorldMut<'_>, key: &str) -> UnitId {
 
 fn loot(w: &mut WorldMut<'_>, unit: UnitId) {
     let gold = stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == "loot")
@@ -47,7 +46,6 @@ fn visits(sim: &Simulator) -> u32 {
 
 #[test]
 fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
-    let ids = stock_rules().1;
     let (mut sim, settler) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, B, 18);
         w.place_village(plot(2));
@@ -55,7 +53,7 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
         w.place_village(plot(4));
         w.place_camp(plot(1), 1);
         w.player_mut(A).unwrap().set_gold(100000);
-        spawn(w, A, ids.settler, 2)
+        spawn(w, A, UnitKind::Settler, 2)
     });
     let report = sim
         .execute(
@@ -95,7 +93,6 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
 
 #[test]
 fn loot_adds_gold_to_a_camp_and_an_advanced_raider_can_also_visit_the_hut() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -115,7 +112,10 @@ fn loot_adds_gold_to_a_camp_and_an_advanced_raider_can_also_visit_the_hut() {
     }));
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gold, 10000);
-    assert!(p.civic_boosts.contains(ids.c_military_tradition.index()));
+    assert!(
+        p.civic_boosts
+            .contains(c6_core::CivicKind::MilitaryTradition.index())
+    );
     assert!(!sim.state().board().has_camp(plot(7)));
     let mut replay = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     let hut = sim.execute(A, raid(unit, 9)).unwrap();
@@ -137,7 +137,6 @@ fn loot_adds_gold_to_a_camp_and_an_advanced_raider_can_also_visit_the_hut() {
 
 #[test]
 fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
-    let ids = stock_rules().1;
     for (key, harald, war, moves, legal) in [
         ("galley", false, true, 768, false),
         ("galley", true, true, 768, true),
@@ -155,7 +154,7 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             if war {
                 w.set_war(A, B, true);
             }
-            w.set_improvement(plot(9), ids.mine);
+            w.set_improvement(plot(9), ImprovementKind::Mine);
             let unit = ship(w, key);
             w.edit_unit(unit, |u| u.movement = MovementPoints::from_q8(moves));
             unit
@@ -183,14 +182,13 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
 
 #[test]
 fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
-    let ids = stock_rules().1;
     for key in ["builder", "settler", "great_general", "military_engineer"] {
         let (mut sim, (unit, civilian)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 10);
             found(w, B, 18);
             w.set_war(A, B, true);
-            w.set_improvement(plot(9), ids.mine);
+            w.set_improvement(plot(9), ImprovementKind::Mine);
             let unit = ship(w, "privateer");
             loot(w, unit);
             let civilian = spawn(w, B, kind(key), 9);
@@ -239,7 +237,6 @@ fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
 
 #[test]
 fn defensive_district_occupants_water_and_origin_block_an_otherwise_valid_raid() {
-    let ids = stock_rules().1;
     for case in [
         "defender",
         "peaceful",
@@ -255,10 +252,10 @@ fn defensive_district_occupants_water_and_origin_block_an_otherwise_valid_raid()
             found(w, C, 14);
             w.set_war(A, B, true);
             let unit = ship(w, "privateer");
-            spawn(w, B, ids.builder, 9);
+            spawn(w, B, UnitKind::Builder, 9);
             match case {
                 "defender" => {
-                    spawn(w, B, ids.warrior, 9);
+                    spawn(w, B, UnitKind::Warrior, 9);
                 }
                 "peaceful" => {
                     spawn(w, C, kind("military_engineer"), 9);
@@ -281,7 +278,6 @@ fn defensive_district_occupants_water_and_origin_block_an_otherwise_valid_raid()
 
 #[test]
 fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_layer() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, city, district, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 10);
@@ -289,7 +285,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
         let district = w.insert_district(c6_sim::state::District {
             id: c6_core::DistrictId::NONE,
             city,
-            kind: ids.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: plot(9),
             completed: true,
             pillaged: false,
@@ -307,20 +303,26 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
             strikes_remaining: 0,
             last_damage_turn: None,
         });
-        w.add_city_building(city, ids.library);
-        w.add_city_building(city, ids.university);
+        w.add_city_building(city, BuildingKind::Library);
+        w.add_city_building(city, BuildingKind::University);
         w.edit_city(city, |c| {
-            c.building_plots
-                .extend([(ids.library, plot(9)), (ids.university, plot(9))])
+            c.building_plots.extend([
+                (BuildingKind::Library, plot(9)),
+                (BuildingKind::University, plot(9)),
+            ])
         });
-        let trader = spawn(w, A, ids.trader, 9);
+        let trader = spawn(w, A, UnitKind::Trader, 9);
         let unit = ship(w, "ottoman_barbary_corsair");
         w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         (unit, city, district, trader)
     });
-    for (i, building) in [Some(ids.university), Some(ids.library), None]
-        .into_iter()
-        .enumerate()
+    for (i, building) in [
+        Some(BuildingKind::University),
+        Some(BuildingKind::Library),
+        None,
+    ]
+    .into_iter()
+    .enumerate()
     {
         sim.execute(A, raid(unit, 9)).unwrap();
         if let Some(b) = building {
@@ -360,8 +362,7 @@ fn camp_moment_uses_the_ship_location_instead_of_the_shore() {
 
 #[test]
 fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
-    let ids = stock_rules().1;
-    for victim in [ids.warrior, ids.builder] {
+    for victim in [UnitKind::Warrior, UnitKind::Builder] {
         let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
@@ -369,7 +370,7 @@ fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
             w.place_camp(plot(9), 1);
             let target = spawn(w, B, victim, 9);
             w.edit_unit(target, |u| u.hp = 1);
-            spawn(w, A, ids.warrior, 8)
+            spawn(w, A, UnitKind::Warrior, 8)
         });
         let report = sim
             .execute(
@@ -400,13 +401,12 @@ fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
 
 #[test]
 fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() {
-    let ids = stock_rules().1;
     let (sim, (unit, builder, support)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         w.set_war(A, B, true);
         let unit = ship(w, "ottoman_barbary_corsair");
-        let builder = spawn(w, B, ids.builder, 10);
+        let builder = spawn(w, B, UnitKind::Builder, 10);
         let support = spawn(w, B, kind("military_engineer"), 9);
         (unit, builder, support)
     });
@@ -438,12 +438,11 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
 
 #[test]
 fn raiding_unclaimed_land_tests_improvement_ownership_independently() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.set_improvement_by(plot(7), ids.mine, Some(A));
-        w.set_improvement_by(plot(9), ids.mine, Some(B));
+        w.set_improvement_by(plot(7), ImprovementKind::Mine, Some(A));
+        w.set_improvement_by(plot(9), ImprovementKind::Mine, Some(B));
         ship(w, "privateer")
     });
     for x in [7, 9] {
@@ -462,12 +461,11 @@ fn raiding_unclaimed_land_tests_improvement_ownership_independently() {
 
 #[test]
 fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze_removes_it() {
-    let ids = stock_rules().1;
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
         w.player_mut(A).unwrap().set_gold(100000);
-        w.set_improvement_by(plot(4), ids.mine, Some(B));
+        w.set_improvement_by(plot(4), ImprovementKind::Mine, Some(B));
         w.set_improvement_pillaged(plot(4), true);
         city
     });
@@ -497,7 +495,6 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
 #[test]
 fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer() {
     use c6_rules::barbarians::{TribeKind, TribeName};
-    let (_, ids) = stock_rules();
     let (sim, tribe) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
@@ -511,10 +508,10 @@ fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer()
                     },
                 )
                 .unwrap();
-            let late = spawn(w, A, ids.warrior, 10);
-            spawn(w, C, ids.warrior, 9);
-            spawn(w, A, ids.trader, 9);
-            spawn(w, B, ids.builder, 9);
+            let late = spawn(w, A, UnitKind::Warrior, 10);
+            spawn(w, C, UnitKind::Warrior, 9);
+            spawn(w, A, UnitKind::Trader, 9);
+            spawn(w, B, UnitKind::Builder, 9);
             w.move_unit(late, plot(9));
             assert!(w.remove_camp(plot(9)));
             tribe
@@ -525,16 +522,15 @@ fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer()
 
 #[test]
 fn a_linked_raider_cannot_add_a_builder_from_a_different_location() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, builder, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         w.set_war(A, B, true);
         let unit = ship(w, "ottoman_barbary_corsair");
-        let guard = spawn(w, A, ids.warrior, 8);
+        let guard = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(guard, |u| u.embarked = true);
         w.link_escort(unit, guard);
-        let builder = spawn(w, B, ids.builder, 9);
+        let builder = spawn(w, B, UnitKind::Builder, 9);
         (unit, builder, guard)
     });
     sim.execute(A, raid(unit, 9)).unwrap();
@@ -548,7 +544,7 @@ fn a_linked_raider_cannot_add_a_builder_from_a_different_location() {
 
 #[test]
 fn camp_dispersal_scales_unit_and_loot_rewards_separately_but_not_annexation() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let rites = r
         .beliefs
         .iter()

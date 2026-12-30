@@ -1,8 +1,9 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for i in 0..192 {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
@@ -15,7 +16,7 @@ fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
             branches.reverse();
         }
         for x in [3, branches[0], branches[1]] {
-            w.set_improvement(plot(x), ids.mountain_tunnel);
+            w.set_improvement(plot(x), c6_core::ImprovementKind::MountainTunnel);
         }
         if reopen {
             w.set_improvement_pillaged(plot(8), true);
@@ -27,10 +28,10 @@ fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
             w.remember_plot(A, p, memory);
         }
         if visible {
-            spawn(w, A, ids.builder, 9);
-            spawn(w, A, ids.builder, 34);
+            spawn(w, A, UnitKind::Builder, 9);
+            spawn(w, A, UnitKind::Builder, 34);
         }
-        spawn(w, A, ids.warrior, 2)
+        spawn(w, A, UnitKind::Warrior, 2)
     })
 }
 
@@ -60,9 +61,7 @@ fn equal_cost_links_use_activation_order_including_repair_and_snapshot_restore()
 
 #[test]
 fn exploration_unknown_goal_does_not_relax_an_ordinary_path() {
-    let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, stock_rules().1.scout, 2)
-    });
+    let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| spawn(w, A, UnitKind::Scout, 2));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let mut q = v.spatial_queries();
     assert!(q.route(u, plot(10)).is_none());

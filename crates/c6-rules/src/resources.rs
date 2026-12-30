@@ -2,6 +2,7 @@
 //! ResourceGenerator iterates native database order, independent of
 //! the public ResourceKind indices retained in saved games.
 use crate::{Feature, HarvestDef, ResourceClass, ResourceDef, Ruleset, Terrain};
+use c6_core::TechKind;
 use c6_core::{ImprovementKind, ResourceKind, Yields};
 use serde::{Deserialize, Serialize};
 
@@ -154,15 +155,15 @@ impl ResourceDef {
     }
 }
 
-pub(crate) fn install(r: &mut Ruleset, ids: crate::StockIds) {
+pub(crate) fn install(r: &mut Ruleset) {
     let rig = r
         .improvements
         .iter()
         .find(|i| i.key == "offshore_oil_rig")
         .unwrap()
         .kind;
-    r.resources[ids.oil.index()].water_improvement = Some(rig);
-    let boats = ids.fishing_boats;
+    r.resources[ResourceKind::Oil.index()].water_improvement = Some(rig);
+    let boats = ImprovementKind::FishingBoats;
     let celestial = r
         .techs
         .iter()
@@ -186,36 +187,36 @@ pub(crate) fn install(r: &mut Ruleset, ids: crate::StockIds) {
     let faith = Yields::whole(0, 0, 0, 0, 0, 1);
     #[rustfmt::skip]
     let extra=[
-        ("bananas",ids.plantation,food,gain(ids.irrigation,20,0)),
+        ("bananas",ImprovementKind::Plantation,food,gain(TechKind::Irrigation,20,0)),
         ("crabs",boats,two_gold,gain(celestial,0,40)),
-        ("rice",ids.farm,food,gain(ids.pottery,20,0)),
-        ("sheep",ids.pasture,food,gain(ids.animal_husbandry,20,0)),
-        ("maize",ids.farm,two_gold,gain(ids.pottery,0,40)),
-        ("citrus",ids.plantation,two_food,None),
-        ("cocoa",ids.plantation,gold,None),
-        ("coffee",ids.plantation,culture,None),
-        ("cotton",ids.plantation,gold,None),
-        ("dyes",ids.plantation,faith,None),
-        ("furs",ids.camp,food_gold,None),
-        ("gypsum",ids.quarry,production_gold,None),
-        ("incense",ids.plantation,faith,None),
-        ("ivory",ids.camp,production_gold,None),
-        ("jade",ids.mine,culture,None),
-        ("marble",ids.quarry,culture,None),
-        ("mercury",ids.mine,science,None),
+        ("rice",ImprovementKind::Farm,food,gain(TechKind::Pottery,20,0)),
+        ("sheep",ImprovementKind::Pasture,food,gain(TechKind::AnimalHusbandry,20,0)),
+        ("maize",ImprovementKind::Farm,two_gold,gain(TechKind::Pottery,0,40)),
+        ("citrus",ImprovementKind::Plantation,two_food,None),
+        ("cocoa",ImprovementKind::Plantation,gold,None),
+        ("coffee",ImprovementKind::Plantation,culture,None),
+        ("cotton",ImprovementKind::Plantation,gold,None),
+        ("dyes",ImprovementKind::Plantation,faith,None),
+        ("furs",ImprovementKind::Camp,food_gold,None),
+        ("gypsum",ImprovementKind::Quarry,production_gold,None),
+        ("incense",ImprovementKind::Plantation,faith,None),
+        ("ivory",ImprovementKind::Camp,production_gold,None),
+        ("jade",ImprovementKind::Mine,culture,None),
+        ("marble",ImprovementKind::Quarry,culture,None),
+        ("mercury",ImprovementKind::Mine,science,None),
         ("pearls",boats,faith,None),
-        ("salt",ids.mine,food_gold,None),
-        ("silver",ids.mine,gold,None),
-        ("spices",ids.plantation,two_food,None),
-        ("sugar",ids.plantation,two_food,None),
-        ("tea",ids.plantation,science,None),
-        ("tobacco",ids.plantation,faith,None),
-        ("truffles",ids.camp,gold,None),
+        ("salt",ImprovementKind::Mine,food_gold,None),
+        ("silver",ImprovementKind::Mine,gold,None),
+        ("spices",ImprovementKind::Plantation,two_food,None),
+        ("sugar",ImprovementKind::Plantation,two_food,None),
+        ("tea",ImprovementKind::Plantation,science,None),
+        ("tobacco",ImprovementKind::Plantation,faith,None),
+        ("truffles",ImprovementKind::Camp,gold,None),
         ("whales",boats,production_gold,None),
-        ("amber",ids.mine,culture,None),
-        ("olives",ids.plantation,production_gold,None),
+        ("amber",ImprovementKind::Mine,culture,None),
+        ("olives",ImprovementKind::Plantation,production_gold,None),
         ("turtles",boats,science,None),
-        ("honey",ids.camp,two_food,None),
+        ("honey",ImprovementKind::Camp,two_food,None),
     ];
     for (key, improvement, yields, harvest) in extra {
         let kind = ResourceKind::new(r.resources.len() as u16);
@@ -279,7 +280,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: crate::StockIds) {
             adjacent_to_land: key == "amber",
         })
         .collect();
-    bonuses(r, ids, rig);
+    bonuses(r, rig);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,7 +289,7 @@ pub enum YieldRequirement {
     Civic(c6_core::CivicKind),
 }
 
-fn bonuses(r: &mut Ruleset, ids: crate::StockIds, rig: ImprovementKind) {
+fn bonuses(r: &mut Ruleset, rig: ImprovementKind) {
     let tech =
         |key: &str| YieldRequirement::Tech(r.techs.iter().find(|t| t.key == key).unwrap().kind);
     let civic =
@@ -298,27 +299,27 @@ fn bonuses(r: &mut Ruleset, ids: crate::StockIds, rig: ImprovementKind) {
     let gold = Yields::whole(0, 0, 2, 0, 0, 0);
     for (imp, requirement, yields) in [
         (
-            ids.camp,
+            ImprovementKind::Camp,
             civic("mercantilism"),
             Yields::whole(1, 1, 0, 0, 0, 0),
         ),
-        (ids.camp, tech("synthetic_materials"), gold),
-        (ids.fishing_boats, tech("cartography"), gold),
-        (ids.fishing_boats, tech("plastics"), food),
-        (ids.fishing_boats, civic("colonialism"), prod),
-        (ids.mine, tech("apprenticeship"), prod),
-        (ids.mine, tech("industrialization"), prod),
-        (ids.mine, tech("smart_materials"), prod),
-        (ids.pasture, tech("stirrups"), food),
-        (ids.pasture, tech("replaceable_parts"), prod),
-        (ids.pasture, tech("robotics"), food),
-        (ids.plantation, tech("scientific_theory"), food),
-        (ids.plantation, civic("globalization"), gold),
-        (ids.plantation, civic("feudalism"), food),
-        (ids.quarry, tech("rocketry"), prod),
-        (ids.quarry, tech("gunpowder"), prod),
-        (ids.quarry, tech("predictive_systems"), prod),
-        (ids.oil_well, tech("predictive_systems"), prod),
+        (ImprovementKind::Camp, tech("synthetic_materials"), gold),
+        (ImprovementKind::FishingBoats, tech("cartography"), gold),
+        (ImprovementKind::FishingBoats, tech("plastics"), food),
+        (ImprovementKind::FishingBoats, civic("colonialism"), prod),
+        (ImprovementKind::Mine, tech("apprenticeship"), prod),
+        (ImprovementKind::Mine, tech("industrialization"), prod),
+        (ImprovementKind::Mine, tech("smart_materials"), prod),
+        (ImprovementKind::Pasture, tech("stirrups"), food),
+        (ImprovementKind::Pasture, tech("replaceable_parts"), prod),
+        (ImprovementKind::Pasture, tech("robotics"), food),
+        (ImprovementKind::Plantation, tech("scientific_theory"), food),
+        (ImprovementKind::Plantation, civic("globalization"), gold),
+        (ImprovementKind::Plantation, civic("feudalism"), food),
+        (ImprovementKind::Quarry, tech("rocketry"), prod),
+        (ImprovementKind::Quarry, tech("gunpowder"), prod),
+        (ImprovementKind::Quarry, tech("predictive_systems"), prod),
+        (ImprovementKind::OilWell, tech("predictive_systems"), prod),
         (rig, tech("predictive_systems"), prod),
     ] {
         r.improvements[imp.index()]

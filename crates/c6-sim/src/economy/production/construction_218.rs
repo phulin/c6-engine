@@ -2,6 +2,7 @@
 use super::*;
 use crate::progression::{ages, government};
 use crate::state::{Board, Player, PlayerKind, ProductionItem::*};
+use c6_core::BuildingKind;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Age, Dedication, Era, stock_rules};
 
@@ -107,7 +108,7 @@ pub(crate) fn compare_construction_tables(
 
 #[test]
 fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -126,19 +127,19 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let found = |w: &mut WorldMut<'_>, p| {
-        crate::lifecycle::apply_found_city(i, w, a, UnitId::NONE, PlotId::new(p), String::new())
+        crate::lifecycle::apply_found_city(w, a, UnitId::NONE, PlotId::new(p), String::new())
     };
     let old = found(&mut w, 38);
     let output = crate::economy::city_yields(r, w.state(), old);
     let plot = PlotId::new(39);
     let harbor = District {
-        kind: i.harbor,
+        kind: c6_core::DistrictKind::Harbor,
         plot,
     };
-    let lighthouse = Building(i.lighthouse);
+    let lighthouse = Building(BuildingKind::Lighthouse);
     let city = w.state().cities().get(old).unwrap();
     let price = crate::economy::city_production_cost_hundredths(r, w.state(), city, lighthouse);
     assert_eq!(
@@ -158,7 +159,7 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
     );
     assert_eq!(crate::economy::city_yields(r, w.state(), old), output);
     let new = found(&mut w, 44);
-    for item in [harbor, lighthouse, RepairBuilding(i.lighthouse)] {
+    for item in [harbor, lighthouse, RepairBuilding(BuildingKind::Lighthouse)] {
         assert_eq!(factor(r, w.state(), old, item), 255);
         assert_eq!(factor(r, w.state(), new, item), 256);
     }

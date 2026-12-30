@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::archaeology::Source;
 use crate::{progression::archaeology, world::barbarians};
+use c6_core::{GovernmentKind, TechKind, UnitKind};
 use c6_rules::Era;
 
 #[test]
@@ -13,7 +14,7 @@ fn gotm_222_barbarian_battle_eras() {
     let pair = read("C6_GOTM_222");
     let moments = read("C6_GOTM_222_MOMENTS");
     let mut s = opening(&pair, Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let barb = w.add_player(Player::new(
@@ -25,7 +26,7 @@ fn gotm_222_barbarian_battle_eras() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     assert_eq!(barb.index(), 6);
     let mut counts = [0; 6];
@@ -93,7 +94,7 @@ fn gotm_222_barbarian_battle_eras() {
         barbarians::activate_research(&mut w, barb);
         if turn == 1 {
             let p = w.state().players().get(barb).unwrap();
-            assert!(p.has_tech(i.shipbuilding));
+            assert!(p.has_tech(TechKind::Shipbuilding));
             assert_eq!(p.era, Era::Ancient);
         }
     }
@@ -111,7 +112,7 @@ fn gotm_222_clan_dispersals_after_theft() {
     let pair = read("C6_GOTM_222");
     let moments = read("C6_GOTM_222_MOMENTS");
     let clans = read("C6_GOTM_222_CLANS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut count = 0;
     for m in moments.as_array().unwrap().iter().filter(|m| {
@@ -141,7 +142,6 @@ fn gotm_222_clan_dispersals_after_theft() {
         {
             w.set_turn(num(&c["founded"]));
             crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 actor,
                 UnitId::NONE,
@@ -193,20 +193,25 @@ fn gotm_222_clan_dispersals_after_theft() {
         // Masonry and Currency finish on T50 and T63. The score admits
         // either prior Eureka on T48. Exercise both without dating either.
         let cases = if turn == 48 {
-            assert_eq!(order, [i.masonry, i.currency]);
+            assert_eq!(order, [TechKind::Masonry, TechKind::Currency]);
             vec![
-                (Some(i.masonry), i.currency, 4700),
-                (Some(i.currency), i.masonry, 2500),
+                (Some(TechKind::Masonry), TechKind::Currency, 4700),
+                (Some(TechKind::Currency), TechKind::Masonry, 2500),
             ]
         } else {
             assert_eq!(
                 order,
-                [i.astrology, i.masonry, i.currency, i.apprenticeship]
+                [
+                    TechKind::Astrology,
+                    TechKind::Masonry,
+                    TechKind::Currency,
+                    TechKind::Apprenticeship
+                ]
             );
             for &k in &order[..3] {
                 w.player_mut(actor).unwrap().insert_tech(k);
             }
-            vec![(None, i.apprenticeship, 14300)]
+            vec![(None, TechKind::Apprenticeship, 14300)]
         };
         for (prior, tech, science) in cases {
             let mut branch = s.clone();
@@ -220,7 +225,7 @@ fn gotm_222_clan_dispersals_after_theft() {
                 a.age = Age::Normal;
                 a.dedications.insert(Dedication::FreeInquiry as usize);
             });
-            let unit = crate::world::spawn_unit(&mut w, actor, i.warrior, site, None);
+            let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Warrior, site, None);
             assert!(w.state().board().has_camp(site));
             let before = w.state().players().get(actor).unwrap().ages.era_score;
             let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
@@ -311,7 +316,7 @@ fn gotm_222_clan_bribe() {
     let camp = PlotId::new(num(&tribe["x"]) + num(&pair["start"]["width"]) * num(&tribe["y"]));
     let actor = PlayerId::new(local as _);
     let mut state = opening(&pair, Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let sample = &pair["turns"][turn as usize - 1];
@@ -325,7 +330,6 @@ fn gotm_222_clan_bribe() {
     {
         w.set_turn(num(&c["appeared"]));
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             actor,
             UnitId::NONE,
@@ -346,7 +350,7 @@ fn gotm_222_clan_bribe() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.set_turn(turn);
     w.set_clan_claim_counter(0);
@@ -397,7 +401,7 @@ fn gotm_222_clan_bribes_after_retirement() {
     let pair = read("C6_GOTM_222");
     let ledger = read("C6_GOTM_222_CLANS");
     let moments = read("C6_GOTM_222_MOMENTS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // Each branch isolates one last payment. Supply the payer's sampled
     // city count before any same-turn foundation or conquest.
     let mut count = 0;
@@ -443,7 +447,7 @@ fn gotm_222_clan_bribes_after_retirement() {
                     r.civics.len(),
                     r.units.len(),
                     r.resources.len(),
-                    i.chiefdom,
+                    GovernmentKind::Chiefdom,
                 )
             };
             w.add_player(player(PlayerKind::Barbarian));
@@ -462,7 +466,7 @@ fn gotm_222_clan_bribes_after_retirement() {
             assert!(w.remove_camp(camp));
             if index == 20 {
                 let minor = w.add_player(player(PlayerKind::CityState));
-                crate::lifecycle::create_city(i, &mut w, minor, None, camp, String::new());
+                crate::lifecycle::create_city(&mut w, minor, None, camp, String::new());
             }
             w.set_turn(turn);
             for c in pair["city_entities"]
@@ -474,7 +478,6 @@ fn gotm_222_clan_bribes_after_retirement() {
                 })
             {
                 crate::lifecycle::apply_found_city(
-                    i,
                     &mut w,
                     actor,
                     UnitId::NONE,
@@ -542,7 +545,7 @@ fn gotm_222_clan_replacement_sight() {
     assert_eq!((&old["x"], &old["y"]), (&new["x"], &new["y"]));
     let camp = PlotId::new(num(&old["x"]) + num(&pair["start"]["width"]) * num(&old["y"]));
     let mut state = opening(&pair, Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let barb = w.add_player(Player::new(
@@ -554,7 +557,7 @@ fn gotm_222_clan_replacement_sight() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let actor = PlayerId::new(0);
     let other = PlayerId::new(5);
@@ -583,7 +586,7 @@ fn gotm_222_clan_replacement_sight() {
     // Controlled placements, not inferred orders. A new clan's roster
     // must be able to gain weight independently of the original tribe.
     let target = PlotId::new(1464);
-    let hidden = crate::world::spawn_unit(&mut w, actor, i.scout, target, None);
+    let hidden = crate::world::spawn_unit(&mut w, actor, UnitKind::Scout, target, None);
     let camo = r
         .promotions
         .iter()
@@ -598,7 +601,7 @@ fn gotm_222_clan_replacement_sight() {
     let guard = crate::world::spawn_unit(
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         barb,
-        i.warrior,
+        UnitKind::Warrior,
         camp,
         Some(second),
     );
@@ -619,7 +622,7 @@ fn gotm_222_clan_replacement_sight() {
     let trader = crate::world::spawn_unit(
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         other,
-        i.trader,
+        UnitKind::Trader,
         target,
         None,
     );

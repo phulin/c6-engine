@@ -1,12 +1,12 @@
 use super::*;
+use c6_core::UnitKind;
 
 #[test]
 fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
-    let i = stock_rules().1;
     let (mut game, (unit, other, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
-        let other = spawn(w, A, i.settler, 1);
-        let hidden = spawn(w, B, i.settler, 20);
-        (spawn(w, A, i.warrior, 5), other, hidden)
+        let other = spawn(w, A, UnitKind::Settler, 1);
+        let hidden = spawn(w, B, UnitKind::Settler, 20);
+        (spawn(w, A, UnitKind::Warrior, 5), other, hidden)
     });
     let before = *view(&game).own_unit(unit).unwrap();
     assert!(view(&game).can_move_to_unit(unit, other));
@@ -86,12 +86,11 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
 
 #[test]
 fn automation_moves_do_not_erase_an_escort_members_independent_operation() {
-    let i = stock_rules().1;
     let (mut game, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
-        let unit = spawn(w, A, i.warrior, 5);
-        let other = spawn(w, A, i.builder, 5);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let unit = spawn(w, A, UnitKind::Warrior, 5);
+        let other = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(unit, other);
         (unit, other)
     });
@@ -123,14 +122,13 @@ fn automation_moves_do_not_erase_an_escort_members_independent_operation() {
 
 #[test]
 fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
-    let i = stock_rules().1;
     let (mut game, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        let unit = spawn(w, A, i.builder, 4);
-        let other = spawn(w, A, i.warrior, 4);
+        let unit = spawn(w, A, UnitKind::Builder, 4);
+        let other = spawn(w, A, UnitKind::Warrior, 4);
         w.link_escort(other, unit);
-        w.set_improvement_by(plot(4), i.farm, Some(A));
+        w.set_improvement_by(plot(4), c6_core::ImprovementKind::Farm, Some(A));
         w.set_improvement_pillaged(plot(4), true);
         w.edit_unit(unit, |u| {
             u.standing_order = StandingOrder::MoveTo {
@@ -160,11 +158,10 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
 
 #[test]
 fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
-    let i = stock_rules().1;
     let (mut game, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 20);
-        spawn(w, A, i.military_engineer, 4)
+        spawn(w, A, UnitKind::MilitaryEngineer, 4)
     });
     issue(
         &mut game,
@@ -193,12 +190,11 @@ fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
 
 #[test]
 fn held_move_to_a_removed_target_expires_without_using_a_replacement_id() {
-    let i = stock_rules().1;
     let (mut game, (unit, target)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
-        let target = spawn(w, A, i.scout, 7);
-        let unit = spawn(w, A, i.warrior, 5);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let target = spawn(w, A, UnitKind::Scout, 7);
+        let unit = spawn(w, A, UnitKind::Warrior, 5);
         w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         (unit, target)
     });

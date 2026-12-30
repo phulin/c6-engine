@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::BeliefId;
 use c6_core::ReligionId;
 use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
@@ -59,7 +60,7 @@ fn growth_uses_previous_majority_and_shrinkage_keeps_pressure() {
 
 #[test]
 fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (holy, other, unfinished, foreign, prophet)) =
         scenario(&[PlayerKind::Major; 2], |w| {
             let holy = found(w, A, 2);
@@ -71,7 +72,7 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                     w,
                     city,
                     ProductionItem::District {
-                        kind: ids.holy_site,
+                        kind: c6_core::DistrictKind::HolySite,
                         plot: plot(x),
                     },
                 );
@@ -85,22 +86,22 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                 a.dedications
                     .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
             });
-            w.complete_wonder(ids.stonehenge, holy, plot(3));
-            let prophet = spawn(w, A, ids.great_prophet, 3);
+            w.complete_wonder(c6_core::WonderKind::Stonehenge, holy, plot(3));
+            let prophet = spawn(w, A, c6_core::UnitKind::GreatProphet, 3);
             let valid = |w: &WorldMut<'_>| {
                 religion::can_found_religion(
                     r,
                     w.state(),
                     A,
                     prophet,
-                    ids.belief_tithe,
-                    ids.belief_work_ethic,
+                    BeliefId::Tithe,
+                    BeliefId::WorkEthic,
                 )
             };
             assert!(valid(w).is_err());
             w.player_mut(A)
                 .unwrap()
-                .set_pantheon(Some(ids.belief_god_of_craftsmen));
+                .set_pantheon(Some(BeliefId::GodOfCraftsmen));
             for x in [2, 8, 13, 19] {
                 w.move_unit(prophet, plot(x));
                 assert!(valid(w).is_err(), "x={x}");
@@ -116,8 +117,8 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
         A,
         Command::Religion(ReligionOrder::FoundReligion {
             prophet,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
         }),
     )
     .unwrap();

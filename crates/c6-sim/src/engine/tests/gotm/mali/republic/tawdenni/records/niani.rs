@@ -1,6 +1,7 @@
 //! District rosters include unfinished sites. The payment branch supplies
 //! a governor posting and purchase, neither of which is dated in the record.
 use super::*;
+use c6_core::DistrictKind;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -23,13 +24,15 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     assert_eq!(pair["turns"][189]["changes"]["DistrictsConstructed"], 0);
     assert_eq!(history["BuildingsConstructed"]["190"], 14);
     assert_eq!(history["BuildingsConstructed"]["197"], 16);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let home = w.state().players().get(ACTOR).unwrap().capital;
     let plot = PlotId::new(3056);
     w.set_turn(189);
-    w.player_mut(ACTOR).unwrap().insert_tech(i.apprenticeship);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Apprenticeship);
     w.edit_city(home, |c| {
         c.population = num(&history["Population"]["189"]) as u16
     });
@@ -41,7 +44,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
                 &mut w,
                 home,
                 3142,
-                i.theater_square,
+                DistrictKind::TheaterSquare,
                 "DISTRICT_THEATER",
             );
         }
@@ -62,7 +65,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
         &mut w,
         tawdenni,
         2971,
-        i.theater_square,
+        DistrictKind::TheaterSquare,
         "DISTRICT_THEATER",
     );
     district(
@@ -70,13 +73,13 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
         &mut w,
         tawdenni,
         2972,
-        i.aqueduct,
+        DistrictKind::Aqueduct,
         "DISTRICT_AQUEDUCT",
     );
     economy::citizens::swap(r, w.state(), ACTOR, home, plot)
         .unwrap()
         .apply(&mut w);
-    let kind = i.industrial_zone;
+    let kind = DistrictKind::IndustrialZone;
     let item = ProductionItem::District { kind, plot };
     let cap =
         |s: &GameState| economy::district_capacity(r, s, s.cities().get(home).unwrap()).available();

@@ -1,11 +1,11 @@
 use super::*;
 use c6_core::DistrictId;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, UnitKind};
 use c6_sim::CombatOrder;
 use c6_sim::state::District;
 use combat::{CombatForecast, CombatTarget};
 
 fn site(w: &mut WorldMut<'_>, city: CityId, defensible: bool) -> DistrictId {
-    let (_, ids) = stock_rules();
     let hp = if defensible { 100 } else { 0 };
     let center = w.state().board().district(plot(7)).unwrap();
     let template = *w.state().districts().get(center).unwrap();
@@ -13,9 +13,9 @@ fn site(w: &mut WorldMut<'_>, city: CityId, defensible: bool) -> DistrictId {
         city,
         plot: plot(6),
         kind: if defensible {
-            ids.encampment
+            DistrictKind::Encampment
         } else {
-            ids.campus
+            DistrictKind::Campus
         },
         hp,
         max_hp: hp,
@@ -51,10 +51,9 @@ fn preview(
 
 #[test]
 fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() {
-    let (_, ids) = stock_rules();
     for (kind, mode) in [
-        (ids.fighter, AttackMode::Ranged),
-        (ids.bomber, AttackMode::Bombard),
+        (UnitKind::Fighter, AttackMode::Ranged),
+        (UnitKind::Bomber, AttackMode::Bombard),
     ] {
         let (mut sim, (plane, city, fort, infantry)) = scenario(&[PlayerKind::Major; 2], |w| {
             let base = found(w, A, 3);
@@ -64,14 +63,14 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
             let fort = site(w, city, true);
             w.edit_district(fort, |d| d.hp = 70);
             w.set_terrain(plot(6), Terrain::Grassland, true);
-            w.add_city_building(city, ids.ancient_walls);
+            w.add_city_building(city, BuildingKind::AncientWalls);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
                 c.outer_hp = 20;
             });
-            let infantry = spawn(w, B, ids.infantry, 6);
+            let infantry = spawn(w, B, UnitKind::Infantry, 6);
             w.edit_unit(infantry, |u| u.hp = 50);
-            spawn(w, B, ids.builder, 6);
+            spawn(w, B, UnitKind::Builder, 6);
             (plane, city, fort, infantry)
         });
         let (target, f) = preview(&sim, plane, mode).unwrap();
@@ -81,7 +80,7 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
         assert_eq!(f.defender_strength, 78);
         assert_eq!(
             f.attacker_strength,
-            if kind == ids.fighter { 83 } else { 110 }
+            if kind == UnitKind::Fighter { 83 } else { 110 }
         );
         assert_eq!(f.defender_damage, 1);
         let mut rng = sim.state().rng().gameplay;
@@ -93,7 +92,7 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
         assert_eq!(d.hp, 69);
         assert_eq!(d.outer_max_hp, 100);
         assert!(d.outer_hp < 100);
-        if kind == ids.fighter {
+        if kind == UnitKind::Fighter {
             assert!(d.outer_hp >= 50);
         }
         assert_eq!(sim.state().units().get(infantry).unwrap().hp, 50);
@@ -105,19 +104,20 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
 
 #[test]
 fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunder() {
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, city, district)) = scenario(&[PlayerKind::Major; 2], |w| {
         let base = found(w, A, 3);
         let city = found(w, B, 7);
         w.set_war(A, B, true);
-        let plane = train(w, base, ids.bomber);
+        let plane = train(w, base, UnitKind::Bomber);
         w.edit_unit(plane, |u| u.attacks_remaining = 4);
         let district = site(w, city, false);
-        w.add_city_building(city, ids.library);
-        w.add_city_building(city, ids.university);
+        w.add_city_building(city, BuildingKind::Library);
+        w.add_city_building(city, BuildingKind::University);
         w.edit_city(city, |c| {
-            c.building_plots
-                .extend([(ids.library, plot(6)), (ids.university, plot(6))])
+            c.building_plots.extend([
+                (BuildingKind::Library, plot(6)),
+                (BuildingKind::University, plot(6)),
+            ])
         });
         (plane, city, district)
     });
@@ -129,8 +129,14 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
         assert_eq!(f.defender_damage, 0);
         sim.execute(A, strike(plane, AttackMode::Bombard)).unwrap();
         let c = sim.state().cities().get(city).unwrap();
-        assert!(c.pillaged_buildings.contains(ids.university.index()));
-        assert_eq!(c.pillaged_buildings.contains(ids.library.index()), i >= 1);
+        assert!(
+            c.pillaged_buildings
+                .contains(BuildingKind::University.index())
+        );
+        assert_eq!(
+            c.pillaged_buildings.contains(BuildingKind::Library.index()),
+            i >= 1
+        );
         assert_eq!(
             sim.state().districts().get(district).unwrap().pillaged,
             i >= 2
@@ -141,7 +147,6 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
 
 #[test]
 fn air_pillage_uses_the_primary_layer_and_tests_civilians_after_ranking() {
-    let (_, ids) = stock_rules();
     for (builder, soldier, expected) in [
         (false, false, true),
         (true, false, false),
@@ -151,14 +156,14 @@ fn air_pillage_uses_the_primary_layer_and_tests_civilians_after_ranking() {
             let base = found(w, A, 3);
             found(w, B, 7);
             w.set_war(A, B, true);
-            let plane = train(w, base, ids.bomber);
-            w.set_improvement(plot(6), ids.farm);
-            spawn(w, B, ids.trader, 6);
-            spawn(w, B, ids.missionary, 6);
+            let plane = train(w, base, UnitKind::Bomber);
+            w.set_improvement(plot(6), ImprovementKind::Farm);
+            spawn(w, B, UnitKind::Trader, 6);
+            spawn(w, B, UnitKind::Missionary, 6);
             if builder {
-                spawn(w, B, ids.builder, 6);
+                spawn(w, B, UnitKind::Builder, 6);
             }
-            let defender = soldier.then(|| spawn(w, B, ids.warrior, 6));
+            let defender = soldier.then(|| spawn(w, B, UnitKind::Warrior, 6));
             (plane, defender)
         });
         let preview = preview(&sim, plane, AttackMode::Bombard);
@@ -181,7 +186,7 @@ fn air_pillage_uses_the_primary_layer_and_tests_civilians_after_ranking() {
 
 #[test]
 fn defenses_can_abort_a_pillage_after_takeoff_but_superfortress_can_still_follow_through() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let promotion = rules
         .promotions
         .iter()
@@ -197,15 +202,15 @@ fn defenses_can_abort_a_pillage_after_takeoff_but_superfortress_can_still_follow
             let home = found(w, A, 3);
             found(w, B, 7);
             w.set_war(A, B, true);
-            let plane = train(w, home, ids.bomber);
+            let plane = train(w, home, UnitKind::Bomber);
             w.edit_unit(plane, |u| {
                 u.hp = hp;
                 if advanced {
                     u.promotions.insert(promotion);
                 }
             });
-            w.set_improvement(plot(6), ids.mine);
-            let aa = spawn(w, B, ids.antiair_gun, 7);
+            w.set_improvement(plot(6), ImprovementKind::Mine);
+            let aa = spawn(w, B, UnitKind::AntiairGun, 7);
             (plane, aa)
         });
         let result = preview(&sim, plane, AttackMode::Bombard);
@@ -237,7 +242,6 @@ fn defenses_can_abort_a_pillage_after_takeoff_but_superfortress_can_still_follow
 
 #[test]
 fn noncombat_sites_reject_fighters_incomplete_districts_and_damaged_or_impassable_improvements() {
-    let (_, ids) = stock_rules();
     for case in 0..5 {
         let (sim, plane) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
@@ -245,12 +249,20 @@ fn noncombat_sites_reject_fighters_incomplete_districts_and_damaged_or_impassabl
             if case != 4 {
                 w.set_war(A, B, true);
             }
-            let plane = train(w, home, if case == 0 { ids.fighter } else { ids.bomber });
+            let plane = train(
+                w,
+                home,
+                if case == 0 {
+                    UnitKind::Fighter
+                } else {
+                    UnitKind::Bomber
+                },
+            );
             if case == 1 {
                 let id = site(w, city, false);
                 w.edit_district(id, |d| d.completed = false);
             } else {
-                w.set_improvement(plot(6), ids.mine);
+                w.set_improvement(plot(6), ImprovementKind::Mine);
                 if case == 2 {
                     w.set_improvement_pillaged(plot(6), true);
                 }
@@ -271,16 +283,15 @@ fn noncombat_sites_reject_fighters_incomplete_districts_and_damaged_or_impassabl
 
 #[test]
 fn lethal_aa_does_not_cancel_garrison_damage_or_automatically_pillage_the_encampment() {
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, id)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let city = found(w, B, 7);
         w.set_war(A, B, true);
-        let plane = train(w, home, ids.bomber);
+        let plane = train(w, home, UnitKind::Bomber);
         w.edit_unit(plane, |u| u.hp = 1);
         let id = site(w, city, true);
         w.edit_district(id, |d| d.hp = 1);
-        spawn(w, B, ids.antiair_gun, 6);
+        spawn(w, B, UnitKind::AntiairGun, 6);
         (plane, id)
     });
     let (target, f) = preview(&sim, plane, AttackMode::Bombard).unwrap();

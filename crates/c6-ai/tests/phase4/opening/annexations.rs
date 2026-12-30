@@ -1,5 +1,6 @@
 use super::super::collections::{create, creator, venue};
 use super::*;
+use c6_core::UnitKind;
 
 fn buy(sim: &mut Simulator, city: CityId) {
     sim.execute(
@@ -16,14 +17,13 @@ fn frontier(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 18);
     let mut p = w.player_mut(A).unwrap();
-    p.insert_civic(stock_rules().1.c_early_empire);
+    p.insert_civic(c6_core::CivicKind::EarlyEmpire);
     p.set_gold(100000);
     city
 }
 
 #[test]
 fn enforced_borders_move_a_peaceful_formation_but_leave_other_layers_and_belligerents() {
-    let ids = stock_rules().1;
     for war in [false, true] {
         let (mut sim, (city, guard, builder, missionary)) =
             scenario(&[PlayerKind::Major; 2], |w| {
@@ -31,13 +31,13 @@ fn enforced_borders_move_a_peaceful_formation_but_leave_other_layers_and_bellige
                 if war {
                     w.set_war(A, B, true);
                 }
-                let guard = spawn(w, B, ids.warrior, 4);
-                let builder = spawn(w, B, ids.builder, 4);
+                let guard = spawn(w, B, UnitKind::Warrior, 4);
+                let builder = spawn(w, B, UnitKind::Builder, 4);
                 w.link_escort(guard, builder);
                 for id in [guard, builder] {
                     w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
                 }
-                (city, guard, builder, spawn(w, B, ids.missionary, 4))
+                (city, guard, builder, spawn(w, B, UnitKind::Missionary, 4))
             });
         let mp = sim.state().units().get(guard).unwrap().movement;
         buy(&mut sim, city);
@@ -76,7 +76,7 @@ fn isolated_ship_survives_failed_expulsion_without_losing_orders() {
     let (mut sim, (city, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = frontier(w);
         w.set_terrain(plot(4), Terrain::Coast, false);
-        let ship = spawn(w, B, stock_rules().1.galley, 4);
+        let ship = spawn(w, B, UnitKind::Galley, 4);
         w.edit_unit(ship, |u| u.standing_order = StandingOrder::Sleep);
         (city, ship)
     });
@@ -88,7 +88,7 @@ fn isolated_ship_survives_failed_expulsion_without_losing_orders() {
 
 #[test]
 fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, guard, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = frontier(w);
         w.player_mut(B).unwrap().insert_tech(r.embark_tech.unwrap());
@@ -99,9 +99,9 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
                 w.set_terrain(p, Terrain::Mountain, false);
             }
         }
-        let guard = spawn(w, B, ids.warrior, 4);
+        let guard = spawn(w, B, UnitKind::Warrior, 4);
         w.edit_unit(guard, |u| u.embarked = true);
-        let ship = spawn(w, B, ids.galley, 4);
+        let ship = spawn(w, B, UnitKind::Galley, 4);
         w.link_escort(guard, ship);
         (city, guard, ship)
     });
@@ -145,7 +145,7 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
 
 #[test]
 fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_each_work() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for pillaged in [None, Some(true), Some(false)] {
         let (mut sim, (city, artist)) = scenario(&[PlayerKind::Major; 2], |w| {
             let leader = Some(Leader::Peter);
@@ -156,7 +156,10 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
             found(w, B, 20);
             venue(w, city, 11, "museum_art");
             if let Some(damaged) = pillaged {
-                let kind = r.leader(leader).unwrap().district(ids.holy_site);
+                let kind = r
+                    .leader(leader)
+                    .unwrap()
+                    .district(c6_core::DistrictKind::HolySite);
                 economy::complete_item(
                     w,
                     city,

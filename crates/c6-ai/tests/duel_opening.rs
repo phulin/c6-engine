@@ -54,8 +54,8 @@ fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let mut npc = NpcDriver::new();
-    let monument = ProductionItem::Building(sim.stock_ids().monument);
-    let builder = ProductionItem::Unit(sim.stock_ids().builder);
+    let monument = ProductionItem::Building(c6_core::BuildingKind::Monument);
+    let builder = ProductionItem::Unit(c6_core::UnitKind::Builder);
     let mut checked = 0;
     while sim.state().turn() <= 10 {
         let actor = sim.state().active_player();

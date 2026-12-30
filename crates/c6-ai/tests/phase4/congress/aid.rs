@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::state::{
     ProductionItem,
     congress::{EmergencyKey, EmergencyKind, Stage},
@@ -57,7 +58,7 @@ fn attack_at_speed(net: i32, known: bool, speed: c6_rules::GameSpeed) -> Simulat
             player.set_gold(100000);
             player.set_diplomatic_favor(100);
         }
-        spawn(w, D, stock_rules().1.settler, 21);
+        spawn(w, D, UnitKind::Settler, 21);
         w.set_met(A, B);
         if known {
             w.set_met(B, C);
@@ -311,7 +312,6 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
 #[test]
 fn flood_qualification_counts_damage_per_owner_and_allows_later_contacts_to_vote() {
     use c6_core::{Direction, StockRng};
-    let ids = stock_rules().1;
     let key = EmergencyKey {
         kind: EmergencyKind::DisasterAid,
         target: A,
@@ -321,14 +321,14 @@ fn flood_qualification_counts_damage_per_owner_and_allows_later_contacts_to_vote
             let a = found(w, A, 2);
             let b = found(w, B, 14);
             found(w, C, 18);
-            spawn(w, D, ids.settler, 23);
+            spawn(w, D, UnitKind::Settler, 23);
             for x in 3..=10 {
                 w.claim_plot_for_city(if split && x == 10 { b } else { a }, plot(x));
                 w.set_river(plot(x), Direction::East);
                 w.set_floodplain(plot(x), 1, Direction::East.bit());
                 w.set_feature(plot(x), c6_rules::Feature::Floodplains);
                 w.discover_hazards(plot(x));
-                w.set_improvement(plot(x), ids.farm);
+                w.set_improvement(plot(x), c6_core::ImprovementKind::Farm);
             }
             w.set_met(A, B);
             w.set_met(A, C);
@@ -656,7 +656,7 @@ fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regul
 fn only_the_first_surviving_item_signals_reneging_after_restore() {
     use c6_sim::state::diplomacy::Exchange::{GiveGold, GiveGoldPerTurn, GiveResource};
     let base = step(&passed(), 32);
-    let silk = stock_rules().1.silk;
+    let silk = c6_core::ResourceKind::Silk;
     for (order, penalty) in [
         (vec![GiveGold, GiveGoldPerTurn, GiveResource], 14),
         (vec![GiveGold, GiveResource, GiveGoldPerTurn], 0),

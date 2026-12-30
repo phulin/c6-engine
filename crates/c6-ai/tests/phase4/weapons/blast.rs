@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::RouteTier;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_sim::UnitOrder;
 use c6_sim::state::{
     District, ProductionOrder,
@@ -20,7 +21,6 @@ fn queue(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 #[test]
 fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_districts() {
-    let (_, ids) = stock_rules();
     let (mut sim, (strike, city, center, campus, site)) = scenario(&[PlayerKind::Major; 2], |w| {
         let strike = silo(w);
         let city = found(w, B, 10);
@@ -28,23 +28,23 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
         let center = w.state().board().district(plot(10)).unwrap();
         let template = *w.state().districts().get(center).unwrap();
         let campus = w.insert_district(District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(9),
             ..template
         });
-        w.add_city_building(city, ids.library);
+        w.add_city_building(city, BuildingKind::Library);
         let site = w.insert_district(District {
-            kind: ids.encampment,
+            kind: DistrictKind::Encampment,
             plot: plot(11),
             completed: false,
             ..template
         });
-        queue(w, city, ProductionItem::Unit(ids.warrior));
+        queue(w, city, ProductionItem::Unit(UnitKind::Warrior));
         queue(
             w,
             city,
             ProductionItem::District {
-                kind: ids.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(11),
             },
         );
@@ -60,11 +60,11 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert_eq!((c.hp, c.outer_hp), (0, 0));
-    assert!(c.pillaged_buildings.contains(ids.palace.index()));
-    assert!(c.pillaged_buildings.contains(ids.library.index()));
+    assert!(c.pillaged_buildings.contains(BuildingKind::Palace.index()));
+    assert!(c.pillaged_buildings.contains(BuildingKind::Library.index()));
     assert!(c.queue.is_empty());
     assert_eq!(c.suspended.len(), 1);
-    assert_eq!(c.suspended[0].item, ProductionItem::Unit(ids.warrior));
+    assert_eq!(c.suspended[0].item, ProductionItem::Unit(UnitKind::Warrior));
     assert_eq!(c.suspended[0].progress, 500);
     assert!(!c.worked_plots.contains(&plot(9)));
     for id in [center, campus] {
@@ -81,7 +81,6 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
 
 #[test]
 fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_contamination() {
-    let (_, ids) = stock_rules();
     for initial in [1, 3] {
         let (mut sim, (strike, city, robot, trader, faith)) =
             scenario(&[PlayerKind::Major; 2], |w| {
@@ -93,10 +92,10 @@ fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_con
                     c.worked_plots = vec![plot(11)];
                 });
                 w.set_fallout(plot(9), 17);
-                w.set_improvement(plot(11), ids.farm);
+                w.set_improvement(plot(11), c6_core::ImprovementKind::Farm);
                 let robot = spawn(w, A, kind("giant_death_robot"), 10);
-                let trader = spawn(w, B, ids.trader, 9);
-                let faith = spawn(w, B, ids.missionary, 10);
+                let trader = spawn(w, B, UnitKind::Trader, 9);
+                let faith = spawn(w, B, UnitKind::Missionary, 10);
                 (strike, city, robot, trader, faith)
             });
         launch(&mut sim, strike, false);
@@ -185,15 +184,14 @@ fn spies_at_ground_zero_die_or_return_to_friendly_capitals_and_travelers_are_una
 
 #[test]
 fn contamination_clearing_spends_build_charges_on_foreign_centers_and_unowned_land() {
-    let (_, ids) = stock_rules();
     let (mut sim, (builder, engineer, legion, missionary)) =
         scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 12);
-            let builder = spawn(w, A, ids.builder, 12);
-            let engineer = spawn(w, A, ids.military_engineer, 7);
+            let builder = spawn(w, A, UnitKind::Builder, 12);
+            let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 7);
             let legion = spawn(w, A, kind("roman_legion"), 8);
-            let missionary = spawn(w, A, ids.missionary, 6);
+            let missionary = spawn(w, A, UnitKind::Missionary, 6);
             for x in [6, 7, 8, 12] {
                 w.set_fallout(plot(x), 10);
             }
@@ -226,21 +224,20 @@ fn contamination_clearing_spends_build_charges_on_foreign_centers_and_unowned_la
 
 #[test]
 fn exposure_prevents_healing_and_applies_resistance_before_damage() {
-    let (_, ids) = stock_rules();
     let (mut sim, (soldier, robot, doomed)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 17);
-        queue(w, home, ProductionItem::Unit(ids.warrior));
+        queue(w, home, ProductionItem::Unit(UnitKind::Warrior));
         {
             let mut p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(ids.rocketry));
-            p.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
+            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+            p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
         }
         // The round wraps through taxation before this fixture reads HP.
         w.player_mut(A).unwrap().set_gold(100000);
-        let soldier = spawn(w, A, ids.warrior, 4);
+        let soldier = spawn(w, A, UnitKind::Warrior, 4);
         let robot = spawn(w, A, kind("giant_death_robot"), 5);
-        let doomed = spawn(w, A, ids.builder, 6);
+        let doomed = spawn(w, A, UnitKind::Builder, 6);
         for (unit, x, hp) in [(soldier, 4, 70), (robot, 5, 40), (doomed, 6, 50)] {
             w.edit_unit(unit, |u| u.hp = hp);
             w.set_fallout(plot(x), 10);

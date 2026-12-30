@@ -980,7 +980,7 @@ impl GameState {
 
     /// Borrow this state with the stock rules. The runtime selects live or detached edits.
     pub fn world_mut<'a>(&'a mut self, runtime: &'a mut crate::SimRuntime) -> WorldMut<'a> {
-        self.world_with_rules(c6_rules::stock_rules().0, runtime)
+        self.world_with_rules(c6_rules::stock_rules(), runtime)
     }
 
     /// Use the same catalog that was used to create the simulation or forecast.

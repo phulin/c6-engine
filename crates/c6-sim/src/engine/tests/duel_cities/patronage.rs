@@ -5,6 +5,7 @@ use crate::state::{
     quests::{Assignment, Quest},
 };
 use crate::{Command, GameEvent, ProgressionOrder, modifiers};
+use c6_core::{ResourceKind, UnitKind};
 use c6_rules::{Channel, GovernorKind::Amani, GovernorPromotion::*, TargetKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
@@ -52,7 +53,7 @@ fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
 
 #[test]
 fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -96,7 +97,7 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
 
 #[test]
 fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for minor in [BOLOGNA, MOHENJO] {
         let mut s = duel();
         let mut context = crate::SimRuntime::setup();
@@ -109,11 +110,12 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
             w.promote_governor(CHINA, promotion);
         }
         let plot = w.state().cities().get(city).unwrap().plot;
-        spawn_unit(&mut w, minor, ids.warrior, plot, None);
+        spawn_unit(&mut w, minor, UnitKind::Warrior, plot, None);
         w.player_mut(ROME).unwrap().set_gold(1_000_000);
         let cost = diplomacy::levy::cost(r, w.state(), ROME, minor).unwrap();
         diplomacy::levy::apply(&mut w, ROME, minor, cost);
-        *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
+        *w.player_mut(minor).unwrap().free_luxuries_mut() =
+            vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
         w.edit_congress(|g| {
             g.emergency_rewards.push(EmergencyReward {
                 key: EmergencyKey {
@@ -132,7 +134,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         visibility::refresh_all(&mut w);
         let gold = |s: &GameState| diplomacy::congress::emergency::hostile::envoy_gold(s, CHINA);
         assert_eq!(gold(w.state()), 100);
-        let before = economy::treasury::budget(r, ids, w.state(), CHINA, |_, _| {}).gold;
+        let before = economy::treasury::budget(r, w.state(), CHINA, |_, _| {}).gold;
         let (mut sim, _) = activate(w.state());
         let s = sim.state();
         assert_eq!(s.diplomacy().get(CHINA, minor).envoys_sent, 1);
@@ -141,12 +143,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         assert!(s.diplomacy().levies().is_empty());
         assert_eq!(s.cities().get(home).unwrap().luxury_amenities, 2);
         assert_eq!(gold(s), 600);
-        assert!(
-            economy::treasury::budget(r, ids, s, CHINA, |_, _| {})
-                .gold
-                .net()
-                > before.net()
-        );
+        assert!(economy::treasury::budget(r, s, CHINA, |_, _| {}).gold.net() > before.net());
         let assign = |city| {
             Command::Progression(ProgressionOrder::AssignGovernor {
                 governor: Amani,
@@ -166,7 +163,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
 
 #[test]
 fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for minor in [MOHENJO, BOLOGNA] {
         let mut s = duel();
         let mut context = crate::SimRuntime::setup();
@@ -181,13 +178,13 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
         let forecast = |s: &GameState| {
             economy::power::forecast(
                 crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-                ids,
                 CHINA,
                 None,
             )
         };
         assert!(forecast(w.state()).is_none());
-        *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
+        *w.player_mut(minor).unwrap().free_luxuries_mut() =
+            vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
         assert!(forecast(w.state()).is_none());
         let live = w.state().clone();
         observe(&mut w, CHINA);
@@ -212,7 +209,6 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
 
 #[test]
 fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
-    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -223,14 +219,14 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         q.assign(Assignment {
             actor: CHINA,
             minor: MOHENJO,
-            objective: Quest::TrainUnit(ids.warrior),
+            objective: Quest::TrainUnit(UnitKind::Warrior),
         })
     });
     economy::queue::place_order(
         &mut w,
         home,
         ProductionOrder {
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 3999,
             fraction: 0,
@@ -246,14 +242,15 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         (c.food_stored, c.food_fraction)
     };
     let base = food(w.state());
-    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
+    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() =
+        vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     assert!(food(w.state()) > base);
 }
 
 #[test]
 fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     use crate::DiplomacyOrder;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -271,7 +268,7 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
         .get(capital(w.state(), BOLOGNA))
         .unwrap()
         .plot;
-    spawn_unit(&mut w, BOLOGNA, ids.warrior, plot, None);
+    spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, plot, None);
     let cost = diplomacy::levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
     diplomacy::levy::apply(&mut w, ROME, BOLOGNA, cost);
     w.set_war(ROME, CHINA, true);
@@ -314,13 +311,13 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
 
 #[test]
 fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
-    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, MOHENJO);
     let home = capital(w.state(), CHINA);
-    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
+    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() =
+        vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     w.add_envoys(CHINA, MOHENJO, 1);
     w.add_envoys(ROME, MOHENJO, 3);
     w.promote_governor(CHINA, Affluence);

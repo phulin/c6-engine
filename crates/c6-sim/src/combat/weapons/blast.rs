@@ -142,7 +142,6 @@ fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
 }
 
 pub(super) fn detonate(
-    ids: c6_rules::StockIds,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     strike: Strike,
@@ -245,14 +244,12 @@ pub(super) fn detonate(
         let owner = PlayerId::new(i as u32);
         if diplomacy::can_declare_war_with_cause(
             rules,
-            ids,
             w.state(),
             actor,
             owner,
             crate::state::diplomacy::WarCause::Surprise,
         ) {
             diplomacy::war::declare_with_cause(
-                ids,
                 w,
                 actor,
                 owner,

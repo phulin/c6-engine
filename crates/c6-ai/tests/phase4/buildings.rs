@@ -1,10 +1,10 @@
 use super::*;
 use c6_core::{BuildingKind, Direction};
+use c6_core::{DistrictKind, ResourceKind, TechKind, UnitKind, WonderKind};
 use c6_sim::state::ProductionItem::{self, Building, District, RepairBuilding, Unit};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -27,16 +27,16 @@ fn eligible(sim: &Simulator, city: CityId, item: ProductionItem, expected: bool)
 }
 #[test]
 fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for river in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_river(plot(if river { 3 } else { 4 }), Direction::East);
             let city = found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_tech(i.wheel);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Wheel);
             city
         });
-        eligible(&sim, city, Building(i.water_mill), river);
+        eligible(&sim, city, Building(BuildingKind::WaterMill), river);
     }
     for key in ["wheat", "rice", "maize", "cattle"] {
         let resource = r.resources.iter().find(|d| d.key == key).unwrap().kind;
@@ -51,14 +51,14 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
                 economy::plot_yields(r, w.state(), plot(p), Some(owner)).food
             };
             let base = food(w, 4, A);
-            w.add_city_building(city, i.water_mill);
+            w.add_city_building(city, BuildingKind::WaterMill);
             // The mill adjusts its city's plots for every observer.
             let local = base + if key == "cattle" { 0 } else { 100 };
             assert_eq!(food(w, 4, A), local, "{key}");
             assert_eq!(food(w, 4, B), local, "{key}");
             assert_eq!(food(w, 17, A), base);
             assert_eq!(food(w, 17, B), base);
-            w.pillage_building(city, i.water_mill);
+            w.pillage_building(city, BuildingKind::WaterMill);
             assert_eq!(food(w, 4, A), base);
         });
     }
@@ -66,24 +66,24 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
 
 #[test]
 fn monument_extra_culture_starts_at_full_loyalty_and_stops_on_pillage() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
         let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).culture;
         let base = culture(w);
-        w.add_city_building(city, i.monument);
+        w.add_city_building(city, BuildingKind::Monument);
         assert_eq!(culture(w), base + 200);
         w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
         assert_eq!(culture(w), base + 100);
-        w.pillage_building(city, i.monument);
+        w.pillage_building(city, BuildingKind::Monument);
         assert_eq!(culture(w), base);
     });
 }
 
 #[test]
 fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let ordu = building("ordu");
     let armory = building("armory");
     for pillaged in [false, true] {
@@ -99,7 +99,7 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
                 w,
                 city,
                 District {
-                    kind: i.encampment,
+                    kind: DistrictKind::Encampment,
                     plot: plot(4),
                 },
             );
@@ -109,16 +109,16 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
             }
             city
         });
-        eligible(&sim, city, Building(i.barracks), false);
+        eligible(&sim, city, Building(BuildingKind::Barracks), false);
         eligible(&sim, city, Building(armory), !pillaged);
     }
 }
 
 #[test]
 fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_working_armory() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let armory = building("armory");
-    for occupant in [None, Some(i.warrior), Some(i.builder)] {
+    for occupant in [None, Some(UnitKind::Warrior), Some(UnitKind::Builder)] {
         for status in 0..=2 {
             let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
                 let city = found(w, A, 3);
@@ -130,11 +130,11 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
                     w,
                     city,
                     District {
-                        kind: i.encampment,
+                        kind: DistrictKind::Encampment,
                         plot: plot(4),
                     },
                 );
-                w.add_city_building(city, i.barracks);
+                w.add_city_building(city, BuildingKind::Barracks);
                 if status > 0 {
                     w.add_city_building(city, armory);
                 }
@@ -147,10 +147,10 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
                 }
                 city
             });
-            let open = occupant != Some(i.warrior);
+            let open = occupant != Some(UnitKind::Warrior);
             eligible(&sim, city, Building(armory), status == 0 && open);
             eligible(&sim, city, RepairBuilding(armory), status == 2 && open);
-            eligible(&sim, city, Unit(i.military_engineer), status == 1);
+            eligible(&sim, city, Unit(UnitKind::MilitaryEngineer), status == 1);
         }
     }
 }
@@ -162,7 +162,7 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 #[test]
 fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_center() {
     use c6_core::Yields;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let port = building("seaport");
     for coastal in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
@@ -177,18 +177,18 @@ fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_cent
             let base = y(w, coast);
             let ocean = y(w, plot(2));
             let housing = h(w);
-            w.add_city_building(city, i.lighthouse);
+            w.add_city_building(city, BuildingKind::Lighthouse);
             assert_eq!(h(w) - housing, if coastal { 3 } else { 1 });
             w.add_city_building(city, port);
-            w.add_city_building(city, i.shipyard);
+            w.add_city_building(city, BuildingKind::Shipyard);
             assert_eq!(y(w, plot(2)), ocean);
             assert_eq!(y(w, coast) - base, Yields::whole(1, 1, 2, 0, 0, 0));
-            w.set_improvement(coast, i.fishing_boats);
+            w.set_improvement(coast, c6_core::ImprovementKind::FishingBoats);
             let improved = y(w, coast);
-            w.pillage_building(city, i.shipyard);
+            w.pillage_building(city, BuildingKind::Shipyard);
             assert_eq!(y(w, coast), improved);
             w.pillage_building(city, port);
-            w.pillage_building(city, i.lighthouse);
+            w.pillage_building(city, BuildingKind::Lighthouse);
             assert_eq!(improved - y(w, coast), Yields::whole(1, 0, 2, 0, 0, 0));
             assert_eq!(h(w), housing);
         });
@@ -197,32 +197,31 @@ fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_cent
 
 #[test]
 fn lighthouse_restores_the_trade_slot_while_the_market_is_pillaged() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
         let capacity = |w: &WorldMut<'_>| economy::trade::trade_capacity(r, w.state(), A);
         let before = capacity(w);
-        w.add_city_building(city, i.lighthouse);
+        w.add_city_building(city, BuildingKind::Lighthouse);
         assert_eq!(capacity(w), before + 1);
-        w.add_city_building(city, i.market);
+        w.add_city_building(city, BuildingKind::Market);
         assert_eq!(capacity(w), before + 1);
-        w.pillage_building(city, i.market);
+        w.pillage_building(city, BuildingKind::Market);
         assert_eq!(capacity(w), before + 1);
-        w.pillage_building(city, i.lighthouse);
+        w.pillage_building(city, BuildingKind::Lighthouse);
         assert_eq!(capacity(w), before);
-        complete(w, city, RepairBuilding(i.lighthouse));
+        complete(w, city, RepairBuilding(BuildingKind::Lighthouse));
         assert_eq!(capacity(w), before + 1);
-        complete(w, city, RepairBuilding(i.market));
+        complete(w, city, RepairBuilding(BuildingKind::Market));
         assert_eq!(capacity(w), before + 1);
-        w.remove_city_building(city, i.market);
+        w.remove_city_building(city, BuildingKind::Market);
         assert_eq!(capacity(w), before + 1);
     });
 }
 
 #[test]
 fn naval_training_stacks_only_for_operating_buildings_when_the_ship_is_created() {
-    let (_, i) = stock_rules();
     let port = building("seaport");
     for damaged in [false, true] {
         let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -233,23 +232,26 @@ fn naval_training_stacks_only_for_operating_buildings_when_the_ship_is_created()
                 w,
                 city,
                 District {
-                    kind: i.harbor,
+                    kind: DistrictKind::Harbor,
                     plot: plot(4),
                 },
             );
-            for k in [i.lighthouse, i.shipyard, port] {
+            for k in [BuildingKind::Lighthouse, BuildingKind::Shipyard, port] {
                 w.add_city_building(city, k);
             }
             if damaged {
                 w.pillage_building(city, port);
             }
-            complete(w, city, Unit(i.galley));
-            complete(w, city, Unit(i.warrior));
-            w.pillage_building(city, i.lighthouse);
+            complete(w, city, Unit(UnitKind::Galley));
+            complete(w, city, Unit(UnitKind::Warrior));
+            w.pillage_building(city, BuildingKind::Lighthouse);
         });
         let saved: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        for (kind, xp) in [(i.galley, if damaged { 50 } else { 75 }), (i.warrior, 0)] {
+        for (kind, xp) in [
+            (UnitKind::Galley, if damaged { 50 } else { 75 }),
+            (UnitKind::Warrior, 0),
+        ] {
             let id = saved
                 .units()
                 .iter()
@@ -263,20 +265,32 @@ fn naval_training_stacks_only_for_operating_buildings_when_the_ship_is_created()
 
 #[test]
 fn district_copies_include_policy_modifiers_and_only_operate_in_the_host() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (district, b, policy) in [
-        (i.harbor, i.shipyard, "naval_infrastructure"),
-        (i.industrial_zone, i.coal_plant, "craftsmen"),
-        (i.campus, building("madrasa"), "natural_philosophy"),
+        (
+            DistrictKind::Harbor,
+            BuildingKind::Shipyard,
+            "naval_infrastructure",
+        ),
+        (
+            DistrictKind::IndustrialZone,
+            BuildingKind::CoalPowerPlant,
+            "craftsmen",
+        ),
+        (
+            DistrictKind::Campus,
+            building("madrasa"),
+            "natural_philosophy",
+        ),
     ] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             let nearby = found(w, A, 9);
             found(w, B, 18);
-            if district == i.harbor {
+            if district == DistrictKind::Harbor {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
-            if district == i.campus {
+            if district == DistrictKind::Campus {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
             }
             complete(
@@ -287,20 +301,20 @@ fn district_copies_include_policy_modifiers_and_only_operate_in_the_host() {
                     plot: plot(4),
                 },
             );
-            if district == i.industrial_zone {
+            if district == DistrictKind::IndustrialZone {
                 w.claim_plot_for_city(city, plot(5));
                 complete(
                     w,
                     city,
                     District {
-                        kind: i.aqueduct,
+                        kind: DistrictKind::Aqueduct,
                         plot: plot(5),
                     },
                 );
             }
             let output = |w: &WorldMut<'_>, cid| {
                 let y = economy::city_yields(r, w.state(), cid);
-                if district == i.campus {
+                if district == DistrictKind::Campus {
                     y.faith
                 } else {
                     y.production
@@ -326,7 +340,7 @@ fn district_copies_include_policy_modifiers_and_only_operate_in_the_host() {
 
 #[test]
 fn electronics_factory_culture_uses_electricity_and_stays_local() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let nearby = found(w, A, 9);
@@ -335,7 +349,7 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
             w,
             city,
             District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot: plot(4),
             },
         );
@@ -359,7 +373,7 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
 }
 
 fn tourism(w: &WorldMut<'_>) -> i32 {
-    c6_sim::progression::culture::player_tourism_per_turn(stock_rules().0, w.state(), A)
+    c6_sim::progression::culture::player_tourism_per_turn(stock_rules(), w.state(), A)
 }
 
 #[test]
@@ -383,12 +397,15 @@ fn entertainment_tourism_uses_host_population_and_operating_venues() {
 
 #[test]
 fn aquatics_center_tourism_counts_local_completed_wonders_on_or_next_to_coast() {
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let other = found(w, A, 10);
         found(w, B, 18);
-        for (x, kind) in [(1, i.stonehenge), (4, i.oracle), (5, i.pyramids)] {
+        for (x, kind) in [
+            (1, WonderKind::Stonehenge),
+            (4, WonderKind::Oracle),
+            (5, WonderKind::Pyramids),
+        ] {
             w.claim_plot_for_city(city, plot(x));
             w.complete_wonder(kind, city, plot(x));
         }
@@ -406,7 +423,7 @@ fn aquatics_center_tourism_counts_local_completed_wonders_on_or_next_to_coast() 
 
 #[test]
 fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let other = found(w, A, 8);
@@ -431,14 +448,14 @@ fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
 
 #[test]
 fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
         let p = plot(4);
         w.set_terrain(p, Terrain::Coast, false);
         w.set_feature(p, c6_rules::Feature::Reef);
-        w.set_resource(p, i.oil);
+        w.set_resource(p, ResourceKind::Oil);
         let output = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), p, Some(A));
         let base = output(w);
         let aquarium = building("aquarium");
@@ -447,7 +464,7 @@ fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
         w.add_city_building(city, church);
         assert_eq!(output(w).science - base.science, 100);
         assert_eq!(output(w).production - base.production, 0);
-        w.set_resource(p, i.fish);
+        w.set_resource(p, ResourceKind::Fish);
         let active = output(w);
         w.pillage_building(city, aquarium);
         w.pillage_building(city, church);
@@ -459,7 +476,7 @@ fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
 #[test]
 fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
     use c6_rules::Feature;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -468,13 +485,13 @@ fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
             w,
             city,
             District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: p,
             },
         );
         w.set_feature(plot(5), Feature::Woods);
         let faith = |w: &WorldMut<'_>| {
-            economy::district_adjacency_yields(r, w.state(), i.holy_site, p).faith
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::HolySite, p).faith
         };
         let church = building("stave_church");
         let base = faith(w);
@@ -502,7 +519,7 @@ fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
 
 #[test]
 fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pillage() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (key, first, xp, extra) in [
         ("warrior", "barracks", 75, 0),
         ("lahore_nihang", "barracks", 75, 0),
@@ -575,7 +592,7 @@ mod plaza;
 
 #[test]
 fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let first = found(w, A, 3);
         let second = found(w, A, 9);
@@ -588,8 +605,8 @@ fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
         };
         let base = strength(w, second);
         assert_eq!(strength(w, first), base + 3);
-        w.remove_city_building(first, i.palace);
-        w.add_city_building(second, i.palace);
+        w.remove_city_building(first, BuildingKind::Palace);
+        w.add_city_building(second, BuildingKind::Palace);
         assert_eq!(strength(w, first), base);
         assert_eq!(strength(w, second), base + 3);
     });
@@ -597,12 +614,16 @@ fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
 
 #[test]
 fn grand_bazaar_counts_each_local_improved_luxury_once_and_tracks_tile_swaps() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         let other = found(w, A, 10);
         found(w, B, 19);
-        for (x, res) in [(4, i.silk), (6, i.silk), (7, i.diamonds)] {
+        for (x, res) in [
+            (4, ResourceKind::Silk),
+            (6, ResourceKind::Silk),
+            (7, ResourceKind::Diamonds),
+        ] {
             w.claim_plot_for_city(city, plot(x));
             w.set_resource(plot(x), res);
             w.set_improvement(plot(x), r.resource(res).improvement);
@@ -625,14 +646,19 @@ fn grand_bazaar_counts_each_local_improved_luxury_once_and_tracks_tile_swaps() {
 
 #[test]
 fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, A, 12);
         found(w, B, 19);
         let bazaar = building("grand_bazaar");
         w.add_city_building(city, bazaar);
-        for (x, res) in [(4, i.iron), (6, i.iron), (7, i.horses), (11, i.iron)] {
+        for (x, res) in [
+            (4, ResourceKind::Iron),
+            (6, ResourceKind::Iron),
+            (7, ResourceKind::Horses),
+            (11, ResourceKind::Iron),
+        ] {
             if x == 7 {
                 w.claim_plot_for_city(city, plot(x));
             }
@@ -641,17 +667,24 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         }
         // Coal under the center is extracted, but it has no improvement
         // and therefore is not one of the improved resource types.
-        w.set_resource(plot(5), i.coal);
-        w.player_mut(A).unwrap().insert_revealed_resource(i.iron);
-        w.player_mut(A).unwrap().insert_revealed_resource(i.coal);
+        w.set_resource(plot(5), ResourceKind::Coal);
+        w.player_mut(A)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Iron);
+        w.player_mut(A)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Coal);
         let collect = |w: &mut WorldMut<'_>| {
             w.player_mut(A).unwrap().strategic_stock_mut().fill(0);
             economy::collect_strategic_resources(w, A);
             let p = w.state().players().get(A).unwrap();
-            [i.iron, i.horses, i.coal].map(|k| p.strategic_amount(k))
+            [ResourceKind::Iron, ResourceKind::Horses, ResourceKind::Coal]
+                .map(|k| p.strategic_amount(k))
         };
         assert_eq!(collect(w), [8, 0, 4]);
-        w.player_mut(A).unwrap().insert_revealed_resource(i.horses);
+        w.player_mut(A)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Horses);
         assert_eq!(collect(w), [10, 4, 5]);
         w.set_improvement_pillaged(plot(7), true);
         assert_eq!(collect(w), [8, 0, 4]);
@@ -663,7 +696,7 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
     let mut p = w.player_mut(owner).unwrap();
     p.set_leader(Some(leader));
-    for &u in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
+    for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         if let c6_rules::Unlock::Building(kind, _) = u {
             p.unique_buildings_mut().insert(kind.index());
         }
@@ -673,7 +706,7 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
 #[test]
 fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fresh_water() {
     use c6_rules::Leader::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let palgum = building("palgum");
     for (leader, river, irrigation) in [
         (Hammurabi, false, true),
@@ -690,9 +723,9 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
             let city = found(w, A, 3);
             found(w, B, 18);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.wheel);
+            p.insert_tech(TechKind::Wheel);
             if irrigation {
-                p.insert_tech(i.irrigation);
+                p.insert_tech(TechKind::Irrigation);
             }
             city
         });
@@ -705,7 +738,7 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
         eligible(
             &sim,
             city,
-            Building(i.water_mill),
+            Building(BuildingKind::WaterMill),
             leader != Hammurabi && river,
         );
     }
@@ -731,7 +764,7 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
             production + 200
         );
         let p = w.state().players().get(A).unwrap();
-        assert!(p.has_tech(i.construction));
+        assert!(p.has_tech(TechKind::Construction));
         w.pillage_building(city, palgum);
         assert_eq!(food(w), base);
         complete(w, city, RepairBuilding(palgum));
@@ -742,7 +775,7 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
 #[test]
 fn navigation_school_requires_an_operating_library_and_replaces_university_for_labs() {
     use c6_rules::Leader::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let school = building("navigation_school");
     for leader in [Joao, Trajan] {
         for (education, library, pillaged) in [
@@ -759,15 +792,15 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
                     w,
                     city,
                     District {
-                        kind: i.campus,
+                        kind: DistrictKind::Campus,
                         plot: plot(4),
                     },
                 );
                 if library {
-                    w.add_city_building(city, i.library);
+                    w.add_city_building(city, BuildingKind::Library);
                 }
                 if pillaged {
-                    w.pillage_building(city, i.library);
+                    w.pillage_building(city, BuildingKind::Library);
                 }
                 if education {
                     w.player_mut(A)
@@ -778,7 +811,12 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
             });
             let usable = education && library && !pillaged;
             eligible(&sim, city, Building(school), leader == Joao && usable);
-            eligible(&sim, city, Building(i.university), leader != Joao && usable);
+            eligible(
+                &sim,
+                city,
+                Building(BuildingKind::University),
+                leader != Joao && usable,
+            );
         }
     }
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -789,26 +827,28 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
             w,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         );
-        w.add_city_building(city, i.library);
+        w.add_city_building(city, BuildingKind::Library);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.building(i.research_lab).prereq_tech.unwrap());
-        assert!(economy::can_produce(r, w.state(), city, Building(i.research_lab)).is_err());
+            .insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
+        assert!(
+            economy::can_produce(r, w.state(), city, Building(BuildingKind::ResearchLab)).is_err()
+        );
         complete(w, city, Building(school));
         city
     });
-    eligible(&sim, city, Building(i.research_lab), true);
+    eligible(&sim, city, Building(BuildingKind::ResearchLab), true);
     assert_eq!(r.building(school).concert_tourism, 500);
 }
 
 #[test]
 fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_person_points() {
     use c6_rules::{GreatPersonClass as G, Leader};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let school = building("navigation_school");
     scenario(&[PlayerKind::Major; 2], |w| {
         unlock(w, A, Leader::Joao);
@@ -819,11 +859,11 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
             w,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         );
-        w.add_city_building(city, i.library);
+        w.add_city_building(city, BuildingKind::Library);
         for x in [2, 6, 7, 8] {
             w.claim_plot_for_city(city, plot(x));
             w.set_terrain(plot(x), Terrain::Coast, false);
@@ -853,24 +893,24 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
             [G::Scientist, G::Admiral]
                 .map(|class| w.state().players().get(A).unwrap().person_points(class))
         };
-        c6_sim::progression::great_people::settle_great_people(i, w, A);
+        c6_sim::progression::great_people::settle_great_people(w, A);
         assert_eq!(points(w), [300, 100]);
         w.pillage_building(city, school);
         assert_eq!(science(w), base);
         assert_eq!(slots(w), 1);
-        c6_sim::progression::great_people::settle_great_people(i, w, A);
+        c6_sim::progression::great_people::settle_great_people(w, A);
         assert_eq!(points(w), [500, 100]);
     });
 }
 
 #[test]
 fn navigation_school_boosts_only_local_naval_production_when_operating() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let school = building("navigation_school");
     for (kind, pillaged, expected) in [
-        (i.galley, false, 1250),
-        (i.galley, true, 1000),
-        (i.warrior, false, 1000),
+        (UnitKind::Galley, false, 1250),
+        (UnitKind::Galley, true, 1000),
+        (UnitKind::Warrior, false, 1000),
     ] {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             unlock(w, A, c6_rules::Leader::Joao);
@@ -881,16 +921,16 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
                 w,
                 city,
                 District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(4),
                 },
             );
-            w.add_city_building(city, i.library);
+            w.add_city_building(city, BuildingKind::Library);
             w.add_city_building(city, school);
             if pillaged {
                 w.pillage_building(city, school);
             }
-            w.player_mut(A).unwrap().insert_tech(i.sailing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
             city
         });
         sim.execute(

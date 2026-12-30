@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::state::ProductionItem::{self, District};
 use c6_sim::{
@@ -7,16 +8,20 @@ use c6_sim::{
 };
 
 fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let leader = Leader::LadyTrieu;
     let mut p = w.player_mut(seat).unwrap();
     p.set_leader(Some(leader));
-    p.unique_units_mut()
-        .insert(r.leader(Some(leader)).unwrap().unit(i.crossbowman).index());
+    p.unique_units_mut().insert(
+        r.leader(Some(leader))
+            .unwrap()
+            .unit(UnitKind::Crossbowman)
+            .index(),
+    );
     p.unique_districts_mut().insert(
         r.leader(Some(leader))
             .unwrap()
-            .district(i.encampment)
+            .district(DistrictKind::Encampment)
             .index(),
     );
 }
@@ -30,12 +35,12 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 // at its site in 769830. Replay only those sites and the ownership change.
 #[test]
 fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (center, site, kind, terrain) in [
-        (3636, 3552, i.holy_site, Terrain::Plains),
-        (3464, 3632, i.campus, Terrain::Plains),
-        (3629, 3546, i.theater_square, Terrain::Grassland),
-        (2214, 2130, i.theater_square, Terrain::Grassland),
+        (3636, 3552, DistrictKind::HolySite, Terrain::Plains),
+        (3464, 3632, DistrictKind::Campus, Terrain::Plains),
+        (3629, 3546, DistrictKind::TheaterSquare, Terrain::Grassland),
+        (2214, 2130, DistrictKind::TheaterSquare, Terrain::Grassland),
     ] {
         let mut state = GameState::new(
             1,
@@ -56,7 +61,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
         }
         w.player_mut(A).unwrap().set_leader(Some(Leader::Gitarja));
@@ -65,19 +70,18 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         let plot = PlotId::new(site);
         if center == 3464 {
             w.set_terrain(home, Terrain::Desert, true);
-            w.set_resource(home, i.iron);
+            w.set_resource(home, c6_core::ResourceKind::Iron);
         }
         if center == 2214 {
             w.set_feature(home, Feature::Woods);
         }
-        let settler = spawn_at(&mut w, C, i.settler, home);
-        let city =
-            lifecycle::apply_found_city(i, &mut w, C, settler, home, format!("City {center}"));
+        let settler = spawn_at(&mut w, C, UnitKind::Settler, home);
+        let city = lifecycle::apply_found_city(&mut w, C, settler, home, format!("City {center}"));
         w.claim_plot_for_city(city, plot);
         w.set_feature(plot, Feature::Woods);
         let def = r.district(kind);
         let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(i.mining);
+        p.insert_tech(TechKind::Mining);
         if let Some(t) = def.prereq_tech {
             p.insert_tech(t);
         }
@@ -95,10 +99,14 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         assert_eq!(ordinary.state().board().feature(plot), Feature::None);
         finish(&mut w, city, item);
         assert_eq!(w.state().board().feature(plot), Feature::Woods);
-        if kind == i.campus {
-            finish(&mut w, city, ProductionItem::Building(i.library));
+        if kind == DistrictKind::Campus {
+            finish(
+                &mut w,
+                city,
+                ProductionItem::Building(BuildingKind::Library),
+            );
             assert!(
-                economy::building_output(r, w.state(), city, i.library)
+                economy::building_output(r, w.state(), city, BuildingKind::Library)
                     .unwrap()
                     .culture
                     > 0
@@ -109,7 +117,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         let voi = r
             .leader(Some(Leader::LadyTrieu))
             .unwrap()
-            .unit(i.crossbowman);
+            .unit(UnitKind::Crossbowman);
         let elephant = spawn_at(&mut w, C, voi, plot);
         let check = |state: &GameState, moves, bonus| {
             assert_eq!(
@@ -144,9 +152,9 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
             .get(b.district(plot).unwrap())
             .unwrap();
         assert!(d.completed && d.kind == kind && d.city == city);
-        if kind == i.campus {
+        if kind == DistrictKind::Campus {
             assert_eq!(
-                economy::building_output(r, w.state(), city, i.library)
+                economy::building_output(r, w.state(), city, BuildingKind::Library)
                     .unwrap()
                     .culture,
                 0
@@ -157,7 +165,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
 
 #[test]
 fn vietnam_requires_vegetation_only_for_land_specialties_and_retains_it_without_removal_tech() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
         let city = found(w, A, 3);
@@ -174,27 +182,27 @@ fn vietnam_requires_vegetation_only_for_land_specialties_and_retains_it_without_
             )
             .is_ok()
         };
-        assert!(!valid(w, i.campus));
+        assert!(!valid(w, DistrictKind::Campus));
         for feature in [Feature::Woods, Feature::Rainforest, Feature::Marsh] {
             w.set_feature(site, feature);
-            assert!(valid(w, i.campus));
+            assert!(valid(w, DistrictKind::Campus));
         }
         w.set_feature(site, Feature::Floodplains);
-        assert!(!valid(w, i.campus));
+        assert!(!valid(w, DistrictKind::Campus));
         w.set_feature(site, Feature::None);
         w.set_terrain(site, Terrain::Coast, false);
-        assert!(valid(w, i.harbor));
+        assert!(valid(w, DistrictKind::Harbor));
     });
 }
 
 #[test]
 fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
         found(w, A, 3);
         found(w, B, 18);
-        let builder = spawn(w, A, i.builder, 4);
+        let builder = spawn(w, A, UnitKind::Builder, 4);
         let can = |w: &WorldMut<'_>| {
             economy::actions::prepare_builder_action(
                 r,
@@ -209,7 +217,9 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
         let old = |w: &WorldMut<'_>| appeal(r, w.state(), plot(2));
         let before = old(w);
         assert!(!can(w));
-        w.player_mut(A).unwrap().insert_civic(i.c_medieval_faires);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::MedievalFaires);
         assert!(can(w));
         assert_eq!(old(w), before + 1);
         w.player_mut(A)
@@ -221,18 +231,20 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
 
 #[test]
 fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
         let city = found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A).unwrap().insert_tech(i.bronze_working);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
         w.set_feature(plot(4), Feature::Woods);
         finish(
             w,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         );
@@ -240,7 +252,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         let kind = r
             .leader(Some(Leader::LadyTrieu))
             .unwrap()
-            .district(i.encampment);
+            .district(DistrictKind::Encampment);
         let item = District {
             kind,
             plot: plot(5),
@@ -257,7 +269,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         );
         let tourism = |w: &WorldMut<'_>| city_tourism_per_turn(r, w.state(), city).unwrap();
         let before = tourism(w);
-        w.player_mut(A).unwrap().insert_tech(i.flight);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
         assert_eq!(tourism(w), before + 2);
         let adjacent = w.state().board().district(plot(4)).unwrap();
         w.edit_district(adjacent, |d| d.pillaged = true);
@@ -268,21 +280,21 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
 #[test]
 fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
     use c6_sim::movement::{NavView, max_movement, route};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
         found(w, A, 2);
         found(w, B, 14);
         super::super::pacts::agreement(w, A, B, Some(c6_rules::Alliance::Economic));
         for (x, feature, kind, extra) in [
-            (3, Feature::Rainforest, i.builder, 2),
-            (5, Feature::Woods, i.battering_ram, 1),
-            (6, Feature::BurntWoods, i.warrior, 0),
-            (7, Feature::BurningRainforest, i.warrior, 0),
-            (8, Feature::Woods, i.great_prophet, 0),
-            (9, Feature::Floodplains, i.warrior, 0),
-            (10, Feature::Marsh, i.warrior, 1),
-            (13, Feature::Rainforest, i.scout, 1),
+            (3, Feature::Rainforest, UnitKind::Builder, 2),
+            (5, Feature::Woods, UnitKind::BatteringRam, 1),
+            (6, Feature::BurntWoods, UnitKind::Warrior, 0),
+            (7, Feature::BurningRainforest, UnitKind::Warrior, 0),
+            (8, Feature::Woods, UnitKind::GreatProphet, 0),
+            (9, Feature::Floodplains, UnitKind::Warrior, 0),
+            (10, Feature::Marsh, UnitKind::Warrior, 1),
+            (13, Feature::Rainforest, UnitKind::Scout, 1),
         ] {
             w.set_feature(plot(x), feature);
             let u = spawn(w, A, kind, x);
@@ -292,7 +304,7 @@ fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
                 "{x}"
             );
         }
-        let u = spawn(w, A, i.warrior, 1);
+        let u = spawn(w, A, UnitKind::Warrior, 1);
         w.set_feature(plot(1), Feature::Marsh);
         w.edit_unit(u, |v| v.movement = MovementPoints::ZERO);
         u
@@ -310,12 +322,12 @@ fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
 
 #[test]
 fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let voi = r
         .leader(Some(Leader::LadyTrieu))
         .unwrap()
-        .unit(i.crossbowman);
-    assert_ne!(voi, i.crossbowman);
+        .unit(UnitKind::Crossbowman);
+    assert_ne!(voi, UnitKind::Crossbowman);
     let def = r.unit(voi);
     assert_eq!(
         (
@@ -327,7 +339,7 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         ),
         (3, 3, 2, 200, 3)
     );
-    assert_eq!(def.upgrade_to, r.unit(i.crossbowman).upgrade_to);
+    assert_eq!(def.upgrade_to, r.unit(UnitKind::Crossbowman).upgrade_to);
     assert!(!def.flags.exerts_zoc);
     let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
@@ -339,11 +351,17 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
             .insert_tech(def.prereq_tech.unwrap());
         economy::can_produce(r, w.state(), city, ProductionItem::Unit(voi)).unwrap();
         assert!(
-            economy::can_produce(r, w.state(), city, ProductionItem::Unit(i.crossbowman)).is_err()
+            economy::can_produce(
+                r,
+                w.state(),
+                city,
+                ProductionItem::Unit(UnitKind::Crossbowman)
+            )
+            .is_err()
         );
         w.set_feature(plot(10), Feature::Rainforest);
         w.set_feature(plot(7), Feature::Marsh);
-        spawn(w, B, i.warrior, 10);
+        spawn(w, B, UnitKind::Warrior, 10);
         spawn(w, A, voi, 8)
     });
     let forecast = PlayerView::from_simulator(&sim, A)
@@ -387,20 +405,20 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
 
 #[test]
 fn religious_and_military_proposals_use_the_target_while_movement_uses_the_origin() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         vietnam(w, A);
         found(w, A, 2);
         found(w, B, 16);
         let origin = plot(4);
         w.set_feature(plot(3), Feature::Marsh);
-        let apostle = spawn_at(w, A, i.apostle, origin);
-        let warrior = spawn_at(w, A, i.warrior, origin);
+        let apostle = spawn_at(w, A, UnitKind::Apostle, origin);
+        let warrior = spawn_at(w, A, UnitKind::Warrior, origin);
         for (u, mode, base) in [
             (
                 apostle,
                 AttackMode::Theological,
-                i32::from(r.unit(i.apostle).religious_strength),
+                i32::from(r.unit(UnitKind::Apostle).religious_strength),
             ),
             (warrior, AttackMode::Melee, 20),
         ] {

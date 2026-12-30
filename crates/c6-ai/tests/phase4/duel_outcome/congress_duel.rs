@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::diplomacy;
 
 fn favor(s: &GameState, player: PlayerId) -> i32 {
@@ -10,16 +11,16 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for id in [A, B, C] {
         let settler = w
             .state()
             .units()
             .iter()
-            .find_map(|(u, unit)| (unit.owner == id && unit.kind == ids.settler).then_some(u))
+            .find_map(|(u, unit)| (unit.owner == id && unit.kind == UnitKind::Settler).then_some(u))
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-        lifecycle::apply_found_city(ids, &mut w, id, settler, plot, String::new());
+        lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
     w.player_mut(A).unwrap().set_diplomatic_favor(30);
     w.add_grievances(A, C, 800);
@@ -68,7 +69,7 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
             Issue::DiplomaticVictory,
         ];
     });
-    let r = stock_rules().0;
+    let r = stock_rules();
     assert_eq!(
         congress::choices(r, w.state(), A, Issue::DiplomaticVictory),
         [Target::Player(A)]
@@ -131,7 +132,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
         c.next_session = 151;
         c.agenda = vec![Issue::Sovereignty, Issue::TradeTreaty];
     });
-    let categories = congress::choices(stock_rules().0, w.state(), A, Issue::Sovereignty);
+    let categories = congress::choices(stock_rules(), w.state(), A, Issue::Sovereignty);
     assert_eq!(categories.len(), 6);
     let mut sim = restore(&s);
     for actor in [A, B] {
@@ -307,7 +308,6 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
 
 #[test]
 fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
-    let (_, ids) = stock_rules();
     for lost in [A, B] {
         let survivor = if lost == A { B } else { A };
         let mut s = duel();
@@ -323,7 +323,7 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             .state()
             .units()
             .iter()
-            .find_map(|(id, u)| (u.owner == lost && u.kind == ids.settler).then_some(id))
+            .find_map(|(id, u)| (u.owner == lost && u.kind == UnitKind::Settler).then_some(id))
             .unwrap();
         w.remove_unit(settler);
         w.player_mut(lost)

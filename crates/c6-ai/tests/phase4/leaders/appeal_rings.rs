@@ -67,7 +67,7 @@ fn saved_district_appeal() {
     )
     .unwrap();
     let focus = std::env::var("C6_DISTRICT").unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let map = &pair.end;
     let g = HexGeometry::new(map.width, map.height, map.wrap);
     let mut districts = vec![None; g.plot_count()];

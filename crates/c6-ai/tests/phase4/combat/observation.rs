@@ -2,6 +2,7 @@ use super::duel_promotions::{duel, kind, veteran};
 use super::land_promotions::strength;
 use super::*;
 use AttackMode::Bombard;
+use c6_core::UnitKind;
 use c6_sim::combat;
 use c6_sim::state::diplomacy::{Deal, Terms};
 
@@ -83,10 +84,10 @@ fn duel_drone_moves_into_position_before_a_veteran_shot_and_replay() {
 
 #[test]
 fn observer_tags_apply_once_per_eligible_weapon() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        let other = spawn(w, B, i.warrior, 9);
-        let gun = spawn(w, A, i.catapult, 5);
+        let other = spawn(w, B, UnitKind::Warrior, 9);
+        let gun = spawn(w, A, UnitKind::Catapult, 5);
         for key in [
             "catapult",
             "trebuchet",

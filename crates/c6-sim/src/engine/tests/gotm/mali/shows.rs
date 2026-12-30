@@ -7,6 +7,7 @@ use crate::state::{
     works::Band,
 };
 use crate::{diplomacy::intelligence::gossip, progression::concerts, world::spawn_unit};
+use c6_core::{BuildingKind, DistrictKind};
 use c6_core::{CityId, StockRng};
 
 fn load() -> GameState {
@@ -18,10 +19,9 @@ fn load() -> GameState {
 }
 
 pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId, center: u32) -> CityId {
-    let (_, i) = stock_rules();
     let plot = PlotId::new(center);
-    let u = spawn_unit(w, owner, i.settler, plot, None);
-    crate::lifecycle::apply_found_city(i, w, owner, u, plot, String::new())
+    let u = spawn_unit(w, owner, c6_core::UnitKind::Settler, plot, None);
+    crate::lifecycle::apply_found_city(w, owner, u, plot, String::new())
 }
 
 pub(super) fn band(
@@ -42,7 +42,7 @@ fn performer(
     level: i32,
     sales: i32,
 ) -> UnitId {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .units
         .iter()
@@ -68,7 +68,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     let mut state = load();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let [mali, host, korea, maya] = [0, 1, 5, 6].map(PlayerId::new);
     let games = found(&mut w, host, 1612);
     let borsippa = found(&mut w, host, 1858);
@@ -199,12 +199,15 @@ fn gotm_226_concert_space_rock_can_play_the_seowon() {
     let mut state = load();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [mali, korea] = [0, 5].map(PlayerId::new);
     let city = found(&mut w, korea, 2154);
     let plot = PlotId::new(1985);
     w.transfer_territory(city, plot);
-    let kind = r.leader(Some(Leader::Sejong)).unwrap().district(i.campus);
+    let kind = r
+        .leader(Some(Leader::Sejong))
+        .unwrap()
+        .district(DistrictKind::Campus);
     economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
     w.set_met(korea, mali);
     w.set_open_borders(korea, mali, true);
@@ -232,7 +235,7 @@ fn gotm_226_concert_space_rock_can_play_the_seowon() {
 fn gotm_226_concert_political_hippos_tour() {
     let mut state = load();
     let mut context = crate::SimRuntime::setup();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let [mali, host] = [0, 1].map(PlayerId::new);
     let mut w = state.world_mut(&mut context);
     w.set_active_player(mali);
@@ -275,12 +278,15 @@ fn gotm_226_concert_political_hippos_tour() {
     w.complete_wonder(wonder, games, first);
     for (center, campus, space) in [(1358, 1359, 1191), (1193, 1192, 1027)] {
         let city = found(&mut w, host, center);
-        for (kind, site) in [(ids.campus, campus), (ids.spaceport, space)] {
+        for (kind, site) in [
+            (DistrictKind::Campus, campus),
+            (DistrictKind::Spaceport, space),
+        ] {
             let plot = PlotId::new(site);
             w.transfer_territory(city, plot);
             economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
         }
-        economy::create_building(&mut w, city, ids.university);
+        economy::create_building(&mut w, city, BuildingKind::University);
     }
     // The save records the final set. Supply Hallyu and a compatible
     // promotion order, with a free turn to promote between early shows.
@@ -403,7 +409,7 @@ fn gotm_226_concert_moments_belong_to_performers() {
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
     let home = found(&mut w, mali, 3059);
     let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
@@ -423,10 +429,10 @@ fn gotm_226_concert_moments_belong_to_performers() {
             &mut w,
             city,
             site as usize,
-            i.theater_square,
+            DistrictKind::TheaterSquare,
             "DISTRICT_THEATER",
         );
-        economy::create_building(&mut w, city, i.amphitheater);
+        economy::create_building(&mut w, city, BuildingKind::Amphitheater);
         city
     };
     let kayes = theater(2288, 2204);
@@ -507,7 +513,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [mali, babylon] = [0, 1].map(PlayerId::new);
     w.set_turn(242);
     let home = found(&mut w, mali, 3059);
@@ -519,7 +525,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
         &mut w,
         home,
         3142,
-        i.theater_square,
+        DistrictKind::TheaterSquare,
         "DISTRICT_THEATER",
     );
     for name in ["amphitheater", "museum_art", "broadcast_center"] {
@@ -623,7 +629,7 @@ fn gotm_226_concert_goes_to_eleven_credits_maya_once() {
     let mut s = load();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
     w.set_turn(236);
     let plot = PlotId::new(1779);

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::ResourceKind;
 
 fn fixture() -> GameState {
     let mut state = GameState::new(1, 17, 100, Board::new(32, 20, true, Terrain::Coast), 0);
@@ -42,7 +43,7 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
     // geography, stock resource rows and the pinned Linux HavokScript
     // ordering for tied scores. No gameplay or policy draws.
     use ResourceAbundance::*;
-    let (r, _) = c6_rules::stock_rules();
+    let r = c6_rules::stock_rules();
     for (mode, abundance, expected) in [
         (
             StartPosition::Balanced,
@@ -102,21 +103,29 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
 
 #[test]
 fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
-    let (r, ids) = c6_rules::stock_rules();
+    let r = c6_rules::stock_rules();
     let mut state = GameState::new(1, 17, 100, Board::new(8, 6, true, Terrain::Grassland), 0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let columns = Candidates::new(r, w.state()).columns;
     // A four-plot run across the seam. Clearing x=0 leaves x=1 with
     // only one matching neighbor by the time the scan reaches it.
-    for (y, k) in [(1, ids.stone), (3, ids.wine), (5, ids.iron)] {
+    for (y, k) in [
+        (1, ResourceKind::Stone),
+        (3, ResourceKind::Wine),
+        (5, ResourceKind::Iron),
+    ] {
         for x in [7, 0, 1, 2] {
             w.set_resource(PlotId::new(y * 8 + x), k);
         }
     }
     remove_duplicates(&mut w, &columns);
     let b = w.state().board();
-    for (y, k) in [(1, ids.stone), (3, ids.wine), (5, ids.iron)] {
+    for (y, k) in [
+        (1, ResourceKind::Stone),
+        (3, ResourceKind::Wine),
+        (5, ResourceKind::Iron),
+    ] {
         for x in [7, 0, 1, 2] {
             assert_eq!(
                 b.resource(PlotId::new(y * 8 + x)),
@@ -162,7 +171,7 @@ fn script_and_size_choose_the_water_luxury_budget() {
 #[test]
 fn start_position_changes_strategic_draws_only_if_passed_to_resource_generation() {
     use MapScript::*;
-    let (r, _) = c6_rules::stock_rules();
+    let r = c6_rules::stock_rules();
     let generate = |script, starts| {
         let mut state = fixture();
         place(

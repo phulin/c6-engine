@@ -1,5 +1,6 @@
 //! Decision replay across the seeded Duel's first countdown and alternate outcomes.
 use super::*;
+use c6_core::{CivicKind, GovernmentKind, TechKind};
 use c6_rules::{Leader, MilitaryFormation};
 use c6_sim::{MatchConfig, StockSetup};
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];
@@ -24,7 +25,6 @@ fn choose(dedication: Dedication) -> Command {
 fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     let mut driver = c6_ai::stock_heuristic_runner(start());
     let mut sim = start();
-    let ids = sim.stock_ids();
     let mut commands = 0;
     let mut totals = [A, B].map(|id| sim.state().players().get(id).unwrap().ages.era_score);
     let mut announced = None;
@@ -52,7 +52,10 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 assert!(p.tech_boosts.is_superset(techs));
                 assert!(p.civic_boosts.is_superset(civics));
                 if sim.state().diplomacy().has_met(A, B) {
-                    assert!(p.has_tech(ids.writing) || p.tech_boosts.contains(ids.writing.index()));
+                    assert!(
+                        p.has_tech(TechKind::Writing)
+                            || p.tech_boosts.contains(TechKind::Writing.index())
+                    );
                 }
                 for k in p.tech_boosts.iter_ones().filter(|&k| !techs.contains(k)) {
                     boosts.push((turn, id, sim.rules().techs[k].key.clone()));
@@ -158,7 +161,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
 
 #[test]
 fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let card = r
         .policies
         .iter()
@@ -173,20 +176,20 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == A && u.kind == i.settler)
+        .find(|(_, u)| u.owner == A && u.kind == c6_core::UnitKind::Settler)
         .unwrap()
         .0;
     let plot = lifecycle::can_found_city(r, w.state(), A, settler).unwrap();
-    lifecycle::apply_found_city(i, &mut w, A, settler, plot, String::new());
+    lifecycle::apply_found_city(&mut w, A, settler, plot, String::new());
     w.set_turn(60);
     w.set_active_player(seat);
     w.schedule_era_transition(61);
     w.edit_age(A, |a| a.era_score = 10);
     w.edit_age(B, |a| a.era_score = 31);
     let mut p = w.player_mut(A).unwrap();
-    p.set_civics(r.civic(i.c_political_philosophy).prereqs);
-    p.insert_civic(i.c_code_of_laws);
-    p.set_current_civic(Some(i.c_political_philosophy));
+    p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state).with_runtime_verification(true);
     let events = sim.execute(seat, Command::EndTurn).unwrap().events;
@@ -198,7 +201,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
             era: Era::Classical
         }) < pos(GameEvent::CivicCompleted {
             player: A,
-            civic: i.c_political_philosophy
+            civic: CivicKind::PoliticalPhilosophy
         })
     );
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
@@ -208,7 +211,10 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     let rome = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(rome.era_thresholds(), (19, 33));
     assert!(rome.available_policies().contains(&card));
-    assert!(rome.available_governments().contains(&i.autocracy));
+    assert!(
+        rome.available_governments()
+            .contains(&GovernmentKind::Autocracy)
+    );
     let policy = Command::Progression(ProgressionOrder::SetPolicies {
         policies: vec![card],
     });
@@ -216,7 +222,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     let d = Dedication::PenBrushAndVoice;
     sim.execute(A, choose(d)).unwrap();
     let government = Command::Progression(ProgressionOrder::SetGovernment {
-        government: i.autocracy,
+        government: GovernmentKind::Autocracy,
     });
     let events = sim.execute(A, government).unwrap().events;
     assert!(

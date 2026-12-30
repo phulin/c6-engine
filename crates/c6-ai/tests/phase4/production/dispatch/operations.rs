@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{CompetitionKind::ClimateAccords, GameSpeed, Leader, PlantProject};
 use c6_sim::state::{
     ProductionItem::RepairBuilding,
@@ -9,7 +10,6 @@ use c6_sim::state::{
 fn project(which: impl Fn(PlantProject) -> bool) -> ProductionItem {
     Project(
         stock_rules()
-            .0
             .projects
             .iter()
             .find(|p| p.plant.is_some_and(&which))
@@ -24,7 +24,7 @@ fn convert(to: BuildingKind) -> ProductionItem {
 
 #[test]
 fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_power_with_qin() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (home, near, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(B)
             .unwrap()
@@ -32,28 +32,28 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
         let home = found(w, A, 6);
         let near = found(w, A, 11);
         let foreign = found(w, B, 2);
-        station(w, home, 7, i.coal_plant);
-        w.add_city_building(foreign, i.factory);
+        station(w, home, 7, BuildingKind::CoalPowerPlant);
+        w.add_city_building(foreign, BuildingKind::Factory);
         economy::complete_item(
             w,
             home,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(5),
             },
         );
-        w.add_city_building(home, i.library);
-        w.add_city_building(home, i.university);
+        w.add_city_building(home, BuildingKind::Library);
+        w.add_city_building(home, BuildingKind::University);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.building(i.research_lab).prereq_tech.unwrap());
-        p.strategic_stock_mut()[i.coal.index()] = 1;
+        p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
         (home, near, foreign)
     });
     let before = sim.snapshot();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let baseline = v.power_forecast(None).unwrap();
     let lab = v
-        .power_forecast(Some((home, Building(i.research_lab))))
+        .power_forecast(Some((home, Building(BuildingKind::ResearchLab))))
         .unwrap();
     assert_eq!(baseline.cities.len(), 2);
     assert_eq!(baseline.cities[1].city, near);
@@ -79,49 +79,53 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
     assert_eq!(lab.net_yields.science - baseline.net_yields.science, 300);
     assert_eq!(lab.net_yields.gold - baseline.net_yields.gold, -300);
     assert!(
-        v.power_forecast(Some((foreign, Building(i.research_lab))))
+        v.power_forecast(Some((foreign, Building(BuildingKind::ResearchLab))))
             .is_none()
     );
     assert_eq!(sim.state(), &before);
     let mut state = before;
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
-    w.add_city_building(home, i.research_lab);
-    w.pillage_building(home, i.research_lab);
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.add_city_building(home, BuildingKind::ResearchLab);
+    w.pillage_building(home, BuildingKind::ResearchLab);
     let restored = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&restored, A).unwrap();
     let after = view
-        .power_forecast(Some((home, RepairBuilding(i.research_lab))))
+        .power_forecast(Some((home, RepairBuilding(BuildingKind::ResearchLab))))
         .unwrap();
     assert_eq!(after.cities[0].temporary, 5);
-    assert_eq!(after.fuel, [(i.coal, 2)]);
+    assert_eq!(after.fuel, [(ResourceKind::Coal, 2)]);
     assert_eq!(after.net_yields.science - baseline.net_yields.science, 800);
     assert_eq!(after.net_yields.production, baseline.net_yields.production);
 }
 
 #[test]
 fn each_recipient_pays_separately_and_the_military_can_exhaust_the_preferred_fuel() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (home, near)) = scenario_at_speed(&[PlayerKind::Major; 2], GameSpeed::Epic, |w| {
         let home = found(w, A, 2);
         let near = found(w, A, 8);
         found(w, B, 17);
-        station(w, home, 3, i.coal_plant);
-        station(w, near, 7, i.oil_plant);
-        w.add_city_building(near, i.research_lab);
+        station(w, home, 3, BuildingKind::CoalPowerPlant);
+        station(w, near, 7, BuildingKind::OilPowerPlant);
+        w.add_city_building(near, BuildingKind::ResearchLab);
         for x in [2, 3, 4, 5] {
-            spawn(w, A, i.infantry, x);
+            spawn(w, A, UnitKind::Infantry, x);
         }
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[i.coal.index()] = 2;
-        p.strategic_stock_mut()[i.oil.index()] = 3;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
         (home, near)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let prediction = view.power_forecast(None).unwrap();
-    assert!(prediction.military_shortages.contains(i.oil.index()));
-    assert_eq!(prediction.fuel, [(i.coal, 2)]);
+    assert!(
+        prediction
+            .military_shortages
+            .contains(ResourceKind::Oil.index())
+    );
+    assert_eq!(prediction.fuel, [(ResourceKind::Coal, 2)]);
     assert_eq!(
         prediction
             .deliveries
@@ -145,15 +149,19 @@ fn each_recipient_pays_separately_and_the_military_can_exhaust_the_preferred_fue
 
 #[test]
 fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility() {
-    let (r, i) = stock_rules();
-    let switch = convert(i.nuclear_plant);
-    let remove = project(|p| p == PlantProject::Decommission(i.nuclear_plant));
-    let service = project(|p| p == PlantProject::Recommission(i.nuclear_plant));
+    let r = stock_rules();
+    let switch = convert(BuildingKind::NuclearPowerPlant);
+    let remove = project(|p| p == PlantProject::Decommission(BuildingKind::NuclearPowerPlant));
+    let service = project(|p| p == PlantProject::Recommission(BuildingKind::NuclearPowerPlant));
     let (mut sim, home) = setup(|w, c| {
-        station(w, c, 3, i.coal_plant);
+        station(w, c, 3, BuildingKind::CoalPowerPlant);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.building(i.nuclear_plant).prereq_tech.unwrap());
-        p.strategic_stock_mut()[i.uranium.index()] = 1;
+        p.insert_tech(
+            r.building(BuildingKind::NuclearPowerPlant)
+                .prereq_tech
+                .unwrap(),
+        );
+        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 1;
     });
     let preview = |s: &Simulator, item| {
         PlayerView::from_simulator(s, A)
@@ -161,7 +169,7 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
             .power_forecast(Some((home, item)))
     };
     let nuclear = preview(&sim, switch).unwrap();
-    assert_eq!(nuclear.fuel, [(i.uranium, 1)]);
+    assert_eq!(nuclear.fuel, [(ResourceKind::Uranium, 1)]);
     assert_eq!(nuclear.cities[0].reactor.unwrap().plot, plot(3));
     assert!(preview(&sim, service).is_none());
     set(&mut sim, home, switch);
@@ -171,7 +179,7 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_congress(|c| {
             c.resolutions.push(Resolution {
-                target: Target::PowerPlant(i.nuclear_plant),
+                target: Target::PowerPlant(BuildingKind::NuclearPowerPlant),
                 support: true,
             })
         });
@@ -184,7 +192,7 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
             .cities()
             .get(home)
             .unwrap()
-            .has_building(i.coal_plant)
+            .has_building(BuildingKind::CoalPowerPlant)
     );
     assert_eq!(credit(&mut sim, home, 100), Some(switch));
     assert!(preview(&sim, remove).is_none());
@@ -197,9 +205,9 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
             .cities()
             .get(home)
             .unwrap()
-            .has_building(i.nuclear_plant)
+            .has_building(BuildingKind::NuclearPowerPlant)
     );
-    w.pillage_building(home, i.nuclear_plant);
+    w.pillage_building(home, BuildingKind::NuclearPowerPlant);
     w.edit_climate(|c| c.disasters.reactors[0].age = 31);
     w.edit_congress(|c| {
         c.competitions.push(Competition {
@@ -227,7 +235,7 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
 // Start from the actual Duel roster, opening settler and map. Stage only
 // industrial infrastructure, research and a final production credit.
 fn rome() -> (GameState, CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -240,7 +248,7 @@ fn rome() -> (GameState, CityId) {
         .units
         .iter()
         .copied()
-        .find(|&u| sim.state().units().get(u).unwrap().kind == i.settler)
+        .find(|&u| sim.state().units().get(u).unwrap().kind == UnitKind::Settler)
         .unwrap();
     sim.execute(
         A,
@@ -255,13 +263,21 @@ fn rome() -> (GameState, CityId) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
-    for k in [i.coal_plant, i.factory, i.workshop] {
+    for k in [
+        BuildingKind::CoalPowerPlant,
+        BuildingKind::Factory,
+        BuildingKind::Workshop,
+    ] {
         p.insert_tech(r.building(k).prereq_tech.unwrap());
     }
-    p.insert_tech(r.district(i.industrial_zone).prereq_tech.unwrap());
-    p.insert_tech(r.resource(i.coal).reveal_tech.unwrap());
+    p.insert_tech(
+        r.district(DistrictKind::IndustrialZone)
+            .prereq_tech
+            .unwrap(),
+    );
+    p.insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
     p.set_gold(500000);
-    p.set_current_tech(Some(i.rocketry));
+    p.set_current_tech(Some(TechKind::Rocketry));
     p.set_current_civic(Some(r.civics.last().unwrap().kind));
     let c = w.state().cities().get(city).unwrap();
     let site = c
@@ -274,7 +290,7 @@ fn rome() -> (GameState, CityId) {
                 w.state(),
                 city,
                 District {
-                    kind: i.industrial_zone,
+                    kind: DistrictKind::IndustrialZone,
                     plot,
                 },
             )
@@ -287,19 +303,19 @@ fn rome() -> (GameState, CityId) {
         .copied()
         .find(|&plot| plot != site && plot != c.plot && !c.worked_plots.contains(&plot))
         .unwrap();
-    w.set_resource(mine, i.coal);
-    w.set_improvement(mine, i.mine);
+    w.set_resource(mine, ResourceKind::Coal);
+    w.set_improvement(mine, c6_core::ImprovementKind::Mine);
     economy::complete_item(
         &mut w,
         city,
         District {
-            kind: i.industrial_zone,
+            kind: DistrictKind::IndustrialZone,
             plot: site,
         },
     );
     w.edit_city(city, |c| c.production_overflow = 30000);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    for kind in [i.workshop, i.factory] {
+    for kind in [BuildingKind::Workshop, BuildingKind::Factory] {
         sim.execute(
             A,
             Command::City(CityOrder::PurchaseGold {
@@ -314,18 +330,17 @@ fn rome() -> (GameState, CityId) {
 
 #[test]
 fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_replay() {
-    let (_, i) = stock_rules();
     let (seed, city) = rome();
     for repair in [false, true] {
         let mut state = seed.clone();
         let item = if repair {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
-            economy::complete_item(&mut w, city, Building(i.coal_plant));
-            w.pillage_building(city, i.coal_plant);
-            RepairBuilding(i.coal_plant)
+            economy::complete_item(&mut w, city, Building(BuildingKind::CoalPowerPlant));
+            w.pillage_building(city, BuildingKind::CoalPowerPlant);
+            RepairBuilding(BuildingKind::CoalPowerPlant)
         } else {
-            Building(i.coal_plant)
+            Building(BuildingKind::CoalPowerPlant)
         };
         let saved = bincode::serialize(&state).unwrap();
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -348,7 +363,7 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
             let expected = v
                 .power_forecast((round == 0).then_some((city, item)))
                 .unwrap();
-            assert_eq!(expected.fuel, [(i.coal, 1)]);
+            assert_eq!(expected.fuel, [(ResourceKind::Coal, 1)]);
             if round == 0 {
                 send(
                     &mut sim,
@@ -373,11 +388,14 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
             }
             assert_eq!(sim.state().turn(), turn + 1);
             let c = sim.state().cities().get(city).unwrap();
-            assert!(c.has_operating_building(i.coal_plant));
+            assert!(c.has_operating_building(BuildingKind::CoalPowerPlant));
             assert_eq!(c.temporary_power(), 2);
             let p = sim.state().players().get(A).unwrap();
             assert_eq!(p.power_fuel, expected.fuel);
-            assert_eq!(p.strategic_amount(i.coal), expected.stock[i.coal.index()]);
+            assert_eq!(
+                p.strategic_amount(ResourceKind::Coal),
+                expected.stock[ResourceKind::Coal.index()]
+            );
             assert_eq!(sim.state().climate().power_emissions, (round + 1) * 3280);
         }
     }
@@ -385,47 +403,47 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
 
 #[test]
 fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, home) = setup(|w, c| {
         let other = found(w, A, 8);
-        station(w, c, 3, i.coal_plant);
-        station(w, other, 7, i.oil_plant);
+        station(w, c, 3, BuildingKind::CoalPowerPlant);
+        station(w, other, 7, BuildingKind::OilPowerPlant);
         economy::complete_item(
             w,
             c,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(1),
             },
         );
-        w.add_city_building(c, i.university);
-        w.set_resource(plot(2), i.coal);
-        w.set_resource(plot(8), i.oil);
+        w.add_city_building(c, BuildingKind::University);
+        w.set_resource(plot(2), ResourceKind::Coal);
+        w.set_resource(plot(8), ResourceKind::Oil);
         let mut p = w.player_mut(A).unwrap();
         p.competition_rewards_mut().lab_accumulation = 1;
-        p.insert_tech(r.building(i.research_lab).prereq_tech.unwrap());
-        for fuel in [i.coal, i.oil] {
+        p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
+        for fuel in [ResourceKind::Coal, ResourceKind::Oil] {
             p.insert_tech(r.resource(fuel).reveal_tech.unwrap());
         }
         w.edit_city(c, |c| c.production_overflow = 44000);
         let mut p = w.player_mut(B).unwrap();
-        p.set_current_tech(Some(i.rocketry));
+        p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let city = p.capital;
         w.edit_city(city, |c| {
             c.queue.push(c6_sim::state::ProductionOrder {
-                item: Train(i.warrior),
+                item: Train(UnitKind::Warrior),
                 cost: 100000,
                 progress: 0,
                 fraction: 0,
             })
         });
     });
-    let item = Building(i.research_lab);
+    let item = Building(BuildingKind::ResearchLab);
     set(&mut sim, home, item);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let expected = v.power_forecast(Some((home, item))).unwrap();
-    assert_eq!(expected.fuel, [(i.oil, 2)]);
+    assert_eq!(expected.fuel, [(ResourceKind::Oil, 2)]);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(B);
@@ -435,13 +453,19 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
     assert_eq!(v.player().power_fuel, expected.fuel);
     assert_eq!(v.player().strategic_stock, expected.stock);
     let next = v.strategic_accumulation();
-    assert_eq!((next[i.coal.index()], next[i.oil.index()]), (4, 3));
+    assert_eq!(
+        (
+            next[ResourceKind::Coal.index()],
+            next[ResourceKind::Oil.index()]
+        ),
+        (4, 3)
+    );
 }
 
 #[test]
 fn logistics_after_conversion_keeps_the_host_powered_and_exports_the_first_fuel() {
-    let (r, i) = stock_rules();
-    let order = convert(i.oil_plant);
+    let r = stock_rules();
+    let order = convert(BuildingKind::OilPowerPlant);
     let logistics = Project(
         r.projects
             .iter()
@@ -453,11 +477,11 @@ fn logistics_after_conversion_keeps_the_host_powered_and_exports_the_first_fuel(
         let home = found(w, A, 2);
         let near = found(w, A, 8);
         found(w, B, 17);
-        station(w, home, 3, i.coal_plant);
-        w.add_city_building(near, i.research_lab);
+        station(w, home, 3, BuildingKind::CoalPowerPlant);
+        w.add_city_building(near, BuildingKind::ResearchLab);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.building(i.oil_plant).prereq_tech.unwrap());
-        p.strategic_stock_mut()[i.oil.index()] = 1;
+        p.insert_tech(r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap());
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
         (home, near)
     });
     set(&mut sim, home, order);

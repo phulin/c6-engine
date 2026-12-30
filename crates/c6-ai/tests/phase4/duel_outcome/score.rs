@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, DistrictKind, TechKind, UnitKind};
 use c6_rules::GreatPersonClass;
 use c6_sim::progression::{
     self, ages,
@@ -10,15 +11,15 @@ use c6_sim::state::{MomentKey, ProductionItem};
 fn settler(s: &GameState, actor: PlayerId) -> UnitId {
     s.units()
         .iter()
-        .find_map(|(id, u)| (u.owner == actor && u.kind == stock_rules().1.settler).then_some(id))
+        .find_map(|(id, u)| (u.owner == actor && u.kind == UnitKind::Settler).then_some(id))
         .unwrap()
 }
 
 fn capital(w: &mut WorldMut<'_>, actor: PlayerId) -> CityId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let unit = settler(w.state(), actor);
     let site = lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
-    lifecycle::apply_found_city(ids, w, actor, unit, site, String::new())
+    lifecycle::apply_found_city(w, actor, unit, site, String::new())
 }
 
 fn last_seat(s: &GameState) -> PlayerId {
@@ -29,7 +30,6 @@ fn last_seat(s: &GameState) -> PlayerId {
 }
 
 fn settle(sim: &mut Simulator, actor: PlayerId) {
-    let ids = stock_rules().1;
     let settler = settler(sim.state(), actor);
     sim.execute(
         actor,
@@ -45,14 +45,16 @@ fn settle(sim: &mut Simulator, actor: PlayerId) {
     let city = sim.state().players().get(actor).unwrap().capital;
     sim.execute(
         actor,
-        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        Command::Progression(ProgressionOrder::ChooseTech {
+            tech: TechKind::Mining,
+        }),
     )
     .unwrap();
     sim.execute(
         actor,
         Command::City(CityOrder::SetProduction {
             city,
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
         }),
     )
     .unwrap();
@@ -159,7 +161,7 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let city = capital(&mut w, A);
     capital(&mut w, B);
     let base = lifecycle::live_score(r, w.state(), A);
@@ -170,24 +172,24 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
     let bath = r
         .leader(w.state().players().get(A).unwrap().leader)
         .unwrap()
-        .district(ids.aqueduct);
-    assert_ne!(bath, ids.aqueduct);
+        .district(DistrictKind::Aqueduct);
+    assert_ne!(bath, DistrictKind::Aqueduct);
     for (plot, kind, completed) in [
-        (plots[0], ids.campus, true),
-        (plots[1], ids.holy_site, false),
+        (plots[0], DistrictKind::Campus, true),
+        (plots[1], DistrictKind::HolySite, false),
         (plots[2], bath, true),
     ] {
         w.insert_district(c6_sim::state::District {
             plot,
             kind,
             completed,
-            pillaged: kind == ids.campus,
+            pillaged: kind == DistrictKind::Campus,
             ..center
         });
     }
     w.edit_city(city, |c| c.population = 5);
-    w.pillage_building(city, ids.monument);
-    w.complete_wonder(ids.stonehenge, city, plots[3]);
+    w.pillage_building(city, c6_core::BuildingKind::Monument);
+    w.complete_wonder(c6_core::WonderKind::Stonehenge, city, plots[3]);
     let built = lifecycle::live_score(r, w.state(), A);
     assert_eq!(built.specialty_districts, 1);
     assert_eq!((built.buildings, built.wonders), (3, 1));
@@ -208,7 +210,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let holy = capital(&mut w, A);
     let foreign = capital(&mut w, B);
     let minor = capital(&mut w, C);
@@ -231,8 +233,8 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         A,
         prophet,
         holy,
-        ids.belief_tithe,
-        ids.belief_work_ethic,
+        BeliefId::Tithe,
+        BeliefId::WorkEthic,
     );
     assert!(w.state().units().get(prophet).is_none());
     let start = lifecycle::live_score(r, w.state(), A);
@@ -282,7 +284,7 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let r = stock_rules().0;
+    let r = stock_rules();
     let tech = r.techs.iter().find(|t| t.repeatable).unwrap();
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let techs = w.state().technology_node(tech).prereqs;
@@ -331,7 +333,6 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
 #[test]
 fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
     let base = duel();
-    let ids = stock_rules().1;
     // Qin has a civic and a historic moment. Trajan has two technologies.
     // Different raw counts do not resolve the 4-4 tie. On a shared signal
     // the first team's Culture row can precede the second team's Score row.
@@ -350,9 +351,11 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         for id in [A, B] {
             w.player_mut(id).unwrap().ages_mut().era_score = 0;
         }
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
-        w.player_mut(A).unwrap().insert_tech(ids.archery);
-        w.player_mut(B).unwrap().insert_civic(ids.c_code_of_laws);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
+        w.player_mut(B)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::CodeOfLaws);
         ages::record(&mut w, B, ages::Moment::Village);
         if extra {
             ages::record(&mut w, B, ages::Moment::Village);

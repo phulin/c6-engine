@@ -3,7 +3,8 @@ use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
 use c6_core::CityId;
-use c6_rules::{CompiledRules, StockIds};
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, PolicyKind, TechKind, UnitKind};
+use c6_rules::CompiledRules;
 const A: PlayerId = PlayerId::new(0);
 
 pub(super) fn evidence(pair: &Value) {
@@ -33,36 +34,42 @@ pub(super) fn evidence(pair: &Value) {
     );
 }
 
-pub(super) fn ship(i: StockIds, w: &mut WorldMut<'_>, city: CityId) {
+pub(super) fn ship(w: &mut WorldMut<'_>, city: CityId) {
     let r = w.rules();
-    let price = economy::faith_purchase_cost_hundredths(r, w.state(), city, i.galley).unwrap();
+    let price =
+        economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Galley).unwrap();
     let faith = w.state().players().get(A).unwrap().faith_precise();
     assert!(faith >= price * 64, "{faith} {price}");
-    economy::purchases::purchase_with_payment(w, city, ProductionItem::Unit(i.galley), |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_faith_precise(faith - price * 64)
-    });
+    economy::purchases::purchase_with_payment(
+        w,
+        city,
+        ProductionItem::Unit(UnitKind::Galley),
+        |w| {
+            w.player_mut(A)
+                .unwrap()
+                .set_faith_precise(faith - price * 64)
+        },
+    );
 }
 
-pub(super) fn plaza(i: StockIds) -> ProductionItem {
+pub(super) fn plaza() -> ProductionItem {
     ProductionItem::District {
-        kind: i.government_plaza,
+        kind: DistrictKind::Government,
         plot: PlotId::new(3734),
     }
 }
 
-pub(super) fn reserve(i: StockIds, w: &mut WorldMut<'_>, city: CityId, third: CityId) -> UnitId {
-    pause(w, city, plaza(i));
-    order(w, third, harbor(i, 3741));
-    let item = ProductionItem::Unit(i.builder);
+pub(super) fn reserve(w: &mut WorldMut<'_>, city: CityId, third: CityId) -> UnitId {
+    pause(w, city, plaza());
+    order(w, third, harbor(3741));
+    let item = ProductionItem::Unit(UnitKind::Builder);
     buy(w, third, item, 24500);
     *w.state().players().get(A).unwrap().units.last().unwrap()
 }
 
-pub(super) fn harbor(i: StockIds, x: u32) -> ProductionItem {
+pub(super) fn harbor(x: u32) -> ProductionItem {
     ProductionItem::District {
-        kind: i.harbor,
+        kind: DistrictKind::Harbor,
         plot: PlotId::new(x),
     }
 }
@@ -88,7 +95,7 @@ pub(super) fn pause(w: &mut WorldMut<'_>, city: CityId, placement: ProductionIte
     }
 }
 
-pub(super) fn mine(i: StockIds, w: &mut WorldMut<'_>, third: CityId, unit: UnitId, t: usize) {
+pub(super) fn mine(w: &mut WorldMut<'_>, third: CityId, unit: UnitId, t: usize) {
     let r = w.rules();
     let plot = PlotId::new(if t == 51 { 3908 } else { 3993 });
     if t == 53 {
@@ -99,14 +106,14 @@ pub(super) fn mine(i: StockIds, w: &mut WorldMut<'_>, third: CityId, unit: UnitI
     w.move_unit(unit, plot);
     let moves = crate::movement::max_movement(r, w.state(), unit);
     w.edit_unit(unit, |u| u.movement = moves);
-    economy::can_build_improvement(r, w.state(), A, unit, i.mine).unwrap();
-    economy::apply_build_improvement(i, w, unit, plot, i.mine);
+    economy::can_build_improvement(r, w.state(), A, unit, ImprovementKind::Mine).unwrap();
+    economy::apply_build_improvement(w, unit, plot, ImprovementKind::Mine);
     let player = w.state().players().get(A).unwrap();
     assert_eq!(
         economy::luxuries::monopolies::bonus(r, w.state(), player).gold,
         if t == 51 { 5 } else { 25 }
     );
-    assert!(player.tech_boosts.contains(i.wheel.index()));
+    assert!(player.tech_boosts.contains(TechKind::Wheel.index()));
 }
 
 pub(super) fn buy(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem, amount: i64) {
@@ -180,7 +187,7 @@ pub(super) fn score(r: &CompiledRules, s: &GameState, pair: &Value, t: usize) {
 
 // Only Charismatic Leader is reported by the era-filtered policy gossip.
 // Isolationism and Corvée are conditional choices for the wildcard.
-pub(super) fn cards(i: StockIds, w: &mut WorldMut<'_>, t: usize) {
+pub(super) fn cards(w: &mut WorldMut<'_>, t: usize) {
     let r = w.rules();
     use progression::government;
     let player = w.state().players().get(A).unwrap();
@@ -188,10 +195,10 @@ pub(super) fn cards(i: StockIds, w: &mut WorldMut<'_>, t: usize) {
     let clear = slots.iter().map(|entry| entry.position).collect::<Vec<_>>();
     let card = |key: &str| r.policies.iter().find(|d| d.key == key).unwrap().kind;
     for entry in &mut slots {
-        if entry.policy == i.discipline && t == 69 {
+        if entry.policy == PolicyKind::Discipline && t == 69 {
             entry.policy = card("veterancy");
-        } else if entry.policy == i.colonization {
-            entry.policy = i.urban_planning
+        } else if entry.policy == PolicyKind::Colonization {
+            entry.policy = PolicyKind::UrbanPlanning
         } else if entry.position.slot == c6_rules::PolicySlotKind::Wildcard {
             entry.policy = card(if t == 64 { "corvee" } else { "isolationism" })
         }
@@ -209,13 +216,7 @@ pub(super) fn cards(i: StockIds, w: &mut WorldMut<'_>, t: usize) {
 
 // The T88 moment proves the Industry, not when each deposit was improved.
 // Keep the two early Silver mines and supply a second Tobacco Plantation.
-pub(super) fn currency(
-    r: &CompiledRules,
-    i: StockIds,
-    mut state: GameState,
-    pair: &Value,
-    fourth: CityId,
-) {
+pub(super) fn currency(r: &CompiledRules, mut state: GameState, pair: &Value, fourth: CityId) {
     use crate::state::reports::EnterpriseOpportunity::Industry;
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -230,8 +231,8 @@ pub(super) fn currency(
     let mut late_log = crate::SimRuntime::setup();
     let mut alt = late.world_mut(&mut late_log);
     alt.set_turn(88);
-    progression::grant_technology(&mut alt, A, i.currency);
-    alt.set_improvement(site, i.plantation);
+    progression::grant_technology(&mut alt, A, TechKind::Currency);
+    alt.set_improvement(site, ImprovementKind::Plantation);
     progression::constructed_improvement(&mut alt, site);
     let mut later = Vec::new();
     crate::engine::turn::income::report_progress(&mut alt, &mut later);
@@ -254,10 +255,10 @@ pub(super) fn currency(
         notices(later),
         [(silver, Industry(None)), (tobacco, Industry(Some(site)))]
     );
-    w.set_improvement(site, i.plantation);
+    w.set_improvement(site, ImprovementKind::Plantation);
     w.remember_moment(PlayerId::new(2), MomentKey::Industry);
     w.set_turn(88);
-    progression::grant_technology(&mut w, A, i.currency);
+    progression::grant_technology(&mut w, A, TechKind::Currency);
     let mut events = Vec::new();
     crate::engine::turn::income::report_progress(&mut w, &mut events);
     let notice = |p| GameEvent::EnterpriseOpportunity {
@@ -279,30 +280,25 @@ pub(super) fn currency(
             notice(3234),
             GameEvent::TechCompleted {
                 player: A,
-                tech: i.currency
+                tech: TechKind::Currency
             }
         ]
     );
     let kind = r.industry.as_ref().unwrap().kind;
-    let unit = world::spawn_unit(&mut w, A, i.builder, site, None);
+    let unit = world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), A, unit, kind),
         Ok(site)
     );
     let before = w.state().players().get(A).unwrap().ages.era_score;
-    economy::apply_build_improvement(i, &mut w, unit, site, kind);
+    economy::apply_build_improvement(&mut w, unit, site, kind);
     assert_eq!(
         w.state().players().get(A).unwrap().ages.era_score - before,
         1
     );
 }
 
-pub(super) fn activate(
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    towns: &[CityId],
-    t: usize,
-) -> Option<UnitId> {
+pub(super) fn activate(w: &mut WorldMut<'_>, towns: &[CityId], t: usize) -> Option<UnitId> {
     let r = w.rules();
     let (city, second) = (towns[0], towns[1]);
     let p = PlotId::new;
@@ -321,24 +317,24 @@ pub(super) fn activate(
     assert_eq!(
         result,
         match t {
-            40 => Some(ProductionItem::Unit(i.trader)),
-            46 | 52 => Some(ProductionItem::Unit(i.settler)),
-            56 => Some(plaza(i)),
+            40 => Some(ProductionItem::Unit(UnitKind::Trader)),
+            46 | 52 => Some(ProductionItem::Unit(UnitKind::Settler)),
+            56 => Some(plaza()),
             68 => Some(artemis::item()),
             _ => None,
         },
         "T{t}"
     );
-    if result == Some(ProductionItem::Unit(i.settler)) {
+    if result == Some(ProductionItem::Unit(UnitKind::Settler)) {
         trained = w.state().players().get(a).unwrap().units.last().copied();
         if t == 46 {
-            order(w, city, ProductionItem::Unit(i.settler));
+            order(w, city, ProductionItem::Unit(UnitKind::Settler));
         }
         if t == 52 {
-            order(w, city, plaza(i));
+            order(w, city, plaza());
         }
     }
-    if result == Some(ProductionItem::Unit(i.trader)) {
+    if result == Some(ProductionItem::Unit(UnitKind::Trader)) {
         let unit = *w.state().players().get(a).unwrap().units.last().unwrap();
         trained = Some(unit);
         let rt = SimRuntime::rebuild(w.state());
@@ -350,7 +346,7 @@ pub(super) fn activate(
         )
         .unwrap()
         .apply(w);
-        order(w, city, ProductionItem::Unit(i.settler));
+        order(w, city, ProductionItem::Unit(UnitKind::Settler));
     }
     if t == 48 {
         let candidates = economy::borders::candidates(r, w.state(), second);
@@ -383,24 +379,24 @@ pub(super) fn activate(
     assert_eq!(
         completed,
         match t {
-            41 => Some(ProductionItem::Building(i.monument)),
-            50 => Some(ProductionItem::Building(i.granary)),
-            61 => Some(harbor(i, 3570)),
+            41 => Some(ProductionItem::Building(BuildingKind::Monument)),
+            50 => Some(ProductionItem::Building(BuildingKind::Granary)),
+            61 => Some(harbor(3570)),
             _ => None,
         },
         "T{t}"
     );
     if t == 41 {
-        order(w, second, ProductionItem::Building(i.granary));
+        order(w, second, ProductionItem::Building(BuildingKind::Granary));
     }
     if t == 50 {
-        order(w, second, harbor(i, 3570));
+        order(w, second, harbor(3570));
     }
 
     trained
 }
 
-pub(super) fn route(i: StockIds, w: &mut WorldMut<'_>, unit: UnitId, city: CityId) {
+pub(super) fn route(w: &mut WorldMut<'_>, unit: UnitId, city: CityId) {
     let r = w.rules();
     let a = A;
     let moves = crate::movement::max_movement(r, w.state(), unit);
@@ -412,10 +408,10 @@ pub(super) fn route(i: StockIds, w: &mut WorldMut<'_>, unit: UnitId, city: CityI
         }
     });
     let route = economy::trade::prepare_route(r, w.state(), a, unit, city).unwrap();
-    economy::trade::apply_establish_route(i, w, route);
+    economy::trade::apply_establish_route(w, route);
 }
 
-pub(super) fn harbors(i: StockIds, w: &mut WorldMut<'_>, towns: &[CityId], t: usize) {
+pub(super) fn harbors(w: &mut WorldMut<'_>, towns: &[CityId], t: usize) {
     let r = w.rules();
     let a = A;
     let p = PlotId::new;
@@ -442,19 +438,20 @@ pub(super) fn harbors(i: StockIds, w: &mut WorldMut<'_>, towns: &[CityId], t: us
                 w,
                 towns[n],
                 ProductionItem::District {
-                    kind: i.harbor,
+                    kind: DistrictKind::Harbor,
                     plot,
                 },
             );
         }
         if t != 74 {
-            let gold = economy::district_adjacency_yields(r, w.state(), i.harbor, plot).gold;
+            let gold =
+                economy::district_adjacency_yields(r, w.state(), DistrictKind::Harbor, plot).gold;
             assert_eq!(gold, if t == 61 { 200 } else { 600 });
         }
     }
     if t == 65 {
         let player = w.state().players().get(a).unwrap();
-        assert!(player.tech_boosts.contains(i.cartography.index()));
+        assert!(player.tech_boosts.contains(TechKind::Cartography.index()));
         assert_eq!(player.ages.era_score - before, 4);
     }
 }
@@ -543,15 +540,9 @@ pub(super) fn seventh(r: &CompiledRules, s: &GameState, id: CityId, history: &Va
     assert_eq!(history["Production"][&turn], production + 1);
 }
 
-pub(super) fn training(
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    capital: CityId,
-    second: CityId,
-    t: usize,
-) {
+pub(super) fn training(w: &mut WorldMut<'_>, capital: CityId, second: CityId, t: usize) {
     let r = w.rules();
-    let item = ProductionItem::Unit(i.trader);
+    let item = ProductionItem::Unit(UnitKind::Trader);
     let capacity = economy::trade::trade_capacity(r, w.state(), A);
     assert_eq!(
         capacity,

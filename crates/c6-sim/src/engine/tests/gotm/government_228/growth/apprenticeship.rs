@@ -3,6 +3,7 @@
 use super::*;
 use crate::progression::{activate_era, boost_tech, credit_science_q8};
 use crate::state::income::TICK;
+use c6_core::{ImprovementKind, TechKind};
 
 const ACTOR: PlayerId = PlayerId::new(0);
 
@@ -13,25 +14,25 @@ fn science(d: &Value, turn: usize) -> i64 {
 }
 
 pub(super) fn prepare(d: &Value, w: &mut WorldMut<'_>) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(w.state().turn(), 79);
-    let tech = i.apprenticeship;
+    let tech = TechKind::Apprenticeship;
     assert_eq!(r.tech(tech).collection_index, 20);
     let mut p = w.player_mut(ACTOR).unwrap();
     assert!(!p.tech_boosts.contains(tech.index()));
     p.set_science_overflow(0);
-    p.set_tech_queue(&[tech, i.sailing]);
+    p.set_tech_queue(&[tech, TechKind::Sailing]);
 
     // Supply earlier clearance without inferring the chop recipient.
     let site = PlotId::new(2825);
     assert_eq!(d["end"]["plots"][2825]["im"], "IMPROVEMENT_MINE");
     w.set_feature(site, c6_rules::Feature::None);
-    let builder = crate::world::spawn_unit(w, ACTOR, i.builder, site, None);
+    let builder = crate::world::spawn_unit(w, ACTOR, c6_core::UnitKind::Builder, site, None);
     assert_eq!(
-        economy::can_build_improvement(r, w.state(), ACTOR, builder, i.mine),
+        economy::can_build_improvement(r, w.state(), ACTOR, builder, ImprovementKind::Mine),
         Ok(site)
     );
-    economy::apply_build_improvement(i, w, builder, site, i.mine);
+    economy::apply_build_improvement(w, builder, site, ImprovementKind::Mine);
     let p = w.state().players().get(ACTOR).unwrap();
     assert!(p.tech_boosts.contains(tech.index()));
     assert_eq!(p.tech_progress_precise(tech.index()), 143 * 256 * TICK);
@@ -42,8 +43,8 @@ pub(super) fn prepare(d: &Value, w: &mut WorldMut<'_>) {
 }
 
 pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
-    let (r, i) = stock_rules();
-    let tech = i.apprenticeship;
+    let r = stock_rules();
+    let tech = TechKind::Apprenticeship;
     let event = &d["apprenticeship"];
     w.set_turn(num(&event["turn"]));
     activate_era(w, ACTOR);
@@ -56,7 +57,7 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let mines = [2488, 2825, 2996].map(PlotId::new);
     let plots = |s: &GameState| {
         mines.map(|q| {
-            assert_eq!(s.board().improvement(q), Some(i.mine));
+            assert_eq!(s.board().improvement(q), Some(ImprovementKind::Mine));
             economy::plot_yields(r, s, q, Some(ACTOR)).production
         })
     };
@@ -103,11 +104,14 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         .get(ACTOR)
         .unwrap()
         .tech_boosts
-        .contains(i.sailing.index())
+        .contains(TechKind::Sailing.index())
     {
-        assert!(boost_tech(w, ACTOR, i.sailing));
+        assert!(boost_tech(w, ACTOR, TechKind::Sailing));
     }
-    assert_eq!(credit_science_q8(w, ACTOR, science(d, 85)), Some(i.sailing));
+    assert_eq!(
+        credit_science_q8(w, ACTOR, science(d, 85)),
+        Some(TechKind::Sailing)
+    );
     assert_eq!(
         w.state().players().get(ACTOR).unwrap().techs.count(),
         d["turns"][85]["techs"]
@@ -127,5 +131,5 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     if w.state().board().city_owner(plot).is_none() {
         economy::borders::annex(w, second, plot);
     }
-    reserve(d, w, second, 15, i.industrial_zone);
+    reserve(d, w, second, 15, c6_core::DistrictKind::IndustrialZone);
 }

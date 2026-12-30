@@ -676,7 +676,6 @@ impl<'a> PlayerView<'a> {
         let mut cities = Vec::with_capacity(self.player.cities.len());
         let rates = economy::treasury::income_with_production(
             self.rules(),
-            self.stock_ids,
             self.world.state(),
             self.actor,
             |id, yields, net_amenities, production_q8| {

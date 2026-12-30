@@ -1,12 +1,12 @@
 use super::*;
 use AttackMode::{Melee, Ranged};
 use MovementOrder::{FortifyUnit, MoveUnit};
+use c6_core::{ImprovementKind, UnitKind};
 use land_promotions::learn;
 
 fn duel(w: &mut WorldMut<'_>) {
-    let i = stock_rules().1;
-    spawn(w, A, i.settler, 1);
-    spawn(w, B, i.settler, 20);
+    spawn(w, A, UnitKind::Settler, 1);
+    spawn(w, B, UnitKind::Settler, 20);
     w.set_war(A, B, true);
 }
 
@@ -21,7 +21,7 @@ fn resume(s: &Simulator) -> Simulator {
 
 #[test]
 fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (key, bonus, turns) in [
         ("alhambra", 4, 2),
         ("mont_st_michel", 6, 2),
@@ -33,9 +33,9 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
             w.set_war(A, B, true);
             let k = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
             w.complete_wonder(k, city, plot(7));
-            let guard = spawn(w, A, i.warrior, 6);
+            let guard = spawn(w, A, UnitKind::Warrior, 6);
             w.edit_unit(guard, |u| u.fortified_turns = 1);
-            let knight = spawn(w, B, i.knight, 8);
+            let knight = spawn(w, B, UnitKind::Knight, 8);
             learn(w, knight, "charge");
             (guard, knight)
         });
@@ -71,16 +71,15 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
 
 #[test]
 fn moving_a_garrison_changes_district_and_hold_the_line_bonuses_together() {
-    let i = stock_rules().1;
     let (mut sim, (archer, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 7);
         found(w, B, 20);
         w.set_war(A, B, true);
-        let a = spawn(w, A, i.archer, 6);
+        let a = spawn(w, A, UnitKind::Archer, 6);
         learn(w, a, "garrison");
-        let pike = spawn(w, A, i.spearman, 8);
+        let pike = spawn(w, A, UnitKind::Spearman, 8);
         learn(w, pike, "hold_the_line");
-        (a, spawn(w, B, i.horseman, 9))
+        (a, spawn(w, B, UnitKind::Horseman, 9))
     });
     let before = view(&sim).forecast_return(archer, enemy).unwrap();
     let at = view(&sim)
@@ -100,16 +99,15 @@ fn moving_a_garrison_changes_district_and_hold_the_line_bonuses_together() {
 
 #[test]
 fn crowded_escort_must_clear_the_firing_plot_even_for_expert_marksman() {
-    let i = stock_rules().1;
     let (mut sim, (a, extra)) = scenario(&[PlayerKind::Major; 2], |w| {
         duel(w);
-        let a = spawn(w, A, i.archer, 7);
+        let a = spawn(w, A, UnitKind::Archer, 7);
         learn(w, a, "expert_marksman");
         w.edit_unit(a, |u| u.attacks_remaining = 2);
-        let builder = spawn(w, A, i.builder, 7);
+        let builder = spawn(w, A, UnitKind::Builder, 7);
         w.link_escort(a, builder);
-        let extra = spawn(w, A, i.builder, 7);
-        spawn(w, B, i.warrior, 9);
+        let extra = spawn(w, A, UnitKind::Builder, 7);
+        spawn(w, B, UnitKind::Warrior, 9);
         (a, extra)
     });
     let shot = Command::Combat(CombatOrder::Attack {
@@ -144,16 +142,18 @@ fn crowded_escort_must_clear_the_firing_plot_even_for_expert_marksman() {
 
 #[test]
 fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery() {
-    let i = stock_rules().1;
     for moved in [false, true] {
         let (mut sim, horse) = scenario(&[PlayerKind::Major; 2], |w| {
             duel(w);
-            let horse = spawn(w, A, i.horseman, if moved { 6 } else { 7 });
+            let horse = spawn(w, A, UnitKind::Horseman, if moved { 6 } else { 7 });
             learn(w, horse, "depredation");
-            w.set_improvement(plot(7), i.mine);
+            w.set_improvement(plot(7), ImprovementKind::Mine);
             w.set_route(plot(7), c6_core::RouteTier::Ancient);
             w.edit_unit(horse, |u| u.hp = 60);
-            let resource = stock_rules().0.unit(i.horseman).prereq_resource.unwrap();
+            let resource = stock_rules()
+                .unit(UnitKind::Horseman)
+                .prereq_resource
+                .unwrap();
             w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 1;
             horse
         });
@@ -192,21 +192,20 @@ fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery()
 
 #[test]
 fn escort_neither_discounts_pillage_nor_keeps_next_turn_threat_exhausted() {
-    let i = stock_rules().1;
     let (sim, horse) = scenario(&[PlayerKind::Major; 2], |w| {
         duel(w);
-        let horse = spawn(w, A, i.horseman, 7);
-        let builder = spawn(w, A, i.builder, 7);
+        let horse = spawn(w, A, UnitKind::Horseman, 7);
+        let builder = spawn(w, A, UnitKind::Builder, 7);
         w.link_escort(horse, builder);
         w.edit_unit(horse, |u| u.movement = MovementPoints::from_whole(2));
-        w.set_improvement(plot(7), i.mine);
-        let archer = spawn(w, B, i.archer, 10);
-        let escort = spawn(w, B, i.builder, 10);
+        w.set_improvement(plot(7), ImprovementKind::Mine);
+        let archer = spawn(w, B, UnitKind::Archer, 10);
+        let escort = spawn(w, B, UnitKind::Builder, 10);
         w.link_escort(archer, escort);
         for unit in [archer, escort] {
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         }
-        spawn(w, A, i.scout, 11);
+        spawn(w, A, UnitKind::Scout, 11);
         horse
     });
     assert!(!view(&sim).can_pillage(horse));
@@ -222,19 +221,18 @@ fn escort_neither_discounts_pillage_nor_keeps_next_turn_threat_exhausted() {
 
 #[test]
 fn a_stalled_district_attack_costs_escort_recovery_but_a_unit_attack_does_not() {
-    let i = stock_rules().1;
     for district in [false, true] {
         let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
-            spawn(w, A, i.settler, 2);
+            spawn(w, A, UnitKind::Settler, 2);
             let city = found(w, B, 7);
             w.set_war(A, B, true);
             if district {
                 ground::fort(w, city);
             } else {
-                spawn(w, B, i.warrior, 6);
+                spawn(w, B, UnitKind::Warrior, 6);
             }
-            let guard = spawn(w, A, i.warrior, 5);
-            let builder = spawn(w, A, i.builder, 5);
+            let guard = spawn(w, A, UnitKind::Warrior, 5);
+            let builder = spawn(w, A, UnitKind::Builder, 5);
             w.edit_unit(builder, |u| u.hp = 70);
             w.link_escort(guard, builder);
             (guard, builder)
@@ -252,13 +250,13 @@ fn a_stalled_district_attack_costs_escort_recovery_but_a_unit_attack_does_not() 
 
 #[test]
 fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = |key| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         duel(w);
         w.set_feature(plot(5), c6_rules::Feature::Woods);
-        spawn(w, B, i.warrior, 6);
-        let scout = spawn(w, A, i.scout, 4);
+        spawn(w, B, UnitKind::Warrior, 6);
+        let scout = spawn(w, A, UnitKind::Scout, 4);
         learn(w, scout, "alpine");
         w.edit_unit(scout, |u| {
             u.level = 1;

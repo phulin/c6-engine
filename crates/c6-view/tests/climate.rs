@@ -1,4 +1,5 @@
 //! Global statistics stay public while identities and local damage respect sight.
+use c6_core::ResourceKind;
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::state::climate::{Consumption, Fuel};
@@ -10,7 +11,7 @@ use c6_view::{
 
 #[test]
 fn climate_screen_separates_historical_majors_from_current_fuel_users() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -28,7 +29,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
         c.next_sea_rise_turns = Some(10);
         for actor in [a, b] {
             c.account_mut(actor).fuels.push(Fuel {
-                resource: i.oil,
+                resource: ResourceKind::Oil,
                 total: Consumption {
                     raw_q8: 768,
                     weighted_q8: 384,
@@ -42,7 +43,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
         c.account_mut(b).captured = 50000;
     });
     let rt = SimRuntime::rebuild(w.state());
-    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), i, b).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), b).unwrap();
     assert_eq!(v.flooded(low), None);
     let forecast = v.climate_forecast();
     assert_eq!(forecast.flooded_tiles, 1);
@@ -64,7 +65,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     assert_eq!(
         v.world_fuel_footprints().collect::<Vec<_>>(),
         [FuelFootprint {
-            resource: i.oil,
+            resource: ResourceKind::Oil,
             co2: 2,
             turn_co2: 0,
             turn_consumption: 2
@@ -75,7 +76,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     w.edit_climate(|c| c.phase = 7);
     w.submerge_lowland(low);
     let rt = SimRuntime::rebuild(w.state());
-    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), i, b).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), b).unwrap();
     assert_eq!(v.climate_contributors().next().unwrap().player, Some(a));
     assert_eq!(v.world_co2(), -47);
     assert_eq!(v.world_fuel_footprints().next().unwrap().co2, 1);

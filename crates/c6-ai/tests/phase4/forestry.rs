@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{ImprovementKind, ResourceKind, Yields};
+use c6_core::{TechKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::state::{climate::Lowland, works::Park};
 use c6_sim::{
@@ -26,14 +27,14 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
 
 #[test]
 fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
         let mut p = w.player_mut(A).unwrap();
         p.insert_civic(r.forest_planting.unwrap());
-        p.insert_tech(ids.mining);
-        spawn(w, A, ids.builder, 4)
+        p.insert_tech(TechKind::Mining);
+        spawn(w, A, UnitKind::Builder, 4)
     });
     let tile = plot(4);
     let adjacent = plot(3);
@@ -84,11 +85,11 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
 
 #[test]
 fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        let builder = spawn(w, A, ids.builder, 4);
+        let builder = spawn(w, A, UnitKind::Builder, 4);
         let tile = plot(4);
         let can = |w: &WorldMut<'_>, builder| {
             economy::actions::prepare_builder_action(r, w.state(), A, builder, PlantForest).is_ok()
@@ -97,8 +98,8 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         w.player_mut(A)
             .unwrap()
             .insert_civic(r.forest_planting.unwrap());
-        let outside = spawn(w, A, ids.builder, 7);
-        let center = spawn(w, A, ids.builder, 3);
+        let outside = spawn(w, A, UnitKind::Builder, 7);
+        let center = spawn(w, A, UnitKind::Builder, 3);
         assert!(!can(w, outside));
         assert!(!can(w, center));
         for terrain in [
@@ -125,14 +126,16 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         w.set_feature(tile, Feature::Marsh);
         assert!(!can(w, builder));
         w.set_feature(tile, Feature::None);
-        w.set_improvement(tile, ids.farm);
+        w.set_improvement(tile, ImprovementKind::Farm);
         assert!(!can(w, builder));
         w.set_improvement(tile, ImprovementKind::NONE);
-        w.set_resource(tile, ids.wheat);
+        w.set_resource(tile, ResourceKind::Wheat);
         assert!(!can(w, builder));
-        w.set_resource(tile, ids.iron);
+        w.set_resource(tile, ResourceKind::Iron);
         assert!(can(w, builder));
-        w.player_mut(A).unwrap().insert_tech(ids.bronze_working);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
         assert!(!can(w, builder));
         w.set_resource(tile, ResourceKind::NONE);
         assert!(can(w, builder));
@@ -141,20 +144,20 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
 
 #[test]
 fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
         let mut p = w.player_mut(A).unwrap();
         p.insert_civic(r.forest_planting.unwrap());
-        p.insert_tech(ids.mining);
-        p.insert_tech(ids.pottery);
-        let farmer = spawn(w, A, ids.builder, 5);
+        p.insert_tech(TechKind::Mining);
+        p.insert_tech(TechKind::Pottery);
+        let farmer = spawn(w, A, UnitKind::Builder, 5);
         let plots = c6_sim::progression::parks::site(w.state(), PlotId::new(101)).unwrap();
         for p in plots {
             w.claim_plot_for_city(city, p);
         }
-        w.set_resource(plot(5), ids.wheat);
+        w.set_resource(plot(5), ResourceKind::Wheat);
         let harvest = |w: &WorldMut<'_>| {
             economy::actions::prepare_builder_action(r, w.state(), A, farmer, HarvestResource)
                 .is_ok()
@@ -166,7 +169,7 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
             plots,
         });
         assert!(!harvest(w));
-        spawn(w, A, ids.builder, 4)
+        spawn(w, A, UnitKind::Builder, 4)
     });
     sim.execute(A, command(builder, PlantForest)).unwrap();
     let sim = rested(&sim, builder);
@@ -177,7 +180,7 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
 fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
     use c6_rules::{GameSpeed::*, GovernorKind};
     use c6_sim::state::climate::{Consumption, Fuel, MapSize};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (speed, year, scaled, boosted, carbon) in [
         (Online, -3920, 11, 16, 6),
         (Quick, -3940, 15, 22, 4),
@@ -204,14 +207,14 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let city = found(&mut w, A, 3);
         w.set_turn(2);
         w.edit_climate(|c| {
             c.map_size = Some(MapSize::Duel);
             c.account_mut(A).fuels.push(Fuel {
-                resource: ids.coal,
+                resource: ResourceKind::Coal,
                 total: Consumption {
                     weighted_q8: 256,
                     raw_q8: 256,
@@ -220,12 +223,12 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             });
         });
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.mining);
-        p.insert_tech(ids.pottery);
-        let wood = spawn(&mut w, A, ids.builder, 2);
-        let wheat = spawn(&mut w, A, ids.builder, 4);
+        p.insert_tech(TechKind::Mining);
+        p.insert_tech(TechKind::Pottery);
+        let wood = spawn(&mut w, A, UnitKind::Builder, 2);
+        let wheat = spawn(&mut w, A, UnitKind::Builder, 4);
         w.set_feature(plot(2), Feature::Woods);
-        w.set_resource(plot(4), ids.wheat);
+        w.set_resource(plot(4), ResourceKind::Wheat);
         for (builder, action) in [(wood, RemoveFeature), (wheat, HarvestResource)] {
             let y = economy::actions::prepare_builder_action(r, w.state(), A, builder, action)
                 .unwrap()

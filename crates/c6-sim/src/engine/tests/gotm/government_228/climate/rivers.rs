@@ -1,5 +1,6 @@
 use super::*;
 use crate::GameEvent;
+use c6_core::ImprovementKind;
 use c6_core::StockRng;
 use c6_rules::disasters::{EVENTS, Event};
 
@@ -12,7 +13,7 @@ fn flood(severity: Severity) -> Event {
 
 #[test]
 fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -25,7 +26,7 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor)
         .unwrap()
@@ -34,7 +35,7 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     for (player, p) in [(actor, a), (other, b)] {
         w.set_floodplain(p, 2, 0);
         w.set_feature(p, Feature::Floodplains);
-        w.set_improvement(p, ids.farm);
+        w.set_improvement(p, ImprovementKind::Farm);
         w.update_player_sight(player, |v, _, _| {
             v.discovered.insert(p.index());
         });
@@ -69,7 +70,7 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
 
 #[test]
 fn pillaged_bath_stops_protecting_and_repair_restores_registry_order_faith() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -81,7 +82,7 @@ fn pillaged_bath_stops_protecting_and_repair_restores_registry_order_faith() {
     w.set_floodplain(bath, 3, 0);
     w.set_feature(field, Feature::Floodplains);
     w.set_feature(bath, Feature::Floodplains);
-    w.set_improvement(field, ids.farm);
+    w.set_improvement(field, ImprovementKind::Farm);
     w.complete_wonder(kind, city, bath);
     w.set_wonder_pillaged(bath, true);
     let run = |w: &mut WorldMut<'_>| crate::disasters::apply_at(w, flood(Severity::Minor), 0);
@@ -100,7 +101,7 @@ fn pillaged_bath_stops_protecting_and_repair_restores_registry_order_faith() {
 fn gotm_228_lena_protection_and_wadi_population() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let climate = &d["climate"];
     let history = climate["events"].as_array().unwrap();
     let mut state = opening(&d, Leader::BullMoose);
@@ -116,7 +117,6 @@ fn gotm_228_lena_protection_and_wadi_population() {
     // The population series for city UID 28 drops 10 to 9 on turn 91.
     // Supply only this center and its first ring.
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         wadi,
         UnitId::NONE,
@@ -156,7 +156,7 @@ fn gotm_228_lena_protection_and_wadi_population() {
     let center = PlotId::new(1339);
     let bath = PlotId::new(1255);
     let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, lena, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, lena, UnitId::NONE, center, String::new());
     w.set_turn(108);
     w.complete_wonder(
         r.wonders.iter().find(|v| v.prevents_floods).unwrap().kind,

@@ -1,13 +1,13 @@
 use super::*;
 use MovementOrder::*;
+use c6_core::{PromotionKind, UnitKind};
 use c6_sim::state::game::Waypoint;
 
 fn fresh() -> (Simulator, UnitId) {
-    let ids = stock_rules().1;
     scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
-        spawn(w, A, ids.warrior, 5)
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        spawn(w, A, UnitKind::Warrior, 5)
     })
 }
 
@@ -102,12 +102,14 @@ fn hold_and_operation_are_separate_even_for_a_saved_route() {
 
 #[test]
 fn fortify_finishes_before_the_opponent_can_attack() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
         w.set_war(A, B, true);
-        (spawn(w, A, ids.warrior, 5), spawn(w, B, ids.warrior, 6))
+        (
+            spawn(w, A, UnitKind::Warrior, 5),
+            spawn(w, B, UnitKind::Warrior, 6),
+        )
     });
     let base = view(&sim)
         .forecast_return(guard, enemy)
@@ -166,12 +168,11 @@ fn fortify_pending_then_sentry_wakes_without_dropping_defense() {
 
 #[test]
 fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
-        let guard = spawn(w, A, ids.warrior, 5);
-        let charge = spawn(w, A, ids.builder, 5);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let guard = spawn(w, A, UnitKind::Warrior, 5);
+        let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, charge);
         for (unit, x) in [(guard, 10), (charge, 11)] {
             w.edit_unit(unit, |u| {
@@ -198,7 +199,10 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
     let v = view(&sim);
     assert!(v.can_cancel(charge) && !v.ready_to_move(guard));
     assert_eq!(v.formation_members(guard).unwrap().count(), 2);
-    assert!(v.legal_promotions(guard).contains(&ids.battlecry));
+    assert!(
+        v.legal_promotions(guard)
+            .contains(&PromotionKind::Battlecry)
+    );
     let mut state = sim.snapshot();
     for id in [guard, charge] {
         assert!(
@@ -217,7 +221,7 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         A,
         Command::Unit(UnitOrder::PromoteUnit {
             unit: guard,
-            promotion: ids.battlecry,
+            promotion: PromotionKind::Battlecry,
         }),
     )
     .unwrap();
@@ -237,7 +241,7 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.edit_unit(unit, |u| u.hp = 99);
-    let builder = spawn(&mut w, A, stock_rules().1.builder, 5);
+    let builder = spawn(&mut w, A, UnitKind::Builder, 5);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let v = view(&sim);
     assert!(v.can_heal(unit) && !v.can_sleep(unit));
@@ -254,18 +258,17 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
 
 #[test]
 fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
-    let ids = stock_rules().1;
     let (mut sim, (builder, scout)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
         w.player_mut(A)
             .unwrap()
             .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-        let scout = spawn(w, A, ids.scout, 8);
+        let scout = spawn(w, A, UnitKind::Scout, 8);
         w.edit_unit(scout, |u| {
             u.standing_order = StandingOrder::AutomateExploration
         });
-        (spawn(w, A, ids.builder, 4), scout)
+        (spawn(w, A, UnitKind::Builder, 4), scout)
     });
     let v = view(&sim);
     assert!(!v.can_wake(scout) && v.can_cancel(scout) && !v.ready_to_move(scout));
@@ -280,12 +283,12 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
 
 #[test]
 fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let key = |name| r.promotions.iter().find(|p| p.key == name).unwrap().kind;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
-        let unit = spawn(w, A, ids.scout, 5);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let unit = spawn(w, A, UnitKind::Scout, 5);
         w.edit_unit(unit, |u| {
             u.promotions.insert(key("ranger").index());
             u.promotions.insert(key("sentry").index());

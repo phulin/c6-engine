@@ -3,6 +3,7 @@ use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
 use crate::world::spawn_unit;
+use c6_core::{DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -11,7 +12,7 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -29,8 +30,8 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
         );
         let actor = PlayerId::new(seat);
         let p = PlotId::new(site);
-        let u = spawn_unit(&mut w, actor, i.settler, p, None);
-        crate::lifecycle::apply_found_city(i, &mut w, actor, u, p, String::new())
+        let u = spawn_unit(&mut w, actor, UnitKind::Settler, p, None);
+        crate::lifecycle::apply_found_city(&mut w, actor, u, p, String::new())
     };
     let capital = found(1, 1358);
     found(5, 1989);
@@ -56,7 +57,11 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
     };
     let [a, b, c] = scores(&w);
     w.set_turn(229);
-    economy::complete_item(&mut w, capital, ProductionItem::Project(i.earth_satellite));
+    economy::complete_item(
+        &mut w,
+        capital,
+        ProductionItem::Project(c6_core::ProjectKind::EarthSatellite),
+    );
     assert!(w.state().diplomacy().has_met(owner, korea));
     assert!(w.state().diplomacy().has_met(owner, egypt));
     // Three wonders, one ordinary contact, all majors, satellite.
@@ -74,7 +79,7 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -91,8 +96,8 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
                     && c["Population"]["129"].is_number())
         );
         let p = PlotId::new(site);
-        let u = spawn_unit(&mut w, owner, i.settler, p, None);
-        crate::lifecycle::apply_found_city(i, &mut w, owner, u, p, String::new())
+        let u = spawn_unit(&mut w, owner, UnitKind::Settler, p, None);
+        crate::lifecycle::apply_found_city(&mut w, owner, u, p, String::new())
     };
     let capital = found(1358);
     found(1193);
@@ -151,14 +156,14 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
         w.set_route(PlotId::new(site), RouteTier::Railroad);
     }
     let gap = PlotId::new(1276);
-    let engineer = spawn_unit(&mut w, owner, i.military_engineer, gap, None);
+    let engineer = spawn_unit(&mut w, owner, UnitKind::MilitaryEngineer, gap, None);
     let charges = w.state().units().get(engineer).unwrap().charges;
     let mut p = w.player_mut(owner).unwrap();
-    p.strategic_stock_mut()[i.iron.index()] = 1;
-    p.strategic_stock_mut()[i.coal.index()] = 1;
+    p.strategic_stock_mut()[ResourceKind::Iron.index()] = 1;
+    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
     let before = score(w.state());
-    let order = economy::routes::prepare(r, i, w.state(), owner, engineer).unwrap();
-    order.apply(i, &mut w, owner);
+    let order = economy::routes::prepare(r, w.state(), owner, engineer).unwrap();
+    order.apply(&mut w, owner);
     assert_eq!(score(w.state()), before + 3);
     assert!(
         w.state()
@@ -167,7 +172,10 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     );
     let p = w.state().players().get(owner).unwrap();
     assert_eq!(
-        (p.strategic_amount(i.iron), p.strategic_amount(i.coal)),
+        (
+            p.strategic_amount(ResourceKind::Iron),
+            p.strategic_amount(ResourceKind::Coal)
+        ),
         (0, 0)
     );
     let unit = w.state().units().get(engineer).unwrap();
@@ -195,15 +203,15 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
         .unwrap();
     assert_eq!(entity["WondersConstructed"]["215"], 0);
     assert_eq!(entity["WondersConstructed"]["216"], 1);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(1);
     crate::traits::initialize(&mut w, owner, r.leader(Some(Leader::Hammurabi)).unwrap());
     let [center, coast, plot, extension] = [1858, 1771, 1772, 1773].map(PlotId::new);
-    let settler = spawn_unit(&mut w, owner, i.settler, center, None);
-    let city = crate::lifecycle::apply_found_city(i, &mut w, owner, settler, center, String::new());
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, center, String::new());
     w.claim_plot_for_city(city, plot);
     // T193 Satellites and T222's first Future tech bracket the player era.
     // Computers supplies a controlled +25% tourism modifier.
@@ -213,7 +221,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     for tech in r.techs.iter().filter(|t| t.era <= Era::Modern) {
         p.insert_tech(tech.kind);
     }
-    p.insert_tech(i.computers);
+    p.insert_tech(TechKind::Computers);
     let kind = r
         .wonders
         .iter()
@@ -236,7 +244,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.aqueduct,
+            kind: DistrictKind::Aqueduct,
             plot: aqueduct,
         },
     );
@@ -247,7 +255,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     assert_eq!(b.route(plot), RouteTier::Modern);
     assert_eq!(b.route(extension), RouteTier::None);
     assert!(!b.center_sea_access(center));
-    let ship = spawn_unit(&mut w, owner, i.galley, coast, None);
+    let ship = spawn_unit(&mut w, owner, UnitKind::Galley, coast, None);
     let rt = SimRuntime::rebuild(w.state());
     assert!(
         crate::movement::prepare_step(
@@ -307,7 +315,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
         )
         .unwrap();
     }
-    let soldier = spawn_unit(&mut w, owner, i.warrior, plot, None);
+    let soldier = spawn_unit(&mut w, owner, UnitKind::Warrior, plot, None);
     let rt = SimRuntime::rebuild(w.state());
     let step = crate::movement::prepare_step(
         crate::World::from_parts(r, w.state(), &rt),
@@ -321,7 +329,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
 
     // Reconstruct placement after DoCulture, using the two independent
     // lifetime totals to distinguish the two otherwise identical mountains.
-    let ski = i.ski_resort;
+    let ski = ImprovementKind::SkiResort;
     w.player_mut(owner)
         .unwrap()
         .insert_civic(r.improvement(ski).prereq_civic.unwrap());
@@ -348,7 +356,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
             if w.state().board().city_owner(site).is_none() {
                 w.claim_plot_for_city(city, site);
             }
-            let builder = spawn_unit(&mut w, owner, i.builder, PlotId::new(origin), None);
+            let builder = spawn_unit(&mut w, owner, UnitKind::Builder, PlotId::new(origin), None);
             let net = economy::city_net_amenities(r, w.state(), city);
             assert!(crate::movement::infrastructure::can_build_adjacent(
                 r,
@@ -358,7 +366,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
                 site,
                 ski
             ));
-            economy::apply_build_improvement(i, &mut w, builder, site, ski);
+            economy::apply_build_improvement(&mut w, builder, site, ski);
             assert_eq!(economy::city_net_amenities(r, w.state(), city), net + 1);
             assert_eq!(w.state().board().route(site), RouteTier::None);
         }
@@ -382,25 +390,28 @@ fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut found = |site| {
         let p = PlotId::new(site);
-        let settler = spawn_unit(&mut w, actor, i.settler, p, None);
-        crate::lifecycle::apply_found_city(i, &mut w, actor, settler, p, String::new())
+        let settler = spawn_unit(&mut w, actor, UnitKind::Settler, p, None);
+        crate::lifecycle::apply_found_city(&mut w, actor, settler, p, String::new())
     };
     let capital = found(3059);
     let city = found(2708);
     let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
     let mut pl = w.player_mut(actor).unwrap();
     pl.insert_tech(resort.prereq_tech.unwrap());
-    pl.insert_tech(i.computers);
+    pl.insert_tech(TechKind::Computers);
     pl.insert_civic(r.forest_planting.unwrap());
     // Restore the district pair and surviving neighbor on the T215 ring.
-    for (site, kind) in [(2791, i.theater_square), (2876, i.holy_site)] {
+    for (site, kind) in [
+        (2791, DistrictKind::TheaterSquare),
+        (2876, DistrictKind::HolySite),
+    ] {
         let plot = PlotId::new(site);
         if w.state().board().city_owner(plot).is_none() {
             w.claim_plot_for_city(city, plot);
@@ -424,7 +435,7 @@ fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
 fn gotm_226_mali_resort_gold_and_tourism_before_and_after_eiffel() {
     use crate::progression::{culture, parks};
     let (pair, mut state, capital, city) = mali_coast();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
@@ -440,10 +451,10 @@ fn gotm_226_mali_resort_gold_and_tourism_before_and_after_eiffel() {
         // The save doesn't date either clearing.
         w.set_feature(plot, Feature::None);
         assert_eq!(parks::appeal(r, w.state(), plot), 5);
-        let builder = spawn_unit(&mut w, actor, i.builder, plot, None);
+        let builder = spawn_unit(&mut w, actor, UnitKind::Builder, plot, None);
         economy::can_build_improvement(r, w.state(), actor, builder, resort.kind).unwrap();
         let before = w.state().players().get(actor).unwrap().ages.era_score;
-        economy::apply_build_improvement(i, &mut w, builder, plot, resort.kind);
+        economy::apply_build_improvement(&mut w, builder, plot, resort.kind);
         assert_eq!(
             w.state().players().get(actor).unwrap().ages.era_score - before,
             if turn == 215 { 4 } else { 0 }
@@ -478,7 +489,6 @@ fn gotm_226_mali_resort_gold_and_tourism_before_and_after_eiffel() {
 
 fn eiffel() -> c6_core::WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.collection_index == 72)
@@ -491,7 +501,7 @@ fn eiffel() -> c6_core::WonderKind {
 fn gotm_226_mali_coast_location_totals() {
     use c6_rules::Era;
     let (_, mut state, capital, city) = mali_coast();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
@@ -562,7 +572,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
         .iter()
         .find(|c| c["owner"] == 1 && c["plot"] == 1858)
         .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -570,8 +580,8 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     crate::traits::initialize(&mut w, actor, r.leader(Some(Leader::Hammurabi)).unwrap());
     let mut found = |q| {
         let plot = PlotId::new(q);
-        let u = spawn_unit(&mut w, actor, i.settler, plot, None);
-        crate::lifecycle::apply_found_city(i, &mut w, actor, u, plot, String::new())
+        let u = spawn_unit(&mut w, actor, UnitKind::Settler, plot, None);
+        crate::lifecycle::apply_found_city(&mut w, actor, u, plot, String::new())
     };
     let factory = found(1523);
     let first_park = found(849);
@@ -615,7 +625,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         w.player_mut(minor).unwrap().set_city_state(Some(name));
         w.set_met(actor, minor);
@@ -646,7 +656,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             .kind;
         w.complete_wonder(kind, host, plot);
     }
-    w.add_city_building(factory, i.factory);
+    w.add_city_building(factory, c6_core::BuildingKind::Factory);
     w.edit_city(factory, |c| c.power_supplied = 2);
     for index in [2, 6, 10, 15, 19, 22] {
         let k = r
@@ -667,12 +677,12 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
         .unwrap()
         .kind;
     for (q, k) in [
-        (1942, i.farm),
+        (1942, ImprovementKind::Farm),
         (1943, solar),
         (2028, solar),
-        (1856, i.plantation),
-        (1940, i.plantation),
-        (2111, i.plantation),
+        (1856, ImprovementKind::Plantation),
+        (1940, ImprovementKind::Plantation),
+        (2111, ImprovementKind::Plantation),
     ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
@@ -747,9 +757,9 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             231 | 235 => {
                 let q = PlotId::new(if turn == 231 { 1941 } else { 1860 });
                 w.transfer_territory(city, q);
-                w.set_improvement(q, i.ski_resort);
+                w.set_improvement(q, ImprovementKind::SkiResort);
             }
-            236 => w.set_improvement(PlotId::new(2111), i.plantation),
+            236 => w.set_improvement(PlotId::new(2111), ImprovementKind::Plantation),
             240 => w.add_city_building(city, building(27)),
             241 => w.edit_city(city, |c| c.population = 9),
             243 => w.transfer_territory(city, PlotId::new(1855)),

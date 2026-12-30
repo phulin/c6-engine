@@ -1,18 +1,19 @@
 use super::*;
 use crate::state::ConstructionRequest as Request;
 use crate::{CityOrder, Command, UnitOrder};
+use c6_core::{DistrictKind, UnitKind, WonderKind};
 use c6_core::{ResourceKind, UnitId};
 use c6_rules::{Feature, Terrain};
 
 fn checkpoint(s: &GameState) -> Simulator {
     let mut s = reload(s);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(&mut s.world_with_rules(stock_rules().0, &mut context));
+    visibility::refresh_all(&mut s.world_with_rules(stock_rules(), &mut context));
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 
 fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, owner);
     let c = s.cities().get(id).unwrap();
@@ -32,7 +33,7 @@ fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {
     w.set_active_player(owner);
     w.player_mut(owner)
         .unwrap()
-        .insert_tech(r.wonder(i.pyramids).prereq_tech.unwrap());
+        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
     for &q in &sites {
         w.set_terrain(q, Terrain::Desert, false);
         w.set_feature(q, Feature::None);
@@ -45,7 +46,7 @@ fn request(city: CityId, plot: Option<PlotId>, append: bool) -> Command {
     Command::City(CityOrder::Construct {
         city,
         request: Request::Wonder {
-            kind: stock_rules().1.pyramids,
+            kind: WonderKind::Pyramids,
             plot,
         },
         append,
@@ -55,8 +56,7 @@ fn set(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::SetProduction { city, item })
 }
 fn builder(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
-    let (_, i) = stock_rules();
-    spawn_unit(w, CHINA, i.builder, plot, None)
+    spawn_unit(w, CHINA, UnitKind::Builder, plot, None)
 }
 fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
     sim.state().cities().get(city).unwrap().queue[0]
@@ -64,15 +64,16 @@ fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
 
 #[test]
 fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
-    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, c]) = fixture(ROME);
-    sim.execute(ROME, set(city, Unit(i.scout))).unwrap();
+    sim.execute(ROME, set(city, Unit(UnitKind::Scout))).unwrap();
     sim.execute(ROME, request(city, None, true)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     assert!(w.state().board().wonder_sites().is_empty());
     w.set_terrain(a, Terrain::Grassland, false);
-    w.set_resource(b, i.wheat);
-    w.player_mut(ROME).unwrap().insert_tech(i.pottery);
+    w.set_resource(b, ResourceKind::Wheat);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Pottery);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -82,41 +83,43 @@ fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
     assert_eq!(
         front(&sim, city).item,
         Wonder {
-            kind: i.pyramids,
+            kind: WonderKind::Pyramids,
             plot: c
         }
     );
-    assert_eq!(sim.state().board().resource(b), Some(i.wheat));
+    assert_eq!(sim.state().board().resource(b), Some(ResourceKind::Wheat));
 }
 
 #[test]
 fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site() {
-    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(ROME);
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: a,
     };
     sim.execute(ROME, set(city, item)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     invest(&mut w, city, 1234);
     let mut sim = checkpoint(w.state());
-    sim.execute(ROME, set(city, Unit(i.scout))).unwrap();
+    sim.execute(ROME, set(city, Unit(UnitKind::Scout))).unwrap();
     sim.execute(ROME, request(city, Some(b), true)).unwrap();
     sim.execute(
         ROME,
         Command::City(CityOrder::QueueProduction {
             city,
-            item: Unit(i.builder),
+            item: Unit(UnitKind::Builder),
         }),
     )
     .unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_terrain(b, Terrain::Grassland, false);
-    let cost = price(w.state(), city, Unit(i.scout));
-    assert_eq!(invest(&mut w, city, cost + 643), Some(Unit(i.scout)));
+    let cost = price(w.state(), city, Unit(UnitKind::Scout));
+    assert_eq!(
+        invest(&mut w, city, cost + 643),
+        Some(Unit(UnitKind::Scout))
+    );
     let mut sim = checkpoint(w.state());
-    assert_eq!(front(&sim, city).item, Unit(i.builder));
+    assert_eq!(front(&sim, city).item, Unit(UnitKind::Builder));
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.production_overflow, 643);
     assert_eq!(c.suspended[0].progress, 1234);
@@ -128,19 +131,19 @@ fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site
 
 #[test]
 fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() {
-    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: a,
     };
     sim.execute(CHINA, set(city, item)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     invest(&mut w, city, 101);
     let [u, v] = [a, b].map(|q| builder(&mut w, q));
-    w.set_resource(a, i.wheat);
+    w.set_resource(a, ResourceKind::Wheat);
     let mut sim = checkpoint(w.state());
-    sim.execute(CHINA, set(city, Unit(i.scout))).unwrap();
+    sim.execute(CHINA, set(city, Unit(UnitKind::Scout)))
+        .unwrap();
     let charge = |unit| Command::Unit(UnitOrder::WonderProduction { unit });
     assert!(sim.validate(CHINA, &charge(u)).is_err());
     assert!(sim.validate(CHINA, &request(city, Some(a), false)).is_err());
@@ -152,17 +155,16 @@ fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() 
     assert_eq!(front(&sim, city).progress, 3401);
     let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 18599), Some(item));
-    assert_eq!(w.state().board().wonder(a), Some(i.pyramids));
+    assert_eq!(w.state().board().wonder(a), Some(WonderKind::Pyramids));
     assert!(!w.state().board().has_structure(b));
 }
 
 #[test]
 fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_building() {
-    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: a,
     };
     economy::complete_item(&mut w, city, item);
@@ -170,7 +172,10 @@ fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_buil
     let u = builder(&mut w, b);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, request(city, Some(b), false)).unwrap();
-    assert_eq!(sim.state().board().wonder_repair_plot(i.pyramids), Some(b));
+    assert_eq!(
+        sim.state().board().wonder_repair_plot(WonderKind::Pyramids),
+        Some(b)
+    );
     // Both markers satisfy IsWonderComplete, which blocks Qin's command.
     assert!(
         sim.validate(
@@ -184,15 +189,21 @@ fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_buil
     let rng = w.state().rng().gameplay;
     assert_eq!(invest(&mut w, city, 22000), Some(item));
     assert_eq!(w.state().rng().gameplay, rng);
-    assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
+    assert_eq!(
+        w.state().board().operating_wonder(a),
+        Some(WonderKind::Pyramids)
+    );
     assert!(w.state().board().wonder(b).is_none());
     assert!(w.state().board().wonder_site(b).is_some());
-    assert_eq!(w.state().board().wonder_repair_plot(i.pyramids), None);
+    assert_eq!(
+        w.state().board().wonder_repair_plot(WonderKind::Pyramids),
+        None
+    );
 }
 
 #[test]
 fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsewhere() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = r.buildings.iter().find(|b| b.key == "food_market").unwrap();
     for complete in [false, true] {
         let (mut sim, city, [a, b, _]) = fixture(ROME);
@@ -227,7 +238,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
             ROME,
             Command::City(CityOrder::QueueProduction {
                 city,
-                item: Unit(i.scout),
+                item: Unit(UnitKind::Scout),
             }),
         )
         .unwrap();
@@ -239,14 +250,14 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.building_plot(k.kind), complete.then_some(b));
         assert_eq!(c.has_building(k.kind), complete);
-        assert_eq!(c.queue[0].item, Unit(i.scout));
+        assert_eq!(c.queue[0].item, Unit(UnitKind::Scout));
         assert!(c.suspended.is_empty() && c.construction_requests.is_empty());
     }
 }
 
 #[test]
 fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = r.buildings.iter().find(|b| b.key == "food_market").unwrap();
     let other = r.building(k.excludes[0]);
     let (mut sim, city, [a, b, _]) = fixture(ROME);
@@ -282,7 +293,7 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
         ROME,
         Command::City(CityOrder::QueueProduction {
             city,
-            item: Unit(i.scout),
+            item: Unit(UnitKind::Scout),
         }),
     )
     .unwrap();
@@ -299,25 +310,24 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     .unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.building_plot(other.kind), Some(a));
-    assert_eq!(c.queue[0].item, Unit(i.scout));
+    assert_eq!(c.queue[0].item, Unit(UnitKind::Scout));
     assert_eq!(c.suspended[0].progress, 4321);
     assert!(sim.validate(ROME, &set(city, Building(k.kind))).is_err());
 }
 
 #[test]
 fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
-    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: a,
     };
     economy::complete_item(&mut w, city, item);
     economy::wonders::set_damage(&mut w, a, true);
     queue(&mut w, city, item, false);
     invest(&mut w, city, 700);
-    queue(&mut w, city, Unit(i.scout), false);
+    queue(&mut w, city, Unit(UnitKind::Scout), false);
     let u = builder(&mut w, b);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, request(city, Some(b), false)).unwrap();
@@ -332,34 +342,37 @@ fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
     );
     let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 21300), Some(item));
-    assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
+    assert_eq!(
+        w.state().board().operating_wonder(a),
+        Some(WonderKind::Pyramids)
+    );
 }
 
 #[test]
 fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, [a, _, _]) = fixture(ROME);
     let mut w = sim.world_mut();
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(r.district(i.campus).prereq_tech.unwrap());
+        .insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
     economy::complete_item(
         &mut w,
         city,
         District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: a,
         },
     );
     let d = w.state().board().district(a).unwrap();
     crate::disasters::pillage_district(&mut w, d);
     queue(&mut w, city, RepairDistrict(d), false);
-    queue(&mut w, city, Unit(i.scout), true);
+    queue(&mut w, city, Unit(UnitKind::Scout), true);
     w.set_war(ROME, CHINA, true);
-    let invader = spawn_unit(&mut w, CHINA, i.warrior, a, None);
+    let invader = spawn_unit(&mut w, CHINA, UnitKind::Warrior, a, None);
     assert_eq!(invest(&mut w, city, 123), None);
     let c = w.state().cities().get(city).unwrap();
-    assert_eq!(c.queue[0].item, Unit(i.scout));
+    assert_eq!(c.queue[0].item, Unit(UnitKind::Scout));
     assert_eq!(c.queue[0].progress, 0);
     assert_eq!(
         w.state().districts().get(d).unwrap().suspended_progress,
@@ -373,11 +386,11 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
 
 #[test]
 fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_marker() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(ROME);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: a,
     };
     economy::complete_item(&mut w, city, item);
@@ -386,10 +399,10 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     capture(&mut w, city, CHINA);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.wonder(i.pyramids).prereq_tech.unwrap());
-    assert!(w.state().board().wonder_repair_credit(i.pyramids));
+        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
+    assert!(w.state().board().wonder_repair_credit(WonderKind::Pyramids));
     let request = Request::Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: Some(b),
     };
     let target = economy::construction_target(r, w.state(), city, request).unwrap();
@@ -410,7 +423,10 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     assert_eq!(cost, 5500);
     assert!(!w.state().board().has_structure(b));
     assert_eq!(invest(&mut w, city, cost), Some(item));
-    assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
+    assert_eq!(
+        w.state().board().operating_wonder(a),
+        Some(WonderKind::Pyramids)
+    );
 }
 
 mod reconstruction;

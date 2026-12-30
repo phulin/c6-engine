@@ -5,6 +5,7 @@ use crate::state::{
     intelligence::{Contact, Gossip, Occurrence},
 };
 use crate::{Command, ProgressionOrder, Simulator, diplomacy::intelligence, progression};
+use c6_core::{BeliefId, CivicKind, GovernmentKind, TechKind, UnitKind};
 
 const B: PlayerId = PlayerId::new(1);
 
@@ -27,7 +28,7 @@ pub(super) fn contact(w: &mut WorldMut<'_>, level: u8) {
 
 #[test]
 fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = GameState::new(
         1,
         1,
@@ -47,16 +48,16 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
-    progression::grant_technology(&mut w, A, i.mining);
+    progression::grant_technology(&mut w, A, TechKind::Mining);
     assert!(w.state().intelligence().occurrences().is_empty());
     contact(&mut w, 3);
-    progression::grant_civic(&mut w, A, i.c_political_philosophy);
+    progression::grant_civic(&mut w, A, CivicKind::PoliticalPhilosophy);
     progression::activate_era(&mut w, A);
     progression::activate_era(&mut w, A);
-    progression::grant_technology(&mut w, A, i.writing);
+    progression::grant_technology(&mut w, A, TechKind::Writing);
     let intel = w.state().intelligence();
     assert!(matches!(
         intel.occurrences(),
@@ -82,7 +83,7 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
     assert_eq!(intel.reports(B).len(), 1);
     assert_eq!(
         intel.reports(B)[0].kind,
-        Gossip::Civic(i.c_political_philosophy)
+        Gossip::Civic(CivicKind::PoliticalPhilosophy)
     );
 }
 
@@ -91,7 +92,7 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
 fn gotm_227_private_occurrences() {
     let pair = pair();
     let rows = pair["actions"].as_array().unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -103,7 +104,7 @@ fn gotm_227_private_occurrences() {
         let foreign = continent != &pair["growth"]["3427"]["continent"];
         assert_eq!(foreign, n == 4);
         w.set_continent(PlotId::new(site), 1 + u8::from(foreign));
-        crate::lifecycle::apply_found_city(i, w, A, UnitId::NONE, PlotId::new(site), String::new())
+        crate::lifecycle::apply_found_city(w, A, UnitId::NONE, PlotId::new(site), String::new())
     };
     found(&mut w, 0);
     // A supplied contact starts recording without granting secret access.
@@ -121,16 +122,16 @@ fn gotm_227_private_occurrences() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     w.set_met(A, PlayerId::new(17));
     w.set_turn(9);
     crate::diplomacy::give_free_envoy(&mut w, A, PlayerId::new(17));
     w.set_turn(13);
-    progression::grant_technology(&mut w, A, i.mining);
+    progression::grant_technology(&mut w, A, TechKind::Mining);
     w.set_turn(27);
-    progression::religion::apply_found_pantheon(&mut w, A, i.belief_religious_settlements);
+    progression::religion::apply_found_pantheon(&mut w, A, BeliefId::ReligiousSettlements);
     let got: Vec<_> = w
         .state()
         .intelligence()
@@ -145,9 +146,9 @@ fn gotm_227_private_occurrences() {
         got,
         [
             (9, Gossip::Influence, Some(PlayerId::new(num(&rows[0][2])))),
-            (13, Gossip::Technology(i.mining), None),
-            (27, Gossip::Settler(i.settler), None),
-            (27, Gossip::Pantheon(i.belief_religious_settlements), None)
+            (13, Gossip::Technology(TechKind::Mining), None),
+            (27, Gossip::Settler(UnitKind::Settler), None),
+            (27, Gossip::Pantheon(BeliefId::ReligiousSettlements), None)
         ]
     );
     assert_eq!(rows[1][2], "TECH_MINING");
@@ -156,7 +157,7 @@ fn gotm_227_private_occurrences() {
     assert!(w.state().intelligence().pending.is_empty());
     assert_eq!(w.state().intelligence().reports(B).len(), 1);
 
-    let mut prior = i.chiefdom;
+    let mut prior = GovernmentKind::Chiefdom;
     let mut era = Era::Ancient;
     let mut totals = [0; 3];
     let mut colonial = vec![];
@@ -196,7 +197,7 @@ fn gotm_227_private_occurrences() {
                     assert_eq!(row[2][0], format!("ERA_{era:?}").to_uppercase());
                     assert_eq!(row[2][1], format!("ERA_{next:?}").to_uppercase());
                     if ix == 0 {
-                        p.insert_civic(i.c_political_philosophy);
+                        p.insert_civic(CivicKind::PoliticalPhilosophy);
                     } else {
                         let key = [
                             "",
@@ -320,7 +321,7 @@ fn gotm_227_private_occurrences() {
         w.set_turn(turn);
         let mut p = w.player_mut(A).unwrap();
         if n == 0 {
-            p.set_government(i.merchant_republic);
+            p.set_government(GovernmentKind::MerchantRepublic);
         }
         p.set_era(Era::Renaissance);
         p.insert_civic(def.prereq_civic.unwrap());
@@ -349,7 +350,7 @@ fn gotm_227_private_occurrences() {
 #[ignore = "requires volcanoes_227.py"]
 fn gotm_227_camp_and_resort_same_site() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -377,7 +378,6 @@ fn gotm_227_camp_and_resort_same_site() {
         let city = &pair["cities"][index];
         w.set_turn(num(&city["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             w,
             A,
             UnitId::NONE,
@@ -399,7 +399,7 @@ fn gotm_227_camp_and_resort_same_site() {
     w.set_turn(num(&camp["turn"]));
     assert_eq!(camp["turn"], pair["camp_clears"][0][0]);
     w.place_camp(plot, 34);
-    let unit = crate::world::spawn_unit(&mut w, A, i.slinger, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, A, UnitKind::Slinger, plot, None);
     let (gold, score) = player(w.state());
     assert!(crate::world::barbarians::enter_camp(&mut w, plot, unit));
     assert_eq!(
@@ -409,7 +409,7 @@ fn gotm_227_camp_and_resort_same_site() {
     intelligence::gossip::flush(&mut w);
     assert_eq!(
         w.state().intelligence().reports(B)[0].kind,
-        Gossip::CampCleared(i.slinger)
+        Gossip::CampCleared(UnitKind::Slinger)
     );
     w.remove_unit(unit);
     let city = found(&mut w, 2);

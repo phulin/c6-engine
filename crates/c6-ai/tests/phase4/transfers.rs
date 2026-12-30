@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::{MovementOrder, UnitOrder};
 
 fn transfer(unit: UnitId, x: u32) -> Command {
@@ -6,7 +7,7 @@ fn transfer(unit: UnitId, x: u32) -> Command {
 }
 
 fn targets(sim: &Simulator, unit: UnitId) -> Vec<PlotId> {
-    let view = PlayerView::new(sim.world(), sim.stock_ids(), A).unwrap();
+    let view = PlayerView::new(sim.world(), A).unwrap();
     let visible: Vec<_> = view.iter_transfer_destinations(unit).collect();
     for x in 0..24 {
         assert_eq!(
@@ -20,7 +21,6 @@ fn targets(sim: &Simulator, unit: UnitId) -> Vec<PlotId> {
 
 #[test]
 fn trader_changes_cities_across_a_divide_without_laying_roads_or_spending_capacity() {
-    let ids = stock_rules().1;
     let (mut sim, trader) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, A, 15);
@@ -28,8 +28,8 @@ fn trader_changes_cities_across_a_divide_without_laying_roads_or_spending_capaci
         for i in 0..8 {
             w.set_terrain(PlotId::new(i * 24 + 9), Terrain::Mountain, false);
         }
-        spawn(w, A, ids.trader, 15);
-        spawn(w, A, ids.trader, 2)
+        spawn(w, A, UnitKind::Trader, 15);
+        spawn(w, A, UnitKind::Trader, 2)
     });
     assert_eq!(targets(&sim, trader), [plot(15)]);
     let cmd: Command =
@@ -59,13 +59,12 @@ fn trader_changes_cities_across_a_divide_without_laying_roads_or_spending_capaci
 
 #[test]
 fn foreign_origin_only_allows_traders_and_an_active_route_cannot_be_redirected() {
-    let ids = stock_rules().1;
     let (mut sim, (trader, general)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 10);
         (
-            spawn(w, A, ids.trader, 10),
-            spawn(w, A, ids.great_general, 10),
+            spawn(w, A, UnitKind::Trader, 10),
+            spawn(w, A, UnitKind::GreatGeneral, 10),
         )
     });
     assert_eq!(targets(&sim, trader), [plot(2)]);
@@ -78,7 +77,7 @@ fn foreign_origin_only_allows_traders_and_an_active_route_cannot_be_redirected()
         let dest = found(w, A, 10);
         found(w, B, 20);
         w.player_mut(A).unwrap().set_trade_capacity(1);
-        (spawn(w, A, ids.trader, 2), dest)
+        (spawn(w, A, UnitKind::Trader, 2), dest)
     });
     sim.execute(
         A,
@@ -96,20 +95,19 @@ fn foreign_origin_only_allows_traders_and_an_active_route_cannot_be_redirected()
 
 #[test]
 fn transfer_breaks_escort_and_checks_domain_and_civilian_occupancy() {
-    let ids = stock_rules().1;
     let (mut sim, (person, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, A, 8);
         found(w, A, 14);
         found(w, B, 20);
-        let guard = spawn(w, A, ids.warrior, 2);
-        let person = spawn(w, A, ids.great_general, 2);
+        let guard = spawn(w, A, UnitKind::Warrior, 2);
+        let person = spawn(w, A, UnitKind::GreatGeneral, 2);
         w.link_escort(guard, person);
-        spawn(w, A, ids.builder, 8);
+        spawn(w, A, UnitKind::Builder, 8);
         w.set_terrain(plot(13), Terrain::Coast, false);
-        spawn(w, A, ids.great_admiral, 14);
-        spawn(w, A, ids.warrior, 14);
-        spawn(w, A, ids.missionary, 14);
+        spawn(w, A, UnitKind::GreatAdmiral, 14);
+        spawn(w, A, UnitKind::Warrior, 14);
+        spawn(w, A, UnitKind::Missionary, 14);
         (person, guard)
     });
     assert_eq!(targets(&sim, person), [plot(14)]);
@@ -142,7 +140,6 @@ fn transfer_breaks_escort_and_checks_domain_and_civilian_occupancy() {
 
 #[test]
 fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center() {
-    let ids = stock_rules().1;
     let (mut sim, (admiral, land)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, A, 7);
@@ -155,7 +152,7 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
             id: c6_core::DistrictId::NONE,
             city: coast,
             plot: plot(12),
-            kind: ids.harbor,
+            kind: c6_core::DistrictKind::Harbor,
             completed: true,
             pillaged: false,
             hp: 0,
@@ -173,8 +170,8 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
             last_damage_turn: None,
         });
         (
-            spawn(w, A, ids.great_admiral, 2),
-            spawn(w, A, ids.great_prophet, 2),
+            spawn(w, A, UnitKind::GreatAdmiral, 2),
+            spawn(w, A, UnitKind::GreatProphet, 2),
         )
     });
     assert_eq!(targets(&sim, admiral), [plot(13), plot(12)]);
@@ -189,16 +186,15 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
 
 #[test]
 fn no_transfer_for_unrelated_units_or_unowned_commands() {
-    let ids = stock_rules().1;
     let (sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, A, 8);
         found(w, B, 20);
         [
-            spawn(w, A, ids.settler, 2),
-            spawn(w, A, ids.builder, 2),
-            spawn(w, A, ids.trader, 3),
-            spawn(w, B, ids.trader, 20),
+            spawn(w, A, UnitKind::Settler, 2),
+            spawn(w, A, UnitKind::Builder, 2),
+            spawn(w, A, UnitKind::Trader, 3),
+            spawn(w, B, UnitKind::Trader, 20),
         ]
     });
     for unit in units {
@@ -208,15 +204,15 @@ fn no_transfer_for_unrelated_units_or_unowned_commands() {
 
 #[test]
 fn transferring_general_refreshes_the_guard_with_a_nearby_convoy() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (general, guard, convoy)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
         found(w, A, 12);
         found(w, B, 20);
         w.set_terrain(plot(6), Terrain::Grassland, true);
         w.set_feature(plot(6), c6_rules::Feature::Woods);
-        let guard = spawn(w, A, i.warrior, 5);
-        let general = spawn(w, A, i.great_general, 5);
+        let guard = spawn(w, A, UnitKind::Warrior, 5);
+        let general = spawn(w, A, UnitKind::GreatGeneral, 5);
         let convoy = spawn(
             w,
             A,

@@ -1,7 +1,7 @@
 use super::StartPosition;
 use super::{
-    Board, CompiledRules, EntityId, Feature, PlotId, Region, StockIds, Terrain, WorldMut, around,
-    fertility, neighbors,
+    Board, CompiledRules, EntityId, Feature, PlotId, Region, Terrain, WorldMut, around, fertility,
+    neighbors,
 };
 use c6_core::ResourceKind;
 use c6_rules::ResourceClass;
@@ -153,7 +153,7 @@ pub(super) fn choose(
     })
 }
 
-pub(super) fn boost(ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
+pub(super) fn boost(w: &mut WorldMut<'_>, p: PlotId) {
     let r = w.rules();
     let b = w.state().board();
     let (mut food, mut prod, mut max_food, mut max_prod) = (0, 0, 0, 0);
@@ -176,7 +176,11 @@ pub(super) fn boost(ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
             let Some(q) = adjacent[(start + i) % 6].into_option() else {
                 continue;
             };
-            let mut pool = [ids.copper, ids.deer, ids.stone];
+            let mut pool = [
+                ResourceKind::Copper,
+                ResourceKind::Deer,
+                ResourceKind::Stone,
+            ];
             w.map_rng().shuffle_table(&mut pool);
             for k in pool {
                 if let Some(&d) = r.distribution.iter().find(|d| d.kind == k)

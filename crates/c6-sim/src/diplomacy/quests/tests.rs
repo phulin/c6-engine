@@ -5,6 +5,7 @@ use crate::state::{
 };
 use crate::{SimRuntime, economy, progression, world::spawn_unit};
 use c6_core::{BeliefId, CityId, ReligionId};
+use c6_core::{CivicKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
 
 const A: PlayerId = PlayerId::new(0);
@@ -14,7 +15,7 @@ const HOME: PlotId = PlotId::new(103);
 const CAPITAL: PlotId = PlotId::new(112);
 
 fn setup(seed: u64) -> GameState {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         seed,
         1,
@@ -34,12 +35,12 @@ fn setup(seed: u64) -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     for (id, plot) in [(A, HOME), (B, PlotId::new(43)), (M, CAPITAL)] {
-        let settler = spawn_unit(&mut w, id, ids.settler, plot, None);
-        crate::lifecycle::apply_found_city(ids, &mut w, id, settler, plot, String::new());
+        let settler = spawn_unit(&mut w, id, UnitKind::Settler, plot, None);
+        crate::lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
     s
 }
@@ -61,12 +62,12 @@ fn home(w: &WorldMut<'_>, actor: PlayerId) -> CityId {
 
 #[test]
 fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     // Two majors meet the same minor via a distant unit in one operation.
-    spawn_unit(&mut w, M, ids.warrior, PlotId::new(63), None);
+    spawn_unit(&mut w, M, UnitKind::Warrior, PlotId::new(63), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let after = w.state().rng().gameplay;
@@ -125,7 +126,6 @@ fn shared_capital_survey_meets_the_owner_without_stacking_on_existing_tokens() {
 
 #[test]
 fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
-    let (_, ids) = stock_rules();
     // Five types before the GP pool is initialized. Seed 45 selects a
     // district, and its second draw selects the first of the three.
     let mut s = setup(45);
@@ -134,7 +134,7 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
     progression::boosts::met(&mut w, A, M);
     assert_eq!(w.state().rng().gameplay.call_count(), 2);
     let q = w.state().quest(A, M).unwrap();
-    assert_eq!(q, Quest::ZoneDistrict(ids.holy_site));
+    assert_eq!(q, Quest::ZoneDistrict(DistrictKind::HolySite));
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     refresh(&mut w);
@@ -145,7 +145,7 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.holy_site,
+            kind: DistrictKind::HolySite,
             plot: PlotId::new(104),
         },
     );
@@ -172,17 +172,17 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
 fn ancient_district_quests_use_the_installed_district_pool() {
     let s = setup(46);
     for vietnam_kublai_khan in [false, true] {
-        let (r, ids) = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+        let r = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
             vietnam_kublai_khan,
             ..Default::default()
         });
         let mut choices = selection::candidates(&r, &s, s.players().get(A).unwrap(), M);
         selection::order_targets(&r, &mut choices[4]);
         let mut expected = vec![
-            Quest::ZoneDistrict(ids.holy_site),
-            Quest::ZoneDistrict(ids.campus),
-            Quest::ZoneDistrict(ids.encampment),
-            Quest::ZoneDistrict(ids.government_plaza),
+            Quest::ZoneDistrict(DistrictKind::HolySite),
+            Quest::ZoneDistrict(DistrictKind::Campus),
+            Quest::ZoneDistrict(DistrictKind::Encampment),
+            Quest::ZoneDistrict(DistrictKind::Government),
         ];
         if vietnam_kublai_khan {
             let preserve = r
@@ -211,44 +211,43 @@ fn ancient_district_quests_use_the_installed_district_pool() {
 
 #[test]
 fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     progression::great_people::initialize(&mut w);
     let pool = |s: &GameState| selection::candidates(r, s, s.players().get(A).unwrap(), M);
     let choices = pool(w.state());
-    assert!(!choices[3].contains(&Quest::TrainUnit(ids.warrior)));
-    assert!(choices[3].contains(&Quest::TrainUnit(ids.archer)));
-    assert!(choices[4].contains(&Quest::ZoneDistrict(ids.campus)));
-    assert!(choices[5].contains(&Quest::Eureka(ids.writing)));
-    assert!(choices[6].contains(&Quest::Inspiration(ids.c_craftsmanship)));
+    assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Warrior)));
+    assert!(choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
+    assert!(choices[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
+    assert!(choices[5].contains(&Quest::Eureka(TechKind::Writing)));
+    assert!(choices[6].contains(&Quest::Inspiration(CivicKind::Craftsmanship)));
     assert!(choices[7].contains(&Quest::Recruit(GreatPersonClass::Prophet)));
     assert!(!choices[7].contains(&Quest::Recruit(GreatPersonClass::Musician)));
     w.player_mut(A).unwrap().set_era(Era::Classical);
     let choices = pool(w.state());
-    assert!(!choices[3].contains(&Quest::TrainUnit(ids.archer)));
-    assert!(choices[4].contains(&Quest::ZoneDistrict(ids.campus)));
-    assert!(!choices[5].contains(&Quest::Eureka(ids.writing)));
-    assert!(!choices[6].contains(&Quest::Inspiration(ids.c_craftsmanship)));
+    assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
+    assert!(choices[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
+    assert!(!choices[5].contains(&Quest::Eureka(TechKind::Writing)));
+    assert!(!choices[6].contains(&Quest::Inspiration(CivicKind::Craftsmanship)));
 }
 
 #[test]
 fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens() {
-    let (_, ids) = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().set_envoys_available(3);
-    assign(&mut w, A, Quest::TrainUnit(ids.archer));
+    assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
     let city = home(&w, A);
-    economy::construction::complete_item(&mut w, city, ProductionItem::Unit(ids.archer));
+    economy::construction::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Archer));
     assert_eq!(w.state().effective_envoys(A, M), 1);
-    assign(&mut w, A, Quest::Eureka(ids.writing));
-    progression::boost_tech(&mut w, A, ids.writing);
+    assign(&mut w, A, Quest::Eureka(TechKind::Writing));
+    progression::boost_tech(&mut w, A, TechKind::Writing);
     assert_eq!(w.state().effective_envoys(A, M), 2);
-    assign(&mut w, A, Quest::Inspiration(ids.c_craftsmanship));
-    progression::boost_civic(&mut w, A, ids.c_craftsmanship);
+    assign(&mut w, A, Quest::Inspiration(CivicKind::Craftsmanship));
+    progression::boost_civic(&mut w, A, CivicKind::Craftsmanship);
     assert_eq!(w.state().suzerain(M), Some(A));
     assign(&mut w, A, Quest::Recruit(GreatPersonClass::Prophet));
     assert!(progression::great_people::free_prophet(&mut w, A));
@@ -258,18 +257,18 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
 
 #[test]
 fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
     w.player_mut(A).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(&mut w, A, ids.trader, HOME, None);
+    let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, dest).unwrap();
-    economy::trade::apply_establish_route(ids, &mut w, route);
+    economy::trade::apply_establish_route(&mut w, route);
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assert_eq!(w.state().quest(B, M), Some(Quest::SendTradeRoute));
     let religion = w.register_religion(Religion {
@@ -294,7 +293,6 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
 
 #[test]
 fn clearing_the_last_camp_completes_the_actors_quest_and_cancels_its_rivals() {
-    let (_, ids) = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -305,7 +303,7 @@ fn clearing_the_last_camp_completes_the_actors_quest_and_cancels_its_rivals() {
     assert!(any_camp(w.state(), M));
     assign(&mut w, A, Quest::ClearCamp);
     assign(&mut w, B, Quest::ClearCamp);
-    let unit = spawn_unit(&mut w, A, ids.warrior, target, None);
+    let unit = spawn_unit(&mut w, A, UnitKind::Warrior, target, None);
     assert!(crate::world::activate_site(&mut w, target, Some(unit)));
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assert_eq!(w.state().effective_envoys(B, M), 0);
@@ -314,20 +312,20 @@ fn clearing_the_last_camp_completes_the_actors_quest_and_cancels_its_rivals() {
 
 #[test]
 fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(8);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    assign(&mut w, A, Quest::Eureka(ids.writing));
-    assign(&mut w, B, Quest::Inspiration(ids.c_craftsmanship));
-    progression::grant_technology(&mut w, A, ids.writing);
+    assign(&mut w, A, Quest::Eureka(TechKind::Writing));
+    assign(&mut w, B, Quest::Inspiration(CivicKind::Craftsmanship));
+    progression::grant_technology(&mut w, A, TechKind::Writing);
     w.player_mut(B)
         .unwrap()
-        .set_current_civic(Some(ids.c_craftsmanship));
+        .set_current_civic(Some(CivicKind::Craftsmanship));
     progression::credit_culture(&mut w, B, 50000);
     assert!(w.state().quests().active().is_empty());
-    assign(&mut w, A, Quest::TrainUnit(ids.archer));
-    let upgrade = r.unit(ids.archer).upgrade_to.unwrap();
+    assign(&mut w, A, Quest::TrainUnit(UnitKind::Archer));
+    let upgrade = r.unit(UnitKind::Archer).upgrade_to.unwrap();
     progression::grant_technology(&mut w, A, r.unit(upgrade).prereq_tech.unwrap());
     assert!(w.state().quests().active().is_empty());
     assert!(!w.state().quests().needs_cleanup());
@@ -342,7 +340,7 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
 
 #[test]
 fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores_eligibility() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -354,10 +352,10 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
     for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
         w.player_mut(actor).unwrap().set_trade_capacity(1);
         crate::visibility::survey_world(&mut w, actor);
-        let trader = spawn_unit(&mut w, actor, ids.trader, start, None);
+        let trader = spawn_unit(&mut w, actor, UnitKind::Trader, start, None);
         let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
             .unwrap();
-        economy::trade::apply_establish_route(ids, &mut w, route);
+        economy::trade::apply_establish_route(&mut w, route);
         assert_eq!(eligible(&w), actor == M);
         assert_eq!(
             w.state().effective_envoys(A, M),
@@ -372,7 +370,6 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
 
 #[test]
 fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
-    let (_, ids) = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -380,14 +377,14 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
     // Both candidates are five hexes away. The earlier city wins.
     let first = PlotId::new(203);
     for plot in [first, PlotId::new(108)] {
-        let settler = spawn_unit(&mut w, A, ids.settler, plot, None);
-        crate::lifecycle::apply_found_city(ids, &mut w, A, settler, plot, String::new());
+        let settler = spawn_unit(&mut w, A, UnitKind::Settler, plot, None);
+        crate::lifecycle::apply_found_city(&mut w, A, settler, plot, String::new());
     }
-    let idle = spawn_unit(&mut w, A, ids.trader, HOME, None);
+    let idle = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     w.edit_unit(idle, |u| {
         u.standing_order = crate::state::StandingOrder::Sleep
     });
-    let other = spawn_unit(&mut w, A, ids.trader, PlotId::new(108), None);
+    let other = spawn_unit(&mut w, A, UnitKind::Trader, PlotId::new(108), None);
     crate::lifecycle::ownership::transfer(&mut w, old, B, 100);
     let relocated = w.state().units().get(idle).unwrap();
     assert_eq!(relocated.plot, first);
@@ -399,7 +396,7 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
 
 #[test]
 fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (contact, wonder, paid) in [(0, 1, true), (0, 0, true), (1, 0, false)] {
         // Seed 3 draws the fourth of five families. Astrology is the only
         // remaining Eureka. Seeing the wonder first removes that family.
@@ -407,7 +404,7 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         for d in &r.techs {
-            if d.era == Era::Ancient && d.has_boost && d.kind != ids.astrology {
+            if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Astrology {
                 w.player_mut(A)
                     .unwrap()
                     .trigger_boost(c6_rules::boosts::Reward::Eureka(d.kind));
@@ -415,8 +412,8 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
         }
         let origin = PlotId::new(167);
         let ring = w.state().board().geometry().neighbors_raw(origin);
-        spawn_unit(&mut w, A, ids.scout, origin, None);
-        spawn_unit(&mut w, M, ids.warrior, ring[contact], None);
+        spawn_unit(&mut w, A, UnitKind::Scout, origin, None);
+        spawn_unit(&mut w, M, UnitKind::Warrior, ring[contact], None);
         w.set_natural_wonder(ring[wonder], c6_core::NaturalWonderKind::new(0));
         crate::visibility::refresh_player_mask(&mut w, c6_core::BitMask64::bit(A.index()));
         assert!(
@@ -425,7 +422,7 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
                 .get(A)
                 .unwrap()
                 .tech_boosts
-                .contains(ids.astrology.index())
+                .contains(TechKind::Astrology.index())
         );
         // The second envoy also draws the next border plot.
         assert_eq!(w.state().rng().gameplay.call_count(), 2 + u32::from(paid));
@@ -437,24 +434,24 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
 
 #[test]
 fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     w.player_mut(A).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(&mut w, A, ids.trader, HOME, None);
+    let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
     let mut context = crate::SimRuntime::setup();
-    economy::trade::apply_establish_route(ids, &mut s.world_with_rules(r, &mut context), route);
+    economy::trade::apply_establish_route(&mut s.world_with_rules(r, &mut context), route);
     assert_eq!(s.effective_envoys(A, M), 1);
 }
 mod projection;
 
 #[test]
 fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -482,13 +479,13 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
 
 #[test]
 fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let [wheat, iron] = [111, 113].map(PlotId::new);
-    w.set_resource(wheat, ids.wheat);
-    w.set_resource(iron, ids.iron);
+    w.set_resource(wheat, ResourceKind::Wheat);
+    w.set_resource(iron, ResourceKind::Iron);
     w.set_met(A, M);
     w.set_met(B, M);
     crate::visibility::reveal_capital(&mut w, A, CAPITAL);
@@ -502,15 +499,15 @@ fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() 
     // A copied map refreshes a new tile, irrespective of the donor's
     // own resource report. Research refreshes just the unlocked type.
     crate::visibility::grant_map(&mut w, A, B);
-    assert_eq!(resource(w.state(), B, wheat), ids.wheat);
+    assert_eq!(resource(w.state(), B, wheat), ResourceKind::Wheat);
     assert!(resource(w.state(), B, iron).is_none());
-    progression::grant_technology(&mut w, A, ids.bronze_working);
-    assert_eq!(resource(w.state(), A, iron), ids.iron);
+    progression::grant_technology(&mut w, A, TechKind::BronzeWorking);
+    assert_eq!(resource(w.state(), A, iron), ResourceKind::Iron);
     assert!(resource(w.state(), A, wheat).is_none());
-    spawn_unit(&mut w, A, ids.warrior, PlotId::new(110), None);
+    spawn_unit(&mut w, A, UnitKind::Warrior, PlotId::new(110), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    assert_eq!(resource(w.state(), A, wheat), ids.wheat);
+    assert_eq!(resource(w.state(), A, wheat), ResourceKind::Wheat);
     rt.verify_matches_rebuild(w.state()).unwrap();
     rt.verify_navigation(r, w.state()).unwrap();
 }
@@ -518,7 +515,6 @@ fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() 
 #[test]
 fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
     use c6_core::RouteTier;
-    let (_, ids) = stock_rules();
     let mut state = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -536,7 +532,7 @@ fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
             assert_eq!(p.remembered[plot.index()].route_tier(), RouteTier::None);
         }
     }
-    spawn_unit(&mut w, A, ids.warrior, PlotId::new(110), None);
+    spawn_unit(&mut w, A, UnitKind::Warrior, PlotId::new(110), None);
     crate::visibility::grant_map(&mut w, A, B);
     let memory = &w.state().players().get(B).unwrap().remembered;
     assert_eq!(memory[CAPITAL.index()].route, RouteTier::Ancient);

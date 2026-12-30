@@ -1,13 +1,14 @@
 //! T221 closing accounts, separate from earlier postings and worker trials.
 use super::*;
 use crate::state::diplomacy::{Deal, Terms};
+use c6_core::{BuildingKind, GovernmentKind, ResourceKind};
 use c6_rules::ResourceClass::{Bonus, Luxury};
 
 #[test]
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]
 fn gotm_227_imported_resources() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -24,7 +25,6 @@ fn gotm_227_imported_resources() {
             1 + continents.iter().position(|&k| k == continent).unwrap() as u8,
         );
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -47,7 +47,7 @@ fn gotm_227_imported_resources() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         assert_eq!(owner.index(), n + 8);
         match owner.index() {
@@ -62,7 +62,6 @@ fn gotm_227_imported_resources() {
             _ => {}
         }
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -302,7 +301,7 @@ fn gotm_227_imported_resources() {
 #[test]
 fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
     use c6_rules::{GovernorKind::Amani, GovernorPromotion::Affluence};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -321,12 +320,11 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let host = minor(&mut w, CityState::BuenosAires);
     let mut found = |player, plot| {
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             player,
             UnitId::NONE,
@@ -336,10 +334,10 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
     };
     let towns = [82, 88, 94, 100, 106].map(|q| found(A, q));
     let post = found(host, 113);
-    w.set_resource(PlotId::new(113), i.diamonds);
+    w.set_resource(PlotId::new(113), ResourceKind::Diamonds);
     let farm = PlotId::new(114);
-    w.set_resource(farm, i.wheat);
-    w.set_improvement(farm, i.farm);
+    w.set_resource(farm, ResourceKind::Wheat);
+    w.set_improvement(farm, c6_core::ImprovementKind::Farm);
     w.edit_governors(A, |g, slots| {
         g.earned[Amani as usize] = 1 | Affluence.bit();
         slots[Amani as usize] = post;
@@ -353,7 +351,13 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
                 .find(|b| b.kind == k)
                 .map_or(0, |b| b.imported)
         };
-        assert_eq!((imports(i.diamonds), imports(i.wheat)), (diamonds, wheat));
+        assert_eq!(
+            (
+                imports(ResourceKind::Diamonds),
+                imports(ResourceKind::Wheat)
+            ),
+            (diamonds, wheat)
+        );
         assert_eq!(p.luxury_allocations.len(), 4);
         towns.map(|id| s.cities().get(id).unwrap().luxury_amenities)
     };
@@ -377,7 +381,7 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
 // Growth v23 stores only the modifier components. Compute all building
 // coverage independently of the saved grants.
 fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core::CityId)]) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for key in ["TOTALWARSDECLARED", "TOTALWARSAGAINSTPLAYER"] {
         assert!(pair["graphs"][key].as_array().unwrap().is_empty());
     }
@@ -517,7 +521,7 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
 #[test]
 fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
     use crate::state::reports::GrowthWarning::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -536,16 +540,10 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    let id = crate::lifecycle::apply_found_city(
-        i,
-        &mut w,
-        A,
-        UnitId::NONE,
-        PlotId::new(44),
-        String::new(),
-    );
+    let id =
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(44), String::new());
     w.edit_city(id, |c| {
         c.population = 8;
         c.culture_stored = 999;
@@ -606,7 +604,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
 fn gotm_227_cardiff_rechecks_harbor_loads() {
     use crate::{diplomacy::influence, economy::power::CityPower};
     let data = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&data, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -636,7 +634,6 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     for row in data["cities"].as_array().unwrap() {
         let plot = num(&row["plot"]);
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -670,7 +667,7 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     // a probe of the recalculation signal, not a purchase reconstruction.
     for &(id, _) in &cities {
         w.edit_city(id, |c| c.ever_generated_power = true);
-        economy::create_building(&mut w, id, i.research_lab);
+        economy::create_building(&mut w, id, BuildingKind::ResearchLab);
     }
     let panel = |w: &WorldMut<'_>, city| CityPower::current(r, w.state(), city).unwrap();
     influence::grant(&mut w, A, cardiff, 1);
@@ -688,7 +685,7 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
         );
     }
     let home = cities[0].0;
-    economy::create_building(&mut w, home, i.factory);
+    economy::create_building(&mut w, home, BuildingKind::Factory);
     influence::grant(&mut w, A, cardiff, 1);
     assert_eq!(panel(&w, home).required, 3);
     influence::grant(&mut w, PlayerId::new(5), cardiff, 2);
@@ -705,7 +702,7 @@ fn strategic_accounts(
     hosts: &[c6_core::CityId],
 ) {
     use economy::stockpile;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let records = &pair["strategic_accounts"];
@@ -732,7 +729,7 @@ fn strategic_accounts(
                 &mut w,
                 city,
                 ProductionItem::District {
-                    kind: i.campus,
+                    kind: c6_core::DistrictKind::Campus,
                     plot,
                 },
             );
@@ -760,7 +757,7 @@ fn strategic_accounts(
     // Seat 15 has no patron. Supply its own Horse reveal.
     w.player_mut(PlayerId::new(15))
         .unwrap()
-        .insert_tech(r.resource(i.horses).reveal_tech.unwrap());
+        .insert_tech(r.resource(ResourceKind::Horses).reveal_tech.unwrap());
     for seat in 8..20 {
         let minor = PlayerId::new(seat);
         let row = &records[seat.to_string()];
@@ -789,7 +786,12 @@ fn strategic_accounts(
     for balance in stockpile::balances(r, w.state(), p) {
         assert_eq!(balance.city_states, p.strategic_amount(balance.resource));
     }
-    for (k, n) in [(i.horses, 4), (i.iron, 4), (i.niter, 2), (i.aluminum, 2)] {
+    for (k, n) in [
+        (ResourceKind::Horses, 4),
+        (ResourceKind::Iron, 4),
+        (ResourceKind::Niter, 2),
+        (ResourceKind::Aluminum, 2),
+    ] {
         assert_eq!(p.strategic_amount(k), n);
     }
     economy::collect_strategic_resources(&mut w, A);
@@ -802,9 +804,14 @@ fn strategic_accounts(
         );
     }
     // Compare the combined inflows with stock, without inferring any orders.
-    for k in [i.horses, i.iron, i.niter, i.aluminum] {
+    for k in [
+        ResourceKind::Horses,
+        ResourceKind::Iron,
+        ResourceKind::Niter,
+        ResourceKind::Aluminum,
+    ] {
         let key = format!("RESOURCE_{}", r.resource(k).key.to_ascii_uppercase());
         let residual = num(&records["0"][key][0]) as i32 - p.strategic_amount(k);
-        assert_eq!(residual, if k == i.aluminum { 0 } else { 50 });
+        assert_eq!(residual, if k == ResourceKind::Aluminum { 0 } else { 50 });
     }
 }

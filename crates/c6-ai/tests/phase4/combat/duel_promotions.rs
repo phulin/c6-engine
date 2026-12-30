@@ -1,6 +1,7 @@
 //! Directed branches of the README Duel. Keep the seeded board, seats, RNG,
 //! barbarian camps and villages. Place veterans away from the starting units.
 use super::*;
+use c6_core::UnitKind;
 use c6_core::{Direction, PromotionKind};
 use c6_rules::{Feature, Leader, MilitaryFormation, training::Training};
 use c6_sim::state::intelligence::{Contact, Gossip};
@@ -8,7 +9,6 @@ use c6_sim::{combat, visibility};
 
 pub(super) fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -17,7 +17,6 @@ pub(super) fn kind(key: &str) -> UnitKind {
 }
 fn promotion(key: &str) -> PromotionKind {
     stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == key)
@@ -30,7 +29,7 @@ pub(super) fn veteran(w: &mut WorldMut<'_>, id: UnitId, path: &[&str]) {
             let p = promotion(key);
             u.xp = u.xp_for_next_level();
             assert!(
-                c6_sim::progression::can_promote(stock_rules().0, u, p),
+                c6_sim::progression::can_promote(stock_rules(), u, p),
                 "{key}"
             );
             u.promotions.insert(p.index());
@@ -239,7 +238,7 @@ fn priority_target_and_melee_do_not_forfeit_concealment() {
                 if priority {
                     kind("spec_ops")
                 } else {
-                    stock_rules().1.scout
+                    UnitKind::Scout
                 },
                 from,
             );
@@ -252,7 +251,7 @@ fn priority_target_and_melee_do_not_forfeit_concealment() {
                     plot: to,
                 }
             } else {
-                spawn_at(w, B, stock_rules().1.warrior, middle);
+                spawn_at(w, B, UnitKind::Warrior, middle);
                 CombatOrder::Attack {
                     attacker: id,
                     mode: AttackMode::Melee,
@@ -289,9 +288,9 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
     for sea in [false, true] {
         let (mut sim, (a, b, k, path)) = duel(|w, [from, middle, _]| {
             let k = if sea {
-                stock_rules().1.galley
+                UnitKind::Galley
             } else {
-                stock_rules().1.warrior
+                UnitKind::Warrior
             };
             if sea {
                 for p in [from, middle] {
@@ -314,7 +313,7 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
             });
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(stock_rules().1.c_nationalism);
+                .insert_civic(c6_core::CivicKind::Nationalism);
             intelligence(w);
             (a, b, k, path)
         });
@@ -357,12 +356,12 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
 #[test]
 fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops() {
     use Training::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let ranger = kind("ranger");
     let spec = kind("spec_ops");
     for t in [Barracks, Armory, MilitaryAcademy] {
         assert!(t.accepts(r.unit(ranger)));
-        for other in [i.scout, kind("skirmisher"), spec] {
+        for other in [UnitKind::Scout, kind("skirmisher"), spec] {
             assert!(!t.accepts(r.unit(other)));
         }
     }
@@ -481,7 +480,7 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
             ],
         ),
     ] {
-        let r = stock_rules().0;
+        let r = stock_rules();
         let d = r.unit(kind(key));
         let actor = if d.kind == kind("chinese_crouching_tiger") {
             B

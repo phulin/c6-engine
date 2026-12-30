@@ -1,3 +1,4 @@
+use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
 #[path = "reports.rs"]
 mod reports;
 use crate::pacts::reload;
@@ -12,7 +13,7 @@ const MAJOR: PlayerKind = PlayerKind::Major;
 fn setup(custom: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     scenario(&[MAJOR; 3], |w| {
         for (id, x) in [(A, 1), (B, 10), (C, 21)] {
-            spawn(w, id, stock_rules().1.settler, x);
+            spawn(w, id, UnitKind::Settler, x);
             w.player_mut(id).unwrap().set_gold(100000);
         }
         w.set_met(A, B);
@@ -70,7 +71,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(stock_rules().1.printing);
+        .insert_tech(TechKind::Printing);
     let mut sim = Simulator::from_snapshot(s);
     assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(1));
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
@@ -99,12 +100,10 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
 fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload() {
     use c6_sim::diplomacy::deals::Order as Deal;
     let mut sim = setup(|w| {
-        w.player_mut(A)
-            .unwrap()
-            .insert_tech(stock_rules().1.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         w.player_mut(B)
             .unwrap()
-            .insert_civic(stock_rules().1.c_diplomatic_service);
+            .insert_civic(CivicKind::DiplomaticService);
         w.set_met(A, C);
         w.set_representation(A, B, Representation::Present(Mission::Delegation));
     });
@@ -161,9 +160,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
-    w.player_mut(A)
-        .unwrap()
-        .insert_tech(stock_rules().1.printing);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
     w.set_representation(A, B, Representation::Present(Mission::Embassy));
     w.edit_spies(A, |spies| {
         let spy = spies[0].as_mut().unwrap();
@@ -199,7 +196,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
         c.queue.push(c6_sim::state::ProductionOrder {
-            item: c6_sim::state::ProductionItem::Unit(stock_rules().1.warrior),
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
@@ -207,10 +204,10 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     });
     w.player_mut(A)
         .unwrap()
-        .set_current_tech(Some(stock_rules().1.archery));
+        .set_current_tech(Some(TechKind::Archery));
     w.player_mut(A)
         .unwrap()
-        .set_current_civic(Some(stock_rules().1.c_craftsmanship));
+        .set_current_civic(Some(CivicKind::Craftsmanship));
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
     let saved = view(&sim, A).gossip_contact(B).unwrap();
@@ -226,7 +223,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         ProductionItem,
         espionage::{Assignment, Mission as Operation, Spy, Station},
     };
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let demolition = r
         .promotions
         .iter()
@@ -243,19 +240,21 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let mut sim = setup(|w| {
         w.set_met(A, C);
         w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
-        w.player_mut(A).unwrap().insert_tech(ids.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         w.set_representation(A, B, Representation::Present(Mission::Embassy));
         let city = found(w, B, 12);
         economy::complete_item(
             w,
             city,
             ProductionItem::District {
-                kind: ids.industrial_zone,
+                kind: c6_core::DistrictKind::IndustrialZone,
                 plot: plot(13),
             },
         );
-        w.add_city_building(city, ids.workshop);
-        w.edit_city(city, |c| c.building_plots.push((ids.workshop, plot(13))));
+        w.add_city_building(city, BuildingKind::Workshop);
+        w.edit_city(city, |c| {
+            c.building_plots.push((BuildingKind::Workshop, plot(13)))
+        });
         w.edit_spies(C, |spies| {
             let mut spy = Spy::default();
             spy.choices.insert(wrong.index());
@@ -308,7 +307,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         });
         *w.gameplay_rng() = crate::espionage::roll_seed(108..135);
         let mut events = Vec::new();
-        c6_sim::espionage::settle(ids, &mut w, C, &mut events);
+        c6_sim::espionage::settle(&mut w, C, &mut events);
         if trained {
             let spy = w.state().players().get(C).unwrap().espionage.spies[0].unwrap();
             assert_eq!(spy.choices.count(), if rank == 3 { 0 } else { 3 });

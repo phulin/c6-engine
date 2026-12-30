@@ -3,6 +3,7 @@ use crate::npc::{
     production::{EconomicActivation, Request},
     tactics::Progress,
 };
+use c6_core::UnitKind;
 use c6_sim::CityOrder;
 use c6_sim::state::ProductionItem;
 
@@ -12,7 +13,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, _) = concurrent(&start, actor);
         let city = sim.state().players().get(actor).unwrap().capital;
-        let kind = sim.stock_ids().warrior;
+        let kind = UnitKind::Warrior;
         let mut sim = edit(&sim, |w| {
             w.edit_city(city, |c| {
                 c.queue.clear();
@@ -151,14 +152,14 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
                 rules.civics.len(),
                 rules.units.len(),
                 rules.resources.len(),
-                start.stock_ids().chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
             w.set_active_player(actor);
             w.set_war(actor, free, true);
             let mut troop = *s
                 .units()
                 .iter()
-                .find(|(_, u)| u.kind == start.stock_ids().warrior)
+                .find(|(_, u)| u.kind == UnitKind::Warrior)
                 .unwrap()
                 .1;
             troop.has_moved = false;
@@ -171,9 +172,9 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
                 troop.owner = owner;
                 troop.plot = plots[i];
                 troop.kind = if i < 3 {
-                    start.stock_ids().catapult
+                    UnitKind::Catapult
                 } else {
-                    start.stock_ids().archer
+                    UnitKind::Archer
                 };
                 let id = w.spawn_unit(troop);
                 if owner == free {
@@ -234,7 +235,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
         let (mut npc, sim, _) = concurrent(&start, actor);
         let city = sim.state().players().get(actor).unwrap().capital;
         let center = sim.state().cities().get(city).unwrap().plot;
-        let kind = sim.stock_ids().warrior;
+        let kind = UnitKind::Warrior;
         let mut sim = edit(&sim, |w| {
             for (uid, _) in sim.state().units().iter().filter(|(_, u)| u.plot == center) {
                 w.remove_unit(uid);
@@ -307,7 +308,6 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(p.city_state, Some(minor));
         let city = p.capital;
-        let ids = sim.stock_ids();
         let mut sim = edit(&sim, |w| {
             w.transfer_city(other, actor);
             w.player_mut(actor).unwrap().set_gold(0);
@@ -315,7 +315,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
                 w.edit_city(id, |c| {
                     c.founded_turn = sim.state().turn() - 1;
                     c.production_overflow = 3900;
-                    c.queue = [ids.builder, ids.slinger]
+                    c.queue = [UnitKind::Builder, UnitKind::Slinger]
                         .map(|k| ProductionOrder {
                             item: ProductionItem::Unit(k),
                             progress: 0,
@@ -336,10 +336,10 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         for op in &mut seat.operations {
             if let NpcOperation::Assault(f) = op {
                 f.stage = AssaultStage::Assemble;
-                f.request = Some(ids.warrior);
+                f.request = Some(UnitKind::Warrior);
                 seat.development.assaults.push(Request {
                     slot: f.slot,
-                    kind: ids.warrior,
+                    kind: UnitKind::Warrior,
                     bid: 100000 * 256,
                 });
             }
@@ -385,13 +385,13 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
                     cmd,
                     Command::City(CityOrder::SetProduction {
                         city,
-                        item: ProductionItem::Unit(ids.warrior)
+                        item: ProductionItem::Unit(UnitKind::Warrior)
                     })
                 );
                 assert!(
                     npc.state().seats[actor.index()]
                         .development
-                        .working(winner, ids.warrior)
+                        .working(winner, UnitKind::Warrior)
                 );
             }
             if cmd == Command::EndTurn {
@@ -408,7 +408,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         });
         let seat = npc.state.seat_mut(actor);
         seat.check_assaults(&PlayerView::from_simulator(&stopped, actor).unwrap());
-        assert!(!seat.development.working(winner, ids.warrior));
+        assert!(!seat.development.working(winner, UnitKind::Warrior));
         assert!(seat.development.assaults.iter().all(|r| r.slot != winner));
     }
 }
@@ -418,7 +418,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     let actor = PlayerId::new(2);
     let (mut npc, sim, _) = concurrent(&duel(), actor);
     let city = sim.state().players().get(actor).unwrap().capital;
-    let kind = sim.stock_ids().warrior;
+    let kind = UnitKind::Warrior;
     let mut sim = edit(&sim, |w| {
         w.edit_city(city, |c| {
             c.queue.clear();
@@ -504,12 +504,11 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
         let seat = npc.state.seat_mut(actor);
         seat.controllers.sync_cities(&v);
         seat.observe_refits(&v);
-        let ids = war.stock_ids();
         let home = v.own_city(v.player().capital).unwrap();
         let mut slingers = Vec::new();
         let mut sim = edit(&war, |w| {
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(ids.archery);
+            p.insert_tech(c6_core::TechKind::Archery);
             p.set_gold(0);
             drop(p);
             // The Move Unit node checks reach before deletion executes.
@@ -529,7 +528,7 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
                 .unwrap();
             for plot in [other, home.plot] {
                 let mut u = *v.owned_units().next().unwrap().1;
-                u.kind = ids.slinger;
+                u.kind = UnitKind::Slinger;
                 u.plot = plot;
                 u.movement = MovementPoints::from_whole(2);
                 u.hp = 100;

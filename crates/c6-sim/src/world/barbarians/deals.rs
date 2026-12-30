@@ -327,7 +327,7 @@ mod tests {
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let r = stock_rules().0;
+        let r = stock_rules();
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
         let id = w
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn reused_site_directs_operations_and_adjacent_movement_to_original_tribe() {
-        let r = stock_rules().0;
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -435,7 +435,7 @@ mod tests {
 
     #[test]
     fn bribe_after_dispersal_can_finish_conversion_on_an_open_site() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -460,7 +460,7 @@ mod tests {
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
             .apply(&mut w);
-        clans::convert(i, &mut w, BARB);
+        clans::convert(&mut w, BARB);
         let owner = w.state().city_at_plot(CAMP).unwrap().1.owner;
         assert_eq!(
             w.state().players().get(owner).unwrap().clan_origin,
@@ -473,7 +473,7 @@ mod tests {
 
     #[test]
     fn a_stranded_survivor_does_not_cancel_a_retired_tribes_payment() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -497,9 +497,9 @@ mod tests {
                 w.set_terrain(plot, c6_rules::Terrain::Mountain, false);
             }
         }
-        crate::lifecycle::create_city(i, &mut w, actor, None, center, String::new());
+        crate::lifecycle::create_city(&mut w, actor, None, center, String::new());
         assert_eq!(w.state().board().owner(edge), Some(actor));
-        let guard = crate::world::spawn_unit(&mut w, BARB, i.warrior, edge, None);
+        let guard = crate::world::spawn_unit(&mut w, BARB, UnitKind::Warrior, edge, None);
         w.edit_unit(guard, |u| u.tribe = Some(id));
         w.set_treasury(actor, 10000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
@@ -513,7 +513,7 @@ mod tests {
     #[test]
     fn bribe_cancels_active_force_and_queues_a_returning_scout_without_erasing_sight() {
         use super::super::raids;
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         for assault in [false, true] {
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
@@ -532,7 +532,6 @@ mod tests {
                 .unwrap();
             let plot = PlotId::new(153);
             let city = crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 actor,
                 UnitId::NONE,
@@ -545,7 +544,8 @@ mod tests {
                 owner: actor,
                 difficulty: Default::default(),
             };
-            let scout = crate::world::spawn_unit(&mut w, BARB, i.scout, PlotId::new(104), Some(id));
+            let scout =
+                crate::world::spawn_unit(&mut w, BARB, UnitKind::Scout, PlotId::new(104), Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = t.name.raid_boldness();
                 t.scout = scout;

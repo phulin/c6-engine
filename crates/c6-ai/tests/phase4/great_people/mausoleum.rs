@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 use c6_core::{WonderKind, Yields};
 use c6_rules::Feature;
 
 fn mausoleum() -> WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == "halicarnassus_mausoleum")
@@ -13,23 +13,24 @@ fn mausoleum() -> WonderKind {
 }
 
 fn harbor(w: &mut WorldMut<'_>, city: CityId) {
-    let (_, i) = stock_rules();
     let coast = PlotId::new(51);
     w.set_terrain(coast, Terrain::Coast, false);
     economy::complete_item(
         w,
         city,
         ProductionItem::District {
-            kind: i.harbor,
+            kind: DistrictKind::Harbor,
             plot: coast,
         },
     );
-    w.player_mut(A).unwrap().insert_civic(i.c_defensive_tactics);
+    w.player_mut(A)
+        .unwrap()
+        .insert_civic(c6_core::CivicKind::DefensiveTactics);
 }
 
 #[test]
 fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, A, 9);
@@ -108,7 +109,7 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
 }
 #[test]
 fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_them() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let engineer = r.great_people_units[G::Engineer as usize].unwrap();
     let (mut sim, (a, b, city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -121,7 +122,7 @@ fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_the
         w.edit_unit(a, |u| u.charges = 1);
         w.edit_unit(b, |u| u.charges = 1);
         w.set_war(A, B, true);
-        (a, b, city, spawn(w, A, i.warrior, 7))
+        (a, b, city, spawn(w, A, c6_core::UnitKind::Warrior, 7))
     });
     attack(&mut sim, attacker, 8);
     assert_eq!(sim.state().units().get(a).unwrap().charges, 2);
@@ -140,7 +141,7 @@ fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_the
 #[test]
 fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision() {
     use c6_rules::{DistrictRole, great_people::actions::Legacy};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (key, role, bonus) in [
         ("robert_goddard", DistrictRole::IndustrialZone, 51),
         ("wernher_von_braun", DistrictRole::Spaceport, 256),
@@ -148,13 +149,15 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         let (mut sim, city, unit) = actions::setup(key, Some(role), |w, city| {
             w.complete_wonder(mausoleum(), city, plot(1));
             w.retire_person(A, Legacy::SpaceProduction);
-            w.player_mut(A).unwrap().insert_tech(i.rocketry);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Rocketry);
             if role != DistrictRole::Spaceport {
                 economy::complete_item(
                     w,
                     city,
                     ProductionItem::District {
-                        kind: i.spaceport,
+                        kind: DistrictKind::Spaceport,
                         plot: PlotId::new(98),
                     },
                 );
@@ -167,7 +170,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
             .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         actions::activate(&mut sim, unit);
-        let item = ProductionItem::Project(i.earth_satellite);
+        let item = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         let mut s = sim.snapshot();
@@ -189,15 +192,18 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
 #[test]
 fn both_industrial_activations_stack_locally_and_survive_repair() {
     use c6_rules::DistrictRole::IndustrialZone;
-    let (r, i) = stock_rules();
-    for (name, building) in [("leonardo_da_vinci", i.workshop), ("james_watt", i.factory)] {
+    let r = stock_rules();
+    for (name, building) in [
+        ("leonardo_da_vinci", BuildingKind::Workshop),
+        ("james_watt", BuildingKind::Factory),
+    ] {
         let (mut sim, city, unit) = actions::setup(name, Some(IndustrialZone), |w, c| {
             w.complete_wonder(mausoleum(), c, plot(1));
-            if building == i.workshop {
-                w.add_city_building(c, i.workshop);
+            if building == BuildingKind::Workshop {
+                w.add_city_building(c, BuildingKind::Workshop);
             }
             let other = found(w, A, 8);
-            w.add_city_building(other, i.arena);
+            w.add_city_building(other, BuildingKind::Arena);
         });
         let other = sim.state().players().get(A).unwrap().cities[1];
         let nearby = economy::city_yields(r, sim.state(), other);
@@ -209,7 +215,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let output = v.building_output(city, building).unwrap();
             let change = v.city_yields(city) - before;
-            if building == i.workshop {
+            if building == BuildingKind::Workshop {
                 assert_eq!(output.culture, 300 * n);
                 assert_eq!(change.culture, output.culture);
                 assert_eq!(v.city_yields(other), nearby);
@@ -220,7 +226,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 assert_eq!(output.production, regional + 200 * n);
                 assert_eq!(
                     change.production,
-                    output.production + r.building(i.workshop).yields.production
+                    output.production + r.building(BuildingKind::Workshop).yields.production
                 );
                 assert_eq!(
                     v.city_yields(other).production,
@@ -229,7 +235,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             }
             if n == 1 {
                 let mut s = sim.snapshot();
-                if building == i.factory {
+                if building == BuildingKind::Factory {
                     economy::power::settle(
                         &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
                         A,
@@ -263,7 +269,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             economy::building_output(r, w.state(), city, building).unwrap()
         );
         economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(building));
-        if building == i.factory {
+        if building == BuildingKind::Factory {
             // The pillaged snapshot had no Factory demand. As with a
             // new grant, repair gets powered output until recalculation.
             assert_eq!(

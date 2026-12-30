@@ -2,6 +2,7 @@
 //! native-events.jsonl.gz. Replay the displayed production as whole credits.
 //! The logs expose subsequent progress, not the internal overflow account.
 use super::*;
+use c6_core::BuildingKind;
 use c6_rules::GameSpeed::{Online, Standard};
 use c6_sim::state::ProductionOrder;
 
@@ -13,7 +14,7 @@ fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<ProductionItem> {
     let mut state = sim.snapshot();
     let result = economy::credit_production(
-        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
         city,
         production * 100,
     );
@@ -23,7 +24,7 @@ fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<Producti
 
 #[test]
 fn repair_price_controls_credit_on_the_following_library() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // 393218, T151 frame 1 through T153 frame 0. Standard is the XP2
     // counterfactual with the same incoming yields and starting damage.
     for (speed, quote, library_progress) in [(Online, 1, 19), (Standard, 3, 17)] {
@@ -32,16 +33,16 @@ fn repair_price_controls_credit_on_the_following_library() {
             found(w, B, 20);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.building(i.library).prereq_tech.unwrap());
+                .insert_tech(r.building(BuildingKind::Library).prereq_tech.unwrap());
             economy::complete_item(
                 w,
                 city,
                 ProductionItem::District {
-                    kind: i.campus,
+                    kind: c6_core::DistrictKind::Campus,
                     plot: plot(6),
                 },
             );
-            w.add_city_building(city, i.ancient_walls);
+            w.add_city_building(city, BuildingKind::AncientWalls);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
                 c.outer_hp = 70;
@@ -57,7 +58,7 @@ fn repair_price_controls_credit_on_the_following_library() {
             (c.outer_hp, c.production_overflow),
             (100, (10 - quote) * 100)
         );
-        select(&mut sim, city, Building(i.library));
+        select(&mut sim, city, Building(BuildingKind::Library));
         assert_eq!(credit(&mut sim, city, 10), None);
         assert_eq!(
             sim.state()
@@ -76,15 +77,15 @@ fn repair_price_controls_credit_on_the_following_library() {
 fn a_full_repair_releases_the_suspended_wall_upgrade() {
     // 327684, T210 frame 1 through T212 frame 0. The resumed Castle
     // already has 89 of 110. Its last 21 comes from 13 + 8 carried.
-    let (r, i) = stock_rules();
-    let upgrade = Building(i.medieval_walls);
+    let r = stock_rules();
+    let upgrade = Building(BuildingKind::MedievalWalls);
     let (mut sim, city) = scenario_at_speed(&[PlayerKind::Major; 2], Online, |w| {
         let city = found(w, A, 7);
         found(w, B, 20);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.building(i.medieval_walls).prereq_tech.unwrap());
-        w.add_city_building(city, i.ancient_walls);
+            .insert_tech(r.building(BuildingKind::MedievalWalls).prereq_tech.unwrap());
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 0;

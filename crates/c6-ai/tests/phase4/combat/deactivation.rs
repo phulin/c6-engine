@@ -2,6 +2,7 @@
 use super::duel_promotions::duel;
 use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
+use c6_core::UnitKind;
 use c6_sim::state::PlayerKind::{Barbarian, CityState, FreeCities, Major};
 use c6_sim::state::air::Base;
 
@@ -51,7 +52,6 @@ fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
 
 #[test]
 fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders() {
-    let i = stock_rules().1;
     let (mut sim, (actor, from, guard, partner, older)) = duel(|w, [from, _, _]| {
         let actor = w
             .state()
@@ -61,11 +61,11 @@ fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders(
             .unwrap()
             .0;
         w.set_active_player(actor);
-        let vacancy = spawn_at(w, actor, i.warrior, from);
-        let older = spawn_at(w, actor, i.warrior, from);
+        let vacancy = spawn_at(w, actor, UnitKind::Warrior, from);
+        let older = spawn_at(w, actor, UnitKind::Warrior, from);
         w.remove_unit(vacancy);
-        let guard = spawn_at(w, actor, i.swordsman, from);
-        let partner = spawn_at(w, actor, i.builder, from);
+        let guard = spawn_at(w, actor, UnitKind::Swordsman, from);
+        let partner = spawn_at(w, actor, UnitKind::Builder, from);
         w.link_escort(guard, partner);
         for uid in [older, guard, partner] {
             w.edit_unit(uid, |u| u.movement = MovementPoints::ZERO);
@@ -91,18 +91,17 @@ fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders(
 
 #[test]
 fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cleanup() {
-    let i = stock_rules().1;
     let (mut sim, (carrier, plane, ship, last)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 1);
         found(w, B, 21);
         w.set_active_player(C);
         w.set_terrain(plot(12), Terrain::Coast, false);
-        let carrier = spawn(w, C, i.aircraft_carrier, 12);
-        let plane = spawn(w, C, i.fighter, 12);
+        let carrier = spawn(w, C, UnitKind::AircraftCarrier, 12);
+        let plane = spawn(w, C, UnitKind::Fighter, 12);
         w.base_aircraft(plane, Base::Carrier(carrier));
         w.edit_unit(carrier, |u| u.hp = 60);
-        let ship = spawn(w, C, i.galley, 12);
-        let last = spawn(w, C, i.builder, 15);
+        let ship = spawn(w, C, UnitKind::Galley, 12);
+        let last = spawn(w, C, UnitKind::Builder, 15);
         (carrier, plane, ship, last)
     });
     assert!(
@@ -126,7 +125,7 @@ fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cl
     assert!(s.flight(plane).is_none() && s.units().get(plane).is_none());
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let [a, b, c] = [4, 6, 8].map(|x| spawn(&mut w, C, i.builder, x));
+    let [a, b, c] = [4, 6, 8].map(|x| spawn(&mut w, C, UnitKind::Builder, x));
     assert_eq!(
         s.players()
             .get(C)
@@ -139,7 +138,6 @@ fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cl
 
 #[test]
 fn stranded_captor_releases_the_civilian_without_deleting_it() {
-    let i = stock_rules().1;
     let (mut sim, (guard, worker)) = scenario(&[Major, Major, Barbarian], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -150,12 +148,12 @@ fn stranded_captor_releases_the_civilian_without_deleting_it() {
                 w.set_terrain(p, Terrain::Mountain, false);
             }
         }
-        let guard = spawn(w, C, i.warrior, 11);
-        let worker = spawn(w, C, i.builder, 11);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
+        let worker = spawn(w, C, UnitKind::Builder, 11);
         w.record_capture(worker, A);
         w.record_barbarian_capture(worker, guard);
         w.link_escort(guard, worker);
-        spawn(w, C, i.warrior, 11);
+        spawn(w, C, UnitKind::Warrior, 11);
         (guard, worker)
     });
     sim.execute(C, disperse()).unwrap();
@@ -168,12 +166,11 @@ fn stranded_captor_releases_the_civilian_without_deleting_it() {
 
 #[test]
 fn co_located_peaceful_aircraft_cause_dispersion_but_hostile_units_and_traders_do_not() {
-    let i = stock_rules().1;
     for (other, war, expected) in [
-        (i.fighter, false, true),
-        (i.trader, false, false),
-        (i.builder, false, true),
-        (i.builder, true, false),
+        (UnitKind::Fighter, false, true),
+        (UnitKind::Trader, false, false),
+        (UnitKind::Builder, false, true),
+        (UnitKind::Builder, true, false),
     ] {
         let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -182,7 +179,7 @@ fn co_located_peaceful_aircraft_cause_dispersion_but_hostile_units_and_traders_d
             w.set_active_player(C);
             w.set_war(A, C, war);
             spawn(w, A, other, 11);
-            spawn(w, C, i.warrior, 11)
+            spawn(w, C, UnitKind::Warrior, 11)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.needs_dispersion(), expected);
@@ -196,20 +193,19 @@ fn co_located_peaceful_aircraft_cause_dispersion_but_hostile_units_and_traders_d
 
 #[test]
 fn safety_and_wander_filter_the_entire_formation_and_only_the_movers_layer() {
-    let i = stock_rules().1;
     let (sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 9);
         w.set_active_player(C);
         w.set_war(B, C, true);
-        let unit = spawn(w, C, i.warrior, 11);
-        let worker = spawn(w, C, i.builder, 11);
+        let unit = spawn(w, C, UnitKind::Warrior, 11);
+        let worker = spawn(w, C, UnitKind::Builder, 11);
         w.link_escort(unit, worker);
-        spawn(w, C, i.builder, 12);
-        spawn(w, A, i.battering_ram, 10);
-        spawn(w, B, i.builder, 13);
-        spawn(w, B, i.trader, 9);
+        spawn(w, C, UnitKind::Builder, 12);
+        spawn(w, A, UnitKind::BatteringRam, 10);
+        spawn(w, B, UnitKind::Builder, 13);
+        spawn(w, B, UnitKind::Trader, 9);
         unit
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -223,15 +219,14 @@ fn safety_and_wander_filter_the_entire_formation_and_only_the_movers_layer() {
 
 #[test]
 fn minor_wander_finishes_the_reserve_before_the_next_slot_reuses_its_origin() {
-    let i = stock_rules().1;
     let (mut sim, (front, back)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        spawn(w, C, i.warrior, 10);
-        let front = spawn(w, C, i.warrior, 12);
-        let back = spawn(w, C, i.warrior, 11);
+        spawn(w, C, UnitKind::Warrior, 10);
+        let front = spawn(w, C, UnitKind::Warrior, 12);
+        let back = spawn(w, C, UnitKind::Warrior, 11);
         for n in 0..192 {
             let p = PlotId::new(n);
             if ![plot(10), plot(11), plot(12), plot(13)].contains(&p)
@@ -254,21 +249,20 @@ fn minor_wander_finishes_the_reserve_before_the_next_slot_reuses_its_origin() {
 
 #[test]
 fn finish_moves_validates_the_controller_and_preserves_activity_and_other_members() {
-    let i = stock_rules().1;
     for kind in [Major, CityState, FreeCities, Barbarian] {
         let (mut sim, (unit, worker, foreign, trader)) = scenario(&[Major, Major, kind], |w| {
             found(w, A, 1);
             found(w, B, 21);
             found(w, C, 9);
             w.set_active_player(C);
-            let unit = spawn(w, C, i.warrior, 11);
-            let worker = spawn(w, C, i.builder, 11);
+            let unit = spawn(w, C, UnitKind::Warrior, 11);
+            let worker = spawn(w, C, UnitKind::Builder, 11);
             w.link_escort(unit, worker);
             (
                 unit,
                 worker,
-                spawn(w, A, i.builder, 2),
-                spawn(w, C, i.trader, 8),
+                spawn(w, A, UnitKind::Builder, 2),
+                spawn(w, C, UnitKind::Trader, 8),
             )
         });
         assert!(sim.validate(C, &finish(foreign)).is_err());
@@ -288,7 +282,6 @@ fn finish_moves_validates_the_controller_and_preserves_activity_and_other_member
 
 #[test]
 fn mountain_barrier_triples_the_rank_of_a_nearer_revealed_alternative() {
-    let i = stock_rules().1;
     let (mut sim, mover) = scenario(&[Major, Major, Barbarian], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -301,10 +294,10 @@ fn mountain_barrier_triples_the_rank_of_a_nearer_revealed_alternative() {
                 w.set_terrain(p, Terrain::Mountain, false);
             }
         }
-        spawn(w, C, i.warrior, 9);
-        spawn(w, C, i.warrior, 10);
-        let mover = spawn(w, C, i.warrior, 11);
-        spawn(w, C, i.warrior, 11);
+        spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, C, UnitKind::Warrior, 10);
+        let mover = spawn(w, C, UnitKind::Warrior, 11);
+        spawn(w, C, UnitKind::Warrior, 11);
         w.update_player_sight(C, |s, _, _| {
             s.discovered.insert(plot(13).index());
         });
@@ -318,16 +311,15 @@ fn mountain_barrier_triples_the_rank_of_a_nearer_revealed_alternative() {
 
 #[test]
 fn a_later_member_resolves_the_new_conflict_in_formation_order() {
-    let i = stock_rules().1;
     let (mut sim, (guard, worker, previous)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 1);
         found(w, B, 21);
         w.set_active_player(C);
-        let guard = spawn(w, C, i.warrior, 11);
-        let worker = spawn(w, C, i.builder, 11);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
+        let worker = spawn(w, C, UnitKind::Builder, 11);
         w.link_escort(guard, worker);
-        spawn(w, C, i.warrior, 11);
-        let previous = spawn(w, C, i.builder, 10);
+        spawn(w, C, UnitKind::Warrior, 11);
+        let previous = spawn(w, C, UnitKind::Builder, 10);
         (guard, worker, previous)
     });
     let events = sim.execute(C, disperse()).unwrap().events;
@@ -356,7 +348,6 @@ fn a_later_member_resolves_the_new_conflict_in_formation_order() {
 
 #[test]
 fn a_wounded_barbarian_ship_uses_its_only_safe_exit_then_finishes_after_reload() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major, Major, Barbarian], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -364,8 +355,8 @@ fn a_wounded_barbarian_ship_uses_its_only_safe_exit_then_finishes_after_reload()
         for x in [10, 11] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        spawn(w, A, i.archer, 8);
-        let unit = spawn(w, C, i.galley, 10);
+        spawn(w, A, UnitKind::Archer, 8);
+        let unit = spawn(w, C, UnitKind::Galley, 10);
         w.edit_unit(unit, |u| u.hp = 90);
         unit
     });

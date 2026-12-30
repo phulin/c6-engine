@@ -2,6 +2,7 @@ use super::{
     pacts::{agreement, reload},
     *,
 };
+use c6_core::CivicKind;
 use c6_rules::{Age, Alliance, Dedication};
 use c6_sim::diplomacy::{
     agreements::Kind::{self, *},
@@ -31,7 +32,7 @@ fn game<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
 fn trade(w: &mut WorldMut<'_>, who: PlayerId) {
     w.player_mut(who)
         .unwrap()
-        .insert_civic(stock_rules().1.c_foreign_trade);
+        .insert_civic(CivicKind::ForeignTrade);
 }
 fn denounced(w: &mut WorldMut<'_>, by: PlayerId, target: PlayerId, turn: u32) {
     let mut history = w.state().diplomacy().get(by, target).history;
@@ -166,7 +167,7 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
                 .get(who)
                 .unwrap()
                 .civic_boosts
-                .contains(s.stock_ids().c_nationalism.index())
+                .contains(CivicKind::Nationalism.index())
         );
     }
     for (owner, other) in [(A, B), (B, A)] {
@@ -317,7 +318,7 @@ fn only_a_joint_partner_is_exempt_from_last_city_grievances() {
             }
             let city = w.state().players().get(C).unwrap().capital;
             w.edit_city(city, |c| c.hp = 1);
-            (city, spawn(w, A, stock_rules().1.warrior, 8))
+            (city, spawn(w, A, c6_core::UnitKind::Warrior, 8))
         });
         let t = if together {
             joint(Formal)

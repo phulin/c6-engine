@@ -2,6 +2,7 @@
 //! activation locks a price even if subsequent production goes elsewhere.
 use super::*;
 use c6_core::DistrictKind;
+use c6_core::{TechKind, UnitKind};
 
 pub(super) fn quote(d: &Value, s: &GameState, city: CityId, index: usize) {
     let row = &d["opening_sites"][index];
@@ -39,7 +40,7 @@ pub(super) fn reserve(
 // The empire completed one district here. Only the Campus would give
 // the third distinct specialty. Test that possibility on a branch.
 pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     assert_eq!(d["graphs"]["TOTALDISTRICTSBUILT"][4][0], s.turn());
     let mut branch = s.clone();
@@ -53,7 +54,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
             .get(actor)
             .unwrap()
             .tech_boosts
-            .contains(i.mathematics.index())
+            .contains(TechKind::Mathematics.index())
     };
     assert!(!boosted(s));
     let history = r
@@ -76,7 +77,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     let mut trace = crate::SimRuntime::setup();
     let mut paused = pause.world_mut(&mut trace);
     let front = s.cities().get(capital).unwrap().queue[0];
-    assert_eq!(front.item, ProductionItem::Unit(i.settler));
+    assert_eq!(front.item, ProductionItem::Unit(UnitKind::Settler));
     paused.edit_city(capital, |c| {
         c.queue.remove(0);
     });
@@ -117,7 +118,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
         &mut trial,
         second,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: campus,
         },
     );
@@ -142,7 +143,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
         &mut w,
         second,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: campus,
         },
     );
@@ -172,7 +173,6 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
 
 #[test]
 fn district_mathematics_eureka_and_completion_precede_the_new_road() {
-    let (_, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -180,16 +180,16 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
         economy::complete_item(w, city, ProductionItem::District { kind, plot });
     };
     w.edit_city(city, |c| c.population = 7);
-    finish(&mut w, i.commercial_hub, PlotId::new(39));
-    finish(&mut w, i.government_plaza, PlotId::new(31));
+    finish(&mut w, DistrictKind::CommercialHub, PlotId::new(39));
+    finish(&mut w, DistrictKind::Government, PlotId::new(31));
     let site = PlotId::new(41);
-    w.player_mut(actor).unwrap().insert_tech(i.writing);
+    w.player_mut(actor).unwrap().insert_tech(TechKind::Writing);
     prime_math(&mut w, actor);
     order(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: site,
         },
     );
@@ -200,7 +200,7 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
             .get(actor)
             .unwrap()
             .tech_boosts
-            .contains(i.mathematics.index())
+            .contains(TechKind::Mathematics.index())
     );
     let mut events = crate::SimRuntime::setup();
     let order = s.cities().get(city).unwrap().queue[0];
@@ -213,25 +213,27 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
     assert_eq!((done.production_overflow, done.overflow_fraction), (125, 0));
     assert_eq!(
         done.previous_production,
-        Some(crate::state::PreviousProduction::District(i.campus))
+        Some(crate::state::PreviousProduction::District(
+            DistrictKind::Campus
+        ))
     );
     assert_eq!(s.board().route_tier(site), c6_core::RouteTier::Ancient);
 }
 
 fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (r, i) = stock_rules();
-    let t = r.tech(i.mathematics);
+    let r = stock_rules();
+    let t = r.tech(TechKind::Mathematics);
     let cost = crate::progression::scaled_research_cost(t.cost, t.era, w.state().world_era());
     let mut p = w.player_mut(actor).unwrap();
     p.set_tech_progress_precise(
-        i.mathematics.index(),
+        TechKind::Mathematics.index(),
         i64::from(cost) * crate::state::income::CENT - crate::state::income::TICK,
     );
 }
 
 fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: PlotId, preview: i32) {
-    let (r, i) = stock_rules();
-    let builder = crate::world::spawn_unit(w, actor, i.builder, plot, None);
+    let r = stock_rules();
+    let builder = crate::world::spawn_unit(w, actor, UnitKind::Builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -255,18 +257,20 @@ fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: Plo
             .players()
             .get(actor)
             .unwrap()
-            .has_tech(i.mathematics)
+            .has_tech(TechKind::Mathematics)
     );
 }
 
 #[test]
 fn rainforest_prices_food_after_the_campus_completes_mathematics() {
-    let (_, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.population = 7);
-    for (kind, q) in [(i.commercial_hub, 39), (i.government_plaza, 31)] {
+    for (kind, q) in [
+        (DistrictKind::CommercialHub, 39),
+        (DistrictKind::Government, 31),
+    ] {
         economy::complete_item(
             &mut w,
             city,
@@ -278,14 +282,14 @@ fn rainforest_prices_food_after_the_campus_completes_mathematics() {
     }
     // Two of 77 technologies give 2% progress. Three give 3%.
     let mut player = w.player_mut(actor).unwrap();
-    player.insert_tech(i.writing);
-    player.insert_tech(i.bronze_working);
+    player.insert_tech(TechKind::Writing);
+    player.insert_tech(TechKind::BronzeWorking);
     prime_math(&mut w, actor);
     order(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: PlotId::new(41),
         },
     );
@@ -296,7 +300,7 @@ fn rainforest_prices_food_after_the_campus_completes_mathematics() {
 }
 
 pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: UnitId) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let e = report(d, &d["cities"][4]);
     // Test the only vanished first-ring Rainforest on a separate branch.
@@ -370,12 +374,12 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
 // Isolate the three placements after the Campus branch. Supply reported
 // populations, without crediting an unknown source of growth or production.
 fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    crate::progression::grant_technology(&mut w, actor, i.mathematics);
+    crate::progression::grant_technology(&mut w, actor, TechKind::Mathematics);
     w.set_turn(79);
     for (j, &id) in cities.iter().enumerate() {
         let pop = num(&report(d, &d["cities"][j])["Population"]["79"]) as u16;
@@ -385,7 +389,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
             economy::citizens::population_changed(&mut w, id, previous);
         }
     }
-    let y = economy::treasury::budget(r, i, w.state(), actor, |_, _| {});
+    let y = economy::treasury::budget(r, w.state(), actor, |_, _| {});
     // Supplying the population alone reproduces Culture. It overshoots
     // Science and Faith by one apiece before any new citizen orders.
     for (key, value, excess) in [
@@ -424,9 +428,13 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         .find(|d| d.key == "preserve")
         .unwrap()
         .kind;
-    for (a, kind) in [i.aqueduct, i.theater_square, preserve]
-        .into_iter()
-        .enumerate()
+    for (a, kind) in [
+        DistrictKind::Aqueduct,
+        DistrictKind::TheaterSquare,
+        preserve,
+    ]
+    .into_iter()
+    .enumerate()
     {
         let city = cities[a + 1];
         let index = 12 + a;
@@ -468,11 +476,11 @@ mod apprenticeship;
 // The archive dates this completion and gives a locked price. Supply
 // the credit in one lump, without inferring its source or timing.
 fn boston(d: &Value, w: &mut WorldMut<'_>, city: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let moment = &d["boston_hub"];
     let plot = PlotId::new(num(&moment[1]));
-    let kind = i.commercial_hub;
+    let kind = DistrictKind::CommercialHub;
     let item = ProductionItem::District { kind, plot };
     assert_eq!(moment[0], w.state().turn());
     assert_eq!(moment[1], d["opening_sites"][9][1]);

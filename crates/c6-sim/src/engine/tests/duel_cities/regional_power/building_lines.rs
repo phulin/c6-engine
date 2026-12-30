@@ -1,19 +1,20 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 use c6_rules::Era;
 
 fn neutral(w: &mut WorldMut<'_>, city: CityId) {
-    let net = economy::city_net_amenities(stock_rules().0, w.state(), city);
+    let net = economy::city_net_amenities(stock_rules(), w.state(), city);
     w.edit_city(city, |c| c.luxury_amenities -= net as i16);
 }
 
 #[test]
 fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let site = district(&mut w, city, i.holy_site);
+    let site = district(&mut w, city, DistrictKind::HolySite);
     let k = building("dar_e_mehr");
     w.set_world_era(Era::Classical);
     w.edit_city(city, |c| c.population = 15);
@@ -46,19 +47,19 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
 
 #[test]
 fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let preview = |s: &GameState| {
-        economy::building_output(r, s, city, i.monument)
+        economy::building_output(r, s, city, BuildingKind::Monument)
             .unwrap()
             .culture
     };
     assert_eq!(preview(w.state()), 215);
-    economy::create_building(&mut w, city, i.monument);
-    w.pillage_building(city, i.monument);
+    economy::create_building(&mut w, city, BuildingKind::Monument);
+    w.pillage_building(city, BuildingKind::Monument);
     assert_eq!(preview(w.state()), 215);
     w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
     assert_eq!(preview(w.state()), 107);
@@ -66,12 +67,12 @@ fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
 
 #[test]
 fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let camp = district(&mut w, city, i.encampment);
+    let camp = district(&mut w, city, DistrictKind::Encampment);
     let armory = building("armory");
     let academy = building("military_academy");
     let status = |s: &GameState| {
@@ -81,13 +82,17 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
         )
     };
     let (cap, housing) = status(w.state());
-    for k in [i.barracks, armory, academy] {
+    for k in [BuildingKind::Barracks, armory, academy] {
         economy::create_building(&mut w, city, k);
     }
     assert_eq!(status(w.state()), (cap + 30, housing + 2));
-    let unit =
-        economy::grant_formation(&mut w, city, i.warrior, c6_rules::MilitaryFormation::Single)
-            .unwrap();
+    let unit = economy::grant_formation(
+        &mut w,
+        city,
+        c6_core::UnitKind::Warrior,
+        c6_rules::MilitaryFormation::Single,
+    )
+    .unwrap();
     w.pillage_building(city, academy);
     assert_eq!(status(w.state()), (cap + 20, housing + 1));
     economy::complete_item(&mut w, city, RepairBuilding(academy));

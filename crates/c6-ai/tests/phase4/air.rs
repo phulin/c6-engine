@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::combat::{
     self,
     air::{Order, available_base},
@@ -7,7 +8,7 @@ use c6_sim::state::{ProductionItem, air::Base};
 use c6_sim::{CombatOrder, MovementOrder};
 
 fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
-    let def = stock_rules().0.unit(kind);
+    let def = stock_rules().unit(kind);
     if let Some(resource) = def.prereq_resource {
         let owner = w.state().cities().get(city).unwrap().owner;
         w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
@@ -19,15 +20,15 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
 
 #[test]
 fn carrier_moves_and_sinks_with_its_aircraft() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (carrier, plane, home)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 18);
         for x in 5..8 {
             w.set_terrain(plot(x), Terrain::Coast, false)
         }
-        let carrier = spawn(w, A, ids.aircraft_carrier, 5);
-        let plane = train(w, home, ids.fighter);
+        let carrier = spawn(w, A, UnitKind::AircraftCarrier, 5);
+        let plane = train(w, home, UnitKind::Fighter);
         (carrier, plane, home)
     });
     assert!(available_base(r, sim.state(), A, Base::Center(home)).is_none());
@@ -70,14 +71,13 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
 
 #[test]
 fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, defender, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 17);
-        let plane = train(w, home, ids.bomber);
+        let plane = train(w, home, UnitKind::Bomber);
         w.edit_unit(plane, |u| u.hp = 1);
-        let defender = spawn(w, B, ids.infantry, 6);
-        let aa = spawn(w, B, ids.antiair_gun, 7);
+        let defender = spawn(w, B, UnitKind::Infantry, 6);
+        let aa = spawn(w, B, UnitKind::AntiairGun, 7);
         w.set_war(A, B, true);
         (plane, defender, aa)
     });
@@ -103,12 +103,12 @@ fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
 
 #[test]
 fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (fighter, bombers)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let enemy = found(w, B, 13);
         w.set_war(A, B, true);
-        let fighter = train(w, home, ids.fighter);
+        let fighter = train(w, home, UnitKind::Fighter);
         economy::complete_item(
             w,
             enemy,
@@ -122,10 +122,13 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
                 plot: plot(12),
             },
         );
-        let bombers = [train(w, enemy, ids.bomber), train(w, enemy, ids.bomber)];
-        spawn(w, A, ids.infantry, 7);
-        spawn(w, A, ids.infantry, 6);
-        spawn(w, B, ids.scout, 8);
+        let bombers = [
+            train(w, enemy, UnitKind::Bomber),
+            train(w, enemy, UnitKind::Bomber),
+        ];
+        spawn(w, A, UnitKind::Infantry, 7);
+        spawn(w, A, UnitKind::Infantry, 6);
+        spawn(w, B, UnitKind::Scout, 8);
         (fighter, bombers)
     });
     sim.execute(
@@ -171,8 +174,8 @@ mod strips;
 
 #[test]
 fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot() {
-    let (rules, i) = stock_rules();
-    let plane = i.fighter;
+    let rules = stock_rules();
+    let plane = UnitKind::Fighter;
     let item = ProductionItem::Unit(plane);
     let kind = rules
         .districts
@@ -209,7 +212,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(rules.unit(plane).prereq_tech.unwrap());
             p.set_gold(1_000_000);
-            p.strategic_stock_mut()[i.aluminum.index()] = 10;
+            p.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 10;
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -238,7 +241,6 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
 
 #[test]
 fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
-    let (_, ids) = stock_rules();
     for hp in [0, 2] {
         let (mut sim, (city, plane)) = scenario(
             &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
@@ -247,9 +249,9 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
                 let city = found(w, B, 8);
                 found(w, C, 17);
                 w.edit_city(city, |c| c.hp = hp);
-                spawn(w, A, ids.warrior, 7);
+                spawn(w, A, UnitKind::Warrior, 7);
                 w.set_war(A, B, true);
-                (city, train(w, home, ids.bomber))
+                (city, train(w, home, UnitKind::Bomber))
             },
         );
         let mode = AttackMode::Bombard;
@@ -275,13 +277,12 @@ mod transport;
 
 #[test]
 fn disband_carrier_removes_its_wing_and_does_not_pay_salvage() {
-    let ids = stock_rules().1;
     let (mut sim, (carrier, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 18);
         w.set_terrain(plot(5), Terrain::Coast, false);
-        let carrier = spawn(w, A, ids.aircraft_carrier, 5);
-        let plane = train(w, home, ids.fighter);
+        let carrier = spawn(w, A, UnitKind::AircraftCarrier, 5);
+        let plane = train(w, home, UnitKind::Fighter);
         (carrier, plane)
     });
     sim.execute(

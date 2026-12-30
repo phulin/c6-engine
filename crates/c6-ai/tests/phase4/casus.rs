@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::{BeliefId, CivicKind, UnitKind};
 use c6_rules::{Age, Channel, Dedication, Era, Leader};
 use c6_sim::state::diplomacy::{Deal, Terms, WarCause, WarCause::*};
 use c6_sim::{DiplomacyOrder, ReligionOrder};
@@ -140,7 +141,7 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
                     .get(A)
                     .unwrap()
                     .civic_boosts
-                    .contains(stock_rules().1.c_nationalism.index())
+                    .contains(CivicKind::Nationalism.index())
             );
         }
     }
@@ -148,7 +149,7 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
 
 #[test]
 fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (second, leader, allowed) in [
         (false, true, false),
         (true, false, false),
@@ -158,12 +159,12 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
             if second {
                 found(w, A, 7);
             }
-            spawn(w, A, ids.warrior, 3);
+            spawn(w, A, UnitKind::Warrior, 3);
             let mut p = w.player_mut(A).unwrap();
             if leader {
                 p.set_leader(Some(Leader::Chandragupta));
             }
-            p.insert_civic(ids.c_military_training);
+            p.insert_civic(CivicKind::MilitaryTraining);
         });
         sim.execute(
             A,
@@ -180,7 +181,7 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
                 let (_, u) = s
                     .units()
                     .iter()
-                    .find(|(_, u)| u.kind == ids.warrior)
+                    .find(|(_, u)| u.kind == UnitKind::Warrior)
                     .unwrap();
                 assert_eq!(
                     c6_sim::modifiers::unit_bonus(r, s, u, Channel::MovementAllowance),
@@ -193,7 +194,7 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
 
 #[test]
 fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let gov = |key: &str| r.governments.iter().find(|g| g.key == key).unwrap().kind;
     for (era, other, colonial, ideological) in [
         (Era::Medieval, "democracy", true, false),
@@ -205,8 +206,8 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
             let mut p = w.player_mut(A).unwrap();
             p.set_government(gov("democracy"));
             p.set_era(era);
-            p.insert_civic(ids.c_nationalism);
-            p.insert_civic(ids.c_ideology);
+            p.insert_civic(CivicKind::Nationalism);
+            p.insert_civic(CivicKind::Ideology);
         });
         sim.execute(
             A,
@@ -228,7 +229,7 @@ fn protectorate_needs_actual_suzerainty_and_an_active_attack() {
         let mut sim = pair(|w| {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(stock_rules().1.c_defensive_tactics);
+                .insert_civic(CivicKind::DefensiveTactics);
             w.set_met(A, C);
             w.add_envoys(A, C, envoys);
             if war_on_minor {
@@ -275,7 +276,7 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
             });
             let mut p = w.player_mut(A).unwrap();
             p.set_leader(Some(Leader::RobertTheBruce));
-            p.insert_civic(stock_rules().1.c_defensive_tactics);
+            p.insert_civic(CivicKind::DefensiveTactics);
         });
         assert!(!view(&sim).can_denounce(C));
         sim.execute(
@@ -299,7 +300,6 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
 }
 
 fn incursion() -> (Simulator, [UnitId; 3]) {
-    let ids = stock_rules().1;
     let (mut sim, units) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR], |w| {
         let a = found(w, A, 1);
         let b = found(w, B, 20);
@@ -310,8 +310,8 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
                 id: c6_core::ReligionId::NONE,
                 founder,
                 holy_city,
-                founder_belief: ids.belief_tithe,
-                follower_belief: ids.belief_work_ethic,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::WorkEthic,
                 worship: None,
                 enhancer: None,
             })
@@ -324,12 +324,12 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         {
             let mut p = w.player_mut(A).unwrap();
             p.set_diplomatic_favor(30);
-            p.insert_civic(ids.c_diplomatic_service);
-            p.insert_civic(ids.c_early_empire);
+            p.insert_civic(CivicKind::DiplomaticService);
+            p.insert_civic(CivicKind::EarlyEmpire);
         }
         [6, 11, 16].map(|x| {
             found(w, A, x);
-            let u = spawn(w, B, ids.missionary, x - 1);
+            let u = spawn(w, B, UnitKind::Missionary, x - 1);
             w.edit_unit(u, |u| u.religion = Some(foreign));
             u
         })

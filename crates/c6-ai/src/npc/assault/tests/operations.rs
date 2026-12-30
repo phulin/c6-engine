@@ -1,5 +1,6 @@
 use super::*;
 use crate::npc::{AssaultForce, AssaultStage, NpcOperation, TacticalOrder};
+use c6_core::UnitKind;
 use c6_core::{MovementPoints, UnitId};
 use c6_sim::MovementOrder;
 
@@ -135,7 +136,7 @@ fn unavailable_warriors_require_a_contract_then_reinforcements_lock_the_force() 
     let v = PlayerView::from_simulator(&sim, actor).unwrap();
     let available = v
         .owned_units()
-        .filter_map(|(id, u)| (u.kind == v.stock_ids().warrior).then_some(id))
+        .filter_map(|(id, u)| (u.kind == UnitKind::Warrior).then_some(id))
         .collect::<Vec<_>>();
     let blocked = &available[3..];
     allocate(&mut npc, &sim, blocked);
@@ -172,7 +173,7 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
         // An active assault within five suppresses pressure until the garrison is wounded.
         w.edit_city(f.home, |c| c.hp -= 1);
         let mut u = *sim.state().units().get(old[0]).unwrap();
-        u.kind = sim.stock_ids().catapult;
+        u.kind = UnitKind::Catapult;
         u.owner = ROME;
         for plot in sim
             .state()
@@ -215,7 +216,7 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
         .units
         .iter()
         .copied()
-        .find(|&i| sim.state().units().get(i).unwrap().kind == sim.stock_ids().warrior)
+        .find(|&i| sim.state().units().get(i).unwrap().kind == UnitKind::Warrior)
         .unwrap();
     let board = sim.state().board();
     let to = board
@@ -295,7 +296,7 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     assert!(force(&early, actor).is_none_or(|f| !f.locked()));
     let id = siege.state().players().get(actor).unwrap().units[0];
     let siege = edit(&siege, |w| {
-        w.edit_unit(id, |u| u.kind = siege.stock_ids().catapult);
+        w.edit_unit(id, |u| u.kind = UnitKind::Catapult);
         // The synthetic army was inserted outside the normal reveal pass.
         // Learn the frontier's foreign borders before projecting a rally.
         c6_sim::visibility::refresh_all(w);
@@ -370,16 +371,17 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, city) = war(&start, actor);
-        let ids = sim.stock_ids();
         let units = &sim.state().players().get(actor).unwrap().units;
         let sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+            w.player_mut(actor)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Masonry);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = ids.archer);
+            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
         });
         assert!(
             observe(&mut npc, &sim)
@@ -395,7 +397,7 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
             npc.state().seats[actor.index()].development.assaults,
             [crate::npc::production::Request {
                 slot: f.slot,
-                kind: ids.battering_ram,
+                kind: UnitKind::BatteringRam,
                 bid: (f.proposal.value_q8 >> 8) * 256
             }]
         );
@@ -407,7 +409,7 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
             w.set_turn(sim.state().turn() + 1);
             stage_at_home(&sim, actor, w);
             let mut support = *w.state().units().get(units[1]).unwrap();
-            support.kind = ids.battering_ram;
+            support.kind = UnitKind::BatteringRam;
             ram = w.spawn_unit(support);
         });
         for driver in [&mut npc, &mut other] {
@@ -455,7 +457,7 @@ fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
     let sim = edit(&sim, |w| {
         let mut u = *sim.state().units().get(assault.units[0]).unwrap();
         u.owner = ROME;
-        u.kind = sim.stock_ids().catapult;
+        u.kind = UnitKind::Catapult;
         u.plot = enemy;
         w.spawn_unit(u);
         c6_sim::visibility::refresh_all(w);

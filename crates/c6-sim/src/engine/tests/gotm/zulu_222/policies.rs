@@ -1,11 +1,12 @@
 use super::*;
 use crate::state::{PolicyPlacement, PolicyPosition};
 use crate::{lifecycle, progression::government};
+use c6_core::{CivicKind, GovernmentKind, PolicyKind};
 use c6_rules::PolicySlotKind::{Diplomatic, Economic, Military, Wildcard};
 
 #[test]
 fn enacted_cards_survive_expiry_and_are_counted_once() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert!(r.policies.len() <= 192);
     let mut s = GameState::new(
         1,
@@ -26,28 +27,33 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ))
     });
     for (a, n) in [(actor, 14), (other, 65)] {
-        lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, PlotId::new(n), String::new());
+        lifecycle::apply_found_city(&mut w, a, UnitId::NONE, PlotId::new(n), String::new());
     }
-    w.player_mut(actor).unwrap().insert_civic(i.c_code_of_laws);
+    w.player_mut(actor)
+        .unwrap()
+        .insert_civic(CivicKind::CodeOfLaws);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let set =
         |cards: Vec<_>| Command::Progression(ProgressionOrder::SetPolicies { policies: cards });
     assert!(
-        sim.execute(actor, set(vec![i.discipline, i.discipline]))
-            .is_err()
+        sim.execute(
+            actor,
+            set(vec![PolicyKind::Discipline, PolicyKind::Discipline])
+        )
+        .is_err()
     );
     assert_eq!(
         sim.state().players().get(actor).unwrap().policies_enacted(),
         0
     );
     for cards in [
-        vec![i.god_king],
-        vec![i.urban_planning],
-        vec![i.god_king, i.discipline],
+        vec![PolicyKind::GodKing],
+        vec![PolicyKind::UrbanPlanning],
+        vec![PolicyKind::GodKing, PolicyKind::Discipline],
     ] {
         sim.execute(actor, set(cards)).unwrap();
     }
@@ -56,12 +62,14 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     assert_eq!(p.policies_enacted(), 3);
-    assert!(p.has_enacted_policy(i.urban_planning) && !p.has_policy(i.urban_planning));
-    p.insert_civic(r.policy(i.discipline).obsolete_civic.unwrap());
+    assert!(
+        p.has_enacted_policy(PolicyKind::UrbanPlanning) && !p.has_policy(PolicyKind::UrbanPlanning)
+    );
+    p.insert_civic(r.policy(PolicyKind::Discipline).obsolete_civic.unwrap());
     assert!(government::expire_policies(&mut w, actor));
     let mut p = w.player_mut(actor).unwrap();
-    assert!(p.has_enacted_policy(i.discipline) && !p.has_policy(i.discipline));
-    p.change_government(i.oligarchy, 2, None);
+    assert!(p.has_enacted_policy(PolicyKind::Discipline) && !p.has_policy(PolicyKind::Discipline));
+    p.change_government(GovernmentKind::Oligarchy, 2, None);
     // With only Code of Laws and Colonialism supplied, Native Conquest
     // is the sole selectable military card. The fill notification counts
     // both expired military cards too, unlike the selection validator.
@@ -76,7 +84,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
         1
     );
     assert!(government::needs_cards(r, w.state(), p));
-    assert!(government::validate_policies(r, w.state(), actor, &[i.discipline]).is_err());
+    assert!(government::validate_policies(r, w.state(), actor, &[PolicyKind::Discipline]).is_err());
 }
 
 #[test]
@@ -87,7 +95,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     };
     let pair = read("C6_GOTM_222");
     let data = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -174,14 +182,8 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             w.set_turn(209);
         }
         let owner = if n == 2602 { former } else { actor };
-        let city = lifecycle::apply_found_city(
-            i,
-            &mut w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(n),
-            String::new(),
-        );
+        let city =
+            lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, PlotId::new(n), String::new());
         if owner == former {
             target = Some(city);
         }
@@ -210,9 +212,9 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     let mut p = w.player_mut(actor).unwrap();
     assert_eq!(p.government_changed_on, Some(num(&saved["adopted"])));
     assert_eq!(p.governments_used.count(), 4);
-    assert_eq!(p.last_governments[3], c6_core::GovernmentKind::NONE);
-    p.insert_government_legacy(i.classical_republic);
-    p.insert_government_legacy(i.merchant_republic);
+    assert_eq!(p.last_governments[3], GovernmentKind::NONE);
+    p.insert_government_legacy(GovernmentKind::ClassicalRepublic);
+    p.insert_government_legacy(GovernmentKind::MerchantRepublic);
     assert_eq!(
         saved["unlocked"],
         serde_json::json!(["gov_classical_republic", "gov_merchant_republic"])
@@ -366,7 +368,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
 
 #[test]
 fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -385,27 +387,24 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    let city = lifecycle::apply_found_city(
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        PlotId::new(34),
-        String::new(),
-    );
+    let city =
+        lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(34), String::new());
     let wonder = r.wonders.iter().find(|d| d.key == "alhambra").unwrap().kind;
     w.complete_wonder(wonder, city, PlotId::new(35));
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_civic(i.c_code_of_laws);
+    p.insert_civic(CivicKind::CodeOfLaws);
     let survey = r.policies.iter().find(|d| d.key == "survey").unwrap().kind;
-    *p.active_policies_mut() = vec![i.discipline, i.god_king, survey];
+    *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing, survey];
     let layout = government::Layout::before_resolution(r, w.state(), actor);
     layout.rebuild(&mut w);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.additional_policy_slots(), [Military]);
-    assert_eq!(p.active_policies, [i.discipline, i.god_king]);
+    assert_eq!(
+        p.active_policies,
+        [PolicyKind::Discipline, PolicyKind::GodKing]
+    );
 }
 
 #[test]
@@ -462,7 +461,7 @@ pub(super) fn apply_enactments(
     turn: u32,
     cards: &Value,
 ) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let policy = |name| r.policies.iter().find(|p| p.key == name).unwrap().kind;
     if let Some(rows) = cards[turn.to_string()].as_array() {
         if turn == 78 {
@@ -493,7 +492,7 @@ pub(super) fn apply_enactments(
                 let id = economy::construction::grant_formation(
                     &mut trial,
                     city,
-                    stock_rules().1.builder,
+                    c6_core::UnitKind::Builder,
                     c6_rules::MilitaryFormation::Single,
                 )
                 .unwrap();
@@ -561,7 +560,7 @@ const CIVICS: [(u32, u16); 14] = [
 ];
 
 pub(super) fn discoveries(w: &mut crate::WorldMut<'_>, actor: PlayerId, turn: u32) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     if let Some(&(_, n)) = TECHS.iter().find(|&&(t, _)| t == turn) {
         let k = r
             .techs
@@ -583,7 +582,7 @@ pub(super) fn discoveries(w: &mut crate::WorldMut<'_>, actor: PlayerId, turn: u3
 }
 
 pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool, opposition: u16) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     use c6_rules::CityState::*;
     let [_, _, _, _, _, minor] = [
         Samarkand,
@@ -603,7 +602,7 @@ pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         w.player_mut(id).unwrap().set_city_state(Some(key));
         id
@@ -628,7 +627,7 @@ pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool
 #[test]
 fn caguana_first_envoy_reports_only_the_two_token_tie() {
     use crate::state::intelligence::{Contact, Gossip, Occurrence};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -648,7 +647,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ))
     });
     w.set_turn(51);
@@ -700,7 +699,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
 #[test]
 fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     use crate::state::reports::GovernmentEvent::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -719,18 +718,11 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    lifecycle::apply_found_city(
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        PlotId::new(14),
-        String::new(),
-    );
+    lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(14), String::new());
     let mut p = w.player_mut(actor).unwrap();
-    p.change_government(i.classical_republic, 1, None);
+    p.change_government(GovernmentKind::ClassicalRepublic, 1, None);
     let serfdom = r.policies.iter().find(|d| d.key == "serfdom").unwrap().kind;
     let card = |index, policy| PolicyPlacement {
         position: PolicyPosition {
@@ -739,16 +731,19 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         },
         policy,
     };
-    for k in [serfdom, i.urban_planning, i.colonization] {
+    for k in [serfdom, PolicyKind::UrbanPlanning, PolicyKind::Colonization] {
         p.insert_civic(r.policy(k).prereq_civic.unwrap());
     }
-    p.set_policy_slots(&[card(0, i.urban_planning), card(1, i.colonization)]);
+    p.set_policy_slots(&[
+        card(0, PolicyKind::UrbanPlanning),
+        card(1, PolicyKind::Colonization),
+    ]);
     let edit = |add| Command::Progression(ProgressionOrder::EditPolicySlots { clear: vec![], add });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut add = vec![
         card(0, serfdom),
-        card(1, i.urban_planning),
-        card(0, i.colonization),
+        card(1, PolicyKind::UrbanPlanning),
+        card(0, PolicyKind::Colonization),
     ];
     let before = sim.snapshot();
     assert!(
@@ -769,19 +764,19 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     assert_eq!(
         events,
         [
-            PolicyCleared(i.urban_planning),
+            PolicyCleared(PolicyKind::UrbanPlanning),
             PolicyEnacted(serfdom),
-            PolicyCleared(i.colonization),
-            PolicyEnacted(i.urban_planning),
+            PolicyCleared(PolicyKind::Colonization),
+            PolicyEnacted(PolicyKind::UrbanPlanning),
             PolicyCleared(serfdom),
-            PolicyEnacted(i.colonization),
-            PolicyCleared(i.urban_planning),
+            PolicyEnacted(PolicyKind::Colonization),
+            PolicyCleared(PolicyKind::UrbanPlanning),
             PolicyEnacted(serfdom),
             PoliciesChanged
         ]
     );
     let p = sim.state().players().get(actor).unwrap();
-    assert_eq!(p.active_policies, [i.colonization, serfdom]);
+    assert_eq!(p.active_policies, [PolicyKind::Colonization, serfdom]);
     assert_eq!(p.policies_enacted(), 3);
     assert_eq!(
         economy::trained_builder_bonus(

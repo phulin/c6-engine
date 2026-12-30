@@ -1,12 +1,12 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
 
 #[test]
 fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
-    let (_, ids) = stock_rules();
-    let choices = [ids.belief_tithe, belief("scripture"), belief("mosque")];
+    let choices = [BeliefId::Tithe, belief("scripture"), belief("mosque")];
     let same_classes = [
         belief("pilgrimage"),
         belief("holy_order"),
@@ -21,28 +21,31 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                     w,
                     home,
                     ProductionItem::District {
-                        kind: ids.holy_site,
+                        kind: c6_core::DistrictKind::HolySite,
                         plot: plot(3),
                     },
                 );
                 w.player_mut(A)
                     .unwrap()
-                    .set_pantheon(Some(ids.belief_god_of_craftsmen));
+                    .set_pantheon(Some(BeliefId::GodOfCraftsmen));
                 (
-                    spawn(w, A, ids.great_prophet, 3),
-                    [spawn(w, A, ids.apostle, 2), spawn(w, A, ids.apostle, 1)],
+                    spawn(w, A, UnitKind::GreatProphet, 3),
+                    [
+                        spawn(w, A, UnitKind::Apostle, 2),
+                        spawn(w, A, UnitKind::Apostle, 1),
+                    ],
                 )
             });
             let choose = |other| {
                 Command::Religion(ReligionOrder::FoundReligion {
                     prophet,
                     founder_belief: other,
-                    follower_belief: ids.belief_work_ethic,
+                    follower_belief: BeliefId::WorkEthic,
                 })
             };
             for bad in [
-                ids.belief_god_of_craftsmen,
-                ids.belief_work_ethic,
+                BeliefId::GodOfCraftsmen,
+                BeliefId::WorkEthic,
                 BeliefId::NONE,
             ] {
                 assert!(sim.validate(A, &choose(bad)).is_err());
@@ -100,23 +103,23 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
 
 #[test]
 fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_faith() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (own, other, apostle)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let rival = found(w, B, 17);
-        let p = spawn(w, A, ids.great_prophet, 2);
+        let p = spawn(w, A, UnitKind::GreatProphet, 2);
         let own =
-            religion::apply_found_religion(w, A, p, city, ids.belief_tithe, ids.belief_work_ethic);
-        let p = spawn(w, B, ids.great_prophet, 17);
+            religion::apply_found_religion(w, A, p, city, BeliefId::Tithe, BeliefId::WorkEthic);
+        let p = spawn(w, B, UnitKind::GreatProphet, 17);
         let other = religion::apply_found_religion(
             w,
             B,
             p,
             rival,
             belief("pilgrimage"),
-            ids.belief_choral_music,
+            BeliefId::ChoralMusic,
         );
-        let apostle = spawn(w, A, ids.apostle, 2);
+        let apostle = spawn(w, A, UnitKind::Apostle, 2);
         let valid = |w: &WorldMut<'_>| {
             religion::can_evangelize(r, w.state(), A, apostle, belief("scripture"))
         };

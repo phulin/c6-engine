@@ -1,6 +1,7 @@
 use super::*;
 use crate::economy::actions::{apply_pillage, prepare_pillage};
 use c6_core::Yields;
+use c6_core::{ResourceKind, TechKind, UnitKind};
 use c6_rules::{Feature, PlunderKind};
 
 #[test]
@@ -55,7 +56,7 @@ fn gotm_218_mekewap_placement_progress_and_raid() {
 }
 
 fn exercise_sites() {
-    let (rules, ids) = super::industries::enabled();
+    let rules = super::industries::enabled();
     let r = &*rules;
     let kind = r
         .available_improvements()
@@ -70,14 +71,7 @@ fn exercise_sites() {
     // Indonesian capital are needed. Technology and sight are controls.
     let [indonesia, cree] = [PlayerId::new(0), PlayerId::new(1)];
     let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
-        lifecycle::apply_found_city(
-            ids,
-            w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(plot),
-            String::new(),
-        )
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(plot), String::new())
     };
     let capital = found(&mut w, indonesia, 3733);
     let city = found(&mut w, cree, 1193);
@@ -91,9 +85,9 @@ fn exercise_sites() {
     w.set_resource(industry, tea);
     w.set_improvement(industry, r.industry.as_ref().unwrap().kind);
     w.damage_improvement(industry);
-    w.set_resource(uranium, ids.uranium);
-    w.set_resource(wheat, ids.wheat);
-    w.set_resource(PlotId::new(1445), ids.horses);
+    w.set_resource(uranium, ResourceKind::Uranium);
+    w.set_resource(wheat, ResourceKind::Wheat);
+    w.set_resource(PlotId::new(1445), ResourceKind::Horses);
     let base = |s: &GameState| economy::city_housing(r, s, city);
     let initial = base(w.state());
     let site = |s: &GameState, p| economy::improvement_site(r, s, cree, p, kind);
@@ -109,7 +103,7 @@ fn exercise_sites() {
         .unwrap()
         .set_leader(Some(Leader::Poundmaker));
     assert!(site(w.state(), west).is_err());
-    w.player_mut(cree).unwrap().complete_tech(ids.pottery);
+    w.player_mut(cree).unwrap().complete_tech(TechKind::Pottery);
     w.player_mut(cree)
         .unwrap()
         .set_leader(Some(Leader::Gitarja));
@@ -122,9 +116,9 @@ fn exercise_sites() {
     assert!(site(w.state(), east).is_err());
     w.set_feature(east, Feature::None);
     for p in [west, east] {
-        let builder = world::spawn_unit(&mut w, cree, ids.builder, p, None);
+        let builder = world::spawn_unit(&mut w, cree, UnitKind::Builder, p, None);
         let site = economy::can_build_improvement(r, w.state(), cree, builder, kind).unwrap();
-        economy::apply_build_improvement(ids, &mut w, builder, site, kind);
+        economy::apply_build_improvement(&mut w, builder, site, kind);
     }
     let output = |s: &GameState, p| economy::yields::developed_yields(r, s, p, cree);
     assert_eq!(base(w.state()), initial + 2);
@@ -132,8 +126,10 @@ fn exercise_sites() {
     assert_eq!(output(w.state(), east), Yields::whole(0, 1, 0, 0, 0, 0));
     w.player_mut(cree)
         .unwrap()
-        .complete_civic(ids.c_civil_service);
-    w.player_mut(cree).unwrap().complete_tech(ids.cartography);
+        .complete_civic(c6_core::CivicKind::CivilService);
+    w.player_mut(cree)
+        .unwrap()
+        .complete_tech(TechKind::Cartography);
     assert_eq!(base(w.state()), initial + 4);
     assert_eq!(output(w.state(), west), Yields::whole(0, 2, 3, 0, 0, 0));
     // A second luxury adds the Cartography yield only. It need not be
@@ -143,7 +139,7 @@ fn exercise_sites() {
     reveal(&mut w, extra);
     assert_eq!(output(w.state(), west).gold, 500);
     for p in [1361, 1363].map(PlotId::new) {
-        w.set_resource(p, ids.wheat);
+        w.set_resource(p, ResourceKind::Wheat);
         reveal(&mut w, p);
     }
     assert_eq!(output(w.state(), east).food, 100);
@@ -165,7 +161,7 @@ fn exercise_sites() {
         .unwrap()
         .active_policies_mut()
         .push(raid);
-    let unit = world::spawn_unit(&mut w, indonesia, ids.warrior, west, None);
+    let unit = world::spawn_unit(&mut w, indonesia, UnitKind::Warrior, west, None);
     w.edit_unit(unit, |u| u.hp = 10);
     let plan = prepare_pillage(r, w.state(), indonesia, unit).unwrap();
     assert_eq!(

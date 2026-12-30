@@ -1,6 +1,7 @@
 use super::*;
 use crate::lifecycle::apply_found_city;
 use crate::state::Board;
+use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
 use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, Terrain, stock_rules};
 
 const A: PlayerId = PlayerId::new(0);
@@ -14,14 +15,14 @@ fn field(speed: GameSpeed) -> GameState {
         19,
         100,
         Board::new(12, 10, true, Terrain::Grassland),
-        stock_rules().0.wonders.len(),
+        stock_rules().wonders.len(),
         speed,
     )
 }
 
 #[test]
 fn ancient_opening_handicaps_and_city_state_walls() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (difficulty, major, builders, settlers, minor, walls) in [
         (Settler, 1, 0, 0, 2, false),
         (Chieftain, 1, 0, 0, 2, false),
@@ -38,7 +39,6 @@ fn ancient_opening_handicaps_and_city_state_walls() {
         let mut w = state.world_mut(&mut context);
         let starts = [at(0, 4), at(6, 4)];
         participants(
-            ids,
             &mut w,
             StockSetup {
                 difficulty,
@@ -54,8 +54,8 @@ fn ancient_opening_handicaps_and_city_state_walls() {
             let start = starts[id.index()];
             assert_eq!(p.gold, 1000);
             assert_eq!(p.faith, 0);
-            assert_eq!(p.current_civic, Some(ids.c_code_of_laws));
-            assert!(!p.has_civic(ids.c_code_of_laws));
+            assert_eq!(p.current_civic, Some(CivicKind::CodeOfLaws));
+            assert!(!p.has_civic(CivicKind::CodeOfLaws));
             assert_eq!(p.difficulty(), Some(difficulty));
             let n = if id == A {
                 assert_eq!(
@@ -88,24 +88,34 @@ fn ancient_opening_handicaps_and_city_state_walls() {
             for (index, &uid) in p.units.iter().enumerate() {
                 let u = w.state().units().get(uid).unwrap();
                 assert_eq!(u.plot, expected[index]);
-                assert_eq!(u.kind, if index == 0 { ids.settler } else { ids.warrior });
+                assert_eq!(
+                    u.kind,
+                    if index == 0 {
+                        UnitKind::Settler
+                    } else {
+                        UnitKind::Warrior
+                    }
+                );
                 assert!(!u.has_moved && u.movement == u.movement_start);
             }
         }
         let (id, unit, plot) = minority.unwrap();
-        let city = apply_found_city(ids, &mut w, id, unit, plot, "Akkad".into());
+        let city = apply_found_city(&mut w, id, unit, plot, "Akkad".into());
         let c = w.state().cities().get(city).unwrap();
-        assert_eq!(c.has_building(ids.ancient_walls), walls);
+        assert_eq!(c.has_building(BuildingKind::AncientWalls), walls);
         let minor = w.state().players().get(id).unwrap();
-        assert_eq!(minor.tech_boosts.contains(ids.engineering.index()), walls);
         assert_eq!(
-            minor.tech_progress[ids.engineering.index()],
+            minor.tech_boosts.contains(TechKind::Engineering.index()),
+            walls
+        );
+        assert_eq!(
+            minor.tech_progress[TechKind::Engineering.index()],
             if walls { 9500 } else { 0 }
         );
         assert_eq!(
             c.outer_hp,
             if walls {
-                r.building(ids.ancient_walls).outer_defense_hp as i16
+                r.building(BuildingKind::AncientWalls).outer_defense_hp as i16
             } else {
                 0
             }
@@ -115,7 +125,6 @@ fn ancient_opening_handicaps_and_city_state_walls() {
 
 #[test]
 fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog() {
-    let (_, ids) = stock_rules();
     let start = at(4, 4);
     let other = at(2, 4);
     for (major, obstacle, expected) in [
@@ -133,7 +142,6 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
             }
         }
         participants(
-            ids,
             &mut w,
             StockSetup::default(),
             u8::from(major),
@@ -149,13 +157,11 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
 
 #[test]
 fn starting_gold_scales_before_any_turn_income() {
-    let (_, ids) = stock_rules();
     for (speed, gold) in GameSpeed::ALL.into_iter().zip([500, 600, 1000, 1500, 3000]) {
         let mut state = field(speed);
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         participants(
-            ids,
             &mut w,
             StockSetup {
                 speed,
@@ -199,18 +205,18 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         actions::{self, BuilderAction},
     };
     use c6_rules::Feature;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = field(GameSpeed::Standard);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = at(2, 3);
     let p = at(3, 3);
-    participants(ids, &mut w, StockSetup::default(), 1, &[], &[home]);
+    participants(&mut w, StockSetup::default(), 1, &[], &[home]);
     w.set_terrain(p, Terrain::Desert, false);
     w.set_feature(p, Feature::Floodplains);
-    w.set_resource(p, ids.wheat);
+    w.set_resource(p, c6_core::ResourceKind::Wheat);
     let settler = w.state().players().get(A).unwrap().units[0];
-    let city = apply_found_city(ids, &mut w, A, settler, home, "Rome".into());
+    let city = apply_found_city(&mut w, A, settler, home, "Rome".into());
     economy::reassign_citizens(&mut w, city);
     assert!(
         w.state()
@@ -229,8 +235,8 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         200
     );
     w.set_feature(p, Feature::Floodplains);
-    w.player_mut(A).unwrap().insert_tech(ids.pottery);
-    let builder = spawn_unit(&mut w, A, ids.builder, p, None);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Pottery);
+    let builder = spawn_unit(&mut w, A, UnitKind::Builder, p, None);
     let plan =
         actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)
             .unwrap();

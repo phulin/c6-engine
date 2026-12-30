@@ -1,6 +1,7 @@
 //! Stock leaders, shared civilization abilities, and unique replacements.
 //! String keys are resolved once when constructing the stock catalog.
-use crate::{ModifierDef, Ruleset, StockIds};
+use crate::{ModifierDef, Ruleset};
+use c6_core::ImprovementKind;
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use serde::{Deserialize, Serialize};
 
@@ -233,7 +234,7 @@ impl Leader {
         Self::Ramses,
         Self::HaraldVarangian,
     ];
-    fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
+    fn definition(self, r: &Ruleset) -> LeaderDef {
         let unit = |key: &str| {
             r.units
                 .iter()
@@ -555,15 +556,18 @@ impl Leader {
                 StartBias::River,
                 &[
                     Unlock::Unit(unit("babylonian_sabum_kibittum"), None),
-                    Unlock::Building(building("palgum"), Some(ids.water_mill)),
+                    Unlock::Building(building("palgum"), Some(BuildingKind::WaterMill)),
                 ],
             ),
             Self::Joao => (
                 Civilization::Portugal,
                 StartBias::Coast,
                 &[
-                    Unlock::Unit(unit("portuguese_nau"), Some(ids.caravel)),
-                    Unlock::Building(building("navigation_school"), Some(ids.university)),
+                    Unlock::Unit(unit("portuguese_nau"), Some(UnitKind::Caravel)),
+                    Unlock::Building(
+                        building("navigation_school"),
+                        Some(BuildingKind::University),
+                    ),
                 ],
             ),
             Self::Alexander => (
@@ -607,19 +611,19 @@ impl Leader {
             Self::Amanitore => (
                 Civilization::Nubia,
                 StartBias::Desert,
-                &[Unlock::Unit(unit("nubian_pitati"), Some(ids.archer))],
+                &[Unlock::Unit(unit("nubian_pitati"), Some(UnitKind::Archer))],
             ),
             Self::LadySixSky => (
                 Civilization::Maya,
                 StartBias::Plains,
-                &[Unlock::Unit(unit("mayan_hulche"), Some(ids.archer))],
+                &[Unlock::Unit(unit("mayan_hulche"), Some(UnitKind::Archer))],
             ),
             Self::LadyTrieu => (
                 Civilization::Vietnam,
                 StartBias::Jungle,
                 &[
-                    Unlock::District(district("thanh"), Some(ids.encampment)),
-                    Unlock::Unit(unit("vietnamese_voi_chien"), Some(ids.crossbowman)),
+                    Unlock::District(district("thanh"), Some(DistrictKind::Encampment)),
+                    Unlock::Unit(unit("vietnamese_voi_chien"), Some(UnitKind::Crossbowman)),
                 ],
             ),
             Self::Gitarja => (
@@ -639,8 +643,8 @@ impl Leader {
                 Civilization::Gaul,
                 StartBias::None,
                 &[
-                    Unlock::District(district("oppidum"), Some(ids.industrial_zone)),
-                    Unlock::Unit(unit("gaul_gaesatae"), Some(ids.warrior)),
+                    Unlock::District(district("oppidum"), Some(DistrictKind::IndustrialZone)),
+                    Unlock::Unit(unit("gaul_gaesatae"), Some(UnitKind::Warrior)),
                 ],
             ),
             Self::EleanorFrance => (
@@ -675,7 +679,7 @@ impl Leader {
             forest_planting_unlock: None,
             building_feature_yields: Vec::new(),
             district_tech_unlock: (self == Leader::QinShiHuang)
-                .then(|| (district("canal"), ids.masonry)),
+                .then(|| (district("canal"), c6_core::TechKind::Masonry)),
             move_capital_project: (self == Leader::Dido).then(|| {
                 r.projects
                     .iter()
@@ -685,12 +689,14 @@ impl Leader {
             }),
             ignores_water_housing: civilization == Civilization::Maya,
             adjacent_luxury_amenities: civilization == Civilization::Maya,
-            improvement_housing: (civilization == Civilization::Maya).then_some((ids.farm, 1)),
+            improvement_housing: (civilization == Civilization::Maya)
+                .then_some((ImprovementKind::Farm, 1)),
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,
             full_district_adjacency: civilization == Civilization::Japan,
             full_holy_site_adjacency: self == Leader::Jadwiga,
-            district_pair_improvement: (civilization == Civilization::Gaul).then_some(ids.mine),
+            district_pair_improvement: (civilization == Civilization::Gaul)
+                .then_some(ImprovementKind::Mine),
             specialty_away_from_centers: civilization == Civilization::Gaul,
             replaces_rainforest_science: civilization == Civilization::Brazil,
             citizen_names: if civilization == Civilization::France {
@@ -706,19 +712,18 @@ impl Leader {
             civilization_abilities: vec![],
         };
         if civilization == Civilization::Maya && r.content.maya_gran_colombia {
-            def.unlocks
-                .push(Unlock::District(district("observatory"), Some(ids.campus)));
+            def.unlocks.push(Unlock::District(
+                district("observatory"),
+                Some(DistrictKind::Campus),
+            ));
         }
-        crate::traits::populate(&mut def, ids, building, unit);
+        crate::traits::populate(&mut def, building, unit);
         def
     }
 }
 
-pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
-    r.leaders = Leader::ALL
-        .into_iter()
-        .map(|l| l.definition(r, ids))
-        .collect();
+pub(crate) fn populate(r: &mut Ruleset) {
+    r.leaders = Leader::ALL.into_iter().map(|l| l.definition(r)).collect();
     for l in &r.leaders {
         for &u in &l.unlocks {
             match u {

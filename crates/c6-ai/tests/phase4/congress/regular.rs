@@ -1,5 +1,9 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_core::{
+    BuildingKind, DistrictKind, GovernmentKind, PolicyKind, ProjectKind, ResourceKind, TechKind,
+    UnitKind,
+};
 use c6_sim::state::{
     ProductionItem, ProductionOrder,
     congress::{Target, UnitCost, WorkObject},
@@ -55,7 +59,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
             found(w, A, 2);
             found(w, B, 10);
             found(w, C, 18);
-            let unit = spawn(w, A, stock_rules().1.warrior, 4);
+            let unit = spawn(w, A, UnitKind::Warrior, 4);
             w.set_world_era(Era::Modern);
             w.set_turn(29);
             advance(w, &mut vec![]);
@@ -186,29 +190,31 @@ fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric()
 
 #[test]
 fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
-    let ids = stock_rules().1;
     let (sim, city) = pair(|w, home, _| {
-        w.set_resource(plot(2), ids.silk);
+        w.set_resource(plot(2), ResourceKind::Silk);
         w.player_mut(A)
             .unwrap()
             .free_luxuries_mut()
-            .push((ids.silk, 1));
+            .push((ResourceKind::Silk, 1));
         home
     });
     let s = reopened(&sim, &[Issue::Luxury]);
     let offers = PlayerView::from_simulator(&s, A)
         .unwrap()
         .congress_targets(Issue::Luxury);
-    assert_eq!(offers, [Luxury(ids.silk)]);
-    assert!(s.validate(A, &vote(Luxury(ids.jeans), true, 1)).is_err());
-    let s = enact(&sim, &[(Luxury(ids.silk), true)]);
+    assert_eq!(offers, [Luxury(ResourceKind::Silk)]);
+    assert!(
+        s.validate(A, &vote(Luxury(ResourceKind::Jeans), true, 1))
+            .is_err()
+    );
+    let s = enact(&sim, &[(Luxury(ResourceKind::Silk), true)]);
     assert_eq!(s.state().cities().get(city).unwrap().luxury_amenities, 8);
     let view = PlayerView::from_simulator(&s, A).unwrap();
     assert_eq!(
         view.city_resource_allocations(city)
             .unwrap()
             .collect::<Vec<_>>(),
-        vec![ids.silk; 8]
+        vec![ResourceKind::Silk; 8]
     );
     assert!(
         PlayerView::from_simulator(&s, B)
@@ -216,7 +222,7 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
             .city_resource_allocations(city)
             .is_none()
     );
-    let s = enact(&s, &[(Luxury(ids.silk), false)]);
+    let s = enact(&s, &[(Luxury(ResourceKind::Silk), false)]);
     assert_eq!(
         PlayerView::from_simulator(&s, A)
             .unwrap()
@@ -226,14 +232,17 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
         0
     );
     assert_eq!(s.state().cities().get(city).unwrap().luxury_amenities, 0);
-    assert_eq!(s.state().board().resource(plot(2)), Some(ids.silk));
+    assert_eq!(
+        s.state().board().resource(plot(2)),
+        Some(ResourceKind::Silk)
+    );
     let s = enact(&s, &[(Trade(A), true)]);
     assert_eq!(s.state().cities().get(city).unwrap().luxury_amenities, 1);
 }
 
 #[test]
 fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, city) = pair(|_, home, _| home);
     let price = |s: &Simulator, k| {
         let item = ProductionItem::Unit(k);
@@ -242,8 +251,8 @@ fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
             economy::gold_purchase_cost_hundredths(rules, s.state(), city, item).unwrap(),
         )
     };
-    let baseline = price(&sim, ids.warrior);
-    let civilian = price(&sim, ids.builder);
+    let baseline = price(&sim, UnitKind::Warrior);
+    let civilian = price(&sim, UnitKind::Builder);
     for (unit_cost, up, expected) in [
         (UnitCost::Production, true, (baseline.0 * 2, baseline.1)),
         (UnitCost::Production, false, (baseline.0 / 2, baseline.1)),
@@ -251,18 +260,18 @@ fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
         (UnitCost::Gold, false, (baseline.0, baseline.1 / 2)),
     ] {
         let s = enact(&sim, &[(Cost(unit_cost), up)]);
-        assert_eq!(price(&s, ids.warrior), expected);
-        assert_eq!(price(&s, ids.builder), civilian);
+        assert_eq!(price(&s, UnitKind::Warrior), expected);
+        assert_eq!(price(&s, UnitKind::Builder), civilian);
     }
 }
 
 #[test]
 fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.edit_city(home, |c| {
             c.queue.push(ProductionOrder {
-                item: ProductionItem::Building(ids.coal_plant),
+                item: ProductionItem::Building(BuildingKind::CoalPowerPlant),
                 cost: 30000,
                 progress: 100,
                 fraction: 0,
@@ -273,14 +282,14 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let s = enact(
         &sim,
         &[
-            (PowerPlant(ids.coal_plant), true),
-            (District(ids.city_center), false),
+            (PowerPlant(BuildingKind::CoalPowerPlant), true),
+            (District(DistrictKind::CityCenter), false),
         ],
     );
     assert!(s.state().cities().get(city).unwrap().queue.is_empty());
-    let monument = ProductionItem::Building(ids.monument);
+    let monument = ProductionItem::Building(BuildingKind::Monument);
     assert!(economy::can_produce(rules, s.state(), city, monument).is_err());
-    let mut s = enact(&s, &[(District(ids.city_center), true)]);
+    let mut s = enact(&s, &[(District(DistrictKind::CityCenter), true)]);
     s.execute(
         A,
         Command::City(CityOrder::SetProduction {
@@ -304,7 +313,7 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
 #[test]
 fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
     use c6_sim::state::works::{Slot, Venue, Work};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.edit_works(home, |works| {
             works.push(Work {
@@ -315,17 +324,17 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
                 creator: UnitId::NONE,
                 slot: Slot {
                     city: home,
-                    venue: Venue::Building(ids.palace),
+                    venue: Venue::Building(BuildingKind::Palace),
                     index: 0,
                 },
                 movable_on: 0,
             })
         });
         let mut p = w.player_mut(A).unwrap();
-        p.set_government(ids.autocracy);
-        p.active_policies_mut().push(ids.discipline);
+        p.set_government(GovernmentKind::Autocracy);
+        p.active_policies_mut().push(PolicyKind::Discipline);
         p.set_policy_unlocked_this_turn(false);
-        p.insert_civic(ids.c_code_of_laws);
+        p.insert_civic(c6_core::CivicKind::CodeOfLaws);
         home
     });
     let output = |s: &Simulator| {
@@ -341,12 +350,12 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
         &sim,
         &[
             (Heritage(WorkObject::Writing), true),
-            (Government(ids.autocracy), true),
+            (Government(GovernmentKind::Autocracy), true),
         ],
     );
     assert_eq!(output(&s), (y, t * 2));
     let p = s.state().players().get(A).unwrap();
-    assert_eq!(p.active_policies, [ids.discipline]);
+    assert_eq!(p.active_policies, [PolicyKind::Discipline]);
     assert!(p.policy_unlocked_this_turn);
     let s = enact(&s, &[(Heritage(WorkObject::Writing), false)]);
     assert_eq!(output(&s), (y, 0));
@@ -354,17 +363,17 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 
 #[test]
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.mining);
-        p.insert_tech(ids.writing);
+        p.insert_tech(TechKind::Mining);
+        p.insert_tech(TechKind::Writing);
         w.plant_forest(plot(3));
-        (city, spawn(w, A, ids.builder, 3))
+        (city, spawn(w, A, UnitKind::Builder, 3))
     });
     let choice = Feature(c6_rules::Feature::Woods);
     let item = ProductionItem::District {
-        kind: ids.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
     let blocked = enact(&sim, &[(choice, true)]);
@@ -388,11 +397,11 @@ fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_go
 #[test]
 fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
         w.set_feature(plot(3), c6_rules::Feature::Woods);
-        spawn(w, A, ids.builder, 3)
+        spawn(w, A, UnitKind::Builder, 3)
     });
     let command = Command::Unit(UnitOrder::BuilderAction {
         builder,
@@ -531,7 +540,6 @@ fn migration_affects_both_food_and_loyalty_and_the_selected_empire_alone() {
 
 #[test]
 fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
-    let (_, ids) = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.edit_city(home, |c| c.culture_stored = 100_000);
         home
@@ -548,7 +556,7 @@ fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(3),
         },
     );
@@ -557,7 +565,7 @@ fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
 
 #[test]
 fn both_military_ballots_pass_but_only_a_attaches_a_combat_modifier() {
-    let (sim, unit) = pair(|w, _, _| spawn(w, A, stock_rules().1.warrior, 4));
+    let (sim, unit) = pair(|w, _, _| spawn(w, A, UnitKind::Warrior, 4));
     let target = Units(UnitClass::Melee);
     let strength = |s: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
@@ -580,17 +588,16 @@ fn both_military_ballots_pass_but_only_a_attaches_a_combat_modifier() {
 
 #[test]
 fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
-    let (_, ids) = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         economy::complete_item(
             w,
             home,
             ProductionItem::District {
-                kind: ids.spaceport,
+                kind: DistrictKind::Spaceport,
                 plot: plot(3),
             },
         );
-        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
         home
     });
     let s = reopened(&sim, &[Issue::PublicWorks]);
@@ -602,16 +609,16 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         10
     );
     for (chosen, side, pct) in [
-        (ids.moon_landing, true, 100),
-        (ids.earth_satellite, true, 200),
-        (ids.earth_satellite, false, 50),
+        (ProjectKind::MoonLanding, true, 100),
+        (ProjectKind::EarthSatellite, true, 200),
+        (ProjectKind::EarthSatellite, false, 50),
     ] {
         let mut s = enact(&sim, &[(Project(chosen), side)]);
         s.execute(
             A,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: ProductionItem::Project(ids.earth_satellite),
+                item: ProductionItem::Project(ProjectKind::EarthSatellite),
             }),
         )
         .unwrap();
@@ -680,15 +687,15 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
 #[test]
 fn city_state_retains_chopping_and_its_existing_production_quote() {
     use c6_sim::BuilderAction;
-    let (r, ids) = stock_rules();
-    let item = ProductionItem::Unit(ids.warrior);
+    let r = stock_rules();
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     let (sim, cities) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             found(w, A, 2);
             [(B, 10), (C, 18)].map(|(id, x)| {
                 let city = found(w, id, x);
-                w.player_mut(id).unwrap().insert_tech(ids.mining);
+                w.player_mut(id).unwrap().insert_tech(TechKind::Mining);
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
                 let cost = economy::production_cost_hundredths(r, w.state(), id, item);
                 w.edit_city(city, |c| {

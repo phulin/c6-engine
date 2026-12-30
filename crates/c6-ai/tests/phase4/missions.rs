@@ -1,3 +1,4 @@
+use c6_core::CivicKind;
 #[path = "intelligence.rs"]
 mod intelligence;
 use super::{pacts::reload, *};
@@ -10,7 +11,7 @@ use c6_sim::{DiplomacyOrder as Order, diplomacy, progression};
 
 fn setup(embassy: bool) -> Simulator {
     scenario(&[PlayerKind::Major; 3], |w| {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         found(w, A, 2);
         let host = found(w, B, 12);
         found(w, C, 21);
@@ -22,7 +23,7 @@ fn setup(embassy: bool) -> Simulator {
         if embassy {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(ids.c_diplomatic_service);
+                .insert_civic(CivicKind::DiplomaticService);
         }
         let kind = r
             .districts
@@ -135,7 +136,7 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
     host.execute(B, offer(A, Delegation)).unwrap();
     let mut sim = reload(&host, A, 2);
     sim.execute(A, reply(B, true)).unwrap();
-    let civic = sim.stock_ids().c_diplomatic_service;
+    let civic = CivicKind::DiplomaticService;
     let def = sim.rules().civic(civic);
     let cost = progression::scaled_research_cost(
         sim.state().civic_node(def).cost,

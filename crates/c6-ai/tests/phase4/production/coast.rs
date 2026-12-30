@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::RouteTier;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::UnitOrder;
 use c6_sim::state::{
@@ -8,27 +9,27 @@ use c6_sim::state::{
 };
 
 fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let city = found(w, A, 2);
     let other = found(w, B, 17);
     for (id, owner) in [(city, A), (other, B)] {
         w.edit_city(id, |c| {
             c.queue.push(ProductionOrder {
-                item: Train(ids.warrior),
+                item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
             })
         });
         let mut p = w.player_mut(owner).unwrap();
-        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
     }
     w.edit_climate(|climate| {
         climate.phase = phase;
         climate.map_size = Some(MapSize::Duel);
         climate.account_mut(A).fuels.push(Fuel {
-            resource: ids.coal,
+            resource: ResourceKind::Coal,
             total: Consumption {
                 raw_q8: 256000,
                 weighted_q8: 256000,
@@ -55,7 +56,6 @@ fn round(sim: &mut Simulator, phase: u8) {
 
 #[test]
 fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
-    let (_, ids) = stock_rules();
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         rising(w, 0);
         for x in [1, 2, 3] {
@@ -68,8 +68,8 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
         }
         w.edit_climate(|c| c.melting_ice.push((plot(6), 1)));
         w.set_route(plot(3), RouteTier::Railroad);
-        w.set_improvement(plot(3), ids.farm);
-        spawn(w, A, ids.builder, 3)
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        spawn(w, A, UnitKind::Builder, 3)
     });
     round(&mut sim, 1);
     let b = sim.state().board();
@@ -104,28 +104,28 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
 
 #[test]
 fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
         economy::complete_item(
             w,
             city,
             District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(3),
             },
         );
-        w.add_city_building(city, ids.library);
+        w.add_city_building(city, BuildingKind::Library);
         w.set_lowland(plot(3), Lowland::OneMeter);
         w.set_lowland(plot(1), Lowland::OneMeter);
-        w.set_resource(plot(1), ids.oil);
-        w.set_improvement(plot(1), ids.mine);
-        w.set_resource(plot(3), ids.iron);
+        w.set_resource(plot(1), ResourceKind::Oil);
+        w.set_improvement(plot(1), ImprovementKind::Mine);
+        w.set_resource(plot(3), ResourceKind::Iron);
         w.set_route(plot(3), RouteTier::Classical);
         w.set_river(plot(3), c6_core::Direction::East);
         w.set_cliff(plot(3), c6_core::Direction::West);
         let district = w.state().board().district(plot(3)).unwrap();
-        (city, district, spawn(w, A, ids.warrior, 3))
+        (city, district, spawn(w, A, UnitKind::Warrior, 3))
     });
     round(&mut sim, 2);
     assert!(sim.state().districts().get(district).unwrap().pillaged);
@@ -135,7 +135,7 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
             .get(city)
             .unwrap()
             .pillaged_buildings
-            .contains(ids.library.index())
+            .contains(BuildingKind::Library.index())
     );
     assert!(
         economy::can_produce(
@@ -153,7 +153,7 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
     assert_eq!(b.terrain(plot(3)), Terrain::Coast);
     assert_eq!(b.resource(plot(3)), None);
     assert_eq!(b.improvement(plot(1)), None);
-    assert_eq!(b.resource(plot(1)), Some(ids.oil));
+    assert_eq!(b.resource(plot(1)), Some(ResourceKind::Oil));
     assert_eq!(b.route_tier(plot(3)), RouteTier::None);
     assert!(!b.has_any_river(plot(3)));
     assert!(!b.has_river_edge(plot(4), c6_core::Direction::West));
@@ -166,14 +166,14 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
             .cities()
             .get(city)
             .unwrap()
-            .has_building(ids.library)
+            .has_building(BuildingKind::Library)
     );
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(3));
 }
 
 #[test]
 fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_submerged_tiles() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let barrier = r
         .buildings
         .iter()
@@ -188,7 +188,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
-        w.set_improvement(plot(3), ids.farm);
+        w.set_improvement(plot(3), ImprovementKind::Farm);
         city
     });
     set(&mut sim, city, item);
@@ -204,7 +204,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     assert!(b.is_submerged(plot(1)));
     assert!(!b.is_flooded(plot(3)));
     assert!(b.is_improvement_pillaged(plot(3)));
-    set(&mut sim, city, Train(ids.warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     round(&mut sim, 5);
     round(&mut sim, 6);
     assert!(!sim.state().board().is_submerged(plot(3)));
@@ -213,7 +213,6 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
 #[test]
 fn barrier_scores_once_for_preventing_floods_but_not_submersion() {
     let barrier = stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.blocks_coastal_flooding)
@@ -239,17 +238,16 @@ fn barrier_scores_once_for_preventing_floods_but_not_submersion() {
 
 #[test]
 fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_layer() {
-    let (_, ids) = stock_rules();
     let (mut sim, (escort, builder, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         rising(w, 3);
         w.set_lowland(plot(3), Lowland::OneMeter);
-        let escort = spawn(w, A, ids.warrior, 3);
-        let builder = spawn(w, A, ids.builder, 3);
+        let escort = spawn(w, A, UnitKind::Warrior, 3);
+        let builder = spawn(w, A, UnitKind::Builder, 3);
         w.link_escort(escort, builder);
         for id in [escort, builder] {
             w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
         }
-        let trader = spawn(w, A, ids.trader, 3);
+        let trader = spawn(w, A, UnitKind::Trader, 3);
         w.edit_unit(trader, |u| u.standing_order = StandingOrder::Sleep);
         (escort, builder, trader)
     });
@@ -274,14 +272,13 @@ fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_lay
 #[test]
 fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() {
     use c6_sim::state::espionage::{Assignment, Mission, Spy, Station};
-    let (_, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 3);
         economy::complete_item(
             w,
             city,
             District {
-                kind: ids.commercial_hub,
+                kind: DistrictKind::CommercialHub,
                 plot: plot(3),
             },
         );
@@ -330,15 +327,14 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
 #[test]
 fn a_flooded_airstrip_rebases_aircraft_at_activation_while_an_unaffected_patrol_stays() {
     use c6_sim::state::air::Base;
-    let (_, ids) = stock_rules();
     let (mut sim, (city, plane, patrol)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
         w.set_lowland(plot(3), Lowland::OneMeter);
-        w.set_improvement(plot(3), ids.airstrip);
-        let plane = spawn(w, A, ids.fighter, 3);
+        w.set_improvement(plot(3), ImprovementKind::Airstrip);
+        let plane = spawn(w, A, UnitKind::Fighter, 3);
         w.base_aircraft(plane, Base::Airstrip(plot(3)));
-        let patrol = spawn(w, A, ids.fighter, 1);
-        w.set_improvement(plot(1), ids.airstrip);
+        let patrol = spawn(w, A, UnitKind::Fighter, 1);
+        w.set_improvement(plot(1), ImprovementKind::Airstrip);
         w.base_aircraft(patrol, Base::Airstrip(plot(1)));
         w.patrol(patrol, Some(plot(3)));
         (city, plane, patrol)
@@ -358,7 +354,7 @@ fn a_flooded_airstrip_rebases_aircraft_at_activation_while_an_unaffected_patrol_
 
 #[test]
 fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .districts
         .iter()
@@ -377,7 +373,7 @@ fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
             },
         );
         w.set_lowland(plot(3), Lowland::OneMeter);
-        let id = spawn(w, A, ids.galley, 3);
+        let id = spawn(w, A, UnitKind::Galley, 3);
         w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
         id
     });

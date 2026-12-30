@@ -6,6 +6,7 @@ use crate::{
     economy::trade,
     world::spawn_unit,
 };
+use c6_core::UnitKind;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -14,7 +15,7 @@ fn gotm_226_five_levy_interruptions() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mali = PlayerId::new(0);
     for (start, end, site, host, incumbent, challenger, award, renewal) in [
         (60, 63, 2163, 18, 5, 7, 2, Some(73)),
@@ -38,7 +39,7 @@ fn gotm_226_five_levy_interruptions() {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
         }
         w.player_mut(mali)
@@ -59,7 +60,7 @@ fn gotm_226_five_levy_interruptions() {
         w.set_turn(start);
         apply_send_envoy(&mut w, old, minor);
         w.player_mut(old).unwrap().set_gold(100000);
-        spawn_unit(&mut w, minor, i.warrior, PlotId::new(site), None);
+        spawn_unit(&mut w, minor, UnitKind::Warrior, PlotId::new(site), None);
         let price = levy::prepare(r, w.state(), old, minor).unwrap();
         assert_eq!(price, if incumbent == 4 { 1000 } else { 4000 });
         let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
@@ -93,9 +94,9 @@ fn gotm_226_five_levy_interruptions() {
                     s.discovered.insert(p);
                 }
             });
-            let trader = spawn_unit(&mut w, mali, i.trader, PlotId::new(3059), None);
+            let trader = spawn_unit(&mut w, mali, UnitKind::Trader, PlotId::new(3059), None);
             let route = trade::prepare_route(r, w.state(), mali, trader, destination).unwrap();
-            trade::apply_establish_route(i, &mut w, route);
+            trade::apply_establish_route(&mut w, route);
             let yields = trade::city_trade_route_yields(r, w.state(), home);
             assert!(yields.gold > 0);
             (trader, w.state().units().get(trader).unwrap().plot, yields)
@@ -115,7 +116,7 @@ fn gotm_226_five_levy_interruptions() {
             .last()
             .unwrap();
         let unit = w.state().units().get(returned).unwrap();
-        assert_eq!((unit.owner, unit.kind), (minor, i.warrior));
+        assert_eq!((unit.owner, unit.kind), (minor, UnitKind::Warrior));
         let former = w.state().players().get(old).unwrap();
         assert_eq!(former.gold, 100000 - price);
         assert_eq!(i64::from(former.gold_spent_levying), price / 100);

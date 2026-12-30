@@ -1,27 +1,27 @@
 use super::*;
 use PlayerKind::*;
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 use c6_rules::MilitaryFormation;
 
 const MINOR: &[PlayerKind] = &[Major, Major, CityState];
 
 #[test]
 fn support_chooses_intrinsic_strength_and_joins_an_existing_civilian_escort_on_arrival() {
-    let ids = stock_rules().1;
     let (mut sim, (ram, guard, builder)) = scenario(MINOR, |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 5);
         w.set_active_player(C);
-        spawn(w, C, ids.warrior, 12);
-        let guard = spawn(w, C, ids.warrior, 13);
+        spawn(w, C, UnitKind::Warrior, 12);
+        let guard = spawn(w, C, UnitKind::Warrior, 13);
         w.edit_unit(guard, |u| {
             u.formation = MilitaryFormation::Corps;
             u.hp = 30;
         });
-        let builder = spawn(w, C, ids.builder, 13);
+        let builder = spawn(w, C, UnitKind::Builder, 13);
         w.link_escort(guard, builder);
-        (spawn(w, C, ids.battering_ram, 12), guard, builder)
+        (spawn(w, C, UnitKind::BatteringRam, 12), guard, builder)
     });
     let mut ai = NpcDriver::new();
     let command = field::tactical(&mut sim, &mut ai);
@@ -53,16 +53,15 @@ fn support_chooses_intrinsic_strength_and_joins_an_existing_civilian_escort_on_a
 
 #[test]
 fn support_uses_nearest_distant_partner_and_leaves_the_real_move_queued() {
-    let ids = stock_rules().1;
     let (mut sim, ram) = scenario(MINOR, |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 5);
         w.set_active_player(C);
-        let farther = spawn(w, C, ids.warrior, 8);
+        let farther = spawn(w, C, UnitKind::Warrior, 8);
         w.edit_unit(farther, |u| u.formation = MilitaryFormation::Corps);
-        spawn(w, C, ids.warrior, 9);
-        spawn(w, C, ids.battering_ram, 15)
+        spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, C, UnitKind::BatteringRam, 15)
     });
     let command = field::tactical(&mut sim, &mut NpcDriver::new());
     assert_eq!(
@@ -80,15 +79,14 @@ fn support_uses_nearest_distant_partner_and_leaves_the_real_move_queued() {
 
 #[test]
 fn unassigned_settler_receives_a_land_escort_before_promotion() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(MINOR, |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 5);
         w.set_active_player(C);
-        let guard = spawn(w, C, ids.warrior, 13);
+        let guard = spawn(w, C, UnitKind::Warrior, 13);
         w.edit_unit(guard, |u| u.xp = 15);
-        (guard, spawn(w, C, ids.settler, 13))
+        (guard, spawn(w, C, UnitKind::Settler, 13))
     });
     let command = field::tactical(&mut sim, &mut NpcDriver::new());
     assert_eq!(
@@ -100,15 +98,23 @@ fn unassigned_settler_receives_a_land_escort_before_promotion() {
 
 #[test]
 fn chase_uses_last_reachable_map_target_and_fortifies_in_weapon_range() {
-    let ids = stock_rules().1;
     for ranged in [false, true] {
         let (mut sim, unit) = scenario(BARBS, |w| {
             found(w, A, 1);
             found(w, B, 21);
             w.set_active_player(C);
-            spawn(w, A, ids.warrior, 12);
-            spawn(w, A, ids.warrior, 8);
-            let unit = spawn(w, C, if ranged { ids.archer } else { ids.warrior }, 10);
+            spawn(w, A, UnitKind::Warrior, 12);
+            spawn(w, A, UnitKind::Warrior, 8);
+            let unit = spawn(
+                w,
+                C,
+                if ranged {
+                    UnitKind::Archer
+                } else {
+                    UnitKind::Warrior
+                },
+                10,
+            );
             w.edit_unit(unit, |u| u.attacks_remaining = 0);
             unit
         });

@@ -1,4 +1,5 @@
 //! Default Duel with later research and the two river banks staged.
+use c6_core::{ImprovementKind, UnitKind};
 mod river_recovery;
 use super::*;
 use crate::state::ProductionItem::{District, RepairDistrict};
@@ -10,7 +11,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(&mut state.world_with_rules(stock_rules().0, &mut context));
+    visibility::refresh_all(&mut state.world_with_rules(stock_rules(), &mut context));
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 type Fixture = (Simulator, CityId, [ProductionItem; 2], [UnitId; 2]);
@@ -18,7 +19,7 @@ fn stage() -> Fixture {
     stage_in(false)
 }
 fn stage_in(outpost: bool) -> Fixture {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut city = capital(&s, ROME);
     if outpost {
@@ -41,9 +42,9 @@ fn stage_in(outpost: bool) -> Fixture {
             .unwrap();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let unit = spawn_unit(&mut w, ROME, i.settler, plot, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
         lifecycle::can_found_city(r, w.state(), ROME, unit).unwrap();
-        city = lifecycle::apply_found_city(i, &mut w, ROME, unit, plot, String::new());
+        city = lifecycle::apply_found_city(&mut w, ROME, unit, plot, String::new());
     }
     let c = s.cities().get(city).unwrap();
     let plots = c
@@ -77,7 +78,7 @@ fn stage_in(outpost: bool) -> Fixture {
             w.set_river(p, dir);
         }
         w.set_floodplain(p, 1 + n as u32, 0x3f);
-        spawn_unit(&mut w, ROME, i.military_engineer, p, None)
+        spawn_unit(&mut w, ROME, UnitKind::MilitaryEngineer, p, None)
     });
     (
         checkpoint(w.state()),
@@ -260,7 +261,7 @@ fn center_placement_has_no_stored_cost_until_first_repair() {
 #[test]
 fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_route() {
     use c6_core::RouteTier;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, [a, b], [engineer, other]) = stage_in(true);
     sim.execute(ROME, order(city, a)).unwrap();
     let price = front(&sim, city).cost;
@@ -275,21 +276,21 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
     let mut player = w.player_mut(ROME).unwrap();
-    player.insert_tech(r.improvement(i.fort).prereq_tech.unwrap());
+    player.insert_tech(r.improvement(ImprovementKind::Fort).prereq_tech.unwrap());
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
         Command::Unit(UnitOrder::ImproveTile {
             builder: other,
-            improvement: i.fort,
+            improvement: ImprovementKind::Fort,
         }),
     )
     .unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let mut player = w.player_mut(ROME).unwrap();
-    player.insert_tech(i.steam_power);
-    player.strategic_stock_mut()[i.iron.index()] = 1;
-    player.strategic_stock_mut()[i.coal.index()] = 1;
+    player.insert_tech(c6_core::TechKind::SteamPower);
+    player.strategic_stock_mut()[ResourceKind::Iron.index()] = 1;
+    player.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
     w.edit_unit(other, |u| u.movement = c6_core::MovementPoints::ONE);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -303,7 +304,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
             .players()
             .get(ROME)
             .unwrap()
-            .strategic_amount(i.iron),
+            .strategic_amount(ResourceKind::Iron),
         0
     );
     assert_eq!(
@@ -311,7 +312,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
             .players()
             .get(ROME)
             .unwrap()
-            .strategic_amount(i.coal),
+            .strategic_amount(ResourceKind::Coal),
         0
     );
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
@@ -324,7 +325,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let mut sim = checkpoint(w.state());
     let board = sim.state().board();
     assert_eq!(board.improvement_owner(p), Some(CHINA));
-    assert_eq!(board.improvement(p), Some(i.fort));
+    assert_eq!(board.improvement(p), Some(ImprovementKind::Fort));
     assert!(board.is_improvement_pillaged(p) && board.is_route_pillaged(p));
     assert_eq!(board.route_tier(p), RouteTier::Railroad);
     assert_eq!(board.route(center), RouteTier::Industrial);
@@ -337,7 +338,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     w.player_mut(CHINA)
         .unwrap()
         .insert_tech(r.district(kind).prereq_tech.unwrap());
-    let unit = spawn_unit(&mut w, CHINA, i.military_engineer, p, None);
+    let unit = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, p, None);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, Command::Unit(UnitOrder::RepairRoute { unit }))
         .unwrap();
@@ -354,8 +355,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     sim.execute(ROME, charge(one)).unwrap();
     sim.execute(ROME, order(city, b)).unwrap();
     let [first, second] = [a, b].map(|item| site(sim.state(), item));
-    let (_, i) = stock_rules();
-    let backup = ProductionItem::Unit(i.scout);
+    let backup = ProductionItem::Unit(UnitKind::Scout);
     sim.execute(
         ROME,
         Command::City(CityOrder::QueueProduction { city, item: backup }),
@@ -367,7 +367,13 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     w.remove_unit(one);
     w.set_lowland(p, crate::state::climate::Lowland::OneMeter);
     w.set_lowland(q, crate::state::climate::Lowland::ThreeMeters);
-    crate::climate::consume(&mut w, ROME, i.coal, 768, crate::climate::Usage::Power);
+    crate::climate::consume(
+        &mut w,
+        ROME,
+        ResourceKind::Coal,
+        768,
+        crate::climate::Usage::Power,
+    );
     for phase in 1..=4 {
         w.set_turn(300 + phase);
         crate::climate::advance(&mut w, &mut Vec::new());
@@ -424,7 +430,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
 
 #[test]
 fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for d in r
         .districts
         .iter()

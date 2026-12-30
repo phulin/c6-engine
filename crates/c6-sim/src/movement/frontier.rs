@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn reverse_bounds_and_dial_match_dijkstra_arrival_cost_and_repeat_exactly() {
-        let (rules, ids) = stock_rules();
+        let rules = stock_rules();
         let actor = PlayerId::new(0);
         let mut counts = [0; 4];
         for seed in 1..=24 {
@@ -325,7 +325,9 @@ mod tests {
                     .map(|(p, _)| p)
                     .collect();
                 if seed > 12 && seed % 2 == 1 {
-                    w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+                    w.player_mut(actor)
+                        .unwrap()
+                        .insert_tech(c6_core::TechKind::Shipbuilding);
                 }
                 for p in plots {
                     if seed > 12 {
@@ -357,7 +359,11 @@ mod tests {
                 }
                 for &unit in &units {
                     w.edit_unit(unit, |u| {
-                        u.kind = if seed % 4 == 0 { ids.galley } else { ids.scout };
+                        u.kind = if seed % 4 == 0 {
+                            c6_core::UnitKind::Galley
+                        } else {
+                            c6_core::UnitKind::Scout
+                        };
                         if seed > 12 {
                             // A fractional fresh pool can still enter an
                             // expensive first hex. Test below one quarter too.

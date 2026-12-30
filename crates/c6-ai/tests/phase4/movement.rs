@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_sim::movement::{NavView, prepare_step, reachable_plots, route};
 use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
 fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_after_restore() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
@@ -12,7 +13,7 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let id = spawn(w, A, ids.horseman, 3);
+        let id = spawn(w, A, UnitKind::Horseman, 3);
         w.edit_unit(id, |u| {
             u.movement = MovementPoints::from_q8(4 * 256 + 1);
             u.movement_start = u.movement;
@@ -53,13 +54,12 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
 
 #[test]
 fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        let guard = spawn(w, A, ids.horseman, 5);
-        let charge = spawn(w, A, ids.builder, 5);
-        spawn(w, A, ids.settler, 6);
+        let guard = spawn(w, A, UnitKind::Horseman, 5);
+        let charge = spawn(w, A, UnitKind::Builder, 5);
+        spawn(w, A, UnitKind::Settler, 6);
         (guard, charge)
     });
     sim.execute(
@@ -111,7 +111,7 @@ fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
 
 #[test]
 fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (engineer, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 17);
@@ -119,16 +119,20 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
             w.set_terrain(plot(x), Terrain::Mountain, false);
             w.claim_plot_for_city(home, plot(x));
         }
-        w.set_improvement(plot(6), ids.mountain_tunnel);
+        w.set_improvement(plot(6), ImprovementKind::MountainTunnel);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.improvement(ids.mountain_tunnel).prereq_tech.unwrap());
+        p.insert_tech(
+            r.improvement(ImprovementKind::MountainTunnel)
+                .prereq_tech
+                .unwrap(),
+        );
 
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(7).index());
         });
         (
-            spawn(w, A, ids.military_engineer, 2),
-            spawn(w, A, ids.warrior, 2),
+            spawn(w, A, UnitKind::MilitaryEngineer, 2),
+            spawn(w, A, UnitKind::Warrior, 2),
         )
     });
     let order = Command::Movement(MovementOrder::CrossTunnel { unit, to: plot(7) });
@@ -154,7 +158,7 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
 
 #[test]
 fn canals_bridges_and_hostile_units_change_directed_steps() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (ship, unit, canal, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let foreign = found(w, B, 16);
@@ -181,12 +185,12 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
         w.claim_plot_for_city(city, plot(10));
         w.complete_wonder(bridge, city, plot(10));
         w.claim_plot_for_city(foreign, plot(11));
-        w.set_improvement(plot(11), ids.fort);
+        w.set_improvement(plot(11), ImprovementKind::Fort);
         (
-            spawn(w, A, ids.galley, 4),
-            spawn(w, A, ids.warrior, 9),
+            spawn(w, A, UnitKind::Galley, 4),
+            spawn(w, A, UnitKind::Warrior, 9),
             w.state().board().district(plot(5)).unwrap(),
-            spawn(w, B, ids.warrior, 11),
+            spawn(w, B, UnitKind::Warrior, 11),
         )
     });
     assert!(prepare_step(sim.world(), A, ship, plot(5)).is_ok());
@@ -271,17 +275,16 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
 
 #[test]
 fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
-    let (_, ids) = stock_rules();
     let (sim, (builder, warrior, barb)) =
         scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
-            w.player_mut(A).unwrap().insert_tech(ids.sailing);
-            w.player_mut(B).unwrap().insert_tech(ids.shipbuilding);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
+            w.player_mut(B).unwrap().insert_tech(TechKind::Shipbuilding);
             w.set_terrain(plot(4), Terrain::Coast, false);
             w.set_terrain(plot(14), Terrain::Coast, false);
             (
-                spawn(w, A, ids.builder, 3),
-                spawn(w, A, ids.warrior, 3),
-                spawn(w, B, ids.warrior, 13),
+                spawn(w, A, UnitKind::Builder, 3),
+                spawn(w, A, UnitKind::Warrior, 3),
+                spawn(w, B, UnitKind::Warrior, 13),
             )
         });
     for (unit, actor, x, allowed) in [
@@ -306,13 +309,13 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
 
 #[test]
 fn embarked_technology_bonuses_change_both_refill_and_search() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-        let unit = spawn(w, A, ids.warrior, 3);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+        let unit = spawn(w, A, UnitKind::Warrior, 3);
         w.edit_unit(unit, |u| {
             u.embarked = true;
             u.movement = MovementPoints::ZERO;
@@ -350,25 +353,24 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
 
 #[test]
 fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
-    let (_, ids) = stock_rules();
     for entering in [true, false] {
         for active in [true, false] {
             let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
                 let city = found(w, A, 2);
                 w.claim_plot_for_city(city, plot(5));
                 w.set_terrain(plot(5), Terrain::Coast, false);
-                w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+                w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
                 economy::complete_item(
                     w,
                     city,
                     c6_sim::state::ProductionItem::District {
-                        kind: ids.harbor,
+                        kind: c6_core::DistrictKind::Harbor,
                         plot: plot(5),
                     },
                 );
                 let district = w.state().board().district(plot(5)).unwrap();
                 w.edit_district(district, |d| d.pillaged = !active);
-                let unit = spawn(w, A, ids.warrior, if entering { 4 } else { 5 });
+                let unit = spawn(w, A, UnitKind::Warrior, if entering { 4 } else { 5 });
                 w.edit_unit(unit, |u| u.embarked = !entering);
                 unit
             });
@@ -386,12 +388,11 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
 
 #[test]
 fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 20);
         w.set_river(plot(4), c6_core::Direction::East);
-        spawn(w, A, ids.horseman, 4)
+        spawn(w, A, UnitKind::Horseman, 4)
     });
     sim.execute(
         A,
@@ -406,7 +407,7 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
 
 #[test]
 fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_owner_only() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A)
             .unwrap()
@@ -415,8 +416,8 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
         found(w, B, 20);
         w.set_war(A, B, true);
         w.set_terrain(plot(11), Terrain::Coast, false);
-        let guard = spawn(w, A, i.warrior, 9);
-        let worker = spawn(w, B, i.builder, 10);
+        let guard = spawn(w, A, UnitKind::Warrior, 9);
+        let worker = spawn(w, B, UnitKind::Builder, 10);
         w.edit_unit(worker, |u| u.charges = 1);
         (guard, worker)
     });
@@ -451,7 +452,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.player_mut(B).unwrap().insert_tech(i.sailing);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Sailing);
         w.player_mut(B).unwrap().insert_tech(r.ocean_tech.unwrap());
     }
     let mut game =
@@ -487,7 +488,6 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
 #[test]
 fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_after_upgrade() {
     use c6_sim::DiplomacyOrder;
-    let (_, i) = stock_rules();
     let (mut sim, old) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -498,11 +498,11 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             w.add_envoys(A, C, 3);
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(100000);
-            p.insert_tech(i.iron_working);
-            p.strategic_stock_mut()[i.iron.index()] = 20;
-            w.player_mut(C).unwrap().insert_tech(i.shipbuilding);
+            p.insert_tech(TechKind::IronWorking);
+            p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
+            w.player_mut(C).unwrap().insert_tech(TechKind::Shipbuilding);
             w.set_terrain(plot(18), Terrain::Coast, false);
-            let id = spawn(w, C, i.warrior, 18);
+            let id = spawn(w, C, UnitKind::Warrior, 18);
             w.edit_unit(id, |u| u.embarked = true);
             id
         },
@@ -548,16 +548,16 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
 
 #[test]
 fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-        [ids.great_admiral, ids.galley, ids.builder].map(|kind| {
-            let id = spawn(w, A, kind, if kind == ids.builder { 5 } else { 3 });
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+        [UnitKind::GreatAdmiral, UnitKind::Galley, UnitKind::Builder].map(|kind| {
+            let id = spawn(w, A, kind, if kind == UnitKind::Builder { 5 } else { 3 });
             w.edit_unit(id, |u| {
-                u.embarked = kind == ids.builder;
+                u.embarked = kind == UnitKind::Builder;
                 u.movement = MovementPoints::ZERO;
             });
             id
@@ -572,7 +572,7 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
                 .world_mut(&mut context)
                 .player_mut(A)
                 .unwrap()
-                .insert_tech(ids.mathematics);
+                .insert_tech(TechKind::Mathematics);
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         for (id, mp) in units.into_iter().zip(moves) {

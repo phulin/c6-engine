@@ -4,7 +4,7 @@ use c6_core::{EntityId, PlayerId, RouteTier};
 
 #[test]
 fn attack_reach_equals_full_reach_filtered_after_search() {
-    let (rules, ids) = c6_rules::stock_rules();
+    let rules = c6_rules::stock_rules();
     let actor = PlayerId::new(0);
     let mut paths = PathScratch::default();
     for seed in 1..=12 {
@@ -46,7 +46,7 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
         let mut nav = Navigation::default();
         for mp in [256, 257, 512, 768, 1024] {
             w.edit_unit(id, |u| {
-                u.kind = ids.scout;
+                u.kind = c6_core::UnitKind::Scout;
                 u.movement = Mp::from_q8(mp);
                 u.movement_start = Mp::from_q8(768);
             });

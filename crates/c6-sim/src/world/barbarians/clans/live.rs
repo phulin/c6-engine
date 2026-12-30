@@ -1,12 +1,13 @@
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind};
+use c6_core::ResourceKind;
 use c6_core::{BitMask128, EntityId, PlayerId, PlotId, TribeId, UnitKind};
 use c6_rules::{
-    CompiledRules, Feature, StockIds, Terrain,
+    CompiledRules, Feature, Terrain,
     barbarians::{ClanKind, RecruitTag, TribeKind, TribeName},
 };
 
-fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 7] {
+fn weights(r: &CompiledRules, s: &GameState, p: PlotId) -> [u32; 7] {
     let b = s.board();
     let mut hills = 0u32;
     let (mut woods, mut jungle, mut desert, mut horses, mut ivory) =
@@ -15,7 +16,7 @@ fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 
         if b.owner(q).is_some() {
             continue;
         }
-        horses |= b.resource(q) == Some(ids.horses);
+        horses |= b.resource(q) == Some(ResourceKind::Horses);
         ivory |= b.resource(q).is_some() && b.resource(q) == r.clans.ivory;
         if d <= 1 {
             woods |= b.feature(q) == Feature::Woods;
@@ -49,13 +50,12 @@ fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 
 }
 
 pub(in crate::world::barbarians) fn choose_name(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     p: PlotId,
 ) -> Option<TribeName> {
     let r = w.rules();
     use super::super::recruitment::name_tribe;
-    let mut weights = weights(r, ids, w.state(), p);
+    let mut weights = weights(r, w.state(), p);
     // XP2 probes FindTribeOfType before checking priority, then draws
     // again from the winning type. Even ineligible probes consume RNG.
     for (kind, weight) in ClanKind::ORDER.into_iter().zip(&mut weights) {
@@ -259,14 +259,14 @@ mod tests {
 
     #[test]
     fn range_one_includes_the_camp_and_exhausted_names_do_not_duplicate() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_terrain(CAMP, Terrain::Plains, true);
         w.set_feature(CAMP, Feature::Woods);
-        w.set_resource(PlotId::new(108), i.horses);
-        assert_eq!(weights(r, i, w.state(), CAMP), [1, 1, 1, 0, 0, 0, 0]);
+        w.set_resource(PlotId::new(108), ResourceKind::Horses);
+        assert_eq!(weights(r, w.state(), CAMP), [1, 1, 1, 0, 0, 0, 0]);
         w.set_clan_claim_counter(0);
         let kind = TribeKind::Clan(ClanKind::Open);
         for number in 1..=6 {
@@ -275,21 +275,21 @@ mod tests {
             w.start_tribe(p, TribeName { kind, number }).unwrap();
         }
         let calls = w.gameplay_rng().call_count();
-        let chosen = choose_name(i, &mut w, CAMP).unwrap();
+        let chosen = choose_name(&mut w, CAMP).unwrap();
         assert_ne!(chosen.kind, kind);
         assert_eq!(w.gameplay_rng().call_count() - calls, 8);
     }
 
     #[test]
     fn coastal_threshold_and_independent_weights() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_terrain(PlotId::new(104), Terrain::Desert, false);
-        w.set_resource(PlotId::new(108), i.horses);
+        w.set_resource(PlotId::new(108), ResourceKind::Horses);
         w.set_feature(PlotId::new(106), Feature::Woods);
-        assert_eq!(weights(r, i, w.state(), CAMP), [1, 1, 0, 5, 0, 5, 0]);
+        assert_eq!(weights(r, w.state(), CAMP), [1, 1, 0, 5, 0, 5, 0]);
         w.set_feature(PlotId::new(106), Feature::Rainforest);
         w.set_resource(PlotId::new(107), r.clans.ivory.unwrap());
         w.set_terrain(PlotId::new(125), Terrain::Coast, false);
@@ -297,14 +297,14 @@ mod tests {
         for q in 126..=133 {
             w.set_terrain(PlotId::new(q), Terrain::Coast, false);
         }
-        assert_eq!(weights(r, i, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 0]);
+        assert_eq!(weights(r, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 0]);
         w.set_terrain(PlotId::new(134), Terrain::Coast, false);
-        assert_eq!(weights(r, i, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 3]);
+        assert_eq!(weights(r, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 3]);
     }
 
     #[test]
     fn setup_through_conversion_with_private_research_and_claims() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -318,20 +318,25 @@ mod tests {
         assert!(!reserved.iter().any(|e| active.contains(&e.0)));
         w.player_mut(PlayerId::new(1))
             .unwrap()
-            .trigger_boost(Reward::Eureka(i.archery));
+            .trigger_boost(Reward::Eureka(c6_core::TechKind::Archery));
         let calls = w.gameplay_rng().call_count();
         run(&mut s, 1);
         let t = &s.tribes()[0];
         assert_eq!(t.name.kind, TribeKind::Clan(ClanKind::Open));
-        assert_eq!(s.units().get(t.defender).unwrap().kind, i.spearman);
+        assert_eq!(s.units().get(t.defender).unwrap().kind, UnitKind::Spearman);
         assert_eq!(s.rng().gameplay.call_count() - calls, 12);
         let clan = t.clan.unwrap();
-        assert!(clan.stolen.contains(i.archery.index()));
+        assert!(clan.stolen.contains(c6_core::TechKind::Archery.index()));
         assert!((15..=24).contains(&clan.steal_cooldown));
-        assert!(!s.players().get(BARB).unwrap().has_tech(i.archery));
+        assert!(
+            !s.players()
+                .get(BARB)
+                .unwrap()
+                .has_tech(c6_core::TechKind::Archery)
+        );
         assert_eq!(
             best(r, &s, BARB, TribeId::new(0), RecruitTag::Ranged),
-            Some(i.archer)
+            Some(UnitKind::Archer)
         );
         run(&mut s, 3);
         assert_eq!(s.clan_claim_counter(), Some(4));
@@ -344,7 +349,6 @@ mod tests {
         for turn in 6..=250 {
             s.world_mut(&mut context).set_turn(turn);
             world::barbarians::activate(
-                i,
                 &mut s.world_with_rules(r, &mut context),
                 BARB,
                 &mut vec![],
@@ -361,13 +365,12 @@ mod tests {
             .get(s.city_at_plot(CAMP).unwrap().1.owner)
             .unwrap();
         assert_eq!(p.city_state, Some(reserved[0].0));
-        assert!(p.highest_ranged_strength >= r.unit(i.archer).ranged);
-        assert!(!p.has_tech(i.archery));
+        assert!(p.highest_ranged_strength >= r.unit(UnitKind::Archer).ranged);
+        assert!(!p.has_tech(c6_core::TechKind::Archery));
     }
 
     #[test]
     fn private_repeats_reset_theft_timer_until_shared_research_catches_up() {
-        let (_, i) = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -386,18 +389,20 @@ mod tests {
         assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, -1);
         w.player_mut(major)
             .unwrap()
-            .trigger_boost(Reward::Eureka(i.masonry));
+            .trigger_boost(Reward::Eureka(c6_core::TechKind::Masonry));
         for _ in 0..2 {
             steal(&mut w, BARB, id);
             let t = &w.state().tribes()[0];
-            assert_eq!(t.theft_order, [i.masonry]);
+            assert_eq!(t.theft_order, [c6_core::TechKind::Masonry]);
             let timer = t.clan.unwrap().steal_cooldown;
             assert!((15..=24).contains(&timer));
             for _ in 1..timer {
                 steal(&mut w, BARB, id);
             }
         }
-        w.player_mut(major).unwrap().insert_tech(i.masonry);
+        w.player_mut(major)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Masonry);
         world::barbarians::activate_research(&mut w, BARB);
         let calls = w.gameplay_rng().call_count();
         steal(&mut w, BARB, id);
@@ -405,9 +410,12 @@ mod tests {
         assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, 0);
         w.player_mut(major)
             .unwrap()
-            .trigger_boost(Reward::Eureka(i.currency));
+            .trigger_boost(Reward::Eureka(c6_core::TechKind::Currency));
         steal(&mut w, BARB, id);
-        assert_eq!(w.state().tribes()[0].theft_order, [i.masonry, i.currency]);
+        assert_eq!(
+            w.state().tribes()[0].theft_order,
+            [c6_core::TechKind::Masonry, c6_core::TechKind::Currency]
+        );
     }
 
     #[test]

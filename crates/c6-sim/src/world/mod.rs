@@ -47,7 +47,7 @@ pub struct MapOptions {
 
 use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
+use c6_rules::{CompiledRules, Feature, Terrain};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.
@@ -145,52 +145,40 @@ impl Default for MatchConfig {
     }
 }
 
-pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> GameState {
-    generate_with_leaders(rules, ids, cfg, &[])
+pub fn generate_game(rules: &CompiledRules, cfg: MatchConfig) -> GameState {
+    generate_with_leaders(rules, cfg, &[])
 }
 
 pub fn generate_with_leaders(
     rules: &CompiledRules,
-    ids: StockIds,
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
 ) -> GameState {
-    generate_with_roster(rules, ids, cfg, leaders, CityStateSelection::default())
+    generate_with_roster(rules, cfg, leaders, CityStateSelection::default())
         .expect("default city-state selection")
 }
 
 pub fn generate_with_roster(
     rules: &CompiledRules,
-    ids: StockIds,
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
     minors: CityStateSelection<'_>,
 ) -> Result<GameState, CityStateSelectionError> {
-    generate_with_options(rules, ids, cfg, leaders, minors, MapOptions::default())
+    generate_with_options(rules, cfg, leaders, minors, MapOptions::default())
 }
 
 pub fn generate_with_options(
     rules: &CompiledRules,
-    ids: StockIds,
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
     minors: CityStateSelection<'_>,
     options: MapOptions,
 ) -> Result<GameState, CityStateSelectionError> {
-    generate_at_speed(
-        rules,
-        ids,
-        cfg,
-        leaders,
-        minors,
-        options,
-        Default::default(),
-    )
+    generate_at_speed(rules, cfg, leaders, minors, options, Default::default())
 }
 
 pub fn generate_at_speed(
     rules: &CompiledRules,
-    ids: StockIds,
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
     minors: CityStateSelection<'_>,
@@ -199,7 +187,6 @@ pub fn generate_at_speed(
 ) -> Result<GameState, CityStateSelectionError> {
     generate_seats(
         rules,
-        ids,
         cfg,
         StockSetup {
             leaders,
@@ -237,7 +224,6 @@ pub(crate) fn resolve_minors(
 
 pub(crate) fn generate_seats(
     rules: &CompiledRules,
-    ids: StockIds,
     cfg: MatchConfig,
     setup: StockSetup<'_>,
 ) -> Result<GameState, CityStateSelectionError> {
@@ -412,7 +398,6 @@ pub(crate) fn generate_seats(
     let mut candidates = Vec::new();
     let start_plots = if let Some(stock) = stock {
         starts::place(
-            ids,
             &mut world,
             stock,
             cfg.major_players.into(),
@@ -466,7 +451,7 @@ pub(crate) fn generate_seats(
     }) {
         geography::assign(&mut world, stock);
     }
-    populate(ids, &mut world, cfg, setup, &roster, &start_plots);
+    populate(&mut world, cfg, setup, &roster, &start_plots);
 
     // Tribal Villages.
     if cfg.tribal_villages && stock.is_some() {
@@ -492,7 +477,6 @@ pub(crate) fn generate_seats(
 }
 
 fn populate(
-    ids: StockIds,
     world: &mut crate::WorldMut<'_>,
     cfg: MatchConfig,
     setup: StockSetup<'_>,
@@ -501,7 +485,7 @@ fn populate(
 ) {
     let rules = world.rules();
     let plot_count = world.state().board().plot_count();
-    opening::participants(ids, world, setup, cfg.major_players, roster, start_plots);
+    opening::participants(world, setup, cfg.major_players, roster, start_plots);
 
     // The first camp draw belongs to the first barbarian activation.
     if cfg.barbarians {
@@ -536,7 +520,6 @@ fn populate(
 #[cfg(feature = "native-replay")]
 pub(crate) fn populate_recording(
     rules: &CompiledRules,
-    ids: StockIds,
     state: &mut GameState,
     cfg: MatchConfig,
     setup: StockSetup<'_>,
@@ -557,7 +540,7 @@ pub(crate) fn populate_recording(
     world.edit_climate(|c| c.map_size = cfg.profile.stock_selection().map(|(size, _)| size));
     world.recompute_fresh_water();
     coast::mark_lowlands(&mut world);
-    populate(ids, &mut world, cfg, setup, &roster, starts);
+    populate(&mut world, cfg, setup, &roster, starts);
     Ok(())
 }
 

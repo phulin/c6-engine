@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn passage(w: &mut WorldMut<'_>, end: u32) {
@@ -7,13 +8,13 @@ fn passage(w: &mut WorldMut<'_>, end: u32) {
         w.set_terrain(plot(x), Terrain::Mountain, false);
     }
     for x in [3, end - 1] {
-        w.set_improvement(plot(x), stock_rules().1.mountain_tunnel);
+        w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
     }
 }
 fn reveal(w: &mut WorldMut<'_>, end: u32) {
     for x in 2..=end {
         let p = plot(x);
-        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), A, p);
+        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), A, p);
         w.remember_plot(A, p, m);
     }
 }
@@ -23,7 +24,6 @@ fn cross(unit: UnitId, to: u32) -> Command {
 
 #[test]
 fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
-    let (_, ids) = stock_rules();
     for (rough, city, route, cost) in [
         (false, false, RouteTier::None, Mp::from_whole(3)),
         (true, false, RouteTier::None, Mp::from_whole(5)),
@@ -48,7 +48,7 @@ fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
                 }
             }
             reveal(w, 10);
-            spawn(w, A, ids.warrior, 2)
+            spawn(w, A, UnitKind::Warrior, 2)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.can_cross_tunnel(u, plot(10)));
@@ -79,7 +79,7 @@ fn fresh_minimum_does_not_apply_to_partial_movement_and_rail_allows_long_jumps()
                     w.set_route(plot(x), RouteTier::Railroad);
                 }
             }
-            let u = spawn(w, A, stock_rules().1.scout, 2);
+            let u = spawn(w, A, UnitKind::Scout, 2);
             w.edit_unit(u, |u| {
                 u.has_moved = true;
                 u.movement = Mp::QUARTER;
@@ -106,10 +106,10 @@ fn a_shared_tunnel_cannot_bypass_adjacent_terrain() {
         found(w, A, 0);
         found(w, B, 21);
         w.set_terrain(mountain, Terrain::Mountain, false);
-        w.set_improvement(mountain, stock_rules().1.mountain_tunnel);
+        w.set_improvement(mountain, ImprovementKind::MountainTunnel);
         w.set_terrain(plot(3), Terrain::Grassland, true);
         w.set_feature(plot(3), Feature::Woods);
-        spawn(w, A, stock_rules().1.scout, 2)
+        spawn(w, A, UnitKind::Scout, 2)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.distance(plot(2), plot(27)), 1);
@@ -141,7 +141,7 @@ fn pillage_closes_a_tunnel_exit_in_fog() {
         passage(w, 12);
         reveal(w, 12);
         w.set_improvement_pillaged(plot(11), true);
-        spawn(w, A, stock_rules().1.warrior, 2)
+        spawn(w, A, UnitKind::Warrior, 2)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.is_visible(plot(11)));
@@ -165,8 +165,8 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
             w.set_route(plot(x), RouteTier::Railroad);
         }
         reveal(w, 11);
-        spawn(w, A, stock_rules().1.warrior, 10);
-        spawn(w, A, stock_rules().1.warrior, 2)
+        spawn(w, A, UnitKind::Warrior, 10);
+        spawn(w, A, UnitKind::Warrior, 2)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.can_cross_tunnel(u, plot(10)));
@@ -189,7 +189,6 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
 
 #[test]
 fn tunnel_built_after_exploration_opens_a_fogged_exit_without_reporting_the_rail() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         found(w, A, 0);
@@ -197,16 +196,16 @@ fn tunnel_built_after_exploration_opens_a_fogged_exit_without_reporting_the_rail
         for x in 3..12 {
             w.set_terrain(plot(x), Terrain::Mountain, false);
         }
-        w.set_improvement(plot(3), i.mountain_tunnel);
+        w.set_improvement(plot(3), ImprovementKind::MountainTunnel);
         reveal(w, 12);
         w.set_route(plot(11), RouteTier::Railroad);
-        w.set_improvement(plot(11), i.mountain_tunnel);
-        spawn(w, A, i.warrior, 2)
+        w.set_improvement(plot(11), ImprovementKind::MountainTunnel);
+        spawn(w, A, UnitKind::Warrior, 2)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.is_visible(plot(11)));
     let exit = v.remembered_plot(plot(11)).unwrap();
-    assert_eq!(exit.improvement, i.mountain_tunnel);
+    assert_eq!(exit.improvement, ImprovementKind::MountainTunnel);
     assert_eq!(exit.route, RouteTier::None);
     assert!(v.can_cross_tunnel(unit, plot(12)));
     assert!(v.spatial_queries().route(unit, plot(12)).unwrap()[0].tunnel);

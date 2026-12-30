@@ -1,17 +1,18 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_core::{Direction, RouteTier};
 use c6_rules::Feature;
 use c6_sim::state::ProductionItem;
 
 fn setup(w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let leader = r.leader(Some(Leader::Trajan)).unwrap();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(Leader::Trajan));
     p.unique_units_mut()
-        .insert(leader.unit(ids.swordsman).index());
+        .insert(leader.unit(UnitKind::Swordsman).index());
     p.unique_districts_mut()
-        .insert(leader.district(ids.aqueduct).index());
+        .insert(leader.district(DistrictKind::Aqueduct).index());
     w.player_mut(B)
         .unwrap()
         .set_leader(Some(Leader::QinShiHuang));
@@ -24,7 +25,6 @@ fn setup(w: &mut WorldMut<'_>) {
 
 #[test]
 fn duel_opening_grants_monument_palace_and_post_before_first_production() {
-    let (_, ids) = stock_rules();
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -58,21 +58,21 @@ fn duel_opening_grants_monument_palace_and_post_before_first_production() {
     );
     let id = s.players().get(A).unwrap().capital;
     let city = s.cities().get(id).unwrap();
-    assert!(city.has_operating_building(ids.palace));
-    assert!(city.has_operating_building(ids.monument));
+    assert!(city.has_operating_building(BuildingKind::Palace));
+    assert!(city.has_operating_building(BuildingKind::Monument));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.observed_trading_post(id));
     assert!(
         !view
             .producible_items(id)
-            .contains(&ProductionItem::Building(ids.monument))
+            .contains(&ProductionItem::Building(BuildingKind::Monument))
     );
     let culture = view.city_yields(id).culture;
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     state
         .world_mut(&mut context)
-        .pillage_building(id, ids.monument);
+        .pillage_building(id, BuildingKind::Monument);
     let other = Simulator::from_snapshot(state);
     // README seats default to computer Prince. The full-loyalty Monument
     // contributes two Culture before the +8% local handicap modifier.
@@ -98,10 +98,9 @@ fn founding_uses_trade_range_and_refuels_at_intermediate_posts() {
             (capital, found(w, A, last))
         });
         let s = sim.state();
-        let (_, ids) = stock_rules();
         let target_city = s.cities().get(target).unwrap();
-        assert!(target_city.has_building(ids.monument));
-        assert!(!target_city.has_building(ids.palace));
+        assert!(target_city.has_building(BuildingKind::Monument));
+        assert!(!target_city.has_building(BuildingKind::Palace));
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(view.observed_trading_post(target));
         assert_eq!(s.board().route(plot(6)) == RouteTier::Ancient, connect);
@@ -121,7 +120,7 @@ fn founding_uses_trade_range_and_refuels_at_intermediate_posts() {
 
 #[test]
 fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (capital, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         setup(w);
         let capital = found(w, A, 2);
@@ -130,13 +129,13 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
             w,
             city,
             ProductionItem::District {
-                kind: ids.aqueduct,
+                kind: DistrictKind::Aqueduct,
                 plot: plot(10),
             },
         );
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (capital, city, spawn(w, A, ids.warrior, 8))
+        (capital, city, spawn(w, A, UnitKind::Warrior, 8))
     });
     attack(&mut sim, unit, 9);
     sim.execute(
@@ -152,7 +151,7 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
     let bath = r
         .leader(Some(Leader::Trajan))
         .unwrap()
-        .district(ids.aqueduct);
+        .district(DistrictKind::Aqueduct);
     assert_eq!(
         s.districts()
             .get(s.board().district(plot(10)).unwrap())
@@ -175,11 +174,11 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
 
 #[test]
 fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let bath = r
         .leader(Some(Leader::Trajan))
         .unwrap()
-        .district(ids.aqueduct);
+        .district(DistrictKind::Aqueduct);
     let def = r.district(bath);
     assert_eq!(
         (def.cost, def.maintenance, def.engineer_charge_percent),
@@ -205,8 +204,10 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
                 plot: plot(4),
             };
             assert!(economy::can_produce(r, w.state(), city, site(bath)).is_err());
-            w.player_mut(A).unwrap().insert_tech(ids.engineering);
-            assert!(economy::can_produce(r, w.state(), city, site(ids.aqueduct)).is_err());
+            w.player_mut(A).unwrap().insert_tech(TechKind::Engineering);
+            assert!(
+                economy::can_produce(r, w.state(), city, site(DistrictKind::Aqueduct)).is_err()
+            );
             economy::can_produce(r, w.state(), city, site(bath)).unwrap();
             let housing = |s: &GameState| economy::city_housing(r, s, city);
             let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
@@ -234,8 +235,11 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
 
 #[test]
 fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_iron() {
-    let (r, ids) = stock_rules();
-    let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(ids.swordsman);
+    let r = stock_rules();
+    let legion = r
+        .leader(Some(Leader::Trajan))
+        .unwrap()
+        .unit(UnitKind::Swordsman);
     let def = r.unit(legion);
     assert_eq!(
         (def.cost, def.melee, def.base_movement, def.maintenance),
@@ -247,23 +251,26 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         setup(w);
         found(w, A, 2);
         found(w, B, 17);
-        let old = spawn(w, A, ids.warrior, 3);
+        let old = spawn(w, A, UnitKind::Warrior, 3);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(26000);
-        p.strategic_stock_mut()[ids.iron.index()] = 10;
+        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.iron_working);
-        p.strategic_stock_mut()[ids.iron.index()] = 9;
+        p.insert_tech(TechKind::IronWorking);
+        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 9;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.iron.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
         old
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: old }))
         .unwrap();
     let player = sim.state().players().get(A).unwrap();
     assert_eq!(
-        (player.gold, player.strategic_stock[ids.iron.index()]),
+        (
+            player.gold,
+            player.strategic_stock[ResourceKind::Iron.index()]
+        ),
         (11000, 0)
     );
     let soldier = player.units[0];
@@ -273,7 +280,9 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
-    w.player_mut(A).unwrap().insert_tech(ids.apprenticeship);
+    w.player_mut(A)
+        .unwrap()
+        .insert_tech(TechKind::Apprenticeship);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let fort = r

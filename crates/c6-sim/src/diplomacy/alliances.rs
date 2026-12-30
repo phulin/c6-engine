@@ -8,7 +8,7 @@ use crate::{
     progression,
 };
 use c6_core::PlayerId;
-use c6_rules::{Alliance, Channel, CompiledRules, StockIds, TargetKind};
+use c6_rules::{Alliance, Channel, CompiledRules, TargetKind};
 
 pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     s.trade_routes().iter().any(|(_, route)| {
@@ -50,7 +50,7 @@ pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: Pla
     points
 }
 
-pub(super) fn check_chemistry(ids: StockIds, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+pub(super) fn check_chemistry(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     for id in [a, b] {
         if w.state().living_allies(id).any(|(other, _)| {
             w.state()
@@ -59,7 +59,7 @@ pub(super) fn check_chemistry(ids: StockIds, w: &mut WorldMut<'_>, a: PlayerId, 
                 .alliance_level(w.state().game_speed())
                 >= 2
         }) {
-            progression::boost_tech(w, id, ids.chemistry);
+            progression::boost_tech(w, id, c6_core::TechKind::Chemistry);
         }
     }
 }
@@ -116,7 +116,7 @@ fn living_pair(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 /// DiplomaticRelations first awards every living pair, then checks
 /// declarations in seat order. A level gained on the expiration sweep
 /// can still grant Chemistry or exchange maps before access closes.
-pub(super) fn advance(ids: StockIds, w: &mut WorldMut<'_>, events: &mut Vec<crate::GameEvent>) {
+pub(super) fn advance(w: &mut WorldMut<'_>, events: &mut Vec<crate::GameEvent>) {
     let rules = w.rules();
     let s = w.state();
     let mut treaties: Vec<_> = s
@@ -156,7 +156,7 @@ pub(super) fn advance(ids: StockIds, w: &mut WorldMut<'_>, events: &mut Vec<crat
                 power.resolve(w);
             }
             crate::visibility::grant_pair(w, a, b, shared);
-            check_chemistry(ids, w, a, b);
+            check_chemistry(w, a, b);
         }
     }
     let turn = w.state().turn();

@@ -2,6 +2,7 @@
 //! The Roman approach borders both batteries, its support only the fort.
 use super::*;
 use c6_core::DistrictId;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::Leader;
 use c6_sim::combat::{self, strikes::Site};
 use c6_sim::state::ProductionItem::{self, Building, District, RepairBuilding, RepairDistrict};
@@ -25,7 +26,7 @@ fn stage<T>(
     tiers: usize,
     setup: impl FnOnce(&mut WorldMut<'_>, &Front) -> T,
 ) -> (Simulator, Front, T) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -36,9 +37,9 @@ fn stage<T>(
     for owner in [A, B, C, PlayerId::new(3)] {
         let units = w.state().players().get(owner).unwrap().units.clone();
         for id in units {
-            if w.state().units().get(id).unwrap().kind == i.settler {
+            if w.state().units().get(id).unwrap().kind == UnitKind::Settler {
                 let p = lifecycle::can_found_city(r, w.state(), owner, id).unwrap();
-                lifecycle::apply_found_city(i, &mut w, owner, id, p, String::new());
+                lifecycle::apply_found_city(&mut w, owner, id, p, String::new());
             } else if owner == A || owner == B {
                 w.remove_unit(id);
             }
@@ -64,8 +65,14 @@ fn stage<T>(
         })
         .unwrap();
     w.transfer_territory(city, target);
-    let walls = [i.ancient_walls, i.medieval_walls, i.renaissance_walls];
-    w.player_mut(B).unwrap().insert_tech(i.bronze_working);
+    let walls = [
+        BuildingKind::AncientWalls,
+        BuildingKind::MedievalWalls,
+        BuildingKind::RenaissanceWalls,
+    ];
+    w.player_mut(B)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::BronzeWorking);
     for wall in walls {
         w.player_mut(B)
             .unwrap()
@@ -76,7 +83,7 @@ fn stage<T>(
         &mut w,
         city,
         District {
-            kind: i.encampment,
+            kind: c6_core::DistrictKind::Encampment,
             plot: target,
         },
     );
@@ -113,16 +120,15 @@ fn melee(attacker: UnitId, plot: PlotId) -> Command {
 
 #[test]
 fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
-    let (_, i) = stock_rules();
     for (tiers, kind, bypass, pct) in [
-        (1, i.battering_ram, false, 100),
-        (2, i.battering_ram, false, 15),
-        (2, i.siege_tower, true, 15),
-        (3, i.siege_tower, false, 15),
+        (1, UnitKind::BatteringRam, false, 100),
+        (2, UnitKind::BatteringRam, false, 15),
+        (2, UnitKind::SiegeTower, true, 15),
+        (3, UnitKind::SiegeTower, false, 15),
     ] {
         let (mut sim, f, unit) = stage(tiers, |w, f| {
             spawn_at(w, A, kind, f.support);
-            spawn_at(w, A, i.spearman, f.approach)
+            spawn_at(w, A, UnitKind::Spearman, f.approach)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let center = sim.state().cities().get(f.city).unwrap().plot;
@@ -132,7 +138,7 @@ fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
             assert_eq!(site.support.ram, tiers == 1);
             assert_eq!(site.support.tower, tiers <= 2);
             assert_eq!(
-                site.support.allows(stock_rules().0.unit(kind).flags),
+                site.support.allows(stock_rules().unit(kind).flags),
                 bypass || pct == 100
             );
         }
@@ -192,10 +198,9 @@ fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
 
 #[test]
 fn qin_can_spend_each_battery_once_across_a_restart() {
-    let (_, i) = stock_rules();
     let (mut sim, f, target) = stage(2, |w, f| {
         w.set_active_player(B);
-        spawn_at(w, A, i.swordsman, f.approach)
+        spawn_at(w, A, UnitKind::Swordsman, f.approach)
     });
     let city = Command::Combat(CombatOrder::CityStrike {
         city: f.city,
@@ -226,16 +231,16 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
 
 #[test]
 fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildings() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, f, (unit, guard)) = stage(2, |w, f| {
-        economy::complete_item(w, f.city, Building(i.barracks));
+        economy::complete_item(w, f.city, Building(BuildingKind::Barracks));
         w.edit_district(f.fort, |d| {
             d.hp = 1;
             d.outer_hp = 0;
         });
         (
-            spawn_at(w, A, i.musketman, f.approach),
-            spawn_at(w, B, i.warrior, f.target),
+            spawn_at(w, A, UnitKind::Musketman, f.approach),
+            spawn_at(w, B, UnitKind::Warrior, f.target),
         )
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -257,7 +262,9 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     assert!(d.pillaged && d.hp == 0 && d.last_damage_turn == Some(s.turn()));
     let c = s.cities().get(f.city).unwrap();
     assert_eq!((c.owner, c.outer_hp), (B, 200));
-    assert!(c.has_building(i.barracks) && !c.has_operating_building(i.barracks));
+    assert!(
+        c.has_building(BuildingKind::Barracks) && !c.has_operating_building(BuildingKind::Barracks)
+    );
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -277,7 +284,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
             .kind,
     );
     assert!(sim.validate(B, &order(walls)).is_err());
-    for item in [repair, RepairBuilding(i.barracks), walls] {
+    for item in [repair, RepairBuilding(BuildingKind::Barracks), walls] {
         sim.execute(B, order(item)).unwrap();
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
@@ -299,17 +306,17 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
             .cities()
             .get(f.city)
             .unwrap()
-            .has_operating_building(i.barracks)
+            .has_operating_building(BuildingKind::Barracks)
     );
     assert!(
         v.producible_items(f.city)
-            .contains(&Building(i.renaissance_walls))
+            .contains(&Building(BuildingKind::RenaissanceWalls))
     );
 }
 
 #[test]
 fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, f, unit) = stage(2, |w, f| {
         w.edit_city(f.city, |c| c.outer_hp -= 40);
         w.edit_district(f.fort, |d| d.outer_hp -= 125);
@@ -319,8 +326,8 @@ fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
             c6_sim::progression::credit_science(w, B, 1_000_000),
             Some(tech)
         );
-        spawn_at(w, A, i.siege_tower, f.support);
-        spawn_at(w, A, i.swordsman, f.approach)
+        spawn_at(w, A, UnitKind::SiegeTower, f.support);
+        spawn_at(w, A, UnitKind::Swordsman, f.approach)
     });
     let d = PlayerView::from_simulator(&sim, B)
         .unwrap()

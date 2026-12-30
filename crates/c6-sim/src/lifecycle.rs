@@ -12,7 +12,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
 use crate::state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 
 pub const CITY_MIN_RANGE: u32 = 3;
 
@@ -84,18 +84,16 @@ pub(crate) fn placement_population(
 }
 
 pub fn apply_found_city(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     settler_id: UnitId,
     plot: PlotId,
     name: String,
 ) -> CityId {
-    create_city(ids, world, actor, Some(settler_id), plot, name)
+    create_city(world, actor, Some(settler_id), plot, name)
 }
 
 pub(crate) fn create_city(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     settler_id: Option<UnitId>,
@@ -261,7 +259,7 @@ pub(crate) fn create_city(
         last_damage_turn: None,
         id: DistrictId::NONE,
         city: city_id,
-        kind: ids.city_center,
+        kind: c6_core::DistrictKind::CityCenter,
         plot,
         completed: true,
         pillaged: false,
@@ -294,9 +292,9 @@ pub(crate) fn create_city(
     }
     economy::borders::founding(world, city_id);
     crate::world::activate_site(world, plot, None);
-    crate::world::founding(ids, world, actor, city_id);
+    crate::world::founding(world, actor, city_id);
     if is_first_city {
-        economy::create_building(world, city_id, ids.palace);
+        economy::create_building(world, city_id, c6_core::BuildingKind::Palace);
     }
 
     crate::diplomacy::loyalty::refresh_trend(world, city_id);
@@ -314,7 +312,7 @@ pub(crate) fn create_city(
     crate::traits::acquired(world, actor, city_id);
     crate::traits::found(world, actor, city_id, is_first_city);
     crate::progression::ages::settlement::founded(world, actor, plot);
-    crate::progression::boosts::on_city_founded(ids, world, actor, plot);
+    crate::progression::boosts::on_city_founded(world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     crate::diplomacy::congress::emergency::hostile::founded(world, actor, city_id);
     economy::reassign_citizens(world, city_id);

@@ -1,14 +1,15 @@
 use super::*;
+use c6_core::{DistrictKind, ProjectKind};
 
 // Base Projects + XP2 ProjectPrereqs, Technologies and TechnologyRandomCosts.
 // The two Future unlocks draw their parents at match creation.
 #[test]
 fn stock_space_race_links_and_future_unlocks() {
-    let (r, i) = c6_rules::stock_rules();
-    let port = r.district(i.spaceport);
+    let r = c6_rules::stock_rules();
+    let port = r.district(DistrictKind::Spaceport);
     assert_eq!(
         (port.prereq_tech, port.cost, port.hills),
-        (Some(i.rocketry), 1800, Some(false))
+        (Some(c6_core::TechKind::Rocketry), 1800, Some(false))
     );
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
@@ -16,33 +17,39 @@ fn stock_space_race_links_and_future_unlocks() {
     );
     let v = PlayerView::from_simulator(&sim, ROME).unwrap();
     for (stage, kind, parent, unlock, cost) in [
-        (0, i.earth_satellite, None, "rocketry", 900),
+        (0, ProjectKind::EarthSatellite, None, "rocketry", 900),
         (
             1,
-            i.moon_landing,
-            Some(i.earth_satellite),
+            ProjectKind::MoonLanding,
+            Some(ProjectKind::EarthSatellite),
             "satellites",
             1500,
         ),
         (
             2,
-            i.mars_colony,
-            Some(i.moon_landing),
+            ProjectKind::MarsColony,
+            Some(ProjectKind::MoonLanding),
             "nanotechnology",
             1800,
         ),
-        (3, i.exoplanet, Some(i.mars_colony), "smart_materials", 2100),
+        (
+            3,
+            ProjectKind::Exoplanet,
+            Some(ProjectKind::MarsColony),
+            "smart_materials",
+            2100,
+        ),
         (
             4,
-            i.lagrange_laser,
-            Some(i.exoplanet),
+            ProjectKind::LagrangeLaser,
+            Some(ProjectKind::Exoplanet),
             "offworld_mission",
             600,
         ),
         (
             4,
-            i.terrestrial_laser,
-            Some(i.exoplanet),
+            ProjectKind::TerrestrialLaser,
+            Some(ProjectKind::Exoplanet),
             "offworld_mission",
             600,
         ),
@@ -50,7 +57,7 @@ fn stock_space_race_links_and_future_unlocks() {
         let p = r.project(kind);
         assert_eq!(
             (p.district, p.cost, p.prerequisite),
-            (i.spaceport, cost, parent)
+            (DistrictKind::Spaceport, cost, parent)
         );
         assert_eq!(p.space.unwrap().required_stage(), stage);
         assert_eq!(p.once_per_player, stage < 4);

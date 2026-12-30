@@ -3,6 +3,7 @@ use super::*;
 use crate::state::{ProductionItem::Unit, air::Base};
 use crate::{CityOrder, Command, MovementOrder};
 use c6_core::EntityId;
+use c6_core::{BuildingKind, ResourceKind, TechKind};
 use c6_core::{DistrictId, DistrictKind, PlotId, UnitId, UnitKind};
 use c6_rules::{
     DistrictRole, Feature, GovernorKind, GovernorPromotion, Terrain, UnitClass, training::Training,
@@ -10,7 +11,7 @@ use c6_rules::{
 
 fn checkpoint(mut s: GameState) -> Simulator {
     visibility::refresh_all(
-        &mut s.world_with_rules(stock_rules().0, &mut crate::SimRuntime::setup()),
+        &mut s.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
     );
     let bytes = serde_json::to_vec(&s).unwrap();
     Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
@@ -18,7 +19,7 @@ fn checkpoint(mut s: GameState) -> Simulator {
 }
 
 fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
@@ -63,11 +64,10 @@ fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
 
 #[test]
 fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() {
-    let (_, i) = stock_rules();
-    let (mut s, city, center, site, _) = stage(i.encampment);
+    let (mut s, city, center, site, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.add_city_building(city, i.barracks);
+    w.add_city_building(city, BuildingKind::Barracks);
     w.player_mut(ROME).unwrap().set_governor_titles(3);
     w.assign_governor(ROME, GovernorKind::Victor, city);
     w.promote_governor(ROME, GovernorPromotion::GarrisonCommander);
@@ -76,9 +76,9 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
         w.advance_governors(ROME);
     }
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.warrior)).unwrap();
+    sim.execute(ROME, train(city, UnitKind::Warrior)).unwrap();
     for plot in [site, center] {
-        sim.execute(ROME, buy(city, i.warrior)).unwrap();
+        sim.execute(ROME, buy(city, UnitKind::Warrior)).unwrap();
         let id = last(sim.state(), ROME);
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(u.plot, plot);
@@ -87,12 +87,13 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     }
     let prior = last(sim.state(), ROME);
     let before = sim.snapshot();
-    assert!(sim.execute(ROME, buy(city, i.warrior)).is_err());
+    assert!(sim.execute(ROME, buy(city, UnitKind::Warrior)).is_err());
     assert_eq!(sim.state(), &before);
     let mut s = before;
-    s.world_mut(&mut context).pillage_building(city, i.barracks);
+    s.world_mut(&mut context)
+        .pillage_building(city, BuildingKind::Barracks);
     let mut sim = checkpoint(s);
-    assert_eq!(credit(&mut sim, city, 10000), Some(Unit(i.warrior)));
+    assert_eq!(credit(&mut sim, city, 10000), Some(Unit(UnitKind::Warrior)));
     let u = last(sim.state(), ROME);
     assert_eq!(sim.state().units().get(u).unwrap().plot, site);
     assert!(sim.state().units().get(u).unwrap().can_promote());
@@ -101,7 +102,9 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert!(economy::construction::grant_in_city(
-        &mut w, city, i.slinger
+        &mut w,
+        city,
+        UnitKind::Slinger
     ));
     let id = last(w.state(), ROME);
     assert_eq!(w.state().units().get(id).unwrap().plot, site);
@@ -110,7 +113,6 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
 
 #[test]
 fn city_state_civilians_share_the_center_until_the_separate_disperse_command() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let actor = PlayerId::new(3);
     let city = capital(&s, actor);
@@ -118,10 +120,10 @@ fn city_state_civilians_share_the_center_until_the_separate_disperse_command() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(actor);
-    let first = spawn_unit(&mut w, actor, i.builder, center, None);
+    let first = spawn_unit(&mut w, actor, UnitKind::Builder, center, None);
     let mut sim = checkpoint(s);
-    sim.execute(actor, train(city, i.builder)).unwrap();
-    assert_eq!(credit(&mut sim, city, 10000), Some(Unit(i.builder)));
+    sim.execute(actor, train(city, UnitKind::Builder)).unwrap();
+    assert_eq!(credit(&mut sim, city, 10000), Some(Unit(UnitKind::Builder)));
     let second = last(sim.state(), actor);
     assert_ne!(first, second);
     for id in [first, second] {
@@ -135,8 +137,7 @@ fn city_state_civilians_share_the_center_until_the_separate_disperse_command() {
 
 #[test]
 fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship() {
-    let (_, i) = stock_rules();
-    let (mut s, city, center, site, port) = stage(i.harbor);
+    let (mut s, city, center, site, port) = stage(DistrictKind::Harbor);
     // Isolate the Harbor by draining Rome's adjacent water.
     for p in s
         .board()
@@ -155,10 +156,10 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
     assert!(!s.board().center_sea_access(center));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().insert_tech(i.sailing);
-    w.add_city_building(city, i.lighthouse);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Sailing);
+    w.add_city_building(city, BuildingKind::Lighthouse);
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.galley)).unwrap();
+    sim.execute(ROME, train(city, UnitKind::Galley)).unwrap();
     assert_eq!(credit(&mut sim, city, 321), None);
     let invested = sim.state().cities().get(city).unwrap().queue[0].progress;
     for cause in 0..3 {
@@ -169,26 +170,30 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
             1 => w.set_fallout(site, 3),
             _ => {
                 w.set_war(ROME, CHINA, true);
-                spawn_unit(&mut w, CHINA, i.galley, site, None);
+                spawn_unit(&mut w, CHINA, UnitKind::Galley, site, None);
             }
         }
         let mut blocked = checkpoint(s);
-        assert!(blocked.validate(ROME, &buy(city, i.galley)).is_err());
+        assert!(
+            blocked
+                .validate(ROME, &buy(city, UnitKind::Galley))
+                .is_err()
+        );
         assert_eq!(credit(&mut blocked, city, 20000), None);
         let c = blocked.state().cities().get(city).unwrap();
         assert!(c.queue.is_empty());
         assert_eq!(c.suspended[0].progress, invested);
     }
-    sim.execute(ROME, buy(city, i.galley)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Galley)).unwrap();
     // Gold::CanPlaceAtLocation admits the empty city slot because
     // HasDistrictOfMilitaryDomain is true, but the center is inland.
-    sim.execute(ROME, buy(city, i.galley)).unwrap();
-    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(i.galley)));
+    sim.execute(ROME, buy(city, UnitKind::Galley)).unwrap();
+    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(UnitKind::Galley)));
     let ships: Vec<_> = sim
         .state()
         .units()
         .iter()
-        .filter(|(_, u)| u.kind == i.galley && u.owner == ROME)
+        .filter(|(_, u)| u.kind == UnitKind::Galley && u.owner == ROME)
         .collect();
     assert_eq!(ships.len(), 3);
     for (id, u) in ships {
@@ -199,7 +204,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
 
 #[test]
 fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_train() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .districts
         .iter()
@@ -210,8 +215,8 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
-    p.insert_tech(r.unit(i.fighter).prereq_tech.unwrap());
-    p.strategic_stock_mut()[i.aluminum.index()] = 10;
+    p.insert_tech(r.unit(UnitKind::Fighter).prereq_tech.unwrap());
+    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 10;
     let building = |t| {
         r.buildings
             .iter()
@@ -222,7 +227,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     w.add_city_building(city, building(Training::Hangar));
     w.add_city_building(city, building(Training::Airport));
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.fighter)).unwrap();
+    sim.execute(ROME, train(city, UnitKind::Fighter)).unwrap();
     credit(&mut sim, city, 500);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -235,14 +240,21 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
         ))
     );
     let mut blocked = checkpoint(s);
-    assert!(blocked.validate(ROME, &buy(city, i.fighter)).is_err());
+    assert!(
+        blocked
+            .validate(ROME, &buy(city, UnitKind::Fighter))
+            .is_err()
+    );
     assert_eq!(credit(&mut blocked, city, 100000), None);
     assert!(blocked.state().flights().is_empty());
     let mut s = sim.snapshot();
     s.world_mut(&mut context)
         .pillage_building(city, building(Training::Airport));
     let mut sim = checkpoint(s);
-    assert_eq!(credit(&mut sim, city, 100000), Some(Unit(i.fighter)));
+    assert_eq!(
+        credit(&mut sim, city, 100000),
+        Some(Unit(UnitKind::Fighter))
+    );
     let id = last(sim.state(), ROME);
     assert_eq!(sim.state().flight(id).unwrap().base, Base::Aerodrome(base));
     assert_eq!(sim.state().unit_grants(id).training.xp_bonus(), 25);
@@ -250,8 +262,8 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
 
 #[test]
 fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contamination() {
-    let (r, i) = stock_rules();
-    let (mut s, city, center, site, _) = stage(i.encampment);
+    let r = stock_rules();
+    let (mut s, city, center, site, _) = stage(DistrictKind::Encampment);
     let band = r
         .units
         .iter()
@@ -270,7 +282,7 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
         unit: band.kind,
     });
     assert!(sim.validate(ROME, &buy_band).is_err());
-    sim.execute(ROME, buy(city, i.builder)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Builder)).unwrap();
     assert_eq!(
         sim.state()
             .units()
@@ -279,7 +291,7 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
             .plot,
         center
     );
-    sim.execute(ROME, buy(city, i.warrior)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Warrior)).unwrap();
     assert_eq!(
         sim.state()
             .units()
@@ -292,21 +304,20 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
 
 #[test]
 fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_check() {
-    let (_, i) = stock_rules();
-    let (mut s, city, center, site, camp) = stage(i.encampment);
+    let (mut s, city, center, site, camp) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.add_city_building(city, i.barracks);
-    spawn_unit(&mut w, ROME, i.warrior, center, None);
+    w.add_city_building(city, BuildingKind::Barracks);
+    spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     w.set_fallout(site, 1);
     let mut damaged = s.clone();
     damaged
         .world_mut(&mut context)
         .edit_district(camp, |d| d.pillaged = true);
     let sim = checkpoint(damaged);
-    assert!(sim.validate(ROME, &buy(city, i.slinger)).is_err());
+    assert!(sim.validate(ROME, &buy(city, UnitKind::Slinger)).is_err());
     let mut sim = checkpoint(s);
-    sim.execute(ROME, buy(city, i.slinger)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Slinger)).unwrap();
     let id = last(sim.state(), ROME);
     assert_eq!(sim.state().units().get(id).unwrap().plot, center);
     assert_eq!(sim.state().unit_grants(id).training.xp_bonus(), 25);
@@ -314,22 +325,24 @@ fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_chec
 
 #[test]
 fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
-    let (r, i) = stock_rules();
-    let (mut s, city, center, site, _) = stage(i.encampment);
+    let r = stock_rules();
+    let (mut s, city, center, site, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    spawn_unit(&mut w, ROME, i.battering_ram, site, None);
+    spawn_unit(&mut w, ROME, UnitKind::BatteringRam, site, None);
     assert!(economy::construction::grant_in_city(
-        &mut w, city, i.warrior
+        &mut w,
+        city,
+        UnitKind::Warrior
     ));
     let guard = last(w.state(), ROME);
     assert_eq!(w.state().units().get(guard).unwrap().plot, site);
     w.set_war(ROME, CHINA, true);
     w.transfer_unit(guard, CHINA);
-    economy::can_produce(r, w.state(), city, Unit(i.slinger)).unwrap();
-    spawn_unit(&mut w, CHINA, i.warrior, center, None);
+    economy::can_produce(r, w.state(), city, Unit(UnitKind::Slinger)).unwrap();
+    spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
     assert_eq!(
-        economy::can_produce(r, w.state(), city, Unit(i.slinger)),
+        economy::can_produce(r, w.state(), city, Unit(UnitKind::Slinger)),
         Err("training district unavailable")
     );
 }
@@ -338,7 +351,7 @@ fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
 // center and can receive separate orders on their first turn.
 #[test]
 fn scythia_trains_two_light_cavalry_for_one_payment() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
@@ -349,28 +362,37 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
         .unwrap()
         .kind;
     let copies = |s: &GameState| {
-        [i.horseman, saka, i.heavy_chariot, i.archer, i.galley]
-            .map(|k| economy::trained_copies(r, s, city, k))
+        [
+            UnitKind::Horseman,
+            saka,
+            UnitKind::HeavyChariot,
+            UnitKind::Archer,
+            UnitKind::Galley,
+        ]
+        .map(|k| economy::trained_copies(r, s, city, k))
     };
     assert_eq!(copies(&s), [1; 5]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_leader(Some(Leader::Tomyris));
-    p.insert_tech(i.horseback_riding);
-    p.strategic_stock_mut()[i.horses.index()] = 20;
+    p.insert_tech(TechKind::HorsebackRiding);
+    p.strategic_stock_mut()[ResourceKind::Horses.index()] = 20;
     assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.horseman)).unwrap();
-    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(i.horseman)));
+    sim.execute(ROME, train(city, UnitKind::Horseman)).unwrap();
+    assert_eq!(
+        credit(&mut sim, city, 20000),
+        Some(Unit(UnitKind::Horseman))
+    );
     let s = sim.state();
     let owner = s.players().get(ROME).unwrap();
-    assert_eq!(owner.strategic_amount(i.horses), 0);
+    assert_eq!(owner.strategic_amount(ResourceKind::Horses), 0);
     let plots: Vec<_> = owner
         .units
         .iter()
         .map(|&id| s.units().get(id).unwrap())
-        .filter(|u| u.kind == i.horseman)
+        .filter(|u| u.kind == UnitKind::Horseman)
         .map(|u| u.plot)
         .collect();
     assert_eq!(plots, [center, center]);
@@ -378,8 +400,8 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
 
 #[test]
 fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
-    let (r, i) = stock_rules();
-    let (mut s, city, center, site, _) = stage(i.harbor);
+    let r = stock_rules();
+    let (mut s, city, center, site, _) = stage(DistrictKind::Harbor);
     let arsenal = r
         .wonders
         .iter()
@@ -392,19 +414,19 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
     w.set_terrain(coast, Terrain::Coast, false);
     w.set_feature(coast, Feature::None);
     w.complete_wonder(arsenal, city, coast);
-    w.add_city_building(city, i.lighthouse);
-    w.player_mut(ROME).unwrap().insert_tech(i.sailing);
+    w.add_city_building(city, BuildingKind::Lighthouse);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Sailing);
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.galley)).unwrap();
-    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(i.galley)));
+    sim.execute(ROME, train(city, UnitKind::Galley)).unwrap();
+    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(UnitKind::Galley)));
     let s = sim.state();
     let owner = s.players().get(ROME).unwrap();
-    assert_eq!(owner.unit_built_count(i.galley), 2);
+    assert_eq!(owner.unit_built_count(UnitKind::Galley), 2);
     let mut ships = owner
         .units
         .iter()
         .copied()
-        .filter(|&id| s.units().get(id).unwrap().kind == i.galley);
+        .filter(|&id| s.units().get(id).unwrap().kind == UnitKind::Galley);
     for plot in [site, center] {
         let id = ships.next().unwrap();
         assert_eq!(s.units().get(id).unwrap().plot, plot);
@@ -414,14 +436,18 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
 
 #[test]
 fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() {
-    let (r, i) = stock_rules();
-    let (mut s, city, _, _, _) = stage(i.encampment);
+    let r = stock_rules();
+    let (mut s, city, _, _, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.add_city_building(city, i.barracks);
-    w.player_mut(ROME).unwrap().set_government(i.oligarchy);
+    w.add_city_building(city, BuildingKind::Barracks);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_government(c6_core::GovernmentKind::Oligarchy);
     assert!(economy::construction::grant_in_city(
-        &mut w, city, i.warrior
+        &mut w,
+        city,
+        UnitKind::Warrior
     ));
     let id = last(w.state(), ROME);
     w.edit_unit(id, |u| u.hp = 55);
@@ -440,7 +466,7 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
 
 #[test]
 fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let hangar = r
         .buildings
         .iter()
@@ -458,19 +484,21 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     p.insert_tech(hangar.prereq_tech.unwrap());
     p.insert_tech(airport.prereq_tech.unwrap());
     p.set_gold(2_000_000);
-    p.strategic_stock_mut()[i.aluminum.index()] = 12;
+    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 12;
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
     let mut sim = checkpoint(s);
     for used in 0..2 {
         assert_eq!(capacity(sim.state()), (used, 2));
-        sim.execute(ROME, buy(city, i.fighter)).unwrap();
+        sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();
     }
-    assert!(sim.validate(ROME, &train(city, i.fighter)).is_err());
-    assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
+    assert!(sim.validate(ROME, &train(city, UnitKind::Fighter)).is_err());
+    assert!(sim.validate(ROME, &buy(city, UnitKind::Fighter)).is_err());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert!(economy::construction::grant_in_city(
-        &mut w, city, i.fighter
+        &mut w,
+        city,
+        UnitKind::Fighter
     ));
     let free = last(w.state(), ROME);
     assert_eq!(w.state().flight(free).unwrap().base, Base::Aerodrome(field));
@@ -480,7 +508,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     w.add_city_building(city, airport.kind);
     let mut sim = checkpoint(s);
     assert_eq!(capacity(sim.state()), (3, 4));
-    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();
     let trained = last(sim.state(), ROME);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -489,10 +517,10 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     w.edit_great_people(|gp| gp.extra_air_slot = Some(field));
     let mut sim = checkpoint(s);
     assert_eq!(capacity(sim.state()), (4, 5));
-    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();
     let partial = last(sim.state(), ROME);
     assert_eq!(sim.state().unit_grants(partial).training.xp_bonus(), 25);
-    assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
+    assert!(sim.validate(ROME, &buy(city, UnitKind::Fighter)).is_err());
     let item = ProductionItem::RepairBuilding(airport.kind);
     sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
@@ -500,14 +528,14 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     assert_eq!(capacity(sim.state()), (5, 6));
     assert_eq!(sim.state().unit_grants(trained).training.xp_bonus(), 75);
     assert_eq!(sim.state().unit_grants(free).training.xp_bonus(), 0);
-    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();
     assert_eq!(capacity(sim.state()), (6, 6));
 }
 
 #[test]
 fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
-    let (r, i) = stock_rules();
-    let (mut s, city, center, _, _) = stage(i.encampment);
+    let r = stock_rules();
+    let (mut s, city, center, _, _) = stage(DistrictKind::Encampment);
     let kind = r
         .wonders
         .iter()
@@ -520,13 +548,13 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     w.claim_plot_for_city(city, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::None);
-    w.add_city_building(city, i.barracks);
+    w.add_city_building(city, BuildingKind::Barracks);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(r.unit(i.spearman).prereq_tech.unwrap());
+        .insert_tech(r.unit(UnitKind::Spearman).prereq_tech.unwrap());
     economy::complete_item(&mut w, city, ProductionItem::Wonder { kind, plot });
     let mut sim = checkpoint(s);
-    sim.execute(ROME, train(city, i.spearman)).unwrap();
+    sim.execute(ROME, train(city, UnitKind::Spearman)).unwrap();
     for (damaged, expected) in [(false, 1500), (true, 2500), (false, 4000)] {
         let mut s = sim.snapshot();
         economy::wonders::set_damage(&mut s.world_with_rules(r, &mut context), plot, damaged);
@@ -537,9 +565,9 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
             expected
         );
         for (unit, count, bonus) in [
-            (i.archer, 3, 25),
-            (i.battering_ram, 1, 0),
-            (i.spearman, 3, 25),
+            (UnitKind::Archer, 3, 25),
+            (UnitKind::BatteringRam, 1, 0),
+            (UnitKind::Spearman, 3, 25),
         ] {
             let mut seen = 0;
             for (id, u) in sim.state().units().iter() {
@@ -555,7 +583,7 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
 
 #[test]
 fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let hangar = r
         .buildings
         .iter()
@@ -614,7 +642,6 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
 fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
     use crate::state::StandingOrder;
 
-    let (_, i) = stock_rules();
     for turns in [1, 2] {
         let mut s = duel();
         let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
@@ -622,12 +649,12 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
         let mut w = s.world_mut(&mut context);
         w.set_active_player(ROME);
         w.player_mut(ROME).unwrap().set_human_difficulty(None);
-        let first = spawn_unit(&mut w, ROME, i.warrior, center, None);
+        let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         w.edit_unit(first, |u| {
             u.standing_order = StandingOrder::Fortify;
             u.fortified_turns = turns;
         });
-        spawn_unit(&mut w, ROME, i.warrior, center, None);
+        spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         let mut sim = checkpoint(s);
         sim.execute(ROME, Command::Movement(MovementOrder::DisperseStacks))
             .unwrap();
@@ -641,14 +668,13 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
 
 #[test]
 fn major_ai_can_disperse_a_stack_but_human_players_cannot() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(ROME);
-    let first = spawn_unit(&mut w, ROME, i.scout, center, None);
-    let second = spawn_unit(&mut w, ROME, i.scout, center, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Scout, center, None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Scout, center, None);
     let disperse = Command::Movement(MovementOrder::DisperseStacks);
     w.player_mut(ROME)
         .unwrap()

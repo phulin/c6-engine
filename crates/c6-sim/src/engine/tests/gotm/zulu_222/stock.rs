@@ -1,5 +1,6 @@
 use super::*;
 use crate::economy::{power, stockpile};
+use c6_core::{BuildingKind, ResourceKind};
 use c6_rules::ResourceClass;
 
 #[test]
@@ -11,7 +12,7 @@ fn gotm_222_strategic_balances() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let data = &ratings["production"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -26,7 +27,6 @@ fn gotm_222_strategic_balances() {
             a
         };
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -63,8 +63,8 @@ fn gotm_222_strategic_balances() {
         for b in sites.iter().filter(|b| b[0] == row["plot"]) {
             assert_eq!(b[3], 0);
             let def = r.buildings.iter().find(|d| b[2] == d.key).unwrap();
-            if row["plot"] == 2180 && def.kind == i.research_lab {
-                economy::create_building(&mut w, city, i.university);
+            if row["plot"] == 2180 && def.kind == BuildingKind::ResearchLab {
+                economy::create_building(&mut w, city, BuildingKind::University);
                 continue;
             }
             economy::create_building(&mut w, city, def.kind);
@@ -123,7 +123,7 @@ fn gotm_222_strategic_balances() {
             .0;
         w.transfer_territory(city, site);
         w.set_resource(site, res.kind);
-        if res.kind != i.uranium {
+        if res.kind != ResourceKind::Uranium {
             w.player_mut(a).unwrap().insert_revealed_resource(res.kind);
         }
         if !plot["im"].is_null() {
@@ -189,7 +189,7 @@ fn gotm_222_strategic_balances() {
         [5, 6, 6, 7]
     );
     let lab = cities.iter().find(|(_, c)| c["plot"] == 2180).unwrap().0;
-    economy::create_building(&mut w, lab, i.research_lab);
+    economy::create_building(&mut w, lab, BuildingKind::ResearchLab);
     let packed = |id| num(&cities.iter().find(|(k, _)| *k == id).unwrap().1["id"]);
     for &(city, row) in &cities {
         let plot = num(&row["plot"]);
@@ -208,14 +208,14 @@ fn gotm_222_strategic_balances() {
         let mut received = vec![];
         let mut generated = vec![];
         for d in &deliveries {
-            assert_eq!(d.fuel, i.coal);
+            assert_eq!(d.fuel, ResourceKind::Coal);
             let amount = u32::from(d.power) * 256;
             if d.city == city {
                 temp += d.power;
                 received.push([packed(d.host), amount]);
             }
             if d.host == city {
-                let site = c.building_plot(i.coal_plant).unwrap();
+                let site = c.building_plot(BuildingKind::CoalPowerPlant).unwrap();
                 generated.push([
                     packed(d.city),
                     amount,
@@ -257,14 +257,14 @@ fn gotm_222_strategic_balances() {
         assert_eq!(entry.bonus, row["free"], "{key}");
     }
     assert_eq!(
-        stockpile::accumulation(r, &saved, player)[i.iron.index()],
+        stockpile::accumulation(r, &saved, player)[ResourceKind::Iron.index()],
         18
     );
 }
 
 #[test]
 fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -283,23 +283,25 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let mut p = w.player_mut(a).unwrap();
     p.set_leader(Some(Leader::Shaka));
-    p.strategic_stock_mut()[i.oil.index()] = 102;
-    p.strategic_stock_mut()[i.coal.index()] = 146;
-    p.unit_demand_mut().push((i.oil, 12));
-    p.power_fuel_mut().push((i.coal, 4));
+    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 102;
+    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 146;
+    p.unit_demand_mut().push((ResourceKind::Oil, 12));
+    p.power_fuel_mut().push((ResourceKind::Coal, 4));
     p.extracted_resources_mut()
-        .extend([(i.oil, 11), (i.coal, 3)]);
+        .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
     let mut events = vec![];
     stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
     assert_eq!(
         events,
-        [i.coal, i.oil].map(|resource| crate::GameEvent::NegativeResourceRate {
-            player: a,
-            resource
+        [ResourceKind::Coal, ResourceKind::Oil].map(|resource| {
+            crate::GameEvent::NegativeResourceRate {
+                player: a,
+                resource,
+            }
         })
     );
     let mut p = w.player_mut(a).unwrap();

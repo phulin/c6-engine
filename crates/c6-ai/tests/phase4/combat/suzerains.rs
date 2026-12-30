@@ -1,5 +1,6 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{CityState, Leader};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
@@ -7,7 +8,6 @@ use c6_sim::state::ProductionItem::{Building, Unit as Train};
 
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -33,7 +33,7 @@ fn fill(w: &mut WorldMut<'_>, city: CityId, first: &str) {
 
 #[test]
 fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let d = PlayerId::new(3);
     let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = base(w, CityState::Ngazargamu);
@@ -61,7 +61,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
                 plot: plot(3),
             },
         );
-        let resource = r.unit(i.bomber).prereq_resource.unwrap();
+        let resource = r.unit(UnitKind::Bomber).prereq_resource.unwrap();
         w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 20;
         home
     });
@@ -73,14 +73,17 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         .unwrap()
         .kind;
     assert_eq!(view.faith_unit_cost(city, nihang), Some(8000));
-    assert_eq!(view.gold_purchase_cost(city, Train(i.battering_ram)), None);
+    assert_eq!(
+        view.gold_purchase_cost(city, Train(UnitKind::BatteringRam)),
+        None
+    );
     // Record the progression-scaled faith price before unlocking the gold purchases.
     let mut state = sim.snapshot();
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
         let mut player = world.player_mut(A).unwrap();
-        for kind in [i.battering_ram, i.galley, i.bomber] {
+        for kind in [UnitKind::BatteringRam, UnitKind::Galley, UnitKind::Bomber] {
             player.insert_tech(r.unit(kind).prereq_tech.unwrap());
         }
     }
@@ -88,11 +91,11 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.faith_unit_cost(city, nihang), Some(8500));
     for (k, percent) in [
-        (i.warrior, 40),
-        (i.battering_ram, 40),
-        (i.builder, 100),
-        (i.galley, 100),
-        (i.bomber, 100),
+        (UnitKind::Warrior, 40),
+        (UnitKind::BatteringRam, 40),
+        (UnitKind::Builder, 100),
+        (UnitKind::Galley, 100),
+        (UnitKind::Bomber, 100),
     ] {
         let full = i64::from(r.unit(k).cost) * 4;
         let price = full * percent / 100;
@@ -107,7 +110,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         A,
         Command::City(CityOrder::PurchaseGold {
             city,
-            item: Train(i.warrior),
+            item: Train(UnitKind::Warrior),
         }),
     )
     .unwrap();
@@ -116,7 +119,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
 
 #[test]
 fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for first in ["barracks", "stable", "ordu"] {
         let (sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Preslav);
@@ -145,7 +148,7 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
 
 #[test]
 fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, cost) in [
         ("ancient_walls", 8000),
         ("tsikhe", 26000),
@@ -159,7 +162,7 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                 p.set_leader(Some(Leader::Tamar));
                 p.unique_buildings_mut().insert(kind.index());
                 w.edit_city(city, |c| {
-                    c.buildings.insert(ids.ancient_walls.index());
+                    c.buildings.insert(BuildingKind::AncientWalls.index());
                     c.buildings.insert(building("medieval_walls").index());
                     c.outer_max_hp = 200;
                     c.outer_hp = 200;
@@ -194,27 +197,27 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         climate::Lowland,
         congress::{Resolution, Target},
     };
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[Major, Major, Minor], |w| {
         let city = base(w, CityState::Valletta);
         economy::complete_item(
             w,
             city,
             c6_sim::state::ProductionItem::District {
-                kind: i.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: plot(3),
             },
         );
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.computers);
-        p.insert_tech(r.building(i.barracks).prereq_tech.unwrap());
+        p.insert_tech(c6_core::TechKind::Computers);
+        p.insert_tech(r.building(BuildingKind::Barracks).prereq_tech.unwrap());
         p.set_faith(20_000);
         city
     });
     let barrier = building("flood_barrier");
-    for (b, price) in [(i.barracks, 18_000), (barrier, 16_000)] {
+    for (b, price) in [(BuildingKind::Barracks, 18_000), (barrier, 16_000)] {
         let mut game = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&game, A).unwrap();
         assert_eq!(view.faith_building_cost(city, b), Some(price));
@@ -237,6 +240,6 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));
     let view = PlayerView::from_simulator(&game, A).unwrap();
-    assert_eq!(view.faith_building_cost(city, i.barracks), None);
+    assert_eq!(view.faith_building_cost(city, BuildingKind::Barracks), None);
     assert_eq!(view.faith_building_cost(city, barrier), None);
 }

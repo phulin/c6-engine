@@ -1,11 +1,12 @@
 //! Submission timeline dates recruitment. Supply balances, movement and activations separately.
 use super::*;
 use crate::progression::great_people as gp;
+use c6_core::UnitKind;
 use c6_rules::GreatPersonClass::Merchant;
 use c6_rules::great_people::individuals;
 
 fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let person = individuals()
         .find(|(_, d)| d.key == key && d.class == Merchant)
         .unwrap()
@@ -31,16 +32,16 @@ fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
 }
 
 fn use_charge(w: &mut WorldMut<'_>, unit: UnitId, plot: PlotId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.move_unit(unit, plot);
     let rt = SimRuntime::rebuild(w.state());
-    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), ACTOR, unit)
+    gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), ACTOR, unit)
         .unwrap()
-        .apply(i, w, ACTOR, &mut vec![]);
+        .apply(w, ACTOR, &mut vec![]);
 }
 
 pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let turn = w.state().turn();
     assert!(
         pair["graphs"]["GREATPEOPLEEARNED"]
@@ -61,14 +62,13 @@ pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32)
 
 #[test]
 fn gotm_226_crassus_resolves_two_equal_distance_cities_after_replacement() {
-    let (_, i) = stock_rules();
     let (mut state, _) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, n| {
         let site = PlotId::new(n);
-        let unit = spawn_unit(w, ACTOR, i.settler, site, None);
-        crate::lifecycle::apply_found_city(i, w, ACTOR, unit, site, String::new())
+        let unit = spawn_unit(w, ACTOR, UnitKind::Settler, site, None);
+        crate::lifecycle::apply_found_city(w, ACTOR, unit, site, String::new())
     };
     let old = found(&mut w, 11);
     let later = found(&mut w, 15);
@@ -87,7 +87,7 @@ fn gotm_226_crassus_resolves_two_equal_distance_cities_after_replacement() {
 }
 
 pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: u32) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     match turn {
         89 => {
             // Temporarily reassign flat Desert before the final Industrial Zone.
@@ -104,7 +104,9 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
         90 => {
             assert_eq!(pair["turns"][89]["techs"], 14);
             assert_eq!(pair["turns"][90]["techs"], 15);
-            w.player_mut(ACTOR).unwrap().insert_tech(i.apprenticeship);
+            w.player_mut(ACTOR)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Apprenticeship);
             // Remove only the T60 Dyes input, holding earlier Sugar access fixed.
             let n = w
                 .state()
@@ -168,7 +170,7 @@ fn egypt(
     path: &[u32],
     post: bool,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(3);
     w.set_met(ACTOR, owner);
     let path = path.iter().copied().map(PlotId::new).collect::<Vec<_>>();
@@ -177,14 +179,13 @@ fn egypt(
         assert_eq!(pair["end"]["plots"][n]["saved_owner"], 3);
         assert_eq!(pair["end"]["plots"][n]["placed"], true);
     }
-    let settler = spawn_unit(w, owner, i.settler, center, None);
-    let destination =
-        crate::lifecycle::apply_found_city(i, w, owner, settler, center, String::new());
+    let settler = spawn_unit(w, owner, UnitKind::Settler, center, None);
+    let destination = crate::lifecycle::apply_found_city(w, owner, settler, center, String::new());
     economy::complete_item(
         w,
         destination,
         ProductionItem::District {
-            kind: i.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: PlotId::new(campus as u32),
         },
     );
@@ -197,10 +198,10 @@ fn egypt(
         }
     });
     w.remember_itinerary(origin, destination, path.clone());
-    let trader = spawn_unit(w, ACTOR, i.trader, path[0], None);
+    let trader = spawn_unit(w, ACTOR, UnitKind::Trader, path[0], None);
     let route = trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap();
     assert_eq!(route.path, path);
-    trade::apply_establish_route(i, w, route);
+    trade::apply_establish_route(w, route);
 }
 
 // Independent Egyptian route experiment. Start with the T90 control,
@@ -215,7 +216,7 @@ fn gotm_226_tawdenni_egyptian_routes() {
         .iter()
         .find(|e| e["uid"] == pair["cities"][1]["uid"])
         .unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for turn in 90..100 {

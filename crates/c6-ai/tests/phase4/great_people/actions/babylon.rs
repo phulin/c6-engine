@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, TechKind, UnitKind};
 
 fn trigger(sim: &mut Simulator, id: UnitId) {
     sim.execute(
@@ -10,16 +11,15 @@ fn trigger(sim: &mut Simulator, id: UnitId) {
 
 #[test]
 fn zhang_grants_only_the_already_triggered_eurekas() {
-    let (_, ids) = stock_rules();
     let (mut sim, _, gp) = setup("zhang_heng", Some(DistrictRole::Campus), |w, _| {
         w.player_mut(A)
             .unwrap()
-            .trigger_boost(c6_rules::boosts::Reward::Eureka(ids.mathematics));
+            .trigger_boost(c6_rules::boosts::Reward::Eureka(TechKind::Mathematics));
     });
     activate(&mut sim, gp);
     let p = sim.state().players().get(A).unwrap();
-    assert!(p.has_tech(ids.mathematics));
-    for tech in [ids.celestial_navigation, ids.engineering] {
+    assert!(p.has_tech(TechKind::Mathematics));
+    for tech in [TechKind::CelestialNavigation, TechKind::Engineering] {
         assert!(!p.has_tech(tech));
         assert!(p.tech_boosts.contains(tech.index()));
     }
@@ -27,7 +27,7 @@ fn zhang_grants_only_the_already_triggered_eurekas() {
 
 #[test]
 fn campus_grants_affect_local_growth_and_existing_cities() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, gp) = setup("ibn_khaldun", Some(DistrictRole::Campus), |w, _| {
         found(w, A, 8);
     });
@@ -45,7 +45,7 @@ fn campus_grants_affect_local_growth_and_existing_cities() {
 
 #[test]
 fn tange_uses_current_adjacency_of_districts_existing_at_activation() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _, gp) = setup("kenzo_tange", Some(DistrictRole::Campus), |w, _| {
         w.set_terrain(plot(4), Terrain::Mountain, false)
     });
@@ -61,7 +61,7 @@ fn tange_uses_current_adjacency_of_districts_existing_at_activation() {
 
 #[test]
 fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let def = r
         .wonders
         .iter()
@@ -89,7 +89,7 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
 
 #[test]
 fn generals_use_the_encampment_and_vacant_tile_respectively() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _, gp) = setup("trung_trac", Some(DistrictRole::Encampment), |_, _| {});
     activate(&mut sim, gp);
     assert_eq!(
@@ -116,7 +116,7 @@ fn generals_use_the_encampment_and_vacant_tile_respectively() {
 
 #[test]
 fn hanno_falls_back_to_the_galley_and_keeps_the_direct_movement_modifier() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _, gp) = setup("hanno_the_navigator", Some(DistrictRole::Harbor), |w, _| {
         w.set_terrain(plot(3), Terrain::Coast, false)
     });
@@ -126,7 +126,7 @@ fn hanno_falls_back_to_the_galley_and_keeps_the_direct_movement_modifier() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == ids.galley)
+        .find(|(_, u)| u.kind == UnitKind::Galley)
         .unwrap();
     assert_eq!(ship.plot, plot(3));
     assert_eq!(sim.state().unit_grants(id).sea_movement, 2);
@@ -137,14 +137,13 @@ fn hanno_falls_back_to_the_galley_and_keeps_the_direct_movement_modifier() {
 }
 
 fn visit(name: &str, war: bool) -> (Simulator, UnitId) {
-    let (_, ids) = stock_rules();
     let (sim, _, gp) = setup(name, None, |w, _| {
         let other = w.state().players().get(B).unwrap().capital;
         economy::complete_item(
             w,
             other,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(14),
             },
         );
@@ -182,7 +181,7 @@ fn mead_requires_peace_while_tupac_requires_war() {
         if war {
             assert_eq!(p.units.len(), 1);
             let u = s.units().get(p.units[0]).unwrap();
-            assert_eq!((u.kind, u.plot), (stock_rules().1.musketman, plot(14)));
+            assert_eq!((u.kind, u.plot), (UnitKind::Musketman, plot(14)));
         } else {
             assert_eq!((p.science_overflow, p.culture_overflow), (100000, 100000));
         }
@@ -190,7 +189,7 @@ fn mead_requires_peace_while_tupac_requires_war() {
 }
 
 fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (person, def) = individuals().find(|(_, d)| d.key == name).unwrap();
     let class = def.class;
     let (mut sim, city) = scenario(
@@ -273,7 +272,7 @@ fn raffles_requires_suzerainty_and_preserves_the_gifted_population() {
 #[test]
 fn fadlan_grants_faith_only_for_outgoing_minor_routes() {
     let (mut sim, city, gp) = minor("ibn_fadlan", 0);
-    let r = stock_rules().0;
+    let r = stock_rules();
     let faith = |s: &GameState| {
         let from = s.players().get(A).unwrap().capital;
         [city, s.players().get(B).unwrap().capital]
@@ -387,7 +386,7 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
 #[test]
 fn tupac_checks_live_defenses_and_based_aircraft() {
     use c6_sim::state::air::Base;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, gp) = visit("tupac_amaru", true);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -399,7 +398,7 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
         .find(|d| d.role == DistrictRole::Aerodrome)
         .unwrap()
         .kind;
-    for (kind, x) in [(ids.encampment, 13), (aerodrome, 16)] {
+    for (kind, x) in [(DistrictKind::Encampment, 13), (aerodrome, 16)] {
         w.claim_plot_for_city(city, plot(x));
         economy::complete_item(
             &mut w,
@@ -411,7 +410,7 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
         );
     }
     let base = w.state().board().district(plot(16)).unwrap();
-    let plane = spawn(&mut w, B, ids.fighter, 16);
+    let plane = spawn(&mut w, B, UnitKind::Fighter, 16);
     w.base_aircraft(plane, Base::Aerodrome(base));
     let camp = w.state().board().district(plot(13)).unwrap();
     for pillaged in [false, true] {
@@ -425,7 +424,7 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
             .state()
             .units()
             .iter()
-            .filter(|(_, u)| u.owner == A && u.kind == ids.musketman)
+            .filter(|(_, u)| u.owner == A && u.kind == UnitKind::Musketman)
             .map(|(_, u)| u.plot)
             .collect();
         assert_eq!(sites.len(), 1 + usize::from(pillaged));
@@ -438,7 +437,6 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
 fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     use c6_sim::state::diplomacy::{Payment, Terms};
-    let (_, ids) = stock_rules();
     let (sim, _, gp) = setup("kenzo_tange", None, |w, _| {
         w.set_met(A, B);
         let gift = found(w, A, 8);
@@ -446,7 +444,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
             w,
             gift,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(9),
             },
         );
@@ -481,7 +479,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
 
 #[test]
 fn tange_reads_mali_center_faith_and_ignores_food() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, gp) = setup("kenzo_tange", Some(DistrictRole::Center), |w, _| {
         w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
         // GOTM 226, second city at 2888. Its six neighbors are three
@@ -501,7 +499,7 @@ fn tange_reads_mali_center_faith_and_ignores_food() {
             }
         }
     });
-    let y = economy::district_adjacency_yields(r, sim.state(), i.city_center, plot(2));
+    let y = economy::district_adjacency_yields(r, sim.state(), DistrictKind::CityCenter, plot(2));
     assert_eq!((y.food, y.faith), (500, 500));
     assert_eq!(economy::city_yields(r, sim.state(), city).faith, 500);
     // Controlled activation. The save only gives aggregate Engineer counts.

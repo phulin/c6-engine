@@ -7,20 +7,20 @@ use crate::state::{
 };
 use crate::{CultureOrder, espionage, progression::archaeology};
 use c6_core::StockRng;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::{Era, WorkKind};
 
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
 fn second(w: &mut WorldMut<'_>) -> CityId {
-    let (_, i) = stock_rules();
     let plot = PlotId::new(498);
-    let settler = spawn_unit(w, CHINA, i.settler, plot, None);
-    lifecycle::apply_found_city(i, w, CHINA, settler, plot, String::new())
+    let settler = spawn_unit(w, CHINA, UnitKind::Settler, plot, None);
+    lifecycle::apply_found_city(w, CHINA, settler, plot, String::new())
 }
 
 #[test]
 fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycled() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let holy = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -29,14 +29,14 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     let c = w.state().cities().get(next).unwrap();
     let mut d = *w.state().districts().get(c.districts[0]).unwrap();
     d.plot = c.territory.iter().copied().find(|&p| p != c.plot).unwrap();
-    d.kind = i.holy_site;
+    d.kind = c6_core::DistrictKind::HolySite;
     w.insert_district(d);
     let faith = w.insert_religion(crate::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: CHINA,
         holy_city: holy,
-        founder_belief: i.belief_tithe,
-        follower_belief: i.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
@@ -55,7 +55,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let unit = spawn_unit(&mut w, ROME, i.warrior, from, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
     w.edit_city(holy, |c| c.hp = 1);
     let mut sim = ready(s);
     replay(&mut sim, attack(unit, plot));
@@ -84,7 +84,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
 }
 
 fn museum(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let plot = tourism::theater(w, city);
     economy::create_building(w, city, r.archaeology.unwrap().museum);
     plot
@@ -101,7 +101,7 @@ fn record(plot: PlotId, actor: PlayerId) -> Record {
 }
 
 fn exhibit(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Work {
-    let venue = Venue::Building(stock_rules().0.archaeology.unwrap().museum);
+    let venue = Venue::Building(stock_rules().archaeology.unwrap().museum);
     let index = w.state().cities().get(city).unwrap().works.len() as u8;
     let work = Work {
         creator: UnitId::NONE,
@@ -123,7 +123,7 @@ fn exhibit(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Wo
 
 #[test]
 fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_its_excavator() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = r.archaeology.unwrap();
     let mut s = duel();
     let first = capital(&s, CHINA);
@@ -135,7 +135,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     let q = museum(&mut w, next);
     let x = exhibit(&mut w, next, CHINA, 0);
     exhibit(&mut w, next, ROME, 1);
-    let reserved = spawn_unit(&mut w, CHINA, i.scout, p, None);
+    let reserved = spawn_unit(&mut w, CHINA, UnitKind::Scout, p, None);
     let older = spawn_unit(&mut w, CHINA, a.archaeologist, p, None);
     w.remove_unit(reserved);
     let newer = spawn_unit(&mut w, CHINA, a.archaeologist, q, None);
@@ -186,7 +186,6 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
 }
 
 fn complete_mission(sim: &Simulator) -> Simulator {
-    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let completes = s.players().get(ROME).unwrap().espionage.spies[0]
         .unwrap()
@@ -202,13 +201,13 @@ fn complete_mission(sim: &Simulator) -> Simulator {
         .map(StockRng::from_seed)
         .find(|&rng| rng.clone().below(216) == 215)
         .unwrap();
-    espionage::settle(i, &mut w, ROME, &mut Vec::new());
+    espionage::settle(&mut w, ROME, &mut Vec::new());
     ready(s)
 }
 
 #[test]
 fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_separate() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -225,9 +224,9 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     w.edit_works(city, |v| v.reverse());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(i.c_diplomatic_service);
+        .insert_civic(c6_core::CivicKind::DiplomaticService);
     visibility::survey_world(&mut w, ROME);
-    economy::complete_item(&mut w, home, ProductionItem::Unit(i.spy));
+    economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
     culture::settle_tourism(&mut w, CHINA);
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 18);
     let mut sim = ready(s);
@@ -286,7 +285,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
 
 #[test]
 fn copied_museum_rows_share_one_theme_and_only_the_first_row_is_addressable() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();

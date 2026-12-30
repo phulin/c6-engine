@@ -4,16 +4,21 @@ use super::super::{
 };
 use super::*;
 use c6_core::Yields;
+use c6_core::{DistrictKind, UnitKind};
 use economy::trade::route_yields;
 
 #[test]
 fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let town = found(w, C, 10);
         let away = found(w, B, 16);
-        for (x, kind) in [(1, ids.campus), (3, ids.theater_square), (9, ids.holy_site)] {
+        for (x, kind) in [
+            (1, DistrictKind::Campus),
+            (3, DistrictKind::TheaterSquare),
+            (9, DistrictKind::HolySite),
+        ] {
             economy::complete_item(
                 w,
                 if x == 9 { town } else { home },
@@ -37,7 +42,7 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
 
 #[test]
 fn hunza_uses_both_endpoints_on_preview_and_the_active_itinerary() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (end, extra) in [(5, 0), (6, 100), (10, 100), (11, 200)] {
         let (mut sim, (from, to, trader, baseline)) = scenario(&[Major, Major, Minor], |w| {
             let (from, to, trader) = setup(w, end);
@@ -60,11 +65,11 @@ fn hunza_uses_both_endpoints_on_preview_and_the_active_itinerary() {
 
 #[test]
 fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_post() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor, Minor], |w| {
         let (from, to, _) = setup(w, 8);
         for x in [7, 9] {
-            w.set_resource(plot(x), ids.silk);
+            w.set_resource(plot(x), c6_core::ResourceKind::Silk);
         }
         let gold = |w: &WorldMut<'_>| route_yields(r, w.state(), from, to).gold;
         let base = gold(w);
@@ -85,7 +90,7 @@ fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_
 
 #[test]
 fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domestically() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (home, abroad, _) = setup(w, 8);
         let local = found(w, A, 13);
@@ -106,7 +111,7 @@ fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domesticall
 
 #[test]
 fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yields() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor, Major], |w| {
         let home = found(w, A, 2);
         let local = found(w, A, 6);
@@ -127,7 +132,7 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
         };
         let initial = output(w);
         for (dest, count) in [(local, 0), (minor, 0), (first, 1), (second, 1), (other, 2)] {
-            let trader = spawn(w, A, ids.trader, 2);
+            let trader = spawn(w, A, UnitKind::Trader, 2);
             w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin: home,
@@ -144,7 +149,6 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
 
 #[test]
 fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
-    let (_, ids) = stock_rules();
     for sea in [true, false] {
         let (mut sim, unit) = scenario(&[Major, Major, Minor], |w| {
             found(w, A, 2);
@@ -159,8 +163,17 @@ fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
             if sea {
                 w.set_terrain(plot(10), Terrain::Coast, false);
             }
-            spawn(w, B, ids.trader, 10);
-            spawn(w, A, if sea { ids.galley } else { ids.warrior }, 10)
+            spawn(w, B, UnitKind::Trader, 10);
+            spawn(
+                w,
+                A,
+                if sea {
+                    UnitKind::Galley
+                } else {
+                    UnitKind::Warrior
+                },
+                10,
+            )
         });
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
@@ -178,7 +191,7 @@ fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
 
 #[test]
 fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (from, to, trader) = setup(w, 5);
         w.set_met(B, C);

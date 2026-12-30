@@ -40,7 +40,6 @@ fn gotm_226_accepted_conversion() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -75,9 +74,9 @@ fn gotm_226_accepted_conversion() {
         assert_eq!(cities.len(), founders.len());
         for (record, &founder) in cities.into_iter().zip(founders) {
             let plot = PlotId::new(num(&record["plot"]));
-            let unit = crate::world::spawn_unit(&mut w, owner, i.settler, plot, None);
-            let city =
-                crate::lifecycle::apply_found_city(i, &mut w, owner, unit, plot, String::new());
+            let unit =
+                crate::world::spawn_unit(&mut w, owner, c6_core::UnitKind::Settler, plot, None);
+            let city = crate::lifecycle::apply_found_city(&mut w, owner, unit, plot, String::new());
             if let Some(id) = religions[founder] {
                 w.edit_city(city, |c| c.found_religion(id));
             }

@@ -13,11 +13,10 @@ pub struct Forecast {
 
 pub fn forecast(
     world: crate::World<'_>,
-    ids: c6_rules::StockIds,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<Forecast, &'static str> {
-    validate(world, ids, actor, strike)?;
+    validate(world, actor, strike)?;
     Ok(simulate(world, strike, None, || COMBAT_FORECAST_ROLL).0)
 }
 
@@ -32,12 +31,7 @@ pub struct Projection {
     pub losses: Vec<UnitId>,
 }
 
-pub fn project(
-    world: crate::World<'_>,
-    ids: c6_rules::StockIds,
-    actor: PlayerId,
-    strike: Strike,
-) -> Option<Projection> {
+pub fn project(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Option<Projection> {
     let s = world.state;
     check_range(world, actor, strike).ok()?;
     let b = s.board();
@@ -49,7 +43,7 @@ pub fn project(
     {
         return None;
     }
-    permitted(world, ids, actor, strike, true).ok()?;
+    permitted(world, actor, strike, true).ok()?;
     let observer = air::Projection {
         viewer: actor,
         primary: UnitId::NONE,

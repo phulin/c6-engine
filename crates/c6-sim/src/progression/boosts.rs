@@ -4,7 +4,7 @@ use super::{boost_civic, boost_tech};
 use crate::WorldMut;
 use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{CityId, CivicKind, EntityId, PlayerId, PlotId, TechKind};
-use c6_rules::{CompiledRules, StockIds, boosts::Reward};
+use c6_rules::{CompiledRules, boosts::Reward};
 
 mod construction;
 mod military;
@@ -160,13 +160,13 @@ pub(crate) fn met_with_events(
     }
 }
 
-pub fn on_major_met(ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId) {
-    boost_tech(w, actor, ids.writing);
+pub fn on_major_met(w: &mut WorldMut<'_>, actor: PlayerId) {
+    boost_tech(w, actor, TechKind::Writing);
 }
 
-pub fn on_city_founded(ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+pub fn on_city_founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     if w.state().board().is_coastal_land(plot) {
-        boost_tech(w, actor, ids.sailing);
+        boost_tech(w, actor, TechKind::Sailing);
     }
 }
 
@@ -209,13 +209,13 @@ fn territory(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PlotId> + '
         .filter(move |&plot| s.board().owner(plot) == Some(actor))
 }
 
-pub(crate) fn on_route_started(ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn on_route_started(w: &mut WorldMut<'_>, actor: PlayerId) {
     let count = crate::economy::trade::active_route_count(w.state(), actor);
     if count >= 4 {
-        boost_civic(w, actor, ids.c_medieval_faires);
+        boost_civic(w, actor, CivicKind::MedievalFaires);
     }
     if count >= 1 {
-        boost_tech(w, actor, ids.currency);
+        boost_tech(w, actor, TechKind::Currency);
     }
 }
 

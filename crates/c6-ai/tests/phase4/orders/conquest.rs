@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_core::UnitKind;
 use c6_rules::Feature;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
@@ -10,27 +11,28 @@ fn embarked(w: &mut WorldMut<'_>, kind: UnitKind) -> UnitId {
 }
 
 fn shore(w: &mut WorldMut<'_>) {
-    let i = stock_rules().1;
-    spawn(w, A, i.settler, 1);
-    spawn(w, B, i.settler, 20);
+    spawn(w, A, UnitKind::Settler, 1);
+    spawn(w, B, UnitKind::Settler, 20);
     w.set_war(A, B, true);
     w.set_terrain(plot(5), Terrain::Coast, false);
-    w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+    w.player_mut(A)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Shipbuilding);
 }
 
 #[test]
 fn landing_uses_the_target_coast_for_both_the_weapon_and_the_penalty() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for lake in [true, false] {
         let (mut sim, (unit, ram, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
             shore(w);
             if lake {
                 w.set_feature(plot(5), Feature::Lake);
             }
-            let unit = embarked(w, i.horseman);
-            let ram = embarked(w, i.battering_ram);
+            let unit = embarked(w, UnitKind::Horseman);
+            let ram = embarked(w, UnitKind::BatteringRam);
             w.link_escort(unit, ram);
-            let defender = spawn(w, B, i.warrior, 6);
+            let defender = spawn(w, B, UnitKind::Warrior, 6);
             w.edit_unit(defender, |d| d.hp = 1);
             (unit, ram, defender)
         });
@@ -46,7 +48,7 @@ fn landing_uses_the_target_coast_for_both_the_weapon_and_the_penalty() {
             if lake {
                 10
             } else {
-                i32::from(r.unit(i.horseman).melee) - 10
+                i32::from(r.unit(UnitKind::Horseman).melee) - 10
             }
         );
         let mut direct = restore(&sim);
@@ -71,7 +73,6 @@ fn landing_uses_the_target_coast_for_both_the_weapon_and_the_penalty() {
 
 #[test]
 fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
-    let i = stock_rules().1;
     for enemy in [6, 7] {
         let (mut sim, (ship, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             shore(w);
@@ -81,10 +82,10 @@ fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
                     w.set_terrain(p, Terrain::Mountain, false);
                 }
             }
-            let ship = spawn(w, A, i.galley, 5);
-            let unit = embarked(w, i.warrior);
+            let ship = spawn(w, A, UnitKind::Galley, 5);
+            let unit = embarked(w, UnitKind::Warrior);
             w.link_escort(ship, unit);
-            spawn(w, B, i.warrior, enemy);
+            spawn(w, B, UnitKind::Warrior, enemy);
             (ship, unit)
         });
         let destination = plot(enemy);
@@ -117,17 +118,16 @@ fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
 
 #[test]
 fn queued_reinforcement_follows_a_ranged_kill_but_never_repeats_the_attack() {
-    let i = stock_rules().1;
     let (mut sim, (unit, archer, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
         w.set_war(A, B, true);
-        let unit = spawn(w, A, i.warrior, 5);
+        let unit = spawn(w, A, UnitKind::Warrior, 5);
         // Spend the last action on approach. A movement lock alone
         // would still let the warrior attack before the archer fires.
         w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
-        let archer = spawn(w, A, i.archer, 8);
-        let enemy = spawn(w, B, i.warrior, 7);
+        let archer = spawn(w, A, UnitKind::Archer, 8);
+        let enemy = spawn(w, B, UnitKind::Warrior, 7);
         w.edit_unit(enemy, |u| u.hp = 1);
         (unit, archer, enemy)
     });
@@ -154,17 +154,16 @@ fn queued_reinforcement_follows_a_ranged_kill_but_never_repeats_the_attack() {
 
 #[test]
 fn coastal_city_admits_the_ship_and_a_saved_reinforcement_cannot_stack_on_the_winner() {
-    let i = stock_rules().1;
     let (mut sim, (ship, unit, follower, city)) = scenario(&[PlayerKind::Major; 2], |w| {
         shore(w);
         found(w, A, 1);
         found(w, B, 16);
         let city = found(w, B, 6);
         w.edit_city(city, |c| c.hp = 1);
-        let ship = spawn(w, A, i.galley, 5);
-        let unit = embarked(w, i.swordsman);
+        let ship = spawn(w, A, UnitKind::Galley, 5);
+        let unit = embarked(w, UnitKind::Swordsman);
         w.link_escort(ship, unit);
-        let follower = spawn(w, A, i.warrior, 8);
+        let follower = spawn(w, A, UnitKind::Warrior, 8);
         // Reserve the final attack for the ship. The follower must spend
         // its last action on the approach to leave a pending order.
         w.edit_unit(follower, |u| u.movement = MovementPoints::ONE);

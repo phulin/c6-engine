@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::NpcDriver;
+use c6_core::{CivicKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{CityState, CityStateCategory};
 use c6_sim::state::ProductionItem;
 
@@ -7,15 +8,14 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
-            let (_, i) = stock_rules();
             found(w, A, 2);
             found(w, B, 21);
             let city = found(w, C, 11);
             w.edit_city(city, |c| c.queue.clear());
             {
                 let mut p = w.player_mut(C).unwrap();
-                p.set_current_tech(Some(i.rocketry));
-                p.set_current_civic(Some(i.c_foreign_trade));
+                p.set_current_tech(Some(TechKind::Rocketry));
+                p.set_current_civic(Some(CivicKind::ForeignTrade));
                 p.set_gold(0);
             }
             w.set_active_player(C);
@@ -58,16 +58,15 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
 
 #[test]
 fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint() {
-    let (_, i) = stock_rules();
     for rich in [false, true] {
         let (sim, city) = minor(|w, _| {
-            w.set_resource(plot(12), i.wheat);
+            w.set_resource(plot(12), ResourceKind::Wheat);
             if rich {
                 w.player_mut(C).unwrap().set_gold(100000);
             }
         });
         let (mut sim, mut driver) = submitted(&sim, C);
-        let item = ProductionItem::Unit(i.builder);
+        let item = ProductionItem::Unit(UnitKind::Builder);
         let expected = if rich {
             CityOrder::PurchaseGold { city, item }
         } else {
@@ -102,37 +101,35 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
 
 #[test]
 fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
-    let (_, i) = stock_rules();
     let (sim, city) = minor(|w, _| {
-        spawn(w, C, i.builder, 11);
+        spawn(w, C, UnitKind::Builder, 11);
         let mut p = w.player_mut(C).unwrap();
         p.set_city_state(
             CityState::ALL
                 .into_iter()
                 .find(|s| s.category() == CityStateCategory::Scientific),
         );
-        p.insert_tech(i.writing);
-        p.insert_tech(i.bronze_working);
+        p.insert_tech(TechKind::Writing);
+        p.insert_tech(TechKind::BronzeWorking);
     });
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::SetProduction{city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==i.campus),
+        matches!(&cmd,Command::City(CityOrder::SetProduction{city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==DistrictKind::Campus),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
 }
 #[test]
 fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
-    let (_, i) = stock_rules();
     let (mut sim, city) = minor(|w, city| {
         w.set_met(C, A);
         w.set_war(C, A, true);
-        spawn(w, A, i.knight, 12);
+        spawn(w, A, UnitKind::Knight, 12);
         w.edit_city(city, |c| {
             c.hp -= 20;
             c.queue.push(c6_sim::state::ProductionOrder {
-                item: ProductionItem::Building(i.monument),
+                item: ProductionItem::Building(c6_core::BuildingKind::Monument),
                 cost: 6000,
                 progress: 200,
                 fraction: 0,
@@ -152,7 +149,7 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
     sim.execute(C, fill).unwrap();
     let cmd = next(&sim, &mut ai);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::PurchaseGold{city:id,item:ProductionItem::Unit(k)}) if *id==city && stock_rules().0.unit(*k).is_combat()),
+        matches!(&cmd,Command::City(CityOrder::PurchaseGold{city:id,item:ProductionItem::Unit(k)}) if *id==city && stock_rules().unit(*k).is_combat()),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -161,18 +158,17 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
 
 #[test]
 fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
-    let (_, i) = stock_rules();
     let mut units = Vec::new();
     let (mut sim, _) = minor(|w, _| {
-        units.push(spawn(w, C, i.slinger, 11));
-        units.push(spawn(w, C, i.slinger, 12));
+        units.push(spawn(w, C, UnitKind::Slinger, 11));
+        units.push(spawn(w, C, UnitKind::Slinger, 12));
         let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(i.archery);
+        p.insert_tech(TechKind::Archery);
         p.set_gold(50_000);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let (kind, cost) = v.upgrade_quote(units[0]).unwrap();
-    assert_eq!(kind, i.archer);
+    assert_eq!(kind, UnitKind::Archer);
     assert_eq!(cost, 1500);
     assert_eq!(v.upgrade_quote(units[1]), Some((kind, cost)));
     assert_eq!(
@@ -212,20 +208,19 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
 
 #[test]
 fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
-    let (_, i) = stock_rules();
     let (sim, _) = minor(|w, _| {
-        spawn(w, C, i.slinger, 11);
+        spawn(w, C, UnitKind::Slinger, 11);
         let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(i.archery);
+        p.insert_tech(TechKind::Archery);
         p.set_gold(1500);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let unit = v
         .owned_units()
-        .find(|(_, u)| u.kind == i.slinger)
+        .find(|(_, u)| u.kind == UnitKind::Slinger)
         .unwrap()
         .0;
-    assert_eq!(v.upgrade_quote(unit), Some((i.archer, 1500)));
+    assert_eq!(v.upgrade_quote(unit), Some((UnitKind::Archer, 1500)));
     assert!(!matches!(
         next(&sim, &mut NpcDriver::new()),
         Command::Unit(UnitOrder::UpgradeUnit { .. })
@@ -234,30 +229,29 @@ fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
 
 #[test]
 fn specialty_preserves_the_farm_when_an_open_site_is_available() {
-    let (_, i) = stock_rules();
     let (sim, city) = minor(|w, _| {
-        spawn(w, C, i.builder, 11);
-        w.set_improvement(plot(12), i.farm);
+        spawn(w, C, UnitKind::Builder, 11);
+        w.set_improvement(plot(12), c6_core::ImprovementKind::Farm);
         let mut p = w.player_mut(C).unwrap();
         p.set_city_state(
             CityState::ALL
                 .into_iter()
                 .find(|s| s.category() == CityStateCategory::Scientific),
         );
-        p.insert_tech(i.writing);
+        p.insert_tech(TechKind::Writing);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    assert!(v.district_site_valid(city, i.campus, plot(12)));
-    assert!(!v.district_site_valid(city, i.campus, plot(11)));
+    assert!(v.district_site_valid(city, DistrictKind::Campus, plot(12)));
+    assert!(!v.district_site_valid(city, DistrictKind::Campus, plot(11)));
     assert!(
         !PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .district_site_valid(city, i.campus, plot(12))
+            .district_site_valid(city, DistrictKind::Campus, plot(12))
     );
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::SetProduction{item:ProductionItem::District{kind,plot:p},..}) if *kind==i.campus&&*p!=plot(12)),
+        matches!(&cmd,Command::City(CityOrder::SetProduction{item:ProductionItem::District{kind,plot:p},..}) if *kind==DistrictKind::Campus&&*p!=plot(12)),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -265,14 +259,13 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
 
 #[test]
 fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
-    let i = stock_rules().1;
     let (mut sim, city) = minor(|w, city| {
         w.set_met(C, A);
         w.set_war(C, A, true);
-        spawn(w, A, i.knight, 12);
+        spawn(w, A, UnitKind::Knight, 12);
         w.edit_city(city, |c| {
             c.hp -= 20;
-            for k in [i.builder, i.warrior] {
+            for k in [UnitKind::Builder, UnitKind::Warrior] {
                 c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Unit(k),
                     cost: 5000,
@@ -293,7 +286,7 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
     }
     let order = next(&sim, &mut ai);
     assert!(
-        matches!(order,Command::City(CityOrder::SetProduction{item:ProductionItem::Unit(k),..})if stock_rules().0.unit(k).is_combat()),
+        matches!(order,Command::City(CityOrder::SetProduction{item:ProductionItem::Unit(k),..})if stock_rules().unit(k).is_combat()),
         "{order:?}"
     );
     sim.execute(C, order).unwrap();
@@ -312,8 +305,8 @@ fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
             let city = found(w, C, 11);
             w.set_active_player(C);
             w.player_mut(C).unwrap().set_gold(100000);
-            w.set_resource(plot(13), stock_rules().1.wheat);
-            spawn(w, C, stock_rules().1.warrior, 12);
+            w.set_resource(plot(13), ResourceKind::Wheat);
+            spawn(w, C, UnitKind::Warrior, 12);
             city
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -335,18 +328,17 @@ fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
 
 #[test]
 fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
-    let (_, i) = stock_rules();
     let (sim, city) = minor(|w, _| {
-        spawn(w, C, i.builder, 11);
+        spawn(w, C, UnitKind::Builder, 11);
         let mut p = w.player_mut(C).unwrap();
         p.set_city_state(
             CityState::ALL
                 .into_iter()
                 .find(|s| s.category() == CityStateCategory::Scientific),
         );
-        p.insert_tech(i.pottery);
-        p.set_current_tech(Some(i.writing));
-        p.tech_progress_mut()[i.writing.index()] = 4900;
+        p.insert_tech(TechKind::Pottery);
+        p.set_current_tech(Some(TechKind::Writing));
+        p.tech_progress_mut()[TechKind::Writing.index()] = 4900;
     });
     let (_, mut ai) = submitted(&sim, C);
     let command = next(&sim, &mut ai);
@@ -362,7 +354,7 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let goals = development.district_goals(&v);
     assert_eq!(goals.len(), 1);
     let (kind, site, _) = goals[0];
-    assert_eq!(kind, i.campus);
+    assert_eq!(kind, DistrictKind::Campus);
     assert!(v.district_forecast_cost(city, kind, site).is_some());
     assert!(
         v.production_cost(city, ProductionItem::District { kind, plot: site })
@@ -376,7 +368,6 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
 #[test]
 fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_turn() {
     const D: PlayerId = PlayerId::new(3);
-    let (_, i) = stock_rules();
     let (mut sim, (capital, next_city, worker_city, invader)) = scenario(
         &[
             PlayerKind::Major,
@@ -392,8 +383,8 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             let worker_city = found(w, D, 17);
             w.set_met(C, A);
             w.set_war(C, A, true);
-            let invader = spawn(w, A, i.knight, 8);
-            w.set_resource(plot(18), i.wheat);
+            let invader = spawn(w, A, UnitKind::Knight, 8);
+            w.set_resource(plot(18), ResourceKind::Wheat);
             for city in [capital, next_city, worker_city] {
                 w.edit_city(city, |c| c.queue.clear());
             }
@@ -402,7 +393,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                 c.strikes_remaining = 1;
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
-                for k in [i.builder, i.warrior] {
+                for k in [UnitKind::Builder, UnitKind::Warrior] {
                     c.queue.push(c6_sim::state::ProductionOrder {
                         item: ProductionItem::Unit(k),
                         cost: 5000,
@@ -413,8 +404,8 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             });
             for (id, gold) in [(C, 16000), (D, 50000)] {
                 let mut p = w.player_mut(id).unwrap();
-                p.set_current_tech(Some(i.rocketry));
-                p.set_current_civic(Some(i.c_foreign_trade));
+                p.set_current_tech(Some(TechKind::Rocketry));
+                p.set_current_civic(Some(CivicKind::ForeignTrade));
                 p.set_gold(gold);
             }
             w.set_active_player(C);
@@ -486,7 +477,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                 Command::City(CityOrder::SetProduction { city, item }) => {
                     assert!(actor != C || !shot);
                     if actor == D {
-                        assert_ne!(*item, ProductionItem::Unit(i.builder));
+                        assert_ne!(*item, ProductionItem::Unit(UnitKind::Builder));
                     }
                     refilled.push(*city);
                 }
@@ -525,7 +516,6 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
 
 #[test]
 fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() {
-    let (_, i) = stock_rules();
     for resource in [false, true] {
         let (sim, city) = minor(|w, city| {
             for p in w.state().cities().get(city).unwrap().territory.clone() {
@@ -534,7 +524,7 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
                 }
             }
             if resource {
-                w.set_resource(plot(12), i.cattle);
+                w.set_resource(plot(12), ResourceKind::Cattle);
             } else {
                 w.set_feature(plot(12), c6_rules::Feature::Woods);
             }
@@ -545,15 +535,18 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
                     .into_iter()
                     .find(|s| s.category() == CityStateCategory::Scientific),
             );
-            p.insert_tech(i.writing);
-            p.insert_tech(i.bronze_working);
+            p.insert_tech(TechKind::Writing);
+            p.insert_tech(TechKind::BronzeWorking);
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let item = ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: plot(12),
         };
-        assert!(v.district_forecast_cost(city, i.campus, plot(12)).is_some());
+        assert!(
+            v.district_forecast_cost(city, DistrictKind::Campus, plot(12))
+                .is_some()
+        );
         assert!(v.production_cost(city, item).is_none());
         let (_, mut ai) = submitted(&sim, C);
         let cmd = next(&sim, &mut ai);
@@ -564,9 +557,9 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
         let goals = c.district_goals(&v);
         assert_eq!(goals.len(), 1);
         let tech = if resource {
-            i.animal_husbandry
+            TechKind::AnimalHusbandry
         } else {
-            i.mining
+            TechKind::Mining
         };
         assert_eq!(
             c.clearance_goals(&v).collect::<Vec<_>>(),
@@ -577,12 +570,11 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
 
 #[test]
 fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
-    let (_, i) = stock_rules();
     let (sim, first) = minor(|w, _| {
-        w.set_resource(plot(12), i.wheat);
+        w.set_resource(plot(12), ResourceKind::Wheat);
         let second = found(w, C, 16);
         w.edit_city(second, |c| c.queue.clear());
-        w.set_resource(plot(17), i.wheat);
+        w.set_resource(plot(17), ResourceKind::Wheat);
     });
     let mut driver = NpcDriver::new();
     assert!(
@@ -611,18 +603,18 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
 #[test]
 fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
     use CityStateCategory::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let choices = [
-        (Scientific, i.campus),
-        (Religious, i.holy_site),
-        (Trade, i.commercial_hub),
-        (Cultural, i.theater_square),
-        (Militaristic, i.encampment),
-        (Industrial, i.industrial_zone),
+        (Scientific, DistrictKind::Campus),
+        (Religious, DistrictKind::HolySite),
+        (Trade, DistrictKind::CommercialHub),
+        (Cultural, DistrictKind::TheaterSquare),
+        (Militaristic, DistrictKind::Encampment),
+        (Industrial, DistrictKind::IndustrialZone),
     ];
     for (category, expected) in choices {
         let (sim, city) = minor(|w, city| {
-            spawn(w, C, i.builder, 11);
+            spawn(w, C, UnitKind::Builder, 11);
             w.claim_plot_for_city(city, plot(13));
             w.set_terrain(plot(10), Terrain::Plains, true);
             w.edit_city(city, |c| c.worked_plots = vec![plot(10)]);
@@ -661,23 +653,22 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
 
 #[test]
 fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() {
-    let (_, i) = stock_rules();
     for (identity, should_repair) in [(CityState::Geneva, true), (CityState::Jerusalem, false)] {
         let (sim, city) = minor(|w, city| {
             economy::complete_item(
                 w,
                 city,
                 ProductionItem::District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(12),
                 },
             );
             let d = w.state().board().district(plot(12)).unwrap();
             w.edit_district(d, |d| d.pillaged = true);
-            spawn(w, C, i.builder, 11);
+            spawn(w, C, UnitKind::Builder, 11);
             let mut p = w.player_mut(C).unwrap();
             p.set_city_state(Some(identity));
-            p.insert_tech(i.writing);
+            p.insert_tech(TechKind::Writing);
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         let d = view.own_district_at(plot(12)).unwrap();
@@ -697,7 +688,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
         assert_eq!(
             requests
                 .iter()
-                .any(|&(kind, site, _)| kind == i.campus && site == plot(12)),
+                .any(|&(kind, site, _)| kind == DistrictKind::Campus && site == plot(12)),
             should_repair
         );
         assert_eq!(
@@ -717,22 +708,21 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
 
 #[test]
 fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
-    let i = stock_rules().1;
     let (mut sim, (guard, partner, prohibited)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             found(w, A, 3);
             found(w, B, 20);
             found(w, C, 13);
-            let guard = spawn(w, A, i.archer, 4);
-            let partner = spawn(w, A, i.builder, 4);
+            let guard = spawn(w, A, UnitKind::Archer, 4);
+            let partner = spawn(w, A, UnitKind::Builder, 4);
             w.link_escort(guard, partner);
             w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
-            let wounded = spawn(w, A, i.warrior, 6);
+            let wounded = spawn(w, A, UnitKind::Warrior, 6);
             w.edit_unit(wounded, |u| u.hp = 99);
-            let prophet = spawn(w, A, i.great_prophet, 7);
-            let foreign = spawn(w, B, i.scout, 19);
-            let levy = spawn(w, A, i.scout, 12);
+            let prophet = spawn(w, A, UnitKind::GreatProphet, 7);
+            let foreign = spawn(w, B, UnitKind::Scout, 19);
+            let levy = spawn(w, A, UnitKind::Scout, 12);
             w.add_levy(c6_sim::state::diplomacy::Levy {
                 counter_active: true,
                 commander: A,
@@ -766,13 +756,12 @@ fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
 
 #[test]
 fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
-    let i = stock_rules().1;
     for wounded in [false, true] {
         let mut guards = Vec::new();
         let (sim, _) = minor(|w, _| {
             w.player_mut(C).unwrap().set_gold(300);
             for x in [14, 11, 12] {
-                guards.push(spawn(w, C, i.archer, x));
+                guards.push(spawn(w, C, UnitKind::Archer, x));
             }
             if wounded {
                 w.edit_unit(guards[1], |u| u.hp = 99);
@@ -808,12 +797,11 @@ fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
 
 #[test]
 fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
-    let i = stock_rules().1;
     for gold in [0, 50_000] {
         let mut ids = Vec::new();
         let (sim, _) = minor(|w, _| {
             for x in [11, 12] {
-                ids.push(spawn(w, C, i.slinger, x));
+                ids.push(spawn(w, C, UnitKind::Slinger, x));
             }
         });
         let mut driver = NpcDriver::new();
@@ -824,7 +812,7 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         // Exercise the refit trigger after the two founding turns.
         w.set_turn(3);
         let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(i.archery);
+        p.insert_tech(TechKind::Archery);
         p.set_gold(gold);
         drop(p);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -854,17 +842,16 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
 
 #[test]
 fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
-    let i = stock_rules().1;
     let mut second = CityId::NONE;
     let (mut sim, city) = minor(|w, city| {
         second = found(w, C, 16);
         w.edit_city(second, |c| c.queue.clear());
         w.set_met(C, A);
         w.set_war(C, A, true);
-        spawn(w, A, i.knight, 10);
+        spawn(w, A, UnitKind::Knight, 10);
         w.edit_city(city, |c| {
             c.hp -= 20;
-            for k in [i.builder, i.warrior] {
+            for k in [UnitKind::Builder, UnitKind::Warrior] {
                 c.queue.push(c6_sim::state::ProductionOrder {
                     item: ProductionItem::Unit(k),
                     cost: 5000,
@@ -901,14 +888,13 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
 
 #[test]
 fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
-    let (_, i) = stock_rules();
     let mut ready = UnitId::NONE;
     let (mut sim, _) = minor(|w, _| {
-        let spent = spawn(w, C, i.slinger, 11);
-        ready = spawn(w, C, i.slinger, 12);
+        let spent = spawn(w, C, UnitKind::Slinger, 11);
+        ready = spawn(w, C, UnitKind::Slinger, 12);
         w.edit_unit(spent, |u| u.movement = c6_core::MovementPoints::ZERO);
         let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(i.archery);
+        p.insert_tech(TechKind::Archery);
         p.set_gold(50_000);
     });
     let mut driver = NpcDriver::new();
@@ -939,9 +925,8 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
 #[test]
 fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
     use c6_sim::state::income::{CENT, TICK};
-    let (_, i) = stock_rules();
     let (sim, city) = minor(|w, _| {
-        w.set_resource(plot(12), i.wheat);
+        w.set_resource(plot(12), ResourceKind::Wheat);
         w.player_mut(C).unwrap().set_gold(32_000);
     });
     let (prior, ai) = submitted(&sim, C);
@@ -960,7 +945,7 @@ fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.player_mut(C).unwrap().set_gold_precise(boundary - offset);
-        let archer = spawn(&mut w, C, i.archer, 12);
+        let archer = spawn(&mut w, C, UnitKind::Archer, 12);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let mut driver = ai.clone();
         let first = next(&sim, &mut driver);

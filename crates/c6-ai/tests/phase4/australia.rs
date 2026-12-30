@@ -1,12 +1,12 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{DistrictKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::{Feature, Leader};
 use c6_sim::state::ProductionItem;
 use c6_sim::{CityOrder, UnitOrder};
 
 fn unit(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -29,13 +29,13 @@ fn baseline(s: &GameState) -> GameState {
 }
 #[test]
 fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_districts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (kind, bonus) in [
-        (ids.campus, Yields::whole(0, 0, 0, 1, 0, 0)),
-        (ids.commercial_hub, Yields::whole(0, 0, 1, 0, 0, 0)),
-        (ids.holy_site, Yields::whole(0, 0, 0, 0, 0, 1)),
-        (ids.theater_square, Yields::whole(0, 0, 0, 0, 1, 0)),
-        (ids.industrial_zone, Yields::ZERO),
+        (DistrictKind::Campus, Yields::whole(0, 0, 0, 1, 0, 0)),
+        (DistrictKind::CommercialHub, Yields::whole(0, 0, 1, 0, 0, 0)),
+        (DistrictKind::HolySite, Yields::whole(0, 0, 0, 0, 0, 1)),
+        (DistrictKind::TheaterSquare, Yields::whole(0, 0, 0, 0, 1, 0)),
+        (DistrictKind::IndustrialZone, Yields::ZERO),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             australia(w);
@@ -81,22 +81,24 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
 }
 #[test]
 fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
-    let (r, ids) = stock_rules();
-    for improvement in [ids.pasture, ids.outback_station] {
+    let r = stock_rules();
+    for improvement in [ImprovementKind::Pasture, ImprovementKind::OutbackStation] {
         let (mut sim, (home, foreign, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
             australia(w);
             let home = found(w, A, 3);
             let foreign = found(w, B, 9);
             w.claim_plot_for_city(foreign, plot(5));
-            if improvement == ids.pasture {
-                w.set_resource(plot(4), ids.cattle);
-                w.player_mut(A).unwrap().insert_tech(ids.animal_husbandry);
+            if improvement == ImprovementKind::Pasture {
+                w.set_resource(plot(4), ResourceKind::Cattle);
+                w.player_mut(A)
+                    .unwrap()
+                    .insert_tech(c6_core::TechKind::AnimalHusbandry);
             } else {
                 w.player_mut(A)
                     .unwrap()
                     .insert_civic(r.improvement(improvement).prereq_civic.unwrap());
             }
-            (home, foreign, spawn(w, A, ids.builder, 4))
+            (home, foreign, spawn(w, A, UnitKind::Builder, 4))
         });
         let report = sim
             .execute(
@@ -118,10 +120,13 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
                 }
             }
         }
-        assert_eq!(captured, usize::from(improvement == ids.pasture));
+        assert_eq!(
+            captured,
+            usize::from(improvement == ImprovementKind::Pasture)
+        );
         assert_eq!(
             sim.state().board().city_owner(plot(5)),
-            Some(if improvement == ids.pasture {
+            Some(if improvement == ImprovementKind::Pasture {
                 home
             } else {
                 foreign
@@ -134,12 +139,12 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
 
 #[test]
 fn outback_building_checks_unrevealed_resources_and_desert_hills() {
-    let (r, ids) = stock_rules();
-    let k = ids.outback_station;
+    let r = stock_rules();
+    let k = ImprovementKind::OutbackStation;
     let (mut sim, (builder, city, before)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
-        let builder = spawn(w, A, ids.builder, 4);
+        let builder = spawn(w, A, UnitKind::Builder, 4);
         let legal =
             |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, builder, k).is_ok();
         let guilds = r.improvement(k).prereq_civic.unwrap().index();
@@ -170,9 +175,9 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         w.set_feature(plot(4), Feature::Woods);
         assert!(!legal(w));
         w.set_feature(plot(4), Feature::None);
-        w.set_resource(plot(4), ids.cattle);
+        w.set_resource(plot(4), ResourceKind::Cattle);
         assert!(!legal(w));
-        w.set_resource(plot(4), ids.oil);
+        w.set_resource(plot(4), ResourceKind::Oil);
         assert!(legal(w));
         w.set_improvement(plot(2), k);
         (builder, city, economy::city_housing(r, w.state(), city))
@@ -190,8 +195,8 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
 
 #[test]
 fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() {
-    let (r, ids) = stock_rules();
-    let k = ids.outback_station;
+    let r = stock_rules();
+    let k = ImprovementKind::OutbackStation;
     let (sim, (foreign, ring)) = scenario(&[PlayerKind::Major; 2], |w| {
         australia(w);
         found(w, A, 3);
@@ -209,7 +214,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
             w.set_improvement(p, k);
         }
         for &p in &ring[3..] {
-            w.set_improvement(p, ids.pasture);
+            w.set_improvement(p, ImprovementKind::Pasture);
         }
         (foreign, ring)
     });
@@ -256,7 +261,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
 
 #[test]
 fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = unit("digger");
     for (coastal, owned, expected) in [
         (false, true, 78),
@@ -278,7 +283,7 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             p.insert_tech(r.unit(k).prereq_tech.unwrap());
             p.set_gold(100000);
             w.set_war(A, B, true);
-            spawn(w, B, ids.warrior, 8);
+            spawn(w, B, UnitKind::Warrior, 8);
             (
                 city,
                 spawn(w, A, unit("line_infantry"), 3),
@@ -288,7 +293,7 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let items = v.producible_items(city);
         assert!(items.contains(&ProductionItem::Unit(k)));
-        assert!(!items.contains(&ProductionItem::Unit(ids.infantry)));
+        assert!(!items.contains(&ProductionItem::Unit(UnitKind::Infantry)));
         let forecast = v
             .iter_legal_attacks(digger)
             .find(|a| a.target_plot == plot(8))
@@ -308,7 +313,7 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
 
 #[test]
 fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_turn() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 3], |w| {
         australia(w);
         let home = found(w, A, 2);
@@ -323,7 +328,7 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
         w.set_turn(2);
         w.set_war(B, A, true);
         w.set_turn(6);
-        (home, city, spawn(w, A, ids.warrior, 7))
+        (home, city, spawn(w, A, UnitKind::Warrior, 7))
     });
     let check = |s: &GameState, factor| {
         assert_eq!(

@@ -24,7 +24,7 @@ fn a_shared_bank_blocks_a_second_dam_on_either_floodplain() {
 
 #[test]
 fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore_supply() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, [a, _], _) = stage();
     let District { plot, .. } = a else {
         unreachable!()
@@ -51,9 +51,9 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
     w.set_river(bank, Direction::West);
     w.set_floodplain(bank, 90, Direction::East.bit());
     w.add_floodplain_edge(bank, 91, Direction::West.bit());
-    w.set_resource(bank, ids.wine);
-    w.set_improvement(bank, ids.plantation);
-    let builder = spawn_unit(&mut w, CHINA, ids.builder, bank, None);
+    w.set_resource(bank, c6_core::ResourceKind::Wine);
+    w.set_improvement(bank, c6_core::ImprovementKind::Plantation);
+    let builder = spawn_unit(&mut w, CHINA, c6_core::UnitKind::Builder, bank, None);
     let charges = w.state().units().get(builder).unwrap().charges;
     economy::reconcile_luxury_amenities(&mut w);
     let before = w.state().cities().get(other).unwrap().luxury_amenities;

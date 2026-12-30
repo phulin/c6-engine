@@ -1,20 +1,19 @@
 use super::*;
 use crate::npc::homeland::Controllers;
-use c6_rules::stock_rules;
+use c6_core::UnitKind;
 use c6_sim::state::ProductionOrder;
 use values::with_city;
 
 fn request(slot: usize) -> Request {
     Request {
         slot,
-        kind: stock_rules().1.warrior,
+        kind: UnitKind::Warrior,
         bid: 50000 * 256,
     }
 }
 
 #[test]
 fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
-    let ids = stock_rules().1;
     for elapsed in 0..=2 {
         with_city(
             |w, _, id| {
@@ -24,7 +23,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                     c.founded_turn = turn;
                     c.queue = vec![
                         ProductionOrder {
-                            item: ProductionItem::Unit(ids.builder),
+                            item: ProductionItem::Unit(UnitKind::Builder),
                             cost: 5000,
                             progress: 0,
                             fraction: 0
@@ -53,7 +52,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                     v,
                     &Default::default(),
                     Source::Worker(city, PlotId::new(56)),
-                    ProductionItem::Unit(ids.builder),
+                    ProductionItem::Unit(UnitKind::Builder),
                     r.bid + 256,
                 );
                 assert!(active.receipts[1].cities.is_empty());
@@ -167,7 +166,7 @@ fn economic_keeps_old_worker_before_newer_city_orders_after_reprioritizing_opera
         seat.development.receipts.push(Receipt {
             source,
             item: ProductionItem::Unit(match source {
-                Source::Worker(..) => stock_rules().1.builder,
+                Source::Worker(..) => UnitKind::Builder,
                 _ => old.kind,
             }),
             value: old.bid,
@@ -190,7 +189,7 @@ fn economic_keeps_old_worker_before_newer_city_orders_after_reprioritizing_opera
 
 #[test]
 fn interrupted_clear_does_not_remove_a_replacement_order() {
-    let unit = ProductionItem::Unit(stock_rules().1.builder);
+    let unit = ProductionItem::Unit(UnitKind::Builder);
     with_city(
         |w, _, city| {
             w.edit_city(city, |c| {
@@ -267,7 +266,7 @@ fn simultaneous_worker_and_district_triggers_compete_in_controller_order() {
                 let mut goals = active.clone();
                 goals.districts.push(DistrictGoal {
                     city,
-                    kind: v.stock_ids().campus,
+                    kind: c6_core::DistrictKind::Campus,
                     plot,
                     value: worker + delta * 256,
                     reservation: Reservation::Pending,

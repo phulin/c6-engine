@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Dedication, Era};
 use c6_sim::progression::{self, works};
 use c6_sim::state::{
@@ -10,11 +11,11 @@ use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
 fn purchase(city: CityId) -> Command {
     Command::City(CityOrder::PurchaseGold {
         city,
-        item: ProductionItem::Unit(stock_rules().0.archaeology.unwrap().archaeologist),
+        item: ProductionItem::Unit(stock_rules().archaeology.unwrap().archaeologist),
     })
 }
 fn site(w: &mut WorldMut<'_>, x: u32, actor: PlayerId, water: bool) {
-    let d = stock_rules().0.archaeology.unwrap();
+    let d = stock_rules().archaeology.unwrap();
     if water {
         w.set_terrain(plot(x), Terrain::Coast, false);
     }
@@ -34,7 +35,7 @@ fn site(w: &mut WorldMut<'_>, x: u32, actor: PlayerId, water: bool) {
     });
 }
 fn setup() -> (Simulator, CityId) {
-    let d = stock_rules().0.archaeology.unwrap();
+    let d = stock_rules().archaeology.unwrap();
     scenario(&[PlayerKind::Major; 3], |w| {
         let city = found(w, A, 2);
         found(w, B, 12);
@@ -64,7 +65,7 @@ fn relocate(sim: &Simulator, unit: UnitId, x: u32) -> Simulator {
 
 #[test]
 fn purchase_dig_resume_choose_and_theme() {
-    let d = stock_rules().0.archaeology.unwrap();
+    let d = stock_rules().archaeology.unwrap();
     let (mut sim, city) = setup();
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
@@ -278,7 +279,7 @@ fn purchase_dig_resume_choose_and_theme() {
 
 #[test]
 fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
-    let d = stock_rules().0.archaeology.unwrap();
+    let d = stock_rules().archaeology.unwrap();
     let (mut sim, city) = setup();
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
@@ -312,17 +313,17 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
 
 #[test]
 fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         w.set_war(A, B, true);
-        spawn(w, B, ids.warrior, 8);
+        spawn(w, B, UnitKind::Warrior, 8);
         for x in 0..18 {
             w.set_terrain(PlotId::new(x), Terrain::Coast, false);
         }
-        spawn(w, A, ids.warrior, 7)
+        spawn(w, A, UnitKind::Warrior, 7)
     });
     attack(&mut sim, unit, 8);
     let mut state = sim.state().clone();
@@ -359,7 +360,7 @@ fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
 
 #[test]
 fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let (mut sim, (soldier, other, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -370,12 +371,12 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         w.set_war(A, B, true);
-        let enemy = spawn(w, B, ids.galley, 14);
+        let enemy = spawn(w, B, UnitKind::Galley, 14);
         w.edit_unit(enemy, |u| u.hp = 1);
         (
-            spawn(w, A, ids.warrior, 5),
-            spawn(w, A, ids.warrior, 9),
-            spawn(w, A, ids.galley, 13),
+            spawn(w, A, UnitKind::Warrior, 5),
+            spawn(w, A, UnitKind::Warrior, 9),
+            spawn(w, A, UnitKind::Galley, 13),
         )
     });
     for (unit, x) in [(soldier, 6), (other, 10)] {
@@ -440,7 +441,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
 
 #[test]
 fn excavator_needs_an_operating_home_and_releases_capacity_on_loss() {
-    let d = stock_rules().0.archaeology.unwrap();
+    let d = stock_rules().archaeology.unwrap();
     let (mut sim, city) = setup();
     let mut state = sim.state().clone();
     let mut log = c6_sim::SimRuntime::setup();
@@ -585,7 +586,7 @@ fn extraction_keeps_the_site_record_after_the_map_deposit_is_gone() {
 
 #[test]
 fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let (mut sim, city) = setup();
     sim.execute(A, purchase(city)).unwrap();
@@ -609,13 +610,15 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     w.player_mut(B)
         .unwrap()
         .insert_civic(r.border_civic.unwrap());
-    spawn(&mut w, C, ids.warrior, 10);
+    spawn(&mut w, C, UnitKind::Warrior, 10);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3)]);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     w.set_war(A, B, true);
-    w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+    w.player_mut(A)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Shipbuilding);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
     let mut state = sim.snapshot();

@@ -2,10 +2,13 @@
 use super::*;
 use crate::state::diplomacy::{Deal, Terms};
 use crate::state::income::TICK;
+use c6_core::{
+    BuildingKind, CivicKind, GovernmentKind, ImprovementKind, PolicyKind, ResourceKind, UnitKind,
+};
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
 
 pub(super) fn check(d: &Value, state: &GameState) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let saved = &d["treasury"];
     let mut trial = state.clone();
@@ -22,7 +25,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
             unit.formation = [Single, Corps, Army][num(&u[2]) as usize]
         });
     }
-    let budget = |s: &GameState| economy::treasury::budget(r, ids, s, actor, |_, _| {});
+    let budget = |s: &GameState| economy::treasury::budget(r, s, actor, |_, _| {});
     let before = budget(w.state());
     assert_eq!(before.unit_disc, saved["discount"]);
     assert_eq!(before.gold.units, 2700);
@@ -83,7 +86,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
 
     // Project one collection and one fuel payment from the saved stocks,
     // without any fresh construction or trades.
-    let fuel = [("coal", ids.coal), ("oil", ids.oil)];
+    let fuel = [("coal", ResourceKind::Coal), ("oil", ResourceKind::Oil)];
     for (name, k) in fuel {
         w.player_mut(actor).unwrap().strategic_stock_mut()[k.index()] =
             num(&saved[name]["stock"]) as i32;
@@ -106,13 +109,13 @@ pub(super) fn check(d: &Value, state: &GameState) {
 
 #[test]
 fn treasury_reports_inventory_separately_from_the_city_bill() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut d = *w.state().districts().get(center).unwrap();
-    d.kind = i.campus;
+    d.kind = c6_core::DistrictKind::Campus;
     d.plot = PlotId::new(42);
     d.max_hp = 0;
     w.claim_plot_for_city(city, d.plot);
@@ -120,7 +123,7 @@ fn treasury_reports_inventory_separately_from_the_city_bill() {
     d.plot = PlotId::new(43);
     w.claim_plot_for_city(city, d.plot);
     let second = w.insert_district(d);
-    let bill = |s: &GameState| economy::treasury::gold_budget(r, i, s, actor);
+    let bill = |s: &GameState| economy::treasury::gold_budget(r, s, actor);
     let both = bill(w.state());
     assert_eq!((both.districts, both.reported_districts), (100, 200));
     w.edit_district(first, |v| v.pillaged = true);
@@ -129,9 +132,9 @@ fn treasury_reports_inventory_separately_from_the_city_bill() {
     assert_eq!((mixed.districts, mixed.reported_districts), (100, 0));
     w.edit_district(second, |v| v.pillaged = true);
     assert_eq!(bill(w.state()).districts, 0);
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     let intact = bill(w.state());
-    w.pillage_building(city, i.library);
+    w.pillage_building(city, BuildingKind::Library);
     let damaged = bill(w.state());
     assert_eq!(damaged.reported_buildings, intact.reported_buildings);
     assert_eq!(damaged.maintenance + 100, intact.maintenance);
@@ -142,7 +145,7 @@ fn treasury_reports_inventory_separately_from_the_city_bill() {
 fn gotm_228_opening_gold() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
@@ -177,7 +180,6 @@ fn gotm_228_opening_gold() {
     let history = report(&d, capital);
     w.set_turn(num(&capital["founded"]));
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,
@@ -196,7 +198,7 @@ fn gotm_228_opening_gold() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         w.player_mut(minor).unwrap().set_city_state(Some(kind));
         w.set_met(actor, minor);
@@ -234,16 +236,16 @@ fn gotm_228_opening_gold() {
         }
         if turn == 24 {
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_civic(ids.c_foreign_trade);
+            p.insert_civic(CivicKind::ForeignTrade);
             p.set_trade_capacity(1);
         }
         if turn == 10 {
             assert_eq!(d["turns"][turn - 1]["stats"]["CivicsAcquired"], 1);
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_civic(ids.c_code_of_laws);
-            p.active_policies_mut().push(ids.god_king);
+            p.insert_civic(CivicKind::CodeOfLaws);
+            p.active_policies_mut().push(PolicyKind::GodKing);
         }
-        let b = economy::treasury::budget(r, ids, w.state(), actor, |_, y| {
+        let b = economy::treasury::budget(r, w.state(), actor, |_, y| {
             for (key, graph, ticks) in [
                 ("Culture", "CULTURE", y.income.culture),
                 ("Science", "SCIENCEPERTURN", y.income.science),
@@ -286,7 +288,7 @@ fn gotm_228_opening_gold() {
                 let row = &d["first_camp"];
                 assert_eq!(row[0], turn);
                 let plot = PlotId::new(num(&row[1]));
-                let unit = spawn_unit(&mut w, actor, ids.warrior, plot, None);
+                let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, plot, None);
                 w.place_camp(plot, turn as u32);
                 assert!(crate::world::activate_site(&mut w, plot, Some(unit)));
                 assert_eq!(d["turns"][turn]["stats"]["BarbarianCampsCleared"], 1);
@@ -307,7 +309,7 @@ fn gotm_228_opening_gold() {
                 religion::apply_found_pantheon(&mut w, actor, belief);
                 assert_eq!(w.state().players().get(actor).unwrap().faith, 200);
                 // Supply the Builder purchase matching the debit.
-                let item = ProductionItem::Unit(ids.builder);
+                let item = ProductionItem::Unit(UnitKind::Builder);
                 // The center must be clear. Supply the Settler's next
                 // recorded destination without reconstructing the path.
                 assert_eq!(
@@ -318,7 +320,7 @@ fn gotm_228_opening_gold() {
                     .state()
                     .units()
                     .iter()
-                    .find(|(_, u)| u.owner == actor && u.kind == ids.settler)
+                    .find(|(_, u)| u.owner == actor && u.kind == UnitKind::Settler)
                     .unwrap()
                     .0;
                 w.move_unit(settler, PlotId::new(num(&d["cities"][1]["plot"])));
@@ -354,8 +356,8 @@ fn gotm_228_opening_gold() {
     assert_eq!(
         changes,
         [
-            PolicyCleared(ids.urban_planning),
-            GovernmentChanged(ids.autocracy)
+            PolicyCleared(PolicyKind::UrbanPlanning),
+            GovernmentChanged(GovernmentKind::Autocracy)
         ]
     );
     use crate::state::reports::BuilderChange::{Charges, Improved};
@@ -373,7 +375,7 @@ fn gotm_228_opening_gold() {
             changes.next(),
             Some(Improved {
                 plot: PlotId::new(plot),
-                improvement: ids.plantation
+                improvement: ImprovementKind::Plantation
             })
         );
         assert_eq!(
@@ -389,7 +391,7 @@ fn gotm_228_opening_gold() {
         changes.next(),
         Some(Improved {
             plot: site,
-            improvement: ids.mine
+            improvement: ImprovementKind::Mine
         })
     );
     assert_eq!(
@@ -481,12 +483,12 @@ fn gotm_228_opening_gold() {
 #[ignore = "requires the prepared 228 pair with resource allocations"]
 fn gotm_228_resource_assignments() {
     let (d, mut state) = restored();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(stock_rules().1.digital_democracy);
+    p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().push(
         r.policies
             .iter()
@@ -498,7 +500,7 @@ fn gotm_228_resource_assignments() {
 }
 
 pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let account = &d["treasury"];
     let city_rows = d["cities"].as_array().unwrap();
@@ -560,7 +562,7 @@ pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
 }
 
 pub(super) fn check_amenities(d: &Value, s: &GameState) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let account = &d["treasury"];
     let p = s.players().get(actor).unwrap();

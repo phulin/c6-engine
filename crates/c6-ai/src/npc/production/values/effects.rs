@@ -289,7 +289,7 @@ pub(super) mod tests {
         setup: impl FnOnce(&mut c6_sim::WorldMut<'_>, PlayerId, CityId),
         test: impl FnOnce(&Evaluation<'_>),
     ) {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut state = GameState::new(
             7,
             7,
@@ -308,31 +308,30 @@ pub(super) mod tests {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let center = PlotId::new(55);
-        let city =
-            lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, "Minor".into());
+        let city = lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, "Minor".into());
         let [a, b, c, d, e, f] = w.state().board().geometry().neighbors_raw(center);
         for x in [a, b] {
-            w.set_resource(x, ids.wheat);
+            w.set_resource(x, c6_core::ResourceKind::Wheat);
         }
         for x in [c, d, e] {
             w.set_terrain(x, Terrain::Coast, false);
         }
         w.set_feature(e, Feature::Ice);
-        w.set_resource(d, ids.fish);
-        w.set_improvement(d, ids.fishing_boats);
+        w.set_resource(d, c6_core::ResourceKind::Fish);
+        w.set_improvement(d, c6_core::ImprovementKind::FishingBoats);
         w.set_feature(f, Feature::Marsh);
-        w.set_resource(PlotId::new(57), ids.wheat);
+        w.set_resource(PlotId::new(57), c6_core::ResourceKind::Wheat);
         w.edit_city(city, |c| c.worked_plots.clear());
         setup(&mut w, actor, city);
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let v = PlayerView::new(c6_sim::World::from_parts(r, &state, &rt), ids, actor).unwrap();
+        let v = PlayerView::new(c6_sim::World::from_parts(r, &state, &rt), actor).unwrap();
         let c = v.own_city(city).unwrap();
         let mut prior = c6_core::BitMask128::default();
-        for k in [ids.archer, ids.horseman] {
+        for k in [c6_core::UnitKind::Archer, c6_core::UnitKind::Horseman] {
             prior.insert(r.unit(k).prereq_tech.unwrap().index());
         }
         let m = Military::assess(&v, c, &[], prior);
@@ -429,9 +428,8 @@ pub(super) mod tests {
     #[test]
     fn locked_unit_forecast_includes_research_and_strict_horizon_without_authorizing_orders() {
         fixture(|eval| {
-            let ids = eval.v.stock_ids();
             let research = crate::npc::development::Research::new(eval.v);
-            let k = ids.archer;
+            let k = c6_core::UnitKind::Archer;
             let tech = eval.v.rules().unit(k).prereq_tech.unwrap();
             let turns = research.tech(eval.v, tech);
             assert!(turns > 0);
@@ -440,7 +438,11 @@ pub(super) mod tests {
             assert_eq!(eval.v.production_cost(eval.c.id, item), None);
             assert!(eval.v.potential_combat_unit(eval.c.id, k));
             assert!(!eval.v.potential_combat_unit(CityId::NONE, k));
-            assert!(!eval.v.potential_combat_unit(eval.c.id, ids.builder));
+            assert!(
+                !eval
+                    .v
+                    .potential_combat_unit(eval.c.id, c6_core::UnitKind::Builder)
+            );
             let mut projected = Evaluation::new(
                 eval.v,
                 eval.forecast,
@@ -466,25 +468,24 @@ pub(super) mod tests {
 
     #[test]
     fn barracks_values_future_horsemen_only_with_a_local_supply() {
-        let (_, ids) = stock_rules();
         for supply in [false, true] {
             with_city(
                 |w, actor, city| {
                     w.player_mut(actor)
                         .unwrap()
-                        .insert_tech(ids.animal_husbandry);
+                        .insert_tech(c6_core::TechKind::AnimalHusbandry);
                     w.edit_city(city, |c| c.population = 12);
                     if supply {
                         let center = w.state().cities().get(city).unwrap().plot;
                         let p = w.state().board().geometry().neighbors_raw(center)[0];
-                        w.set_resource(p, ids.horses);
+                        w.set_resource(p, c6_core::ResourceKind::Horses);
                     }
                 },
                 |eval| {
-                    assert_eq!(eval.unit(ids.horseman), None);
-                    let horse = eval.potential_unit(ids.horseman).unwrap();
+                    assert_eq!(eval.unit(c6_core::UnitKind::Horseman), None);
+                    let horse = eval.potential_unit(c6_core::UnitKind::Horseman).unwrap();
                     assert_eq!(horse > 0, supply);
-                    let b = eval.v.rules().building(ids.barracks);
+                    let b = eval.v.rules().building(c6_core::BuildingKind::Barracks);
                     let bonus = eval.building_effects(b, 2) - eval.training(b, 2);
                     assert_eq!(bonus, Q8::floor_whole(horse));
                     assert_eq!(bonus > 0, supply);
@@ -497,13 +498,17 @@ pub(super) mod tests {
     fn research_efficiency_uses_prior_proposals_and_not_the_live_tech_frontier() {
         fixture(|eval| {
             let v = eval.v;
-            let ids = v.stock_ids();
             let score = |k| eval.military.efficiencies(v, v.rules().unit(k)).1;
-            assert_eq!(score(ids.warrior), 256);
+            assert_eq!(score(c6_core::UnitKind::Warrior), 256);
             let first = Military::assess(v, eval.c, &[], Default::default());
-            assert_eq!(first.efficiencies(v, v.rules().unit(ids.archer)).1, 0);
-            assert_eq!(score(ids.archer), 256);
-            assert_eq!(score(ids.bomber), 0);
+            assert_eq!(
+                first
+                    .efficiencies(v, v.rules().unit(c6_core::UnitKind::Archer))
+                    .1,
+                0
+            );
+            assert_eq!(score(c6_core::UnitKind::Archer), 256);
+            assert_eq!(score(c6_core::UnitKind::Bomber), 0);
             let ship = v
                 .rules()
                 .units
@@ -524,8 +529,7 @@ pub(super) mod tests {
     fn only_the_explorer_pseudo_yield_omits_recon_from_combat_samples() {
         fixture(|eval| {
             let v = eval.v;
-            let ids = v.stock_ids();
-            let later = v.rules().unit(ids.scout).upgrade_to.unwrap();
+            let later = v.rules().unit(c6_core::UnitKind::Scout).upgrade_to.unwrap();
             let sample = |kind| Sighting {
                 damage: 0,
                 formation: Default::default(),
@@ -538,33 +542,42 @@ pub(super) mod tests {
             };
             let report = |units: &[Sighting]| {
                 Military::assess(v, eval.c, units, Default::default())
-                    .efficiencies(v, v.rules().unit(ids.warrior))
+                    .efficiencies(v, v.rules().unit(c6_core::UnitKind::Warrior))
                     .1
             };
-            assert_eq!(report(&[sample(ids.scout)]), 256);
+            assert_eq!(report(&[sample(c6_core::UnitKind::Scout)]), 256);
             let expected = 65536
                 / c6_sim::combat::neutral_efficiency(
                     v.rules().unit(later),
-                    v.rules().unit(ids.warrior),
+                    v.rules().unit(c6_core::UnitKind::Warrior),
                 );
             assert_ne!(expected, 256);
-            assert_eq!(report(&[sample(ids.scout), sample(later)]), expected as i32);
+            assert_eq!(
+                report(&[sample(c6_core::UnitKind::Scout), sample(later)]),
+                expected as i32
+            );
         });
     }
 
     #[test]
     fn obsolete_premium_requires_a_live_copy_and_leaves_raw_upgrade_efficiency_alone() {
-        let (rules, ids) = stock_rules();
+        let rules = stock_rules();
         for retained in [false, true] {
             with_city(
                 |w, actor, city| {
                     if retained {
-                        c6_sim::economy::complete_item(w, city, ProductionItem::Unit(ids.warrior));
+                        c6_sim::economy::complete_item(
+                            w,
+                            city,
+                            ProductionItem::Unit(c6_core::UnitKind::Warrior),
+                        );
                     }
-                    w.player_mut(actor).unwrap().insert_tech(ids.gunpowder);
+                    w.player_mut(actor)
+                        .unwrap()
+                        .insert_tech(c6_core::TechKind::Gunpowder);
                 },
                 |eval| {
-                    let d = rules.unit(ids.warrior);
+                    let d = rules.unit(c6_core::UnitKind::Warrior);
                     let v = eval.v;
                     let raw = eval.military.efficiencies(v, d).1;
                     assert_eq!(raw, if retained { 256 } else { 0 });
@@ -573,7 +586,7 @@ pub(super) mod tests {
                         * eval.military.preference.max(0)
                         >> 8;
                     assert_eq!(eval.military.unit_income(v, eval.c, d), Some(expected));
-                    assert!(eval.unit(ids.warrior).is_none());
+                    assert!(eval.unit(c6_core::UnitKind::Warrior).is_none());
                 },
             );
         }
@@ -581,26 +594,26 @@ pub(super) mod tests {
 
     #[test]
     fn inland_forecast_rejects_ships_but_air_without_a_base_gets_only_normal_income() {
-        let (_, ids) = stock_rules();
         with_city(
             |w, actor, city| {
                 let center = w.state().cities().get(city).unwrap().plot;
                 for p in w.state().board().geometry().neighbors_raw(center) {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
-                w.player_mut(actor).unwrap().strategic_stock_mut()[ids.aluminum.index()] = 20;
+                w.player_mut(actor).unwrap().strategic_stock_mut()
+                    [c6_core::ResourceKind::Aluminum.index()] = 20;
             },
             |eval| {
                 let v = eval.v;
                 let c = eval.c;
-                assert!(!v.potential_combat_unit(c.id, ids.galley));
-                assert!(v.potential_combat_unit(c.id, ids.bomber));
+                assert!(!v.potential_combat_unit(c.id, c6_core::UnitKind::Galley));
+                assert!(v.potential_combat_unit(c.id, c6_core::UnitKind::Bomber));
                 assert_eq!(v.aerodrome_capacity(c.id), None);
                 assert_eq!(
-                    v.production_cost(c.id, ProductionItem::Unit(ids.bomber)),
+                    v.production_cost(c.id, ProductionItem::Unit(c6_core::UnitKind::Bomber)),
                     None
                 );
-                let d = v.rules().unit(ids.bomber);
+                let d = v.rules().unit(c6_core::UnitKind::Bomber);
                 let expected = (eval.military.efficiencies(v, d).1
                     + 128 * i32::from(d.melee > v.player().highest_melee_strength)
                     + 512 * i32::from(d.flags.wmd_capable))
@@ -620,10 +633,11 @@ pub(super) mod tests {
 
     #[test]
     fn district_contract_uses_the_higher_of_current_and_retained_scores() {
-        let (_, ids) = stock_rules();
         with_city(
             |w, actor, city| {
-                w.player_mut(actor).unwrap().insert_tech(ids.writing);
+                w.player_mut(actor)
+                    .unwrap()
+                    .insert_tech(c6_core::TechKind::Writing);
                 let center = w.state().cities().get(city).unwrap().plot;
                 let p = w.state().board().geometry().neighbors_raw(center)[0];
                 w.set_resource(p, c6_core::ResourceKind::NONE);
@@ -631,7 +645,7 @@ pub(super) mod tests {
             |eval| {
                 let v = eval.v;
                 let city = eval.c.id;
-                let kind = ids.campus;
+                let kind = c6_core::DistrictKind::Campus;
                 let mut contracts = Contracts::default();
                 let plot = v
                     .city_radius(city)

@@ -1,6 +1,7 @@
 //! XP2 validates against the present collections and delivers against the
 //! collections that exist when each item is enacted.
 use super::*;
+use c6_core::{BuildingKind, ResourceKind};
 use c6_rules::Leader;
 
 fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
@@ -15,7 +16,7 @@ fn city_first_can_leave_a_validated_work_without_a_home_after_the_retry() {
         relic(w, a, 0);
         (
             host,
-            authored(w, slot(b, stock_rules().1.palace, 0), "donatello", 0),
+            authored(w, slot(b, BuildingKind::Palace, 0), "donatello", 0),
         )
     });
     let terms = Terms {
@@ -50,7 +51,7 @@ fn recycled_host_receives_the_next_work_before_later_cities() {
         (
             early,
             late,
-            authored(w, slot(a, stock_rules().1.palace, 0), "donatello", 0),
+            authored(w, slot(a, BuildingKind::Palace, 0), "donatello", 0),
         )
     });
     let terms = Terms {
@@ -112,7 +113,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    let (rules, i) = stock_rules();
+    let rules = stock_rules();
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -121,11 +122,11 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.owner == actor && u.kind == i.settler)
+            .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Settler)
             .unwrap()
             .0;
         let plot = lifecycle::can_found_city(rules, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(i, &mut w, actor, settler, plot, String::new())
+        lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new())
     });
     for (from, to) in [(A, B), (B, C), (A, C)] {
         w.set_met(from, to);
@@ -142,11 +143,11 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         .unwrap()
         .kind;
     w.add_city_building(b, theater);
-    let writing = authored(&mut w, slot(a, i.palace, 0), "homer", 0);
-    let painting = authored(&mut w, slot(b, i.palace, 0), "donatello", 0);
-    let attached = authored(&mut w, slot(city, i.palace, 0), "donatello", 1);
+    let writing = authored(&mut w, slot(a, BuildingKind::Palace, 0), "homer", 0);
+    let painting = authored(&mut w, slot(b, BuildingKind::Palace, 0), "donatello", 0);
+    let attached = authored(&mut w, slot(city, BuildingKind::Palace, 0), "donatello", 1);
     captive(&mut w, B, A);
-    w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
     economy::reconcile_luxury_amenities(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -155,7 +156,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         works: vec![writing],
         captives: vec![0],
         cities: vec![city],
-        resources: vec![(i.iron, 2)],
+        resources: vec![(ResourceKind::Iron, 2)],
         gold_per_turn: 1,
         ..Default::default()
     };
@@ -189,7 +190,10 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     replay(&mut sim, B, Command::Deal(order));
     assert!(!sim.state().is_at_war(A, B));
     assert_eq!(sim.state().pending_capture().unwrap().city, city);
-    assert_eq!(view(&sim, B).player().strategic_amount(i.iron), 2);
+    assert_eq!(
+        view(&sim, B).player().strategic_amount(ResourceKind::Iron),
+        2
+    );
     assert_eq!(
         view(&sim, B).player().espionage.spies[0]
             .unwrap()
@@ -244,7 +248,7 @@ fn a_writing_moved_into_the_offered_city_follows_the_first_accepted_transfer() {
     let (mut sim, (city, from, to, writing)) = setup(|w, a, _, _| {
         let city = found(w, A, 9);
         let theater = venue(w, city, 10, "amphitheater");
-        let from = slot(a, stock_rules().1.palace, 0);
+        let from = slot(a, BuildingKind::Palace, 0);
         let writing = authored(w, from, "homer", 0);
         (city, from, slot(city, theater, 0), writing)
     });

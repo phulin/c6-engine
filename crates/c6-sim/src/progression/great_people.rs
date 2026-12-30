@@ -14,7 +14,7 @@ use crate::state::{
 };
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{
-    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
+    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, TargetKind,
     great_people::IndividualId,
 };
 pub use pool::initialize;
@@ -81,7 +81,7 @@ pub(crate) fn unused_faith_q8(
 
 /// Accrue Great Person points for `actor` from completed specialty districts,
 /// and reserve or recruit the highest eligible claimant on each change.
-pub fn settle_great_people(_ids: StockIds, world: &mut WorldMut<'_>, actor: PlayerId) {
+pub fn settle_great_people(world: &mut WorldMut<'_>, actor: PlayerId) {
     initialize(world);
     accrue(world, actor, Settlement::Live);
 }

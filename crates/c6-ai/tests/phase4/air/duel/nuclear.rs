@@ -1,5 +1,6 @@
 //! Late Atomic checkpoints on the default Trajan/Qin map.
 use super::*;
+use c6_core::{DistrictKind, ResourceKind, UnitKind};
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, forecast};
 use c6_sim::state::diplomacy::WarCause;
@@ -29,16 +30,16 @@ pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simul
 
 #[test]
 fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = duel(|w, rome, _| {
         let mut p = w.player_mut(A).unwrap();
         for project in r.projects.iter().filter(|p| p.weapon.is_some()) {
             p.insert_tech(project.prereq_tech.unwrap());
         }
-        p.strategic_stock_mut()[i.uranium.index()] = 30;
+        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 30;
         rome
     });
-    let budget = |sim: &Simulator| economy::treasury::gold_budget(r, i, sim.state(), A).maintenance;
+    let budget = |sim: &Simulator| economy::treasury::gold_budget(r, sim.state(), A).maintenance;
     let initial = budget(&sim);
     let project = |weapon| {
         ProductionItem::Project(
@@ -61,7 +62,7 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
         (Thermonuclear, 20, 100000, 3000),
     ] {
         let program = project(Unlock(device));
-        let device_item = project(Produce(device, i.uranium));
+        let device_item = project(Produce(device, ResourceKind::Uranium));
         assert!(sim.validate(A, &order(device_item)).is_err());
         sim.execute(A, order(program)).unwrap();
         assert_eq!(
@@ -70,17 +71,17 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
         );
         sim = fund(&sim, city, program);
         assert!(sim.validate(A, &order(program)).is_err());
-        let stock = view(&sim).player().strategic_amount(i.uranium);
+        let stock = view(&sim).player().strategic_amount(ResourceKind::Uranium);
         sim.execute(A, order(device_item)).unwrap();
         sim = checkpoint(&sim);
         assert_eq!(sim.state().cities().get(city).unwrap().queue[0].cost, cost);
         assert_eq!(
-            view(&sim).available_strategic_resource(i.uranium),
+            view(&sim).available_strategic_resource(ResourceKind::Uranium),
             stock - amount
         );
         sim = fund(&sim, city, device_item);
         assert_eq!(
-            view(&sim).player().strategic_amount(i.uranium),
+            view(&sim).player().strategic_amount(ResourceKind::Uranium),
             stock - amount
         );
         assert_eq!(budget(&sim) - initial, upkeep);
@@ -103,7 +104,7 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
 
 #[test]
 fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, patrol, carrier, strike)) = duel(|w, rome, qin| {
         let target = w.state().cities().get(qin).unwrap().plot;
         let staging = strip_site(w.state(), target, 4, 8);
@@ -122,11 +123,11 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
             })
             .unwrap()
             .0;
-        let carrier = spawn_at(w, B, i.aircraft_carrier, port);
-        let patrol = plane(w, B, i.fighter, Base::Center(qin));
+        let carrier = spawn_at(w, B, UnitKind::AircraftCarrier, port);
+        let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(deployed));
         let base = strip(w, A, staging);
-        let bomber = plane(w, A, i.bomber, base);
+        let bomber = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);
         strips::open_turn(w, rome);
         (
@@ -152,15 +153,15 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
         let s = game.state();
         assert_eq!(s.flight(patrol).unwrap().base, Base::Carrier(carrier));
         assert!(available_base(r, s, B, Base::Center(city)).is_none());
-        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(i.builder)).is_ok());
-        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(i.trader)).is_err());
+        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(UnitKind::Builder)).is_ok());
+        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(UnitKind::Trader)).is_err());
         assert!(economy::can_produce(r, s, city, ProductionItem::RepairDistrict(center)).is_err());
     }
     assert!(sim.state() == replay.state());
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let builder = spawn_at(&mut w, B, i.builder, target);
+    let builder = spawn_at(&mut w, B, UnitKind::Builder, target);
     c6_sim::visibility::refresh_all(&mut w);
     let mut game = checkpoint(&Simulator::from_snapshot(state));
     game.execute(
@@ -172,7 +173,15 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     )
     .unwrap();
     assert_eq!(game.state().fallout(target), 0);
-    assert!(economy::can_produce(r, game.state(), city, ProductionItem::Unit(i.builder)).is_err());
+    assert!(
+        economy::can_produce(
+            r,
+            game.state(),
+            city,
+            ProductionItem::Unit(UnitKind::Builder)
+        )
+        .is_err()
+    );
     let item = ProductionItem::RepairDistrict(center);
     game.execute(B, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
@@ -181,12 +190,20 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
         available_base(r, game.state(), B, Base::Center(city)),
         Some(target)
     );
-    assert!(economy::can_produce(r, game.state(), city, ProductionItem::Unit(i.builder)).is_ok());
+    assert!(
+        economy::can_produce(
+            r,
+            game.state(),
+            city,
+            ProductionItem::Unit(UnitKind::Builder)
+        )
+        .is_ok()
+    );
 }
 
 #[test]
 fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_patrol() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (strike, ship, fighter, patrol, sub)) = duel(|w, _, qin| {
         w.end_war(A, B, false);
         let b = w.state().board();
@@ -209,8 +226,8 @@ fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_pat
             .find(|&(p, d)| d >= 3 && p != start && b.is_passable_land(p) && b.owner(p).is_none())
             .unwrap()
             .0;
-        let ship = spawn_at(w, B, i.aircraft_carrier, target);
-        let fighter = plane(w, B, i.fighter, Base::Carrier(ship));
+        let ship = spawn_at(w, B, UnitKind::AircraftCarrier, target);
+        let fighter = plane(w, B, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(fighter, Some(patrol));
         let kind = r
             .units
@@ -234,7 +251,7 @@ fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_pat
     });
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
-        assert_eq!(forecast(game.world(), i, A, strike).unwrap().damage, 0);
+        assert_eq!(forecast(game.world(), A, strike).unwrap().damage, 0);
         launch(game, strike, false);
         assert_eq!(game.state().fallout(patrol), 0);
         for unit in [ship, fighter] {
@@ -252,7 +269,7 @@ fn missile_bypasses_deployed_interceptor_but_sinking_its_carrier_removes_the_pat
 
 #[test]
 fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (silo, bomber, patrol, battery)) = duel(|w, rome, _| {
         w.end_war(A, B, false);
         let c = w.state().cities().get(rome).unwrap();
@@ -264,14 +281,14 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
             .unwrap();
         let target = strip_site(w.state(), c.plot, 4, 8);
         let field = strip_site(w.state(), target, 3, 6);
-        let bomber = plane(w, A, i.bomber, Base::Center(rome));
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Center(rome));
         w.edit_unit(bomber, |u| u.hp = 50);
         let base = strip(w, B, field);
-        let patrol = plane(w, B, i.fighter, base);
+        let patrol = plane(w, B, UnitKind::Fighter, base);
         w.patrol(patrol, Some(target));
         let sam = r.units.iter().find(|u| u.key == "mobile_sam").unwrap().kind;
         let battery = spawn_at(w, B, sam, target);
-        w.set_improvement(site, i.missile_silo);
+        w.set_improvement(site, c6_core::ImprovementKind::MissileSilo);
         arm(w, target);
         (
             Strike {
@@ -292,7 +309,7 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
         },
     ] {
         let mut game = checkpoint(&sim);
-        let preview = forecast(game.world(), i, A, strike).unwrap();
+        let preview = forecast(game.world(), A, strike).unwrap();
         assert!(preview.intercepted);
         launch(&mut game, strike, true);
         let s = game.state();
@@ -308,7 +325,6 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
 
 #[test]
 fn forced_carrier_placement_moves_deck_aircraft_independently_until_the_next_step() {
-    let (_, i) = stock_rules();
     let (mut sim, (ship, bomber, fighter, west, patrol)) = duel(|w, _, qin| {
         w.end_war(A, B, false);
         let b = w.state().board();
@@ -333,10 +349,10 @@ fn forced_carrier_placement_moves_deck_aircraft_independently_until_the_next_ste
             })
             .unwrap();
         w.transfer_territory(qin, start);
-        spawn_at(w, A, i.aircraft_carrier, west);
-        let ship = spawn_at(w, A, i.aircraft_carrier, start);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(ship));
-        let fighter = plane(w, A, i.fighter, Base::Carrier(ship));
+        spawn_at(w, A, UnitKind::AircraftCarrier, west);
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, start);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(ship));
+        let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(fighter, Some(patrol));
         (ship, bomber, fighter, west, patrol)
     });
@@ -376,7 +392,7 @@ fn forced_carrier_placement_moves_deck_aircraft_independently_until_the_next_ste
 
 #[test]
 fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (strikes, city, worked)) = duel(|w, _, qin| {
         let c = w.state().cities().get(qin).unwrap();
         let target = c.plot;
@@ -388,8 +404,8 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
             .plot;
         let staging = strip_site(w.state(), target, 3, 6);
         let base = strip(w, A, staging);
-        let bomber = plane(w, A, i.bomber, base);
-        let second = plane(w, A, i.bomber, base);
+        let bomber = plane(w, A, UnitKind::Bomber, base);
+        let second = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);
         w.set_fallout(worked, 15);
         w.edit_city(qin, |c| {
@@ -431,7 +447,7 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
 
 #[test]
 fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut game, (strike, city)) = duel(|w, _, qin| {
         let target = w.state().cities().get(qin).unwrap().plot;
         let camp = strip_site(w.state(), target, 2, 3);
@@ -441,14 +457,14 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
             w,
             qin,
             ProductionItem::District {
-                kind: i.encampment,
+                kind: DistrictKind::Encampment,
                 plot: camp,
             },
         );
-        let oil = r.unit(i.infantry).prereq_resource.unwrap();
+        let oil = r.unit(UnitKind::Infantry).prereq_resource.unwrap();
         w.player_mut(B).unwrap().strategic_stock_mut()[oil.index()] = 10;
         let base = strip(w, A, staging);
-        let bomber = plane(w, A, i.bomber, base);
+        let bomber = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);
         arm(w, camp);
         (
@@ -461,7 +477,12 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         )
     });
     let train = |sim: &Simulator| {
-        economy::can_produce(r, sim.state(), city, ProductionItem::Unit(i.infantry))
+        economy::can_produce(
+            r,
+            sim.state(),
+            city,
+            ProductionItem::Unit(UnitKind::Infantry),
+        )
     };
     train(&game).unwrap();
     launch(&mut game, strike, false);
@@ -475,7 +496,7 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         .districts
         .iter()
         .filter_map(|&id| game.state().districts().get(id))
-        .find(|d| d.kind == i.encampment)
+        .find(|d| d.kind == DistrictKind::Encampment)
         .unwrap()
         .plot;
     let held = Strike {

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_sim::MovementOrder;
 
 #[test]
@@ -20,7 +21,7 @@ fn unit_dispersal_scales_only_for_human_major_players() {
             found(w, B, 18);
             w.player_mut(A).unwrap().set_human_difficulty(human);
             w.place_camp(plot(7), 1);
-            spawn(w, A, stock_rules().1.warrior, 6)
+            spawn(w, A, UnitKind::Warrior, 6)
         });
         sim.execute(
             A,
@@ -37,7 +38,7 @@ fn unit_dispersal_scales_only_for_human_major_players() {
 
 #[test]
 fn annexing_a_camp_grants_gold_and_faith_without_unit_rewards() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, guard) = scenario(&[PlayerKind::Major; 2], |w| {
         let rites = r
             .beliefs
@@ -46,7 +47,7 @@ fn annexing_a_camp_grants_gold_and_faith_without_unit_rewards() {
             .unwrap()
             .id;
         w.claim_pantheon(A, rites);
-        let guard = spawn(w, A, ids.warrior, 2);
+        let guard = spawn(w, A, UnitKind::Warrior, 2);
         w.edit_unit(guard, |u| u.hp = 21);
         w.place_camp(plot(3), 1);
         found(w, A, 2);
@@ -56,13 +57,16 @@ fn annexing_a_camp_grants_gold_and_faith_without_unit_rewards() {
     let p = sim.state().players().get(A).unwrap();
     assert!(!sim.state().board().has_camp(plot(3)));
     assert_eq!((p.gold, p.faith, p.ages.era_score), (5000, 5000, 0));
-    assert!(!p.civic_boosts.contains(ids.c_military_tradition.index()));
+    assert!(
+        !p.civic_boosts
+            .contains(CivicKind::MilitaryTradition.index())
+    );
     assert_eq!(sim.state().units().get(guard).unwrap().hp, 21);
 }
 
 #[test]
 fn religious_units_pass_through_without_activating_sites() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for key in [
         "missionary",
         "apostle",
@@ -101,16 +105,15 @@ fn religious_units_pass_through_without_activating_sites() {
 
 #[test]
 fn a_guard_can_escort_a_builder_into_a_camp_but_cannot_form_with_a_trader() {
-    let ids = stock_rules().1;
-    for kind in [ids.trader, ids.builder] {
+    for kind in [UnitKind::Trader, UnitKind::Builder] {
         let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
             w.place_camp(plot(7), 1);
-            (spawn(w, A, ids.warrior, 6), spawn(w, A, kind, 6))
+            (spawn(w, A, UnitKind::Warrior, 6), spawn(w, A, kind, 6))
         });
         let escort = Command::Movement(MovementOrder::Escort { guard, charge });
-        if kind == ids.trader {
+        if kind == UnitKind::Trader {
             assert!(sim.execute(A, escort).is_err());
             continue;
         }
@@ -147,8 +150,12 @@ fn clan(w: &mut WorldMut<'_>, x: u32) {
     w.edit_tribe(id, |t| {
         let c = t.clan.as_mut().unwrap();
         c.conversion_points = 13;
-        let i = stock_rules().1;
-        for tech in [i.archery, i.sailing, i.shipbuilding, i.bronze_working] {
+        for tech in [
+            TechKind::Archery,
+            TechKind::Sailing,
+            TechKind::Shipbuilding,
+            TechKind::BronzeWorking,
+        ] {
             c.stolen.insert(tech.index());
             t.theft_order.push(tech);
         }
@@ -157,7 +164,7 @@ fn clan(w: &mut WorldMut<'_>, x: u32) {
 
 #[test]
 fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -170,12 +177,12 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
             .id;
         w.claim_pantheon(A, rites);
         let mut known = w.state().players().get(A).unwrap().techs;
-        known.insert(i.sailing.index());
+        known.insert(TechKind::Sailing.index());
         w.player_mut(A).unwrap().set_techs(known);
         w.player_mut(A)
             .unwrap()
-            .trigger_boost(c6_rules::boosts::Reward::Eureka(i.shipbuilding));
-        let unit = spawn(w, A, i.warrior, 6);
+            .trigger_boost(c6_rules::boosts::Reward::Eureka(TechKind::Shipbuilding));
+        let unit = spawn(w, A, UnitKind::Warrior, 6);
         w.edit_unit(unit, |u| u.hp = 35);
         unit
     });
@@ -210,12 +217,15 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
     }));
     let p = sim.state().players().get(A).unwrap();
     assert_eq!((p.gold, p.faith), (0, 5000));
-    assert!(p.civic_boosts.contains(i.c_military_tradition.index()));
     assert!(
-        p.tech_boosts.contains(i.archery.index())
-            && p.tech_boosts.contains(i.bronze_working.index())
+        p.civic_boosts
+            .contains(CivicKind::MilitaryTradition.index())
     );
-    assert!(!p.tech_boosts.contains(i.sailing.index()));
+    assert!(
+        p.tech_boosts.contains(TechKind::Archery.index())
+            && p.tech_boosts.contains(TechKind::BronzeWorking.index())
+    );
+    assert!(!p.tech_boosts.contains(TechKind::Sailing.index()));
     let eurekas: Vec<_> = report
         .events
         .iter()
@@ -228,8 +238,8 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
             _ => None,
         })
         .collect();
-    assert_eq!(eurekas, [i.archery, i.bronze_working]);
-    assert_eq!(p.tech_progress_precise(i.shipbuilding.index()), 0);
+    assert_eq!(eurekas, [TechKind::Archery, TechKind::BronzeWorking]);
+    assert_eq!(p.tech_progress_precise(TechKind::Shipbuilding.index()), 0);
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.xp, u.hp), (10, 100));
     assert!(u.movement.is_zero() && !sim.state().tribes()[0].alive);
@@ -237,14 +247,13 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
 
 #[test]
 fn clan_orders_finish_the_guard_but_leave_the_builder_its_points() {
-    let i = stock_rules().1;
     for raid in [true, false] {
         let (mut sim, (unit, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
             clan(w, 7);
-            let guard = spawn(w, A, i.warrior, 7);
-            let charge = spawn(w, A, i.builder, 7);
+            let guard = spawn(w, A, UnitKind::Warrior, 7);
+            let charge = spawn(w, A, UnitKind::Builder, 7);
             w.link_escort(guard, charge);
             (guard, charge)
         });
@@ -268,7 +277,6 @@ fn clan_orders_finish_the_guard_but_leave_the_builder_its_points() {
 
 #[test]
 fn raid_records_the_player_and_raw_turn_across_reload() {
-    let i = stock_rules().1;
     let (mut sim, unit) =
         scenario_at_speed(&[PlayerKind::Major; 2], c6_rules::GameSpeed::Online, |w| {
             found(w, A, 2);
@@ -277,7 +285,7 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
                 .unwrap()
                 .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
             clan(w, 7);
-            spawn(w, A, i.warrior, 7)
+            spawn(w, A, UnitKind::Warrior, 7)
         });
     let cmd = Command::Combat(CombatOrder::RaidClan { unit });
     sim.execute(A, cmd.clone()).unwrap();
@@ -297,7 +305,7 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
         w.set_turn(turn);
         w.set_active_player(owner);
         w.remove_unit(unit);
-        let fresh = spawn(&mut w, owner, i.warrior, 7);
+        let fresh = spawn(&mut w, owner, UnitKind::Warrior, 7);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         assert_eq!(
             PlayerView::from_simulator(&sim, owner)
@@ -351,7 +359,7 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                     )
                 });
                 clan(w, x);
-                spawn(w, A, stock_rules().1.warrior, x)
+                spawn(w, A, UnitKind::Warrior, x)
             },
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -375,11 +383,10 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
 
 #[test]
 fn civilian_exhaustion_and_mode_gate_both_commands() {
-    let i = stock_rules().1;
     for (active, kind, spent) in [
-        (false, i.warrior, false),
-        (true, i.builder, false),
-        (true, i.warrior, true),
+        (false, UnitKind::Warrior, false),
+        (true, UnitKind::Builder, false),
+        (true, UnitKind::Warrior, true),
     ] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -412,29 +419,29 @@ fn civilian_exhaustion_and_mode_gate_both_commands() {
 
 #[test]
 fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
-    let (r, i) = stock_rules();
-    assert!(!r.tech(i.mining).has_boost);
+    let r = stock_rules();
+    assert!(!r.tech(TechKind::Mining).has_boost);
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         clan(w, 7);
         w.edit_tribe(c6_core::TribeId::new(0), |t| {
-            t.theft_order = vec![i.mining];
+            t.theft_order = vec![TechKind::Mining];
             let c = t.clan.as_mut().unwrap();
             c.stolen = c6_core::BitMask128::EMPTY;
-            c.stolen.insert(i.mining.index());
+            c.stolen.insert(TechKind::Mining.index());
         });
-        let unit = spawn(w, A, i.warrior, 7);
+        let unit = spawn(w, A, UnitKind::Warrior, 7);
         w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
         unit
     });
     let report = sim
         .execute(A, Command::Combat(CombatOrder::DisperseClan { unit }))
         .unwrap();
-    assert!(!report.events.iter().any(|e|matches!(e,GameEvent::ResearchBoosted{reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==i.mining)));
+    assert!(!report.events.iter().any(|e|matches!(e,GameEvent::ResearchBoosted{reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==TechKind::Mining)));
     let p = sim.state().players().get(A).unwrap();
-    assert!(p.tech_boosts.contains(i.mining.index()));
-    assert_eq!(p.tech_progress_precise(i.mining.index()), 0);
+    assert!(p.tech_boosts.contains(TechKind::Mining.index()));
+    assert_eq!(p.tech_progress_precise(TechKind::Mining.index()), 0);
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.xp, u.xp_for_next_level());
 }
@@ -442,22 +449,21 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
 #[test]
 fn clan_transactions_reprice_and_survive_save() {
     use c6_rules::barbarians::ClanDeal::*;
-    let i = stock_rules().1;
     let (mut sim, (guard, captive)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
             found(w, A, 2);
             found(w, B, 18);
             clan(w, 7);
-            spawn(w, A, i.warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 6);
             *w.player_mut(A).unwrap().gold_mut() = 100000;
             let tribe = c6_core::TribeId::new(0);
             w.set_clan_seats(vec![(
                 c6_rules::CityState::Hunza,
                 c6_rules::Difficulty::Prince,
             )]);
-            let guard = spawn(w, C, i.warrior, 3);
-            let captive = spawn(w, C, i.builder, 9);
+            let guard = spawn(w, C, UnitKind::Warrior, 3);
+            let captive = spawn(w, C, UnitKind::Builder, 9);
             w.edit_unit(guard, |u| u.tribe = Some(tribe));
             w.edit_unit(captive, |u| {
                 u.tribe = Some(tribe);
@@ -486,7 +492,7 @@ fn clan_transactions_reprice_and_survive_save() {
         list.iter().map(|o| (o.deal, o.gold)).collect::<Vec<_>>(),
         [(Hire, 143), (Bribe, 100), (Ransom, 150), (Incite(B), 260)]
     );
-    assert_eq!(list[0].unit, Some(i.archer));
+    assert_eq!(list[0].unit, Some(UnitKind::Archer));
     assert!(sim.validate(A, &command(Incite(A))).is_err());
     sim.execute(A, command(Bribe)).unwrap();
     assert_ne!(
@@ -506,7 +512,7 @@ fn clan_transactions_reprice_and_survive_save() {
         .copied()
         .unwrap();
     let u = sim.state().units().get(hired).unwrap();
-    assert_eq!(u.kind, i.archer);
+    assert_eq!(u.kind, UnitKind::Archer);
     assert!(!u.movement.is_zero() && !u.has_moved);
     assert_eq!(u.plot, plot(3));
     sim.execute(A, command(Incite(B))).unwrap();
@@ -514,7 +520,7 @@ fn clan_transactions_reprice_and_survive_save() {
     assert!(sim.state().units().get(captive).is_none());
     let recovered = *sim.state().players().get(A).unwrap().units.last().unwrap();
     let u = sim.state().units().get(recovered).unwrap();
-    assert_eq!((u.plot, u.kind, u.charges), (plot(2), i.builder, 3));
+    assert_eq!((u.plot, u.kind, u.charges), (plot(2), UnitKind::Builder, 3));
     assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
     assert_eq!(sim.state().players().get(A).unwrap().gold, 34700);
     let t = &sim.state().tribes()[0];
@@ -550,7 +556,7 @@ fn clan_deals_online_prices_and_funds() {
     let (sim, _) = scenario_at_speed(&[PlayerKind::Major, PlayerKind::Barbarian], speed, |w| {
         found(w, A, 2);
         clan(w, 7);
-        spawn(w, A, stock_rules().1.warrior, 6);
+        spawn(w, A, UnitKind::Warrior, 6);
         *w.player_mut(A).unwrap().gold_mut() = 4999;
     });
     let offers = PlayerView::from_simulator(&sim, A)
@@ -573,20 +579,20 @@ fn clan_deals_online_prices_and_funds() {
 #[test]
 fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
     use c6_core::TribeId;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (scout, city)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
             w.set_active_player(C);
             found(w, A, 20);
             let city = found(w, B, 4);
-            w.set_improvement(plot(5), i.farm);
-            spawn(w, A, i.trader, 5);
+            w.set_improvement(plot(5), c6_core::ImprovementKind::Farm);
+            spawn(w, A, UnitKind::Trader, 5);
             clan(w, 12);
             clan(w, 17);
-            let builder = spawn(w, C, i.builder, 8);
+            let builder = spawn(w, C, UnitKind::Builder, 8);
             w.edit_unit(builder, |u| u.tribe = Some(TribeId::new(0)));
-            let scout = spawn(w, C, i.scout, 9);
+            let scout = spawn(w, C, UnitKind::Scout, 9);
             let spyglass = r
                 .promotions
                 .iter()

@@ -6,7 +6,7 @@ use c6_core::{StockRng, Yields};
 
 #[test]
 fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let farm = PlotId::new(492);
@@ -19,8 +19,8 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
         climate::coast::claim(&mut w, city, p);
         w.add_fertility(p, Yields::whole(2, 0, 0, 0, 0, 0));
     }
-    w.set_improvement(farm, i.farm);
-    let builder = spawn_unit(&mut w, CHINA, i.builder, farm, None);
+    w.set_improvement(farm, c6_core::ImprovementKind::Farm);
+    let builder = spawn_unit(&mut w, CHINA, c6_core::UnitKind::Builder, farm, None);
     w.edit_city(city, |c| c.citizen_focus = CitizenFocus::Food);
     economy::reassign_citizens(&mut w, city);
     let jobs = |s: &GameState| s.cities().get(city).unwrap().worked_plots.clone();

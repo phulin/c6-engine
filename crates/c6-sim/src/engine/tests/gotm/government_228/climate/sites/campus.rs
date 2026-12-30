@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::{MomentKey, ProductionOrder};
 use crate::{SimRuntime, combat};
+use c6_core::DistrictKind;
 
 #[test]
 #[ignore = "requires GOTM 228 second Campus serial and moments"]
@@ -10,7 +11,7 @@ fn gotm_228_second_campus() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -20,7 +21,6 @@ fn gotm_228_second_campus() {
         .map(|row| {
             w.set_turn(num(&row["founded"]));
             crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 A,
                 UnitId::NONE,
@@ -70,7 +70,7 @@ fn gotm_228_second_campus() {
                 .strip_prefix("DISTRICT_")
                 .unwrap();
             let kind = if key == "THEATER" {
-                i.theater_square
+                DistrictKind::TheaterSquare
             } else {
                 r.districts
                     .iter()
@@ -101,9 +101,9 @@ fn gotm_228_second_campus() {
     w.transfer_territory(boston, plot);
     assert_eq!(d["start"]["plots"][plot.index()]["r"], "RESOURCE_STONE");
     // Test automatic clearing. The pair cannot distinguish an earlier harvest.
-    w.set_resource(plot, i.stone);
+    w.set_resource(plot, c6_core::ResourceKind::Stone);
     let item = ProductionItem::District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot,
     };
     economy::can_produce(r, w.state(), boston, item).unwrap();
@@ -145,7 +145,7 @@ fn gotm_228_second_campus() {
             r,
             w.state(),
             w.state().cities().get(boston).unwrap(),
-            i.campus
+            DistrictKind::Campus
         ),
         i64::from(cost / 100 - 1) * 256
     );
@@ -155,7 +155,8 @@ fn gotm_228_second_campus() {
     assert_eq!(economy::credit_production(&mut w, boston, 100), Some(item));
     assert_eq!(count(w.state()), graph(124));
     assert_eq!(defense(w.state()), before + 2);
-    let science = economy::district_adjacency_yields(r, w.state(), i.campus, plot).science;
+    let science =
+        economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, plot).science;
     assert_eq!(science, 500);
     assert_eq!(
         num(&row["Science"]["125"]) - num(&row["Science"]["124"]),
@@ -164,7 +165,7 @@ fn gotm_228_second_campus() {
     assert!(
         w.state()
             .history()
-            .contains(&(A, MomentKey::HighAdjacency(i.campus)))
+            .contains(&(A, MomentKey::HighAdjacency(DistrictKind::Campus)))
     );
     let score = w.state().players().get(A).unwrap().ages.era_score;
     assert_eq!(

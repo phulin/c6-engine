@@ -1,5 +1,6 @@
 use super::{collections::venue, pacts::reload, *};
 use c6_core::BuildingKind;
+use c6_core::ResourceKind;
 use c6_rules::{WorkKind, great_people::individuals, works::WorkId};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
@@ -61,7 +62,7 @@ fn slot(city: CityId, building: BuildingKind, index: u8) -> Slot {
 fn relic(w: &mut WorldMut<'_>, city: CityId, id: u8) -> WorkIdentity {
     w.edit_works(city, |v| {
         v.push(Work {
-            slot: slot(city, stock_rules().1.palace, 0),
+            slot: slot(city, BuildingKind::Palace, 0),
             authorship: None,
             relic: Some(id),
             artifact: None,
@@ -211,7 +212,6 @@ fn mixed_venue_uses_compatible_slots_and_art_lock_does_not_block_deals() {
 
 #[test]
 fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
-    let ids = stock_rules().1;
     let (mut sim, (a, b, city, attached, other, unit)) = setup(|w, a, b, _| {
         let city = found(w, A, 9);
         let museum = venue(w, city, 10, "museum_art");
@@ -220,9 +220,9 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
         venue(w, b, 16, "temple");
         let work = authored(w, slot(city, museum, 0), "donatello", 0);
         let other = relic(w, a, 4);
-        let unit = spawn(w, A, ids.warrior, 9);
+        let unit = spawn(w, A, c6_core::UnitKind::Warrior, 9);
         w.edit_city(city, |c| c.set_loyalty_q8(71 * 256 + 12));
-        w.set_resource(plot(9), ids.wine);
+        w.set_resource(plot(9), ResourceKind::Wine);
         (a, b, city, work, other, unit)
     });
     let menu = PlayerView::from_simulator(&sim, B)
@@ -243,7 +243,7 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
             ..city_payment(city)
         },
         Payment {
-            resources: vec![(ids.wine, 1)],
+            resources: vec![(ResourceKind::Wine, 1)],
             ..city_payment(city)
         },
     ] {
@@ -268,7 +268,7 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
     assert_eq!(s.board().owner(plot(9)), Some(B));
     let supply = PlayerView::from_simulator(&sim, B)
         .unwrap()
-        .luxury_supply(ids.wine)
+        .luxury_supply(ResourceKind::Wine)
         .unwrap();
     assert_eq!((supply.domestic, supply.imported), (1, 0));
     let live = &s.diplomacy().deals()[0].terms.give;
@@ -282,7 +282,7 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
         let city = found(w, A, 9);
         venue(w, city, 10, "museum_art");
         relic(w, a, 0);
-        let art = authored(w, slot(b, stock_rules().1.palace, 0), "donatello", 0);
+        let art = authored(w, slot(b, BuildingKind::Palace, 0), "donatello", 0);
         (city, art)
     });
     // The only art slot is in the city A gives up. The work arrives
@@ -377,7 +377,7 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
     assert_eq!(sim.state().archaeology().excavations.len(), 1);
     assert_eq!(
         work.slot,
-        slot(b, stock_rules().0.archaeology.unwrap().museum, 0)
+        slot(b, stock_rules().archaeology.unwrap().museum, 0)
     );
 }
 
@@ -597,7 +597,7 @@ fn joplins_third_work_follows_its_new_owner_through_a_checkpoint() {
         let a = found(w, A, 3);
         let b = found(w, B, 17);
         w.set_met(A, B);
-        let item = authored(w, slot(a, stock_rules().1.palace, 0), "scott_joplin", 2);
+        let item = authored(w, slot(a, BuildingKind::Palace, 0), "scott_joplin", 2);
         (a, b, item)
     });
     sim.execute(A, propose(B, works(&[item]))).unwrap();
@@ -609,19 +609,25 @@ fn joplins_third_work_follows_its_new_owner_through_a_checkpoint() {
     let c = state.cities().get(b).unwrap();
     assert_eq!(c.works[0].identity(), Some(item));
     assert_eq!(c.works[0].authorship.unwrap().origin, A);
-    let (y, t) = c6_sim::progression::works::owner_output(stock_rules().0, state, c);
+    let (y, t) = c6_sim::progression::works::owner_output(stock_rules(), state, c);
     assert_eq!((y.culture, t), (400, 4));
 }
 
 #[test]
 fn babylon_writing_keeps_its_origin_but_printing_follows_the_new_owner() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (a, b, work)) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 17);
         w.set_met(A, B);
-        w.player_mut(B).unwrap().insert_tech(i.printing);
-        (a, b, authored(w, slot(a, i.palace, 0), "valmiki", 1))
+        w.player_mut(B)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Printing);
+        (
+            a,
+            b,
+            authored(w, slot(a, BuildingKind::Palace, 0), "valmiki", 1),
+        )
     });
     assert_eq!(
         PlayerView::from_simulator(&sim, A).unwrap().work_tourism(a),

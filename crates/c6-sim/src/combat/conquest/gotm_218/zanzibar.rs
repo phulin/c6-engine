@@ -2,6 +2,7 @@
 //! The city handoffs exercise defeat and revival without replaying battles.
 use super::*;
 use crate::{CaptureDisposition, lifecycle::ownership};
+use c6_core::BuildingKind;
 use c6_rules::{CityState, Era};
 
 const A: PlayerId = PlayerId::new(0);
@@ -10,7 +11,7 @@ const SAMARKAND: PlayerId = PlayerId::new(2);
 const ZANZIBAR: PlayerId = PlayerId::new(3);
 
 fn restored(turn: u32) -> GameState {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -28,7 +29,7 @@ fn restored(turn: u32) -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     w.player_mut(SAMARKAND)
@@ -39,11 +40,11 @@ fn restored(turn: u32) -> GameState {
         .set_city_state(Some(CityState::Zanzibar));
     w.set_active_player(A);
     let found = |w: &mut crate::WorldMut<'_>, p, plot| {
-        lifecycle::apply_found_city(i, w, p, UnitId::NONE, PlotId::new(plot), String::new())
+        lifecycle::apply_found_city(w, p, UnitId::NONE, PlotId::new(plot), String::new())
     };
     let home = found(&mut w, A, 3733);
-    w.add_city_building(home, i.lighthouse);
-    w.add_city_building(home, i.shipyard);
+    w.add_city_building(home, BuildingKind::Lighthouse);
+    w.add_city_building(home, BuildingKind::Shipyard);
     found(&mut w, B, 1882);
     found(&mut w, SAMARKAND, 765);
     let city = found(&mut w, ZANZIBAR, 1978);
@@ -76,7 +77,7 @@ fn restored(turn: u32) -> GameState {
 }
 
 fn benefits(s: &GameState) -> (i32, [i32; 2]) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let p = s.players().get(A).unwrap();
     let gold = economy::envoys::Schedule::new(r, s, A)
         .yields(r, s.cities().get(p.capital).unwrap(), None)

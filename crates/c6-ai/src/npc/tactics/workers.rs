@@ -2,7 +2,8 @@
 //! CityBuild. Homeland handles unassigned builders and resources beyond it.
 use super::super::value::{amenity, income};
 use super::*;
-use c6_core::{CityId, ImprovementKind, ResourceKind, TechKind};
+use c6_core::UnitKind;
+use c6_core::{CityId, ImprovementKind, TechKind};
 use c6_rules::ResourceClass;
 use c6_sim::BuilderAction;
 
@@ -357,7 +358,7 @@ impl Contracts {
                         Some(id) == origin
                             && city
                                 .active_order()
-                                .is_some_and(|o| o.item.unit() == Some(v.stock_ids().builder))
+                                .is_some_and(|o| o.item.unit() == Some(UnitKind::Builder))
                     })
             };
             if working {
@@ -381,7 +382,7 @@ impl Contracts {
             return None;
         }
         let (_, score) = self.reservation(v, city)?;
-        let builder = v.stock_ids().builder;
+        let builder = UnitKind::Builder;
         if v.units_in_slot_order().any(|(id, u)| {
             u.kind == builder
                 && u.charges > 0
@@ -411,17 +412,15 @@ impl Contracts {
         let builders: Vec<_> = v
             .units_in_slot_order()
             .filter_map(|(_, u)| {
-                (u.kind == v.stock_ids().builder
-                    && u.charges > 0
-                    && activation.homeland_recruit(v, u))
-                .then_some(u)
+                (u.kind == UnitKind::Builder && u.charges > 0 && activation.homeland_recruit(v, u))
+                    .then_some(u)
             })
             .collect();
         if builders.is_empty() {
             return None;
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let danger = q.take_movement_danger_for(|u| u.kind == v.stock_ids().builder);
+        let danger = q.take_movement_danger_for(|u| u.kind == UnitKind::Builder);
         let result = self.assign(activation, v, &builders, &mut q, &danger);
         *scratch = q.into_scratch(Some(danger));
         result
@@ -452,7 +451,7 @@ impl Contracts {
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
-                .filter(|u| u.kind == v.stock_ids().builder && u.charges > 0);
+                .filter(|u| u.kind == UnitKind::Builder && u.charges > 0);
             // FindUnitsEvaluator keeps the first available unit on a tie.
             let Some(u) = bound.or_else(|| {
                 builders

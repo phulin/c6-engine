@@ -4,7 +4,7 @@ use super::*;
 fn invalid_scalar_units_are_rejected_before_play() {
     use Channel::*;
     use ModifierOp::*;
-    let (rules, _) = crate::stock_rules();
+    let rules = crate::stock_rules();
     for (channel, op) in [
         (GrowthPercent, Add(5)),
         (Amenities, AddPercent(5)),
@@ -27,7 +27,7 @@ fn invalid_scalar_units_are_rejected_before_play() {
 
 #[test]
 fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
-    let (rules, _) = crate::stock_rules();
+    let rules = crate::stock_rules();
     let flag = RuleFlag::ScaleCliffs;
     let mut learned = c6_core::BitMask192::default();
     assert!(!rules.modifiers.may_grant_flag(None, flag, &learned));
@@ -55,7 +55,7 @@ fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
 
 #[test]
 fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
-    let (rules, _) = crate::stock_rules();
+    let rules = crate::stock_rules();
     let mut data = rules.rules.clone();
     let flag = RuleFlag::Martyr;
     // Mont St. Michel teaches Martyr permanently. Only the learned
@@ -104,7 +104,7 @@ fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
 #[test]
 fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
     use crate::Leader;
-    let mut data = crate::stock_rules().0.rules.clone();
+    let mut data = crate::stock_rules().rules.clone();
     let flag = RuleFlag::ShareAllianceSight;
     let last = *Leader::ALL.last().unwrap();
     data.leaders
@@ -137,7 +137,7 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
 
 #[test]
 fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules() {
-    let (rules, _) = crate::stock_rules();
+    let rules = crate::stock_rules();
     let flag = RuleFlag::ConductCoastalRaid;
     let m = &rules.modifiers;
     let mut learned = c6_core::BitMask192::default();

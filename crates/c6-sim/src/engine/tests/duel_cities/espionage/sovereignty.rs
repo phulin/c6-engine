@@ -5,9 +5,10 @@ use crate::diplomacy::deals::{self, Order as DealOrder};
 use crate::state::diplomacy::{
     Attachment, CitySettlement, CityTerm, Payment, Promise, PromiseKind, Terms,
 };
+use c6_core::{DistrictKind, UnitKind};
 
 pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let s = w.state();
     let home = s.cities().get(capital(s, owner)).unwrap().plot;
     let b = s.board();
@@ -25,9 +26,9 @@ pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
                     .all(|(_, c)| b.geometry().distance(c.plot, p) >= 4)
         })
         .unwrap();
-    let unit = spawn_unit(w, owner, ids.settler, plot, None);
+    let unit = spawn_unit(w, owner, UnitKind::Settler, plot, None);
     lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
-    lifecycle::apply_found_city(ids, w, owner, unit, plot, String::new())
+    lifecycle::apply_found_city(w, owner, unit, plot, String::new())
 }
 
 fn reveal(w: &mut WorldMut<'_>, city: CityId) {
@@ -47,7 +48,7 @@ fn occupy(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for settlement in [
         None,
         Some(CitySettlement::Return),
@@ -79,22 +80,16 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
                 ..Default::default()
             }
         };
-        let offer = deals::prepare(
-            r,
-            ids,
-            w.state(),
-            ROME,
-            DealOrder::Offer { to: CHINA, terms },
-        )
-        .unwrap();
-        deals::apply(ids, &mut w, offer, &mut vec![]);
+        let offer =
+            deals::prepare(r, w.state(), ROME, DealOrder::Offer { to: CHINA, terms }).unwrap();
+        deals::apply(&mut w, offer, &mut vec![]);
         let proposal = Box::new(w.state().diplomacy().deals()[0].clone());
         assert!(proposal.terms.attachments.contains(&Attachment::City {
             city,
             generation: 0
         }));
         let accept = DealOrder::AcceptOffer { proposal };
-        assert!(deals::prepare(r, ids, w.state(), CHINA, accept.clone()).is_ok());
+        assert!(deals::prepare(r, w.state(), CHINA, accept.clone()).is_ok());
         let order = |s: &GameState| {
             s.players()
                 .get(ROME)
@@ -113,21 +108,20 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
             let sim = loaded(w.state());
             for response in [accept.clone(), DealOrder::Accept { from: ROME }] {
                 assert!(matches!(
-                    deals::prepare(r, ids, sim.state(), CHINA, response),
+                    deals::prepare(r, sim.state(), CHINA, response),
                     Err("negotiated city no longer exists")
                 ));
             }
         }
         let decline =
-            deals::prepare(r, ids, w.state(), CHINA, DealOrder::Decline { from: ROME }).unwrap();
-        deals::apply(ids, &mut w, decline, &mut vec![]);
+            deals::prepare(r, w.state(), CHINA, DealOrder::Decline { from: ROME }).unwrap();
+        deals::apply(&mut w, decline, &mut vec![]);
         assert!(w.state().diplomacy().deals().is_empty());
     }
 }
 
 #[test]
 fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -151,8 +145,8 @@ fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
         let mut state = loaded(w.state()).snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let unit = spawn_unit(&mut w, owner, ids.settler, plot, None);
-        let new = lifecycle::apply_found_city(ids, &mut w, owner, unit, plot, String::new());
+        let unit = spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
+        let new = lifecycle::apply_found_city(&mut w, owner, unit, plot, String::new());
         assert_ne!(new, city);
         let (sim, _) = resolve(w.state(), due, 0);
         let post = agent(sim.state(), ROME, 0).station.unwrap();
@@ -172,7 +166,7 @@ fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
 
 #[test]
 fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -194,7 +188,6 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
         v[0].as_mut().unwrap().station.as_mut().unwrap().city = city
     });
     spies::apply(
-        ids,
         &mut w,
         CHINA,
         Order::Operate {
@@ -205,7 +198,7 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
     );
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {
-            item: ProductionItem::Unit(ids.spy),
+            item: ProductionItem::Unit(UnitKind::Spy),
             cost: 10000,
             progress: 9000,
             fraction: 0,
@@ -255,7 +248,6 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
 
 #[test]
 fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_peace() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -302,7 +294,7 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
                         ROME,
                         Command::Espionage(Order::Escape {
                             spy: 0,
-                            route: ids.city_center,
+                            route: DistrictKind::CityCenter,
                         }),
                     )
                     .unwrap();
@@ -334,7 +326,7 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
 
 #[test]
 fn lost_mission_district_clears_pending_loot_and_escape_order() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -352,7 +344,7 @@ fn lost_mission_district_clears_pending_loot_and_escape_order() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.commercial_hub,
+            kind: DistrictKind::CommercialHub,
             plot,
         },
     );
@@ -379,13 +371,15 @@ fn lost_mission_district_clears_pending_loot_and_escape_order() {
 
 #[test]
 fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
-    w.player_mut(CHINA).unwrap().insert_tech(ids.writing);
+    w.player_mut(CHINA)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Writing);
     let center = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
     let plot = b
@@ -394,7 +388,7 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
         .find(|&p| b.is_passable_land(p) && b.district(p).is_none())
         .unwrap();
     let item = ProductionItem::District {
-        kind: ids.campus,
+        kind: DistrictKind::Campus,
         plot,
     };
     economy::complete_item(&mut w, city, item);

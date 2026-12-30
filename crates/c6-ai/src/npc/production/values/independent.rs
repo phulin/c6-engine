@@ -1,6 +1,7 @@
 //! Isolate the two CityBuild center calculations from the hidden order dates.
 use super::*;
 use crate::npc::homeland::Reviews;
+use c6_core::{BuildingKind, DistrictKind, TechKind};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
 use c6_sim::state::{Board, GameState, Player};
@@ -10,7 +11,7 @@ fn independent(
     saved: Option<&serde_json::Value>,
     test: impl FnOnce(&PlayerView<'_>, &GameState, CityId, CityId, PlayerId),
 ) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -30,21 +31,13 @@ fn independent(
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ))
     };
     let major = add(PlayerKind::Major);
     let actor = add(PlayerKind::FreeCities);
-    let mut found = |q| {
-        lifecycle::apply_found_city(
-            ids,
-            &mut w,
-            actor,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
-    };
+    let mut found =
+        |q| lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(q), String::new());
     let first = found(104);
     let second = found(116);
     w.edit_city(first, |c| c.population = 7);
@@ -53,7 +46,7 @@ fn independent(
     let template = *w.state().districts().get(center).unwrap();
     w.insert_district(c6_sim::state::District {
         plot: PlotId::new(105),
-        kind: ids.theater_square,
+        kind: DistrictKind::TheaterSquare,
         ..template
     });
     let museum = r
@@ -63,20 +56,20 @@ fn independent(
     w.player_mut(actor)
         .unwrap()
         .insert_civic(museum.prereq_civic.unwrap());
-    w.player_mut(actor).unwrap().insert_tech(ids.writing);
-    w.add_city_building(second, ids.ancient_walls);
+    w.player_mut(actor).unwrap().insert_tech(TechKind::Writing);
+    w.add_city_building(second, BuildingKind::AncientWalls);
     w.player_mut(major).unwrap().set_highest_melee_strength(75);
     w.player_mut(actor).unwrap().set_era(Era::Modern);
-    w.player_mut(actor).unwrap().insert_tech(ids.castles);
+    w.player_mut(actor).unwrap().insert_tech(TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
-                target: Target::District(ids.city_center),
+                target: Target::District(DistrictKind::CityCenter),
                 support: true,
             })
         });
-        for (index, (id, kind)) in [(first, museum.kind), (second, ids.medieval_walls)]
+        for (index, (id, kind)) in [(first, museum.kind), (second, BuildingKind::MedievalWalls)]
             .into_iter()
             .enumerate()
         {
@@ -93,7 +86,7 @@ fn independent(
     }
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
+    let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
     test(&v, &s, first, second, major);
 }
 
@@ -108,7 +101,7 @@ fn wartime_wall_value_uses_other_cities_reviews_and_training_history_without_sig
             let military = Military::reviewed(v, safe.city(), &[], Default::default(), reports);
             assert_eq!(military.threat, None);
             let eval = Evaluation::new(v, safe, &outputs, research, military, 0);
-            let wall = v.stock_ids().medieval_walls;
+            let wall = BuildingKind::MedievalWalls;
             let score = eval.building_at(wall, 10, false);
             (score, eval.stream(42 * 256, 10), eval.stream(66 * 256, 10))
         };
@@ -123,7 +116,7 @@ fn wartime_wall_value_uses_other_cities_reviews_and_training_history_without_sig
             owner: major,
             side: PlayerKind::Major,
             unit: UnitId::new(1),
-            kind: v.stock_ids().horseman,
+            kind: c6_core::UnitKind::Horseman,
             plot: home.plot,
         }];
         assert!(reports.review(v, home, &army, &[]).priority().is_some());
@@ -151,8 +144,7 @@ fn gotm_228_museum_center_evaluations() {
         let (research, outputs) = Research::forecasts(v);
         // Neither city has a Campus. Both know Writing and both are
         // building something else. Charge a switch for each missing step.
-        let i = v.stock_ids();
-        let library = v.rules().building(i.library);
+        let library = v.rules().building(BuildingKind::Library);
         for (id, saved) in [(city, first), (other, second)] {
             let forecast = *outputs.iter().find(|f| f.city().id == id).unwrap();
             let eval = Evaluation::new(v, forecast, &outputs, research, Military::default(), 0);
@@ -161,7 +153,7 @@ fn gotm_228_museum_center_evaluations() {
             let campus = d["campus_cost"].as_i64().unwrap() as i32;
             let start = turns(campus) + 10 + turns(library.cost) + 10;
             assert_eq!(
-                eval.building_at(i.library, start, false),
+                eval.building_at(BuildingKind::Library, start, false),
                 saved["library"].as_i64().unwrap() as i32
             );
         }
@@ -202,10 +194,10 @@ fn gotm_228_museum_center_evaluations() {
         let mut military = Military::default();
         military.any_threat = first["threat"].as_i64().unwrap() >= 0;
         let eval = Evaluation::new(v, safe, &outputs, research, military, 0);
-        let turn = turns(eval.c, i.medieval_walls, second);
+        let turn = turns(eval.c, BuildingKind::MedievalWalls, second);
         assert_eq!(turn, 5);
         assert_eq!(
-            eval.building_at(i.medieval_walls, turn, false),
+            eval.building_at(BuildingKind::MedievalWalls, turn, false),
             second["score"].as_i64().unwrap() as i32
         );
     });
@@ -213,7 +205,7 @@ fn gotm_228_museum_center_evaluations() {
 
 #[test]
 fn completed_host_and_research_control_era_credit_independently_of_build_orders() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let museum = r
         .available_buildings()
         .find(|b| b.key == "museum_art")
@@ -223,7 +215,10 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
             |w, p, city| {
                 let center = w.state().cities().get(city).unwrap().districts[0];
                 let template = *w.state().districts().get(center).unwrap();
-                for (kind, plot) in [(i.theater_square, 54), (i.campus, 56)] {
+                for (kind, plot) in [
+                    (DistrictKind::TheaterSquare, 54),
+                    (DistrictKind::Campus, 56),
+                ] {
                     w.insert_district(c6_sim::state::District {
                         plot: PlotId::new(plot),
                         kind,
@@ -236,11 +231,11 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                 player.set_era(Era::Modern);
                 if known {
                     player.insert_civic(museum.prereq_civic.unwrap());
-                    player.insert_tech(i.writing);
+                    player.insert_tech(TechKind::Writing);
                 }
             },
             |eval| {
-                for b in [museum, r.building(i.library)] {
+                for b in [museum, r.building(BuildingKind::Library)] {
                     assert_eq!(eval.building_era_bonus_applies(b), complete && known);
                     assert!(
                         eval.v
@@ -250,7 +245,7 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                 }
                 let income = if complete && known { 7 } else { 2 };
                 assert_eq!(
-                    eval.building_at(i.library, 5, false),
+                    eval.building_at(BuildingKind::Library, 5, false),
                     eval.stream(income * 256, 5)
                 );
             },

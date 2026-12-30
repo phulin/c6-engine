@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::{CombatOrder, MovementOrder};
 
 fn clear(sim: &mut Simulator, unit: UnitId) -> Simulator {
@@ -19,15 +20,14 @@ fn clear(sim: &mut Simulator, unit: UnitId) -> Simulator {
 
 #[test]
 fn a_scout_attacks_the_disperser_even_at_lethal_odds() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, scout)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let (_, scout) = camp(w, 10, 11);
         w.edit_unit(scout, |u| u.hp = 1);
-        let other = spawn(w, B, ids.scout, 12);
+        let other = spawn(w, B, UnitKind::Scout, 12);
         w.edit_unit(other, |u| u.hp = 1);
-        (spawn(w, A, ids.warrior, 9), scout)
+        (spawn(w, A, UnitKind::Warrior, 9), scout)
     });
     let mut sim = clear(&mut sim, unit);
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -45,17 +45,16 @@ fn a_scout_attacks_the_disperser_even_at_lethal_odds() {
 
 #[test]
 fn a_former_guard_advances_and_resumes_fire_across_a_save() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, archer)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let (t, scout) = camp(w, 10, 11);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let archer = spawn(w, C, ids.archer, 13);
+        let archer = spawn(w, C, UnitKind::Archer, 13);
         w.edit_unit(archer, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| t.defender = archer);
-        spawn(w, B, ids.warrior, 15);
-        (spawn(w, A, ids.warrior, 9), archer)
+        spawn(w, B, UnitKind::Warrior, 15);
+        (spawn(w, A, UnitKind::Warrior, 9), archer)
     });
     let mut sim = clear(&mut sim, unit);
     assert!(sim.state().tribes()[0].defender.is_none());
@@ -87,12 +86,11 @@ fn a_former_guard_advances_and_resumes_fire_across_a_save() {
 
 #[test]
 fn an_undefended_civilian_is_captured_by_movement() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, scout)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let (_, scout) = camp(w, 10, 11);
-        (spawn(w, A, ids.builder, 9), scout)
+        (spawn(w, A, UnitKind::Builder, 9), scout)
     });
     let mut sim = clear(&mut sim, unit);
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -108,22 +106,21 @@ fn an_undefended_civilian_is_captured_by_movement() {
     let replacement = *sim.state().players().get(C).unwrap().units.last().unwrap();
     assert_eq!(sim.state().captured_from(replacement), Some(A));
     let captive = sim.state().units().get(replacement).unwrap();
-    assert_eq!(captive.kind, ids.builder);
+    assert_eq!(captive.kind, UnitKind::Builder);
     assert_eq!(captive.tribe, sim.state().units().get(scout).unwrap().tribe);
 }
 
 #[test]
 fn only_the_primary_layer_identifies_the_target_and_a_refounded_site_updates_survivors() {
-    let (_, ids) = stock_rules();
     scenario(PLAYERS, |w| {
         let (t, _) = camp(w, 10, 11);
-        for kind in [ids.trader, ids.spy, ids.missionary] {
+        for kind in [UnitKind::Trader, UnitKind::Spy, UnitKind::Missionary] {
             spawn(w, A, kind, 10);
         }
         assert!(w.remove_camp(plot(10)));
         assert_eq!(w.state().tribes()[t.index()].rampage_target, None);
         let (next, _) = camp(w, 10, 12);
-        spawn(w, B, ids.warrior, 10);
+        spawn(w, B, UnitKind::Warrior, 10);
         assert!(w.remove_camp(plot(10)));
         for id in [t, next] {
             assert_eq!(w.state().tribes()[id.index()].rampage_target, Some(B));
@@ -133,14 +130,13 @@ fn only_the_primary_layer_identifies_the_target_and_a_refounded_site_updates_sur
 
 #[test]
 fn equal_distance_uses_plot_order_even_when_a_later_target_is_an_easier_kill() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, scout)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let (_, scout) = camp(w, 10, 11);
-        let other = spawn(w, A, ids.scout, 12);
+        let other = spawn(w, A, UnitKind::Scout, 12);
         w.edit_unit(other, |u| u.hp = 1);
-        (spawn(w, A, ids.warrior, 9), scout)
+        (spawn(w, A, UnitKind::Warrior, 9), scout)
     });
     let mut sim = clear(&mut sim, unit);
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -157,8 +153,7 @@ fn equal_distance_uses_plot_order_even_when_a_later_target_is_an_easier_kill() {
 
 #[test]
 fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
-    let ids = stock_rules().1;
-    for (kind, stops) in [(ids.archer, false), (ids.warrior, true)] {
+    for (kind, stops) in [(UnitKind::Archer, false), (UnitKind::Warrior, true)] {
         let (mut sim, (unit, scout)) = scenario(PLAYERS, |w| {
             found(w, A, 2);
             found(w, B, 21);
@@ -194,14 +189,13 @@ fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
 
 #[test]
 fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
-    let ids = stock_rules().1;
-    for kind in [ids.trader, ids.missionary] {
+    for kind in [UnitKind::Trader, UnitKind::Missionary] {
         let (mut sim, (unit, scout, target)) = scenario(PLAYERS, |w| {
             let home = found(w, A, 2);
             let away = found(w, B, 21);
             let (_, scout) = camp(w, 10, 13);
             let target = spawn(w, A, kind, 12);
-            if kind == ids.trader {
+            if kind == UnitKind::Trader {
                 w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
@@ -215,7 +209,7 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
                 let faith = crate::layers::religion(w, A, home);
                 w.edit_unit(target, |u| u.religion = Some(faith));
             }
-            (spawn(w, A, ids.warrior, 9), scout, target)
+            (spawn(w, A, UnitKind::Warrior, 9), scout, target)
         });
         let mut sim = clear(&mut sim, unit);
         let mut ai = NpcDriver::new();
@@ -235,7 +229,7 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
         let second = choose(&sim, &mut restored);
         assert_eq!(
             second,
-            if kind == ids.trader {
+            if kind == UnitKind::Trader {
                 Command::Combat(CombatOrder::PlunderTradeRoute { unit: scout })
             } else {
                 Command::Combat(CombatOrder::CondemnHeretic { unit: scout })
@@ -249,14 +243,13 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
 
 #[test]
 fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
-    let ids = stock_rules().1;
     let (mut sim, (victim, scout, archer)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let (tribe, scout) = camp(w, 10, 11);
-        let archer = spawn(w, C, ids.archer, 12);
+        let archer = spawn(w, C, UnitKind::Archer, 12);
         w.edit_unit(archer, |u| u.tribe = Some(tribe));
-        (spawn(w, A, ids.warrior, 9), scout, archer)
+        (spawn(w, A, UnitKind::Warrior, 9), scout, archer)
     });
     let mut sim = clear(&mut sim, victim);
     let mut ai = NpcDriver::new();
@@ -279,7 +272,7 @@ fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = saved.world_mut(&mut context);
     w.remove_unit(victim);
-    spawn(&mut w, A, ids.warrior, 10);
+    spawn(&mut w, A, UnitKind::Warrior, 10);
     let replacement = Simulator::from_snapshot(saved);
     replacement.validate(C, &shot).unwrap();
     let mut cold = NpcDriver::from_state(

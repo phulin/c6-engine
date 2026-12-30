@@ -1,5 +1,6 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, WonderKind};
 use c6_rules::{Alliance, Channel, CityState, GreatPersonClass as GP, TargetKind};
 use c6_sim::{
     modifiers::{self, EvalContext},
@@ -13,7 +14,7 @@ fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
     modifiers::sum_yields(
-        stock_rules().0,
+        stock_rules(),
         w.state(),
         TargetKind::City,
         Channel::LocalYieldPercent,
@@ -57,25 +58,24 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
 
 #[test]
 fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
-    let (_, ids) = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 4);
         let other = found(w, A, 12);
         effect(w, C, CityState::Taruga);
         for x in [3, 5] {
-            w.set_resource(plot(x), ids.iron);
-            w.set_improvement(plot(x), ids.mine);
+            w.set_resource(plot(x), ResourceKind::Iron);
+            w.set_improvement(plot(x), ImprovementKind::Mine);
         }
-        w.set_resource(plot(4), ids.horses);
+        w.set_resource(plot(4), ResourceKind::Horses);
         assert_eq!(science(w, home), 0);
-        for k in [ids.iron, ids.horses] {
+        for k in [ResourceKind::Iron, ResourceKind::Horses] {
             w.player_mut(A).unwrap().insert_revealed_resource(k);
         }
         assert_eq!(science(w, home), 5);
         assert_eq!(science(w, other), 0);
         let nearby = PlotId::new(plot(4).index() as u32 + 24);
-        w.set_resource(nearby, ids.horses);
-        w.set_improvement(nearby, ids.pasture);
+        w.set_resource(nearby, ResourceKind::Horses);
+        w.set_improvement(nearby, ImprovementKind::Pasture);
         assert_eq!(science(w, home), 10);
         w.set_improvement_pillaged(nearby, true);
         w.set_improvement_pillaged(plot(3), true);
@@ -87,12 +87,12 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
 
 #[test]
 fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = PlayerId::new(3);
     scenario(&[Major, Major, Minor, Major], |w| {
         let home = found(w, A, 4);
         effect(w, C, CityState::Vilnius);
-        for (x, kind) in [(3, ids.theater_square), (5, ids.campus)] {
+        for (x, kind) in [(3, DistrictKind::TheaterSquare), (5, DistrictKind::Campus)] {
             economy::complete_item(
                 w,
                 home,
@@ -126,26 +126,25 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
 
 #[test]
 fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
-    let (_, ids) = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         effect(w, C, CityState::Bologna);
         for k in [
-            ids.library,
-            ids.university,
-            ids.barracks,
-            ids.workshop,
-            ids.shrine,
-            ids.market,
-            ids.lighthouse,
-            ids.amphitheater,
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::Barracks,
+            BuildingKind::Workshop,
+            BuildingKind::Shrine,
+            BuildingKind::Market,
+            BuildingKind::Lighthouse,
+            BuildingKind::Amphitheater,
         ] {
             w.add_city_building(home, k);
         }
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         let earned = w.state().players().get(A).unwrap().gp_earned;
         w.add_envoys(B, C, 3);
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         let baseline = w.state().players().get(A).unwrap().gp_earned;
         for class in GP::ALL {
             assert_eq!(
@@ -154,9 +153,9 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
                 "{class:?}"
             );
         }
-        w.pillage_building(home, ids.amphitheater);
+        w.pillage_building(home, BuildingKind::Amphitheater);
         w.remove_envoys(B, C, 1);
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         let without = w.state().players().get(A).unwrap().gp_earned;
         for class in [GP::Writer, GP::Artist, GP::Musician] {
             assert_eq!(without[class as usize], 0);
@@ -167,7 +166,7 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
 #[test]
 fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
     use c6_sim::state::ProductionItem::*;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let project = r
         .projects
         .iter()
@@ -176,13 +175,13 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
     for (item, bonus) in [
         (
             Wonder {
-                kind: ids.oracle,
+                kind: WonderKind::Oracle,
                 plot: plot(3),
             },
             38,
         ),
         (Project(project.kind), 51),
-        (Building(ids.monument), 0),
+        (Building(BuildingKind::Monument), 0),
     ] {
         let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
             let city = found(w, A, 2);
@@ -194,7 +193,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             w.set_terrain(plot(3), Terrain::Grassland, true);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(r.wonder(ids.oracle).prereq_civic.unwrap());
+                .insert_civic(r.wonder(WonderKind::Oracle).prereq_civic.unwrap());
             economy::complete_item(
                 w,
                 city,
@@ -235,7 +234,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
 
 #[test]
 fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let industrialization = r
         .techs
         .iter()
@@ -258,15 +257,17 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         let before = production(w, city);
         let outside = production(w, other);
         for x in [3, 5] {
-            w.set_resource(plot(x), ids.wheat);
-            w.set_improvement(plot(x), ids.farm);
+            w.set_resource(plot(x), ResourceKind::Wheat);
+            w.set_improvement(plot(x), ImprovementKind::Farm);
         }
         let iron = PlotId::new(4 * 24 + 4);
-        w.set_resource(iron, ids.iron);
-        w.set_improvement(iron, ids.mine);
+        w.set_resource(iron, ResourceKind::Iron);
+        w.set_improvement(iron, ImprovementKind::Mine);
         effect(w, C, CityState::Johannesburg);
         assert_eq!(production(w, city) - before, 100);
-        w.player_mut(A).unwrap().insert_revealed_resource(ids.iron);
+        w.player_mut(A)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Iron);
         assert_eq!(production(w, city) - before, 200);
         w.player_mut(A).unwrap().insert_tech(industrialization);
         assert_eq!(production(w, city) - before, 400);

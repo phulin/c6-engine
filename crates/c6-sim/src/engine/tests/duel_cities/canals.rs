@@ -6,6 +6,7 @@ use crate::{
     movement::SpatialQueries,
 };
 use c6_core::{EntityId, PlotId, ResourceKind, RouteTier, UnitId};
+use c6_core::{TechKind, UnitKind};
 use c6_rules::{DistrictRole, Feature, Terrain};
 
 fn row(x: u32) -> PlotId {
@@ -16,14 +17,13 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules().0, &mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
     );
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
 fn canal(x: u32) -> ProductionItem {
     let kind = stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.role == DistrictRole::Canal)
@@ -33,13 +33,7 @@ fn canal(x: u32) -> ProductionItem {
 }
 fn panama() -> ProductionItem {
     Wonder {
-        kind: stock_rules()
-            .0
-            .wonders
-            .iter()
-            .find(|w| w.canal)
-            .unwrap()
-            .kind,
+        kind: stock_rules().wonders.iter().find(|w| w.canal).unwrap().kind,
         plot: row(39),
     }
 }
@@ -54,7 +48,7 @@ fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionIt
 }
 
 fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     assert_eq!(s.cities().get(city).unwrap().plot, row(37));
@@ -66,8 +60,8 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         w.set_resource(p, ResourceKind::NONE);
         w.set_terrain(p, Terrain::Grassland, false);
     }
-    let settler = spawn_unit(&mut w, ROME, i.settler, row(42), None);
-    let port = lifecycle::apply_found_city(i, &mut w, ROME, settler, row(42), String::new());
+    let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, row(42), None);
+    let port = lifecycle::apply_found_city(&mut w, ROME, settler, row(42), String::new());
     for x in [39, 40] {
         w.claim_plot_for_city(city, row(x));
     }
@@ -90,13 +84,13 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
             w.set_terrain(row(x), Terrain::Coast, false);
         }
     }
-    let trader = spawn_unit(&mut w, ROME, i.trader, row(37), None);
+    let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     let mut player = w.player_mut(ROME).unwrap();
     player.set_trade_capacity(1);
     for t in [
-        i.steam_power,
+        TechKind::SteamPower,
         r.trader_embark_tech.unwrap(),
-        r.unit(i.caravel).prereq_tech.unwrap(),
+        r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
     ] {
         player.insert_tech(t);
     }
@@ -106,10 +100,11 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
 fn check_access(sim: &Simulator, city: CityId, yes: bool) {
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(economy::can_train_naval(r, s, c), yes);
     assert_eq!(
-        sim.validate(ROME, &build(city, Unit(i.caravel))).is_ok(),
+        sim.validate(ROME, &build(city, Unit(UnitKind::Caravel)))
+            .is_ok(),
         yes
     );
     let q = SpatialQueries::from_simulator(sim, ROME, Default::default());
@@ -231,7 +226,7 @@ fn suspended_panama_retains_its_investment_but_front_placement_rechecks_neighbor
 #[test]
 fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restores_trade() {
     let (mut sim, city, port, trader) = stage(true);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let route = |sim: &Simulator, yes| {
         let s = sim.state();
         assert_eq!(trade::observed_path(r, s, city, port, &[]), yes);
@@ -245,7 +240,7 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     route(&sim, true);
     let id = sim.state().board().district(row(38)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let ship = spawn_unit(&mut w, ROME, i.caravel, row(39), None);
+    let ship = spawn_unit(&mut w, ROME, UnitKind::Caravel, row(39), None);
     disasters::pillage_district(&mut w, id);
     let mut sim = checkpoint(w.state());
     let sail = |x| {
@@ -309,7 +304,7 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
         p
     });
     let mut sim = checkpoint(w.state());
-    sim.execute(ROME, build(city, Unit(stock_rules().1.scout)))
+    sim.execute(ROME, build(city, Unit(UnitKind::Scout)))
         .unwrap();
     sim.execute(
         ROME,
@@ -331,7 +326,7 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
         };
         assert!(
             economy::wonder_plots(
-                stock_rules().0,
+                stock_rules(),
                 s,
                 s.cities().get(city).unwrap(),
                 s.players().get(ROME).unwrap(),
@@ -356,13 +351,12 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
 #[test]
 fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     let (mut sim, city, _, _) = stage(true);
-    let (_, i) = stock_rules();
     sim.execute(ROME, build(city, canal(38))).unwrap();
     let cost = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, cost - 100);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let unit = spawn_unit(&mut w, ROME, i.military_engineer, row(38), None);
-    let ship = spawn_unit(&mut w, ROME, i.caravel, row(39), None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::MilitaryEngineer, row(38), None);
+    let ship = spawn_unit(&mut w, ROME, UnitKind::Caravel, row(39), None);
     let mut sim = checkpoint(w.state());
     let mut q = SpatialQueries::from_simulator(&sim, ROME, Default::default());
     assert!(q.route(ship, row(37)).is_none());
@@ -375,7 +369,8 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     let mut replay = checkpoint(sim.state());
     for b in [&mut sim, &mut replay] {
-        b.execute(ROME, build(city, Unit(i.caravel))).unwrap();
+        b.execute(ROME, build(city, Unit(UnitKind::Caravel)))
+            .unwrap();
     }
     assert_eq!(sim.state(), replay.state());
 }
@@ -383,12 +378,11 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
 #[test]
 fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea_access() {
     let (mut sim, city, port, _) = stage(false);
-    let (_, i) = stock_rules();
     sim.execute(ROME, build(city, canal(36))).unwrap();
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    w.player_mut(ROME).unwrap().insert_tech(i.pottery);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Pottery);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,

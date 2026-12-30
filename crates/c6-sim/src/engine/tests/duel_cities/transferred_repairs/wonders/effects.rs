@@ -1,10 +1,10 @@
 //! Distinguish effects attached to a player, a district or an improvement.
 use super::*;
+use c6_core::{BuildingKind, UnitKind, WonderKind};
 use c6_rules::{Terrain, UnitClass};
 
 #[test]
 fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let center = s.cities().get(city).unwrap().plot;
@@ -14,8 +14,8 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
     let mut w = s.world_mut(&mut context);
     w.set_continent(center, home + 1);
     w.set_terrain(site, Terrain::Coast, false);
-    let item = Building(i.monument);
-    let next = Unit(i.warrior);
+    let item = Building(BuildingKind::Monument);
+    let next = Unit(UnitKind::Warrior);
     queue(&mut w, city, item, false);
     queue(&mut w, city, next, true);
     assert_eq!(invest(&mut w, city, 1100), None);
@@ -28,7 +28,7 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
     economy::complete_item(&mut w, city, order);
     let s = reload(w.state());
     let c = s.cities().get(city).unwrap();
-    assert!(c.has_operating_building(i.monument));
+    assert!(c.has_operating_building(BuildingKind::Monument));
     assert_eq!(c.queue.len(), 1);
     assert_eq!(c.queue[0].item, next);
     assert!(!c.queue[0].has_progress());
@@ -38,7 +38,7 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
 
 #[test]
 fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_building_is_damaged() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let plots = ring(&s, city);
@@ -60,7 +60,10 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
         },
     );
     economy::complete_item(&mut w, city, Building(pool.kind));
-    for (plot, k) in [(plots[0], i.oracle), (plots[1], i.pyramids)] {
+    for (plot, k) in [
+        (plots[0], WonderKind::Oracle),
+        (plots[1], WonderKind::Pyramids),
+    ] {
         w.set_terrain(plot, Terrain::Coast, false);
         w.complete_wonder(k, city, plot);
     }
@@ -90,7 +93,7 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
 
 #[test]
 fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let other = capital(&s, CHINA);
@@ -99,12 +102,12 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
     let ship = |class| r.units.iter().find(|u| u.class == class).unwrap().kind;
     let copies = |s: &GameState, id| {
         [
-            i.galley,
+            UnitKind::Galley,
             ship(UnitClass::NavalRanged),
             ship(UnitClass::NavalRaider),
             ship(UnitClass::NavalCarrier),
             admiral,
-            i.archer,
+            UnitKind::Archer,
         ]
         .map(|k| economy::trained_copies(r, s, id, k))
     };
@@ -127,14 +130,14 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
 
 #[test]
 fn lighthouse_moves_with_its_owner_and_only_modifies_the_embarked_base() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let site = ring(&s, city)[0];
     let moves = |s: &GameState| {
         [ROME, CHINA].map(|owner| {
             // A support unit lacks every Lighthouse ability tag.
-            let mut ram = crate::world::fresh_unit(r, s, owner, i.battering_ram, site, None);
+            let mut ram = crate::world::fresh_unit(r, s, owner, UnitKind::BatteringRam, site, None);
             [false, true].map(|embarked| {
                 ram.embarked = embarked;
                 crate::movement::base_moves(r, s, &ram)
@@ -199,7 +202,7 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
 #[test]
 fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
     use crate::progression::great_people::free_person;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -218,9 +221,9 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
                 && !b.has_goody(p)
         })
         .unwrap();
-    let settler = spawn_unit(&mut w, CHINA, i.settler, site, None);
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let host = lifecycle::apply_found_city(i, &mut w, CHINA, settler, site, String::new());
+    let host = lifecycle::apply_found_city(&mut w, CHINA, settler, site, String::new());
     let plot = ring(w.state(), host)[0];
     let item = Wonder {
         kind: kind("great_library"),
@@ -238,7 +241,12 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
     let class = GreatPersonClass::Scientist;
     // The owner's Scientist still triggers the normal Education Eureka.
     assert!(free_person(&mut w, ROME, class));
-    before.insert(r.building(i.university).prereq_tech.unwrap().index());
+    before.insert(
+        r.building(BuildingKind::University)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     assert_eq!(boosts(w.state()), before);
     economy::wonders::set_damage(&mut w, plot, true);
     assert!(free_person(&mut w, CHINA, class));

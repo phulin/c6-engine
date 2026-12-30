@@ -156,7 +156,7 @@ mod tests {
     const EXIT: PlotId = PlotId::new(87);
 
     fn fixture() -> Simulator {
-        let (rules, ids) = stock_rules();
+        let rules = stock_rules();
         let mut state = GameState::new(
             7,
             7,
@@ -176,7 +176,7 @@ mod tests {
                 rules.civics.len(),
                 rules.units.len(),
                 rules.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             );
             p.techs.insert(rules.ocean_tech.unwrap().index());
             w.add_player(p);
@@ -199,7 +199,7 @@ mod tests {
         crate::world::spawn_unit(
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             A,
-            sim.stock_ids.galley,
+            c6_core::UnitKind::Galley,
             p,
             None,
         )
@@ -305,7 +305,6 @@ mod tests {
     #[test]
     fn bermuda_waits_for_the_remaining_route_across_checkpoint_and_cancellation() {
         use crate::{Command, MovementOrder};
-        let (_, ids) = stock_rules();
         let mut sim = fixture().with_runtime_verification(true);
         let g = sim.state.board().geometry();
         let start = PlotId::new(11);
@@ -317,9 +316,9 @@ mod tests {
         let mut w = sim.world_mut();
         w.set_active_player(A);
         w.set_terrain(start, Terrain::Coast, false);
-        crate::world::spawn_unit(&mut w, B, ids.warrior, distant, None);
-        crate::world::spawn_unit(&mut w, B, ids.settler, PlotId::new(0), None);
-        crate::world::spawn_unit(&mut w, A, ids.settler, PlotId::new(95), None);
+        crate::world::spawn_unit(&mut w, B, c6_core::UnitKind::Warrior, distant, None);
+        crate::world::spawn_unit(&mut w, B, c6_core::UnitKind::Settler, PlotId::new(0), None);
+        crate::world::spawn_unit(&mut w, A, c6_core::UnitKind::Settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
         sim.world_mut().edit_unit(ship, |u| {
             u.movement = c6_core::MovementPoints::from_whole(1)

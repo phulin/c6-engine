@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::intelligence::{Contact, Gossip, Occurrence};
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::Era;
 
 #[test]
@@ -20,7 +21,7 @@ fn gotm_222_capital_construction_news() {
     assert_eq!(actions["training"], 0);
     assert_eq!(ratings["civilian_costs"]["settler"][0], 5);
     let capital = report(&pair, &pair["cities"][0]);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -28,7 +29,6 @@ fn gotm_222_capital_construction_news() {
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
     crate::traits::initialize(&mut w, actor, leader);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,
@@ -56,7 +56,7 @@ fn gotm_222_capital_construction_news() {
     }
     let plot = PlotId::new(1654);
     let ikanda = ProductionItem::District {
-        kind: leader.district(i.encampment),
+        kind: leader.district(DistrictKind::Encampment),
         plot,
     };
     for t in 1..=114 {
@@ -66,11 +66,11 @@ fn gotm_222_capital_construction_news() {
         match t {
             // Supply one current-era Archer to exercise the global gate.
             // The save does not date or locate the three Archer trainings.
-            44 => finish(&mut w, ProductionItem::Unit(i.archer)),
+            44 => finish(&mut w, ProductionItem::Unit(UnitKind::Archer)),
             45 => finish(
                 &mut w,
                 ProductionItem::District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: PlotId::new(1651),
                 },
             ),
@@ -78,23 +78,23 @@ fn gotm_222_capital_construction_news() {
             71 => finish(
                 &mut w,
                 ProductionItem::District {
-                    kind: i.commercial_hub,
+                    kind: DistrictKind::CommercialHub,
                     plot: PlotId::new(1653),
                 },
             ),
-            77 => finish(&mut w, ProductionItem::Building(i.library)),
+            77 => finish(&mut w, ProductionItem::Building(BuildingKind::Library)),
             78 => w.player_mut(actor).unwrap().set_era(Era::Medieval),
             87 | 91 => {
                 // Supply training as one source of each recorded creation.
                 w.edit_city(city, |c| c.population = 7);
-                finish(&mut w, ProductionItem::Unit(i.settler));
+                finish(&mut w, ProductionItem::Unit(UnitKind::Settler));
             }
             98 => {
                 assert_eq!(capital["Population"]["98"], 6);
                 assert_eq!(capital["DistrictsConstructed"]["98"], 3);
                 assert!(economy::can_produce(r, w.state(), city, ikanda).is_err());
                 // The fifth building's identity is a controlled input.
-                finish(&mut w, ProductionItem::Building(i.market));
+                finish(&mut w, ProductionItem::Building(BuildingKind::Market));
             }
             99..=102 => {
                 if t == 99 {
@@ -118,7 +118,7 @@ fn gotm_222_capital_construction_news() {
                     (t == 102).then_some(ikanda)
                 );
             }
-            114 => finish(&mut w, ProductionItem::Building(i.university)),
+            114 => finish(&mut w, ProductionItem::Building(BuildingKind::University)),
             _ => {}
         }
     }

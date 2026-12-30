@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, GovernmentKind, PolicyKind, UnitKind};
 #[path = "government_228/climate.rs"]
 mod climate;
 #[path = "government_228/closing.rs"]
@@ -20,7 +21,7 @@ use c6_rules::{Channel, PolicySlotKind, TargetKind};
 
 #[test]
 fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -35,7 +36,7 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
     let favor = |s: &GameState| s.players().get(actor).unwrap().diplomatic_favor;
     w.player_mut(actor)
         .unwrap()
-        .set_government(ids.digital_democracy);
+        .set_government(GovernmentKind::DigitalDemocracy);
     assert_eq!(slots(w.state()), [1, 1, 0, 8]);
     let start = favor(w.state());
     diplomacy::award_favor(&mut w);
@@ -47,8 +48,9 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
     // The second military card is in a wildcard. Losing a diplomatic
     // slot should not clear the entire wildcard class.
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_civic(ids.c_craftsmanship);
-    p.active_policies_mut().extend([ids.discipline, ids.agoge]);
+    p.insert_civic(c6_core::CivicKind::Craftsmanship);
+    p.active_policies_mut()
+        .extend([PolicyKind::Discipline, PolicyKind::Agoge]);
     let layout = government::Layout::before(r, w.state(), actor);
     w.set_wonder_pillaged(plot, true);
     layout.rebuild(&mut w);
@@ -59,7 +61,7 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
             .get(actor)
             .unwrap()
             .active_policies
-            .contains(&ids.agoge)
+            .contains(&PolicyKind::Agoge)
     );
     w.player_mut(actor)
         .unwrap()
@@ -73,13 +75,13 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_policy_positions_and_city_culture() {
     let (d, mut state) = restored();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(ids.digital_democracy);
+    p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().clear();
     for card in cards {
         let key = match card["key"].as_str().unwrap() {
@@ -171,7 +173,6 @@ fn gotm_228_policy_positions_and_city_culture() {
     // Supply just the foreign center and its completed Theater Square,
     // the district that contributes Culture to these two routes.
     let destination = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         PlayerId::new(6),
         UnitId::NONE,
@@ -180,7 +181,7 @@ fn gotm_228_policy_positions_and_city_culture() {
     );
     let center = w.state().cities().get(destination).unwrap().districts[0];
     let mut theater = *w.state().districts().get(center).unwrap();
-    theater.kind = ids.theater_square;
+    theater.kind = DistrictKind::TheaterSquare;
     theater.plot = PlotId::new(2394);
     w.insert_district(theater);
     culture_resources(&d, &mut w);
@@ -222,11 +223,13 @@ fn gotm_228_policy_positions_and_city_culture() {
             .culture
         };
         let with = flat(w.state());
-        w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+        w.player_mut(actor)
+            .unwrap()
+            .set_government(GovernmentKind::Chiefdom);
         let delta = with - flat(w.state());
         w.player_mut(actor)
             .unwrap()
-            .set_government(ids.digital_democracy);
+            .set_government(GovernmentKind::DigitalDemocracy);
         let specialties = c["districts"]
             .as_array()
             .unwrap()
@@ -243,7 +246,7 @@ fn gotm_228_policy_positions_and_city_culture() {
         government_culture += delta;
         if matches!(num(&c["plot"]), 3750 | 3991) {
             for b in [
-                ids.monument,
+                BuildingKind::Monument,
                 r.buildings.iter().find(|b| b.key == "grove").unwrap().kind,
             ] {
                 economy::create_building(&mut w, id, b);
@@ -262,7 +265,7 @@ fn gotm_228_policy_positions_and_city_culture() {
             let trader_unit = spawn_unit(
                 &mut w,
                 actor,
-                ids.trader,
+                UnitKind::Trader,
                 path[num(&route["position"]) as usize],
                 None,
             );
@@ -305,7 +308,9 @@ fn gotm_228_policy_positions_and_city_culture() {
             // Hold happiness at Ecstatic across both samples.
             w.edit_city(id, |city| city.luxury_amenities = 12);
             assert_eq!(output(w.state()), num(&e["Culture"]["203"]) as i32);
-            w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+            w.player_mut(actor)
+                .unwrap()
+                .set_government(GovernmentKind::Chiefdom);
             assert_eq!(output(w.state()), num(&e["Culture"]["202"]) as i32);
             if c["plot"] == 3991 {
                 let s = w.state();
@@ -321,12 +326,12 @@ fn gotm_228_policy_positions_and_city_culture() {
             }
             w.player_mut(actor)
                 .unwrap()
-                .set_government(ids.digital_democracy);
+                .set_government(GovernmentKind::DigitalDemocracy);
         }
         if c["plot"] == 4090 {
             // Supply full loyalty and Ecstatic happiness for both samples.
             for b in [
-                ids.monument,
+                BuildingKind::Monument,
                 r.buildings.iter().find(|b| b.key == "grove").unwrap().kind,
             ] {
                 economy::create_building(&mut w, id, b);
@@ -341,11 +346,13 @@ fn gotm_228_policy_positions_and_city_culture() {
                 400
             );
             w.edit_works(id, |v| v.clear());
-            w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+            w.player_mut(actor)
+                .unwrap()
+                .set_government(GovernmentKind::Chiefdom);
             assert_eq!(output(w.state()), num(&e["Culture"]["202"]) as i32);
             w.player_mut(actor)
                 .unwrap()
-                .set_government(ids.digital_democracy);
+                .set_government(GovernmentKind::DigitalDemocracy);
         }
     }
     assert_eq!(observed, [1078, 1100, 1267]);
@@ -361,7 +368,7 @@ fn gotm_228_policy_positions_and_city_culture() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         if let Some(id) = suzerain.as_u64() {
             w.add_envoys(PlayerId::new(id as _), minor, 3);
@@ -381,13 +388,13 @@ fn gotm_228_policy_positions_and_city_culture() {
 #[ignore = "requires the prepared 228 pair with power and festivals"]
 fn gotm_228_studio_power_and_festivals() {
     let (d, mut state) = restored();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(ids.digital_democracy);
+    p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().clear();
     for card in cards {
         let key = match card["key"].as_str().unwrap() {
@@ -410,7 +417,7 @@ fn gotm_228_studio_power_and_festivals() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         assert_eq!(minor, PlayerId::new(index));
         let kind = match index {
@@ -439,7 +446,6 @@ fn gotm_228_studio_power_and_festivals() {
     ] {
         assert_eq!(d["end"]["plots"][q as usize]["saved_owner"], owner);
         let destination = crate::lifecycle::apply_found_city(
-            ids,
             &mut w,
             PlayerId::new(owner),
             UnitId::NONE,
@@ -461,11 +467,11 @@ fn gotm_228_studio_power_and_festivals() {
         let religious = if q == 1247 {
             r.districts.iter().find(|d| d.key == "lavra").unwrap().kind
         } else {
-            ids.holy_site
+            DistrictKind::HolySite
         };
         for (kind, plot) in [
-            (ids.theater_square, t),
-            (ids.campus, campus),
+            (DistrictKind::TheaterSquare, t),
+            (DistrictKind::Campus, campus),
             (religious, holy),
         ] {
             let Some(plot) = plot else { continue };
@@ -553,8 +559,8 @@ fn gotm_228_studio_power_and_festivals() {
             }
         }
         for (key, kind) in [
-            ("BUILDING_MONUMENT", ids.monument),
-            ("BUILDING_WORKSHOP", ids.workshop),
+            ("BUILDING_MONUMENT", BuildingKind::Monument),
+            ("BUILDING_WORKSHOP", BuildingKind::Workshop),
         ] {
             if c["buildings"].as_array().unwrap().iter().any(|k| k == key) {
                 economy::create_building(&mut w, id, kind);
@@ -583,7 +589,7 @@ fn gotm_228_studio_power_and_festivals() {
             let trader_unit = spawn_unit(
                 &mut w,
                 actor,
-                ids.trader,
+                UnitKind::Trader,
                 path[num(&route["position"]) as usize],
                 None,
             );
@@ -688,7 +694,7 @@ fn gotm_228_studio_power_and_festivals() {
                 let trader_unit = spawn_unit(
                     &mut w,
                     owner,
-                    ids.trader,
+                    UnitKind::Trader,
                     path[num(&route["position"]) as usize],
                     None,
                 );
@@ -703,15 +709,17 @@ fn gotm_228_studio_power_and_festivals() {
                 });
             }
             assert_eq!(trade(w.state()), 900);
-            w.pillage_building(id, ids.workshop);
+            w.pillage_building(id, BuildingKind::Workshop);
             assert_eq!(output(w.state()), 113);
             w.edit_city(id, |city| city.power_supplied = city.required_power(r));
             assert_eq!(output(w.state()), 118);
             w.edit_city(id, |city| city.power_supplied = 0);
-            w.add_city_building(id, ids.workshop);
+            w.add_city_building(id, BuildingKind::Workshop);
         }
         if matches!(num(&c["plot"]), 3586 | 4169 | 4009 | 3657) {
-            w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+            w.player_mut(actor)
+                .unwrap()
+                .set_government(GovernmentKind::Chiefdom);
             assert_eq!(
                 output(w.state()),
                 num(&e["Culture"]["202"]) as i32,
@@ -719,7 +727,7 @@ fn gotm_228_studio_power_and_festivals() {
             );
             w.player_mut(actor)
                 .unwrap()
-                .set_government(ids.digital_democracy);
+                .set_government(GovernmentKind::DigitalDemocracy);
         }
         checked += 1;
     }
@@ -744,7 +752,7 @@ fn gotm_228_studio_power_and_festivals() {
 
 #[test]
 fn disinformation_credits_operating_broadcast_centers_only() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (leader, key, expected) in [
         (Leader::BullMoose, "film_studio", 0),
         (Leader::Trajan, "broadcast_center", 3),
@@ -777,7 +785,7 @@ fn disinformation_credits_operating_broadcast_centers_only() {
 
 #[test]
 fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -807,7 +815,7 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
 
 #[test]
 fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -837,7 +845,7 @@ fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
     );
     w.pillage_building(city, sanctuary.kind);
     assert_eq!(output(w.state()), base);
-    district.kind = ids.theater_square;
+    district.kind = DistrictKind::TheaterSquare;
     district.plot = PlotId::new(39);
     w.insert_district(district);
     assert_eq!(
@@ -847,7 +855,7 @@ fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
 }
 
 fn culture_resources(d: &Value, w: &mut crate::WorldMut<'_>) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (q, key) in [
         (3822, "marble"),
         (3666, "coffee"),

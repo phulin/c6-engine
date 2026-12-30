@@ -1,11 +1,11 @@
 //! Civilization and leader modifiers and event grants.
-use crate::{
-    CombatTrigger, Grant::*, Leader, LeaderDef, PostTrigger, RewardYield, StockIds, UnitTrigger,
+use crate::{CombatTrigger, Grant::*, Leader, LeaderDef, PostTrigger, RewardYield, UnitTrigger};
+use c6_core::{
+    BuildingKind, CivicKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind,
 };
 
 pub(crate) fn populate(
     def: &mut LeaderDef,
-    ids: StockIds,
     building: impl Fn(&str) -> c6_core::BuildingKind,
     unit: impl Fn(&str) -> c6_core::UnitKind,
 ) {
@@ -13,21 +13,21 @@ pub(crate) fn populate(
         Leader::Victoria => vec![
             ForeignContinentTradeCapacity(1),
             ForeignContinentUnit(crate::UnitClass::Melee),
-            DistrictNavalUnit(def.district(ids.harbor)),
+            DistrictNavalUnit(def.district(DistrictKind::Harbor)),
         ],
         Leader::Sejong => vec![FirstEraTechCulture {
             minimum: crate::Era::Classical,
             science_multiplier: 2,
         }],
         Leader::MansaMusa => vec![GoldenAgeTradeCapacity(1)],
-        Leader::Trajan => vec![FoundBuilding(ids.monument)],
+        Leader::Trajan => vec![FoundBuilding(BuildingKind::Monument)],
         Leader::Kupe => vec![
-            StartTech(ids.sailing),
-            StartTech(ids.shipbuilding),
+            StartTech(TechKind::Sailing),
+            StartTech(TechKind::Shipbuilding),
             CapitalPopulation(1),
-            CapitalUnit(UnitTrigger::CapitalFounded, ids.builder),
+            CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Builder),
         ],
-        Leader::Dido => vec![StartBoost(ids.writing)],
+        Leader::Dido => vec![StartBoost(TechKind::Writing)],
         Leader::Gorgo => vec![KillYield {
             yield_kind: RewardYield::Culture,
             percent: 50,
@@ -77,11 +77,14 @@ pub(crate) fn populate(
     let gold = Y::whole(0, 0, 1, 0, 0, 0);
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     def.civilization_abilities = match def.civilization {
-        C::Maya => vec![plot(Improvement(ids.farm), gold)],
+        C::Maya => vec![plot(Improvement(ImprovementKind::Farm), gold)],
         C::Norway => {
             use crate::AbilityTags as Tags;
             vec![
-                ModifierDef::flag(crate::RuleFlag::OceanAccess, HasTech(ids.shipbuilding)),
+                ModifierDef::flag(
+                    crate::RuleFlag::OceanAccess,
+                    HasTech(TechKind::Shipbuilding),
+                ),
                 ModifierDef::flag(
                     crate::RuleFlag::IgnoreShores,
                     Any(vec![
@@ -98,17 +101,17 @@ pub(crate) fn populate(
             ]
         }
         C::Macedon => vec![
-            ModifierDef::grant(CaptureEureka, HasDistrict(ids.encampment)),
-            ModifierDef::grant(CaptureEureka, HasDistrict(ids.campus)),
-            ModifierDef::grant(CaptureInspiration, HasDistrict(ids.holy_site)),
-            ModifierDef::grant(CaptureInspiration, HasDistrict(ids.theater_square)),
+            ModifierDef::grant(CaptureEureka, HasDistrict(DistrictKind::Encampment)),
+            ModifierDef::grant(CaptureEureka, HasDistrict(DistrictKind::Campus)),
+            ModifierDef::grant(CaptureInspiration, HasDistrict(DistrictKind::HolySite)),
+            ModifierDef::grant(CaptureInspiration, HasDistrict(DistrictKind::TheaterSquare)),
         ],
         C::Persia => vec![
             player(ImprovedRouteLevel, 1),
             effect(
                 Player,
                 TradeCapacity,
-                HasCivic(ids.c_political_philosophy),
+                HasCivic(CivicKind::PoliticalPhilosophy),
                 Add(1),
             ),
             effect(
@@ -122,7 +125,7 @@ pub(crate) fn populate(
             player(MilitaryToWildcard, 1),
             ModifierDef::flag(
                 crate::RuleFlag::ImprovementCultureBombOwned,
-                Improvement(ids.fort),
+                Improvement(ImprovementKind::Fort),
             ),
             ModifierDef::flag(
                 crate::RuleFlag::DistrictCultureBombOwned,
@@ -135,7 +138,7 @@ pub(crate) fn populate(
                 city(Housing, CityOnCoast, 3),
                 ModifierDef::flag(
                     crate::RuleFlag::ImprovementCultureBombOwned,
-                    Improvement(ids.pasture),
+                    Improvement(ImprovementKind::Pasture),
                 ),
             ];
             for (role, y) in [
@@ -176,7 +179,7 @@ pub(crate) fn populate(
             use crate::Feature::{Marsh, Rainforest, Woods};
             def.specialty_features =
                 (1 << Woods as u8) | (1 << Rainforest as u8) | (1 << Marsh as u8);
-            def.forest_planting_unlock = Some(ids.c_medieval_faires);
+            def.forest_planting_unlock = Some(CivicKind::MedievalFaires);
             def.building_feature_yields =
                 vec![(Woods, culture), (Rainforest, science), (Marsh, production)];
             vec![]
@@ -191,7 +194,7 @@ pub(crate) fn populate(
             ),
             city(
                 Amenities,
-                DistrictNearShallowWater(ids.entertainment_complex),
+                DistrictNearShallowWater(DistrictKind::EntertainmentComplex),
                 1,
             ),
         ],
@@ -200,28 +203,34 @@ pub(crate) fn populate(
                 city(
                     TourismFlat,
                     All(vec![
-                        HasTech(ids.flight),
+                        HasTech(TechKind::Flight),
                         HasBuilding(building("prasat")),
-                        HasDistrict(ids.holy_site),
+                        HasDistrict(DistrictKind::HolySite),
                         PopulationAtLeast(n),
                     ]),
                     10,
                 )
             };
             vec![
-                city(Amenities, HasDistrict(ids.aqueduct), 1),
+                city(Amenities, HasDistrict(DistrictKind::Aqueduct), 1),
                 effect(
                     City,
                     YieldFlat,
-                    HasDistrict(ids.aqueduct),
+                    HasDistrict(DistrictKind::Aqueduct),
                     PerPopulation(faith),
                 ),
                 plot(
-                    All(vec![Improvement(ids.farm), AdjacentDistrict(ids.aqueduct)]),
+                    All(vec![
+                        Improvement(ImprovementKind::Farm),
+                        AdjacentDistrict(DistrictKind::Aqueduct),
+                    ]),
                     food + food,
                 ),
                 plot(
-                    All(vec![Improvement(ids.farm), AdjacentDistrict(ids.holy_site)]),
+                    All(vec![
+                        Improvement(ImprovementKind::Farm),
+                        AdjacentDistrict(DistrictKind::HolySite),
+                    ]),
                     faith,
                 ),
                 tourism(10),
@@ -257,25 +266,32 @@ pub(crate) fn populate(
                 ProducingBuildingIn(D::IndustrialZone),
                 20,
             ),
-            city(UnitProductionPercent, UnitType(ids.military_engineer), 100),
-            city(BuilderCharges, UnitType(ids.military_engineer), 2),
+            city(
+                UnitProductionPercent,
+                UnitType(UnitKind::MilitaryEngineer),
+                100,
+            ),
+            city(BuilderCharges, UnitType(UnitKind::MilitaryEngineer), 2),
             effect(City, YieldFlat, CityPowered, PoweredBuildingBonus(4)),
             city(PoweredRegionalProduction, Always, 4),
             effect(
                 Plot,
                 ResourceExtraction,
-                Any(vec![PlotResource(ids.iron), PlotResource(ids.coal)]),
+                Any(vec![
+                    PlotResource(ResourceKind::Iron),
+                    PlotResource(ResourceKind::Coal),
+                ]),
                 Add(2),
             ),
-            city(StockpileCapacity, HasBuilding(ids.lighthouse), 10),
+            city(StockpileCapacity, HasBuilding(BuildingKind::Lighthouse), 10),
             city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
             city(StockpileCapacity, HasBuilding(building("seaport")), 10),
         ],
         C::Gaul => vec![
-            plot(Improvement(ids.mine), culture),
+            plot(Improvement(ImprovementKind::Mine), culture),
             ModifierDef::flag(
                 crate::RuleFlag::ImprovementCultureBombUnowned,
-                Improvement(ids.mine),
+                Improvement(ImprovementKind::Mine),
             ),
         ],
         C::Portugal => vec![
@@ -287,7 +303,7 @@ pub(crate) fn populate(
                 City,
                 TradeSent,
                 Always,
-                PerDestinationImprovement(ids.feitoria, Y::whole(0, 1, 4, 0, 0, 0)),
+                PerDestinationImprovement(ImprovementKind::Feitoria, Y::whole(0, 1, 4, 0, 0, 0)),
             ),
         ],
         C::Babylon => vec![player(EurekaPercent, 100), local(Always, 0, -50, 0)],
@@ -302,7 +318,7 @@ pub(crate) fn populate(
             player(FoundingTiles, 5),
             city(
                 GreatPersonActivationTiles,
-                HasDistrict(def.district(ids.holy_site)),
+                HasDistrict(def.district(DistrictKind::HolySite)),
                 1,
             ),
         ],
@@ -358,30 +374,30 @@ pub(crate) fn populate(
             effect(
                 Player,
                 TradeCapacity,
-                All(vec![HasTech(ids.pottery), HasCapital]),
+                All(vec![HasTech(TechKind::Pottery), HasCapital]),
                 Add(1),
             ),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::Research(ids.pottery), ids.trader),
+                CapitalUnit(UnitTrigger::Research(TechKind::Pottery), UnitKind::Trader),
                 HasCapital,
             ),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::CapitalFounded, ids.trader),
-                HasTech(ids.pottery),
+                CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Trader),
+                HasTech(TechKind::Pottery),
             ),
             ModifierDef::grant(AnnexTradePlot(3), Always),
         ],
         C::Scotland => vec![local(HappyCity, 5, 5, 0)],
         C::Phoenicia => vec![
             city(LoyaltyFloor, FoundedCoastalHomeContinent, 100),
-            effect(Unit, EmbarkedMovement, UnitType(ids.settler), Add(2)),
+            effect(Unit, EmbarkedMovement, UnitType(UnitKind::Settler), Add(2)),
             effect(
                 Unit,
                 SightRange,
-                All(vec![UnitType(ids.settler), Embarked]),
+                All(vec![UnitType(UnitKind::Settler), Embarked]),
                 Add(2),
             ),
-            ModifierDef::flag(crate::RuleFlag::IgnoreShores, UnitType(ids.settler)),
+            ModifierDef::flag(crate::RuleFlag::IgnoreShores, UnitType(UnitKind::Settler)),
         ],
         C::Zulu => {
             let mut abilities = vec![
@@ -415,14 +431,20 @@ pub(crate) fn populate(
             plot(
                 All(vec![
                     Terrain(T::Tundra),
-                    Any(vec![Improvement(ids.mine), Improvement(ids.lumber_mill)]),
+                    Any(vec![
+                        Improvement(ImprovementKind::Mine),
+                        Improvement(ImprovementKind::LumberMill),
+                    ]),
                 ]),
                 production + production,
             ),
             plot(
                 All(vec![
                     Terrain(T::Tundra),
-                    Any(vec![Improvement(ids.farm), Improvement(ids.camp)]),
+                    Any(vec![
+                        Improvement(ImprovementKind::Farm),
+                        Improvement(ImprovementKind::Camp),
+                    ]),
                 ]),
                 food + food,
             ),
@@ -439,7 +461,7 @@ pub(crate) fn populate(
                 ]),
                 production,
             ),
-            plot(Improvement(ids.fishing_boats), food),
+            plot(Improvement(ImprovementKind::FishingBoats), food),
         ],
         C::Mali => vec![
             ModifierDef::flag(
@@ -449,7 +471,10 @@ pub(crate) fn populate(
             // Both flat desert and desert hills feed the City Center's
             // adjacency, including the faith read by Kenzo Tange.
             adjacent(D::Center, PerAdjacentTerrain(T::Desert, food + faith)),
-            plot(Improvement(ids.mine), Y::whole(0, -1, 4, 0, 0, 0)),
+            plot(
+                Improvement(ImprovementKind::Mine),
+                Y::whole(0, -1, 4, 0, 0, 0),
+            ),
             city(CityUnitProductionPercent, Always, -30),
             city(NonWonderProductionPercent, Always, -30),
         ],
@@ -468,7 +493,12 @@ pub(crate) fn populate(
         )],
         C::Sweden => vec![player(GpFavor, 50)],
         C::India => vec![
-            effect(Player, SpreadCharges, UnitType(ids.missionary), Add(2)),
+            effect(
+                Player,
+                SpreadCharges,
+                UnitType(UnitKind::Missionary),
+                Add(2),
+            ),
             player(TradePressurePercent, 100),
         ],
         _ => vec![],
@@ -489,10 +519,10 @@ pub(crate) fn populate(
         Leader::Dido => vec![
             city(
                 DistrictProductionPercent,
-                HasDistrict(ids.government_plaza),
+                HasDistrict(DistrictKind::Government),
                 50,
             ),
-            city(TradeCapacity, HasDistrict(ids.government_plaza), 1),
+            city(TradeCapacity, HasDistrict(DistrictKind::Government), 1),
             city(TradeCapacity, HasGovernmentBuildingTier(1), 1),
             city(TradeCapacity, HasGovernmentBuildingTier(2), 1),
             city(TradeCapacity, HasGovernmentBuildingTier(3), 1),
@@ -582,7 +612,7 @@ pub(crate) fn populate(
             player(AllianceWarPoints, 2),
             player(JointWarExperienceRange, 5),
         ],
-        Leader::Poundmaker => [ids.camp, ids.pasture]
+        Leader::Poundmaker => [ImprovementKind::Camp, ImprovementKind::Pasture]
             .into_iter()
             .flat_map(|improvement| {
                 [
@@ -663,16 +693,16 @@ pub(crate) fn populate(
         ],
         Leader::Catherine => vec![
             player(DiplomaticVisibility, 1),
-            effect(Player, SpyCapacity, HasTech(ids.castles), Add(1)),
+            effect(Player, SpyCapacity, HasTech(TechKind::Castles), Add(1)),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::Research(ids.castles), ids.spy),
+                CapitalUnit(UnitTrigger::Research(TechKind::Castles), UnitKind::Spy),
                 HasCapital,
             ),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::CapitalFounded, ids.spy),
-                HasTech(ids.castles),
+                CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Spy),
+                HasTech(TechKind::Castles),
             ),
-            ModifierDef::flag(crate::RuleFlag::FreePromotion, UnitType(ids.spy)),
+            ModifierDef::flag(crate::RuleFlag::FreePromotion, UnitType(UnitKind::Spy)),
         ],
         Leader::Hojo => vec![
             combat(NearCoast, 5),
@@ -710,14 +740,24 @@ pub(crate) fn populate(
                 crate::RuleFlag::ConductCoastalRaid,
                 UnitClass(U::NavalMelee),
             ),
-            effect(Player, PlunderScience, Improvement(ids.mine), Add(15)),
+            effect(
+                Player,
+                PlunderScience,
+                Improvement(ImprovementKind::Mine),
+                Add(15),
+            ),
             effect(
                 Player,
                 PlunderCulture,
-                Any([ids.quarry, ids.plantation, ids.pasture, ids.camp]
-                    .into_iter()
-                    .map(Improvement)
-                    .collect()),
+                Any([
+                    ImprovementKind::Quarry,
+                    ImprovementKind::Plantation,
+                    ImprovementKind::Pasture,
+                    ImprovementKind::Camp,
+                ]
+                .into_iter()
+                .map(Improvement)
+                .collect()),
                 Add(15),
             ),
         ],
@@ -748,7 +788,7 @@ pub(crate) fn populate(
                 )
             };
             vec![
-                ModifierDef::grant(FoundUnit(ids.builder), CityCapitalDistance(1, 6)),
+                ModifierDef::grant(FoundUnit(UnitKind::Builder), CityCapitalDistance(1, 6)),
                 yields(CityCapitalDistance(1, 6), 10),
                 yields(CityCapitalDistance(7, 999), -15),
                 combat(

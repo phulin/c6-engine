@@ -56,7 +56,7 @@ fn capital(s: &GameState, owner: PlayerId) -> PlotId {
 }
 fn archive(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     let memory =
-        visibility::snapshot_plot_for_player(c6_rules::stock_rules().0, w.state(), owner, plot);
+        visibility::snapshot_plot_for_player(c6_rules::stock_rules(), w.state(), owner, plot);
     w.remember_plot(owner, plot, memory);
 }
 
@@ -105,7 +105,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
             view(&sim, actor)
                 .player()
                 .tech_boosts
-                .contains(sim.stock_ids().writing.index())
+                .contains(c6_core::TechKind::Writing.index())
         );
     }
     for plot in [roman, minor] {
@@ -128,11 +128,10 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     let china = capital(&state, QIN);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let ids = c6_rules::stock_rules().1;
     for owner in [ROME, QIN] {
         w.player_mut(owner)
             .unwrap()
-            .insert_civic(ids.c_civil_service);
+            .insert_civic(c6_core::CivicKind::CivilService);
     }
     w.set_met(ROME, QIN);
     w.set_alliance_points(ROME, QIN, 320);
@@ -263,7 +262,6 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
 fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_view() {
     let opening = opening();
     let mut state = opening.snapshot();
-    let ids = opening.stock_ids();
     let r = opening.rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -296,12 +294,12 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
         .unwrap();
     let mut scout = *view(&opening, ROME).owned_units().next().unwrap().1;
     scout.id = c6_core::UnitId::NONE;
-    scout.kind = ids.scout;
+    scout.kind = c6_core::UnitKind::Scout;
     scout.plot = site;
     scout.promotions.insert(camo.index());
     let hidden = w.spawn_unit(scout);
     let city = view(&opening, QIN).player().capital;
-    w.add_city_building(city, ids.library);
+    w.add_city_building(city, c6_core::BuildingKind::Library);
     w.player_mut(QIN).unwrap().set_gold(300_000);
     w.add_envoys(QIN, ZANZIBAR, 1);
     visibility::refresh_all(&mut w);

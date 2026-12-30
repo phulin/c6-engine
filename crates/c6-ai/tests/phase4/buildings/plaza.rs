@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, ImprovementKind, UnitKind};
 use c6_rules::{Channel, GovernorKind, Leader, TargetKind};
 use c6_sim::{
     DiplomacyOrder,
@@ -6,7 +7,7 @@ use c6_sim::{
 };
 
 fn plaza(w: &mut WorldMut<'_>, city: CityId, x: u32) {
-    let kind = stock_rules().0.building(building("gov_tall")).district;
+    let kind = stock_rules().building(building("gov_tall")).district;
     complete(
         w,
         city,
@@ -19,7 +20,7 @@ fn plaza(w: &mut WorldMut<'_>, city: CityId, x: u32) {
 
 #[test]
 fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let other = found(w, A, 10);
@@ -85,7 +86,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
 
 #[test]
 fn audience_chamber_tracks_established_governors_in_other_cities() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let city = found(w, A, 10);
@@ -123,7 +124,6 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
 
 #[test]
 fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settlers() {
-    let (_, i) = stock_rules();
     let (mut sim, (home, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let city = found(w, A, 7);
@@ -138,7 +138,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
             w.state()
                 .units()
                 .iter()
-                .filter(|(_, u)| u.kind == i.builder)
+                .filter(|(_, u)| u.kind == UnitKind::Builder)
                 .map(|(_, u)| u.plot)
                 .collect::<Vec<_>>(),
             [plot(12)]
@@ -153,7 +153,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
             A,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: Unit(i.settler),
+                item: Unit(UnitKind::Settler),
             }),
         )
         .unwrap();
@@ -182,7 +182,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
 
 #[test]
 fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_turn(8);
         let home = found(w, A, 2);
@@ -190,7 +190,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (home, city, spawn(w, A, i.warrior, 7))
+        (home, city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
     sim.execute(
@@ -233,7 +233,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
 
 #[test]
 fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for active in [false, true] {
         let (mut sim, u) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -249,7 +249,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
                 if !active {
                     w.pillage_building(home, ministry);
                 }
-                spawn(w, C, i.warrior, 18)
+                spawn(w, C, UnitKind::Warrior, 18)
             },
         );
         assert_eq!(
@@ -294,12 +294,12 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
 
 #[test]
 fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let raid = r.policies.iter().find(|p| p.key == "raid").unwrap().kind;
     for (imp, harald, expected) in [
-        (Some(i.mine), false, 15),
-        (Some(i.mine), true, 30),
-        (Some(i.fort), false, 0),
+        (Some(ImprovementKind::Mine), false, 15),
+        (Some(ImprovementKind::Mine), true, 30),
+        (Some(ImprovementKind::Fort), false, 0),
         (None, false, 30),
     ] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -316,14 +316,14 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
                     w,
                     enemy,
                     District {
-                        kind: i.campus,
+                        kind: DistrictKind::Campus,
                         plot: plot(9),
                     },
                 );
             }
             w.add_city_building(home, building("gov_faith"));
             w.player_mut(A).unwrap().active_policies_mut().push(raid);
-            spawn(w, A, i.warrior, 9)
+            spawn(w, A, UnitKind::Warrior, 9)
         });
         let before = sim.state().players().get(A).unwrap().faith;
         sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
@@ -337,7 +337,6 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
 
 #[test]
 fn war_department_heals_the_surviving_unit_on_a_kill() {
-    let (_, i) = stock_rules();
     for (active, hp) in [(false, 55), (true, 75)] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -348,9 +347,9 @@ fn war_department_heals_the_surviving_unit_on_a_kill() {
             if !active {
                 w.pillage_building(home, war);
             }
-            let victim = spawn(w, B, i.warrior, 8);
+            let victim = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(victim, |u| u.hp = 1);
-            let unit = spawn(w, A, i.archer, 7);
+            let unit = spawn(w, A, UnitKind::Archer, 7);
             w.edit_unit(unit, |u| u.hp = 55);
             unit
         });
@@ -373,7 +372,6 @@ fn project_command(unit: UnitId) -> Command {
 fn research() -> ProductionItem {
     ProductionItem::Project(
         stock_rules()
-            .0
             .projects
             .iter()
             .find(|p| p.key == "campus_research_grants")
@@ -382,15 +380,17 @@ fn research() -> ProductionItem {
     )
 }
 fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, UnitId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A).unwrap().set_leader(leader);
         let home = found(w, A, 2);
         let city = found(w, A, 9);
         found(w, B, 19);
         w.add_city_building(home, building("gov_science"));
-        let district = r.leader(leader).map_or(i.campus, |l| l.district(i.campus));
-        if district != i.campus {
+        let district = r
+            .leader(leader)
+            .map_or(DistrictKind::Campus, |l| l.district(DistrictKind::Campus));
+        if district != DistrictKind::Campus {
             w.player_mut(A)
                 .unwrap()
                 .unique_districts_mut()
@@ -420,17 +420,17 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
 
 #[test]
 fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (leader, kind) in [
-        (None, i.builder),
-        (Some(Leader::Seondeok), i.military_engineer),
+        (None, UnitKind::Builder),
+        (Some(Leader::Seondeok), UnitKind::MilitaryEngineer),
     ] {
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .insert_tech(i.writing);
+            .insert_tech(c6_core::TechKind::Writing);
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);
@@ -452,7 +452,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let next = spawn(
             &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             A,
-            i.builder,
+            UnitKind::Builder,
             10,
         );
         let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -469,8 +469,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
 
 #[test]
 fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build_charges() {
-    let (_, i) = stock_rules();
-    let (sim, home, _, unit) = royal(None, i.builder);
+    let (sim, home, _, unit) = royal(None, UnitKind::Builder);
     for case in 0..5 {
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
@@ -479,7 +478,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
             0 => w.pillage_building(home, building("gov_science")),
             1 => w.edit_unit(unit, |u| u.charges = 0),
             2 => w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO),
-            3 => w.edit_unit(unit, |u| u.kind = i.warrior),
+            3 => w.edit_unit(unit, |u| u.kind = UnitKind::Warrior),
             _ => w.move_unit(unit, plot(9)),
         }
         let mut sim = Simulator::from_snapshot(s);
@@ -496,8 +495,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
 
 #[test]
 fn royal_society_completes_immediately_with_no_new_overflow() {
-    let (_, i) = stock_rules();
-    let (sim, _, city, unit) = royal(None, i.builder);
+    let (sim, _, city, unit) = royal(None, UnitKind::Builder);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| {
@@ -516,8 +514,11 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
 
 #[test]
 fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
-    let (r, i) = stock_rules();
-    let toa = r.leader(Some(Leader::Kupe)).unwrap().unit(i.swordsman);
+    let r = stock_rules();
+    let toa = r
+        .leader(Some(Leader::Kupe))
+        .unwrap()
+        .unit(UnitKind::Swordsman);
     let mountie = r
         .units
         .iter()
@@ -525,7 +526,7 @@ fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
         .unwrap()
         .kind;
     assert_eq!(r.units.iter().filter(|d| d.build_charges).count(), 5);
-    for kind in [toa, mountie, i.missionary, i.naturalist] {
+    for kind in [toa, mountie, UnitKind::Missionary, UnitKind::Naturalist] {
         let (mut sim, _, city, unit) = royal(None, kind);
         let charges = sim.state().units().get(unit).unwrap().charges;
         assert_ne!(charges, 0);

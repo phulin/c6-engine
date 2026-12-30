@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::{loyalty_per_turn_q8, settle_city_loyalty};
 
@@ -77,11 +78,10 @@ fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            spawn(w, A, stock_rules().1.warrior, 2);
+            spawn(w, A, UnitKind::Warrior, 2);
             w.edit_city(city, |c| c.occupied = occupation);
             if let Some(key) = policy {
                 let kind = stock_rules()
-                    .0
                     .policies
                     .iter()
                     .find(|p| p.key == key)
@@ -124,10 +124,9 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             found(w, A, 21);
             let city = found(w, B, 10);
             // Neither tree needs a decision after the last city leaves.
-            let ids = stock_rules().1;
             let mut p = w.player_mut(B).unwrap();
-            p.set_current_tech(Some(ids.mining));
-            p.set_current_civic(Some(ids.c_code_of_laws));
+            p.set_current_tech(Some(c6_core::TechKind::Mining));
+            p.set_current_civic(Some(CivicKind::CodeOfLaws));
             drop(p);
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
@@ -374,7 +373,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
 #[test]
 fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completion() {
     use c6_sim::state::{ProductionItem, ProductionOrder};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for (key, water) in [
         ("bread_and_circuses", false),
         ("water_bread_and_circuses", true),
@@ -424,7 +423,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         assert_eq!(cost, 2500);
         w.edit_city(local, |c| {
             c.queue.push(ProductionOrder {
-                item: ProductionItem::Unit(ids.warrior),
+                item: ProductionItem::Unit(UnitKind::Warrior),
                 progress: 0,
                 fraction: 0,
                 cost: 4000,
@@ -445,9 +444,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         });
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
-        w.player_mut(A)
-            .unwrap()
-            .insert_civic(c6_core::CivicKind::new(0));
+        w.player_mut(A).unwrap().insert_civic(CivicKind::new(0));
         assert_eq!(
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
@@ -564,7 +561,6 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
 
 #[test]
 fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
-    let ids = stock_rules().1;
     for enforce in [false, true] {
         let (mut sim, (city, guard)) = scenario(
             &[
@@ -583,9 +579,11 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                 w.set_met(B, C);
                 w.set_met(C, D);
                 if enforce {
-                    w.player_mut(C).unwrap().insert_civic(ids.c_early_empire);
+                    w.player_mut(C)
+                        .unwrap()
+                        .insert_civic(CivicKind::EarlyEmpire);
                 }
-                let guard = spawn(w, D, ids.warrior, 11);
+                let guard = spawn(w, D, UnitKind::Warrior, 11);
                 w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);
                 (city, guard)
             },
@@ -678,7 +676,6 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     let visible = |s: &GameState, actor| {
         PlayerView::new(
             c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
-            sim.stock_ids(),
             actor,
         )
         .unwrap()

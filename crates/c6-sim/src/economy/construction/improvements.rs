@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
 use crate::state::GameState;
 use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(
@@ -415,7 +415,6 @@ pub fn projected_improvement_site(
 }
 
 pub fn apply_build_improvement(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     plot: PlotId,
@@ -439,7 +438,7 @@ pub fn apply_build_improvement(
     if rules.improvement(kind).tunnel
         && let Some(actor) = owner
     {
-        routes::tunnel(ids, world, actor, plot);
+        routes::tunnel(world, actor, plot);
     }
     // XP2 sends the operation report after annexation, before
     // fortifying units or reallocating the target city's workers.

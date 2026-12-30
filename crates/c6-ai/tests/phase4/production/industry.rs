@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, ResourceKind, UnitKind};
 use c6_rules::{Era, Leader, MilitaryFormation};
 use c6_sim::state::air::Base;
 
@@ -10,7 +11,7 @@ fn resume(s: &GameState) -> Simulator {
 
 #[test]
 fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_once() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -35,10 +36,10 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
             .units
             .iter()
             .copied()
-            .find(|&id| w.state().units().get(id).unwrap().kind == i.settler)
+            .find(|&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let site = w.state().units().get(settler).unwrap().plot;
-        let city = lifecycle::apply_found_city(i, &mut w, actor, settler, site, "Capital".into());
+        let city = lifecycle::apply_found_city(&mut w, actor, settler, site, "Capital".into());
         let panel = w
             .state()
             .cities()
@@ -64,10 +65,10 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         // Compare with the same capital in a blackout, keeping any
         // player-specific yield multipliers in both projections.
         w.set_improvement_pillaged(panel, true);
-        let dark_factory = economy::building_output(r, w.state(), city, i.factory)
+        let dark_factory = economy::building_output(r, w.state(), city, BuildingKind::Factory)
             .unwrap()
             .production;
-        let dark_lab = economy::building_output(r, w.state(), city, i.research_lab)
+        let dark_lab = economy::building_output(r, w.state(), city, BuildingKind::ResearchLab)
             .unwrap()
             .science;
         w.set_improvement_pillaged(panel, false);
@@ -85,7 +86,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
             .unwrap()
             .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
         let factory = |s: &GameState| {
-            economy::building_output(r, s, city, i.factory)
+            economy::building_output(r, s, city, BuildingKind::Factory)
                 .unwrap()
                 .production
         };
@@ -107,9 +108,12 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
             (ticks + ticks * 20 / 100) * 100 / 256
         };
         assert_eq!(dark_factory, city_rate(raw_dark / 100));
-        assert_eq!(output(i.factory).production, city_rate(raw_powered / 100));
-        assert_eq!(output(i.research_lab).science, dark_lab);
-        w.add_city_building(city, i.factory);
+        assert_eq!(
+            output(BuildingKind::Factory).production,
+            city_rate(raw_powered / 100)
+        );
+        assert_eq!(output(BuildingKind::ResearchLab).science, dark_lab);
+        w.add_city_building(city, BuildingKind::Factory);
         assert!(w.state().cities().get(city).unwrap().fully_powered(r));
         let powered = economy::city_yields(r, w.state(), city);
         w.set_improvement_pillaged(panel, true);
@@ -117,7 +121,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         // City totals apply the percentage to the full Q8 base before
         // conversion. Two independently displayed totals can differ by
         // one hundredth from the isolated building contribution.
-        neutral.add_city_building(city, i.factory);
+        neutral.add_city_building(city, BuildingKind::Factory);
         let raw_city = economy::city_yields(r, neutral.state(), city).production;
         assert_eq!(raw_city % 100, 0);
         let unpowered_base = raw_city / 100;
@@ -129,7 +133,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         assert_eq!(
             PlayerView::from_simulator(&restored, actor)
                 .unwrap()
-                .building_output(city, i.factory)
+                .building_output(city, BuildingKind::Factory)
                 .unwrap()
                 .production,
             city_rate(raw_powered / 100)
@@ -139,18 +143,18 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
 
 #[test]
 fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_repaid() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, flight) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        let flight = spawn(w, A, i.fighter, 2);
+        let flight = spawn(w, A, UnitKind::Fighter, 2);
         w.base_aircraft(flight, Base::Center(city));
         w.edit_unit(flight, |u| u.hp = 70);
         let mut p = w.player_mut(A).unwrap();
-        p.change_reserved_resource(i.aluminum, 30);
-        p.strategic_stock_mut()[i.aluminum.index()] = 10;
+        p.change_reserved_resource(ResourceKind::Aluminum, 30);
+        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 10;
         p.set_gold(100000);
-        let next = r.unit(i.fighter).upgrade_to.unwrap();
+        let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
         p.insert_tech(r.unit(next).prereq_tech.unwrap());
         flight
     });
@@ -160,7 +164,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     economy::power::settle(&mut s.world_with_rules(r, &mut context), A);
     let sim = resume(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.available_strategic_resource(i.aluminum), 0);
+    assert_eq!(view.available_strategic_resource(ResourceKind::Aluminum), 0);
     assert_eq!(view.own_unit(flight).unwrap().fuel_penalty, 420);
     assert_eq!(s.climate().unit_emissions, 0);
     assert!(!view.can_rest_repair(flight));
@@ -173,27 +177,30 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     let mut w = s.world_mut(&mut context);
     w.player_mut(A)
         .unwrap()
-        .change_reserved_resource(i.aluminum, -30);
+        .change_reserved_resource(ResourceKind::Aluminum, -30);
     economy::power::settle(&mut w, A);
     let restored = resume(w.state());
     let view = PlayerView::from_simulator(&restored, A).unwrap();
     assert!(view.can_rest_repair(flight));
     assert_eq!(view.own_unit(flight).unwrap().fuel_penalty, 0);
-    assert_eq!(view.available_strategic_resource(i.aluminum), 29);
+    assert_eq!(
+        view.available_strategic_resource(ResourceKind::Aluminum),
+        29
+    );
 }
 
 #[test]
 fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for cargo_first in [false, true] {
         let (sim, (carrier, air, army)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 17);
             w.set_terrain(plot(3), Terrain::Coast, false);
-            let carrier = spawn(w, A, i.aircraft_carrier, 3);
-            let air = spawn(w, A, i.fighter, 3);
+            let carrier = spawn(w, A, UnitKind::AircraftCarrier, 3);
+            let air = spawn(w, A, UnitKind::Fighter, 3);
             w.base_aircraft(air, Base::Carrier(carrier));
-            let army = spawn(w, A, i.archer, 4);
+            let army = spawn(w, A, UnitKind::Archer, 4);
             w.edit_unit(army, |u| u.formation = MilitaryFormation::Army);
             w.edit_unit(air, |u| {
                 u.promotions.insert(0);
@@ -233,7 +240,7 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
 
 #[test]
 fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (home, near)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let near = found(w, A, 8);
@@ -242,18 +249,18 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
             w,
             home,
             District {
-                kind: i.industrial_zone,
+                kind: c6_core::DistrictKind::IndustrialZone,
                 plot: plot(3),
             },
         );
-        w.add_city_building(home, i.coal_plant);
-        w.add_city_building(home, i.factory);
+        w.add_city_building(home, BuildingKind::CoalPowerPlant);
+        w.add_city_building(home, BuildingKind::Factory);
         // The fuel debit redistributes actual copies before delivery.
         w.player_mut(A)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.toys, 1));
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
+            .push((ResourceKind::Toys, 1));
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
         economy::power::settle(w, A);
         (home, near)
     });
@@ -263,9 +270,9 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
     let output = |s: &GameState| economy::city_yields(r, s, near).production;
     let powered = output(w.state());
     assert_eq!(w.state().cities().get(home).unwrap().temporary_power(), 2);
-    w.add_city_building(home, i.research_lab);
+    w.add_city_building(home, BuildingKind::ResearchLab);
     assert_eq!(output(w.state()), powered - 300);
-    w.pillage_building(home, i.research_lab);
+    w.pillage_building(home, BuildingKind::ResearchLab);
     assert_eq!(output(w.state()), powered);
     economy::power::settle(&mut w, A);
     assert_eq!(output(w.state()), powered - 300);
@@ -273,12 +280,11 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
 
 #[test]
 fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
-    let (_, i) = stock_rules();
     let (sim, (regular, exempt)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        let regular = spawn(w, A, i.infantry, 3);
-        let exempt = spawn(w, A, i.infantry, 4);
+        let regular = spawn(w, A, UnitKind::Infantry, 3);
+        let exempt = spawn(w, A, UnitKind::Infantry, 4);
         w.edit_unit(regular, |u| u.formation = MilitaryFormation::Army);
         w.edit_unit_grants(exempt, |g| g.ignore_resource_maintenance = true);
         (regular, exempt)
@@ -298,18 +304,26 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().change_reserved_resource(i.oil, 2);
+    w.player_mut(A)
+        .unwrap()
+        .change_reserved_resource(ResourceKind::Oil, 2);
     economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
     w.remove_unit(regular);
-    w.player_mut(A).unwrap().change_reserved_resource(i.oil, -2);
+    w.player_mut(A)
+        .unwrap()
+        .change_reserved_resource(ResourceKind::Oil, -2);
     economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
-    spawn(&mut w, A, i.infantry, 3);
+    spawn(&mut w, A, UnitKind::Infantry, 3);
     economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy);
     assert_eq!(
-        w.state().players().get(A).unwrap().strategic_amount(i.oil),
+        w.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .strategic_amount(ResourceKind::Oil),
         1
     );
 }

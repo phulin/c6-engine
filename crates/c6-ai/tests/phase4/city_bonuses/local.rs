@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 use c6_rules::{Era, Feature};
 use c6_sim::state::ProductionItem;
 
@@ -21,7 +22,7 @@ pub(super) fn district(
 
 #[test]
 fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         w.set_terrain(plot(9), Terrain::Coast, false);
         w.set_terrain(plot(15), Terrain::Coast, false);
@@ -33,7 +34,7 @@ fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
         effect(w, C, CityState::MohenjoDaro);
         assert_eq!(housing(w), [before[0] + 3, before[1] + 2, before[2]]);
         assert!(!w.state().board().has_fresh_water(plot(2)));
-        let id = district(w, towns[0], stock_rules().1.aqueduct, 3);
+        let id = district(w, towns[0], DistrictKind::Aqueduct, 3);
         assert_eq!(housing(w)[0], before[0] + 5);
         w.add_envoys(B, C, 3);
         assert_eq!(housing(w)[0], before[0] + 4);
@@ -44,7 +45,7 @@ fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
 
 #[test]
 fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         for x in [2, 4] {
@@ -72,13 +73,13 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
 
 #[test]
 fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 3);
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(5), Terrain::Coast, false);
-        let port = district(w, home, ids.harbor, 4);
-        district(w, home, ids.campus, 2);
+        let port = district(w, home, DistrictKind::Harbor, 4);
+        district(w, home, DistrictKind::Campus, 2);
         let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).culture;
         effect(w, C, CityState::NanMadol);
         let with = culture(w);
@@ -93,7 +94,7 @@ fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
 
 #[test]
 fn mitla_and_muscat_require_functioning_districts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 3);
         effect(w, C, CityState::Mitla);
@@ -111,8 +112,8 @@ fn mitla_and_muscat_require_functioning_districts() {
             )
         };
         let (a, g) = output(w);
-        let campus = district(w, home, ids.campus, 2);
-        let market = district(w, home, ids.commercial_hub, 4);
+        let campus = district(w, home, DistrictKind::Campus, 2);
+        let market = district(w, home, DistrictKind::CommercialHub, 4);
         assert_eq!(output(w), (a + 1, g + 15));
         w.edit_district(campus, |d| d.pillaged = true);
         assert_eq!(output(w), (a + 1, g));
@@ -123,13 +124,13 @@ fn mitla_and_muscat_require_functioning_districts() {
 
 #[test]
 fn cardiff_offsets_local_demand_before_fuel_and_loses_pillaged_buildings() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 3);
         let other = found(w, A, 8);
         effect(w, C, CityState::Cardiff);
         for kind in [
-            ids.research_lab,
+            BuildingKind::ResearchLab,
             r.buildings
                 .iter()
                 .find(|b| b.key == "stock_exchange")
@@ -138,15 +139,15 @@ fn cardiff_offsets_local_demand_before_fuel_and_loses_pillaged_buildings() {
         ] {
             w.add_city_building(home, kind);
         }
-        w.add_city_building(other, ids.research_lab);
+        w.add_city_building(other, BuildingKind::ResearchLab);
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
             [home, other].map(|id| w.state().cities().get(id).unwrap().power_supplied)
         };
         assert_eq!(supply(w), [0, 0]);
         for (n, k) in [
-            ids.lighthouse,
-            ids.shipyard,
+            BuildingKind::Lighthouse,
+            BuildingKind::Shipyard,
             r.buildings
                 .iter()
                 .find(|b| b.key == "seaport")
@@ -159,22 +160,22 @@ fn cardiff_offsets_local_demand_before_fuel_and_loses_pillaged_buildings() {
             w.add_city_building(home, k);
             assert_eq!(supply(w), [2 * (n as u16 + 1), 0]);
         }
-        w.pillage_building(home, ids.shipyard);
+        w.pillage_building(home, BuildingKind::Shipyard);
         assert_eq!(supply(w), [4, 0]);
     });
 }
 
 #[test]
 fn mexico_city_extends_regional_yields_and_power_from_the_district() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let near = found(w, A, 12);
         let far = found(w, A, 13);
-        let site = district(w, home, ids.industrial_zone, 3);
-        w.add_city_building(home, ids.factory);
+        let site = district(w, home, DistrictKind::IndustrialZone, 3);
+        w.add_city_building(home, BuildingKind::Factory);
         for id in [near, far] {
-            w.add_city_building(id, ids.research_lab);
+            w.add_city_building(id, BuildingKind::ResearchLab);
         }
         let production = |w: &WorldMut<'_>| {
             [near, far].map(|id| economy::city_yields(r, w.state(), id).production)
@@ -183,8 +184,8 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         effect(w, C, CityState::MexicoCity);
         // The receiving city is one amenity short, reducing the factory by 10%.
         assert_eq!(production(w), [p + 270, q]);
-        w.add_city_building(home, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 10;
+        w.add_city_building(home, BuildingKind::CoalPowerPlant);
+        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Coal.index()] = 10;
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)
@@ -199,7 +200,7 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
 
 #[test]
 fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 3);
         effect(w, C, CityState::Antananarivo);
@@ -235,7 +236,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
 
 #[test]
 fn mexico_city_stretches_zoo_and_aquarium_ranges_independently() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (building, range) in [("zoo", 6), ("aquarium", 9)] {
         let b = r.buildings.iter().find(|b| b.key == building).unwrap();
         scenario(&[Major, Major, Minor], |w| {

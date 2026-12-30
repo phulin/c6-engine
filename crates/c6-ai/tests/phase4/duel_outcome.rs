@@ -199,7 +199,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         if ahead {
             w.player_mut(B)
                 .unwrap()
-                .insert_tech(stock_rules().1.archery);
+                .insert_tech(c6_core::TechKind::Archery);
         }
         if diplomacy {
             w.player_mut(A).unwrap().set_diplomatic_victory_points(20);
@@ -230,14 +230,15 @@ fn first_acquisition_counts_as_a_city_even_before_settling() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (_, ids) = stock_rules();
     let (settler, plot) = w
         .state()
         .units()
         .iter()
-        .find_map(|(id, u)| (u.owner == B && u.kind == ids.settler).then_some((id, u.plot)))
+        .find_map(|(id, u)| {
+            (u.owner == B && u.kind == c6_core::UnitKind::Settler).then_some((id, u.plot))
+        })
         .unwrap();
-    let city = lifecycle::apply_found_city(ids, &mut w, B, settler, plot, "Capital".into());
+    let city = lifecycle::apply_found_city(&mut w, B, settler, plot, "Capital".into());
     assert!(lifecycle::evaluate_victory(w.state()).is_none());
     w.transfer_city(city, C);
     assert_eq!(lifecycle::reconcile_defeats(&mut w), [B]);

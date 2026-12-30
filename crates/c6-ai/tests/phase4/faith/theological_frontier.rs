@@ -1,11 +1,12 @@
 //! Forward and reverse comparisons share the live Duel and the same
 //! religious layer. Only the hypothetical comparisons restrict support.
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::training::Training;
 
 #[test]
 fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inquisitor = r
         .units
         .iter()
@@ -21,8 +22,8 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
             .kind;
         w.player_mut(A).unwrap().active_policies_mut().push(card);
         let a = religious(w, A, inquisitor, WEST, ours, 100);
-        let same = religious(w, B, i.apostle, SITE, ours, 100);
-        let d = religious(w, B, i.apostle, SITE, theirs, 100);
+        let same = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
+        let d = religious(w, B, UnitKind::Apostle, SITE, theirs, 100);
         w.edit_unit(d, |u| {
             u.promotions.insert(promotion("debater").index());
         });
@@ -47,7 +48,7 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
 
 #[test]
 fn projected_defense_leaves_the_source_site_and_gains_destination_fortification() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (defender, rival)) = position(|w, _, _, ours, theirs| {
         let wall = r
             .improvements
@@ -55,8 +56,8 @@ fn projected_defense_leaves_the_source_site_and_gains_destination_fortification(
             .find(|d| d.key == "great_wall")
             .unwrap();
         w.set_improvement(WEST, wall.kind);
-        let defender = religious(w, A, i.apostle, SITE, theirs, 100);
-        let rival = religious(w, B, i.apostle, PlotId::new(495), ours, 100);
+        let defender = religious(w, A, UnitKind::Apostle, SITE, theirs, 100);
+        let rival = religious(w, B, UnitKind::Apostle, PlotId::new(495), ours, 100);
         let guru = r.units.iter().find(|d| d.religious_heal > 0).unwrap().kind;
         let guide = religious(w, A, guru, EAST, theirs, 100);
         w.edit_unit_grants(guide, |g| g.training.insert(Training::GuruGuidance));
@@ -72,10 +73,10 @@ fn projected_defense_leaves_the_source_site_and_gains_destination_fortification(
 
 #[test]
 fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_support() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (a, d)) = position(|w, _, _, ours, theirs| {
-        let a = religious(w, A, i.apostle, PlotId::new(495), theirs, 100);
-        let d = religious(w, B, i.apostle, WEST, ours, 100);
+        let a = religious(w, A, UnitKind::Apostle, PlotId::new(495), theirs, 100);
+        let d = religious(w, B, UnitKind::Apostle, WEST, ours, 100);
         let kind = r.units.iter().find(|d| d.religious_heal > 0).unwrap().kind;
         let guru = religious(w, B, kind, SITE, ours, 100);
         w.edit_unit_grants(guru, |g| g.training.insert(Training::GuruGuidance));
@@ -95,10 +96,12 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
             .forecast,
         exact
     );
-    let faith = (economy::district_adjacency_yields(r, sim.state(), i.holy_site, SITE).faith
-        + r.building(i.shrine).yields.faith
-        + r.building(i.temple).yields.faith)
-        / 100;
+    let faith =
+        (economy::district_adjacency_yields(r, sim.state(), c6_core::DistrictKind::HolySite, SITE)
+            .faith
+            + r.building(BuildingKind::Shrine).yields.faith
+            + r.building(BuildingKind::Temple).yields.faith)
+            / 100;
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .update_player_sight(A, |p, _, _| {
@@ -120,10 +123,9 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
 
 #[test]
 fn martyr_on_attack_loses_carried_pressure_before_the_winners_conversion() {
-    let i = stock_rules().1;
     let (mut sim, (a, d, city, ours, theirs)) = position(|w, city, _, ours, theirs| {
-        let a = religious(w, A, i.apostle, WEST, theirs, 1);
-        let d = religious(w, B, i.apostle, SITE, ours, 100);
+        let a = religious(w, A, UnitKind::Apostle, WEST, theirs, 1);
+        let d = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
         w.edit_unit(a, |u| {
             u.promotions.insert(promotion("martyr").index());
         });
@@ -147,7 +149,6 @@ fn martyr_on_attack_loses_carried_pressure_before_the_winners_conversion() {
 
 #[test]
 fn a_minor_condemns_a_foreign_founders_faith_without_spreading_its_city_majority() {
-    let i = stock_rules().1;
     let (mut sim, (guard, victim, city, ours, theirs)) = position(|w, city, _, ours, theirs| {
         let minor = w
             .state()
@@ -156,8 +157,8 @@ fn a_minor_condemns_a_foreign_founders_faith_without_spreading_its_city_majority
             .find(|(_, p)| p.kind == PlayerKind::CityState)
             .unwrap()
             .0;
-        let guard = spawn_at(w, minor, i.warrior, SITE);
-        let victim = religious(w, B, i.missionary, SITE, ours, 100);
+        let guard = spawn_at(w, minor, UnitKind::Warrior, SITE);
+        let victim = religious(w, B, UnitKind::Missionary, SITE, ours, 100);
         w.set_war(minor, B, true);
         w.set_active_player(minor);
         w.edit_city(city, |c| c.add_religion_pressure(theirs, 77));
@@ -176,7 +177,7 @@ fn a_minor_condemns_a_foreign_founders_faith_without_spreading_its_city_majority
 
 #[test]
 fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grants_pilgrim() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for guarded in [false, true] {
         let (mut sim, (a, city, ours, theirs)) = position(|w, _, city, ours, theirs| {
             w.edit_city(city, |c| {
@@ -185,7 +186,7 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
                 c.add_religion_pressure(ours, 200);
                 assert_eq!(c.majority_religion(), Some(theirs));
             });
-            let a = religious(w, A, i.apostle, SITE, ours, 100);
+            let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
             w.edit_unit(a, |u| {
                 u.promotions.insert(promotion("pilgrim").index());
                 u.charges = 1;
@@ -200,9 +201,9 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
                 PlotId::new(495),
                 c6_core::NaturalWonderKind::new(landmark as u16),
             );
-            religious(w, B, i.missionary, WEST, theirs, 1);
+            religious(w, B, UnitKind::Missionary, WEST, theirs, 1);
             if guarded {
-                spawn_at(w, B, i.warrior, WEST);
+                spawn_at(w, B, UnitKind::Warrior, WEST);
             }
             (a, city, ours, theirs)
         });

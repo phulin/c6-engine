@@ -1,14 +1,17 @@
 //! Follow tax, construction and fuel across actual round boundaries.
 use super::*;
 use crate::state::UnitInstance;
+use c6_core::{
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, ResourceKind, UnitKind,
+};
 use economy::treasury::gold_budget;
 
 fn check(sim: &mut Simulator) -> PowerForecast {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(sim.state().active_player(), ROME);
     let s = sim.snapshot();
     let expected = predict(&s, None);
-    assert_eq!(expected.opening.tax, gold_budget(r, i, &s, CHINA));
+    assert_eq!(expected.opening.tax, gold_budget(r, &s, CHINA));
     let mut restored =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
@@ -29,7 +32,7 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     assert_eq!(p.strategic_stock, expected.stock);
     assert_eq!(p.power_fuel, expected.fuel);
     assert_eq!(p.shortages, expected.military_shortages);
-    assert_eq!(expected.gold_budget, gold_budget(r, i, after, CHINA));
+    assert_eq!(expected.gold_budget, gold_budget(r, after, CHINA));
     for (a, power) in expected.activation.iter().zip(&expected.cities) {
         let c = after.cities().get(power.city).unwrap();
         assert_eq!(a.front, c.active_order().copied());
@@ -52,32 +55,32 @@ fn next(sim: &mut Simulator) {
 
 #[test]
 fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let iz = district(&mut w, home, i.industrial_zone);
+    let iz = district(&mut w, home, DistrictKind::IndustrialZone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
-    district(&mut w, other, i.commercial_hub);
+    district(&mut w, other, DistrictKind::CommercialHub);
     for (id, b) in [
         (home, building("workshop")),
-        (home, i.factory),
-        (home, i.coal_plant),
-        (other, i.market),
+        (home, BuildingKind::Factory),
+        (home, BuildingKind::CoalPowerPlant),
+        (other, BuildingKind::Market),
     ] {
         w.add_city_building(id, b);
         if let Some(tech) = r.building(b).prereq_tech {
             w.player_mut(CHINA).unwrap().insert_tech(tech);
         }
     }
-    w.pillage_building(home, i.factory);
-    w.pillage_building(other, i.market);
+    w.pillage_building(home, BuildingKind::Factory);
+    w.pillage_building(other, BuildingKind::Market);
     policy(&mut w, "retainers");
     let guards = [home, other].map(|id| {
         let plot = w.state().cities().get(id).unwrap().plot;
-        spawn_unit(&mut w, CHINA, i.archer, plot, None)
+        spawn_unit(&mut w, CHINA, UnitKind::Archer, plot, None)
     });
     let troops: Vec<_> = w
         .state()
@@ -94,18 +97,18 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     assert_eq!(troops.len(), 2);
     // Mechanized Infantry uses the same oil as Infantry. The extra upkeep
     // keeps the second deficit past the disband threshold after Market repair.
-    let mechanized = r.unit(i.infantry).upgrade_to.unwrap();
-    for (plot, kind) in troops.into_iter().zip([i.infantry, mechanized]) {
+    let mechanized = r.unit(UnitKind::Infantry).upgrade_to.unwrap();
+    for (plot, kind) in troops.into_iter().zip([UnitKind::Infantry, mechanized]) {
         spawn_unit(&mut w, CHINA, kind, plot, None);
     }
-    let factory = RepairBuilding(i.factory);
-    let market = RepairBuilding(i.market);
+    let factory = RepairBuilding(BuildingKind::Factory);
+    let market = RepairBuilding(BuildingKind::Market);
     let mut s = orders(s, &[(home, factory), (other, market)]);
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_gold(0);
-    p.strategic_stock_mut()[i.coal.index()] = 3;
-    p.strategic_stock_mut()[i.oil.index()] = 3;
+    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 3;
+    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
     drop(p);
     let mut solvent = s.clone();
     solvent
@@ -122,7 +125,8 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     assert_eq!(
         tax.buildings,
         100 * i64::from(
-            r.building(building("workshop")).maintenance + r.building(i.coal_plant).maintenance
+            r.building(building("workshop")).maintenance
+                + r.building(BuildingKind::CoalPowerPlant).maintenance
         )
     );
     assert_eq!(first.opening.bankruptcy_amenities, 2, "{tax:?}");
@@ -131,11 +135,11 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     assert_eq!(first.activation[1].completed, Some(market));
     assert_eq!(
         first.gold_budget.buildings,
-        tax.buildings + 100 * i64::from(r.building(i.factory).maintenance)
+        tax.buildings + 100 * i64::from(r.building(BuildingKind::Factory).maintenance)
     );
     assert_eq!(first.gold_budget.units, 1500);
     assert!(first.gold_budget.income > tax.income);
-    assert_eq!(first.fuel, [(i.coal, 1)]);
+    assert_eq!(first.fuel, [(ResourceKind::Coal, 1)]);
     assert!(first.activation[1].production_q8 < healthy.activation[1].production_q8);
     assert!(first.activation[1].food_change_q8 < healthy.activation[1].food_change_q8);
     next(&mut sim);
@@ -147,7 +151,11 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     );
     assert_eq!(second.opening.disbanded, [UnitInstance::Unit(guards[1])]);
     assert_eq!(second.gold_budget.units, 1400);
-    assert!(second.military_shortages.contains(i.oil.index()));
+    assert!(
+        second
+            .military_shortages
+            .contains(ResourceKind::Oil.index())
+    );
     next(&mut sim);
     let mut s = sim.snapshot();
     s.world_mut(&mut context)
@@ -165,7 +173,6 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
 #[test]
 fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive() {
     use crate::state::diplomacy::{Deal, Payment, Terms};
-    let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -175,7 +182,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     w.player_mut(ROME)
         .unwrap()
         .free_luxuries_mut()
-        .push((i.silk, 1));
+        .push((ResourceKind::Silk, 1));
     w.edit_city(city, |c| c.population = 5);
     for (delay, payment) in [(0, 2), (1, 1)] {
         w.add_deal(Deal {
@@ -190,7 +197,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
                 },
                 request: Payment {
                     resources: if delay == 0 {
-                        vec![(i.silk, 1)]
+                        vec![(ResourceKind::Silk, 1)]
                     } else {
                         vec![]
                     },
@@ -202,7 +209,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     }
     economy::reconcile_luxury_amenities(&mut w);
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 1);
-    let initial = economy::treasury::research_yields(stock_rules().0, i, w.state(), CHINA);
+    let initial = economy::treasury::research_yields(stock_rules(), w.state(), CHINA);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let preview = predict(sim.state(), None);
     assert_eq!(sim.state().diplomacy().deals().len(), 2);
@@ -231,7 +238,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
         preview.opening.gold_precise
     );
     assert_eq!(
-        gold_budget(stock_rules().0, i, sim.state(), CHINA),
+        gold_budget(stock_rules(), sim.state(), CHINA),
         preview.gold_budget
     );
     next(&mut sim);
@@ -242,24 +249,23 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
 
 #[test]
 fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
-    spawn_unit(&mut w, CHINA, i.archer, center, None);
+    spawn_unit(&mut w, CHINA, UnitKind::Archer, center, None);
     let turn = w.state().turn();
     let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(i.c_code_of_laws);
+    p.insert_civic(CivicKind::CodeOfLaws);
     p.set_gold(0);
     p.change_government(
-        c6_core::GovernmentKind::NONE,
+        GovernmentKind::NONE,
         turn,
         Some(crate::state::Anarchy {
-            government: i.chiefdom,
+            government: GovernmentKind::Chiefdom,
             ends: turn,
-            previous: vec![(c6_rules::PolicySlotKind::Economic, i.god_king)],
+            previous: vec![(c6_rules::PolicySlotKind::Economic, PolicyKind::GodKing)],
         }),
     );
     drop(p);
@@ -271,26 +277,26 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     assert_eq!(expected.opening_income_q8.science, 0);
     assert!(expected.opening_income_q8.culture > 0);
     assert_eq!(expected.opening_income_q8.faith, 0);
-    assert_eq!(expected.opening.active_policies, [i.god_king]);
+    assert_eq!(expected.opening.active_policies, [PolicyKind::GodKing]);
     let player = sim.state().players().get(CHINA).unwrap();
-    assert_eq!(player.government, i.chiefdom);
-    assert!(player.has_policy(i.god_king));
-    assert!(!player.has_policy_effects(i.god_king));
+    assert_eq!(player.government, GovernmentKind::Chiefdom);
+    assert!(player.has_policy(PolicyKind::GodKing));
+    assert!(!player.has_policy_effects(PolicyKind::GodKing));
     assert!(expected.gold_budget.income > 0);
 }
 
 #[test]
 fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
-    let archer = spawn_unit(&mut w, CHINA, i.archer, center, None);
+    let archer = spawn_unit(&mut w, CHINA, UnitKind::Archer, center, None);
     w.edit_unit(archer, |u| u.formation = c6_rules::MilitaryFormation::Corps);
     policy(&mut w, "conscription");
-    let mobilization = r.policy(i.conscription).obsolete_civic.unwrap();
+    let mobilization = r.policy(PolicyKind::Conscription).obsolete_civic.unwrap();
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_current_civic(Some(mobilization));
     p.set_culture_overflow(1000000);
@@ -306,29 +312,29 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
-    let cost = crate::progression::civic_cost(&s, r.civic(i.c_code_of_laws));
+    let cost = crate::progression::civic_cost(&s, r.civic(CivicKind::CodeOfLaws));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
-    p.set_current_civic(Some(i.c_code_of_laws));
+    p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(cost);
 
     let activate = |economic| {
         let mut sim = Simulator::from_snapshot(s.clone());
-        sim.request_opening_policies(CHINA, vec![i.discipline, economic]);
+        sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, economic]);
         sim.finish_activation(ROME, &mut vec![]);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
-        assert!(p.has_civic(i.c_code_of_laws));
+        assert!(p.has_civic(CivicKind::CodeOfLaws));
         assert!(p.has_policy(economic));
         (p.gold_precise(), p.faith_precise())
     };
-    let (gold, faith) = activate(i.urban_planning);
+    let (gold, faith) = activate(PolicyKind::UrbanPlanning);
     // The AI yield bonus rounds one faith to 276 Q8 ticks.
     assert_eq!(
-        activate(i.god_king),
+        activate(PolicyKind::GodKing),
         (gold, faith + 276 * crate::state::income::TICK)
     );
 }
@@ -336,33 +342,33 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
-    let cost = crate::progression::civic_cost(&s, r.civic(i.c_political_philosophy));
+    let cost = crate::progression::civic_cost(&s, r.civic(CivicKind::PoliticalPhilosophy));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(i.c_code_of_laws);
-    p.insert_civic(i.c_early_empire);
-    p.insert_civic(i.c_state_workforce);
-    p.set_government(i.chiefdom);
-    p.set_current_civic(Some(i.c_political_philosophy));
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.insert_civic(CivicKind::EarlyEmpire);
+    p.insert_civic(CivicKind::StateWorkforce);
+    p.set_government(GovernmentKind::Chiefdom);
+    p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(cost);
 
     let activate = |card| {
         let mut sim = Simulator::from_snapshot(s.clone());
-        sim.request_opening_government(CHINA, i.classical_republic, vec![(3, card)]);
+        sim.request_opening_government(CHINA, GovernmentKind::ClassicalRepublic, vec![(3, card)]);
         sim.finish_activation(ROME, &mut vec![]);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
-        assert_eq!(p.government, i.classical_republic);
+        assert_eq!(p.government, GovernmentKind::ClassicalRepublic);
         let positions = crate::progression::government::policy_positions(r, sim.state(), p);
         assert_eq!(p.policy_positions(), [positions[3]]);
         p.faith_precise()
     };
     assert_eq!(
-        activate(i.god_king) - activate(i.urban_planning),
+        activate(PolicyKind::GodKing) - activate(PolicyKind::UrbanPlanning),
         276 * crate::state::income::TICK
     );
 }
@@ -370,42 +376,42 @@ fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let origin = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, origin, 5);
-    let cost = crate::progression::civic_cost(w.state(), r.civic(i.c_state_workforce));
+    let cost = crate::progression::civic_cost(w.state(), r.civic(CivicKind::StateWorkforce));
     let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_tech(r.district(i.campus).prereq_tech.unwrap());
-    p.insert_civic(i.c_code_of_laws);
-    p.set_government(i.chiefdom);
-    p.set_current_civic(Some(i.c_state_workforce));
-    p.set_civic_progress_precise(i.c_state_workforce.index(), i64::from(cost) * 48);
+    p.insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_government(GovernmentKind::Chiefdom);
+    p.set_current_civic(Some(CivicKind::StateWorkforce));
+    p.set_civic_progress_precise(CivicKind::StateWorkforce.index(), i64::from(cost) * 48);
     p.set_policy_unlocked_this_turn(false);
     policy(&mut w, "discipline");
     policy(&mut w, "urban_planning");
     let city = w.state().cities().get(home).unwrap();
     let campus =
         economy::district_sites(r, w.state(), city, w.state().players().get(CHINA).unwrap())
-            .find(|item| matches!(item,District{kind,..} if *kind==i.campus))
+            .find(|item| matches!(item,District{kind,..} if *kind==DistrictKind::Campus))
             .unwrap();
-    let mut s = orders(s, &[(home, campus), (other, Unit(i.builder))]);
+    let mut s = orders(s, &[(home, campus), (other, Unit(UnitKind::Builder))]);
     s.world_mut(&mut context)
         .edit_city(other, |c| c.queue[0].progress = 0);
     assert!(crate::progression::policy_unlock_cost(r, &s, CHINA) > 0);
     let activate = |change| {
         let mut sim = Simulator::from_snapshot(s.clone());
         if change {
-            sim.request_opening_policies(CHINA, vec![i.discipline, i.god_king]);
+            sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
         }
         sim.finish_activation(ROME, &mut vec![]);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
-        assert!(p.has_civic(i.c_state_workforce));
-        assert_eq!(p.has_policy(i.god_king), change);
+        assert!(p.has_civic(CivicKind::StateWorkforce));
+        assert_eq!(p.has_policy(PolicyKind::GodKing), change);
         let cities = sim.state().cities();
         (
             p.gold_precise(),
@@ -426,7 +432,7 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn growth_can_unlock_policies_without_finishing_production() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -436,17 +442,23 @@ fn growth_can_unlock_policies_without_finishing_production() {
     // The capital's new citizen brings the empire to six.
     w.edit_city(home, |c| c.food_stored = 1499);
     w.edit_city(other, |c| c.population = 4);
-    let civic = i.c_early_empire;
+    let civic = CivicKind::EarlyEmpire;
     let cost = crate::progression::civic_cost(w.state(), r.civic(civic));
     let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(i.c_code_of_laws);
-    p.set_government(i.chiefdom);
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(civic));
     p.set_civic_progress_precise(civic.index(), i64::from(cost) * 48);
     p.set_policy_unlocked_this_turn(false);
     policy(&mut w, "discipline");
     policy(&mut w, "urban_planning");
-    let mut s = orders(s, &[(home, Unit(i.builder)), (other, Unit(i.builder))]);
+    let mut s = orders(
+        s,
+        &[
+            (home, Unit(UnitKind::Builder)),
+            (other, Unit(UnitKind::Builder)),
+        ],
+    );
     for city in [home, other] {
         s.world_mut(&mut context)
             .edit_city(city, |c| c.queue[0].progress = 0);
@@ -454,13 +466,13 @@ fn growth_can_unlock_policies_without_finishing_production() {
     let activate = |change| {
         let mut sim = Simulator::from_snapshot(s.clone());
         if change {
-            sim.request_opening_policies(CHINA, vec![i.discipline, i.god_king]);
+            sim.request_opening_policies(CHINA, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
         }
         sim.finish_activation(ROME, &mut vec![]);
         sim.check_opening_policies().unwrap();
         let p = sim.state().players().get(CHINA).unwrap();
         assert!(p.has_civic(civic));
-        assert_eq!(p.has_policy(i.god_king), change);
+        assert_eq!(p.has_policy(PolicyKind::GodKing), change);
         assert_eq!(sim.state().cities().get(home).unwrap().population, 2);
         [home, other].map(|cid| sim.state().cities().get(cid).unwrap().queue[0].progress)
     };

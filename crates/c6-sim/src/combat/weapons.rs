@@ -34,12 +34,11 @@ pub fn maintenance(p: &Player) -> i32 {
 
 pub fn validate(
     world: crate::World<'_>,
-    ids: c6_rules::StockIds,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
     check_range(world, actor, strike)?;
-    permitted(world, ids, actor, strike, false)
+    permitted(world, actor, strike, false)
 }
 
 fn check_range(
@@ -129,7 +128,6 @@ fn source(
 /// occupants. Execution checks the actual map again, including hidden units.
 pub fn projected_targets<'a>(
     world: crate::World<'a>,
-    ids: c6_rules::StockIds,
     actor: PlayerId,
     launcher: Launcher,
     device: Device,
@@ -148,7 +146,6 @@ pub fn projected_targets<'a>(
                         && p.discovered.contains(target.index())
                         && permitted(
                             world,
-                            ids,
                             actor,
                             Strike {
                                 launcher,
@@ -165,7 +162,6 @@ pub fn projected_targets<'a>(
 
 fn permitted(
     world: crate::World<'_>,
-    ids: c6_rules::StockIds,
     actor: PlayerId,
     strike: Strike,
     observed: bool,
@@ -181,7 +177,6 @@ fn permitted(
             || state.is_at_war(actor, owner)
             || diplomacy::can_declare_war_with_cause(
                 rules,
-                ids,
                 state,
                 actor,
                 owner,
@@ -220,7 +215,6 @@ fn permitted(
 }
 
 pub(crate) fn apply(
-    ids: c6_rules::StockIds,
     world: &mut WorldMut<'_>,
 
     actor: PlayerId,
@@ -230,7 +224,7 @@ pub(crate) fn apply(
     let battle = crate::diplomacy::weariness::Battle::weapon(world.state(), actor, strike);
     let result = delivery::resolve(world, actor, strike);
     if !result.intercepted {
-        blast::detonate(ids, world, actor, strike, events);
+        blast::detonate(world, actor, strike, events);
     }
     if let Some(b) = battle {
         b.apply(world, result.launcher_destroyed, false);

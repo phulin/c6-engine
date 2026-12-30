@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::diplomacy::{CitySettlement, WarCause};
 use crate::{CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent};
+use c6_core::{CivicKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::Era;
 
 fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
@@ -16,7 +17,7 @@ fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
 }
 
 fn outpost(w: &mut WorldMut<'_>) -> CityId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let s = w.state();
     let b = s.board();
     let center = s.cities().get(capital(s, ROME)).unwrap().plot;
@@ -39,9 +40,9 @@ fn outpost(w: &mut WorldMut<'_>) -> CityId {
                     .any(|q| q != p && b.is_passable_land(q))
         })
         .unwrap();
-    let settler = spawn_unit(w, ROME, ids.settler, site, None);
+    let settler = spawn_unit(w, ROME, UnitKind::Settler, site, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-    lifecycle::apply_found_city(ids, w, ROME, settler, site, String::new())
+    lifecycle::apply_found_city(w, ROME, settler, site, String::new())
 }
 
 fn declare() -> (Simulator, CityId) {
@@ -52,7 +53,7 @@ fn declare() -> (Simulator, CityId) {
     w.set_world_era(Era::Medieval);
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(stock_rules().1.c_defensive_tactics);
+        .insert_civic(CivicKind::DefensiveTactics);
     let city = outpost(&mut w);
     w.edit_city(city, |c| c.population = 6);
     let mut sim = resume(&state, CHINA, 1);
@@ -65,7 +66,6 @@ fn declare() -> (Simulator, CityId) {
 }
 
 fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
-    let (_, ids) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -80,7 +80,7 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let attacker = spawn_unit(&mut w, actor, ids.warrior, from, None);
+    let attacker = spawn_unit(&mut w, actor, UnitKind::Warrior, from, None);
     w.edit_city(city, |c| c.hp = hp);
     *sim = resume(&s, actor, s.turn());
     let mode = AttackMode::Melee;
@@ -129,7 +129,6 @@ fn melee_uses_the_post_combat_border_but_the_pre_combat_opponent() {
         w.set_world_era(era);
         if motherland {
             let policy = stock_rules()
-                .0
                 .policies
                 .iter()
                 .find(|p| p.key == "defense_of_motherland")
@@ -253,7 +252,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     assert_eq!(s.diplomacy().get(ROME, CHINA).weariness, 16);
     assert_eq!(s.diplomacy().get(CHINA, ROME).weariness, 432);
 
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -261,13 +260,11 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     p.set_current_tech(None);
     p.set_science_overflow_precise(0);
     drop(p);
-    let before =
-        economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
+    let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     sim = resume(w.state(), ROME, 11);
     diplomacy::weariness::settle(&mut w, CHINA);
     economy::allocate_luxuries(&mut w, CHINA);
-    let after =
-        economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
+    let after = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
     let expected = diplomacy::loyalty::loyalty_per_turn_q8(
         crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
@@ -321,13 +318,13 @@ fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at
 
 #[test]
 fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, _) = declare();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let id = capital(w.state(), CHINA);
-    let item = ProductionItem::Building(ids.monument);
+    let item = ProductionItem::Building(c6_core::BuildingKind::Monument);
     economy::queue::place_order(
         &mut w,
         id,
@@ -343,23 +340,17 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     // The previous two luxuries lift the capital into the happy band.
     // With both gone, one loss leaves it content.
     w.edit_city(id, |c| c.luxury_amenities = 2);
-    let before =
-        economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
+    let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);
     economy::allocate_luxuries(&mut w, CHINA);
     let mut production = 0;
-    let after = economy::treasury::income_with_production(
-        r,
-        ids,
-        w.state(),
-        CHINA,
-        |city, _, net, rate| {
+    let after =
+        economy::treasury::income_with_production(r, w.state(), CHINA, |city, _, net, rate| {
             assert_eq!(city, id);
             assert_eq!(net, 0);
             production = rate;
-        },
-    );
+        });
     assert!(before.gold > after.gold);
     let food = economy::growth_forecast(r, w.state(), id).unwrap();
     assert!(food.change_q8 > 0);
@@ -387,7 +378,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
 #[test]
 fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     let (mut sim, city) = occupied();
-    let r = stock_rules().0;
+    let r = stock_rules();
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
             crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
@@ -418,12 +409,13 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
 
 #[test]
 fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = capital(w.state(), CHINA);
-    *w.player_mut(CHINA).unwrap().free_luxuries_mut() = vec![(ids.jeans, 1), (ids.toys, 1)];
+    *w.player_mut(CHINA).unwrap().free_luxuries_mut() =
+        vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
     economy::allocate_luxuries(&mut w, CHINA);
     w.set_met(CHINA, ROME);
     w.change_weariness(CHINA, ROME, 600);
@@ -512,9 +504,8 @@ fn repeated_duel_recapture_replaces_the_ledger_before_negotiated_cession() {
 fn research_queues_survive_pending_capture_and_restored_resolution() {
     use crate::{CommandError, Obligation, ProgressionOrder, ResearchMode, ResearchSelection};
     let (mut sim, city) = declare();
-    let i = sim.stock_ids();
-    let techs = vec![i.pottery, i.writing];
-    let civics = vec![i.c_code_of_laws, i.c_foreign_trade];
+    let techs = vec![TechKind::Pottery, TechKind::Writing];
+    let civics = vec![CivicKind::CodeOfLaws, CivicKind::ForeignTrade];
     let orders = [
         Command::Progression(ProgressionOrder::QueueTech {
             selection: ResearchSelection::Path(techs.clone()),

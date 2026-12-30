@@ -12,6 +12,18 @@ pub enum CityStateCategory {
     Industrial,
 }
 impl CityStateCategory {
+    pub fn district(self) -> c6_core::DistrictKind {
+        use c6_core::DistrictKind;
+        match self {
+            Self::Scientific => DistrictKind::Campus,
+            Self::Religious => DistrictKind::HolySite,
+            Self::Trade => DistrictKind::CommercialHub,
+            Self::Cultural => DistrictKind::TheaterSquare,
+            Self::Militaristic => DistrictKind::Encampment,
+            Self::Industrial => DistrictKind::IndustrialZone,
+        }
+    }
+
     pub const ALL: [Self; 6] = [
         Self::Scientific,
         Self::Religious,

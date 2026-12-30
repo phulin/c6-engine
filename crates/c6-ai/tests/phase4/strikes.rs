@@ -1,28 +1,32 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::CombatOrder;
 use c6_sim::combat::strikes::Site;
 use c6_sim::state::ProductionItem;
 
 #[test]
 fn city_and_encampment_have_independent_origins_and_cooldowns() {
-    let (_, ids) = stock_rules();
     let (mut sim, (city, district, near, far)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        economy::complete_item(w, city, ProductionItem::Building(ids.ancient_walls));
+        economy::complete_item(
+            w,
+            city,
+            ProductionItem::Building(c6_core::BuildingKind::AncientWalls),
+        );
         economy::complete_item(
             w,
             city,
             ProductionItem::District {
-                kind: ids.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: plot(3),
             },
         );
         w.set_war(A, B, true);
         let district = w.state().board().district(plot(3)).unwrap();
-        spawn(w, A, ids.scout, 6);
-        let near = spawn(w, B, ids.warrior, 4);
-        let far = spawn(w, B, ids.warrior, 5);
+        spawn(w, A, UnitKind::Scout, 6);
+        let near = spawn(w, B, UnitKind::Warrior, 4);
+        let far = spawn(w, B, UnitKind::Warrior, 5);
         (city, district, near, far)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();

@@ -55,7 +55,7 @@ fn gotm_228_boston_industry_and_imhotep() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -63,7 +63,6 @@ fn gotm_228_boston_industry_and_imhotep() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             w,
             A,
             UnitId::NONE,
@@ -89,7 +88,7 @@ fn gotm_228_boston_industry_and_imhotep() {
         complete_site(&mut w, city, q, role);
     }
     w.claim_plot_for_city(boston, site);
-    let kind = i.industrial_zone;
+    let kind = c6_core::DistrictKind::IndustrialZone;
     let adjacency = |s: &GameState| economy::district_adjacency_yields(r, s, kind, site).production;
     assert_eq!(adjacency(w.state()), 200);
     let water = PlotId::new(2831);
@@ -136,7 +135,7 @@ fn gotm_228_boston_industry_and_imhotep() {
     // recorded only on T117, so the jungle mill cannot date the award.
     for (q, value) in [(2747, 400), (2746, 500)] {
         assert_eq!(d["end"]["plots"][q]["im"], "IMPROVEMENT_LUMBER_MILL");
-        w.set_improvement(PlotId::new(q as u32), i.lumber_mill);
+        w.set_improvement(PlotId::new(q as u32), c6_core::ImprovementKind::LumberMill);
         assert_eq!(adjacency(w.state()), value);
     }
     for entry in d["recruitment"].as_array().unwrap() {
@@ -187,7 +186,7 @@ fn gotm_228_boston_industry_and_imhotep() {
     assert_eq!(u.plot.index(), d["imhotep"][1]);
     assert_eq!(u.charges, 2);
     assert!(w.state().intelligence().occurrences().iter().any(|item|
-        matches!(item, News::Incident(v) if v.turn==115 && v.subject==A && v.kind==Gossip::GreatPerson(i.great_engineer,person))));
+        matches!(item, News::Incident(v) if v.turn==115 && v.subject==A && v.kind==Gossip::GreatPerson(c6_core::UnitKind::GreatEngineer,person))));
 }
 
 #[test]
@@ -197,7 +196,7 @@ fn gotm_228_boston_period_grove() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -205,7 +204,6 @@ fn gotm_228_boston_period_grove() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,

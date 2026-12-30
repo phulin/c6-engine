@@ -1,33 +1,33 @@
 use super::actions::{activate, setup};
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, GovernmentKind, UnitKind};
 use c6_rules::{CityState, DistrictRole, GovernorKind, GovernorPromotion};
 use c6_sim::state::ProductionOrder;
 
 const SCI: usize = G::Scientist as usize;
 
 fn republic(w: &mut WorldMut<'_>) -> CityId {
-    let (_, i) = stock_rules();
     let city = found(w, A, 2);
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
         let mut p = w.player_mut(actor).unwrap();
         p.set_leader(Some(leader));
         p.set_human_difficulty(Some(Difficulty::Prince));
-        p.set_government(i.classical_republic);
+        p.set_government(GovernmentKind::ClassicalRepublic);
     }
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     city
 }
 
 #[test]
 fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         w.change_person_points(A, G::Scientist, 3700);
         w.player_mut(A).unwrap().set_gold(21500);
         for _ in 0..20 {
-            settle_great_people(i, w, A);
+            settle_great_people(w, A);
         }
     });
     // Twenty increments of 294/256 stop just short of 23 points.
@@ -51,7 +51,6 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
             .is_zero()
     );
     settle_great_people(
-        i,
         &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         A,
     );
@@ -64,15 +63,14 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
 
 #[test]
 fn sub_cent_lead_breaks_tie_and_survives_the_pass_to_rome() {
-    let (_, i) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         let other = w.state().players().get(B).unwrap().capital;
-        w.add_city_building(other, i.library);
+        w.add_city_building(other, BuildingKind::Library);
         // After China's +294 ticks both show 60.14, with China ahead by one tick.
         w.change_person_points_precise(A, G::Scientist, 6000 * 64 + 37 * 25);
         w.change_person_points(B, G::Scientist, 5900);
-        settle_great_people(i, w, B);
+        settle_great_people(w, B);
     });
     let mut sim = restore(&sim, B);
     let offer = choice(&sim, B, G::Scientist).unwrap();
@@ -87,7 +85,7 @@ fn sub_cent_lead_breaks_tie_and_survives_the_pass_to_rome() {
 
 #[test]
 fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -101,7 +99,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 w,
                 city,
                 ProductionItem::District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(3),
                 },
             );
@@ -112,7 +110,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 &[GovernorPromotion::Grants],
                 GovernorKind::Pingala.turns_to_establish(),
             );
-            settle_great_people(i, w, A);
+            settle_great_people(w, A);
             // Pingala doubles the Campus and Library, then Bologna grants one
             // empire point. Classical Republic applies to all five.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 574);
@@ -125,15 +123,15 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
             economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
             let mut p = w.player_mut(A).unwrap();
-            p.set_government(i.chiefdom);
+            p.set_government(GovernmentKind::Chiefdom);
             *p.active_policies_mut() = ["collectivism", "inspiration"]
                 .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
                 .to_vec();
-            settle_great_people(i, w, A);
+            settle_great_people(w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 600);
-            w.pillage_building(city, i.library);
-            settle_great_people(i, w, A);
+            w.pillage_building(city, BuildingKind::Library);
+            settle_great_people(w, A);
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 350);
         },
     );
@@ -141,10 +139,10 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
 
 #[test]
 fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = republic(w);
-        settle_great_people(i, w, A);
+        settle_great_people(w, A);
         w.edit_great_people(|gp| gp.current[SCI] = None);
         let project = r
             .projects
@@ -155,9 +153,9 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
         economy::complete_item(w, city, ProductionItem::Project(project));
         let mut ticks = 0;
         for _ in 0..20 {
-            ticks += economy::treasury::income_with_production(r, i, w.state(), A, |_, _, _, _| {})
-                .faith;
-            settle_great_people(i, w, A);
+            ticks +=
+                economy::treasury::income_with_production(r, w.state(), A, |_, _, _, _| {}).faith;
+            settle_great_people(w, A);
         }
         // The religion step credits the prior earnings, never the point update.
         assert_eq!(ticks, 20 * 294 + 10 * 256);
@@ -167,12 +165,23 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
 
 #[test]
 fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
-    let (_, i) = stock_rules();
     for (name, role, building) in [
-        ("hypatia", DistrictRole::Campus, i.library),
-        ("isaac_newton", DistrictRole::Campus, i.university),
-        ("james_watt", DistrictRole::IndustrialZone, i.workshop),
-        ("giovanni_de_medici", DistrictRole::CommercialHub, i.bank),
+        ("hypatia", DistrictRole::Campus, BuildingKind::Library),
+        (
+            "isaac_newton",
+            DistrictRole::Campus,
+            BuildingKind::University,
+        ),
+        (
+            "james_watt",
+            DistrictRole::IndustrialZone,
+            BuildingKind::Workshop,
+        ),
+        (
+            "giovanni_de_medici",
+            DistrictRole::CommercialHub,
+            BuildingKind::Bank,
+        ),
     ] {
         for queued in [false, true] {
             let (mut sim, city, u) = setup(name, Some(role), |w, c| {
@@ -192,7 +201,7 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
                         c.suspended.push(order);
                     }
                     c.queue.push(ProductionOrder {
-                        item: ProductionItem::Unit(i.warrior),
+                        item: ProductionItem::Unit(UnitKind::Warrior),
                         cost: 4000,
                         progress: 0,
                         fraction: 0,
@@ -205,7 +214,7 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
             assert!(c.has_building(building), "{name}");
             assert_eq!(
                 c.active_order().unwrap().item,
-                ProductionItem::Unit(i.warrior)
+                ProductionItem::Unit(UnitKind::Warrior)
             );
             assert_eq!(c.suspended.is_empty(), queued);
             assert_eq!(
@@ -232,13 +241,13 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
 #[test]
 fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
-        w.add_city_building(other, i.library);
+        w.add_city_building(other, BuildingKind::Library);
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
-                target: Target::District(i.campus),
+                target: Target::District(DistrictKind::Campus),
                 support: false,
             })
         });
@@ -262,20 +271,19 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
             .cities()
             .get(city)
             .unwrap()
-            .has_building(i.library)
+            .has_building(BuildingKind::Library)
     );
     assert_eq!(science(sim.state()), before + 100);
 }
 
 #[test]
 fn newton_refunds_a_queued_repair_without_clearing_pillage() {
-    let (_, i) = stock_rules();
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, c| {
-        w.add_city_building(c, i.library);
-        w.pillage_building(c, i.library);
+        w.add_city_building(c, BuildingKind::Library);
+        w.pillage_building(c, BuildingKind::Library);
         w.edit_city(c, |c| {
             c.queue = vec![ProductionOrder {
-                item: ProductionItem::RepairBuilding(i.library),
+                item: ProductionItem::RepairBuilding(BuildingKind::Library),
                 progress: 200,
                 fraction: 25,
                 cost: 2300,
@@ -288,7 +296,7 @@ fn newton_refunds_a_queued_repair_without_clearing_pillage() {
     // The Library's 67 whole points of pillage credit and the two
     // invested points share a single XP2 production balance.
     assert_eq!((c.production_overflow, c.overflow_fraction), (6900, 25));
-    assert!(c.full_cost_repairs.contains(i.library.index()));
-    assert!(!c.has_operating_building(i.library));
-    assert!(c.has_building(i.university));
+    assert!(c.full_cost_repairs.contains(BuildingKind::Library.index()));
+    assert!(!c.has_operating_building(BuildingKind::Library));
+    assert!(c.has_building(BuildingKind::University));
 }

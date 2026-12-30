@@ -2,6 +2,7 @@ use super::*;
 use crate::state::Board;
 use crate::{CombatOrder, MovementOrder};
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
+use c6_core::{CivicKind, ResourceKind, TechKind};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
 
@@ -15,7 +16,7 @@ fn setup(kind: UnitKind, cities: &[u32]) -> (GameState, UnitId) {
 }
 
 fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (GameState, UnitId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new_at_speed(
         19,
         5,
@@ -36,13 +37,13 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     for &i in cities {
         let plot = PlotId::new(i);
-        let settler = spawn_unit(&mut w, ACTOR, ids.settler, plot, None);
-        crate::lifecycle::apply_found_city(ids, &mut w, ACTOR, settler, plot, String::new());
+        let settler = spawn_unit(&mut w, ACTOR, UnitKind::Settler, plot, None);
+        crate::lifecycle::apply_found_city(&mut w, ACTOR, settler, plot, String::new());
     }
     let u = spawn_unit(&mut w, ACTOR, kind, START, None);
     w.place_village(HUT);
@@ -50,7 +51,7 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
 }
 
 fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let table = r.villages.as_ref().unwrap();
     let p = s.players().get(ACTOR).unwrap();
     let visit = Visit {
@@ -71,7 +72,7 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
 #[test]
 fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
     use c6_rules::GameSpeed;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let table = r.villages.as_ref().unwrap();
     for (speed, (turn, gold, faith)) in GameSpeed::ALL.into_iter().zip([
         (10, 37, 10),
@@ -80,7 +81,7 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
         (30, 112, 30),
         (60, 225, 60),
     ]) {
-        let (mut s, unit) = setup_speed(i.warrior, &[61], speed);
+        let (mut s, unit) = setup_speed(UnitKind::Warrior, &[61], speed);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         for (t, valid) in [(turn - 1, false), (turn, true)] {
@@ -111,7 +112,7 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
             Reward::Favor(20),
             Reward::Strategic(20),
         ] {
-            apply(&mut w, ACTOR, None, Some(i.iron), reward);
+            apply(&mut w, ACTOR, None, Some(ResourceKind::Iron), reward);
         }
         let p = w.state().players().get(ACTOR).unwrap();
         assert_eq!(
@@ -119,7 +120,7 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
                 p.gold,
                 p.faith,
                 p.diplomatic_favor,
-                p.strategic_amount(i.iron)
+                p.strategic_amount(ResourceKind::Iron)
             ),
             (gold * 100, faith * 100, 20, faith as i32)
         );
@@ -128,10 +129,9 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
 
 #[test]
 fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
-    let (_, ids) = stock_rules();
-    let (s, id) = setup(ids.builder, &[]);
+    let (s, id) = setup(UnitKind::Builder, &[]);
     assert_eq!(weights(&s, id), [55, 0, 0, 0, 55, 0, 0]);
-    let (mut s, id) = setup(ids.warrior, &[61]);
+    let (mut s, id) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
@@ -166,8 +166,7 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
 
 #[test]
 fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
-    let (_, ids) = stock_rules();
-    let (mut s, id) = setup(ids.scout, &[61]);
+    let (mut s, id) = setup(UnitKind::Scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ACTOR).unwrap();
@@ -239,11 +238,10 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
 
 #[test]
 fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
-    let (_, ids) = stock_rules();
     for (kind, owner) in [
-        (ids.trader, ACTOR),
-        (ids.missionary, ACTOR),
-        (ids.warrior, MINOR),
+        (UnitKind::Trader, ACTOR),
+        (UnitKind::Missionary, ACTOR),
+        (UnitKind::Warrior, MINOR),
     ] {
         let (mut s, id) = setup(kind, &[]);
         let rng = *s.rng();
@@ -261,8 +259,8 @@ fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
 
 #[test]
 fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
-    let (r, ids) = stock_rules();
-    let (mut original, id) = setup(ids.warrior, &[61, 107]);
+    let r = stock_rules();
+    let (mut original, id) = setup(UnitKind::Warrior, &[61, 107]);
     let mut context = crate::SimRuntime::setup();
     let mut w = original.world_mut(&mut context);
     w.move_unit(id, HUT);
@@ -271,10 +269,10 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     w.set_world_era(Era::Classical);
     w.set_met(ACTOR, MINOR);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_tech(ids.animal_husbandry);
-    p.insert_tech(ids.bronze_working);
+    p.insert_tech(TechKind::AnimalHusbandry);
+    p.insert_tech(TechKind::BronzeWorking);
     p.set_trade_capacity(1);
-    p.set_current_tech(Some(ids.pottery));
+    p.set_current_tech(Some(TechKind::Pottery));
     p.set_science_overflow(43);
     let [capital, near] = p.cities[..] else {
         panic!()
@@ -357,7 +355,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 }
                 (0, _) => {
                     assert_eq!(p.civic_boosts.count(), 3 - row as u32);
-                    assert!(!p.civic_boosts.contains(ids.c_code_of_laws.index()));
+                    assert!(!p.civic_boosts.contains(CivicKind::CodeOfLaws.index()));
                     rng.below(6);
                     if row == 1 {
                         rng.below(5);
@@ -370,9 +368,9 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                     assert_eq!(
                         gift.kind,
                         match (group, row) {
-                            (3, 0) => ids.scout,
-                            (5, 1) => ids.builder,
-                            _ => ids.trader,
+                            (3, 0) => UnitKind::Scout,
+                            (5, 1) => UnitKind::Builder,
+                            _ => UnitKind::Trader,
                         }
                     );
                     assert!(gift.movement.is_zero());
@@ -380,25 +378,28 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 }
                 (3, 1) => assert_eq!((u.xp, u.hp), (15, 75)),
                 (3, 2) => assert_eq!((u.xp, u.hp), (0, 100)),
-                (3, 3) => assert_eq!(p.strategic_amount(ids.iron), 20),
+                (3, 3) => assert_eq!(p.strategic_amount(ResourceKind::Iron), 20),
                 (4, 0) => {
                     let legal = [
-                        ids.pottery,
-                        ids.mining,
-                        ids.sailing,
-                        ids.astrology,
-                        ids.archery,
-                        ids.iron_working,
+                        TechKind::Pottery,
+                        TechKind::Mining,
+                        TechKind::Sailing,
+                        TechKind::Astrology,
+                        TechKind::Archery,
+                        TechKind::IronWorking,
                     ];
                     let tech = legal[rng.below(legal.len() as u32) as usize];
                     assert!(p.has_tech(tech));
                     assert_eq!(p.techs.count(), 3);
-                    assert_eq!(p.current_tech, (tech != ids.pottery).then_some(ids.pottery));
+                    assert_eq!(
+                        p.current_tech,
+                        (tech != TechKind::Pottery).then_some(TechKind::Pottery)
+                    );
                     assert_eq!(p.science_overflow, 43);
                 }
                 (4, _) => {
                     assert_eq!(p.tech_boosts.count(), 3 - row as u32);
-                    assert!(!p.tech_boosts.contains(ids.mining.index()));
+                    assert!(!p.tech_boosts.contains(TechKind::Mining.index()));
                     rng.below(7);
                     if row == 1 {
                         rng.below(6);
@@ -406,7 +407,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 }
                 (5, 0) => {
                     assert_eq!(s.cities().get(near).unwrap().population, 2);
-                    assert!(p.civic_boosts.contains(ids.c_early_empire.index()));
+                    assert!(p.civic_boosts.contains(CivicKind::EarlyEmpire.index()));
                 }
                 (6, 0) => assert_eq!(p.governor_titles, 1),
                 (6, 1) => assert_eq!(p.envoys_available, 1),
@@ -422,9 +423,8 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
 
 #[test]
 fn melee_advance_and_civilian_capture_each_claim_once() {
-    let (_, ids) = stock_rules();
-    for victim in [ids.warrior, ids.builder] {
-        let (mut s, id) = setup(ids.warrior, &[61]);
+    for victim in [UnitKind::Warrior, UnitKind::Builder] {
+        let (mut s, id) = setup(UnitKind::Warrior, &[61]);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_war(ACTOR, MINOR, true);
@@ -463,8 +463,8 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
 
 #[test]
 fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
-    let (r, ids) = stock_rules();
-    let (mut s, id) = setup(ids.warrior, &[61]);
+    let r = stock_rules();
+    let (mut s, id) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Classical);
@@ -473,7 +473,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
         .dedications
         .insert(c6_rules::Dedication::FreeInquiry as usize);
     for d in &r.techs {
-        if d.era == Era::Ancient && d.has_boost && d.kind != ids.archery {
+        if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Archery {
             p.tech_boosts_mut().insert(d.kind.index());
         }
     }
@@ -483,16 +483,16 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     apply(&mut w, ACTOR, Some(&u), None, Reward::Eurekas(2));
     assert_eq!(s.rng().gameplay, expected);
     let p = s.players().get(ACTOR).unwrap();
-    assert!(p.tech_boosts.contains(ids.archery.index()));
+    assert!(p.tech_boosts.contains(TechKind::Archery.index()));
     assert_eq!(p.ages.era_score, 1);
     assert_eq!(p.tech_boosts.count(), 8);
 }
 
 #[test]
 fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let table = r.villages.as_ref().unwrap();
-    let (mut s, id) = setup(ids.warrior, &[61]);
+    let (mut s, id) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let u = *w.state().units().get(id).unwrap();
@@ -500,17 +500,17 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     assert_eq!(pick(w.state()), None);
     let cap = stockpile::capacity(r, w.state(), w.state().players().get(ACTOR).unwrap());
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_tech(ids.machinery);
-    p.insert_tech(ids.bronze_working);
-    p.insert_tech(ids.animal_husbandry);
-    p.strategic_stock_mut()[ids.iron.index()] = cap;
-    p.strategic_stock_mut()[ids.horses.index()] = cap - 1;
-    assert_eq!(pick(w.state()), Some(ids.horses));
+    p.insert_tech(TechKind::Machinery);
+    p.insert_tech(TechKind::BronzeWorking);
+    p.insert_tech(TechKind::AnimalHusbandry);
+    p.strategic_stock_mut()[ResourceKind::Iron.index()] = cap;
+    p.strategic_stock_mut()[ResourceKind::Horses.index()] = cap - 1;
+    assert_eq!(pick(w.state()), Some(ResourceKind::Horses));
     apply(
         &mut w,
         ACTOR,
         Some(&u),
-        Some(ids.horses),
+        Some(ResourceKind::Horses),
         Reward::Strategic(20),
     );
     assert_eq!(
@@ -518,7 +518,7 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
             .players()
             .get(ACTOR)
             .unwrap()
-            .strategic_amount(ids.horses),
+            .strategic_amount(ResourceKind::Horses),
         cap + 19
     );
     assert_eq!(pick(w.state()), None);
@@ -532,14 +532,14 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     let awarded = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_eq!(
         s.units().get(awarded).unwrap().kind,
-        r.unit(ids.scout).upgrade_to.unwrap()
+        r.unit(UnitKind::Scout).upgrade_to.unwrap()
     );
 }
 
 #[test]
 fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
-    let (r, ids) = stock_rules();
-    let (original, id) = setup(ids.scout, &[61]);
+    let r = stock_rules();
+    let (original, id) = setup(UnitKind::Scout, &[61]);
     let table = r.villages.as_ref().unwrap();
     let p = original.players().get(ACTOR).unwrap();
     let visit = Visit {
@@ -613,8 +613,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
 
 #[test]
 fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
-    let (r, ids) = stock_rules();
-    let (mut s, unit) = setup(ids.scout, &[61]);
+    let r = stock_rules();
+    let (mut s, unit) = setup(UnitKind::Scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let tank = r
@@ -638,11 +638,10 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
     assert_eq!(player.village_history.count(Category::Meteor), 1);
     // The first Oil unit awards its own two points (player and world first).
     // The meteor site contributes no village moment.
-    assert!(
-        w.state()
-            .history()
-            .contains(&(ACTOR, crate::state::MomentKey::StrategicUnit(ids.oil)))
-    );
+    assert!(w.state().history().contains(&(
+        ACTOR,
+        crate::state::MomentKey::StrategicUnit(ResourceKind::Oil)
+    )));
     assert_eq!(player.ages.era_score, initial_score + 2);
     assert_eq!(w.state().units().get(unit).unwrap().xp, 5);
     let (id, _) = w
@@ -652,17 +651,16 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
         .find(|(_, u)| u.kind == tank.kind)
         .unwrap();
     assert!(w.state().unit_grants(id).ignore_resource_maintenance);
-    w.player_mut(ACTOR).unwrap().strategic_stock_mut()[ids.oil.index()] = 2;
+    w.player_mut(ACTOR).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
     crate::economy::power::settle(&mut w, ACTOR);
     assert_eq!(
-        w.state().players().get(ACTOR).unwrap().strategic_stock[ids.oil.index()],
+        w.state().players().get(ACTOR).unwrap().strategic_stock[ResourceKind::Oil.index()],
         2
     );
 }
 #[test]
 fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
-    let (_, ids) = stock_rules();
-    let (mut s, _) = setup(ids.scout, &[61]);
+    let (mut s, _) = setup(UnitKind::Scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(ACTOR).unwrap().cities[0];
@@ -674,14 +672,13 @@ fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
         w.state()
             .units()
             .iter()
-            .any(|(_, u)| u.kind == ids.heavy_chariot && u.owner == ACTOR)
+            .any(|(_, u)| u.kind == UnitKind::HeavyChariot && u.owner == ACTOR)
     );
 }
 
 #[test]
 fn village_rewards_break_distance_ties_by_recycled_city_slot() {
-    let (_, ids) = stock_rules();
-    let (mut s, id) = setup(ids.warrior, &[102, 108]);
+    let (mut s, id) = setup(UnitKind::Warrior, &[102, 108]);
     let home = s.players().get(ACTOR).unwrap().cities[0];
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -695,8 +692,7 @@ fn village_rewards_break_distance_ties_by_recycled_city_slot() {
 
 #[test]
 fn village_checks_promotion_immediately_for_human_recon() {
-    let (_, ids) = stock_rules();
-    let (mut s, id) = setup(ids.scout, &[61]);
+    let (mut s, id) = setup(UnitKind::Scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR)
@@ -710,8 +706,7 @@ fn village_checks_promotion_immediately_for_human_recon() {
 
 #[test]
 fn recon_grant_initializes_before_the_villages_discovery_experience() {
-    let (_, ids) = stock_rules();
-    let (mut s, id) = setup(ids.scout, &[61]);
+    let (mut s, id) = setup(UnitKind::Scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR)
@@ -724,15 +719,14 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_ne!(scout, id);
     assert!(s.units().get(scout).unwrap().movement.is_zero());
-    assert_eq!(s.units().get(scout).unwrap().kind, ids.scout);
+    assert_eq!(s.units().get(scout).unwrap().kind, UnitKind::Scout);
     assert_eq!(s.units().get(id).unwrap().xp, 5);
 }
 // Standard turn 5, events 7068..7072. Naming the lake uses the first
 // draw. The next three choose Culture, Inspiration and the civic.
 #[test]
 fn lake_discovery_precedes_the_village_reward() {
-    let (_, ids) = stock_rules();
-    let (mut state, unit) = setup(ids.warrior, &[61]);
+    let (mut state, unit) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(5);
@@ -758,7 +752,7 @@ fn lake_discovery_precedes_the_village_reward() {
             .get(ACTOR)
             .unwrap()
             .civic_boosts
-            .contains(ids.c_early_empire.index())
+            .contains(CivicKind::EarlyEmpire.index())
     );
 }
 
@@ -767,12 +761,11 @@ fn lake_discovery_precedes_the_village_reward() {
 // would change the reward from a recon unit to gold.
 #[test]
 fn village_reward_precedes_discovery_by_a_later_escort_member() {
-    let (_, ids) = stock_rules();
-    let (mut state, warrior) = setup(ids.warrior, &[61]);
+    let (mut state, warrior) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(51);
-    let settler = spawn_unit(&mut w, ACTOR, ids.settler, START, None);
+    let settler = spawn_unit(&mut w, ACTOR, UnitKind::Settler, START, None);
     w.link_escort(warrior, settler);
     w.edit_unit(warrior, |u| u.hp = 72);
     w.player_mut(ACTOR)
@@ -801,7 +794,7 @@ fn village_reward_precedes_discovery_by_a_later_escort_member() {
         state
             .units()
             .iter()
-            .any(|(_, u)| u.owner == ACTOR && u.kind == ids.scout)
+            .any(|(_, u)| u.owner == ACTOR && u.kind == UnitKind::Scout)
     );
     assert!(state.board().territory(sea).unwrap().name.is_some());
     assert_eq!(state.rng().gameplay.call_count(), 3);

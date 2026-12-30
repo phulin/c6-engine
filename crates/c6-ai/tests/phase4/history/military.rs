@@ -1,12 +1,16 @@
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_rules::{Leader, MilitaryFormation::*, great_people::individuals};
 use c6_sim::espionage::Order;
 use c6_sim::state::ProductionItem;
 
 #[test]
 fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
-    let (r, ids) = stock_rules();
-    let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(ids.swordsman);
+    let r = stock_rules();
+    let legion = r
+        .leader(Some(Leader::Trajan))
+        .unwrap()
+        .unit(UnitKind::Swordsman);
     scenario(&[PlayerKind::Major; 2], |w| {
         for (owner, x, expected) in [(A, 2, [6, 0, 3, 7]), (B, 18, [1, 0, 2, 4])] {
             let home = found(w, owner, x);
@@ -17,8 +21,12 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
                 p.unique_units_mut().insert(legion.index());
             }
             p.strategic_stock_mut().fill(100);
-            let melee = if owner == A { legion } else { ids.swordsman };
-            for (kind, points) in [melee, melee, ids.galley, ids.fighter]
+            let melee = if owner == A {
+                legion
+            } else {
+                UnitKind::Swordsman
+            };
+            for (kind, points) in [melee, melee, UnitKind::Galley, UnitKind::Fighter]
                 .into_iter()
                 .zip(expected)
             {
@@ -47,18 +55,21 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
 
 #[test]
 fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era() {
-    let ids = stock_rules().1;
     for (naval, army) in [(true, true), (true, false), (false, true), (false, false)] {
         let (sim, pairs) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_world_era(Future);
             [(A, 2), (B, 18)].map(|(owner, x)| {
                 found(w, owner, x);
                 w.player_mut(owner).unwrap().insert_civic(if army {
-                    ids.c_mobilization
+                    CivicKind::Mobilization
                 } else {
-                    ids.c_nationalism
+                    CivicKind::Nationalism
                 });
-                let kind = if naval { ids.galley } else { ids.warrior };
+                let kind = if naval {
+                    UnitKind::Galley
+                } else {
+                    UnitKind::Warrior
+                };
                 if naval {
                     for dx in [1, 2] {
                         w.set_terrain(plot(x + dx), Terrain::Coast, false);
@@ -94,7 +105,7 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
 
 #[test]
 fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -102,7 +113,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
             .into_iter()
             .enumerate()
             .map(|(i, level)| {
-                let unit = spawn(w, A, ids.warrior, 4 + i as u32);
+                let unit = spawn(w, A, UnitKind::Warrior, 4 + i as u32);
                 w.edit_unit(unit, |u| {
                     u.level = level;
                     u.xp = u.xp_for_next_level();
@@ -117,7 +128,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
             A,
             Command::Unit(UnitOrder::PromoteUnit {
                 unit,
-                promotion: ids.battlecry,
+                promotion: c6_core::PromotionKind::Battlecry,
             }),
         )
         .unwrap();
@@ -154,7 +165,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
 
 #[test]
 fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_individual() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for naval in [true, false] {
         let names = if naval {
             ["artemisia", "gaius_duilius"]
@@ -174,16 +185,16 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
             let kind = if naval {
                 r.units.iter().find(|d| d.key == "quadrireme").unwrap().kind
             } else {
-                ids.swordsman
+                UnitKind::Swordsman
             };
             for (person, x) in people.into_iter().zip([3, 4]) {
                 let gp = spawn(
                     w,
                     A,
                     if naval {
-                        ids.great_admiral
+                        UnitKind::GreatAdmiral
                     } else {
-                        ids.great_general
+                        UnitKind::GreatGeneral
                     },
                     x,
                 );
@@ -196,7 +207,16 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                     })
                 });
             }
-            let victim = spawn(w, B, if naval { ids.galley } else { ids.warrior }, 6);
+            let victim = spawn(
+                w,
+                B,
+                if naval {
+                    UnitKind::Galley
+                } else {
+                    UnitKind::Warrior
+                },
+                6,
+            );
             w.edit_unit(victim, |u| {
                 u.hp = 1;
                 u.level = 2;

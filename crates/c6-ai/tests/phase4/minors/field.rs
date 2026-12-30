@@ -2,6 +2,7 @@ use super::npc_order;
 use crate::*;
 use PlayerKind::*;
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 use c6_rules::MilitaryFormation;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
@@ -34,7 +35,7 @@ fn fortify_and_skip_preserve_activity_and_only_resting_guards_heal() {
                 found(w, B, 21);
                 found(w, C, 10);
                 w.set_active_player(C);
-                let uid = spawn(w, C, stock_rules().1.warrior, 10);
+                let uid = spawn(w, C, UnitKind::Warrior, 10);
                 w.edit_unit(uid, |u| {
                     u.hp = 60;
                     u.acted_this_turn = acted;
@@ -66,22 +67,22 @@ fn fortify_and_skip_preserve_activity_and_only_resting_guards_heal() {
 
 #[test]
 fn overlapping_archer_reach_contributes_once_and_defensible_home_is_safe() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, _) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        spawn(w, A, ids.archer, 8);
-        spawn(w, A, ids.warrior, 2);
+        spawn(w, A, UnitKind::Archer, 8);
+        spawn(w, A, UnitKind::Warrior, 2);
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut q = view.spatial_queries();
     let mut values = q.observed_influence();
     assert_eq!(
         values[plot(9).index()],
-        rules.unit(ids.archer).ranged as u16
+        rules.unit(UnitKind::Archer).ranged as u16
     );
     assert_eq!(values[plot(10).index()], 0);
     assert_eq!(values[plot(2).index()], 0);
@@ -92,15 +93,15 @@ fn overlapping_archer_reach_contributes_once_and_defensible_home_is_safe() {
 
 #[test]
 fn support_before_promotion_and_formation_after_promotion() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let guard = spawn(w, C, ids.warrior, 10);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.xp = 15);
-        spawn(w, C, ids.warrior, 11);
+        spawn(w, C, UnitKind::Warrior, 11);
         let unlock = r
             .civics
             .iter()
@@ -108,7 +109,7 @@ fn support_before_promotion_and_formation_after_promotion() {
             .unwrap()
             .kind;
         w.player_mut(C).unwrap().insert_civic(unlock);
-        (guard, spawn(w, C, ids.battering_ram, 10))
+        (guard, spawn(w, C, UnitKind::BatteringRam, 10))
     });
     let mut ai = NpcDriver::new();
     let cmd = tactical(&mut sim, &mut ai);
@@ -127,7 +128,7 @@ fn support_before_promotion_and_formation_after_promotion() {
 
 #[test]
 fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for merge in [true, false] {
         let (mut sim, (guard, reserve)) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -143,7 +144,10 @@ fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
                     .kind;
                 w.player_mut(C).unwrap().insert_civic(unlock);
             }
-            (spawn(w, C, ids.warrior, 10), spawn(w, C, ids.warrior, 11))
+            (
+                spawn(w, C, UnitKind::Warrior, 10),
+                spawn(w, C, UnitKind::Warrior, 11),
+            )
         });
         let mut ai = NpcDriver::new();
         let decision = tactical_decision(&mut sim, &mut ai);
@@ -179,8 +183,8 @@ fn independent_cities_mobilize_separate_rosters_against_their_own_attackers() {
         [(7, A), (15, B)].map(|(x, attacker)| {
             let city = found(w, C, x);
             let roster = vec![
-                spawn(w, C, stock_rules().1.warrior, x - 1),
-                spawn(w, C, stock_rules().1.warrior, x + 1),
+                spawn(w, C, UnitKind::Warrior, x - 1),
+                spawn(w, C, UnitKind::Warrior, x + 1),
             ];
             let f = c6_sim::state::entities::FreeCity {
                 roster: roster.clone(),
@@ -220,7 +224,6 @@ fn independent_cities_mobilize_separate_rosters_against_their_own_attackers() {
 
 #[test]
 fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
-    let ids = stock_rules().1;
     let (mut sim, (builder, engineer, trader)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -236,11 +239,11 @@ fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
         {
             w.claim_plot_for_city(city, p);
         }
-        spawn(w, A, ids.warrior, 8);
+        spawn(w, A, UnitKind::Warrior, 8);
         (
-            spawn(w, C, ids.builder, 9),
-            spawn(w, C, ids.military_engineer, 9),
-            spawn(w, C, ids.trader, 9),
+            spawn(w, C, UnitKind::Builder, 9),
+            spawn(w, C, UnitKind::MilitaryEngineer, 9),
+            spawn(w, C, UnitKind::Trader, 9),
         )
     });
     let mut ai = NpcDriver::new();
@@ -272,7 +275,6 @@ fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
 
 #[test]
 fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
-    let ids = stock_rules().1;
     for (hp, formation, flee) in [
         (75, MilitaryFormation::Single, true),
         (76, MilitaryFormation::Single, false),
@@ -285,9 +287,9 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
             found(w, C, 10);
             w.set_active_player(C);
             w.set_war(A, C, true);
-            let archer = spawn(w, A, ids.archer, 16);
+            let archer = spawn(w, A, UnitKind::Archer, 16);
             w.edit_unit(archer, |u| u.formation = formation);
-            let scout = spawn(w, C, ids.scout, 14);
+            let scout = spawn(w, C, UnitKind::Scout, 14);
             w.edit_unit(scout, |u| {
                 u.hp = hp;
                 u.xp = 15;
@@ -321,15 +323,17 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
 
 #[test]
 fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, archer)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        spawn(w, A, ids.catapult, 8);
-        (spawn(w, C, ids.warrior, 10), spawn(w, C, ids.archer, 12))
+        spawn(w, A, UnitKind::Catapult, 8);
+        (
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, C, UnitKind::Archer, 12),
+        )
     });
     let mut ai = NpcDriver::new();
     let approach = tactical(&mut sim, &mut ai);
@@ -359,16 +363,15 @@ fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
 
 #[test]
 fn first_melee_guard_is_not_replaced_by_a_later_stronger_candidate() {
-    let ids = stock_rules().1;
     let (mut sim, guard) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        spawn(w, A, ids.catapult, 8);
-        let guard = spawn(w, C, ids.warrior, 11);
-        spawn(w, C, ids.swordsman, 9);
+        spawn(w, A, UnitKind::Catapult, 8);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
+        spawn(w, C, UnitKind::Swordsman, 9);
         guard
     });
     let order = tactical(&mut sim, &mut NpcDriver::new());
@@ -384,7 +387,6 @@ fn first_melee_guard_is_not_replaced_by_a_later_stronger_candidate() {
 
 #[test]
 fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
-    let ids = stock_rules().1;
     for own in [false, true] {
         let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -397,7 +399,7 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
             if own {
                 w.claim_plot_for_city(city, plot(13));
             }
-            let ship = spawn(w, C, ids.galley, 13);
+            let ship = spawn(w, C, UnitKind::Galley, 13);
             w.edit_unit(ship, |u| u.hp = 79);
             ship
         });
@@ -417,7 +419,6 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
 
 #[test]
 fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
-    let ids = stock_rules().1;
     for single in [true, false] {
         let (mut sim, reserve) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -437,10 +438,10 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
             }
             found(w, C, 10);
             w.set_active_player(C);
-            let occupied = spawn(w, C, ids.warrior, 10);
+            let occupied = spawn(w, C, UnitKind::Warrior, 10);
             w.edit_unit(occupied, |u| u.movement = MovementPoints::ZERO);
-            spawn(w, C, ids.trader, 12);
-            spawn(w, C, ids.warrior, 11)
+            spawn(w, C, UnitKind::Trader, 12);
+            spawn(w, C, UnitKind::Warrior, 11)
         });
         let mut driver = NpcDriver::new();
         let mut moved = false;
@@ -504,7 +505,7 @@ fn wounded_defender_keeps_alert_without_fortify_or_skip_reissue() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let id = spawn(w, C, stock_rules().1.warrior, 10);
+        let id = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(id, |u| u.hp = 90);
         id
     });
@@ -520,7 +521,7 @@ fn queued_repair_finishes_the_worker_activation_without_a_skip_order() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let id = spawn(w, C, stock_rules().1.builder, 10);
+        let id = spawn(w, C, UnitKind::Builder, 10);
         w.edit_unit(id, |u| u.hp = 50);
         id
     });
@@ -555,7 +556,7 @@ fn naval_camp_patrol_bids_on_the_first_unknown_coast_only() {
                     w.set_terrain(plot(x), Terrain::Coast, false);
                 }
             }
-            let ship = spawn(w, C, stock_rules().1.galley, 10);
+            let ship = spawn(w, C, UnitKind::Galley, 10);
             w.edit_unit(ship, |u| u.tribe = Some(tribe));
             w.set_active_player(C);
             ship

@@ -2,6 +2,7 @@
 use super::*;
 use crate::ProgressionOrder::{AppointGovernor, AssignGovernor};
 use crate::state::governors::GovernorEvent::{Established, Recovered};
+use c6_core::{DistrictKind, UnitKind};
 use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
 
 fn activate(s: &GameState) -> (Simulator, Vec<GameEvent>) {
@@ -22,7 +23,7 @@ fn activate(s: &GameState) -> (Simulator, Vec<GameEvent>) {
 
 #[test]
 fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repair() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -97,7 +98,7 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
 
 #[test]
 fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -106,7 +107,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     let town = found(&mut w, site, 5);
     let center = w.state().cities().get(town).unwrap().plot;
     w.edit_city(town, |c| c.occupied = true);
-    let fort = district(&mut w, town, i.encampment);
+    let fort = district(&mut w, town, DistrictKind::Encampment);
     let plot = w.state().districts().get(fort).unwrap().plot;
     policy(&mut w, "retainers");
     let net = |s: &GameState| economy::city_net_amenities(r, s, town);
@@ -117,7 +118,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
         )
     };
     let (base, pressure) = (net(w.state()), rate(w.state()));
-    let guard = spawn_unit(&mut w, CHINA, i.archer, plot, None);
+    let guard = spawn_unit(&mut w, CHINA, UnitKind::Archer, plot, None);
     assert_eq!(net(w.state()), base + 1);
     let guarded = rate(w.state());
     assert_eq!(guarded, pressure + 11 * 256);
@@ -125,7 +126,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     assert_eq!((net(w.state()), rate(w.state())), (base, pressure));
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.district(i.encampment).prereq_tech.unwrap());
+        .insert_tech(r.district(DistrictKind::Encampment).prereq_tech.unwrap());
     let s = orders(s, &[(town, RepairDistrict(fort))]);
     let (sim, _) = activate(&s);
     let mut s = sim.snapshot();
@@ -134,14 +135,14 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     assert_eq!(net(w.state()), base + 1);
     w.remove_unit(guard);
     assert_eq!(net(w.state()), base);
-    spawn_unit(&mut w, CHINA, i.fighter, center, None);
+    spawn_unit(&mut w, CHINA, UnitKind::Fighter, center, None);
     assert_eq!(net(w.state()), base + 1);
     assert_eq!(rate(w.state()), guarded);
 }
 
 #[test]
 fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -177,7 +178,6 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
         assert!(
             power::forecast(
                 crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
-                stock_rules().1,
                 CHINA,
                 None
             )
@@ -190,7 +190,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
 
 #[test]
 fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_level() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -265,12 +265,12 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
 
 #[test]
 fn civic_cards_stadium_repair_exports_only_regional_entertainment() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let ec = district(&mut w, home, i.entertainment_complex);
+    let ec = district(&mut w, home, DistrictKind::EntertainmentComplex);
     let venue = w.state().districts().get(ec).unwrap().plot;
     let away = found(&mut w, venue, 6);
     let stadium = building("stadium");
@@ -293,7 +293,7 @@ fn civic_cards_stadium_repair_exports_only_regional_entertainment() {
 
 #[test]
 fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -326,7 +326,7 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
         .find(|&q| !w.state().board().has_structure(q))
         .unwrap();
     w.complete_wonder(garden, home, plot);
-    w.add_city_building(town, i.granary);
+    w.add_city_building(town, c6_core::BuildingKind::Granary);
     w.edit_city(town, |c| {
         c.set_loyalty_q8(65 * 256);
         c.occupied = true;
@@ -378,14 +378,14 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
 
 #[test]
 fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_production() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let town = found(&mut w, site, 5);
-    district(&mut w, home, i.entertainment_complex);
+    district(&mut w, home, DistrictKind::EntertainmentComplex);
     let project = Project(
         r.projects
             .iter()
@@ -419,7 +419,7 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
 
 #[test]
 fn retainers_priority_does_not_create_a_martial_law_defender() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -430,7 +430,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     policy(&mut w, "retainers");
     let net = |s: &GameState| economy::city_net_amenities(r, s, town);
     let base = net(w.state());
-    let apostle = spawn_unit(&mut w, CHINA, i.apostle, site, None);
+    let apostle = spawn_unit(&mut w, CHINA, UnitKind::Apostle, site, None);
     let mut sim = Simulator::from_snapshot(s);
     sim.world_mut().move_unit(apostle, center);
 
@@ -445,7 +445,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     sim.world_mut().edit_city(town, |c| c.occupied = true);
     assert_eq!(rate(sim.state()), before);
     let mut w = sim.world_mut();
-    spawn_unit(&mut w, CHINA, i.warrior, site, None);
+    spawn_unit(&mut w, CHINA, UnitKind::Warrior, site, None);
 
     assert_eq!(net(sim.state()), base);
 }

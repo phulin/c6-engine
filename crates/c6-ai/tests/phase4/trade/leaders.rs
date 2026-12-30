@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{CivicKind, DistrictKind, TechKind, UnitKind};
 use c6_rules::{Age, Channel, Era, Leader, TargetKind, Unlock, training::Training};
 use c6_sim::{
     modifiers::{EvalContext, sum_i32},
@@ -9,7 +10,7 @@ use c6_sim::{
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(leader));
-    for &u in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
+    for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match u {
             Unlock::District(k, _) => {
                 p.unique_districts_mut().insert(k.index());
@@ -24,7 +25,6 @@ fn choose(w: &mut WorldMut<'_>, leader: Leader) {
 
 fn unit(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -33,7 +33,7 @@ fn unit(key: &str) -> UnitKind {
 }
 
 fn delta_with_leader(s: &GameState, leader: Leader, origin: CityId, dest: CityId) -> Yields {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let base = economy::trade::route_yields(r, s, origin, dest);
     let mut copy = s.clone();
     choose(
@@ -45,7 +45,6 @@ fn delta_with_leader(s: &GameState, leader: Leader, origin: CityId, dest: CityId
 
 #[test]
 fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_partners() {
-    let (_, i) = stock_rules();
     for (minor, lead) in [(false, 0), (false, 1), (false, 3), (false, 4), (true, 4)] {
         let (sim, (origin, dest, _)) = scenario(
             &[
@@ -59,17 +58,22 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
             |w| {
                 let t = setup(w, 8);
                 let mut p = w.player_mut(B).unwrap();
-                for k in [i.mining, i.pottery, i.sailing, i.writing]
-                    .into_iter()
-                    .take(lead)
+                for k in [
+                    TechKind::Mining,
+                    TechKind::Pottery,
+                    TechKind::Sailing,
+                    TechKind::Writing,
+                ]
+                .into_iter()
+                .take(lead)
                 {
                     p.insert_tech(k);
                 }
                 for k in [
-                    i.c_code_of_laws,
-                    i.c_craftsmanship,
-                    i.c_foreign_trade,
-                    i.c_state_workforce,
+                    CivicKind::CodeOfLaws,
+                    CivicKind::Craftsmanship,
+                    CivicKind::ForeignTrade,
+                    CivicKind::StateWorkforce,
                 ]
                 .into_iter()
                 .take(4 - lead)
@@ -93,11 +97,11 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
 
 #[test]
 fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         choose(w, Leader::Peter);
-        w.player_mut(B).unwrap().insert_tech(i.mining);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Mining);
         t
     });
     let before = economy::trade::route_yields(r, sim.state(), origin, dest);
@@ -107,7 +111,7 @@ fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(i.mining);
+        .insert_tech(TechKind::Mining);
     let after = economy::trade::route_yields(r, &s, origin, dest);
     assert_eq!(before.science - after.science, 100);
 }
@@ -164,7 +168,7 @@ fn capacity_accumulates_on_consecutive_golden_and_heroic_entries_only() {
 #[test]
 fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_keep_the_continent_after_loss()
  {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let redcoat = unit("english_redcoat");
     let (sim, first) = scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Victoria);
@@ -244,8 +248,11 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 #[test]
 fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not() {
-    let (r, i) = stock_rules();
-    let dock = r.leader(Some(Leader::Victoria)).unwrap().district(i.harbor);
+    let r = stock_rules();
+    let dock = r
+        .leader(Some(Leader::Victoria))
+        .unwrap()
+        .district(DistrictKind::Harbor);
     let ship = unit("english_seadog");
     scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Victoria);
@@ -255,10 +262,10 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             let site = plot(x + 1);
             w.set_terrain(site, Terrain::Coast, false);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.sailing);
-            p.insert_tech(i.shipbuilding);
+            p.insert_tech(TechKind::Sailing);
+            p.insert_tech(TechKind::Shipbuilding);
             if x == 10 {
-                p.insert_civic(i.c_mercantilism);
+                p.insert_civic(CivicKind::Mercantilism);
             }
             complete(
                 w,
@@ -295,11 +302,11 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
 
 #[test]
 fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grants() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let dock = r
         .leader(Some(Leader::EleanorEngland))
         .unwrap()
-        .district(i.harbor);
+        .district(DistrictKind::Harbor);
     scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::EleanorEngland);
         w.set_continent(plot(2), 1);
@@ -338,12 +345,12 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         w.set_continent(plot(8), 1);
         assert_eq!(yields(w.state()), (0, 0));
         w.set_continent(plot(8), 2);
-        complete(w, city, ProductionItem::Unit(i.galley));
+        complete(w, city, ProductionItem::Unit(UnitKind::Galley));
         let trained = w.state().players().get(A).unwrap().units[0];
         let district = w.state().board().district(site).unwrap();
         w.edit_district(district, |d| d.pillaged = true);
         assert_eq!(yields(w.state()), (0, 0));
-        complete(w, city, ProductionItem::Unit(i.galley));
+        complete(w, city, ProductionItem::Unit(UnitKind::Galley));
         let ordinary = w.state().players().get(A).unwrap().units[1];
         assert!(
             w.state()
@@ -373,9 +380,8 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
     let scores = |s: &GameState| {
-        [B, C].map(|target| {
-            c6_sim::diplomacy::intelligence::visibility(stock_rules().0, s, A, target)
-        })
+        [B, C]
+            .map(|target| c6_sim::diplomacy::intelligence::visibility(stock_rules(), s, A, target))
     };
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

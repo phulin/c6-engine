@@ -1,6 +1,7 @@
 //! Command-only campaign on the README map. Both capitals settle in place.
 //! The route is a scenario objective, even before the expedition reveals China.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Leader};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
@@ -37,12 +38,11 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
     let mut policy = HeuristicPolicy::new();
     loop {
         let v = view(sim);
-        let ids = v.stock_ids();
         let rome = v.actor() == ROME;
         let cmd = if v.player().capital.is_none() {
             let settler = v
                 .owned_units()
-                .find(|(_, u)| u.kind == ids.settler)
+                .find(|(_, u)| u.kind == UnitKind::Settler)
                 .unwrap()
                 .0;
             Command::Unit(UnitOrder::FoundCity {
@@ -53,11 +53,16 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
             match o {
                 Obligation::ChooseTech => {
                     let path: &[_] = if fortified {
-                        &[ids.mining, ids.masonry, ids.animal_husbandry, ids.archery]
+                        &[
+                            TechKind::Mining,
+                            TechKind::Masonry,
+                            TechKind::AnimalHusbandry,
+                            TechKind::Archery,
+                        ]
                     } else if rome {
-                        &[ids.animal_husbandry, ids.archery]
+                        &[TechKind::AnimalHusbandry, TechKind::Archery]
                     } else {
-                        &[ids.pottery, ids.writing]
+                        &[TechKind::Pottery, TechKind::Writing]
                     };
                     let tech = v
                         .iter_available_techs()
@@ -69,7 +74,7 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
                     let civic = v
                         .iter_available_civics()
                         .min_by_key(|&c| {
-                            [ids.c_craftsmanship, ids.c_military_tradition]
+                            [CivicKind::Craftsmanship, CivicKind::MilitaryTradition]
                                 .iter()
                                 .position(|&x| x == c)
                                 .unwrap_or(2)
@@ -81,40 +86,46 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
                     let items = v.producible_items(city);
                     let archers = v
                         .owned_units()
-                        .filter(|(_, u)| u.kind == ids.archer)
+                        .filter(|(_, u)| u.kind == UnitKind::Archer)
                         .count();
                     let item = if fortified
                         && !rome
-                        && items.contains(&ProductionItem::Building(ids.ancient_walls))
+                        && items.contains(&ProductionItem::Building(BuildingKind::AncientWalls))
                     {
-                        ProductionItem::Building(ids.ancient_walls)
+                        ProductionItem::Building(BuildingKind::AncientWalls)
                     } else if fortified
                         && rome
-                        && items.contains(&ProductionItem::Unit(ids.battering_ram))
-                        && !v.owned_units().any(|(_, u)| u.kind == ids.battering_ram)
+                        && items.contains(&ProductionItem::Unit(UnitKind::BatteringRam))
+                        && !v
+                            .owned_units()
+                            .any(|(_, u)| u.kind == UnitKind::BatteringRam)
                     {
-                        ProductionItem::Unit(ids.battering_ram)
+                        ProductionItem::Unit(UnitKind::BatteringRam)
                     } else if rome {
                         if archers < 3
                             && v.owned_units()
-                                .filter(|(_, u)| u.kind == ids.warrior)
+                                .filter(|(_, u)| u.kind == UnitKind::Warrior)
                                 .count()
                                 >= 5
-                            && items.contains(&ProductionItem::Unit(ids.archer))
+                            && items.contains(&ProductionItem::Unit(UnitKind::Archer))
                         {
-                            ProductionItem::Unit(ids.archer)
+                            ProductionItem::Unit(UnitKind::Archer)
                         } else {
-                            ProductionItem::Unit(ids.warrior)
+                            ProductionItem::Unit(UnitKind::Warrior)
                         }
                     } else {
                         items
                             .into_iter()
                             .min_by_key(|&i| match i {
                                 ProductionItem::Building(_) => 0,
-                                ProductionItem::District { kind, .. } if kind == ids.campus => 1,
+                                ProductionItem::District { kind, .. }
+                                    if kind == c6_core::DistrictKind::Campus =>
+                                {
+                                    1
+                                }
                                 ProductionItem::Project(_) => 2,
                                 ProductionItem::Wonder { .. } => 3,
-                                ProductionItem::Unit(k) if k == ids.builder => 4,
+                                ProductionItem::Unit(k) if k == UnitKind::Builder => 4,
                                 _ => 5,
                             })
                             .unwrap()
@@ -199,7 +210,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             assert_eq!(c.population, (population * 75 / 100).max(1));
             assert_eq!(c.hp, c.max_hp / 2);
             assert_eq!((c.outer_hp, c.outer_max_hp), (0, 0));
-            assert!(!c.has_building(sim.stock_ids().ancient_walls));
+            assert!(!c.has_building(BuildingKind::AncientWalls));
             assert_eq!(s.units().get(unit).unwrap().plot, plot);
             assert_eq!(s.pending_capture().unwrap().city, id);
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
@@ -238,9 +249,9 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
 fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
     let v = view(sim);
     let Some(u) = v.own_unit(unit) else { return };
-    if !(u.kind == v.stock_ids().warrior
-        || u.kind == v.stock_ids().archer
-        || u.kind == v.stock_ids().battering_ram)
+    if !(u.kind == UnitKind::Warrior
+        || u.kind == UnitKind::Archer
+        || u.kind == UnitKind::BatteringRam)
         || u.movement.is_zero()
     {
         return;
@@ -259,11 +270,11 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
     // melee when the ram arrives or the cordon cuts off garrison healing.
     let siege = v.visible_siege(target) == Some(true)
         || v.owned_units()
-            .any(|(_, u)| u.kind == v.stock_ids().battering_ram && v.distance(u.plot, target) == 1);
+            .any(|(_, u)| u.kind == UnitKind::BatteringRam && v.distance(u.plot, target) == 1);
     // Reserve the final assault for the ram once it reaches the assembly area.
     let rally = v.assault_site(target).is_some_and(|s| s.armed)
         && v.owned_units().any(|(_, u)| {
-            u.kind == v.stock_ids().battering_ram && (2..=6).contains(&v.distance(u.plot, target))
+            u.kind == UnitKind::BatteringRam && (2..=6).contains(&v.distance(u.plot, target))
         });
     if let Some(a) = v
         .iter_legal_attacks(unit)
@@ -284,7 +295,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
     // Cross the isthmus westward, then rally east of the objective. Leave
     // route selection and any interrupts to the ordinary MoveTo operation.
     let g = sim.state().board().geometry();
-    let approach = if u.kind == v.stock_ids().battering_ram {
+    let approach = if u.kind == UnitKind::BatteringRam {
         12
     } else {
         6
@@ -303,7 +314,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
     }
     let mut q = v.spatial_queries();
     let mut goals = v.neighbors(target).to_vec();
-    if u.kind == v.stock_ids().archer {
+    if u.kind == UnitKind::Archer {
         goals = goals
             .iter()
             .flat_map(|&p| v.neighbors(p))
@@ -335,9 +346,8 @@ fn invade(sim: &mut Simulator, target: PlotId, hold_fire: bool) {
         );
     }
     let v = view(sim);
-    let ids = v.stock_ids();
     let city = v.player().capital;
-    let item = ProductionItem::Unit(ids.warrior);
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     if v.gold_purchase_cost(city, item)
         .is_some_and(|g| v.player().gold >= g)
     {
@@ -346,7 +356,7 @@ fn invade(sim: &mut Simulator, target: PlotId, hold_fire: bool) {
     let v = view(sim);
     let mut army = v
         .owned_units()
-        .map(|(id, u)| ((u.kind != ids.archer, v.distance(u.plot, target)), id))
+        .map(|(id, u)| ((u.kind != UnitKind::Archer, v.distance(u.plot, target)), id))
         .collect::<Vec<_>>();
     army.sort_by_key(|x| x.0);
     for (_, id) in army {
@@ -362,7 +372,7 @@ fn garrison(sim: &mut Simulator) {
     let city = v.owned_cities().next().unwrap().1;
     let garrison = v
         .owned_units()
-        .find(|(_, u)| u.kind == v.stock_ids().warrior && v.can_step(u.id, city.plot))
+        .find(|(_, u)| u.kind == UnitKind::Warrior && v.can_step(u.id, city.plot))
         .map(|p| p.0);
     let to = city.plot;
     if let Some(unit) = garrison {
@@ -406,7 +416,7 @@ impl Siege {
         if c.outer_hp > 0 {
             self.ram |= sim.state().units().iter().any(|(_, u)| {
                 u.owner == ROME
-                    && u.kind == v.stock_ids().battering_ram
+                    && u.kind == UnitKind::BatteringRam
                     && v.distance(u.plot, c.plot) == 1
             });
         }
@@ -417,7 +427,7 @@ impl Siege {
         });
         if let Some(target) = shot {
             let site = c6_sim::combat::strikes::Site::City(city);
-            assert!(c.has_building(v.stock_ids().ancient_walls) && c.outer_hp > 0);
+            assert!(c.has_building(BuildingKind::AncientWalls) && c.outer_hp > 0);
             assert!(v.forecast_strike(site, target).is_some());
             let hp = sim.state().units().get(target).unwrap().hp;
             let events = issue(
@@ -458,7 +468,7 @@ fn campaign(fortified: bool) {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == QIN && u.kind == sim.stock_ids().settler)
+        .find(|(_, u)| u.owner == QIN && u.kind == UnitKind::Settler)
         .unwrap()
         .1
         .plot;

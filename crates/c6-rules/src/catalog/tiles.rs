@@ -1,3 +1,4 @@
+use c6_core::ImprovementKind;
 mod production;
 pub(super) use production::production_resources;
 pub(super) mod builders;
@@ -262,18 +263,18 @@ pub(super) fn install(r: &mut Ruleset) {
         });
     }
     let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
-    let farm = ids::improvement(r, "farm");
-    let mine = ids::improvement(r, "mine");
-    let quarry = ids::improvement(r, "quarry");
-    let pasture = ids::improvement(r, "pasture");
-    let plantation = ids::improvement(r, "plantation");
-    let fishing_boats = ids::improvement(r, "fishing_boats");
-    let oil_well = ids::improvement(r, "oil_well");
-    let outback_station = ids::improvement(r, "outback_station");
-    let pairidaeza = ids::improvement(r, "pairidaeza");
-    let ski_resort = ids::improvement(r, "ski_resort");
-    let feitoria = ids::improvement(r, "feitoria");
-    let great_wall = ids::improvement(r, "great_wall");
+    let farm = ImprovementKind::Farm;
+    let mine = ImprovementKind::Mine;
+    let quarry = ImprovementKind::Quarry;
+    let pasture = ImprovementKind::Pasture;
+    let plantation = ImprovementKind::Plantation;
+    let fishing_boats = ImprovementKind::FishingBoats;
+    let oil_well = ImprovementKind::OilWell;
+    let outback_station = ImprovementKind::OutbackStation;
+    let pairidaeza = ImprovementKind::Pairidaeza;
+    let ski_resort = ImprovementKind::SkiResort;
+    let feitoria = ImprovementKind::Feitoria;
+    let great_wall = ImprovementKind::GreatWall;
     let def = &mut r.improvements[feitoria.index()];
     def.civilization = Some(crate::Civilization::Portugal);
     def.adjacent_land = true;

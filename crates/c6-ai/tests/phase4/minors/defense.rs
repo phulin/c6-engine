@@ -5,6 +5,7 @@ use c6_ai::{
     MatchRunner, MatchSnapshot, NpcDriver,
     npc::{NpcOperation::*, TacticalOrder},
 };
+use c6_core::UnitKind;
 use c6_rules::{CityState as Identity, Leader};
 use c6_sim::DiplomacyOrder;
 
@@ -23,7 +24,6 @@ fn roster(ai: &NpcDriver, actor: PlayerId) -> Vec<UnitId> {
 
 #[test]
 fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends() {
-    let i = stock_rules().1;
     for coastal in [false, true] {
         let (sim, (guard, near, third, ships, enemy)) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -34,12 +34,12 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
             for x in if coastal { 11..=21 } else { 12..=21 } {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
-            let guard = spawn(w, C, i.warrior, 10);
-            let near = spawn(w, C, i.warrior, 9);
-            let third = spawn(w, C, i.warrior, 7);
-            spawn(w, C, i.warrior, 6);
-            let ships = [13, 12, 14, 15].map(|x| spawn(w, C, i.galley, x));
-            let enemy = spawn(w, A, i.catapult, 8);
+            let guard = spawn(w, C, UnitKind::Warrior, 10);
+            let near = spawn(w, C, UnitKind::Warrior, 9);
+            let third = spawn(w, C, UnitKind::Warrior, 7);
+            spawn(w, C, UnitKind::Warrior, 6);
+            let ships = [13, 12, 14, 15].map(|x| spawn(w, C, UnitKind::Galley, x));
+            let enemy = spawn(w, A, UnitKind::Catapult, 8);
             (guard, near, third, ships, enemy)
         });
         let mut ai = NpcDriver::new();
@@ -57,7 +57,7 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         let mut w = s.world_mut(&mut context);
         w.set_turn(turn + 1);
         w.edit_unit(enemy, |u| u.hp = 1);
-        let upgrade = stock_rules().0.unit(i.warrior).obsolete_tech.unwrap();
+        let upgrade = stock_rules().unit(UnitKind::Warrior).obsolete_tech.unwrap();
         w.player_mut(C).unwrap().insert_tech(upgrade);
         let next = Simulator::from_snapshot(s);
         npc_order(&next, &mut ai);
@@ -88,18 +88,17 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
 
 #[test]
 fn distant_siege_triggers_defense_but_only_local_wartime_strength_increases_the_budget() {
-    let i = stock_rules().1;
     let (sim, (guard, scout)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        let guard = spawn(w, C, i.warrior, 10);
-        let scout = spawn(w, C, i.scout, 9);
-        spawn(w, C, i.warrior, 7);
-        spawn(w, A, i.catapult, 6);
-        spawn(w, B, i.musketman, 11);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
+        let scout = spawn(w, C, UnitKind::Scout, 9);
+        spawn(w, C, UnitKind::Warrior, 7);
+        spawn(w, A, UnitKind::Catapult, 6);
+        spawn(w, B, UnitKind::Musketman, 11);
         (guard, scout)
     });
     let mut ai = NpcDriver::new();
@@ -145,7 +144,6 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         .find(|(_, p)| p.kind == Barbarian)
         .unwrap()
         .0;
-    let i = stock_rules().1;
     for (actor, _) in minors {
         let mut s = seed.clone();
         let home = s
@@ -177,10 +175,10 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         w.add_envoys(B, actor, 2);
         w.player_mut(A).unwrap().set_gold(500000);
         w.player_mut(B).unwrap().set_envoys_available(2);
-        spawn_at(&mut w, barb, i.catapult, plots[0].1);
-        spawn_at(&mut w, barb, i.musketman, plots[1].1);
-        spawn_at(&mut w, actor, i.archer, plots[2].1);
-        spawn_at(&mut w, actor, i.warrior, plots[3].1);
+        spawn_at(&mut w, barb, UnitKind::Catapult, plots[0].1);
+        spawn_at(&mut w, barb, UnitKind::Musketman, plots[1].1);
+        spawn_at(&mut w, actor, UnitKind::Archer, plots[2].1);
+        spawn_at(&mut w, actor, UnitKind::Warrior, plots[3].1);
         c6_sim::visibility::refresh_all(&mut w);
         let mut live = restore(s);
         let policy = live.snapshot().policy_rng;
@@ -266,22 +264,21 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
 
 #[test]
 fn defense_replaces_a_casualty_without_replacing_a_surviving_distant_recruit() {
-    let i = stock_rules().1;
     let (sim, (guard, first, second)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        let guard = spawn(w, C, i.warrior, 10);
-        let first = spawn(w, C, i.warrior, 13);
-        let second = spawn(w, C, i.warrior, 7);
-        let enemy = spawn(w, A, i.catapult, 8);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
+        let first = spawn(w, C, UnitKind::Warrior, 13);
+        let second = spawn(w, C, UnitKind::Warrior, 7);
+        let enemy = spawn(w, A, UnitKind::Catapult, 8);
         // Half damage subtracts five from the enemy's observed strength.
         // At 99 damage the guard still contributes its full weapon rating.
         w.edit_unit(enemy, |u| u.hp = 50);
         w.edit_unit(guard, |u| u.hp = 1);
-        spawn(w, C, i.warrior, 15);
+        spawn(w, C, UnitKind::Warrior, 15);
         (guard, first, second)
     });
     let mut ai = NpcDriver::new();
@@ -291,7 +288,7 @@ fn defense_replaces_a_casualty_without_replacing_a_surviving_distant_recruit() {
     let mut context = c6_sim::SimRuntime::setup();
     let turn = state.turn();
     let mut w = state.world_mut(&mut context);
-    let new = spawn(&mut w, C, i.archer, 11);
+    let new = spawn(&mut w, C, UnitKind::Archer, 11);
     w.set_turn(turn + 1);
     npc_order(&Simulator::from_snapshot(state.clone()), &mut ai);
     assert_eq!(roster(&ai, C), [guard, first, second]);

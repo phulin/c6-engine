@@ -2,6 +2,8 @@
 //! Selection is deterministic. There is no cost divisor in the final score.
 use crate::state::{GameState, Player};
 use crate::{combat::efficiency, economy::stockpile};
+#[cfg(test)]
+use c6_core::ResourceKind;
 use c6_core::UnitKind;
 use c6_rules::{CompiledRules, UnitDef, barbarians::RecruitTag};
 
@@ -127,7 +129,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     use crate::{economy, lifecycle, world};
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(12, 10, true, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
     let mut context = crate::SimRuntime::setup();
@@ -141,19 +143,19 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
-    lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, PlotId::new(50), String::new());
+    lifecycle::apply_found_city(&mut w, a, UnitId::NONE, PlotId::new(50), String::new());
     let well = PlotId::new(51);
-    w.set_resource(well, i.oil);
-    w.set_improvement(well, r.resource(i.oil).improvement);
+    w.set_resource(well, ResourceKind::Oil);
+    w.set_improvement(well, r.resource(ResourceKind::Oil).improvement);
     let gun = r.units.iter().find(|u| u.key == "artillery").unwrap();
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
     let mut p = w.player_mut(a).unwrap();
     p.insert_tech(gun.prereq_tech.unwrap());
-    p.insert_tech(r.resource(i.oil).reveal_tech.unwrap());
+    p.insert_tech(r.resource(ResourceKind::Oil).reveal_tech.unwrap());
     let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);
-    let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(i.oil);
+    let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(ResourceKind::Oil);
     for q in [52, 53, 54] {
         let unit = world::spawn_unit(&mut w, a, tank, PlotId::new(q), None);
         if q == 54 {
@@ -165,9 +167,13 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     assert_eq!(rate(w.state()).net(), 1);
     assert_eq!(chosen(w.state()), Some(gun.kind));
     // A reservation alters the stock test independently of the rate.
-    w.player_mut(a).unwrap().change_reserved_resource(i.oil, 1);
+    w.player_mut(a)
+        .unwrap()
+        .change_reserved_resource(ResourceKind::Oil, 1);
     assert_ne!(chosen(w.state()), Some(gun.kind));
-    w.player_mut(a).unwrap().change_reserved_resource(i.oil, -1);
+    w.player_mut(a)
+        .unwrap()
+        .change_reserved_resource(ResourceKind::Oil, -1);
     world::spawn_unit(&mut w, a, tank, PlotId::new(55), None);
     w.set_improvement_pillaged(well, true);
     assert_eq!(chosen(w.state()), Some(gun.kind));
@@ -181,10 +187,14 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     economy::power::military_upkeep(&mut w, a);
     assert_eq!(rate(w.state()).net(), -3);
     assert_eq!(
-        w.state().players().get(a).unwrap().strategic_amount(i.oil),
+        w.state()
+            .players()
+            .get(a)
+            .unwrap()
+            .strategic_amount(ResourceKind::Oil),
         0
     );
     // Receiving stock after upkeep cannot undo a negative sampled rate.
-    w.player_mut(a).unwrap().strategic_stock_mut()[i.oil.index()] = 10;
+    w.player_mut(a).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 10;
     assert_ne!(chosen(w.state()), Some(gun.kind));
 }

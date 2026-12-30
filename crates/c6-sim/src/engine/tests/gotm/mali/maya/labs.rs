@@ -1,10 +1,10 @@
 use super::*;
 use crate::economy::power;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::GovernorPromotion::*;
 
 fn solar() -> c6_core::ImprovementKind {
     stock_rules()
-        .0
         .improvements
         .iter()
         .find(|d| d.key == "solar_farm")
@@ -13,7 +13,7 @@ fn solar() -> c6_core::ImprovementKind {
 }
 
 pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [CityId; 6]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(242);
@@ -25,21 +25,21 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
             &mut w,
             city,
             ProductionItem::District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot,
             },
         );
     }
     let building = |key: &str| r.buildings.iter().find(|d| d.key == key).unwrap().kind;
     for city in [capital, second, third, fifth] {
-        w.add_city_building(city, i.factory);
+        w.add_city_building(city, BuildingKind::Factory);
         w.add_city_building(city, building("broadcast_center"));
     }
     w.add_city_building(second, building("stock_exchange"));
     for city in [second, third] {
-        w.add_city_building(city, i.coal_plant);
+        w.add_city_building(city, BuildingKind::CoalPowerPlant);
     }
-    w.add_city_building(capital, i.oil_plant);
+    w.add_city_building(capital, BuildingKind::OilPowerPlant);
     w.player_mut(owner).unwrap().set_governor_titles(4);
     w.assign_governor(owner, c6_rules::GovernorKind::Reyna, third);
     for title in [ForestryManagement, TaxCollector, RenewableEnergy] {
@@ -62,7 +62,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     }
     // Only the three positive fuel deliveries survive in these cities.
     // Supply the five converted units. This does not reconstruct income.
-    w.player_mut(owner).unwrap().strategic_stock_mut()[i.coal.index()] = 5;
+    w.player_mut(owner).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 5;
     let deliveries = power::dispatch(&mut w, owner, None);
     assert_eq!(
         deliveries
@@ -88,7 +88,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert_eq!(payments, [3, 1, 1].map(|n| (owner, i.coal, n)));
+    assert_eq!(payments, [3, 1, 1].map(|n| (owner, ResourceKind::Coal, n)));
     for (city, site, workers, free, temporary, demand) in [
         (capital, 2947, 0, 2, 4, 8),
         (second, 3365, 3, 0, 11, 11),
@@ -160,7 +160,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
 
 #[test]
 fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillage() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, _) = policy_cities();
     let owner = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -170,7 +170,7 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
     w.transfer_territory(other, plot);
     w.set_improvement(plot, solar());
     w.set_improvement_pillaged(plot, true);
-    w.add_city_building(city, i.research_lab);
+    w.add_city_building(city, BuildingKind::ResearchLab);
     let read = |s: &GameState| {
         let c = s.cities().get(city).unwrap();
         (
@@ -197,7 +197,7 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
 // The edge vectors survive, the alliance agreement date does not.
 fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, third]: [CityId; 3]) {
     use crate::state::diplomacy::{Deal, Terms};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(243);
@@ -209,7 +209,7 @@ fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, thir
         complete(&mut w, city, ProductionItem::District { kind, plot });
     };
     for (city, n) in [(capital, 3199), (second, 3534), (third, 2779)] {
-        add_district(city, n, i.holy_site);
+        add_district(city, n, DistrictKind::HolySite);
     }
     for (origin, center, site, started_turn, path) in [
         (
@@ -239,12 +239,12 @@ fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, thir
             &mut w,
             destination,
             ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot,
             },
         );
         let trader_unit =
-            crate::world::spawn_unit(&mut w, owner, i.trader, PlotId::new(path[0]), None);
+            crate::world::spawn_unit(&mut w, owner, UnitKind::Trader, PlotId::new(path[0]), None);
         w.add_trade_route(crate::state::TradeRoute {
             owner,
             origin,
@@ -314,7 +314,7 @@ fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, thir
 
 fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, receiver: CityId) {
     use c6_rules::CityState;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // Mali's 141 crosses the center, while the Maya's own 162 is exempt.
     let mali = PlayerId::new(0);
     let home = found(w, mali, 3555);
@@ -324,7 +324,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         2533, 2532, 2615, 2699, 2698, 2781, 2780, 2864, 2948, 3032, 3115, 3199, 3282, 3366, 3450,
     ]
     .map(PlotId::new);
-    let trader_unit = crate::world::spawn_unit(w, mali, i.trader, path[0], None);
+    let trader_unit = crate::world::spawn_unit(w, mali, UnitKind::Trader, path[0], None);
     let route = w.add_trade_route(crate::state::TradeRoute {
         owner: mali,
         origin: home,
@@ -334,7 +334,10 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         started_turn: 210,
         turns_remaining: 0,
     });
-    for (n, kind) in [(2697, i.theater_square), (2781, i.aqueduct)] {
+    for (n, kind) in [
+        (2697, DistrictKind::TheaterSquare),
+        (2781, DistrictKind::Aqueduct),
+    ] {
         let plot = PlotId::new(n);
         w.transfer_territory(city, plot);
         complete(w, city, ProductionItem::District { kind, plot });
@@ -373,7 +376,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
     for key in ["scientific_theory", "replaceable_parts"] {
         p.insert_tech(r.techs.iter().find(|d| d.key == key).unwrap().kind);
     }
-    for t in [i.flight, i.printing, i.computers] {
+    for t in [TechKind::Flight, TechKind::Printing, TechKind::Computers] {
         p.insert_tech(t);
     }
     // Representative envoy counts for the saved religious and cultural building grants.
@@ -392,21 +395,21 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         w.player_mut(minor).unwrap().set_city_state(Some(name));
         w.set_met(owner, minor);
         w.add_envoys(owner, minor, n);
     }
     for (q, k) in [
-        (2695, i.ski_resort),
-        (2865, i.ski_resort),
-        (2611, i.plantation),
-        (2782, i.plantation),
-        (2950, i.plantation),
-        (2778, i.camp),
-        (2613, i.farm),
-        (2783, i.farm),
+        (2695, ImprovementKind::SkiResort),
+        (2865, ImprovementKind::SkiResort),
+        (2611, ImprovementKind::Plantation),
+        (2782, ImprovementKind::Plantation),
+        (2950, ImprovementKind::Plantation),
+        (2778, ImprovementKind::Camp),
+        (2613, ImprovementKind::Farm),
+        (2783, ImprovementKind::Farm),
     ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
@@ -476,13 +479,13 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         w,
         source,
         ProductionItem::District {
-            kind: i.industrial_zone,
+            kind: DistrictKind::IndustrialZone,
             plot,
         },
     );
     let district = w.state().board().district(plot).unwrap();
-    w.add_city_building(source, i.factory);
-    w.add_city_building(source, i.oil_plant);
+    w.add_city_building(source, BuildingKind::Factory);
+    w.add_city_building(source, BuildingKind::OilPowerPlant);
     w.edit_district(district, |d| d.extra_regional_production = 2);
     assert_eq!(economy::city_output_whole(r, w.state(), city)[1], local);
     w.edit_district(district, |d| d.extra_regional_range = 3);

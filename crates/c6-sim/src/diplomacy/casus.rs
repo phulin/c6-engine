@@ -1,23 +1,22 @@
 //! Primary declarations only. Defensive pacts and suzerainty have independent entry rules.
 use crate::modifiers::{EvalContext, has_flag};
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
+use c6_core::CivicKind;
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, Dedication, RuleFlag, StockIds};
+use c6_rules::{CompiledRules, Dedication, RuleFlag};
 
 pub fn can_declare_war_with_cause(
     r: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     a: PlayerId,
     b: PlayerId,
     cause: WarCause,
 ) -> bool {
-    select(r, ids, s, a, b, Some(cause)).is_ok()
+    select(r, s, a, b, Some(cause)).is_ok()
 }
 
 pub(crate) fn select(
     r: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     a: PlayerId,
     b: PlayerId,
@@ -28,7 +27,7 @@ pub(crate) fn select(
         return Err("have not met target");
     }
     let cause = requested.unwrap_or_else(|| default_cause(s, a, b));
-    justified(r, ids, s, a, b, cause)
+    justified(r, s, a, b, cause)
         .then_some(cause)
         .ok_or("declaration unavailable")
 }
@@ -56,7 +55,6 @@ fn denounced(s: &GameState, a: PlayerId, b: PlayerId, delay: u32) -> bool {
 
 pub(super) fn justified(
     r: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     a: PlayerId,
     b: PlayerId,
@@ -83,14 +81,14 @@ pub(super) fn justified(
     let history = s.diplomacy().get(a, b).history;
     match cause {
         Formal => true,
-        Holy => civic(ids.c_diplomatic_service) && history.converted_on.is_some(),
+        Holy => civic(CivicKind::DiplomaticService) && history.converted_on.is_some(),
         Liberation | Reconquest => {
             let reconquest = cause == Reconquest;
             let unlocked = if reconquest {
-                civic(ids.c_defensive_tactics)
+                civic(CivicKind::DefensiveTactics)
             } else {
-                civic(ids.c_diplomatic_service)
-                    || (civic(ids.c_defensive_tactics) && flag(a, RuleFlag::EarlyLiberationWar))
+                civic(CivicKind::DiplomaticService)
+                    || (civic(CivicKind::DefensiveTactics) && flag(a, RuleFlag::EarlyLiberationWar))
             };
             unlocked
                 && if reconquest {
@@ -106,7 +104,7 @@ pub(super) fn justified(
                 }
         }
         Protectorate => {
-            civic(ids.c_defensive_tactics)
+            civic(CivicKind::DefensiveTactics)
                 && s.players().iter().any(|(minor, p)| {
                     p.alive
                         && p.kind == PlayerKind::CityState
@@ -114,10 +112,10 @@ pub(super) fn justified(
                         && s.suzerain(minor) == Some(a)
                 })
         }
-        Colonial => civic(ids.c_nationalism) && actor.era as i32 - target.era as i32 >= 2,
+        Colonial => civic(CivicKind::Nationalism) && actor.era as i32 - target.era as i32 >= 2,
         Territorial => {
-            let unlocked = civic(ids.c_mobilization)
-                || (civic(ids.c_military_training) && flag(a, RuleFlag::EarlyTerritorialWar));
+            let unlocked = civic(CivicKind::Mobilization)
+                || (civic(CivicKind::MilitaryTraining) && flag(a, RuleFlag::EarlyTerritorialWar));
             unlocked && super::neighbors::adjacent(s, a, b)
         }
         GoldenAge => {
@@ -125,7 +123,7 @@ pub(super) fn justified(
                 && actor.ages.dedications.contains(Dedication::ToArms as usize)
         }
         Ideological => {
-            civic(ids.c_ideology)
+            civic(CivicKind::Ideology)
                 && actor.government.is_some()
                 && target.government.is_some()
                 && actor.government != target.government
@@ -133,7 +131,7 @@ pub(super) fn justified(
                 && r.government(target.government).tier == 3
         }
         Retribution => {
-            civic(ids.c_early_empire)
+            civic(CivicKind::EarlyEmpire)
                 && history.broken_promise_on.is_some_and(|turn| {
                     s.turn().saturating_sub(turn) < s.game_speed().half(30) as u32
                 })

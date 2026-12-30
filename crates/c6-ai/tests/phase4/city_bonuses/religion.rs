@@ -1,16 +1,17 @@
 use super::super::collections;
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, UnitKind};
 use c6_core::{NaturalWonderKind, ReligionId};
 use c6_sim::progression::{religion, works};
 use c6_sim::state::ProductionItem;
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: i.belief_tithe,
+        founder_belief: BeliefId::Tithe,
         follower_belief: r
             .beliefs
             .iter()
@@ -24,7 +25,7 @@ fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> Religion
 
 #[test]
 fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, home) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 2);
         found(w, B, 18);
@@ -35,7 +36,7 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
         for x in [7, 8] {
             w.set_natural_wonder(plot(x), NaturalWonderKind::new(0));
         }
-        spawn(w, A, i.scout, 6);
+        spawn(w, A, UnitKind::Scout, 6);
         home
     });
     let city = sim.state().cities().get(home).unwrap();
@@ -46,7 +47,7 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_natural_wonder(plot(11), NaturalWonderKind::new(1));
-    spawn(&mut w, A, i.scout, 10);
+    spawn(&mut w, A, UnitKind::Scout, 10);
     c6_sim::visibility::refresh_all(&mut w);
     let city = w.state().cities().get(home).unwrap();
     assert_eq!(city.works.len(), 2);
@@ -58,12 +59,11 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
 
 #[test]
 fn kandy_cannot_bank_an_unplaced_relic_before_founding_a_capital() {
-    let (_, i) = stock_rules();
     let (sim, home) = scenario(&[Major, Major, Minor], |w| {
         effect(w, C, CityState::Kandy);
         found(w, B, 18);
         w.set_natural_wonder(plot(8), NaturalWonderKind::new(0));
-        spawn(w, A, i.scout, 7);
+        spawn(w, A, UnitKind::Scout, 7);
         c6_sim::visibility::refresh_all(w);
         found(w, A, 2)
     });
@@ -72,7 +72,7 @@ fn kandy_cannot_bank_an_unplaced_relic_before_founding_a_capital() {
 
 #[test]
 fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_science() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, near, far, rel, author)) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 2);
         let near = found(w, B, 8);
@@ -101,13 +101,12 @@ fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_scienc
 
 #[test]
 fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
-    let (_, i) = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let holy = found(w, B, 13);
         let rel = faith(w, B, holy);
         effect(w, C, CityState::Fez);
-        let u = spawn(w, A, i.missionary, 3);
+        let u = spawn(w, A, UnitKind::Missionary, 3);
         w.edit_unit(u, |u| u.religion = Some(rel));
         w.edit_city(home, |c| c.population = 3);
         for _ in 0..2 {
@@ -120,7 +119,6 @@ fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
 
 #[test]
 fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez_science() {
-    let (_, i) = stock_rules();
     for (has_site, active, rate) in [(true, true, 4), (true, false, 2), (false, true, 1)] {
         scenario(&[Major, Major, Minor, Minor], |w| {
             let home = found(w, A, 2);
@@ -129,7 +127,7 @@ fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez
             let rel = faith(w, B, holy);
             w.edit_city(home, |c| c.found_religion(rel));
             if has_site {
-                super::local::district(w, home, i.holy_site, 3);
+                super::local::district(w, home, DistrictKind::HolySite, 3);
             }
             if active {
                 effect(w, C, CityState::Jerusalem);
@@ -147,22 +145,26 @@ fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez
 
 #[test]
 fn ayutthaya_uses_nominal_cost_once_and_skips_repairs() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         found(w, B, 16);
         effect(w, C, CityState::Ayutthaya);
-        economy::complete_item(w, home, ProductionItem::Building(i.monument));
-        let grant = r.building(i.monument).cost * 10;
+        economy::complete_item(w, home, ProductionItem::Building(BuildingKind::Monument));
+        let grant = r.building(BuildingKind::Monument).cost * 10;
         assert_eq!(w.state().players().get(A).unwrap().culture_overflow, grant);
-        w.pillage_building(home, i.monument);
-        economy::complete_item(w, home, ProductionItem::RepairBuilding(i.monument));
+        w.pillage_building(home, BuildingKind::Monument);
+        economy::complete_item(
+            w,
+            home,
+            ProductionItem::RepairBuilding(BuildingKind::Monument),
+        );
         assert!(
             w.state()
                 .cities()
                 .get(home)
                 .unwrap()
-                .has_operating_building(i.monument)
+                .has_operating_building(BuildingKind::Monument)
         );
         assert_eq!(w.state().players().get(A).unwrap().culture_overflow, grant);
     });
@@ -170,7 +172,6 @@ fn ayutthaya_uses_nominal_cost_once_and_skips_repairs() {
 
 #[test]
 fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist() {
-    let (_, i) = stock_rules();
     let (mut sim, (unit, first, other, target)) = scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let holy = found(w, B, 18);
@@ -180,15 +181,15 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
             id: ReligionId::NONE,
             founder: B,
             holy_city: holy,
-            founder_belief: c6_core::BeliefId::NONE,
-            follower_belief: i.belief_work_ethic,
+            founder_belief: BeliefId::NONE,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
         w.edit_city(home, |c| c.found_religion(other));
         w.edit_city(target, |c| c.found_religion(other));
         effect(w, C, CityState::VaticanCity);
-        super::local::district(w, home, i.campus, 3);
+        super::local::district(w, home, DistrictKind::Campus, 3);
         let unit = collections::creator(w, 3, "euclid");
         w.edit_unit(unit, |u| u.charges = 1);
         (unit, first, other, target)
@@ -203,8 +204,8 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
 
 #[test]
 fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
-    let (r, i) = stock_rules();
-    assert_eq!(r.building(i.monument).cost, 60);
+    let r = stock_rules();
+    assert_eq!(r.building(BuildingKind::Monument).cost, 60);
     for (speed, amount) in c6_rules::GameSpeed::ALL
         .into_iter()
         .zip([30, 40, 60, 90, 180])
@@ -215,8 +216,8 @@ fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
             let rel = faith(w, B, holy);
             effect(w, C, CityState::Fez);
             effect(w, PlayerId::new(3), CityState::Ayutthaya);
-            economy::complete_item(w, home, ProductionItem::Building(i.monument));
-            let u = spawn(w, A, i.missionary, 3);
+            economy::complete_item(w, home, ProductionItem::Building(BuildingKind::Monument));
+            let u = spawn(w, A, UnitKind::Missionary, 3);
             w.edit_unit(u, |u| u.religion = Some(rel));
             w.edit_city(home, |c| c.population = 3);
             religion::apply_spread(w, u, home, rel);

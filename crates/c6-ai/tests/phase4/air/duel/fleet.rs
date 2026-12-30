@@ -3,10 +3,10 @@
 //! up after this multiplier, so 3 and 4 raw XP become 4 and 5.
 use super::*;
 use c6_core::PromotionKind;
+use c6_core::UnitKind;
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -43,15 +43,15 @@ pub(super) fn offshore(s: &GameState, city: CityId) -> (PlotId, PlotId, PlotId) 
 
 #[test]
 fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (ship, fighter, incoming, sector)) = duel(|w, rome, _| {
         let (start, sector, _) = offshore(w.state(), rome);
-        let ship = spawn_at(w, A, i.aircraft_carrier, start);
-        let fighter = plane(w, A, i.fighter, Base::Carrier(ship));
-        plane(w, A, i.bomber, Base::Carrier(ship));
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, start);
+        let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
+        plane(w, A, UnitKind::Bomber, Base::Carrier(ship));
         let p = strip_site(w.state(), start, 3, 10);
         let strip = strip(w, A, p);
-        let incoming = plane(w, A, i.bomber, strip);
+        let incoming = plane(w, A, UnitKind::Bomber, strip);
         w.edit_unit(ship, |u| u.xp = 15);
         (ship, fighter, incoming, sector)
     });
@@ -114,17 +114,16 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
 
 #[test]
 fn hidden_escort_and_interceptor_resolve_without_disclosing_ids_in_attack_filters() {
-    let (_, i) = stock_rules();
     let (mut sim, (bomber, target, escort, ace, ship, hidden)) = duel(|w, rome, _| {
         let (start, target, hidden) = offshore(w.state(), rome);
-        let deck = spawn_at(w, A, i.aircraft_carrier, start);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(deck));
+        let deck = spawn_at(w, A, UnitKind::AircraftCarrier, start);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(deck));
         promote(w, bomber, "box_formation");
         promote(w, bomber, "torpedo_bomber");
-        let ship = spawn_at(w, B, i.aircraft_carrier, target);
+        let ship = spawn_at(w, B, UnitKind::AircraftCarrier, target);
         let escort = spawn_at(w, B, kind("battleship"), hidden);
         promote(w, escort, "proximity_fuses");
-        let ace = plane(w, B, i.fighter, Base::Carrier(ship));
+        let ace = plane(w, B, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(ace, Some(hidden));
         (bomber, target, escort, ace, ship, hidden)
     });
@@ -171,8 +170,11 @@ fn hidden_escort_and_interceptor_resolve_without_disclosing_ids_in_attack_filter
 
 #[test]
 fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast() {
-    let (_, i) = stock_rules();
-    for unit in [i.fighter, kind("observation_balloon"), kind("drone")] {
+    for unit in [
+        UnitKind::Fighter,
+        kind("observation_balloon"),
+        kind("drone"),
+    ] {
         let (mut sim, (id, start, target)) = duel(|w, rome, _| {
             let s = w.state();
             let b = s.board();
@@ -206,13 +208,13 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
                     })
                 })
                 .unwrap();
-            let id = if unit == i.fighter {
+            let id = if unit == UnitKind::Fighter {
                 let base = strip(w, A, start);
                 plane(w, A, unit, base)
             } else {
                 spawn_at(w, A, unit, start)
             };
-            spawn_at(w, B, i.infantry, target);
+            spawn_at(w, B, UnitKind::Infantry, target);
             (id, start, target)
         });
         let v = view(&sim);
@@ -221,7 +223,7 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
         assert!(footprint.contains(&target) && v.is_visible(target));
         assert_eq!(
             footprint.len(),
-            v.plots_within(start, stock_rules().0.unit(unit).sight as u32)
+            v.plots_within(start, stock_rules().unit(unit).sight as u32)
                 .count()
         );
         let mut removed = checkpoint(&sim);
@@ -229,7 +231,7 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
             .execute(A, Command::Unit(UnitOrder::Delete { unit: id }))
             .unwrap();
         assert!(!view(&removed).is_visible(target));
-        if unit == i.fighter {
+        if unit == UnitKind::Fighter {
             assert!(v.forecast_air_strike(id, target).is_some());
             sim.execute(A, strike(id, target, AttackMode::Ranged))
                 .unwrap();
@@ -240,10 +242,9 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
 
 #[test]
 fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
-    let (_, i) = stock_rules();
     let (mut sim, (id, target, ship)) = duel(|w, rome, _| {
         let (start, target, _) = offshore(w.state(), rome);
-        let id = spawn_at(w, A, i.fighter, start);
+        let id = spawn_at(w, A, UnitKind::Fighter, start);
         w.edit_unit(id, |u| u.attacks_remaining = 2);
         let ship = spawn_at(w, B, kind("battleship"), target);
         promote(w, ship, "proximity_fuses");
@@ -271,7 +272,6 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
 
 #[test]
 fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
-    let (_, i) = stock_rules();
     let (sim, (ship, bomber, city, fort, center, site)) = duel(|w, _, qin| {
         let s = w.state();
         let b = s.board();
@@ -307,13 +307,13 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
                 Some((p, site, port, deck))
             })
             .unwrap();
-        let settler = spawn_at(w, B, i.settler, center);
-        let city = lifecycle::apply_found_city(i, w, B, settler, center, "Outpost".into());
+        let settler = spawn_at(w, B, UnitKind::Settler, center);
+        let city = lifecycle::apply_found_city(w, B, settler, center, "Outpost".into());
         economy::complete_item(
             w,
             city,
             ProductionItem::District {
-                kind: i.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: site,
             },
         );
@@ -326,8 +326,8 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
         for key in ["bombardment", "rolling_barrage"] {
             promote(w, ship, key);
         }
-        let carrier = spawn_at(w, A, i.aircraft_carrier, deck);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(carrier));
+        let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(carrier));
         (ship, bomber, city, fort, center, site)
     });
     for (id, mode, strength) in [

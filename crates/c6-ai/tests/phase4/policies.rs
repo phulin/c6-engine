@@ -1,6 +1,7 @@
 //! XP2 RemoveData deletes five policy types (cascading to Policies) and two
 //! ObsoletePolicies pairs. Exercise both the view and the command validator.
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, ResourceKind, UnitKind};
 use c6_rules::{PolicyRestriction, PolicySlotKind};
 use c6_sim::{CityOrder, CultureOrder, ProgressionOrder, ReligionOrder, UnitOrder};
 
@@ -14,7 +15,7 @@ mod government_effects;
 mod training;
 #[test]
 fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -76,7 +77,7 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
 
 #[test]
 fn great_person_cards_consume_wildcards_in_stock_governments() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     assert_eq!(
         r.policies
             .iter()
@@ -109,7 +110,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
 }
 
 fn slot(w: &mut WorldMut<'_>, keys: &[&str]) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     *w.player_mut(A).unwrap().active_policies_mut() = keys
         .iter()
         .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
@@ -158,7 +159,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
         assert_eq!(sim.state().board().city_owner(plot(4)), Some(city));
         assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
         assert_eq!(
-            economy::plot_purchase_cost(stock_rules().0, sim.state(), A, city, plot(5)),
+            economy::plot_purchase_cost(stock_rules(), sim.state(), A, city, plot(5)),
             Some(cost * 3 / 2)
         );
         assert!(sim.validate(A, &buy(5)).is_err());
@@ -168,39 +169,39 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
 #[test]
 fn great_person_cards_count_once_per_empire_and_per_operational_building() {
     use c6_rules::GreatPersonClass as G;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 2);
         let two = found(w, A, 10);
         found(w, B, 18);
-        w.add_city_building(one, ids.workshop);
-        w.add_city_building(two, ids.workshop);
-        w.pillage_building(two, ids.workshop);
+        w.add_city_building(one, BuildingKind::Workshop);
+        w.add_city_building(two, BuildingKind::Workshop);
+        w.pillage_building(two, BuildingKind::Workshop);
         slot(w, &["inspiration", "invention", "military_organization"]);
-        c6_sim::progression::great_people::settle_great_people(ids, w, A);
+        c6_sim::progression::great_people::settle_great_people(w, A);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.gp_points[G::Scientist as usize], 200);
         assert_eq!(p.gp_points[G::Engineer as usize], 700);
-        let general = spawn(w, A, ids.great_general, 3);
+        let general = spawn(w, A, UnitKind::GreatGeneral, 3);
         assert_eq!(
             c6_sim::movement::max_movement(r, w.state(), general),
-            MovementPoints::from_whole(u32::from(r.unit(ids.great_general).base_movement) + 2)
+            MovementPoints::from_whole(u32::from(r.unit(UnitKind::GreatGeneral).base_movement) + 2)
         );
     });
 }
 
 #[test]
 fn military_upgrade_discounts_are_independent() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        let unit = spawn(w, A, ids.warrior, 3);
+        let unit = spawn(w, A, UnitKind::Warrior, 3);
         {
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(11000);
-            p.insert_tech(r.unit(ids.swordsman).prereq_tech.unwrap());
-            p.strategic_stock_mut()[ids.iron.index()] = 20;
+            p.insert_tech(r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
+            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
         }
         for (key, gold, iron) in [
             ("professional_army", 5500, 20),
@@ -210,7 +211,7 @@ fn military_upgrade_discounts_are_independent() {
             slot(w, &[key]);
             let quote = economy::actions::prepare_upgrade(r, w.state(), A, unit).unwrap();
             assert_eq!(quote.gold_cost_hundredths, gold);
-            assert_eq!(quote.resource, Some((ids.iron, iron)));
+            assert_eq!(quote.resource, Some((ResourceKind::Iron, iron)));
         }
     });
 }
@@ -218,7 +219,7 @@ fn military_upgrade_discounts_are_independent() {
 #[test]
 fn bastions_only_adds_defense_with_walls() {
     use c6_sim::combat::{evaluate_city_defense, evaluate_city_ranged_strength};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let c = found(w, A, 2);
         found(w, B, 18);
@@ -230,7 +231,7 @@ fn bastions_only_adds_defense_with_walls() {
         slot(w, &["bastions"]);
         assert_eq!(defense(w), unfortified);
         slot(w, &[]);
-        w.add_city_building(c, ids.ancient_walls);
+        w.add_city_building(c, BuildingKind::AncientWalls);
         w.edit_city(c, |city| {
             city.outer_max_hp = 100;
             city.outer_hp = 100;
@@ -266,8 +267,7 @@ fn cyber_warfare_only_freezes_grievances_caused_by_card_holder() {
 
 #[test]
 fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
-    let (_, ids) = stock_rules();
-    for (enemy, bonus) in [(ids.warrior, 1000), (ids.swordsman, 0)] {
+    for (enemy, bonus) in [(UnitKind::Warrior, 1000), (UnitKind::Swordsman, 0)] {
         let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
@@ -275,7 +275,7 @@ fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
             slot(w, &["native_conquest"]);
             let target = spawn(w, B, enemy, 6);
             w.edit_unit(target, |u| u.hp = 1);
-            spawn(w, A, ids.swordsman, 5)
+            spawn(w, A, UnitKind::Swordsman, 5)
         });
         let gold = sim.state().players().get(A).unwrap().gold;
         attack(&mut sim, attacker, 6);
@@ -287,7 +287,7 @@ fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
 fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     use c6_rules::{GovernorKind::Victor, GovernorPromotion::*};
     use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -334,7 +334,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
 
 #[test]
 fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .units
         .iter()
@@ -349,28 +349,28 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 w,
                 city,
                 c6_sim::state::ProductionItem::District {
-                    kind: ids.holy_site,
+                    kind: DistrictKind::HolySite,
                     plot: plot(3),
                 },
             );
-            w.add_city_building(city, ids.temple);
-            let prophet = spawn(w, A, ids.great_prophet, 3);
+            w.add_city_building(city, BuildingKind::Temple);
+            let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
             let rel = c6_sim::progression::religion::apply_found_religion(
                 w,
                 A,
                 prophet,
                 city,
-                ids.belief_tithe,
-                ids.belief_work_ethic,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
             );
-            let prophet = spawn(w, B, ids.great_prophet, 18);
+            let prophet = spawn(w, B, UnitKind::GreatProphet, 18);
             let other = c6_sim::progression::religion::apply_found_religion(
                 w,
                 B,
                 prophet,
                 rival,
-                ids.belief_tithe,
-                ids.belief_work_ethic,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
             );
             w.edit_city(city, |c| {
                 c.faiths.clear();
@@ -381,7 +381,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 slot(w, &["inquisition"]);
             }
             w.player_mut(A).unwrap().set_faith(100000);
-            let apostle = spawn(w, A, ids.apostle, 3);
+            let apostle = spawn(w, A, UnitKind::Apostle, 3);
             w.edit_unit(apostle, |u| {
                 u.charges = charges;
                 u.religion = Some(rel);
@@ -432,7 +432,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
 
 #[test]
 fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let band = r
         .units
         .iter()
@@ -462,7 +462,6 @@ fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
 
 #[test]
 fn war_weariness_uses_target_land_era_and_domestic_exemption() {
-    let (_, ids) = stock_rules();
     for (policy, x, expected) in [
         ("propaganda", 6, 42),
         ("defense_of_motherland", 6, 56),
@@ -475,8 +474,8 @@ fn war_weariness_uses_target_land_era_and_domestic_exemption() {
             slot(w, &[policy]);
             w.set_war(A, B, true);
             w.set_world_era(c6_rules::Era::Medieval);
-            spawn(w, B, ids.warrior, x);
-            spawn(w, A, ids.warrior, x - 1)
+            spawn(w, B, UnitKind::Warrior, x);
+            spawn(w, A, UnitKind::Warrior, x - 1)
         });
         attack(&mut sim, unit, x);
         assert_eq!(sim.state().diplomacy().get(A, B).weariness, expected);
@@ -517,7 +516,7 @@ fn weariness_decays_before_allocating_to_conquered_then_founded_cities() {
 
 #[test]
 fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let band = r
         .units
         .iter()
@@ -565,7 +564,7 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
 
 #[test]
 fn every_available_card_has_a_compiled_effect() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for def in &r.policies {
         if def.restriction != PolicyRestriction::Removed {
             assert!(!def.modifiers.is_empty(), "{}", def.key);
@@ -575,7 +574,7 @@ fn every_available_card_has_a_compiled_effect() {
 
 #[test]
 fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let band = r
         .units
         .iter()
@@ -598,21 +597,21 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 w,
                 venue,
                 c6_sim::state::ProductionItem::District {
-                    kind: ids.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(9),
                 },
             );
             economy::complete_item(
                 w,
                 venue,
-                c6_sim::state::ProductionItem::Building(ids.university),
+                c6_sim::state::ProductionItem::Building(BuildingKind::University),
             );
             assert_eq!(
                 w.state()
                     .cities()
                     .get(venue)
                     .unwrap()
-                    .building_plot(ids.university),
+                    .building_plot(BuildingKind::University),
                 Some(plot(9))
             );
             (home, spawn(w, A, band.kind, 9))
@@ -622,7 +621,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 r,
                 sim.state(),
                 home,
-                c6_sim::state::ProductionItem::Unit(ids.warrior)
+                c6_sim::state::ProductionItem::Unit(UnitKind::Warrior)
             ),
             Some(32000)
         );
@@ -690,7 +689,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
 #[test]
 fn dark_age_cards_follow_inclusive_world_era_windows() {
     use c6_rules::{Age, Era::*};
-    let r = stock_rules().0;
+    let r = stock_rules();
     let windows = [
         ("monasticism", Classical, Medieval),
         ("twilight_valor", Classical, Renaissance),

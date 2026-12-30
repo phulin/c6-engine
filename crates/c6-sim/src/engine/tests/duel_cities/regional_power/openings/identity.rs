@@ -1,6 +1,7 @@
 //! Owner activation through production, loyalty and dispatch on seed one.
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, ResourceKind, UnitKind};
 
 fn visible(s: &GameState) -> GameState {
     let mut known = s.clone();
@@ -17,11 +18,10 @@ fn visible(s: &GameState) -> GameState {
 }
 
 fn unavailable(s: &GameState) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert!(
         power::forecast(
             crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-            i,
             CHINA,
             None
         )
@@ -31,7 +31,7 @@ fn unavailable(s: &GameState) {
 
 #[test]
 fn routed_conversion_relays_before_production_then_growth_and_governor_change_loyalty() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // Leave the other settlers in place to isolate domestic spread.
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
@@ -47,17 +47,17 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         .unwrap()
         .units
         .iter()
-        .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     let center = w.state().units().get(settler).unwrap().plot;
-    let home = lifecycle::apply_found_city(i, &mut w, CHINA, settler, center, String::new());
+    let home = lifecycle::apply_found_city(&mut w, CHINA, settler, center, String::new());
     let relay = found(&mut w, center, 5);
     let destination = w.state().cities().get(relay).unwrap().plot;
     let edge = found(&mut w, destination, 5);
     for id in [relay, edge] {
-        district(&mut w, id, i.holy_site);
-        w.add_city_building(id, i.shrine);
-        w.add_city_building(id, i.temple);
+        district(&mut w, id, DistrictKind::HolySite);
+        w.add_city_building(id, BuildingKind::Shrine);
+        w.add_city_building(id, BuildingKind::Temple);
     }
     let worship = r
         .beliefs
@@ -68,12 +68,12 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         id: ReligionId::NONE,
         founder: CHINA,
         holy_city: home,
-        founder_belief: i.belief_tithe,
-        follower_belief: i.belief_choral_music,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::ChoralMusic,
         worship: Some(worship.id),
         enhancer: None,
     });
-    let trader = spawn_unit(&mut w, CHINA, i.trader, center, None);
+    let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, center, None);
     w.add_trade_route(crate::state::TradeRoute {
         origin: home,
         destination: relay,
@@ -101,23 +101,21 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     unavailable(&s);
     let known = visible(&s);
     let prediction = predict(&known, None);
-    assert!(economy::religious_purchase(r, &s, CHINA, edge, i.apostle).is_none());
+    assert!(economy::religious_purchase(r, &s, CHINA, edge, UnitKind::Apostle).is_none());
     assert!(
         power::forecast_order(
             crate::World::from_parts(r, &s, &rt),
-            i,
             CHINA,
             edge,
-            Unit(i.apostle)
+            Unit(UnitKind::Apostle)
         )
         .is_none()
     );
     let apostle = power::forecast_order(
         crate::World::from_parts(r, &known, &rt),
-        i,
         CHINA,
         edge,
-        Unit(i.apostle),
+        Unit(UnitKind::Apostle),
     )
     .unwrap()
     .religious_purchase
@@ -127,14 +125,8 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         (faith, 3, 1)
     );
     assert!(apostle.affordable);
-    let quote = power::forecast_order(
-        crate::World::from_parts(r, &known, &rt),
-        i,
-        CHINA,
-        edge,
-        item,
-    )
-    .unwrap();
+    let quote =
+        power::forecast_order(crate::World::from_parts(r, &known, &rt), CHINA, edge, item).unwrap();
     assert!(quote.producible && quote.affordable_faith);
     for a in &prediction.activation[1..] {
         assert_eq!(a.religion_before_production, Some(faith));
@@ -153,7 +145,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     assert_eq!(c.worked_plots, a.worked_plots);
     assert_eq!(c.pressure_q8(faith), 100 * 256);
     assert_eq!(
-        economy::religious_purchase(r, after, CHINA, edge, i.apostle),
+        economy::religious_purchase(r, after, CHINA, edge, UnitKind::Apostle),
         Some(apostle)
     );
     assert_eq!(
@@ -175,7 +167,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
 
 #[test]
 fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -227,18 +219,18 @@ fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
 
 #[test]
 fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_before_dispatch() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let iz = district(&mut w, home, i.industrial_zone);
+    let iz = district(&mut w, home, DistrictKind::IndustrialZone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
-    w.add_city_building(home, i.factory);
-    w.add_city_building(home, i.coal_plant);
-    w.add_city_building(other, i.factory);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
+    w.add_city_building(home, BuildingKind::Factory);
+    w.add_city_building(home, BuildingKind::CoalPowerPlant);
+    w.add_city_building(other, BuildingKind::Factory);
+    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
     w.edit_city(home, |c| {
         c.set_loyalty_q8(1);
         c.military_loyalty = -40;
@@ -259,14 +251,13 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     assert_eq!(prediction.cities.len(), 1);
     assert_eq!(prediction.cities[0].missing, 2);
     assert!(prediction.deliveries.is_empty());
-    assert_eq!(prediction.stock[i.coal.index()], 2);
+    assert_eq!(prediction.stock[ResourceKind::Coal.index()], 2);
     assert!(
         power::forecast_order(
             crate::World::from_parts(r, &known, &rt),
-            i,
             CHINA,
             home,
-            Building(i.granary)
+            Building(BuildingKind::Granary)
         )
         .is_none()
     );
@@ -293,7 +284,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
 
 #[test]
 fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_foreign_center() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let rome = capital(&s, ROME);
@@ -303,40 +294,26 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
     w.player_mut(CHINA).unwrap().set_gold(500000);
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let settler = Unit(i.settler);
+    let settler = Unit(UnitKind::Settler);
     assert!(economy::can_produce(r, &s, home, settler).is_err());
     assert!(
-        power::forecast_order(
-            crate::World::from_parts(r, &s, &rt),
-            i,
-            CHINA,
-            rome,
-            settler
-        )
-        .is_none()
+        power::forecast_order(crate::World::from_parts(r, &s, &rt), CHINA, rome, settler).is_none()
     );
     let foreign = s.cities().get(rome).unwrap().plot;
     assert!(
         power::forecast_order(
             crate::World::from_parts(r, &s, &rt),
-            i,
             CHINA,
             home,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: foreign
             }
         )
         .is_none()
     );
-    let quote = power::forecast_order(
-        crate::World::from_parts(r, &s, &rt),
-        i,
-        CHINA,
-        home,
-        settler,
-    )
-    .unwrap();
+    let quote =
+        power::forecast_order(crate::World::from_parts(r, &s, &rt), CHINA, home, settler).unwrap();
     assert!(quote.producible && quote.affordable_gold);
     assert_eq!(quote.faith, None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -350,7 +327,7 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
 
 #[test]
 fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -375,10 +352,9 @@ fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() 
         assert!(
             power::forecast_order(
                 crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-                i,
                 CHINA,
                 home,
-                Unit(i.settler)
+                Unit(UnitKind::Settler)
             )
             .is_none()
         );

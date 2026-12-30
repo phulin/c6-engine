@@ -1,5 +1,6 @@
 //! Local measurements independent of the T66 Scientific envoy hypothesis.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -15,7 +16,7 @@ fn gotm_226_jenne_grants() {
 
 fn jenne(with_grants: bool) {
     let (pair, mut state, cities) = controlled_growth(66);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = cities[2];
@@ -31,10 +32,10 @@ fn jenne(with_grants: bool) {
     // Keep the fourth founding and its Honey. Supply a Builder directly
     // since this local control does not reconstruct Niani's building orders.
     let site = PlotId::new(num(&pair["cities"][3]["plot"]));
-    let settler = crate::world::spawn_unit(&mut w, ACTOR, i.settler, site, None);
-    crate::lifecycle::apply_found_city(i, &mut w, ACTOR, settler, site, String::new());
+    let settler = crate::world::spawn_unit(&mut w, ACTOR, UnitKind::Settler, site, None);
+    crate::lifecycle::apply_found_city(&mut w, ACTOR, settler, site, String::new());
     economy::reconcile_luxury_amenities(&mut w);
-    crate::world::spawn_unit(&mut w, ACTOR, i.builder, site, None);
+    crate::world::spawn_unit(&mut w, ACTOR, UnitKind::Builder, site, None);
     honey(&pair, &mut w, site);
     w.player_mut(ACTOR)
         .unwrap()
@@ -101,7 +102,7 @@ fn jenne(with_grants: bool) {
         if turn == 68 && with_grants {
             assert_eq!(entry["districts"][0]["plot"], 3135);
             let campus = ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: PlotId::new(3135),
             };
             order(&mut w, city, campus);
@@ -111,7 +112,14 @@ fn jenne(with_grants: bool) {
         }
         economy::settle_city_activation(&mut w, city);
         match turn {
-            68 if !with_grants => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
+            68 if !with_grants => district(
+                &pair,
+                &mut w,
+                city,
+                3135,
+                DistrictKind::Campus,
+                "DISTRICT_CAMPUS",
+            ),
             68 => {
                 let c = w.state().cities().get(city).unwrap();
                 assert_eq!((c.production_overflow, c.overflow_fraction), (200, 0));
@@ -149,7 +157,10 @@ fn jenne(with_grants: bool) {
             }
             70 => {
                 // A site reserves land but gives no purchase discount.
-                for (building, price) in [(i.library, 36000), (i.monument, 24000)] {
+                for (building, price) in [
+                    (BuildingKind::Library, 36000),
+                    (BuildingKind::Monument, 24000),
+                ] {
                     let item = ProductionItem::Building(building);
                     assert_eq!(
                         economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
@@ -176,7 +187,7 @@ fn jenne(with_grants: bool) {
         1
     );
     assert_eq!(
-        economy::building_output(r, w.state(), city, i.water_mill)
+        economy::building_output(r, w.state(), city, BuildingKind::WaterMill)
             .unwrap()
             .production,
         109
@@ -185,7 +196,7 @@ fn jenne(with_grants: bool) {
 
 #[test]
 fn gotm_226_building_production() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, city) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -193,18 +204,18 @@ fn gotm_226_building_production() {
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
     let preview = |s: &GameState, b| economy::building_output(r, s, city, b).unwrap().production;
     // +10% adds 25 ticks to the Mill and 51 to the Palace.
-    assert_eq!(preview(w.state(), i.water_mill), 109);
-    assert_eq!(preview(w.state(), i.palace), 219);
+    assert_eq!(preview(w.state(), BuildingKind::WaterMill), 109);
+    assert_eq!(preview(w.state(), BuildingKind::Palace), 219);
     // A unit order combines the same bonus with Mali's -30%.
-    order(&mut w, city, ProductionItem::Unit(i.warrior));
-    assert_eq!(preview(w.state(), i.water_mill), 80);
+    order(&mut w, city, ProductionItem::Unit(UnitKind::Warrior));
+    assert_eq!(preview(w.state(), BuildingKind::WaterMill), 80);
 }
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_religious_settlements() {
     let (pair, mut state, cities) = controlled_growth(9);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = cities[0];
@@ -223,7 +234,7 @@ fn gotm_226_religious_settlements() {
     use crate::progression::religion;
     religion::select_pantheon_founder(&mut w);
     let belief = r.belief_by_collection_index(19).unwrap();
-    assert_eq!(belief, i.belief_religious_settlements);
+    assert_eq!(belief, c6_core::BeliefId::ReligiousSettlements);
     religion::can_found_pantheon(r, w.state(), ACTOR, belief).unwrap();
     religion::apply_found_pantheon(&mut w, ACTOR, belief);
     let s = w.state();
@@ -233,7 +244,7 @@ fn gotm_226_religious_settlements() {
     let settlers = s
         .units()
         .iter()
-        .filter(|(_, u)| u.owner == ACTOR && u.kind == i.settler)
+        .filter(|(_, u)| u.owner == ACTOR && u.kind == UnitKind::Settler)
         .map(|(_, u)| u.plot)
         .collect::<Vec<_>>();
     assert_eq!(settlers, [city.plot]);

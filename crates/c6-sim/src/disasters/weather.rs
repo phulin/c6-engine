@@ -337,7 +337,7 @@ mod tests {
             1,
             limit,
             Board::new(12, 10, false, Terrain::Plains),
-            stock_rules().0.wonders.len(),
+            stock_rules().wonders.len(),
             speed,
         )
     }

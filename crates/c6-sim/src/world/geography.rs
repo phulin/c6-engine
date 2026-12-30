@@ -373,10 +373,9 @@ mod tests {
     #[test]
     fn geography_exhausted_preference_reserves_other_civilizations_names() {
         use c6_rules::{Leader, stock_rules};
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = crate::world::generate_with_leaders(
             r,
-            ids,
             Default::default(),
             &[Leader::Trajan, Leader::QinShiHuang],
         );

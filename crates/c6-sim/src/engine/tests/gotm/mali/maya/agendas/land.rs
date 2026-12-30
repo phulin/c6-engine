@@ -7,7 +7,7 @@ fn gotm_226_maat_and_environmentalist() {
     let (pair, mut s) = submitted_districts();
     let mut context = crate::SimRuntime::setup();
     let w = &mut s.world_mut(&mut context);
-    let r = stock_rules().0;
+    let r = stock_rules();
     let [m, egypt, six] = [0, 3, 6].map(PlayerId::new);
     let cities = w.state().players().get(m).unwrap().cities.clone();
     for &id in &cities {
@@ -89,7 +89,6 @@ fn maat_excludes_random_land_agendas_from_both_pools() {
 
 #[test]
 fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts() {
-    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -129,7 +128,7 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     w.player_mut(a)
         .unwrap()
         .set_pending_civic_agenda(Some(Environmentalist));
-    crate::progression::grant_civic(&mut w, a, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, a, c6_core::CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [-6, 10]);
     for _ in 0..10 {
         w.plant_forest(p);
@@ -150,7 +149,13 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     assert_eq!(scores(w.state()), [6, 10]);
     start(&mut w, b);
     assert_eq!(scores(w.state()), [6, 0]);
-    crate::climate::consume(&mut w, m, i.coal, 10, crate::climate::Usage::Power);
+    crate::climate::consume(
+        &mut w,
+        m,
+        c6_core::ResourceKind::Coal,
+        10,
+        crate::climate::Usage::Power,
+    );
     assert_eq!(scores(w.state()), [6, 0]);
     w.set_turn(33);
     start(&mut w, a);

@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::GameState;
+use c6_core::ResourceKind;
 use c6_core::{Direction, StockRng};
 use c6_rules::stock_rules;
 
@@ -18,13 +19,13 @@ fn at(x: usize, y: usize) -> PlotId {
 
 #[test]
 fn strategic_reveal_fresh_water_and_ice_feed_native_fertility() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let p = at(3, 8);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assert_eq!(fertility::base(r, w.state(), p), 4);
-    w.set_resource(p, ids.horses);
+    w.set_resource(p, ResourceKind::Horses);
     assert_eq!(fertility::base(r, w.state(), p), 13);
     w.set_river(p, Direction::East);
     w.recompute_fresh_water();
@@ -115,12 +116,11 @@ fn east_west_chopped_edges_compare_y_and_minor_exclusion_halves_at_each_start() 
 
 #[test]
 fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keeps_resource() {
-    let (_, ids) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = at(10, 8);
-    w.set_resource(center, ids.stone);
+    w.set_resource(center, ResourceKind::Stone);
     let region = Region {
         west: 10,
         east: 10,
@@ -142,30 +142,33 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
         .unwrap()
     };
     assert!(!decide(&mut w).accepted);
-    assert_eq!(w.state().board().resource(center), Some(ids.stone));
+    assert_eq!(
+        w.state().board().resource(center),
+        Some(ResourceKind::Stone)
+    );
     w.set_river(center, Direction::East);
     w.recompute_fresh_water();
     assert!(decide(&mut w).accepted);
     assert_eq!(w.state().board().resource(center), None);
-    placement::boost(ids, &mut w, center);
+    placement::boost(&mut w, center);
     let mut rng = StockRng::from_seed(17);
     rng.below(6);
     let dir = rng.draw_index(6);
     let q = w.state().board().geometry().neighbors_raw(center)[dir];
-    assert_eq!(w.state().board().resource(q), Some(ids.stone));
+    assert_eq!(w.state().board().resource(q), Some(ResourceKind::Stone));
     assert_eq!(w.state().rng().map.call_count(), 5);
 }
 
 #[test]
 fn bias_lottery_counts_each_australian_row_and_uses_axial_corners_through_the_seam() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = at(0, 8);
     let q = at(21, 6);
     let far = at(12, 8);
-    w.set_resource(q, ids.horses);
+    w.set_resource(q, ResourceKind::Horses);
     let b = w.state().board();
     assert_eq!(b.geometry().distance(p, q), 4);
     assert!(around(b, p, 2, 2).any(|a| a == q));
@@ -255,7 +258,7 @@ fn native_sort_partitions_large_equal_groups_only_and_ocean_lottery_uses_nearest
 #[test]
 fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() {
     use super::balance::StartPosition::*;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     // Local script run on this field. One continental divide at x=17,
     // 11 bonus types and 93 resource tags produce 1023 draws per attempt.
     for (mode, seed, draws, expected) in [
@@ -302,7 +305,7 @@ fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() 
                 w.set_continent(p, 2);
             }
         }
-        balance::apply(ids, &mut w, &[at(6, 8), at(18, 8)], mode);
+        balance::apply(&mut w, &[at(6, 8), at(18, 8)], mode);
         let actual: Vec<_> = (0..384)
             .filter_map(|i| {
                 let k = s.board().resource(PlotId::from_index(i))?;
@@ -361,22 +364,21 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
 
 #[test]
 fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_strategic() {
-    let (_, ids) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = at(10, 8);
     let first = at(8, 8);
     let second = at(12, 8);
-    w.set_resource(first, ids.horses);
-    w.set_resource(second, ids.wine);
-    balance::apply(ids, &mut w, &[p], StartPosition::Balanced);
+    w.set_resource(first, ResourceKind::Horses);
+    w.set_resource(second, ResourceKind::Wine);
+    balance::apply(&mut w, &[p], StartPosition::Balanced);
     let b = w.state().board();
-    assert_eq!(b.resource(first), Some(ids.horses));
+    assert_eq!(b.resource(first), Some(ResourceKind::Horses));
     assert_eq!(b.resource(second), None);
     assert_eq!(
         around(b, p, 2, 2)
-            .filter(|&q| b.resource(q) == Some(ids.horses))
+            .filter(|&q| b.resource(q) == Some(ResourceKind::Horses))
             .count(),
         2
     );
@@ -384,7 +386,7 @@ fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_st
 
 #[test]
 fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

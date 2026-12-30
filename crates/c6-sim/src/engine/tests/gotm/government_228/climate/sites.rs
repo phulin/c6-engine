@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::StockRng;
+use c6_core::{GovernmentKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 
 #[test]
 fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
@@ -35,14 +36,12 @@ fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
 fn gotm_228_senegal_and_volcano_weights() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (_, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // A single test farm exercises the damage count. The final map cannot
     // identify the missing improvement or the earlier population.
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         A,
         UnitId::NONE,
@@ -51,7 +50,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     );
     let farm = PlotId::new(1704);
     w.claim_plot_for_city(city, farm);
-    w.set_improvement(farm, ids.farm);
+    w.set_improvement(farm, ImprovementKind::Farm);
     let c = &d["climate"];
     let sites = c["sites"].as_array().unwrap();
     let history = c["events"].as_array().unwrap();
@@ -231,7 +230,7 @@ fn gotm_228_unzen_eruption_duration_and_soil() {
     use c6_rules::disasters::EVENTS;
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -332,7 +331,7 @@ fn named_eruption(severity: Severity) -> c6_rules::disasters::Event {
 
 #[test]
 fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut setup = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut setup);
@@ -340,8 +339,8 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
     let farms = [41, 30].map(PlotId::new);
     for p in farms {
         assert_eq!(w.state().board().city_owner(p), Some(city));
-        w.set_resource(p, i.wheat);
-        w.set_improvement(p, i.farm);
+        w.set_resource(p, ResourceKind::Wheat);
+        w.set_improvement(p, ImprovementKind::Farm);
     }
     let mut context = crate::SimRuntime::setup();
     crate::disasters::apply_at(
@@ -357,7 +356,6 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
 
 #[test]
 fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
-    let (_, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -368,12 +366,12 @@ fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
     }
     w.edit_climate(|c| c.disasters.intensity = c6_rules::disasters::Intensity::Heavy);
     let outer = PlotId::new(22);
-    w.set_resource(outer, i.stone);
+    w.set_resource(outer, ResourceKind::Stone);
     let before = w.state().rng().gameplay.call_count();
     // Even the two zero-chance outer rows of a gentle eruption roll.
     crate::disasters::apply_at(&mut w, named_eruption(Severity::Minor), 0);
     assert_eq!(w.state().rng().gameplay.call_count() - before, 24);
-    assert_eq!(w.state().board().resource(outer), Some(i.stone));
+    assert_eq!(w.state().board().resource(outer), Some(ResourceKind::Stone));
 }
 
 #[test]
@@ -381,7 +379,6 @@ fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
 fn gotm_228_mauna_loa_and_cincinnati() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (_, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -408,7 +405,7 @@ fn gotm_228_mauna_loa_and_cincinnati() {
     let stones = [3414, 3497].map(PlotId::new);
     for p in stones {
         assert_eq!(d["start"]["plots"][p.index()]["r"], "RESOURCE_STONE");
-        w.set_resource(p, i.stone);
+        w.set_resource(p, ResourceKind::Stone);
     }
     // Isolate deterministic damage on the opening terrain. The save
     // cannot separate the individual fertility rolls of the two eruptions.
@@ -440,7 +437,7 @@ fn gotm_228_mauna_loa_and_cincinnati() {
 #[test]
 fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
     use crate::progression::ages::exploration::Discoveries;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, major, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -453,9 +450,9 @@ fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    let scout = crate::world::spawn_unit(&mut w, minor, i.scout, PlotId::new(1), None);
+    let scout = crate::world::spawn_unit(&mut w, minor, UnitKind::Scout, PlotId::new(1), None);
     for plot in [2, 3, 4, 5] {
         w.set_natural_wonder(
             PlotId::new(plot),
@@ -536,24 +533,23 @@ fn gotm_228_cincinnati_marsh_growth_control() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = PlotId::new(num(&d["cities"][5]["plot"]));
     let site = PlotId::new(num(&d["opening_sites"][17][1]));
     w.set_turn(88);
-    let city =
-        crate::lifecycle::apply_found_city(i, &mut w, A, UnitId::NONE, center, String::new());
+    let city = crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, center, String::new());
     // Isolate a possible T89 removal before placement. Only the counts
     // enter price escalation. Irrigation supplies the removal technology.
     w.set_turn(89);
     let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(i.irrigation);
+    p.insert_tech(TechKind::Irrigation);
     for t in r
         .techs
         .iter()
-        .filter(|t| t.kind != i.irrigation)
+        .filter(|t| t.kind != TechKind::Irrigation)
         .take(num(&d["turns"][88]["techs"]) as usize - 1)
     {
         p.insert_tech(t.kind);
@@ -566,7 +562,7 @@ fn gotm_228_cincinnati_marsh_growth_control() {
         p.insert_civic(c.kind);
     }
     assert_eq!(w.state().board().feature(site), Feature::Marsh);
-    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
+    let builder = crate::world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
     let plan =
         prepare_builder_action(r, w.state(), A, builder, BuilderAction::RemoveFeature).unwrap();
     assert_eq!(plan.yields.food, 6300);
@@ -587,7 +583,7 @@ fn complete_site(
     plot: PlotId,
     role: c6_rules::DistrictRole,
 ) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .districts
         .iter()
@@ -599,7 +595,7 @@ fn complete_site(
 
 #[test]
 fn minor_preserve_does_not_receive_the_major_culture_bomb() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -612,10 +608,9 @@ fn minor_preserve_does_not_receive_the_major_culture_bomb() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         minor,
         UnitId::NONE,
@@ -638,7 +633,7 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -652,7 +647,6 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             w,
             A,
             UnitId::NONE,
@@ -700,7 +694,7 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
 #[test]
 fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
     use crate::state::MomentKey::Circumnavigated;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for fog in [8, 80] {
         let (mut state, donor, _) = grassland_city();
         let mut context = crate::SimRuntime::setup();
@@ -714,7 +708,7 @@ fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         w.set_met(donor, viewer);
         w.update_player_sight(viewer, |p, _, _| {
@@ -740,7 +734,7 @@ fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
         );
         crate::visibility::grant_map(&mut w, donor, viewer);
         assert_eq!(awarded(w.state()), fog == 8);
-        crate::world::spawn_unit(&mut w, donor, i.scout, PlotId::new(0), None);
+        crate::world::spawn_unit(&mut w, donor, UnitKind::Scout, PlotId::new(0), None);
         crate::visibility::grant_map(&mut w, donor, viewer);
         assert!(awarded(w.state()));
     }

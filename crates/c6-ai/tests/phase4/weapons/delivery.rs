@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::combat::{self, weapons::forecast};
 use c6_sim::state::{
     air::Base,
@@ -26,7 +27,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
     // The minimum ranged record is three, so AA draws a damage roll even before training a ranged unit.
     let mut rng = sim.state().rng().gameplay;
     rng.below(12);
-    let preview = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
+    let preview = forecast(sim.world(), A, strike).unwrap();
     assert_eq!(preview.damage, 100);
     assert!(preview.intercepted);
     launch(&mut sim, strike, true);
@@ -62,18 +63,17 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
 
 #[test]
 fn bomber_exchanges_fire_before_the_delivery_threshold_is_checked() {
-    let (_, ids) = stock_rules();
     let (mut sim, (strike, plane, fighter)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let enemy = found(w, B, 10);
         arm(w);
         w.set_met(A, B);
-        let plane = spawn(w, A, ids.bomber, 3);
+        let plane = spawn(w, A, UnitKind::Bomber, 3);
         w.base_aircraft(plane, Base::Center(home));
         let fighter = spawn(w, B, kind("biplane"), 10);
         w.base_aircraft(fighter, Base::Center(enemy));
         w.patrol(fighter, Some(plot(6)));
-        spawn(w, B, ids.antiair_gun, 7);
+        spawn(w, B, UnitKind::AntiairGun, 7);
         (
             Strike {
                 device: Device::Nuclear,
@@ -85,7 +85,7 @@ fn bomber_exchanges_fire_before_the_delivery_threshold_is_checked() {
         )
     });
     let mut rng = sim.state().rng().gameplay;
-    let average = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
+    let average = forecast(sim.world(), A, strike).unwrap();
     assert_eq!(average.damage, 25 + 36);
     assert!(average.intercepted && !average.launcher_destroyed);
     assert_eq!(
@@ -140,7 +140,7 @@ fn submarine_ignores_patrol_and_loses_only_payload_to_air_defense() {
                 patrol,
             )
         });
-        let preview = forecast(sim.world(), sim.stock_ids(), A, strike).unwrap();
+        let preview = forecast(sim.world(), A, strike).unwrap();
         assert_eq!(preview.intercepted, defended);
         assert_eq!(preview.damage > 0, defended);
         assert!(!preview.launcher_destroyed);
@@ -155,7 +155,7 @@ fn submarine_ignores_patrol_and_loses_only_payload_to_air_defense() {
 
 #[test]
 fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for advanced in [false, true] {
         let (mut sim, strike) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
@@ -163,7 +163,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             arm(w);
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(200_000);
-            p.strategic_stock_mut()[ids.aluminum.index()] = 40;
+            p.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 40;
             w.set_met(A, B);
             w.add_deal(Deal {
                 from: A,
@@ -175,7 +175,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
                 expires: 21,
                 active: true,
             });
-            let plane = spawn(w, A, ids.bomber, 3);
+            let plane = spawn(w, A, UnitKind::Bomber, 3);
             w.base_aircraft(plane, Base::Center(home));
             w.edit_unit(plane, |u| {
                 u.hp = 1;
@@ -191,7 +191,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
                     );
                 }
             });
-            spawn(w, B, ids.warrior, 11);
+            spawn(w, B, UnitKind::Warrior, 11);
             Strike {
                 device: Device::Thermonuclear,
                 launcher: Launcher::Unit(plane),
@@ -266,7 +266,7 @@ fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
             expires: 30,
             active: true,
         });
-        spawn(w, B, stock_rules().1.warrior, 11);
+        spawn(w, B, UnitKind::Warrior, 11);
         strike
     });
     let before = sim.snapshot();

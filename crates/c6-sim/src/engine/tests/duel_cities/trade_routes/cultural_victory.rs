@@ -1,10 +1,11 @@
 use super::*;
 use crate::progression::culture::*;
+use c6_core::BeliefId;
 use c6_rules::{GreatPersonClass, great_people::individuals};
 
 #[test]
 fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, rome, port, _, trader) = crossing();
     let city = capital(&s, CHINA);
     let plot = s.cities().get(city).unwrap().plot;
@@ -12,7 +13,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     for (founder, holy_city, founder_belief, follower_belief) in [
-        (ROME, rome, i.belief_tithe, i.belief_work_ethic),
+        (ROME, rome, BeliefId::Tithe, BeliefId::WorkEthic),
         (
             CHINA,
             city,
@@ -21,7 +22,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
                 .find(|b| b.key == "cross_cultural_dialogue")
                 .unwrap()
                 .id,
-            i.belief_choral_music,
+            BeliefId::ChoralMusic,
         ),
     ] {
         w.insert_religion(crate::state::Religion {

@@ -31,7 +31,6 @@ impl Simulator {
         strike: combat::weapons::Strike,
         events: &mut Vec<GameEvent>,
     ) {
-        let ids = self.stock_ids;
         let mut world = self.world_mut();
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
@@ -44,7 +43,7 @@ impl Simulator {
             });
             return;
         }
-        let intercepted = combat::weapons::apply(ids, &mut world, actor, strike, events);
+        let intercepted = combat::weapons::apply(&mut world, actor, strike, events);
         events.push(GameEvent::DeviceLaunched {
             player: actor,
             strike,
@@ -92,7 +91,7 @@ impl Simulator {
         {
             return None;
         }
-        let mut staged = Self::from_parts(self.rules.clone(), self.stock_ids, self.snapshot())
+        let mut staged = Self::from_parts(self.rules.clone(), self.snapshot())
             .with_runtime_verification(self.verify_runtime);
         // A successful direct order replaces the simulator with this copy.
         // Subsequent seats must still get their orders from the recording.

@@ -3,12 +3,11 @@ use crate::CaptureDisposition;
 use crate::diplomacy::loyalty::{self, LoyaltyTrend, Rebellion};
 use crate::lifecycle::{free_cities, ownership};
 use c6_core::CityId;
+use c6_core::{BuildingKind, ResourceKind, UnitKind};
 use c6_rules::Difficulty;
 
 fn center(w: &mut WorldMut<'_>, seat: u32, plot: u32) -> CityId {
-    let (_, i) = stock_rules();
     crate::lifecycle::apply_found_city(
-        i,
         w,
         PlayerId::new(seat),
         UnitId::NONE,
@@ -108,13 +107,13 @@ fn gotm_227_claimants_across_accessions() {
 fn gotm_227_five_free_city_activations() {
     let pair = pair();
     let saved = &pair["closing_claimants"]["2181"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = capitals(&pair);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = center(&mut w, 7, 2181);
     w.edit_city(city, |c| c.population = 2);
-    economy::create_building(&mut w, city, i.monument);
+    economy::create_building(&mut w, city, BuildingKind::Monument);
     w.player_mut(PlayerId::new(7))
         .unwrap()
         .insert_tech(r.urban_defenses.unwrap().0);
@@ -241,7 +240,7 @@ fn pressure_sample(w: &mut WorldMut<'_>, pair: &Value, plot: u32, turn: u32) {
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_independence_before_eruption_casualties() {
     let pair = pair();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for plot in [2308, 1958] {
         let mut s = capitals(&pair);
         let mut context = crate::SimRuntime::setup();
@@ -389,17 +388,17 @@ fn gotm_227_independent_treasury_and_defenders() {
         economy::{power, stockpile, treasury},
     };
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = capitals(&pair);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = center(&mut w, 7, 2181);
     let old = PlayerId::new(7);
     w.edit_city(city, |c| c.population = 2);
-    economy::create_building(&mut w, city, i.monument);
+    economy::create_building(&mut w, city, BuildingKind::Monument);
     let mut founder = w.player_mut(old).unwrap();
     founder.insert_tech(r.urban_defenses.unwrap().0);
-    founder.insert_tech(r.unit(i.infantry).prereq_tech.unwrap());
+    founder.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
     // Distinguish the original owner's militia from the current battery.
     founder.set_highest_melee_strength(75);
     founder.set_highest_ranged_strength(85);
@@ -414,7 +413,7 @@ fn gotm_227_independent_treasury_and_defenders() {
     assert!(
         guards
             .iter()
-            .all(|&id| w.state().units().get(id).unwrap().kind == i.infantry)
+            .all(|&id| w.state().units().get(id).unwrap().kind == UnitKind::Infantry)
     );
     let rt = SimRuntime::rebuild(w.state());
     let (strength, bonus) =
@@ -426,7 +425,7 @@ fn gotm_227_independent_treasury_and_defenders() {
     for turn in 216..=220 {
         w.set_turn(turn);
         let first = turn == 216;
-        let budget = treasury::budget(r, i, w.state(), free, |_, _| {});
+        let budget = treasury::budget(r, w.state(), free, |_, _| {});
         assert_eq!(budget.total.gold, 0);
         assert_eq!(budget.gold.units, if first { 1200 } else { 600 });
         let mut events = vec![];
@@ -449,8 +448,11 @@ fn gotm_227_independent_treasury_and_defenders() {
         combat::history::snapshot(&mut w, free);
         let p = w.state().players().get(free).unwrap();
         assert_eq!(p.units, [guards[1]]);
-        assert_eq!(p.resource_rate(i.oil).units, if first { 2 } else { 1 });
-        assert_eq!(p.strategic_amount(i.oil), 0);
+        assert_eq!(
+            p.resource_rate(ResourceKind::Oil).units,
+            if first { 2 } else { 1 }
+        );
+        assert_eq!(p.strategic_amount(ResourceKind::Oil), 0);
         assert_eq!(w.state().units().get(guards[1]).unwrap().fuel_penalty, 0);
         assert_eq!(p.land_military_strength, if first { 150 } else { 75 });
         if turn == 220 {

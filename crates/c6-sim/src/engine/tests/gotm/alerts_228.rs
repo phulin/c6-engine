@@ -3,6 +3,7 @@
 use super::*;
 use crate::state::{MomentKey, air::Base};
 use crate::{MovementOrder, combat::air, economy, movement::orders};
+use c6_core::{ResourceKind, UnitKind};
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
 
 const A: PlayerId = PlayerId::new(0);
@@ -12,7 +13,7 @@ const A: PlayerId = PlayerId::new(0);
 fn gotm_228_alerts_and_first_aircraft() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _) = before_parks(&d);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -21,10 +22,10 @@ fn gotm_228_alerts_and_first_aircraft() {
     w.add_city_building(city, hangar);
     let mut p = w.player_mut(A).unwrap();
     p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-    p.insert_tech(i.flight);
+    p.insert_tech(c6_core::TechKind::Flight);
     // Supply one construction payment and two subsequent activations.
     // Seat 6 already holds the world first for Oil on turn 193.
-    p.strategic_stock_mut()[i.oil.index()] = 3;
+    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
     let rows = d["alerts"].as_array().unwrap();
     let mut roster = Vec::new();
     for row in &rows[..3] {
@@ -63,7 +64,10 @@ fn gotm_228_alerts_and_first_aircraft() {
     }
     let mut w = sim.world_mut();
     w.set_turn(num(&rows[3]["turn"]));
-    w.remember_moment(PlayerId::new(6), MomentKey::StrategicUnit(i.oil));
+    w.remember_moment(
+        PlayerId::new(6),
+        MomentKey::StrategicUnit(ResourceKind::Oil),
+    );
     let before = w.state().players().get(A).unwrap().ages.era_score;
     let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
     let item = ProductionItem::Unit(kind);
@@ -73,7 +77,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     roster.push(plane);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.ages.era_score - before, 6);
-    assert_eq!(p.strategic_amount(i.oil), 2);
+    assert_eq!(p.strategic_amount(ResourceKind::Oil), 2);
     assert_eq!(air::aerodrome_capacity(r, w.state(), city), Some((1, 3)));
     let origin = PlotId::new(num(&rows[3]["plot"]));
     let base = Base::Aerodrome(w.state().board().district(origin).unwrap());
@@ -90,7 +94,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     }
     let s = sim.state();
     let p = s.players().get(A).unwrap();
-    assert_eq!(p.strategic_amount(i.oil), 0);
+    assert_eq!(p.strategic_amount(ResourceKind::Oil), 0);
     let f = &d["flight"];
     assert_eq!(p.air_military_strength, f["power"]);
     for (id, row) in roster.into_iter().zip(rows) {
@@ -145,13 +149,13 @@ fn gotm_228_alerts_and_first_aircraft() {
 
 #[test]
 fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
-    let unit = spawn_unit(&mut w, actor, i.warrior, PlotId::new(41), None);
-    let held = spawn_unit(&mut w, actor, i.warrior, PlotId::new(43), None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(41), None);
+    let held = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(43), None);
     w.edit_unit(held, |u| u.movement = MovementPoints::ZERO);
     let rt = crate::SimRuntime::rebuild(&state);
     visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
@@ -180,7 +184,7 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     spawn_unit(
         &mut state.world_with_rules(r, &mut context),
         actor,
-        i.warrior,
+        UnitKind::Warrior,
         PlotId::new(43),
         None,
     );
@@ -194,7 +198,7 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
 
 #[test]
 fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -203,7 +207,7 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     let plane = spawn_unit(&mut w, actor, kind, PlotId::new(40), None);
     w.base_aircraft(plane, Base::Center(city));
     let target = PlotId::new(44);
-    spawn_unit(&mut w, rival, i.warrior, target, None);
+    spawn_unit(&mut w, rival, UnitKind::Warrior, target, None);
     w.set_terrain(PlotId::new(42), Terrain::Mountain, false);
     visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     let mut sim = Simulator::from_snapshot(state);
@@ -229,7 +233,7 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
 }
 
 fn human_and_rival(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> PlayerId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let rival = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -239,12 +243,12 @@ fn human_and_rival(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor)
         .unwrap()
         .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-    crate::lifecycle::apply_found_city(i, w, rival, UnitId::NONE, PlotId::new(0), String::new());
+    crate::lifecycle::apply_found_city(w, rival, UnitId::NONE, PlotId::new(0), String::new());
     rival
 }
 
@@ -253,7 +257,7 @@ fn human_and_rival(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> PlayerId {
 fn gotm_228_heal_on_an_allied_aqueduct() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let h = &d["heal"];
     let host = PlayerId::new(num(&h["host"]));
     let site = PlotId::new(num(&h["plot"]));
@@ -269,7 +273,6 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         host,
         UnitId::NONE,
@@ -289,7 +292,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     });
     let mut p = w.player_mut(A).unwrap();
     p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-    p.strategic_stock_mut()[i.niter.index()] = num(&h["niter"]) as i32;
+    p.strategic_stock_mut()[ResourceKind::Niter.index()] = num(&h["niter"]) as i32;
     let kind = r
         .units
         .iter()
@@ -323,14 +326,13 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
 
 #[test]
 fn human_held_heal_rechecks_the_stack_at_closing_only() {
-    let (_, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
     let mut units = vec![];
     for plot in [41, 43, 45] {
-        let id = spawn_unit(&mut w, actor, i.warrior, PlotId::new(plot), None);
+        let id = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(plot), None);
         w.edit_unit(id, |u| {
             u.hp = 70;
             if plot != 45 {
@@ -350,7 +352,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
     }
     w.append_teleport(units[0], PlotId::new(40));
     for plot in [43, 45] {
-        spawn_unit(&mut w, actor, i.warrior, PlotId::new(plot), None);
+        spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(plot), None);
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor, &mut vec![]);
@@ -365,13 +367,12 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
 
 #[test]
 fn full_heal_clears_the_shared_path_and_only_the_healers_queue() {
-    let (_, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let site = PlotId::new(41);
-    let unit = spawn_unit(&mut w, actor, i.warrior, site, None);
-    let escort = spawn_unit(&mut w, actor, i.builder, site, None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, site, None);
+    let escort = spawn_unit(&mut w, actor, UnitKind::Builder, site, None);
     w.link_escort(unit, escort);
     w.edit_unit(unit, |u| u.hp = 95);
     orders::fortify(&mut w, unit, true);
@@ -415,7 +416,7 @@ fn gotm_228_unit_moments() {
     ];
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -430,10 +431,10 @@ fn gotm_228_unit_moments() {
             .kind;
         let key = match row["label"].as_str().unwrap() {
             "strategic" => MomentKey::StrategicUnit(match num(&row["resource"]) {
-                42 => i.horses,
-                43 => i.iron,
-                44 => i.niter,
-                45 => i.oil,
+                42 => ResourceKind::Horses,
+                43 => ResourceKind::Iron,
+                44 => ResourceKind::Niter,
+                45 => ResourceKind::Oil,
                 _ => unreachable!(),
             }),
             "sea" => MomentKey::FirstShip,

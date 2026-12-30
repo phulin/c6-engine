@@ -1,6 +1,7 @@
 //! Replay only the first full poll, before city founding, movement or contact.
 use super::unit_sight;
 use crate::state::{Board, GameState, reports::SightTerrain};
+use c6_core::UnitKind;
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain, stock_rules};
 use serde::Deserialize;
@@ -24,7 +25,7 @@ struct Frame {
 }
 
 fn replay(frame: Frame) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(frame.width, frame.height, true, Terrain::Grassland);
     let count = board.geometry().plot_count();
     let mut expected = BitSet::new(count);
@@ -47,7 +48,10 @@ fn replay(frame: Frame) {
     let [settler, warrior] = frame.units.map(|[x, y]| g.plot_at(x, y).unwrap());
     assert_eq!(g.distance(settler, warrior), 1);
     assert_eq!(
-        (r.unit(ids.settler).sight, r.unit(ids.warrior).sight),
+        (
+            r.unit(UnitKind::Settler).sight,
+            r.unit(UnitKind::Warrior).sight
+        ),
         (3, 2)
     );
 
@@ -79,7 +83,7 @@ fn replay(frame: Frame) {
         (Terrain::Mountain, false, Feature::None),
     ] {
         let mut seen = BitSet::new(count);
-        for (origin, kind) in [(settler, ids.settler), (warrior, ids.warrior)] {
+        for (origin, kind) in [(settler, UnitKind::Settler), (warrior, UnitKind::Warrior)] {
             let def = r.unit(kind);
             unit_sight(
                 board,

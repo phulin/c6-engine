@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::ReligionKind::{self, *};
 use c6_sim::state::congress::{Issue::WorldReligion, Resolution, Target, Vote};
 
@@ -9,12 +10,11 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 }
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.edit_climate(|c| c.map_size = Some(c6_sim::state::climate::MapSize::Duel));
         [
-            (A, 2, ids.belief_god_of_craftsmen),
-            (B, 18, ids.belief_fertility_rites),
+            (A, 2, BeliefId::GodOfCraftsmen),
+            (B, 18, BeliefId::FertilityRites),
         ]
         .map(|(actor, x, belief)| {
             let city = found(w, actor, x);
@@ -22,22 +22,21 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
                 w,
                 city,
                 ProductionItem::District {
-                    kind: ids.holy_site,
+                    kind: c6_core::DistrictKind::HolySite,
                     plot: plot(x + 1),
                 },
             );
             w.player_mut(actor).unwrap().set_pantheon(Some(belief));
-            (city, spawn(w, actor, ids.great_prophet, x + 1))
+            (city, spawn(w, actor, UnitKind::GreatProphet, x + 1))
         })
     })
 }
 
 fn order(actor: PlayerId, prophet: UnitId, kind: ReligionKind, name: Option<&str>) -> Command {
-    let ids = stock_rules().1;
     let (founder_belief, follower_belief) = if actor == A {
-        (ids.belief_tithe, ids.belief_work_ethic)
+        (BeliefId::Tithe, BeliefId::WorkEthic)
     } else {
-        (belief("scripture"), ids.belief_choral_music)
+        (belief("scripture"), BeliefId::ChoralMusic)
     };
     Command::Religion(ReligionOrder::FoundReligionAs {
         prophet,
@@ -105,13 +104,12 @@ fn first_free_named_driver_choice_skips_an_explicit_claim() {
     sim.execute(A, order(A, a, Buddhism, None)).unwrap();
     let mut sim = checkpoint(&sim, |w| w.set_active_player(B));
     assert!(sim.validate(B, &order(B, b, Buddhism, None)).is_err());
-    let ids = stock_rules().1;
     sim.execute(
         B,
         Command::Religion(ReligionOrder::FoundReligion {
             prophet: b,
             founder_belief: belief("scripture"),
-            follower_belief: ids.belief_choral_music,
+            follower_belief: BeliefId::ChoralMusic,
         }),
     )
     .unwrap();
@@ -203,7 +201,6 @@ fn select(belief: BeliefId) -> Command {
 fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelization() {
     use Obligation::{ChooseBelief, ChooseReligion};
     let (sim, [(city, prophet), _]) = start();
-    let ids = stock_rules().1;
     let mut sim = checkpoint(&sim, |w| {
         w.player_mut(A)
             .unwrap()
@@ -230,7 +227,7 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     let away = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(away.pending_religions().count(), 0);
     assert_eq!(away.founded_religions().count(), 0);
-    assert!(sim.validate(A, &select(ids.belief_work_ethic)).is_err());
+    assert!(sim.validate(A, &select(BeliefId::WorkEthic)).is_err());
     sim.execute(A, define.clone()).unwrap();
     sim = checkpoint(&sim, |_| {});
     assert!(sim.validate(A, &define).is_err());
@@ -251,19 +248,19 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         home.pending_beliefs()
             .all(|b| home.rules().belief(b).kind == c6_rules::BeliefKind::Follower)
     );
-    assert!(sim.validate(A, &select(ids.belief_tithe)).is_err());
-    sim.execute(A, select(ids.belief_work_ethic)).unwrap();
+    assert!(sim.validate(A, &select(BeliefId::Tithe)).is_err());
+    sim.execute(A, select(BeliefId::WorkEthic)).unwrap();
     sim = checkpoint(&sim, |_| {});
     assert!(sim.obligations(A).contains(&ChooseBelief));
-    assert!(sim.validate(A, &select(ids.belief_choral_music)).is_err());
+    assert!(sim.validate(A, &select(BeliefId::ChoralMusic)).is_err());
     let worship = belief("mosque");
     sim.execute(A, select(worship)).unwrap();
-    assert!(sim.validate(A, &select(ids.belief_tithe)).is_err());
+    assert!(sim.validate(A, &select(BeliefId::Tithe)).is_err());
     assert!(!sim.obligations(A).contains(&ChooseBelief));
     let mut apostles = Vec::new();
     sim = checkpoint(&sim, |w| {
         for x in [1, 2, 3] {
-            let unit = spawn(w, A, ids.apostle, x);
+            let unit = spawn(w, A, UnitKind::Apostle, x);
             w.edit_unit(unit, |u| u.religion = Some(id));
             apostles.push(unit);
         }
@@ -289,13 +286,13 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         before + 4
     );
     assert!(sim.obligations(A).contains(&ChooseBelief));
-    sim.execute(A, select(ids.belief_tithe)).unwrap();
+    sim.execute(A, select(BeliefId::Tithe)).unwrap();
     let away = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(away.religion_beliefs(id).eq([
-        ids.belief_work_ethic,
+        BeliefId::WorkEthic,
         worship,
         enhancer,
-        ids.belief_tithe
+        BeliefId::Tithe
     ]));
     assert_eq!(
         sim.state().players().get(A).unwrap().ages.era_score,
@@ -306,7 +303,6 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
 
 #[test]
 fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for actor in [A, B] {
             let mut p = w.player_mut(actor).unwrap();
@@ -329,7 +325,7 @@ fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
     sim.execute(
         B,
         Command::Religion(ReligionOrder::FoundPantheon {
-            belief: ids.belief_fertility_rites,
+            belief: BeliefId::FertilityRites,
         }),
     )
     .unwrap();
@@ -339,7 +335,6 @@ fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
 #[test]
 fn missionary_zeal_grants_founders_existing_foreign_faith_units_both_movement_exemptions() {
     let (mut sim, [(_, a), (_, b)]) = start();
-    let ids = stock_rules().1;
     sim = checkpoint(&sim, |w| w.set_active_player(B));
     sim.execute(B, order(B, b, Buddhism, None)).unwrap();
     let foreign = sim.state().players().get(B).unwrap().religion.unwrap();
@@ -348,7 +343,7 @@ fn missionary_zeal_grants_founders_existing_foreign_faith_units_both_movement_ex
         w.set_active_player(A);
         w.set_river(plot(4), c6_core::Direction::East);
         w.set_terrain(plot(5), Terrain::Grassland, true);
-        unit = spawn(w, A, ids.missionary, 4);
+        unit = spawn(w, A, UnitKind::Missionary, 4);
         w.edit_unit(unit, |u| u.religion = Some(foreign));
     });
     sim.execute(
@@ -364,7 +359,7 @@ fn missionary_zeal_grants_founders_existing_foreign_faith_units_both_movement_ex
         }),
     )
     .unwrap();
-    sim.execute(A, select(ids.belief_work_ethic)).unwrap();
+    sim.execute(A, select(BeliefId::WorkEthic)).unwrap();
     let walk = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) });
     let mut before = checkpoint(&sim, |_| {});
     before.execute(A, walk.clone()).unwrap();
@@ -440,16 +435,15 @@ fn overlapping_prophet_activations_reserve_neither_the_identity_nor_the_beliefs(
             custom_name: None,
         })
     };
-    let ids = stock_rules().1;
     sim.execute(B, define(Buddhism)).unwrap();
-    sim.execute(B, select(ids.belief_work_ethic)).unwrap();
-    sim.execute(B, select(ids.belief_tithe)).unwrap();
+    sim.execute(B, select(BeliefId::WorkEthic)).unwrap();
+    sim.execute(B, select(BeliefId::Tithe)).unwrap();
     sim = checkpoint(&sim, |w| w.set_active_player(A));
     assert!(sim.execute(A, define(Buddhism)).is_err());
     sim.execute(A, define(Catholicism)).unwrap();
     for (taken, free) in [
-        (ids.belief_work_ethic, ids.belief_choral_music),
-        (ids.belief_tithe, belief("pilgrimage")),
+        (BeliefId::WorkEthic, BeliefId::ChoralMusic),
+        (BeliefId::Tithe, belief("pilgrimage")),
     ] {
         let before = sim.snapshot();
         assert!(sim.execute(A, select(taken)).is_err());
@@ -476,7 +470,7 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
         .unwrap();
     let mut guard = UnitId::NONE;
     let sim = checkpoint(&base, |w| {
-        guard = spawn(w, A, stock_rules().1.warrior, 3);
+        guard = spawn(w, A, UnitKind::Warrior, 3);
         w.link_escort(guard, prophet);
         w.edit_unit(guard, |u| {
             u.movement_start = c6_core::MovementPoints::from_whole(1)

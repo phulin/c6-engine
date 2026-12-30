@@ -119,7 +119,6 @@ mod tests {
 
     #[test]
     fn upfront_payments_settle_once_after_both_parties_consent() {
-        let (_, ids) = c6_rules::stock_rules();
         let mut state = Simulator::new_stock(Default::default()).snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
@@ -127,7 +126,8 @@ mod tests {
         world.set_met(seller, buyer);
         world.player_mut(seller).unwrap().set_gold(0);
         world.player_mut(buyer).unwrap().set_gold(700);
-        world.player_mut(seller).unwrap().strategic_stock_mut()[ids.iron.index()] = 20;
+        world.player_mut(seller).unwrap().strategic_stock_mut()
+            [c6_core::ResourceKind::Iron.index()] = 20;
         let mut game = Game::new(Simulator::from_snapshot(state));
         let order = json!({"owner":0,"target":1,"items":[
             {"type":"c03f9783","subtype":"00000000","duration":0,"from":0,"to":1,"resource":"iron","amount":20},
@@ -138,7 +138,7 @@ mod tests {
         for (who, gold, iron) in [(seller, 700, 0), (buyer, 0, 20)] {
             let player = state.players().get(who).unwrap();
             assert_eq!(player.gold, gold);
-            assert_eq!(player.strategic_amount(ids.iron), iron);
+            assert_eq!(player.strategic_amount(c6_core::ResourceKind::Iron), iron);
         }
         assert!(state.diplomacy().deals().is_empty());
         assert!(game.deal(seller, &order).is_err());
@@ -229,9 +229,11 @@ mod tests {
             {"type":"05eb0df7","subtype":"00000000","duration":30,"from":2,"to":0,"amount":4}
         ]});
         let terms = game.deal_terms(&order).unwrap();
-        let (_, ids) = c6_rules::stock_rules();
-        assert_eq!(terms.give.resources, [(ids.iron, 20)]);
-        assert_eq!(terms.request.resources[0], (ids.horses, 20));
+        assert_eq!(terms.give.resources, [(c6_core::ResourceKind::Iron, 20)]);
+        assert_eq!(
+            terms.request.resources[0],
+            (c6_core::ResourceKind::Horses, 20)
+        );
         let (salt, n) = terms.request.resources[1];
         assert_eq!(game.sim.rules().resource(salt).key, "salt");
         assert_eq!(n, 1);

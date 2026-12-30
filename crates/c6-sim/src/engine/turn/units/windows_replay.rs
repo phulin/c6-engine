@@ -80,7 +80,7 @@ fn predict(
     tile: &Tile,
     bonuses: &[String],
 ) -> Result<State, String> {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = GameState::new(
         1,
         1,
@@ -113,23 +113,17 @@ fn predict(
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let owns = (owner == other) == foreign;
         let center = owns && tile.city;
         let plot = PlotId::new(if center { 27 } else { home });
-        let settler = world::spawn_unit(&mut w, owner, ids.settler, plot, None);
+        let settler = world::spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
         let claim = owns && (has("logistics") || has("future_victory_domination"));
         let lighthouse = owner == actor && has("great_lighthouse");
         if center || claim || lighthouse {
-            let city = crate::lifecycle::apply_found_city(
-                ids,
-                &mut w,
-                owner,
-                settler,
-                plot,
-                String::new(),
-            );
+            let city =
+                crate::lifecycle::apply_found_city(&mut w, owner, settler, plot, String::new());
             if claim && !center {
                 w.claim_plot_for_city(city, PlotId::new(27));
             }
@@ -162,7 +156,9 @@ fn predict(
         });
     }
     if mathematics {
-        w.player_mut(actor).unwrap().insert_tech(ids.mathematics);
+        w.player_mut(actor)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Mathematics);
     }
     // Radius membership is sufficient here. Place the observed commanders
     // exactly two tiles away and let the simulator check class and era.
@@ -171,8 +167,8 @@ fn predict(
             continue;
         };
         let source = match data.class {
-            GreatPersonClass::General => ids.great_general,
-            GreatPersonClass::Admiral => ids.great_admiral,
+            GreatPersonClass::General => UnitKind::GreatGeneral,
+            GreatPersonClass::Admiral => UnitKind::GreatAdmiral,
             _ => continue,
         };
         let id = world::spawn_unit(&mut w, actor, source, PlotId::new(25), None);
@@ -259,9 +255,9 @@ fn predict(
     if case == Case::ExitFormation {
         // Only the departing unit is compared. Give it a passive partner.
         let partner = if r.unit(kind).is_combat() {
-            ids.builder
+            UnitKind::Builder
         } else {
-            ids.warrior
+            UnitKind::Warrior
         };
         let other = world::spawn_unit(&mut w, actor, partner, PlotId::new(27), None);
         w.link_escort(unit, other);
@@ -380,7 +376,6 @@ fn newly_recruited_general_affects_same_turn_catapult_upkeep() {
         max_attacks: 1,
     };
     let catapult = stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == "catapult")
@@ -408,7 +403,6 @@ fn newly_recruited_general_affects_same_turn_catapult_upkeep() {
 // an aura after restoration, so four remaining points are below its max.
 #[test]
 fn fortify_compares_remaining_moves_with_current_tile_and_aura() {
-    let ids = stock_rules().1;
     let chariot = State {
         kind: 30,
         x: 48,
@@ -432,7 +426,7 @@ fn fortify_compares_remaining_moves_with_current_tile_and_aura() {
     let a = predict(
         Case::Fortify,
         &chariot,
-        ids.heavy_chariot,
+        UnitKind::HeavyChariot,
         &[],
         true,
         &woods,
@@ -453,7 +447,7 @@ fn fortify_compares_remaining_moves_with_current_tile_and_aura() {
     let b = predict(
         Case::Fortify,
         &horseman,
-        ids.horseman,
+        UnitKind::Horseman,
         &["hannibal_barca".into()],
         true,
         &Tile::default(),
@@ -474,7 +468,6 @@ fn exit_formation_reapplies_plot_defense_without_restarting_fortify() {
         ("cuirassier", 103, 41, 38, 0, 2, "d0aed661", 1024),
     ] {
         let kind = stock_rules()
-            .0
             .units
             .iter()
             .find(|d| d.key == key)
@@ -540,7 +533,7 @@ fn tactical_finish_synchronizes_movement_after_fortify() {
     let result = predict(
         Case::TacticalFinish,
         &before,
-        stock_rules().1.warrior,
+        UnitKind::Warrior,
         &[],
         false,
         &Tile {
@@ -603,7 +596,6 @@ fn replay_windows_units() {
             .unwrap()
             .to_ascii_lowercase();
         let def = stock_rules()
-            .0
             .units
             .iter()
             .find(|d| d.key == key)
@@ -699,7 +691,6 @@ fn replay_windows_frames() {
         let t: Transition = serde_json::from_value(row).unwrap();
         let b = t.before;
         let kind = stock_rules()
-            .0
             .units
             .iter()
             .find(|d| {

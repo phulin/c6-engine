@@ -181,14 +181,7 @@ fn capital_damage_uses_owner_local_district_slots_and_persistent_hit_date() {
         let settler = w.state().players().get(owner).unwrap().units[0];
         let site =
             c6_sim::lifecycle::can_found_city(sim.rules(), w.state(), owner, settler).unwrap();
-        c6_sim::lifecycle::apply_found_city(
-            sim.stock_ids(),
-            &mut w,
-            owner,
-            settler,
-            site,
-            String::new(),
-        );
+        c6_sim::lifecycle::apply_found_city(&mut w, owner, settler, site, String::new());
     }
     let plot = PlotId::new(741);
     let (city, _) = w.state().city_at_plot(plot).unwrap();

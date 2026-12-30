@@ -1,16 +1,20 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{MilitaryFormation, training::Training};
 use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
 fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_own_hill() {
-    let (_, ids) = stock_rules();
     for (wonder, kind_id, grant) in [
-        ("Matterhorn", ids.warrior, Some(Training::Alpine)),
-        ("Matterhorn", ids.missionary, None),
-        ("Mount Everest", ids.warrior, None),
-        ("Mount Everest", ids.missionary, Some(Training::Altitude)),
-        ("Matterhorn", ids.builder, None),
+        ("Matterhorn", UnitKind::Warrior, Some(Training::Alpine)),
+        ("Matterhorn", UnitKind::Missionary, None),
+        ("Mount Everest", UnitKind::Warrior, None),
+        (
+            "Mount Everest",
+            UnitKind::Missionary,
+            Some(Training::Altitude),
+        ),
+        ("Matterhorn", UnitKind::Builder, None),
     ] {
         let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -64,7 +68,7 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
         for t in [Training::Altitude, Training::Alpine] {
             assert_eq!(flags.has(t), grant == Some(t));
         }
-        if kind_id == ids.warrior {
+        if kind_id == UnitKind::Warrior {
             assert_eq!(
                 strength(&sim),
                 base + 3 * i32::from(grant == Some(Training::Alpine))
@@ -75,12 +79,12 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
 
 #[test]
 fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitializes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        let primary = spawn(w, A, ids.warrior, 3);
-        let reinforcement = spawn(w, A, ids.warrior, 4);
+        let primary = spawn(w, A, UnitKind::Warrior, 3);
+        let reinforcement = spawn(w, A, UnitKind::Warrior, 4);
         w.edit_unit_grants(primary, |g| {
             g.experience_percent = 25;
             g.training.insert(Training::Timur);
@@ -98,8 +102,8 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
                 .unwrap()
                 .kind,
         );
-        p.insert_tech(ids.iron_working);
-        p.strategic_stock_mut()[ids.iron.index()] = 40;
+        p.insert_tech(c6_core::TechKind::IronWorking);
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 40;
         p.set_gold(100_000);
         (primary, reinforcement)
     });

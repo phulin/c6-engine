@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ResourceKind, TechKind, UnitKind};
 use c6_sim::UnitOrder;
 use c6_sim::state::{
     air::Base,
@@ -29,7 +30,7 @@ fn upgrade(sim: &mut Simulator, unit: UnitId) -> UnitId {
 
 #[test]
 fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territory() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for host in [B, C] {
         let (mut sim, (old, builder)) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -38,8 +39,8 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 found(w, B, 10);
                 found(w, C, 19);
                 let x = if host == B { 9 } else { 18 };
-                let old = spawn(w, A, ids.warrior, x);
-                let builder = spawn(w, A, ids.builder, x);
+                let old = spawn(w, A, UnitKind::Warrior, x);
+                let builder = spawn(w, A, UnitKind::Builder, x);
                 w.link_escort(old, builder);
                 w.edit_unit(old, |u| {
                     u.hp = 74;
@@ -48,7 +49,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     u.promotions.insert(
                         r.promotions
                             .iter()
-                            .find(|d| d.unit_class == r.unit(ids.warrior).class)
+                            .find(|d| d.unit_class == r.unit(UnitKind::Warrior).class)
                             .unwrap()
                             .kind
                             .index(),
@@ -73,8 +74,8 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 );
                 let mut p = w.player_mut(A).unwrap();
                 p.set_gold(50000);
-                p.insert_tech(ids.iron_working);
-                p.strategic_stock_mut()[ids.iron.index()] = 20;
+                p.insert_tech(TechKind::IronWorking);
+                p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
                 if host == B {
@@ -106,7 +107,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
         let u = restored.units().get(new).unwrap();
         assert_eq!(
             (u.kind, u.hp, u.xp, u.level, u.promotions),
-            (ids.swordsman, 74, 21, 1, promotions)
+            (UnitKind::Swordsman, 74, 21, 1, promotions)
         );
         assert_eq!(u.standing_order, StandingOrder::None);
         assert!(u.escort.is_none() && restored.units().get(builder).unwrap().escort.is_none());
@@ -118,7 +119,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
 
 #[test]
 fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, old)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 18);
@@ -127,7 +128,7 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         w.base_aircraft(plane, Base::Center(home));
         // Upgrade tests the deployed plot for friendly territory.
         w.patrol(plane, Some(plot(4)));
-        let next = r.unit(ids.fighter);
+        let next = r.unit(UnitKind::Fighter);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(100000);
         p.insert_tech(next.prereq_tech.unwrap());
@@ -142,12 +143,14 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         (Base::Center(home), Some(plot(4)))
     );
     assert_eq!(sim.state().units().get(new).unwrap().plot, plot(4));
-    assert_eq!(sim.state().units().get(new).unwrap().kind, ids.fighter);
+    assert_eq!(
+        sim.state().units().get(new).unwrap().kind,
+        UnitKind::Fighter
+    );
 }
 
 #[test]
 fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() {
-    let i = stock_rules().1;
     for (order, turns, expected) in [
         (StandingOrder::AlertSentry, 2, StandingOrder::Sentry),
         (StandingOrder::Fortify, 2, StandingOrder::Sentry),
@@ -160,9 +163,9 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
             found(w, B, 17);
             let mut player = w.player_mut(A).unwrap();
             player.set_gold(50000);
-            player.insert_tech(i.iron_working);
-            player.strategic_stock_mut()[i.iron.index()] = 20;
-            let unit = spawn(w, A, i.warrior, 3);
+            player.insert_tech(TechKind::IronWorking);
+            player.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
+            let unit = spawn(w, A, UnitKind::Warrior, 3);
             w.edit_unit(unit, |u| {
                 u.standing_order = order;
                 u.fortified_turns = turns;

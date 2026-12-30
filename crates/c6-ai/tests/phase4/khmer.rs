@@ -1,22 +1,22 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_yields};
 use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 
 fn khmer(w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let leader = r.leader(Some(Leader::Jayavarman)).unwrap();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(leader.leader));
     p.unique_buildings_mut()
-        .insert(leader.building(ids.temple).index());
+        .insert(leader.building(BuildingKind::Temple).index());
     p.unique_units_mut().insert(unit("khmer_domrey").index());
 }
 
 fn unit(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -29,7 +29,7 @@ fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 #[test]
 fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_firing() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let domrey = unit("khmer_domrey");
     let trebuchet = unit("trebuchet");
     let (mut sim, (city, catapult, siege, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -44,7 +44,7 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
             city,
             spawn(w, A, unit("catapult"), 3),
             spawn(w, A, domrey, 7),
-            spawn(w, B, ids.warrior, 10),
+            spawn(w, B, UnitKind::Warrior, 10),
         )
     });
     let choices = PlayerView::from_simulator(&sim, A)
@@ -86,7 +86,7 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
 
 #[test]
 fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
         khmer(w);
         let home = found(w, A, 3);
@@ -98,7 +98,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
             w,
             home,
             District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(4),
             },
         );
@@ -137,7 +137,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
 
 #[test]
 fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         khmer(w);
         let home = found(w, A, 3);
@@ -149,7 +149,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
             w,
             home,
             District {
-                kind: ids.aqueduct,
+                kind: DistrictKind::Aqueduct,
                 plot: plot(4),
             },
         );
@@ -157,11 +157,11 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
             w,
             home,
             District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(6),
             },
         );
-        w.set_improvement(plot(5), ids.farm);
+        w.set_improvement(plot(5), c6_core::ImprovementKind::Farm);
         home
     });
     let mut state = sim.snapshot();
@@ -203,11 +203,11 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
 
 #[test]
 fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let prasat = r
         .leader(Some(Leader::Jayavarman))
         .unwrap()
-        .building(ids.temple);
+        .building(BuildingKind::Temple);
     let (mut sim, (city, prophet)) = scenario(&[PlayerKind::Major; 2], |w| {
         khmer(w);
         let city = found(w, A, 3);
@@ -216,20 +216,20 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
             w,
             city,
             District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(4),
             },
         );
         let mut p = w.player_mut(A).unwrap();
         p.insert_civic(r.building(prasat).prereq_civic.unwrap());
         p.set_faith(100000);
-        p.set_pantheon(Some(ids.belief_god_of_craftsmen));
+        p.set_pantheon(Some(BeliefId::GodOfCraftsmen));
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
-        w.add_city_building(city, ids.shrine);
+        w.add_city_building(city, BuildingKind::Shrine);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
-        assert!(economy::can_produce(r, w.state(), city, Building(ids.temple)).is_err());
+        assert!(economy::can_produce(r, w.state(), city, Building(BuildingKind::Temple)).is_err());
         build(w, city, Building(prasat));
-        (city, spawn(w, A, ids.great_prophet, 4))
+        (city, spawn(w, A, UnitKind::GreatProphet, 4))
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
@@ -250,7 +250,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(ids.flight);
+        .insert_tech(c6_core::TechKind::Flight);
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -270,8 +270,8 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         A,
         Command::Religion(ReligionOrder::FoundReligion {
             prophet,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
         }),
     )
     .unwrap();
@@ -279,7 +279,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         A,
         Command::City(CityOrder::PurchaseFaith {
             city,
-            unit: ids.apostle,
+            unit: UnitKind::Apostle,
         }),
     )
     .unwrap();
@@ -293,7 +293,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == ids.apostle)
+        .find(|(_, u)| u.kind == UnitKind::Apostle)
         .unwrap()
         .1;
     assert!(!apostle.promotions.contains(martyr.index()));
@@ -301,7 +301,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
 
 #[test]
 fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_owner() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let wat = r.wonders.iter().find(|w| w.key == "angkor_wat").unwrap();
     let item = Wonder {
         kind: wat.kind,
@@ -320,7 +320,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
             w,
             home,
             District {
-                kind: ids.aqueduct,
+                kind: DistrictKind::Aqueduct,
                 plot: plot(4),
             },
         );
@@ -354,7 +354,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
             .get(A)
             .unwrap()
             .civic_boosts
-            .contains(ids.c_early_empire.index())
+            .contains(c6_core::CivicKind::EarlyEmpire.index())
     );
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())

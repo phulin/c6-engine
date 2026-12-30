@@ -1,11 +1,11 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_core::{BuildingKind, Direction, DistrictKind};
 use c6_rules::{CityState, CityStateCategory, Leader};
 use c6_sim::state::ProductionItem::{RepairBuilding, RepairDistrict};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -27,7 +27,7 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 fn trained(w: &mut WorldMut<'_>, buildings: &[BuildingKind]) {
     let mut p = w.player_mut(A).unwrap();
     for &k in buildings {
-        let b = stock_rules().0.building(k);
+        let b = stock_rules().building(k);
         if let Some(t) = b.prereq_tech {
             p.insert_tech(t);
         }
@@ -39,15 +39,15 @@ fn trained(w: &mut WorldMut<'_>, buildings: &[BuildingKind]) {
 
 #[test]
 fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (edge, expected) in [(Direction::East, 150), (Direction::West, 100)] {
         let (mut sim, city) = setup(|w, city| {
             w.set_river(plot(2), edge);
             w.player_mut(A).unwrap().set_leader(Some(Leader::Matthias));
-            trained(w, &[i.library]);
-            district(w, city, i.campus, 3);
+            trained(w, &[BuildingKind::Library]);
+            district(w, city, DistrictKind::Campus, 3);
         });
-        let item = Building(i.library);
+        let item = Building(BuildingKind::Library);
         let turns = |s: &Simulator| {
             economy::production_turns(
                 r,
@@ -64,10 +64,10 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
                 .cities()
                 .get(city)
                 .unwrap()
-                .building_plot(i.library),
+                .building_plot(BuildingKind::Library),
             Some(plot(3))
         );
-        set(&mut sim, city, Train(i.scout));
+        set(&mut sim, city, Train(UnitKind::Scout));
         credit(&mut sim, city, 100);
         assert_eq!(
             turns(&sim),
@@ -81,9 +81,9 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
         let mut state = sim.snapshot();
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .pillage_building(city, i.library);
+            .pillage_building(city, BuildingKind::Library);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-        set(&mut sim, city, RepairBuilding(i.library));
+        set(&mut sim, city, RepairBuilding(BuildingKind::Library));
         credit(&mut sim, city, 100);
         assert_eq!(work(&sim, city), (expected, 0));
     }
@@ -91,7 +91,7 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
 
 #[test]
 fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     for (leader, role, expected) in [
         (Leader::Matthias, c6_rules::DistrictRole::Campus, 150),
         (Leader::Wilhelmina, c6_rules::DistrictRole::Dam, 150),
@@ -122,7 +122,6 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
 
 #[test]
 fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buyable() {
-    let (_, i) = stock_rules();
     let barrier = building("flood_barrier");
     let (mut sim, city) = setup(|w, city| {
         w.player_mut(A)
@@ -132,7 +131,7 @@ fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buya
         w.set_lowland(plot(1), c6_sim::state::climate::Lowland::OneMeter);
         trained(w, &[barrier]);
         assert_eq!(w.state().board().owner(plot(4)), None);
-        district(w, city, i.harbor, 3);
+        district(w, city, DistrictKind::Harbor, 3);
         assert_eq!(w.state().board().owner(plot(4)), Some(A));
     });
     let item = Building(barrier);
@@ -149,28 +148,27 @@ fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buya
 
 #[test]
 fn english_industrial_building_and_military_engineer_bonuses_apply_to_both_leaders() {
-    let (_, i) = stock_rules();
     let workshop = building("workshop");
     let armory = building("armory");
     for leader in [Leader::Victoria, Leader::EleanorEngland] {
         let (mut sim, city) = setup(|w, city| {
             w.player_mut(A).unwrap().set_leader(Some(leader));
             trained(w, &[workshop, armory]);
-            district(w, city, i.industrial_zone, 3);
-            district(w, city, i.encampment, 1);
+            district(w, city, DistrictKind::IndustrialZone, 3);
+            district(w, city, DistrictKind::Encampment, 1);
             w.add_city_building(city, armory);
         });
         set(&mut sim, city, Building(workshop));
         credit(&mut sim, city, 100);
         assert_eq!(work(&sim, city), (119, 59));
-        let item = Train(i.military_engineer);
+        let item = Train(UnitKind::MilitaryEngineer);
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, 8500), Some(item));
         let engineer = sim
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.kind == i.military_engineer)
+            .find(|(_, u)| u.kind == UnitKind::MilitaryEngineer)
             .unwrap()
             .1;
         assert_eq!(engineer.charges, 4);
@@ -179,7 +177,7 @@ fn english_industrial_building_and_military_engineer_bonuses_apply_to_both_leade
 
 #[test]
 fn government_plaza_buildings_are_production_only() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let hall = building("gov_wide");
     let (sim, city) = setup(|w, city| {
         district(w, city, r.building(hall).district, 3);
@@ -199,15 +197,14 @@ fn government_plaza_buildings_are_production_only() {
 
 #[test]
 fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validation() {
-    let (_, i) = stock_rules();
     let stable = building("stable");
     for purchase in [false, true] {
         let (mut sim, city) = setup(|w, city| {
-            district(w, city, i.encampment, 3);
-            trained(w, &[i.barracks, stable]);
+            district(w, city, DistrictKind::Encampment, 3);
+            trained(w, &[BuildingKind::Barracks, stable]);
             w.player_mut(A).unwrap().set_gold(100000);
         });
-        set(&mut sim, city, Building(i.barracks));
+        set(&mut sim, city, Building(BuildingKind::Barracks));
         credit(&mut sim, city, 100);
         let item = Building(stable);
         if purchase {
@@ -215,7 +212,7 @@ fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validatio
                 .unwrap();
         } else {
             set(&mut sim, city, item);
-            for next in [Building(i.barracks), Train(i.scout)] {
+            for next in [Building(BuildingKind::Barracks), Train(UnitKind::Scout)] {
                 sim.execute(
                     A,
                     Command::City(CityOrder::QueueProduction { city, item: next }),
@@ -226,19 +223,19 @@ fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validatio
             assert_eq!(credit(&mut sim, city, 12000), Some(item));
         }
         let c = sim.state().cities().get(city).unwrap();
-        assert_eq!(c.building_plot(i.barracks), None);
+        assert_eq!(c.building_plot(BuildingKind::Barracks), None);
         assert!(c.suspended.is_empty());
         assert!(c.has_building(stable));
         assert_eq!(
             c.active_order().map(|o| o.item),
-            (!purchase).then_some(Train(i.scout))
+            (!purchase).then_some(Train(UnitKind::Scout))
         );
     }
 }
 
 #[test]
 fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_training() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -252,8 +249,8 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
             );
             w.set_met(A, C);
             w.add_envoys(A, C, 1);
-            district(w, city, i.encampment, 3);
-            trained(w, &[i.barracks]);
+            district(w, city, DistrictKind::Encampment, 3);
+            trained(w, &[BuildingKind::Barracks]);
             w.player_mut(A).unwrap().active_policies_mut().push(
                 r.policies
                     .iter()
@@ -264,8 +261,8 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
             city
         },
     );
-    set(&mut sim, city, Train(i.scout));
-    let item = Building(i.barracks);
+    set(&mut sim, city, Train(UnitKind::Scout));
+    let item = Building(BuildingKind::Barracks);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = v.production_turns(city, item);
     let yield_at_start = economy::production_yield(r, sim.state(), city, item);
@@ -283,9 +280,9 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
 #[test]
 fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_regional_yields() {
     use c6_core::Yields;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, host) = setup(|w, city| {
-        district(w, city, i.industrial_zone, 3);
+        district(w, city, DistrictKind::IndustrialZone, 3);
         for key in [
             "factory",
             "airport",
@@ -325,7 +322,7 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
             Yields::whole(0, 4, 0, 0, 0, 0),
         ],
     );
-    w.pillage_building(host, i.factory);
+    w.pillage_building(host, BuildingKind::Factory);
     w.pillage_building(host, building("research_lab"));
     compare(&mut w, [Yields::whole(4, 4, 4, 0, 4, 0), Yields::ZERO]);
 }
@@ -333,7 +330,7 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
 #[test]
 fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_district() {
     use c6_sim::state::ConstructionRequest;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = building("food_market");
     let d = r.building(k).district;
     for buy in [false, true] {
@@ -366,7 +363,7 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
                 .construction_target(city, request(1))
                 .is_none()
         );
-        set(&mut sim, city, Train(i.scout));
+        set(&mut sim, city, Train(UnitKind::Scout));
         assert!(sim.execute(A, command(2, false)).is_err());
         sim.execute(A, command(3, true)).unwrap();
         assert_eq!(
@@ -404,7 +401,7 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.has_building(k));
         assert_eq!(c.building_plot(k), Some(plot(if buy { 1 } else { 3 })));
-        assert_eq!(c.active_order().unwrap().item, Train(i.scout));
+        assert_eq!(c.active_order().unwrap().item, Train(UnitKind::Scout));
         assert!(c.construction_requests.is_empty());
         assert!(c.suspended.is_empty());
     }
@@ -414,7 +411,7 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
 fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
     use c6_sim::state::ConstructionRequest;
     let (market, mall) = (building("food_market"), building("shopping_mall"));
-    let d = stock_rules().0.building(mall).district;
+    let d = stock_rules().building(mall).district;
     let (mut sim, city) = setup(|w, city| {
         trained(w, &[market, mall]);
         district(w, city, d, 1);
@@ -449,21 +446,23 @@ fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
 #[test]
 fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
     use c6_sim::state::ConstructionRequest;
-    let (r, i) = stock_rules();
-    let kind = i.pyramids;
+    let r = stock_rules();
+    let kind = c6_core::WonderKind::Pyramids;
     let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(Leader::QinShiHuang));
-        w.player_mut(A).unwrap().insert_tech(i.masonry);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Masonry);
         for x in [1, 3] {
             w.set_terrain(plot(x), Terrain::Desert, false);
         }
         w.complete_wonder(kind, city, plot(1));
         w.set_wonder_pillaged(plot(1), true);
-        (city, spawn(w, A, i.builder, 3))
+        (city, spawn(w, A, UnitKind::Builder, 3))
     });
     let request = ConstructionRequest::Wonder {
         kind,

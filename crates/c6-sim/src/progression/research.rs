@@ -172,7 +172,7 @@ fn duel_future_draws_match_linux_xp2_after_city_state_shuffles() {
         rng.advance();
     }
     let mut expected = civics.into_iter().chain(techs);
-    generate(c6_rules::stock_rules().0, |bound| {
+    generate(c6_rules::stock_rules(), |bound| {
         let result = rng.below(bound);
         assert_eq!(
             Some((bound, result)),

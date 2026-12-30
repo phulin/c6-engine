@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::Era;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::state::diplomacy::{CitySettlement, Deal, Terms, WarCause};
@@ -39,7 +40,7 @@ fn pending(
             },
         });
         setup(w, home, target);
-        (target, spawn(w, A, stock_rules().1.warrior, 7))
+        (target, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     (sim, target)
@@ -299,7 +300,7 @@ fn taking_the_final_major_city_charges_met_observers_and_cedes_earlier_occupatio
         w.set_met(A, C);
         w.begin_war(A, B, WarCause::Holy);
         w.begin_war(C, B, WarCause::Formal);
-        (city, prior, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, prior, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     assert!(!sim.state().players().get(B).unwrap().alive);
@@ -324,7 +325,7 @@ fn a_final_city_state_conquest_or_raze_charges_met_observers() {
         w.set_met(A, C);
         w.set_met(B, C);
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
     let mut branch = reload(&sim, A, 1);
@@ -358,7 +359,7 @@ fn revival(kind: PlayerKind, era: Era, already: bool) -> (Simulator, CityId) {
         if kind == MINOR {
             w.add_envoys(B, C, 8);
         }
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
     resolve(&mut sim, city, Choice::Liberate);
@@ -411,7 +412,7 @@ fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
             c.occupied = true;
         });
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
     let choices = PlayerView::from_simulator(&sim, A)
@@ -447,8 +448,8 @@ fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links(
         .find(|(_, u)| u.plot == plot(8) && u.owner == A)
         .unwrap()
         .0;
-    let builder = spawn(&mut w, A, stock_rules().1.builder, 8);
-    let ram = spawn(&mut w, A, stock_rules().1.battering_ram, 8);
+    let builder = spawn(&mut w, A, UnitKind::Builder, 8);
+    let ram = spawn(&mut w, A, UnitKind::BatteringRam, 8);
     w.link_escort(ram, guard);
     w.link_escort(ram, builder);
     let sim = reload(&Simulator::from_snapshot(s), A, 11);

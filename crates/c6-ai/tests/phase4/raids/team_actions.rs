@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
@@ -36,14 +37,13 @@ fn restore(ai: &NpcDriver) -> NpcDriver {
 
 #[test]
 fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_another_enemy() {
-    let ids = stock_rules().1;
     for assault in [false, true] {
-        for kind in [ids.warrior, ids.archer] {
+        for kind in [UnitKind::Warrior, UnitKind::Archer] {
             let (mut sim, (u, builder)) = scenario(PLAYERS, |w| {
                 let u = spawn(w, C, kind, 11);
                 mission(w, assault, &[u]);
-                spawn(w, A, ids.warrior, 12);
-                (u, spawn(w, B, ids.builder, 10))
+                spawn(w, A, UnitKind::Warrior, 12);
+                (u, spawn(w, B, UnitKind::Builder, 10))
             });
             let mut ai = NpcDriver::new();
             let cmd = choose(&sim, &mut ai);
@@ -73,11 +73,10 @@ fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_anoth
 
 #[test]
 fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, builder)) = scenario(PLAYERS, |w| {
-        let unit = spawn(w, C, ids.archer, 11);
+        let unit = spawn(w, C, UnitKind::Archer, 11);
         mission(w, true, &[unit]);
-        (unit, spawn(w, B, ids.builder, 9))
+        (unit, spawn(w, B, UnitKind::Builder, 9))
     });
     let mut ai = NpcDriver::new();
     let first = choose(&sim, &mut ai);
@@ -113,7 +112,6 @@ fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
 
 #[test]
 fn scout_returns_along_known_corridor_with_a_future_blocker() {
-    let ids = stock_rules().1;
     let (mut sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 20);
@@ -124,9 +122,9 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
             }
         }
         let (tribe, scout) = camp(w, 3, 13);
-        let watcher = spawn(w, C, ids.warrior, 6);
+        let watcher = spawn(w, C, UnitKind::Warrior, 6);
         w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
-        spawn(w, A, ids.warrior, 7);
+        spawn(w, A, UnitKind::Warrior, 7);
         w.edit_tribe(tribe, |t| {
             t.report = Some(ScoutReport {
                 city,
@@ -136,12 +134,8 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
             })
         });
         for x in 3..=13 {
-            let m = c6_sim::visibility::snapshot_plot_for_player(
-                stock_rules().0,
-                w.state(),
-                C,
-                plot(x),
-            );
+            let m =
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
             w.remember_plot(C, plot(x), m);
         }
         scout
@@ -196,7 +190,6 @@ pub(super) fn assert_live_expedition(s: &GameState, id: TribeId) {
 fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     // Start at the reporting activation so major production choices cannot
     // remove the camps before the checkpoint. Neither raid is preassigned.
-    let ids = stock_rules().1;
     let (sim, (land, target)) = scenario(PLAYERS, |w| {
         w.set_turn(60);
         w.set_active_player(C);
@@ -208,7 +201,11 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
         };
         found(w, B, 22);
         let (land, _) = camp(w, 10, 11);
-        for (x, kind) in [(6, ids.warrior), (7, ids.warrior), (8, ids.archer)] {
+        for (x, kind) in [
+            (6, UnitKind::Warrior),
+            (7, UnitKind::Warrior),
+            (8, UnitKind::Archer),
+        ] {
             let unit = spawn(w, C, kind, x);
             w.edit_unit(unit, |u| u.tribe = Some(land));
         }
@@ -230,8 +227,8 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
                 },
             )
             .unwrap();
-        let scout = spawn(w, C, ids.galley, 14);
-        let guard = spawn(w, C, ids.spearman, 17);
+        let scout = spawn(w, C, UnitKind::Galley, 14);
+        let guard = spawn(w, C, UnitKind::Spearman, 17);
         for unit in [scout, guard] {
             w.edit_unit(unit, |u| u.tribe = Some(sea));
         }
@@ -320,13 +317,12 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
 
 #[test]
 fn spread_team_assigns_both_flanks_before_a_higher_field_tier_can_intervene() {
-    let ids = stock_rules().1;
     let (mut sim, (first, second)) = scenario(PLAYERS, |w| {
-        let left = spawn(w, C, ids.archer, 7);
-        let right = spawn(w, C, ids.archer, 11);
+        let left = spawn(w, C, UnitKind::Archer, 7);
+        let right = spawn(w, C, UnitKind::Archer, 11);
         mission(w, false, &[left, right]);
-        spawn(w, A, ids.warrior, 5);
-        spawn(w, A, ids.warrior, 13);
+        spawn(w, A, UnitKind::Warrior, 5);
+        spawn(w, A, UnitKind::Warrior, 13);
         (left, right)
     });
     let mut ai = NpcDriver::new();
@@ -351,15 +347,14 @@ fn spread_team_assigns_both_flanks_before_a_higher_field_tier_can_intervene() {
 
 #[test]
 fn a_raid_does_not_reopen_the_same_attack_node_when_the_first_captor_vacates_the_pass() {
-    let ids = stock_rules().1;
     let (mut sim, (first, second, victims)) = scenario(PLAYERS, |w| {
-        let first = spawn(w, C, ids.warrior, 9);
-        let second = spawn(w, C, ids.horseman, 8);
+        let first = spawn(w, C, UnitKind::Warrior, 9);
+        let second = spawn(w, C, UnitKind::Horseman, 8);
         mission(w, false, &[first, second]);
         for p in [34, 35, 58, 60, 83, 106, 108, 130, 131] {
             w.set_terrain(PlotId::new(p), Terrain::Mountain, false);
         }
-        let victims = [59, 107].map(|p| spawn_at(w, A, ids.builder, PlotId::new(p)));
+        let victims = [59, 107].map(|p| spawn_at(w, A, UnitKind::Builder, PlotId::new(p)));
         (first, second, victims)
     });
     let mut ai = NpcDriver::new();
@@ -395,11 +390,10 @@ fn a_raid_does_not_reopen_the_same_attack_node_when_the_first_captor_vacates_the
 
 #[test]
 fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_position() {
-    let ids = stock_rules().1;
     for returning in [false, true] {
         let x = if returning { 13 } else { 4 };
         let (mut sim, (tribe, unit, victim)) = scenario(PLAYERS, |w| {
-            let unit = spawn(w, C, ids.warrior, x);
+            let unit = spawn(w, C, UnitKind::Warrior, x);
             let tribe = mission(w, false, &[unit]);
             if returning {
                 w.edit_tribe(tribe, |t| {
@@ -407,7 +401,7 @@ fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_p
                     t.raid_score = 10;
                 });
             }
-            (tribe, unit, spawn(w, B, ids.builder, x - 1))
+            (tribe, unit, spawn(w, B, UnitKind::Builder, x - 1))
         });
         let milestone = Command::Raid(if returning {
             RaidOrder::ReturnRaid { tribe }

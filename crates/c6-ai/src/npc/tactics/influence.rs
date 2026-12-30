@@ -45,7 +45,7 @@ mod tests {
     }
 
     fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
-        let def = stock_rules().0.unit(kind);
+        let def = stock_rules().unit(kind);
         let mp = MovementPoints::from_whole(def.base_movement as u32);
         w.spawn_unit(Unit {
             id: UnitId::NONE,
@@ -79,7 +79,7 @@ mod tests {
 
     const BARB: PlayerId = PlayerId::new(1);
     fn position() -> (GameState, UnitId, UnitId) {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = GameState::new(
             7,
             7,
@@ -99,16 +99,16 @@ mod tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ))
         });
         w.set_active_player(barb);
         let city =
-            lifecycle::apply_found_city(ids, &mut w, enemy, UnitId::NONE, plot(18), "Base".into());
+            lifecycle::apply_found_city(&mut w, enemy, UnitId::NONE, plot(18), "Base".into());
         w.set_war(enemy, barb, true);
-        spawn(&mut w, enemy, ids.warrior, 8);
-        let guard = spawn(&mut w, barb, ids.warrior, 9);
-        let worker = spawn(&mut w, barb, ids.builder, 10);
+        spawn(&mut w, enemy, c6_core::UnitKind::Warrior, 8);
+        let guard = spawn(&mut w, barb, c6_core::UnitKind::Warrior, 9);
+        let worker = spawn(&mut w, barb, c6_core::UnitKind::Builder, 10);
         w.place_camp(plot(2), 1);
         let tribe = w
             .start_tribe(
@@ -119,7 +119,7 @@ mod tests {
                 },
             )
             .unwrap();
-        let scout = spawn(&mut w, barb, ids.scout, 3);
+        let scout = spawn(&mut w, barb, c6_core::UnitKind::Scout, 3);
         w.edit_unit(scout, |u| {
             u.tribe = Some(tribe);
             u.hp = 70;
@@ -169,7 +169,7 @@ mod tests {
                     continue;
                 }
                 let memory =
-                    visibility::snapshot_plot_for_player(stock_rules().0, w.state(), BARB, tile);
+                    visibility::snapshot_plot_for_player(stock_rules(), w.state(), BARB, tile);
                 w.update_player_sight(BARB, |p, _, _| {
                     p.remembered[tile.index()] = memory;
                     p.discovered.insert(tile.index());

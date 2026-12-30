@@ -1,6 +1,7 @@
 //! Conditional orders spanning two pairs of Campus Grants. Opening
 //! overflow is an input for each independent stretch of the ledger.
 use super::*;
+use c6_core::TechKind;
 
 fn start(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem, overflow: i64) {
     w.edit_city(city, |c| {
@@ -30,7 +31,7 @@ fn activate(
     turn: usize,
     base: i64,
 ) -> Option<ProductionItem> {
-    let r = stock_rules().0;
+    let r = stock_rules();
     // Keep the supplied population and jobs separate from the build test.
     let jobs = w.state().cities().get(city).unwrap().worked_plots.clone();
     w.edit_city(city, |c| {
@@ -47,7 +48,7 @@ fn activate(
 
 fn chop(w: &mut WorldMut<'_>, pair: &Value, city: CityId, site: u32) -> Option<ProductionItem> {
     use economy::actions::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let plot = PlotId::new(site);
     assert_eq!(pair["start"]["plots"][site as usize]["f"], "FEATURE_FOREST");
     assert!(pair["end"]["plots"][site as usize]["f"].is_null());
@@ -56,7 +57,7 @@ fn chop(w: &mut WorldMut<'_>, pair: &Value, city: CityId, site: u32) -> Option<P
         pair["cities"][1]["id"]
     );
     w.transfer_territory(city, plot);
-    let unit = crate::world::spawn_unit(w, A, i.builder, plot, None);
+    let unit = crate::world::spawn_unit(w, A, c6_core::UnitKind::Builder, plot, None);
     let plan = prepare_builder_action(r, w.state(), A, unit, BuilderAction::RemoveFeature).unwrap();
     assert_eq!((plan.city, plan.yields.production), (city, 8600));
     apply_builder_action(w, A, plan)
@@ -70,22 +71,22 @@ pub(super) fn run(
     history: &[&Value],
     project: ProductionItem,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (capital, second) = (cities[0], cities[1]);
     let plot = PlotId::new(3172);
     let harbor = ProductionItem::District {
-        kind: i.harbor,
+        kind: c6_core::DistrictKind::Harbor,
         plot,
     };
     if t == 109 {
         // Only the counts and the Harbor prerequisite constrain the price.
         let mut p = w.player_mut(A).unwrap();
         for tech in [
-            i.celestial_navigation,
-            i.astrology,
-            i.shipbuilding,
-            i.castles,
-            i.cartography,
+            TechKind::CelestialNavigation,
+            TechKind::Astrology,
+            TechKind::Shipbuilding,
+            TechKind::Castles,
+            TechKind::Cartography,
         ] {
             p.insert_tech(tech);
         }
@@ -96,7 +97,7 @@ pub(super) fn run(
         start(w, capital, project, 10084);
     }
     if t == 112 {
-        w.player_mut(A).unwrap().insert_tech(i.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
     }
     for (turn, key) in [
         (116, "military_tactics"),
@@ -134,7 +135,7 @@ pub(super) fn run(
     }
     if (111..=120).contains(&t) {
         let result = activate(w, second, history[1], t, if t < 117 { 37 } else { 40 });
-        let lighthouse = ProductionItem::Building(i.lighthouse);
+        let lighthouse = ProductionItem::Building(c6_core::BuildingKind::Lighthouse);
         assert_eq!(
             result,
             match t {

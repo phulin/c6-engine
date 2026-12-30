@@ -83,7 +83,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
 
 #[test]
 fn water_works_counts_completed_districts_including_baths_and_repeated_neighborhoods() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut s, (city, other, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         let other = found(w, A, 12);

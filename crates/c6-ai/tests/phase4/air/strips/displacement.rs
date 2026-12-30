@@ -1,5 +1,6 @@
 use super::super::super::pacts::reload;
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 const MAJOR: PlayerKind = PlayerKind::Major;
 fn declare(sim: &mut Simulator) {
     sim.execute(
@@ -11,7 +12,6 @@ fn declare(sim: &mut Simulator) {
 
 #[test]
 fn each_ship_searches_the_map_revealed_by_earlier_expulsions() {
-    let i = stock_rules().1;
     let (mut sim, (first, next)) = scenario(&[MAJOR; 2], |w| {
         found(w, A, 2);
         found(w, B, 12);
@@ -19,10 +19,10 @@ fn each_ship_searches_the_map_revealed_by_earlier_expulsions() {
         for x in [8, 10, 11] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let vacancy = spawn(w, A, i.warrior, 2);
-        let next = spawn(w, A, i.galley, 11);
+        let vacancy = spawn(w, A, UnitKind::Warrior, 2);
+        let next = spawn(w, A, UnitKind::Galley, 11);
         w.remove_unit(vacancy);
-        (spawn(w, A, i.galley, 11), next)
+        (spawn(w, A, UnitKind::Galley, 11), next)
     });
     assert!(
         !sim.state()
@@ -51,7 +51,7 @@ fn each_ship_searches_the_map_revealed_by_earlier_expulsions() {
 
 #[test]
 fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (horse, ram, builder)) = scenario(&[MAJOR; 2], |w| {
         found(w, A, 1);
         found(w, B, 15);
@@ -70,9 +70,9 @@ fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
             }
         }
         w.set_terrain(plot(13), Terrain::Coast, false);
-        let horse = spawn(w, A, i.horseman, 14);
-        let ram = spawn(w, A, i.battering_ram, 14);
-        let builder = spawn(w, A, i.builder, 14);
+        let horse = spawn(w, A, UnitKind::Horseman, 14);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 14);
+        let builder = spawn(w, A, UnitKind::Builder, 14);
         w.link_escort(horse, ram);
         w.link_escort(horse, builder);
         w.edit_unit(ram, |u| u.movement = MovementPoints::from_whole(1));
@@ -129,7 +129,6 @@ fn received_city_enters_the_recipients_local_district_list() {
 
 #[test]
 fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
-    let i = stock_rules().1;
     for carriers in [true, false] {
         let (mut sim, (fighter, target, parked)) = scenario(&[MAJOR; 2], |w| {
             let a = found(w, A, 1);
@@ -138,19 +137,19 @@ fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
             // Pay for both aircraft and ships so opening bankruptcy cannot
             // disband the fighter holding the only district slot.
             w.player_mut(B).unwrap().set_gold(50_000);
-            let parked = spawn(w, B, i.fighter, 18);
+            let parked = spawn(w, B, UnitKind::Fighter, 18);
             w.base_aircraft(parked, Base::Center(b));
             let fighter = disabled(w, 11);
-            w.set_improvement_by(plot(8), i.airstrip, Some(B));
-            w.set_improvement_by(plot(12), i.airstrip, Some(B));
+            w.set_improvement_by(plot(8), ImprovementKind::Airstrip, Some(B));
+            w.set_improvement_by(plot(12), ImprovementKind::Airstrip, Some(B));
             let target = if carriers {
                 for x in [9, 14] {
                     w.set_terrain(plot(x), Terrain::Coast, false);
                 }
-                let vacancy = spawn(w, B, i.galley, 9);
-                spawn(w, B, i.aircraft_carrier, 14);
+                let vacancy = spawn(w, B, UnitKind::Galley, 9);
+                spawn(w, B, UnitKind::AircraftCarrier, 14);
                 w.remove_unit(vacancy);
-                Base::Carrier(spawn(w, B, i.aircraft_carrier, 9))
+                Base::Carrier(spawn(w, B, UnitKind::AircraftCarrier, 9))
             } else {
                 Base::Airstrip(plot(12))
             };
@@ -183,15 +182,16 @@ fn rebase_appends_to_the_parent_and_only_the_first_child_gets_the_last_slot() {
 
 #[test]
 fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
-    let i = stock_rules().1;
     let (mut sim, (city, carrier, plane)) = scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        w.player_mut(A).unwrap().insert_civic(i.c_early_empire);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::EarlyEmpire);
         w.player_mut(A).unwrap().set_gold(50000);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        let carrier = spawn(w, B, i.aircraft_carrier, 3);
-        let plane = spawn(w, B, i.fighter, 3);
+        let carrier = spawn(w, B, UnitKind::AircraftCarrier, 3);
+        let plane = spawn(w, B, UnitKind::Fighter, 3);
         w.base_aircraft(plane, Base::Carrier(carrier));
         w.patrol(plane, Some(plot(4)));
         (city, carrier, plane)
@@ -214,7 +214,6 @@ fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
 
 #[test]
 fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_limit() {
-    let i = stock_rules().1;
     for blocked in [false, true] {
         let (mut sim, (city, ship, guard)) = scenario(&[MAJOR; 3], |w| {
             found(w, A, 1);
@@ -229,12 +228,12 @@ fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_l
                 previous_owner: B,
             }));
             if blocked {
-                let plane = spawn(w, C, i.fighter, 12);
+                let plane = spawn(w, C, UnitKind::Fighter, 12);
                 w.base_aircraft(plane, Base::Center(other));
                 w.patrol(plane, Some(plot(7)));
             }
-            let ship = spawn(w, A, i.galley, 6);
-            let guard = spawn(w, A, i.warrior, 6);
+            let ship = spawn(w, A, UnitKind::Galley, 6);
+            let guard = spawn(w, A, UnitKind::Warrior, 6);
             w.link_escort(ship, guard);
             w.edit_unit(ship, |u| u.fortified_turns = 2);
             (city, ship, guard)
@@ -263,7 +262,6 @@ fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_l
 
 #[test]
 fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
-    let i = stock_rules().1;
     for (village, owner, host) in [(true, A, B), (true, B, A), (false, A, B)] {
         let (mut sim, guard) = scenario(&[MAJOR; 2], |w| {
             found(w, owner, 2);
@@ -279,8 +277,8 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             } else {
                 w.place_camp(plot(13), 1);
             }
-            let guard = spawn(w, owner, i.warrior, 14);
-            let partner = spawn(w, owner, i.builder, 14);
+            let guard = spawn(w, owner, UnitKind::Warrior, 14);
+            let partner = spawn(w, owner, UnitKind::Builder, 14);
             w.link_escort(guard, partner);
             guard
         });

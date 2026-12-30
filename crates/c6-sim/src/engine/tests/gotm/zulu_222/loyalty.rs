@@ -4,6 +4,7 @@ use super::{
     *,
 };
 use crate::diplomacy::loyalty::{LoyaltyTrend, identity_pressure_q8, settle};
+use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::{
     GovernorKind::Victor, GovernorPromotion::GarrisonCommander, MilitaryFormation::Army,
 };
@@ -15,7 +16,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
     let ratings = read("C6_GOTM_222_RATINGS");
     let saved = &ratings["production"]["science"];
     let sources = &ratings["pressure"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let b = PlayerId::new(4);
     let mut s = load_map(&pair, "end", Leader::Shaka);
@@ -96,7 +97,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             .find(|c| c["plot"] == q && c["owner"] == 0)
             .unwrap();
         if row["monument"] == true {
-            economy::create_building(&mut w, city, i.monument);
+            economy::create_building(&mut w, city, c6_core::BuildingKind::Monument);
         }
         let unit = ratings["combat"]
             .as_array()
@@ -246,7 +247,7 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     use crate::diplomacy::loyalty::loyalty_per_turn_q8;
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -288,8 +289,8 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     let guard = crate::world::spawn_unit(&mut w, a, kind, center, None);
     w.edit_unit(guard, |u| u.formation = Army);
     // Vary the guard locations while holding the other pressure terms fixed.
-    let scout = crate::world::spawn_unit(&mut w, a, i.scout, PlotId::new(2601), None);
-    let civilian = crate::world::spawn_unit(&mut w, a, i.builder, PlotId::new(2604), None);
+    let scout = crate::world::spawn_unit(&mut w, a, UnitKind::Scout, PlotId::new(2601), None);
+    let civilian = crate::world::spawn_unit(&mut w, a, UnitKind::Builder, PlotId::new(2604), None);
     let mut sim = crate::Simulator::from_snapshot(s);
     let rate = |sim: &crate::Simulator| loyalty_per_turn_q8(sim.world(), city);
     let initial = rate(&sim);
@@ -314,7 +315,7 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
 #[ignore = "requires GOTM 222 map"]
 fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations() {
     let pair = read("C6_GOTM_222");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     // Limit the pool and vary the extractor layout to isolate timing.
     for (q, after_resort, expected) in [(1543, false, 0), (2180, false, 1), (2180, true, 0)] {
@@ -336,7 +337,7 @@ fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations
             assert_eq!(pair["end"]["plots"][2108]["im"], "IMPROVEMENT_SKI_RESORT");
             let resort = PlotId::new(2108);
             w.transfer_territory(city, resort);
-            w.set_improvement(resort, i.ski_resort);
+            w.set_improvement(resort, ImprovementKind::SkiResort);
             for site in [2179, 2030] {
                 if site == 2030 && !after_resort {
                     continue;
@@ -345,14 +346,14 @@ fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations
                 let plot = PlotId::new(site as u32);
                 w.transfer_territory(city, plot);
                 w.set_resource(plot, resource("coffee"));
-                w.set_improvement(plot, i.plantation);
+                w.set_improvement(plot, ImprovementKind::Plantation);
             }
         }
         if q == 1543 {
             w.player_mut(a)
                 .unwrap()
                 .free_luxuries_mut()
-                .push((i.toys, 1));
+                .push((c6_core::ResourceKind::Toys, 1));
         }
         economy::reconcile_luxury_amenities(&mut w);
         crate::lifecycle::ownership::transfer_at_population(&mut w, city, a, 50, 8);

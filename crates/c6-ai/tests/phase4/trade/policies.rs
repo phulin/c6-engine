@@ -1,9 +1,10 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{ResourceKind, UnitKind};
 use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn policies(w: &mut WorldMut<'_>, owner: PlayerId, keys: &[&str]) {
-    let rules = stock_rules().0;
+    let rules = stock_rules();
     let mut p = w.player_mut(owner).unwrap();
     for key in keys {
         let kind = rules.policies.iter().find(|c| c.key == *key).unwrap().kind;
@@ -66,7 +67,6 @@ fn flat_and_domestic_cards_apply_to_the_correct_route_types() {
 
 #[test]
 fn isolationism_disables_training_and_settling_with_existing_units() {
-    let ids = stock_rules().1;
     for restricted in [false, true] {
         let (sim, (city, settler)) = scenario(&[PlayerKind::Major; 2], |w| {
             let t = setup(w, 8);
@@ -77,7 +77,7 @@ fn isolationism_disables_training_and_settling_with_existing_units() {
             if restricted {
                 policies(w, A, &["isolationism"]);
             }
-            (t.0, spawn(w, A, ids.settler, 16))
+            (t.0, spawn(w, A, UnitKind::Settler, 16))
         });
         assert_eq!(
             lifecycle::can_found_city(sim.rules(), sim.state(), A, settler).is_err(),
@@ -88,7 +88,7 @@ fn isolationism_disables_training_and_settling_with_existing_units() {
                 sim.rules(),
                 sim.state(),
                 city,
-                ProductionItem::Unit(ids.settler)
+                ProductionItem::Unit(UnitKind::Settler)
             )
             .is_err(),
             restricted
@@ -98,18 +98,17 @@ fn isolationism_disables_training_and_settling_with_existing_units() {
 
 #[test]
 fn market_economy_counts_local_resources_visible_to_the_destination() {
-    let ids = stock_rules().1;
     for revealed in [false, true] {
         let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let t = setup(w, 8);
             policies(w, A, &["market_economy"]);
-            w.set_resource(plot(7), ids.wine);
-            w.set_resource(plot(9), ids.iron);
+            w.set_resource(plot(7), ResourceKind::Wine);
+            w.set_resource(plot(9), ResourceKind::Iron);
             w.claim_plot_for_city(t.1, plot(12));
-            w.set_resource(plot(12), ids.silk);
+            w.set_resource(plot(12), ResourceKind::Silk);
             w.player_mut(if revealed { B } else { A })
                 .unwrap()
-                .insert_tech(ids.bronze_working);
+                .insert_tech(c6_core::TechKind::BronzeWorking);
             t
         });
         send(&mut sim, trader, dest);
@@ -138,7 +137,6 @@ fn alliance_bonuses_follow_the_sender_and_each_endpoint_scales_its_own_income() 
             policies(w, A, &["wisselbanken"]);
             w.player_mut(A).unwrap().set_government(
                 stock_rules()
-                    .0
                     .governments
                     .iter()
                     .find(|g| g.key == "democracy")
@@ -199,7 +197,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
             .set_leader(Some(c6_rules::Leader::Cleopatra));
         policies(w, B, &["online_communities"]);
         for (i, city, x) in [(0, t.0, 3), (1, t.0, 1), (2, t.1, 7), (3, t.1, 9)] {
-            w.complete_wonder(stock_rules().0.wonders[i].kind, city, plot(x));
+            w.complete_wonder(stock_rules().wonders[i].kind, city, plot(x));
         }
         t
     });

@@ -141,7 +141,7 @@ impl MinorSeat {
                         row.leaf = bid.leaf;
                         if bid.scored {
                             bid.value += row.full - row.solo;
-                            if self.preferences.favors(v, bid.goal) {
+                            if self.preferences.favors(bid.goal) {
                                 bid.value = bid.value * 3 >> 1;
                             }
                         }
@@ -312,7 +312,7 @@ mod tests {
     mod chains;
 
     fn minor() -> (Simulator, PlayerId) {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = GameState::new(
             1,
             1,
@@ -331,33 +331,28 @@ mod tests {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
-        lifecycle::apply_found_city(
-            ids,
-            &mut w,
-            me,
-            UnitId::NONE,
-            PlotId::new(78),
-            "City".into(),
-        );
+        lifecycle::apply_found_city(&mut w, me, UnitId::NONE, PlotId::new(78), "City".into());
         w.set_active_player(me);
-        w.player_mut(me).unwrap().complete_tech(ids.pottery);
+        w.player_mut(me)
+            .unwrap()
+            .complete_tech(c6_core::TechKind::Pottery);
         (Simulator::from_snapshot(s), me)
     }
 
     #[test]
     fn shared_costs_match_individual_lookahead_with_current_research_and_hidden_nodes() {
         use crate::npc::development::Costs;
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let (sim, me) = minor();
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         {
             let mut w = state.world_mut(&mut context);
             let mut p = w.player_mut(me).unwrap();
-            p.set_current_tech(Some(ids.writing));
-            p.set_current_civic(Some(ids.c_code_of_laws));
+            p.set_current_tech(Some(c6_core::TechKind::Writing));
+            p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
             p.set_science_overflow(237);
             p.set_culture_overflow(99);
             w.set_world_era(c6_rules::Era::Medieval);
@@ -395,7 +390,6 @@ mod tests {
 
     #[test]
     fn ayutthaya_military_tradition_uses_strength_at_activation() {
-        let (_, ids) = stock_rules();
         let (sim, me) = minor();
         // XP2 turn 15, two full-strength Warriors. The civic analyst's
         // solo score is stored before prerequisite values are added.
@@ -414,7 +408,7 @@ mod tests {
             assert_eq!(
                 scores.solo(
                     &v,
-                    Goal::Civic(ids.c_military_tradition),
+                    Goal::Civic(c6_core::CivicKind::MilitaryTradition),
                     59,
                     &Previews::default(),
                     &Preferences::default()
@@ -427,17 +421,17 @@ mod tests {
     #[test]
     fn military_score_preserves_prior_proposal_and_per_city_turns() {
         use crate::npc::production::Military;
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let (sim, me) = minor();
         let v = PlayerView::from_simulator(&sim, me).unwrap();
         let (research, cities) = Research::forecasts(&v);
-        let archer = r.unit(ids.archer);
+        let archer = r.unit(c6_core::UnitKind::Archer);
         let tech = archer.prereq_tech.unwrap();
-        let item = c6_sim::state::ProductionItem::Unit(ids.archer);
+        let item = c6_sim::state::ProductionItem::Unit(c6_core::UnitKind::Archer);
         let city = cities[0].city();
         let switch = city
             .active_order()
-            .is_some_and(|q| q.item.unit() != Some(ids.archer));
+            .is_some_and(|q| q.item.unit() != Some(c6_core::UnitKind::Archer));
         let turn = 5
             + Research::new(&v).tech(&v, tech)
             + v.production_turns(city.id, item).unwrap()
@@ -495,19 +489,30 @@ mod tests {
 
     #[test]
     fn completion_uses_the_prior_bids_before_setup_and_after_restore() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let (sim, me) = minor();
         let v = PlayerView::from_simulator(&sim, me).unwrap();
-        assert!(v.available_techs().contains(&ids.writing));
-        for (priority, expected) in [(1, ids.animal_husbandry), (3, ids.mining)] {
+        assert!(v.available_techs().contains(&c6_core::TechKind::Writing));
+        for (priority, expected) in [
+            (1, c6_core::TechKind::AnimalHusbandry),
+            (3, c6_core::TechKind::Mining),
+        ] {
             let mut driver = NpcDriver::new();
             let seat = driver.state.seat_mut(me);
-            seat.research_target = Some(ids.writing);
+            seat.research_target = Some(c6_core::TechKind::Writing);
             let pending = &mut seat.pending_research;
             for (goal, first, value) in [
-                (ids.writing, ids.pottery, 100),
-                (ids.mining, ids.mining, priority),
-                (ids.animal_husbandry, ids.animal_husbandry, 2),
+                (c6_core::TechKind::Writing, c6_core::TechKind::Pottery, 100),
+                (
+                    c6_core::TechKind::Mining,
+                    c6_core::TechKind::Mining,
+                    priority,
+                ),
+                (
+                    c6_core::TechKind::AnimalHusbandry,
+                    c6_core::TechKind::AnimalHusbandry,
+                    2,
+                ),
             ] {
                 pending.techs.push((
                     Bid {
@@ -549,7 +554,7 @@ mod tests {
             let mut world = s.world_mut(&mut context);
             let mut p = world.player_mut(me).unwrap();
             p.clear_research_reports();
-            p.complete_civic(ids.c_code_of_laws);
+            p.complete_civic(c6_core::CivicKind::CodeOfLaws);
         }
         let mut sim = Simulator::from_snapshot(s);
         let v = PlayerView::from_simulator(&sim, me).unwrap();

@@ -6,19 +6,18 @@ use crate::state::{
     reports::GovernmentEvent::*,
 };
 use crate::{Command, GameEvent, ProgressionOrder, Simulator};
+use c6_core::{PolicyKind, UnitKind};
 use c6_rules::{Era, PolicySlotKind::Wildcard};
 
 const OWNER: PlayerId = PlayerId::new(0);
 const OTHER: PlayerId = PlayerId::new(1);
 
 fn fixture(turn: u32) -> GameState {
-    let (_, i) = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for (owner, center) in [(OWNER, 3733), (OTHER, 2482)] {
         lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -50,8 +49,8 @@ fn gotm_218_policy_occurrences_follow_command_order() {
         std::fs::File::open(std::env::var("C6_GOTM_218_ACTIONS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
-    let mut prior = i.chiefdom;
+    let r = stock_rules();
+    let mut prior = c6_core::GovernmentKind::Chiefdom;
     let mut total = 0;
     // Independent turn controls. Supply only the prerequisites for the
     // reported additions, without inferring omitted cards or removals.
@@ -130,10 +129,10 @@ fn gotm_218_policy_occurrences_follow_command_order() {
         assert_eq!(reported, cards, "T{turn}");
         total += reported.len();
         if turn == 39 {
-            assert_eq!(cards, [i.colonization, i.discipline]);
+            assert_eq!(cards, [PolicyKind::Colonization, PolicyKind::Discipline]);
             assert_eq!(
                 sim.state().players().get(OWNER).unwrap().active_policies,
-                [i.discipline, i.colonization]
+                [PolicyKind::Discipline, PolicyKind::Colonization]
             );
         }
     }
@@ -142,7 +141,7 @@ fn gotm_218_policy_occurrences_follow_command_order() {
 
 #[test]
 fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = fixture(92);
     let army = r
         .policies
@@ -163,8 +162,9 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     for card in [army, serfdom] {
         p.insert_civic(card.prereq_civic.unwrap());
     }
-    let price =
-        |s: &GameState| economy::actions::base_upgrade_price(r, s, OWNER, i.galley).unwrap();
+    let price = |s: &GameState| {
+        economy::actions::base_upgrade_price(r, s, OWNER, UnitKind::Galley).unwrap()
+    };
     let full = price(&s);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
@@ -227,20 +227,20 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
 
 #[test]
 fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = fixture(57);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(OWNER).unwrap();
     let ilkum = r.policies.iter().find(|c| c.key == "ilkum").unwrap();
     p.insert_civic(ilkum.prereq_civic.unwrap());
-    p.insert_civic(i.c_code_of_laws);
+    p.insert_civic(c6_core::CivicKind::CodeOfLaws);
     let card = |slot, policy| PolicyPlacement {
         position: PolicyPosition { slot, index: 0 },
         policy,
     };
     let economic = card(c6_rules::PolicySlotKind::Economic, ilkum.kind);
-    let military = card(c6_rules::PolicySlotKind::Military, i.discipline);
+    let military = card(c6_rules::PolicySlotKind::Military, PolicyKind::Discipline);
     p.restore_policy_slots(&[military, economic]);
     p.set_gold(100000);
     p.set_policy_unlocked_this_turn(false);
@@ -264,16 +264,16 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
         events,
         [
             PolicyCleared(ilkum.kind),
-            PolicyCleared(i.discipline),
+            PolicyCleared(PolicyKind::Discipline),
             PolicyEnacted(ilkum.kind),
-            PolicyEnacted(i.discipline),
+            PolicyEnacted(PolicyKind::Discipline),
             PoliciesChanged
         ]
     );
     let p = sim.state().players().get(OWNER).unwrap();
     assert!(p.has_policy_effects(ilkum.kind));
     assert_eq!(p.gold, 100000 - price);
-    assert_eq!(p.unit_production_rounding_q8(i.builder), 0);
+    assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), 0);
     assert!(sim.execute(OWNER, command.clone()).is_err());
     let mut s = sim.snapshot();
     s.world_mut(&mut context).set_turn(58);
@@ -284,7 +284,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
             .players()
             .get(OWNER)
             .unwrap()
-            .unit_production_rounding_q8(i.builder),
+            .unit_production_rounding_q8(UnitKind::Builder),
         -1
     );
 }

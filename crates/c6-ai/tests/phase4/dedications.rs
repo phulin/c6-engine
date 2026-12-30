@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind, WonderKind};
 use c6_rules::{
     Age,
     Dedication::{self, *},
@@ -103,24 +104,32 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 #[test]
 fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         dedicate(w, Age::Normal, &[FreeInquiry]);
-        complete(w, city, ProductionItem::Building(ids.library));
+        complete(w, city, ProductionItem::Building(BuildingKind::Library));
         assert_eq!(score(w), 1);
-        w.pillage_building(city, ids.library);
-        complete(w, city, ProductionItem::RepairBuilding(ids.library));
+        w.pillage_building(city, BuildingKind::Library);
+        complete(
+            w,
+            city,
+            ProductionItem::RepairBuilding(BuildingKind::Library),
+        );
         assert_eq!(score(w), 1);
         dedicate(w, Age::Dark, &[PenBrushAndVoice]);
-        complete(w, city, ProductionItem::Building(ids.monument));
+        complete(w, city, ProductionItem::Building(BuildingKind::Monument));
         assert_eq!(score(w), 1);
-        complete(w, city, ProductionItem::Building(ids.amphitheater));
+        complete(
+            w,
+            city,
+            ProductionItem::Building(BuildingKind::Amphitheater),
+        );
         assert_eq!(score(w), 2);
         dedicate(w, Age::Dark, &[HeartbeatOfSteam]);
-        complete(w, city, ProductionItem::Building(ids.workshop));
+        complete(w, city, ProductionItem::Building(BuildingKind::Workshop));
         assert_eq!(score(w), 2);
-        complete(w, city, ProductionItem::Building(ids.factory));
+        complete(w, city, ProductionItem::Building(BuildingKind::Factory));
         assert_eq!(score(w), 3);
         dedicate(w, Age::Normal, &[SkyAndStars]);
         let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
@@ -168,18 +177,17 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
 
 #[test]
 fn golden_quests_require_the_georgian_trait() {
-    let (_, ids) = stock_rules();
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
                 w.player_mut(A).unwrap().set_leader(leader);
                 dedicate(w, age, &[FreeInquiry]);
-                assert!(!progression::boost_tech(w, A, ids.mining));
-                assert!(progression::boost_tech(w, A, ids.archery));
-                assert!(!progression::boost_tech(w, A, ids.archery));
+                assert!(!progression::boost_tech(w, A, TechKind::Mining));
+                assert!(progression::boost_tech(w, A, TechKind::Archery));
+                assert!(!progression::boost_tech(w, A, TechKind::Archery));
                 assert_eq!(score(w), u32::from(!age.is_golden() || leader.is_some()));
                 assert_eq!(
-                    w.state().players().get(A).unwrap().tech_progress[ids.archery.index()],
+                    w.state().players().get(A).unwrap().tech_progress[TechKind::Archery.index()],
                     if age.is_golden() { 2400 } else { 1900 }
                 );
             });
@@ -189,26 +197,28 @@ fn golden_quests_require_the_georgian_trait() {
 
 #[test]
 fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requirement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
         w.player_mut(A).unwrap().set_faith(30000);
         dedicate(w, Age::Golden, &[Monumentality]);
-        assert!(economy::faith_purchase_cost_hundredths(r, w.state(), city, ids.settler).is_err());
+        assert!(
+            economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler).is_err()
+        );
         w.edit_city(city, |c| c.population = 2);
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(city, ids.settler), Some(11000));
-    assert_eq!(view.faith_unit_cost(city, ids.builder), Some(7000));
-    assert_eq!(view.faith_unit_cost(city, ids.warrior), None);
+    assert_eq!(view.faith_unit_cost(city, UnitKind::Settler), Some(11000));
+    assert_eq!(view.faith_unit_cost(city, UnitKind::Builder), Some(7000));
+    assert_eq!(view.faith_unit_cost(city, UnitKind::Warrior), None);
     assert_eq!(
         economy::gold_purchase_cost_hundredths(
             r,
             sim.state(),
             city,
-            ProductionItem::Unit(ids.builder)
+            ProductionItem::Unit(UnitKind::Builder)
         ),
         Some(14000)
     );
@@ -216,7 +226,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
         A,
         Command::City(CityOrder::PurchaseFaith {
             city,
-            unit: ids.builder,
+            unit: UnitKind::Builder,
         }),
     )
     .unwrap();
@@ -230,7 +240,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
 
 #[test]
 fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         w.set_river(plot(3), c6_core::Direction::East);
@@ -238,7 +248,7 @@ fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
             w,
             city,
             ProductionItem::District {
-                kind: ids.commercial_hub,
+                kind: DistrictKind::CommercialHub,
                 plot: plot(3),
             },
         );
@@ -257,7 +267,7 @@ fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
 
 #[test]
 fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, A, 10);
@@ -267,15 +277,15 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
             id: c6_core::ReligionId::NONE,
             holy_city: founder_city,
             founder: B,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
         w.edit_city(city, |c| c.add_religion_pressure(faith, 500));
         dedicate(w, Age::Heroic, &[ExodusOfTheEvangelists]);
         let inq = r.units.iter().find(|d| d.key == "inquisitor").unwrap().kind;
-        for (x, kind) in [(3, ids.missionary), (4, ids.apostle), (5, inq)] {
+        for (x, kind) in [(3, UnitKind::Missionary), (4, UnitKind::Apostle), (5, inq)] {
             complete(w, city, ProductionItem::Unit(kind));
             let uid = *w.state().players().get(A).unwrap().units.last().unwrap();
             assert_eq!(w.state().units().get(uid).unwrap().religion, Some(faith));
@@ -286,7 +296,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
                 MovementPoints::from_whole(6)
             );
         }
-        progression::great_people::settle_great_people(ids, w, A);
+        progression::great_people::settle_great_people(w, A);
         assert_eq!(
             w.state().players().get(A).unwrap().gp_points
                 [c6_rules::GreatPersonClass::Prophet as usize],
@@ -297,7 +307,6 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
 
 #[test]
 fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
-    let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -311,7 +320,7 @@ fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
     let mut w = state.world_mut(&mut context);
     assert_eq!(score(&w), 9); // Two quest events and first discovery of the wonder.
     w.set_continent(plot(10), 2);
-    spawn(&mut w, A, ids.scout, 10);
+    spawn(&mut w, A, UnitKind::Scout, 10);
     for _ in 0..2 {
         c6_sim::visibility::refresh_all(&mut w);
         assert_eq!(score(&w), 16); // Another quest event plus world-first continent discovery.
@@ -320,7 +329,7 @@ fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
 
 #[test]
 fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for era in [Information, Future] {
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -357,7 +366,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        for (resource, x) in [(ids.uranium, 1), (ids.aluminum, 3)] {
+        for (resource, x) in [(ResourceKind::Uranium, 1), (ResourceKind::Aluminum, 3)] {
             let def = r.resource(resource);
             w.player_mut(A)
                 .unwrap()
@@ -368,14 +377,14 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         economy::collect_strategic_resources(&mut w, A);
         let stock = &w.state().players().get(A).unwrap().strategic_stock;
         assert_eq!(
-            stock[ids.uranium.index()],
-            r.resource(ids.uranium).extraction + 4
+            stock[ResourceKind::Uranium.index()],
+            r.resource(ResourceKind::Uranium).extraction + 4
         );
         assert_eq!(
-            stock[ids.aluminum.index()],
-            r.resource(ids.aluminum).extraction + 2
+            stock[ResourceKind::Aluminum.index()],
+            r.resource(ResourceKind::Aluminum).extraction + 2
         );
-        let fighter = spawn(&mut w, A, ids.fighter, 2);
+        let fighter = spawn(&mut w, A, UnitKind::Fighter, 2);
         assert_eq!(
             c6_sim::modifiers::unit_bonus(
                 r,
@@ -390,7 +399,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
 
 #[test]
 fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for (x, continent) in [(2, 1), (9, 1), (17, 2)] {
             w.set_continent(plot(x), continent);
@@ -412,8 +421,8 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
                 loyalty
             );
         }
-        let galley = spawn(w, A, ids.galley, 4);
-        let land = spawn(w, A, ids.warrior, 5);
+        let galley = spawn(w, A, UnitKind::Galley, 4);
+        let land = spawn(w, A, UnitKind::Warrior, 5);
         w.edit_unit(land, |u| u.embarked = true);
         for unit in [galley, land] {
             let boosted = c6_sim::movement::max_movement(r, w.state(), unit);
@@ -429,10 +438,10 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
 
 #[test]
 fn wonder_tourism_requires_governor_park_tourism_does_not() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
-        w.complete_wonder(ids.pyramids, city, plot(3));
+        w.complete_wonder(WonderKind::Pyramids, city, plot(3));
         let tourism =
             |w: &WorldMut<'_>| progression::culture::player_tourism_per_turn(r, w.state(), A);
         let base = tourism(w);
@@ -461,7 +470,7 @@ fn wonder_tourism_requires_governor_park_tourism_does_not() {
 
 #[test]
 fn combat_quests_count_formation_and_attacking_robot() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     use c6_rules::MilitaryFormation::*;
     for (choice, formation, points) in [
         // Defeating a larger formation also earns one historic moment.
@@ -475,7 +484,7 @@ fn combat_quests_count_formation_and_attacking_robot() {
             found(w, B, 14);
             w.set_war(A, B, true);
             dedicate(w, Age::Dark, &[choice]);
-            let target = spawn(w, B, ids.warrior, 6);
+            let target = spawn(w, B, UnitKind::Warrior, 6);
             w.edit_unit(target, |u| {
                 u.hp = 1;
                 u.formation = formation;
@@ -517,7 +526,7 @@ fn combat_quests_count_formation_and_attacking_robot() {
 
 #[test]
 fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         w.set_terrain(plot(4), Terrain::Mountain, false);
@@ -525,7 +534,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
             w,
             city,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(3),
             },
         );
@@ -534,7 +543,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
         let after = economy::city_yields(r, w.state(), city);
         assert_eq!(after.production - before.production, 100);
         let mut ctx = c6_sim::modifiers::EvalContext::for_city(A, city);
-        for (kind, pct) in [(ids.warrior, 15), (ids.builder, 0)] {
+        for (kind, pct) in [(UnitKind::Warrior, 15), (UnitKind::Builder, 0)] {
             ctx.unit.target = Some(kind);
             assert_eq!(
                 c6_sim::modifiers::sum_i32(
@@ -625,18 +634,18 @@ fn shared_alliance_sight_awards_a_new_continent_once() {
 
 #[test]
 fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let strike = |age| {
         let (mut sim, plane) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 17);
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
-            if let Some(resource) = r.unit(ids.bomber).prereq_resource {
+            if let Some(resource) = r.unit(UnitKind::Bomber).prereq_resource {
                 w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 50;
             }
-            complete(w, city, ProductionItem::Unit(ids.bomber));
-            spawn(w, B, ids.infantry, 6);
+            complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
+            spawn(w, B, UnitKind::Infantry, 6);
             w.set_war(A, B, true);
             w.state().flights()[0].unit
         });
@@ -658,8 +667,8 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
 
 #[test]
 fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
-    let (r, ids) = stock_rules();
-    let fish = ids.fish;
+    let r = stock_rules();
+    let fish = ResourceKind::Fish;
     let shore = plot(6);
     let sea = plot(7);
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -672,7 +681,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
             w,
             city,
             ProductionItem::District {
-                kind: ids.harbor,
+                kind: DistrictKind::Harbor,
                 plot: shore,
             },
         );
@@ -690,7 +699,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
         let restored: GameState = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(s, &restored);
         let rt = SimRuntime::rebuild(&restored);
-        let view = PlayerView::new(c6_sim::World::from_parts(r, &restored, &rt), ids, A).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, &restored, &rt), A).unwrap();
         assert_eq!(view.remembered_plot(sea).is_some(), surveyed);
         let m = restored.players().get(A).unwrap().remembered[sea.index()];
         if surveyed {
@@ -699,18 +708,20 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
                 if amount == 100 {
                     fish
                 } else {
-                    c6_core::ResourceKind::NONE
+                    ResourceKind::NONE
                 }
             );
         } else {
             assert_eq!(m.owner_slot, c6_sim::state::RememberedPlot::NONE_OWNER);
-            assert_eq!(m.resource, c6_core::ResourceKind::NONE);
+            assert_eq!(m.resource, ResourceKind::NONE);
             assert_eq!(m.improvement, c6_core::ImprovementKind::NONE);
-            assert_eq!(m.district_kind, c6_core::DistrictKind::NONE);
-            assert_eq!(m.wonder, c6_core::WonderKind::NONE);
+            assert_eq!(m.district_kind, DistrictKind::NONE);
+            assert_eq!(m.wonder, WonderKind::NONE);
         }
         assert_eq!(
-            view.district_site_yields(ids.harbor, shore).unwrap().gold,
+            view.district_site_yields(DistrictKind::Harbor, shore)
+                .unwrap()
+                .gold,
             amount
         );
         let district = restored.board().district(shore).unwrap();
@@ -733,6 +744,6 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     check(&s, 100, true);
     // Resource removal updates the surveyed resource layer even in fog.
     s.world_mut(&mut context)
-        .set_resource(sea, c6_core::ResourceKind::NONE);
+        .set_resource(sea, ResourceKind::NONE);
     check(&s, 0, true);
 }

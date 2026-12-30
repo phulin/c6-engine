@@ -1,33 +1,36 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{GreatPersonClass, Leader};
 use c6_sim::state::ProductionItem::{self, Building, District};
 
 fn eagle() -> UnitKind {
-    let (r, ids) = stock_rules();
-    r.leader(Some(Leader::Montezuma)).unwrap().unit(ids.warrior)
+    let r = stock_rules();
+    r.leader(Some(Leader::Montezuma))
+        .unwrap()
+        .unit(UnitKind::Warrior)
 }
 fn aztec(w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(Leader::Montezuma));
     p.unique_units_mut().insert(eagle().index());
     p.unique_buildings_mut().insert(
         r.leader(Some(Leader::Montezuma))
             .unwrap()
-            .building(ids.arena)
+            .building(BuildingKind::Arena)
             .index(),
     );
 }
 
 #[test]
 fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = eagle();
     assert_eq!(k.index(), 128);
     assert_eq!(
         (r.unit(k).cost, r.unit(k).melee, r.unit(k).upgrade_to),
-        (65, 28, Some(ids.swordsman))
+        (65, 28, Some(UnitKind::Swordsman))
     );
     let mut sim = Simulator::new_stock_with_leaders(Default::default(), &[Leader::Montezuma])
         .with_runtime_verification(true);
@@ -47,11 +50,11 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         .unwrap()
         .producible_items(city);
     assert!(items.contains(&ProductionItem::Unit(k)));
-    assert!(!items.contains(&ProductionItem::Unit(ids.warrior)));
+    assert!(!items.contains(&ProductionItem::Unit(UnitKind::Warrior)));
     let b = r
         .leader(Some(Leader::Montezuma))
         .unwrap()
-        .building(ids.arena);
+        .building(BuildingKind::Arena);
     let def = r.building(b);
     assert_eq!(
         (
@@ -75,7 +78,7 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
             w,
             city,
             District {
-                kind: ids.entertainment_complex,
+                kind: DistrictKind::EntertainmentComplex,
                 plot: plot(4),
             },
         );
@@ -84,18 +87,17 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .producible_items(city);
-    assert!(items.contains(&Building(b)) && !items.contains(&Building(ids.arena)));
+    assert!(items.contains(&Building(b)) && !items.contains(&Building(BuildingKind::Arena)));
 }
 
 fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId)) {
-    let ids = stock_rules().1;
     let (mut sim, pair) = scenario(&[PlayerKind::Major; 2], |w| {
         if leader {
             aztec(w);
         }
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
         (city, spawn(w, A, kind, 4))
     });
     sim.execute(
@@ -103,7 +105,7 @@ fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId))
         Command::City(CityOrder::SetProduction {
             city: pair.0,
             item: District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         }),
@@ -118,8 +120,7 @@ fn charge(unit: UnitId) -> Command {
 
 #[test]
 fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
-    let ids = stock_rules().1;
-    let (mut sim, (city, unit)) = district_setup(true, ids.builder);
+    let (mut sim, (city, unit)) = district_setup(true, UnitKind::Builder);
     let cost = sim
         .state()
         .cities()
@@ -174,7 +175,7 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
 
 #[test]
 fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut keys: Vec<_> = r
         .districts
         .iter()
@@ -184,10 +185,10 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
     keys.sort_unstable();
     assert_eq!(keys, ["aqueduct", "bath", "canal", "dam"]);
     for (leader, k, allowed) in [
-        (false, ids.builder, false),
-        (false, ids.military_engineer, false),
-        (true, ids.military_engineer, true),
-        (true, ids.great_engineer, false),
+        (false, UnitKind::Builder, false),
+        (false, UnitKind::MilitaryEngineer, false),
+        (true, UnitKind::MilitaryEngineer, true),
+        (true, UnitKind::GreatEngineer, false),
     ] {
         let (mut sim, (city, unit)) = district_setup(leader, k);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -197,7 +198,7 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
             A,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: Building(ids.monument),
+                item: Building(BuildingKind::Monument),
             }),
         )
         .unwrap();
@@ -207,15 +208,13 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
 
 #[test]
 fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants() {
-    let ids = stock_rules().1;
     for (roll, captured, pyramids) in [(69, true, false), (70, false, false), (69, true, true)] {
         let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
             aztec(w);
             let city = found(w, A, 2);
             if pyramids {
-                w.complete_wonder(ids.pyramids, city, plot(3));
+                w.complete_wonder(c6_core::WonderKind::Pyramids, city, plot(3));
                 let card = stock_rules()
-                    .0
                     .policies
                     .iter()
                     .find(|p| p.key == "serfdom")
@@ -226,7 +225,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
             found(w, B, 18);
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
-            let b = spawn(w, B, ids.warrior, 8);
+            let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(b, |u| {
                 u.hp = 1;
                 u.xp = 35;
@@ -249,7 +248,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
         assert_eq!(s.rng().gameplay, rng);
         assert_eq!(s.units().get(a).unwrap().plot, plot(8));
         assert!(s.units().get(b).is_none());
-        let builder = s.units().iter().find(|(_, u)| u.kind == ids.builder);
+        let builder = s.units().iter().find(|(_, u)| u.kind == UnitKind::Builder);
         assert_eq!(builder.is_some(), captured);
         if let Some((id, u)) = builder {
             assert_ne!(id, b);
@@ -266,7 +265,6 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
 
 #[test]
 fn barbarians_and_attacker_escorts_do_not_draw_for_combat_capture() {
-    let ids = stock_rules().1;
     for kind in [PlayerKind::Barbarian, PlayerKind::Major] {
         let (mut sim, a) = scenario(&[PlayerKind::Major, kind], |w| {
             aztec(w);
@@ -275,10 +273,10 @@ fn barbarians_and_attacker_escorts_do_not_draw_for_combat_capture() {
             let a = spawn(w, A, eagle(), 7);
             if kind == PlayerKind::Major {
                 found(w, B, 18);
-                let escort = spawn(w, A, ids.builder, 7);
+                let escort = spawn(w, A, UnitKind::Builder, 7);
                 w.link_escort(a, escort);
             }
-            let b = spawn(w, B, ids.warrior, 8);
+            let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(b, |u| u.hp = 1);
             a
         });
@@ -298,18 +296,17 @@ fn barbarians_and_attacker_escorts_do_not_draw_for_combat_capture() {
 
 #[test]
 fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
-    let (_, ids) = stock_rules();
     let (sim, (attacker, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         aztec(w);
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
         let mut p = w.player_mut(A).unwrap();
-        *p.free_luxuries_mut() = vec![(ids.silk, 2), (ids.wine, 1)];
+        *p.free_luxuries_mut() = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
         drop(p);
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
-        (spawn(w, A, eagle(), 7), spawn(w, B, ids.warrior, 8))
+        (spawn(w, A, eagle(), 7), spawn(w, B, UnitKind::Warrior, 8))
     });
     let s = sim.state();
     let cities = &s.players().get(A).unwrap().cities;
@@ -332,16 +329,15 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
 
 #[test]
 fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
-    let ids = stock_rules().1;
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
         w.set_terrain(plot(5), Terrain::Mountain, false);
-        w.player_mut(A).unwrap().insert_tech(ids.engineering);
-        (city, spawn(w, A, ids.military_engineer, 4))
+        w.player_mut(A).unwrap().insert_tech(TechKind::Engineering);
+        (city, spawn(w, A, UnitKind::MilitaryEngineer, 4))
     });
     let item = District {
-        kind: ids.aqueduct,
+        kind: DistrictKind::Aqueduct,
         plot: plot(4),
     };
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -364,14 +360,13 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
 #[test]
 fn exported_and_imported_luxuries_do_not_count_as_owned() {
     use c6_sim::state::diplomacy::{Deal, Payment, Terms};
-    let (_, ids) = stock_rules();
     let (sim, attacker) = scenario(&[PlayerKind::Major; 3], |w| {
         aztec(w);
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.silk, 1)];
-        *w.player_mut(C).unwrap().free_luxuries_mut() = vec![(ids.wine, 1)];
+        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ResourceKind::Silk, 1)];
+        *w.player_mut(C).unwrap().free_luxuries_mut() = vec![(ResourceKind::Wine, 1)];
         let payment = |k| Payment {
             resources: vec![(k, 1)],
             ..Default::default()
@@ -383,14 +378,14 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
             active: true,
             expires: 31,
             terms: Terms {
-                give: payment(ids.silk),
-                request: payment(ids.wine),
+                give: payment(ResourceKind::Silk),
+                request: payment(ResourceKind::Wine),
                 ..Default::default()
             },
         });
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
-        spawn(w, B, ids.warrior, 8);
+        spawn(w, B, UnitKind::Warrior, 8);
         spawn(w, A, eagle(), 7)
     });
     assert_eq!(
@@ -413,15 +408,14 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
 #[test]
 fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.silk, 2)];
+        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ResourceKind::Silk, 2)];
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
-                target: Target::Luxury(ids.silk),
+                target: Target::Luxury(ResourceKind::Silk),
                 support: true,
             })
         });
@@ -464,7 +458,7 @@ fn self_play_purchase_uses_the_legal_starting_replacement() {
 
 #[test]
 fn eagle_conversion_copies_only_positive_build_charges() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (key, left, expected) in [
         ("maori_toa", 1, 1),
         ("maori_toa", 0, 3),
@@ -493,7 +487,7 @@ fn eagle_conversion_copies_only_positive_build_charges() {
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.kind == i.builder)
+            .find(|(_, u)| u.kind == UnitKind::Builder)
             .unwrap();
         assert_eq!(builder.charges, expected);
     }

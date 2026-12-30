@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Leader, MilitaryFormation, training::Training};
 use c6_sim::state::{air::Base, game::Waypoint};
 use c6_sim::{combat::air::Order, diplomacy};
@@ -24,7 +25,7 @@ fn setup<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simulato
 
 #[test]
 fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicative_discounts() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, import) = setup(|w, home, _| {
         let ministry = r
             .buildings
@@ -34,10 +35,10 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
             .kind;
         w.add_city_building(home, ministry);
         w.player_mut(A).unwrap().set_leader(Some(Leader::Gilgamesh));
-        let veteran = spawn(w, C, i.warrior, 12);
+        let veteran = spawn(w, C, UnitKind::Warrior, 12);
         w.edit_unit(veteran, |u| u.formation = MilitaryFormation::Army);
-        spawn(w, C, i.battering_ram, 11);
-        let import = spawn(w, C, i.archer, 10);
+        spawn(w, C, UnitKind::BatteringRam, 11);
+        let import = spawn(w, C, UnitKind::Archer, 10);
         w.record_capture(import, B);
         w.player_mut(A).unwrap().set_gold(2600);
         import
@@ -69,15 +70,15 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
         s.units().get(army[0]).unwrap().formation,
         MilitaryFormation::Army
     );
-    assert_eq!(s.units().get(army[1]).unwrap().kind, i.battering_ram);
+    assert_eq!(s.units().get(army[1]).unwrap().kind, UnitKind::BatteringRam);
 }
 
 #[test]
 fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_after_reload() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (old, builder)) = setup(|w, _, _| {
-        let old = spawn(w, C, i.warrior, 12);
-        let builder = spawn(w, C, i.builder, 12);
+        let old = spawn(w, C, UnitKind::Warrior, 12);
+        let builder = spawn(w, C, UnitKind::Builder, 12);
         w.link_escort(old, builder);
         w.edit_unit(old, |u| {
             u.hp = 48;
@@ -86,7 +87,7 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
             u.promotions.insert(
                 r.promotions
                     .iter()
-                    .find(|p| p.unit_class == r.unit(i.warrior).class)
+                    .find(|p| p.unit_class == r.unit(UnitKind::Warrior).class)
                     .unwrap()
                     .kind
                     .index(),
@@ -145,8 +146,8 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
     w.set_turn(turn + 29);
     levy::settle(&mut w);
     assert!(w.state().diplomacy().is_levied(new));
-    let late = spawn(&mut w, C, i.archer, 14);
-    let escort = spawn(&mut w, A, i.builder, 12);
+    let late = spawn(&mut w, C, UnitKind::Archer, 14);
+    let escort = spawn(&mut w, A, UnitKind::Builder, 12);
     w.link_escort(new, escort);
     diplomacy::settle_influence(&mut w, C);
     let s = w.state();
@@ -160,11 +161,10 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
 
 #[test]
 fn carrier_kill_removes_cargo_before_later_handoffs_and_recall_removes_new_cargo() {
-    let i = stock_rules().1;
     let (mut sim, (carrier, plane)) = setup(|w, _, _| {
         w.set_terrain(plot(12), Terrain::Coast, false);
-        let carrier = spawn(w, C, i.aircraft_carrier, 12);
-        let plane = spawn(w, C, i.fighter, 12);
+        let carrier = spawn(w, C, UnitKind::AircraftCarrier, 12);
+        let plane = spawn(w, C, UnitKind::Fighter, 12);
         w.base_aircraft(plane, Base::Carrier(carrier));
         w.patrol(plane, Some(plot(10)));
         (carrier, plane)
@@ -177,7 +177,7 @@ fn carrier_kill_removes_cargo_before_later_handoffs_and_recall_removes_new_cargo
     assert_eq!(borrowed.len(), 1);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let next = spawn(&mut w, A, i.fighter, 12);
+    let next = spawn(&mut w, A, UnitKind::Fighter, 12);
     w.base_aircraft(next, Base::Carrier(borrowed[0]));
     w.set_war(A, C, true);
     levy::settle(&mut w);
@@ -185,16 +185,18 @@ fn carrier_kill_removes_cargo_before_later_handoffs_and_recall_removes_new_cargo
     assert!(s.units().get(next).is_none() && s.units().get(borrowed[0]).is_none());
     assert!(s.flights().is_empty());
     let returned = s.players().get(C).unwrap().units[0];
-    assert_eq!(s.units().get(returned).unwrap().kind, i.aircraft_carrier);
+    assert_eq!(
+        s.units().get(returned).unwrap().kind,
+        UnitKind::AircraftCarrier
+    );
 }
 
 #[test]
 fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
-    let i = stock_rules().1;
     let (mut sim, (home, plane)) = setup(|w, home, _| {
         w.set_terrain(plot(12), Terrain::Coast, false);
-        let plane = spawn(w, C, i.fighter, 12);
-        let carrier = spawn(w, C, i.aircraft_carrier, 12);
+        let plane = spawn(w, C, UnitKind::Fighter, 12);
+        let carrier = spawn(w, C, UnitKind::AircraftCarrier, 12);
         w.base_aircraft(plane, Base::Carrier(carrier));
         w.patrol(plane, Some(plot(10)));
         (home, plane)
@@ -226,10 +228,9 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
 
 #[test]
 fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
-    let (_, i) = stock_rules();
     let (mut sim, old) = setup(|w, _, _| {
         w.set_terrain(plot(4), Terrain::Coast, false);
-        let old = spawn(w, C, i.warrior, 4);
+        let old = spawn(w, C, UnitKind::Warrior, 4);
         w.edit_unit(old, |u| u.embarked = true);
         old
     });
@@ -252,11 +253,10 @@ fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
 #[test]
 fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
     use c6_ai::NpcDriver;
-    let ids = stock_rules().1;
     let (mut sim, old) = setup(|w, _, _| {
         w.set_active_player(C);
-        spawn(w, C, ids.warrior, 13);
-        spawn(w, C, ids.archer, 9)
+        spawn(w, C, UnitKind::Warrior, 13);
+        spawn(w, C, UnitKind::Archer, 9)
     });
     let mut ai = NpcDriver::new();
     let first = npc_order(&sim, &mut ai);
@@ -282,12 +282,12 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
         .units
         .iter()
         .copied()
-        .find(|id| w.state().units().get(*id).unwrap().kind == ids.archer)
+        .find(|id| w.state().units().get(*id).unwrap().kind == UnitKind::Archer)
         .unwrap();
     assert_ne!(old, returned);
     w.set_active_player(C);
     w.set_war(A, C, true);
-    let target = spawn(&mut w, A, ids.warrior, 7);
+    let target = spawn(&mut w, A, UnitKind::Warrior, 7);
     w.edit_unit(target, |u| u.hp = 1);
     // Isolate ownership from the normal post-levy exhaustion.
     w.edit_unit(returned, |u| {
@@ -315,12 +315,12 @@ fn give_back() -> Command {
 
 #[test]
 fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_escorts() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = setup(|w, _, _| {
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.iron_working);
-        p.strategic_stock_mut()[i.iron.index()] = 20;
-        let old = spawn(w, C, i.warrior, 13);
+        p.insert_tech(c6_core::TechKind::IronWorking);
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
+        let old = spawn(w, C, UnitKind::Warrior, 13);
         w.edit_unit(old, |u| {
             u.hp = 72;
             u.level = 1;
@@ -329,7 +329,8 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
                 r.promotions
                     .iter()
                     .find(|p| {
-                        p.unit_class == r.unit(i.warrior).promotion_class && p.parents.is_empty()
+                        p.unit_class == r.unit(UnitKind::Warrior).promotion_class
+                            && p.parents.is_empty()
                     })
                     .unwrap()
                     .kind
@@ -351,7 +352,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
         .unwrap();
     let upgraded = sim.state().diplomacy().levies()[0].units[0];
     let veteran = *sim.state().units().get(upgraded).unwrap();
-    assert_eq!(veteran.kind, i.swordsman);
+    assert_eq!(veteran.kind, UnitKind::Swordsman);
     sim.execute(
         A,
         Command::Movement(MovementOrder::FortifyUnit { unit: upgraded }),
@@ -364,9 +365,9 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let escort = spawn(&mut w, A, i.builder, 13);
+    let escort = spawn(&mut w, A, UnitKind::Builder, 13);
     w.link_escort(upgraded, escort);
-    let late = spawn(&mut w, C, i.archer, 12);
+    let late = spawn(&mut w, C, UnitKind::Archer, 12);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, give_back()).unwrap();
     let s = sim.state();
@@ -377,30 +378,29 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     let u = s.units().get(returned).unwrap();
     assert_eq!(
         (u.kind, u.hp, u.level, u.xp, u.promotions),
-        (i.swordsman, 72, 1, 24, veteran.promotions)
+        (UnitKind::Swordsman, 72, 1, 24, veteran.promotions)
     );
     assert_eq!(u.standing_order, StandingOrder::None);
     assert!(u.movement.is_zero() && u.acted_this_turn && u.escort.is_none());
     assert_eq!(s.captured_from(returned), None);
-    let first_price = r.unit(i.warrior).cost;
+    let first_price = r.unit(UnitKind::Warrior).cost;
     assert_eq!(s.players().get(A).unwrap().gold_spent_levying, first_price);
     assert_eq!(
         PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
-        Some(i64::from(r.unit(i.swordsman).cost + r.unit(i.archer).cost) * 100)
+        Some(i64::from(r.unit(UnitKind::Swordsman).cost + r.unit(UnitKind::Archer).cost) * 100)
     );
     sim.execute(A, borrow()).unwrap();
     assert_eq!(sim.state().diplomacy().levies()[0].units.len(), 2);
     assert_eq!(
         sim.state().players().get(A).unwrap().gold_spent_levying,
-        first_price + r.unit(i.swordsman).cost + r.unit(i.archer).cost
+        first_price + r.unit(UnitKind::Swordsman).cost + r.unit(UnitKind::Archer).cost
     );
 }
 
 #[test]
 fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements() {
-    let i = stock_rules().1;
     let (mut sim, ()) = setup(|w, _, _| {
-        spawn(w, C, i.warrior, 12);
+        spawn(w, C, UnitKind::Warrior, 12);
     });
     sim.execute(A, borrow()).unwrap();
     let lost = sim.state().diplomacy().levies()[0].units[0];
@@ -408,7 +408,7 @@ fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.delay_unit_death(lost);
-    let fresh = spawn(&mut w, C, i.archer, 14);
+    let fresh = spawn(&mut w, C, UnitKind::Archer, 14);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert!(sim.validate(A, &borrow()).is_err());
     assert!(
@@ -428,7 +428,7 @@ fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
         w.set_met(B, C);
         w.add_envoys(B, C, 2);
         w.player_mut(B).unwrap().set_envoys_available(1);
-        spawn(w, C, stock_rules().1.warrior, 12);
+        spawn(w, C, UnitKind::Warrior, 12);
     });
     sim.execute(
         A,
@@ -460,7 +460,7 @@ fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
 #[test]
 fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags() {
     let (mut sim, ()) = setup(|w, _, _| {
-        spawn(w, C, stock_rules().1.warrior, 12);
+        spawn(w, C, UnitKind::Warrior, 12);
     });
     let subject = |city_state| Command::Diplomacy(DiplomacyOrder::ReturnLevy { city_state });
     assert!(sim.validate(A, &subject(PlayerId::NONE)).is_err());
@@ -480,7 +480,7 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(A);
-    spawn(&mut w, C, stock_rules().1.archer, 14);
+    spawn(&mut w, C, UnitKind::Archer, 14);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.levy_turns_remaining(C), None);

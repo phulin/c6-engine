@@ -1,6 +1,7 @@
 //! Bilateral clocks, including the last playable day and the following sweep.
 use super::duel_shipments::{change, check, pending, view};
 use super::*;
+use c6_core::{BeliefId, CivicKind, TechKind, UnitKind};
 use c6_rules::{Alliance, Alliance::*, Leader};
 use c6_sim::state::{
     diplomacy::{DiplomaticMission::Embassy, Payment},
@@ -42,23 +43,22 @@ fn wrap(s: &Simulator, turn: u32) -> Simulator {
 
 #[test]
 fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_items() {
-    let (_, i) = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         for (owner, x, leader) in [(A, 3, Leader::Trajan), (B, 15, Leader::QinShiHuang)] {
             found(w, owner, x);
             let mut p = w.player_mut(owner).unwrap();
             p.set_leader(Some(leader));
-            p.insert_civic(i.c_civil_service);
-            p.insert_civic(i.c_early_empire);
+            p.insert_civic(CivicKind::CivilService);
+            p.insert_civic(CivicKind::EarlyEmpire);
             p.set_gold(10000);
         }
         w.player_mut(A)
             .unwrap()
-            .insert_civic(i.c_diplomatic_service);
-        w.player_mut(B).unwrap().insert_tech(i.sailing);
+            .insert_civic(CivicKind::DiplomaticService);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Sailing);
         w.set_met(A, B);
         w.set_alliance_points(A, B, 316);
-        spawn(w, A, i.warrior, 14)
+        spawn(w, A, UnitKind::Warrior, 14)
     });
     sim.execute(
         A,
@@ -106,8 +106,8 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     );
     assert_eq!(v.iter_deals().count(), 1);
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(14));
-    assert!(v.player().tech_boosts.contains(i.chemistry.index()));
-    assert!(v.player().tech_boosts.contains(i.sailing.index()));
+    assert!(v.player().tech_boosts.contains(TechKind::Chemistry.index()));
+    assert!(v.player().tech_boosts.contains(TechKind::Sailing.index()));
     assert_eq!(
         v.diplomatic_sources(B)
             .unwrap()
@@ -168,7 +168,6 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
 
 #[test]
 fn all_pairs_level_before_research_even_when_research_was_signed_first() {
-    let (_, i) = stock_rules();
     for reverse in [true, false] {
         scenario(&[PlayerKind::Major; 3], |w| {
             for (owner, x) in [(A, 2), (B, 10), (C, 18)] {
@@ -191,7 +190,7 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
                         .get(id)
                         .unwrap()
                         .tech_boosts
-                        .contains(i.chemistry.index())
+                        .contains(TechKind::Chemistry.index())
                 );
             }
             w.set_turn(32);
@@ -215,7 +214,7 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
 
 #[test]
 fn common_enemy_strength_only_applies_against_major_and_minor_units() {
-    let (rules, i) = stock_rules();
+    let rules = stock_rules();
     use PlayerKind::*;
     for kind in [Major, CityState, Barbarian, FreeCities] {
         scenario(&[Major, Major, kind], |w| {
@@ -223,8 +222,8 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
             found(w, B, 12);
             super::super::pacts::agreement(w, A, B, Some(Military));
             let city = found(w, C, 20);
-            let ours = spawn(w, A, i.warrior, 18);
-            let enemy = spawn(w, C, i.warrior, 19);
+            let ours = spawn(w, A, UnitKind::Warrior, 18);
+            let enemy = spawn(w, C, UnitKind::Warrior, 19);
             w.set_war(A, C, true);
             w.set_war(B, C, true);
             let read = |s: &GameState| {
@@ -269,7 +268,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
     let to = base.state().cities().get(b).unwrap().plot;
     let mut route = None;
     let base = change(&base, A, |w| {
-        let trader = spawn_at(w, A, stock_rules().1.trader, from);
+        let trader = spawn_at(w, A, UnitKind::Trader, from);
         route = Some(w.add_trade_route(TradeRoute {
             origin: a,
             destination: b,
@@ -332,7 +331,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
 fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
     use c6_core::ReligionId;
     use c6_sim::{diplomacy::loyalty, progression::religion};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for kind in [Cultural, Religious] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -342,8 +341,8 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
                     id: ReligionId::NONE,
                     founder,
                     holy_city,
-                    founder_belief: ids.belief_tithe,
-                    follower_belief: ids.belief_work_ethic,
+                    founder_belief: BeliefId::Tithe,
+                    follower_belief: BeliefId::WorkEthic,
                     worship: None,
                     enhancer: None,
                 })
@@ -355,8 +354,7 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
                 (
                     loyalty::identity_pressure_q8(rules, s, s.cities().get(a).unwrap()),
                     religion::city_pressure_q8(rules, s, a, b),
-                    economy::treasury::income_with_production(rules, ids, s, A, |_, _, _, _| {})
-                        .faith,
+                    economy::treasury::income_with_production(rules, s, A, |_, _, _, _| {}).faith,
                 )
             };
             let base = read(w.state());

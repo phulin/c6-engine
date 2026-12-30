@@ -2,10 +2,11 @@
 use super::*;
 use crate::state::MomentKey;
 use crate::{SimRuntime, economy::trade, progression::great_people as gp};
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{DistrictRole, great_people::individuals};
 
 fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> UnitId {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let (person, def) = individuals().find(|(_, d)| d.key == name).unwrap();
     gp::initialize(w);
     w.edit_great_people(|g| {
@@ -27,7 +28,7 @@ fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> Unit
 }
 
 fn add_seat(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -37,14 +38,14 @@ fn add_seat(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ))
 }
 
 #[test]
 fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     use crate::state::intelligence::{Contact, Gossip, Occurrence};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -54,7 +55,7 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Taruga));
     let plot = PlotId::new(36);
-    crate::lifecycle::apply_found_city(i, &mut w, minor, UnitId::NONE, plot, String::new());
+    crate::lifecycle::apply_found_city(&mut w, minor, UnitId::NONE, plot, String::new());
     w.set_met(A, minor);
     w.set_met(rival, minor);
     w.set_met(A, rival);
@@ -79,9 +80,9 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     w.move_unit(unit, plot);
     let rt = SimRuntime::rebuild(w.state());
     let stock = w.state().players().get(A).unwrap().envoys_available;
-    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
+    gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(i, &mut w, A, &mut vec![]);
+        .apply(&mut w, A, &mut vec![]);
     let s = w.state();
     assert_eq!(s.players().get(A).unwrap().envoys_available, stock);
     assert_eq!(s.effective_envoys(A, minor), 5);
@@ -102,7 +103,7 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
 
 #[test]
 fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (name, role, trader) in [
         ("zheng_he", DistrictRole::Harbor, true),
         ("marco_polo", DistrictRole::CommercialHub, true),
@@ -120,14 +121,14 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         }
         complete_site(&mut w, host, site, role);
         let origin = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             other,
             UnitId::NONE,
             PlotId::new(36),
             String::new(),
         );
-        let merchant = crate::world::spawn_unit(&mut w, other, i.trader, PlotId::new(36), None);
+        let merchant =
+            crate::world::spawn_unit(&mut w, other, UnitKind::Trader, PlotId::new(36), None);
         w.add_trade_route(crate::state::TradeRoute {
             origin,
             destination: host,
@@ -146,12 +147,12 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         let cap = trade::trade_capacity(r, w.state(), A);
         let rt = SimRuntime::rebuild(w.state());
         let start = w.units().slot_count();
-        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
+        gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
-            .apply(i, &mut w, A, &mut vec![]);
+            .apply(&mut w, A, &mut vec![]);
         assert_eq!(
             w.units().iter().any(|(id, u)| id.index() >= start
-                && u.kind == i.trader
+                && u.kind == UnitKind::Trader
                 && u.plot == PlotId::new(40)),
             trader
         );
@@ -167,7 +168,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -200,7 +201,6 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -242,10 +242,10 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     let completions = &record["buildings"];
     for (n, kind) in [
         museum,
-        i.library,
-        i.monument,
-        i.medieval_walls,
-        i.ancient_walls,
+        BuildingKind::Library,
+        BuildingKind::Monument,
+        BuildingKind::MedievalWalls,
+        BuildingKind::AncientWalls,
     ]
     .into_iter()
     .enumerate()
@@ -258,7 +258,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
                 true,
             );
             let u = w.state().units().get(id).unwrap();
-            assert_eq!((u.kind, u.plot), (i.great_admiral, center));
+            assert_eq!((u.kind, u.plot), (UnitKind::GreatAdmiral, center));
             assert!(u.movement.is_zero() && u.has_moved);
             assert_eq!(w.state().players().get(A).unwrap().gold, 65901);
             assert!(w.state().history().contains(&(A, MomentKey::FirstShip)));
@@ -311,7 +311,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
 fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     use crate::progression::works;
     use crate::state::works::Venue;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, host) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -321,38 +321,38 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     w.move_unit(unit, hub);
     w.set_fallout(hub, 5);
     let rt = SimRuntime::rebuild(w.state());
-    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
+    gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(i, &mut w, A, &mut vec![]);
-    let venue = Venue::Building(i.bank);
+        .apply(&mut w, A, &mut vec![]);
+    let venue = Venue::Building(BuildingKind::Bank);
     let c = w.state().cities().get(host).unwrap();
-    assert_eq!(c.medici_bank, Some(i.bank));
-    assert!(!c.has_building(i.bank));
-    assert_eq!(works::slots(r, c, i.bank), 0);
+    assert_eq!(c.medici_bank, Some(BuildingKind::Bank));
+    assert!(!c.has_building(BuildingKind::Bank));
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 0);
     assert!(!works::city_slots(r, w.state(), c).any(|s| s.venue == venue));
     complete_site(&mut w, host, PlotId::new(39), DistrictRole::TheaterSquare);
-    economy::create_building(&mut w, host, i.amphitheater);
+    economy::create_building(&mut w, host, BuildingKind::Amphitheater);
     w.set_fallout(hub, 0);
-    for k in [i.market, i.bank] {
+    for k in [BuildingKind::Market, BuildingKind::Bank] {
         economy::create_building(&mut w, host, k);
     }
     let c = w.state().cities().get(host).unwrap();
     assert!(
         c.venues
-            .ends_with(&[Venue::Building(i.amphitheater), venue])
+            .ends_with(&[Venue::Building(BuildingKind::Amphitheater), venue])
     );
-    assert_eq!(works::slots(r, c, i.bank), 2);
-    w.pillage_building(host, i.bank);
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
+    w.pillage_building(host, BuildingKind::Bank);
     assert_eq!(
-        works::slots(r, w.state().cities().get(host).unwrap(), i.bank),
+        works::slots(r, w.state().cities().get(host).unwrap(), BuildingKind::Bank),
         2
     );
-    w.remove_city_building(host, i.bank);
+    w.remove_city_building(host, BuildingKind::Bank);
     assert_eq!(
-        works::slots(r, w.state().cities().get(host).unwrap(), i.bank),
+        works::slots(r, w.state().cities().get(host).unwrap(), BuildingKind::Bank),
         0
     );
-    economy::create_building(&mut w, host, i.bank);
+    economy::create_building(&mut w, host, BuildingKind::Bank);
     let c = w.state().cities().get(host).unwrap();
     assert_eq!(
         works::city_slots(r, w.state(), c)
@@ -365,7 +365,7 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
 #[test]
 fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
     use crate::state::ProductionOrder;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (queued, invested, erased) in [
         (true, 0, false),
         (true, 200, false),
@@ -377,7 +377,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         let mut w = state.world_mut(&mut context);
         let hub = PlotId::new(41);
         complete_site(&mut w, host, hub, DistrictRole::CommercialHub);
-        for kind in [i.market, i.bank] {
+        for kind in [BuildingKind::Market, BuildingKind::Bank] {
             economy::create_building(&mut w, host, kind);
         }
         let minor = add_seat(&mut w, PlayerKind::CityState);
@@ -386,9 +386,9 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
             .set_city_state(Some(c6_rules::CityState::Ayutthaya));
         w.set_met(A, minor);
         w.add_envoys(A, minor, 3);
-        w.pillage_building(host, i.bank);
+        w.pillage_building(host, BuildingKind::Bank);
         w.set_world_era(c6_rules::Era::Renaissance);
-        let item = ProductionItem::RepairBuilding(i.bank);
+        let item = ProductionItem::RepairBuilding(BuildingKind::Bank);
         let order = ProductionOrder {
             item,
             progress: invested,
@@ -396,9 +396,9 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
             cost: if erased { 29000 } else { 7300 },
         };
         w.edit_city(host, |c| {
-            c.repair_plots.push((i.bank, hub));
+            c.repair_plots.push((BuildingKind::Bank, hub));
             if erased {
-                c.full_cost_repairs.insert(i.bank.index());
+                c.full_cost_repairs.insert(BuildingKind::Bank.index());
             }
             if queued {
                 c.queue = vec![order];
@@ -412,15 +412,21 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         let player = w.state().players().get(A).unwrap();
         let (culture, built) = (player.culture_overflow, player.buildings_constructed);
         let gold = economy::city_yields(r, w.state(), host).gold;
-        gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
+        gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
             .unwrap()
-            .apply(i, &mut w, A, &mut vec![]);
+            .apply(&mut w, A, &mut vec![]);
         let s = w.state();
         let c = s.cities().get(host).unwrap();
-        assert!(!c.has_operating_building(i.bank));
+        assert!(!c.has_operating_building(BuildingKind::Bank));
         assert_eq!(economy::city_yields(r, s, host).gold, gold);
-        assert_eq!(crate::progression::works::slots(r, c, i.bank), 2);
-        assert_eq!(c.building_eras, [(i.bank, c6_rules::Era::Renaissance)]);
+        assert_eq!(
+            crate::progression::works::slots(r, c, BuildingKind::Bank),
+            2
+        );
+        assert_eq!(
+            c.building_eras,
+            [(BuildingKind::Bank, c6_rules::Era::Renaissance)]
+        );
         assert!(c.repair_plots.is_empty() && c.queue.is_empty());
         let player = s.players().get(A).unwrap();
         assert_eq!(player.buildings_constructed, built + 1);
@@ -448,7 +454,7 @@ fn gotm_228_medici_bank_and_market() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     continents_228(&mut state);
     let mut context = crate::SimRuntime::setup();
@@ -477,7 +483,6 @@ fn gotm_228_medici_bank_and_market() {
     for city in [&d["cities"][0], &d["cities"][4], row] {
         w.set_turn(num(&city["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -490,7 +495,7 @@ fn gotm_228_medici_bank_and_market() {
     assert_eq!(site, PlotId::new(3668));
     w.transfer_territory(host, site);
     complete_site(&mut w, host, site, DistrictRole::CommercialHub);
-    economy::create_building(&mut w, host, i.monument);
+    economy::create_building(&mut w, host, BuildingKind::Monument);
     let g = &d["recruitment"][7];
     assert_eq!(g["turn"], 145);
     w.set_turn(num(&g["turn"]));
@@ -506,22 +511,23 @@ fn gotm_228_medici_bank_and_market() {
     w.move_unit(unit, site);
     let rt = SimRuntime::rebuild(w.state());
     let cap = trade::trade_capacity(r, w.state(), A);
-    gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), A, unit)
+    gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), A, unit)
         .unwrap()
-        .apply(i, &mut w, A, &mut vec![]);
+        .apply(&mut w, A, &mut vec![]);
     let c = w.state().cities().get(host).unwrap();
-    assert_eq!(c.building_plot(i.bank), Some(site));
+    assert_eq!(c.building_plot(BuildingKind::Bank), Some(site));
     assert_eq!(
         c.building_eras.iter().map(|v| v.0).collect::<Vec<_>>(),
-        [i.bank, i.market]
+        [BuildingKind::Bank, BuildingKind::Market]
     );
     assert_eq!(trade::trade_capacity(r, w.state(), A), cap + 1);
-    assert_eq!(works::slots(r, c, i.bank), 2);
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
     // Isolate the trade thresholds with neutral happiness and no
     // itinerary. Final token counts are a control, not a T147 estimate.
     w.edit_city(host, |c| c.luxury_amenities = 1);
     let output = |s: &GameState| {
-        [i.market, i.bank].map(|k| economy::building_output(r, s, host, k).unwrap().gold)
+        [BuildingKind::Market, BuildingKind::Bank]
+            .map(|k| economy::building_output(r, s, host, k).unwrap().gold)
     };
     assert_eq!(output(w.state()), [200, 500]);
     let mut trade_states = Vec::new();

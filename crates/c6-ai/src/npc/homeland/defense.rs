@@ -2,6 +2,7 @@
 //! controller's own units. Naval and land teams meet their targets separately.
 use super::*;
 use crate::npc::production::Event;
+use c6_core::UnitKind;
 
 /// Both request inputs are set by CheckForThreat when starting a tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,8 +276,8 @@ impl<'a> Defense<'a> {
 
     fn reinforce(&mut self, v: &PlayerView<'_>, troops: &mut Vec<&'a Unit>, domain: Domain) {
         let leader = match domain {
-            Domain::Land => v.stock_ids().great_general,
-            Domain::Sea => v.stock_ids().great_admiral,
+            Domain::Land => UnitKind::GreatGeneral,
+            Domain::Sea => UnitKind::GreatAdmiral,
             Domain::Air => unreachable!(),
         };
         let strength = |u: &Unit| {

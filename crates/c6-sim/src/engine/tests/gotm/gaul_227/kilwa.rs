@@ -5,21 +5,20 @@ use c6_core::CityId;
 use c6_rules::CityStateCategory::{Industrial, Militaristic};
 
 fn rates(s: &GameState, city: CityId) -> [i32; 3] {
-    let schedule = economy::envoys::Schedule::new(stock_rules().0, s, A);
+    let schedule = economy::envoys::Schedule::new(stock_rules(), s, A);
     let c = s.cities().get(city).unwrap();
     [Industrial, Militaristic, Industrial].map(|kind| schedule.production_q8(c, Some(kind)) + 256)
 }
 
 fn found(w: &mut WorldMut<'_>, plot: u32) -> CityId {
-    let (_, i) = stock_rules();
-    crate::lifecycle::apply_found_city(i, w, A, UnitId::NONE, PlotId::new(plot), String::new())
+    crate::lifecycle::apply_found_city(w, A, UnitId::NONE, PlotId::new(plot), String::new())
 }
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_kilwa_at_granada() {
     let data = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&data, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -46,7 +45,7 @@ fn gotm_227_kilwa_at_granada() {
         w.add_envoys(PlayerId::new(seat), granada, n);
     }
     w.complete_wonder(r.suzerainty_wonder.unwrap(), host, PlotId::new(3118));
-    let unit = ProductionItem::Unit(i.builder);
+    let unit = ProductionItem::Unit(c6_core::UnitKind::Builder);
     order(&mut w, host, unit);
     let opening =
         |s: &GameState| economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), host);
@@ -88,7 +87,7 @@ fn gotm_227_kilwa_at_granada() {
 
 #[test]
 fn kilwa_withdraws_shared_and_local_production_separately() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -108,7 +107,7 @@ fn kilwa_withdraws_shared_and_local_production_separately() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     let host = found(&mut w, 38);

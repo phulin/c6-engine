@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn two_cities(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, CityId) {
     let (peace, a) = setup(start, actor);
@@ -150,7 +151,6 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, city) = war(&start, actor);
         let mut ram = UnitId::NONE;
-        let ids = sim.stock_ids();
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
             w.edit_city(city, |c| {
@@ -158,9 +158,9 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
                 c.outer_hp = 100;
             });
             let units = &sim.state().players().get(actor).unwrap().units;
-            w.edit_unit(units[0], |u| u.kind = ids.archer);
+            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
-            support.kind = ids.battering_ram;
+            support.kind = UnitKind::BatteringRam;
             ram = w.spawn_unit(support);
         });
         let mut paired = false;
@@ -214,7 +214,7 @@ fn assault_protects_a_wounded_veteran_before_marching_and_replays_the_followup()
             .copied()
             .find(|&id| {
                 let u = sim.state().units().get(id).unwrap();
-                u.kind == sim.stock_ids().warrior && u.plot != f.proposal.rally
+                u.kind == UnitKind::Warrior && u.plot != f.proposal.rally
             })
             .unwrap();
         let mut sim = edit(&sim, |w| {
@@ -262,7 +262,7 @@ fn an_overmatched_march_switches_before_reinforcing_and_retains_the_old_clock() 
             w.set_turn(start_turn + 1);
             let mut u = *sim.state().units().get(old.units[0]).unwrap();
             u.owner = ROME;
-            u.kind = sim.stock_ids().catapult;
+            u.kind = UnitKind::Catapult;
             let board = sim.state().board();
             for plot in board
                 .geometry()
@@ -297,7 +297,6 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, city) = war(&start, actor);
-        let ids = sim.stock_ids();
         let units = &sim.state().players().get(actor).unwrap().units;
         let home = sim.state().players().get(actor).unwrap().capital;
         let center = sim.state().cities().get(home).unwrap().plot;
@@ -324,9 +323,9 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = ids.archer);
+            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
-            support.kind = ids.battering_ram;
+            support.kind = UnitKind::BatteringRam;
             support.plot = p;
             ram = w.spawn_unit(support);
             w.update_player_sight(actor, |vis, _, _| {
@@ -408,7 +407,6 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, city) = war(&start, actor);
-        let ids = sim.stock_ids();
         let mut ram = UnitId::NONE;
         let units = &sim.state().players().get(actor).unwrap().units;
         let guard = units[1];
@@ -418,9 +416,9 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = ids.archer);
+            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
             let mut support = *sim.state().units().get(guard).unwrap();
-            support.kind = ids.battering_ram;
+            support.kind = UnitKind::BatteringRam;
             ram = w.spawn_unit(support);
             w.link_escort(guard, ram);
         });

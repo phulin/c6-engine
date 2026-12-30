@@ -2,11 +2,11 @@ use super::npc_order;
 use crate::*;
 use PlayerKind::*;
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 use c6_view::ReconPriority;
 
 fn promotion(name: &str) -> c6_core::PromotionKind {
     stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == name)
@@ -25,7 +25,6 @@ fn ready(w: &mut WorldMut<'_>, id: UnitId, earned: &[&str]) {
 }
 
 fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
-    let ids = stock_rules().1;
     scenario(&[Major, Major, CityState], |w| {
         w.set_active_player(C);
         for i in 0..192 {
@@ -49,7 +48,7 @@ fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
                 p.discovered.insert(plot(18).index());
             });
         }
-        let scout = spawn(w, C, ids.scout, 5);
+        let scout = spawn(w, C, UnitKind::Scout, 5);
         w.edit_unit(scout, |u| u.embarked = water);
         ready(w, scout, &["ranger"]);
         scout
@@ -101,15 +100,14 @@ fn remembered_plots_use_their_region_key_even_when_outside_the_visible_area() {
 
 #[test]
 fn only_own_eligible_minor_recon_receives_an_area_verdict() {
-    let ids = stock_rules().1;
     let (sim, [a, b, c, d]) = scenario(&[Major, FreeCities, CityState], |w| {
-        let a = spawn(w, A, ids.scout, 3);
-        let b = spawn(w, B, ids.scout, 7);
-        let c = spawn(w, C, ids.warrior, 11);
+        let a = spawn(w, A, UnitKind::Scout, 3);
+        let b = spawn(w, B, UnitKind::Scout, 7);
+        let c = spawn(w, C, UnitKind::Warrior, 11);
         for id in [a, b, c] {
             ready(w, id, &[]);
         }
-        [a, b, c, spawn(w, C, ids.scout, 14)]
+        [a, b, c, spawn(w, C, UnitKind::Scout, 14)]
     });
     for (actor, id) in [(A, a), (B, a), (C, b), (C, c), (C, d)] {
         assert_eq!(
@@ -129,7 +127,7 @@ fn only_own_eligible_minor_recon_receives_an_area_verdict() {
 
 #[test]
 fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let bombard = r.units.iter().find(|d| d.key == "bombard").unwrap().kind;
     for has_crew in [false, true] {
         let (sim, id) = scenario(&[Major, Major, CityState], |w| {
@@ -163,7 +161,6 @@ fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
 #[test]
 fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
     use c6_rules::MilitaryFormation::*;
-    let ids = stock_rules().1;
     // Opening Homeland runs before observation. A settled minor instead
     // scores the same promotion against armies observed by the city.
     for (formation, war, settled, key) in [
@@ -179,10 +176,10 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
                 found(w, C, 10);
             }
             w.set_active_player(C);
-            let id = spawn(w, C, ids.spearman, 5);
+            let id = spawn(w, C, UnitKind::Spearman, 5);
             ready(w, id, &[]);
             w.edit_unit(id, |u| u.formation = formation);
-            spawn(w, A, ids.warrior, if settled { 12 } else { 7 });
+            spawn(w, A, UnitKind::Warrior, if settled { 12 } else { 7 });
             w.set_met(A, C);
             w.set_war(A, C, war);
             id
@@ -199,7 +196,6 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
 
 #[test]
 fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
-    let ids = stock_rules().1;
     for order in [
         StandingOrder::MoveTo {
             destination: plot(14),
@@ -213,7 +209,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
             found(w, B, 20);
             found(w, C, 10);
             w.set_active_player(C);
-            let unit = spawn(w, C, ids.warrior, 10);
+            let unit = spawn(w, C, UnitKind::Warrior, 10);
             ready(w, unit, &[]);
             w.edit_unit(unit, |u| u.standing_order = order);
             unit
@@ -227,7 +223,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         let mut missed = saved.clone();
         let promote = Command::Unit(UnitOrder::PromoteUnit {
             unit,
-            promotion: ids.battlecry,
+            promotion: c6_core::PromotionKind::Battlecry,
         });
         assert_ne!(npc_order(&sim, &mut missed), promote);
         sim.execute(C, cmd).unwrap();
@@ -253,13 +249,12 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
 
 #[test]
 fn homeland_promotions_do_not_issue_a_tactical_cancel() {
-    let ids = stock_rules().1;
     let (mut sim, id) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 20);
         found(w, C, 10);
         w.set_active_player(C);
-        let id = spawn(w, C, ids.scout, 10);
+        let id = spawn(w, C, UnitKind::Scout, 10);
         ready(w, id, &[]);
         w.edit_unit(id, |u| {
             u.standing_order = StandingOrder::MoveTo {

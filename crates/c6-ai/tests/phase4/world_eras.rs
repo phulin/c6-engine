@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Age, Dedication, Era};
 use c6_sim::ProgressionOrder;
 use c6_sim::progression::ages;
@@ -55,7 +56,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     );
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    let tech = sim.stock_ids().archery;
+    let tech = c6_core::TechKind::Archery;
     assert!(c6_sim::progression::boost_tech(&mut w, A, tech));
     assert_eq!(
         w.state().players().get(A).unwrap().tech_progress[tech.index()],
@@ -93,7 +94,7 @@ fn thresholds_freeze_city_count_and_keep_age_history_with_cumulative_scores() {
 
 fn settlers(w: &mut WorldMut<'_>) {
     for (id, x) in [(A, 2), (B, 18)] {
-        spawn(w, id, stock_rules().1.settler, x);
+        spawn(w, id, UnitKind::Settler, x);
     }
 }
 
@@ -159,7 +160,6 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
 #[test]
 fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
     let card = stock_rules()
-        .0
         .policies
         .iter()
         .find(|p| p.key == "monasticism")
@@ -167,7 +167,7 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
         .kind;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         settlers(w);
-        spawn(w, C, stock_rules().1.settler, 10);
+        spawn(w, C, UnitKind::Settler, 10);
         w.set_turn(41);
         ages::advance(w, Era::Classical);
         for id in [A, B, C] {

@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::NaturalWonderKind;
+use c6_core::UnitKind;
 
 fn refresh(w: &mut WorldMut<'_>) {
     c6_sim::visibility::refresh_all(w);
@@ -7,11 +8,10 @@ fn refresh(w: &mut WorldMut<'_>) {
 
 #[test]
 fn simultaneous_duel_contacts_share_world_first_and_skip_minor_contacts() {
-    let (_, ids) = stock_rules();
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         let (sim, ()) = scenario(&[PlayerKind::Major, kind], |w| {
-            spawn(w, A, ids.scout, 2);
-            spawn(w, B, ids.scout, 3);
+            spawn(w, A, UnitKind::Scout, 2);
+            spawn(w, B, UnitKind::Scout, 3);
         });
         let points = if kind == PlayerKind::Major { 5 } else { 0 };
         assert!(sim.state().diplomacy().has_met(A, B));
@@ -22,11 +22,10 @@ fn simultaneous_duel_contacts_share_world_first_and_skip_minor_contacts() {
 
 #[test]
 fn final_contact_replaces_ordinary_contact_and_counts_other_living_majors() {
-    let (_, ids) = stock_rules();
     let (sim, (a, b)) = scenario(&[PlayerKind::Major; 3], |w| {
-        let a = spawn(w, A, ids.scout, 2);
-        let b = spawn(w, B, ids.scout, 3);
-        spawn(w, C, ids.scout, 20);
+        let a = spawn(w, A, UnitKind::Scout, 2);
+        let b = spawn(w, B, UnitKind::Scout, 3);
+        spawn(w, C, UnitKind::Scout, 20);
         (a, b)
     });
     let mut state = sim.snapshot();
@@ -45,7 +44,6 @@ fn final_contact_replaces_ordinary_contact_and_counts_other_living_majors() {
 
 #[test]
 fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination() {
-    let (_, ids) = stock_rules();
     let wonder = NaturalWonderKind::new(0);
     let (sim, b) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
@@ -54,13 +52,13 @@ fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination()
         }
         w.set_continent(plot(2), 1);
         w.set_continent(plot(20), 2);
-        spawn(w, A, ids.scout, 2);
-        let b = spawn(w, B, ids.scout, 20);
+        spawn(w, A, UnitKind::Scout, 2);
+        let b = spawn(w, B, UnitKind::Scout, 20);
         refresh(w);
         assert_eq!(score(w.state(), A), 3);
         assert_eq!(score(w.state(), B), 0);
         w.set_continent(plot(12), 255);
-        spawn(w, A, ids.scout, 12);
+        spawn(w, A, UnitKind::Scout, 12);
         b
     });
     assert_eq!(score(sim.state(), A), 7);
@@ -88,7 +86,6 @@ fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination()
 
 #[test]
 fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
-    let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
         for (id, points) in [(A, 5), (B, 3)] {
@@ -97,7 +94,7 @@ fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
                     p.discovered.insert(x);
                 }
             });
-            let scout = spawn(w, id, ids.scout, 5);
+            let scout = spawn(w, id, UnitKind::Scout, 5);
             refresh(w);
             assert_eq!(score(w.state(), id), 0);
             w.move_unit(scout, plot(22));
@@ -112,7 +109,6 @@ fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
 
 #[test]
 fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
-    let (_, ids) = stock_rules();
     let (mut sim, (b, c, trader, second)) = scenario(&[PlayerKind::Major; 3], |w| {
         w.player_mut(A)
             .unwrap()
@@ -121,7 +117,7 @@ fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
         let c = found(w, C, 12);
         w.set_met(A, C);
         w.set_met(B, C);
-        (b, c, trader, spawn(w, A, ids.trader, 2))
+        (b, c, trader, spawn(w, A, UnitKind::Trader, 2))
     });
     super::super::trade::send(&mut sim, trader, b);
     assert_eq!(score(sim.state(), A), 1);
@@ -147,7 +143,6 @@ fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
 #[test]
 fn circumnavigation_first_goes_to_the_direct_observer_before_an_earlier_seat() {
     use c6_sim::state::diplomacy::{Deal, Terms};
-    let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
         w.add_deal(Deal {
@@ -168,7 +163,7 @@ fn circumnavigation_first_goes_to_the_direct_observer_before_an_earlier_seat() {
                 }
             });
         }
-        spawn(w, B, ids.scout, 22);
+        spawn(w, B, UnitKind::Scout, 22);
         refresh(w);
     });
     assert_eq!([B, A].map(|id| score(sim.state(), id)), [5, 3]);

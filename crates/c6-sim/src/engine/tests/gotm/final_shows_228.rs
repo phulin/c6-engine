@@ -42,7 +42,7 @@ pub(super) fn check(s: &GameState, d: &Value, kind: UnitKind) {
 // Probe the saved per-district effect vectors against the same placed
 // Arena, varying its district only. This does not assert a visit there.
 fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(1882);
@@ -99,7 +99,7 @@ fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
 }
 
 fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u32) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let end = &d["major_culture"][0];

@@ -4,7 +4,7 @@ use crate::WorldMut;
 use c6_core::CityId;
 
 pub(super) fn item() -> ProductionItem {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .wonders
         .iter()
@@ -18,7 +18,7 @@ pub(super) fn item() -> ProductionItem {
 }
 
 pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: CityId, t: usize) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let history = report(pair, &pair["cities"][0]);
@@ -61,7 +61,7 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
             let mut alt = late.world_mut(&mut context);
             alt.set_turn(68);
             assert_eq!(economy::settle_city_activation(&mut alt, city), None);
-            progression::grant_technology(&mut alt, a, stock_rules().1.horseback_riding);
+            progression::grant_technology(&mut alt, a, c6_core::TechKind::HorsebackRiding);
             assert_eq!(harvest_stone(&mut alt, pair, city, 3649, 47), Some(artemis));
             let c = alt.state().cities().get(city).unwrap();
             assert_eq!((c.population, c.food_stored, c.food_fraction), (7, 7600, 0));
@@ -94,7 +94,7 @@ fn harvest_stone(
     index: usize,
     amount: i32,
 ) -> Option<ProductionItem> {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let plot = PlotId::new(index as u32);
     let a = PlayerId::new(0);
     assert_eq!(pair["start"]["plots"][index]["r"], "RESOURCE_STONE");
@@ -102,7 +102,7 @@ fn harvest_stone(
     if w.state().board().city_owner(plot).is_none() {
         w.claim_plot_for_city(city, plot);
     }
-    let unit = world::spawn_unit(w, a, i.builder, plot, None);
+    let unit = world::spawn_unit(w, a, c6_core::UnitKind::Builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),

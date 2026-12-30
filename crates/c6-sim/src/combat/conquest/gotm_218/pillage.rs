@@ -3,6 +3,7 @@ use crate::{
     economy::actions::{apply_pillage, prepare_pillage},
     movement,
 };
+use c6_core::UnitKind;
 use c6_core::{MovementPoints as Mp, RouteTier};
 use c6_rules::PlunderKind;
 
@@ -21,7 +22,7 @@ fn gotm_218_pillage_occurrences_and_opening_progress() {
         .filter(|a| a["kind"] == "PILLAGE")
         .collect();
     assert_eq!(pillages.len(), 53);
-    let (r, _) = industries::enabled();
+    let r = industries::enabled();
     for (index, turn, target, techs, civics) in [
         (0, 94, "DISTRICT_ROYAL_NAVY_DOCKYARD", 19, 12),
         (44, 141, "IMPROVEMENT_INDUSTRY", 40, 28),
@@ -53,7 +54,7 @@ fn gotm_218_pillage_occurrences_and_opening_progress() {
 }
 
 fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
-    let (rules, ids) = industries::enabled();
+    let rules = industries::enabled();
     let r = &*rules;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -63,8 +64,8 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     let naval = turn == 94;
     let site = p(if naval { 2796 } else { 1024 });
     let city_plot = p(if naval { 2880 } else { 1193 });
-    let capital = lifecycle::apply_found_city(ids, &mut w, a, UnitId::NONE, p(3733), String::new());
-    let city = lifecycle::apply_found_city(ids, &mut w, b, UnitId::NONE, city_plot, String::new());
+    let capital = lifecycle::apply_found_city(&mut w, a, UnitId::NONE, p(3733), String::new());
+    let city = lifecycle::apply_found_city(&mut w, b, UnitId::NONE, city_plot, String::new());
     w.set_war(a, b, true);
     w.set_turn(turn as u32);
     if w.state().board().city_owner(site).is_none() {
@@ -114,9 +115,9 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         &mut w,
         a,
         if naval {
-            ids.great_admiral
+            UnitKind::GreatAdmiral
         } else {
-            ids.builder
+            UnitKind::Builder
         },
         site,
         None,
@@ -166,14 +167,14 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
 
 #[test]
 fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let plot = PlotId::new(1024);
     w.set_route(plot, RouteTier::Ancient);
-    let unit = world::spawn_unit(&mut w, owner, ids.horseman, plot, None);
+    let unit = world::spawn_unit(&mut w, owner, UnitKind::Horseman, plot, None);
     let promotion = r
         .promotions
         .iter()
@@ -211,7 +212,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
         std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = r.units.iter().find(|d| d.key == "courser").unwrap().kind;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -224,7 +225,6 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
         .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
     for (owner, center) in [(a, 3733), (b, 2482), (a, 3591), (a, 1105)] {
         lifecycle::apply_found_city(
-            ids,
             &mut w,
             owner,
             UnitId::NONE,

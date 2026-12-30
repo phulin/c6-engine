@@ -1,16 +1,16 @@
 use super::*;
+use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 use c6_sim::state::{
     ProductionOrder,
     climate::{Consumption, MapSize},
 };
 
 fn industrial(w: &mut WorldMut<'_>, city: CityId) {
-    let (_, ids) = stock_rules();
     economy::complete_item(
         w,
         city,
         District {
-            kind: ids.industrial_zone,
+            kind: c6_core::DistrictKind::IndustrialZone,
             plot: plot(3),
         },
     );
@@ -18,31 +18,31 @@ fn industrial(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let other = found(w, B, 17);
         industrial(w, home);
-        w.add_city_building(home, ids.factory);
-        w.add_city_building(home, ids.coal_plant);
+        w.add_city_building(home, BuildingKind::Factory);
+        w.add_city_building(home, BuildingKind::CoalPowerPlant);
         w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
         for (owner, city) in [(A, home), (B, other)] {
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
-                    item: Train(ids.warrior),
+                    item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
                 })
             });
             let mut p = w.player_mut(owner).unwrap();
-            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
-        spawn(w, A, ids.infantry, 4);
+        spawn(w, A, UnitKind::Infantry, 4);
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ids.oil.index()] = 2;
-        p.strategic_stock_mut()[ids.coal.index()] = 1;
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -55,7 +55,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         let oil = account
             .fuels
             .iter()
-            .find(|f| f.resource == ids.oil)
+            .find(|f| f.resource == ResourceKind::Oil)
             .unwrap();
         assert_eq!(oil.turn.weighted_q8, if turn == 3 { 0 } else { 128 });
         assert_eq!(oil.total.raw_q8, turn.min(2) * 256);
@@ -77,7 +77,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 
 #[test]
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, _) = setup(|w, city| {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(
@@ -87,8 +87,8 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                 .unwrap()
                 .kind,
         );
-        p.strategic_stock_mut()[ids.oil.index()] = 4;
-        economy::complete_item(w, city, Train(ids.infantry));
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 4;
+        economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
             economy::power::settle(w, A);
         }
@@ -108,7 +108,7 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
 
 #[test]
 fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissions() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let project = r
         .projects
         .iter()
@@ -144,7 +144,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     use c6_rules::Leader;
     use c6_sim::state::climate::Fuel;
     use c6_view::climate::{FloodProtection, FuelFootprint};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -160,13 +160,13 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             .unwrap()
             .units
             .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(i, &mut w, actor, settler, site, String::new());
+        lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
             let mut p = w.player_mut(actor).unwrap();
-            p.set_current_tech(Some(i.rocketry));
+            p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
     }
@@ -183,14 +183,14 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     let item = Building(kind);
     let mut p = w.player_mut(A).unwrap();
     p.insert_tech(barrier.prereq_tech.unwrap());
-    p.insert_tech(i.steam_power);
-    for resource in [i.iron, i.coal] {
+    p.insert_tech(TechKind::SteamPower);
+    for resource in [ResourceKind::Iron, ResourceKind::Coal] {
         p.strategic_stock_mut()[resource.index()] = 1;
     }
-    w.set_improvement(low, i.farm);
-    let engineer = spawn_at(&mut w, A, i.military_engineer, low);
-    let contributor = spawn_at(&mut w, A, i.military_engineer, center);
-    let builder = spawn_at(&mut w, A, i.builder, low);
+    w.set_improvement(low, c6_core::ImprovementKind::Farm);
+    let engineer = spawn_at(&mut w, A, UnitKind::MilitaryEngineer, low);
+    let contributor = spawn_at(&mut w, A, UnitKind::MilitaryEngineer, center);
+    let builder = spawn_at(&mut w, A, UnitKind::Builder, low);
     let (coal, before, after, turns) = match phase {
         2 => (285, 934, 938, 84),
         3 => (381, 1249, 1252, 125),
@@ -206,7 +206,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         let a = c.account_mut(A);
         a.current = before;
         a.fuels.push(Fuel {
-            resource: i.coal,
+            resource: ResourceKind::Coal,
             total,
             turn: Consumption::default(),
         });
@@ -224,7 +224,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         .production_cost(city, item)
         .unwrap();
     assert_eq!(credit(&mut sim, city, 2500), None);
-    set(&mut sim, city, Train(i.scout));
+    set(&mut sim, city, Train(UnitKind::Scout));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         view.flood_protection(low),
@@ -246,7 +246,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     assert_eq!(
         view.player_fuel_footprints().collect::<Vec<_>>(),
         [FuelFootprint {
-            resource: i.coal,
+            resource: ResourceKind::Coal,
             co2: after,
             turn_co2: 3,
             turn_consumption: 1
@@ -268,7 +268,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             let city = sim.state().players().get(B).unwrap().capital;
             let cmd = Command::City(CityOrder::SetProduction {
                 city,
-                item: Train(i.scout),
+                item: Train(UnitKind::Scout),
             });
             for game in [&mut sim, &mut replay] {
                 game.execute(B, cmd.clone()).unwrap();

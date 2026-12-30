@@ -195,10 +195,14 @@ mod tests {
 
     #[test]
     fn free_research_and_rounding_follow_the_standard_rules() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let free = r.barbarian_research;
         assert_eq!(free.free_techs.count(), 3);
-        for t in [ids.sailing, ids.bronze_working, ids.shipbuilding] {
+        for t in [
+            c6_core::TechKind::Sailing,
+            c6_core::TechKind::BronzeWorking,
+            c6_core::TechKind::Shipbuilding,
+        ] {
             assert!(free.free_techs.contains(t.index()));
         }
         assert!(free.free_civics.is_empty());
@@ -211,18 +215,17 @@ mod tests {
     fn direct_grants_refresh_only_new_reports_and_spent_formations() {
         use super::scenarios::{BARB, CAMP, setup};
         use c6_core::MovementPoints;
-        let (_, i) = stock_rules();
         let mut state = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let unit = crate::world::spawn_unit(&mut w, BARB, i.warrior, CAMP, None);
+        let unit = crate::world::spawn_unit(&mut w, BARB, c6_core::UnitKind::Warrior, CAMP, None);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.has_moved = false;
         });
-        w.set_resource(PlotId::new(1), i.iron);
-        w.set_resource(PlotId::new(2), i.horses);
-        w.set_resource(PlotId::new(3), i.iron);
+        w.set_resource(PlotId::new(1), c6_core::ResourceKind::Iron);
+        w.set_resource(PlotId::new(2), c6_core::ResourceKind::Horses);
+        w.set_resource(PlotId::new(3), c6_core::ResourceKind::Iron);
         w.update_player_sight(BARB, |p, _, _| {
             for j in 1..=2 {
                 p.discovered.insert(j);
@@ -231,7 +234,7 @@ mod tests {
         });
         share_research(&mut w, BARB);
         let p = w.state().players().get(BARB).unwrap();
-        assert_eq!(p.remembered[1].resource, i.iron);
+        assert_eq!(p.remembered[1].resource, c6_core::ResourceKind::Iron);
         assert!(!p.surveyed_without_resources.contains(1));
         assert!(p.surveyed_without_resources.contains(2));
         assert!(p.remembered[3].resource.is_none());
@@ -240,14 +243,18 @@ mod tests {
 
         let major = PlayerId::new(1);
         w.edit_unit(unit, |u| u.has_moved = false);
-        w.player_mut(major).unwrap().insert_civic(i.c_foreign_trade);
+        w.player_mut(major)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::ForeignTrade);
         share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
-        w.player_mut(major).unwrap().insert_tech(i.animal_husbandry);
+        w.player_mut(major)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::AnimalHusbandry);
         share_research(&mut w, BARB);
         assert!(w.state().units().get(unit).unwrap().has_moved);
         let p = w.state().players().get(BARB).unwrap();
-        assert_eq!(p.remembered[2].resource, i.horses);
+        assert_eq!(p.remembered[2].resource, c6_core::ResourceKind::Horses);
         assert!(!p.visible.contains(2));
         assert!(!p.discovered.contains(3));
     }
@@ -255,7 +262,7 @@ mod tests {
     #[test]
     fn shared_modifiers_apply_once_without_spending_research() {
         use super::scenarios::{BARB, setup};
-        let (r, _) = stock_rules();
+        let r = stock_rules();
         let mut state = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -280,7 +287,7 @@ mod tests {
 
     #[test]
     fn dead_majors_and_minors_do_not_supply_knowledge_and_adoption_is_permanent() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut state = GameState::new(
             1,
             1,
@@ -300,7 +307,7 @@ mod tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ))
         };
         let barb = add(PlayerKind::Barbarian);
@@ -312,26 +319,38 @@ mod tests {
         for id in [a, minor, dead] {
             let mut p = w.player_mut(id).unwrap();
             p.set_alive(id != dead);
-            p.insert_tech(ids.writing);
-            p.insert_civic(ids.c_foreign_trade);
+            p.insert_tech(c6_core::TechKind::Writing);
+            p.insert_civic(c6_core::CivicKind::ForeignTrade);
             p.set_district_discounts(None);
         }
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert_eq!(p.techs, r.barbarian_research.free_techs);
-        assert!(!p.has_civic(ids.c_foreign_trade));
+        assert!(!p.has_civic(c6_core::CivicKind::ForeignTrade));
         w.player_mut(c).unwrap().set_alive(false);
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
-        assert!(p.has_tech(ids.writing));
-        assert!(p.has_civic(ids.c_foreign_trade));
+        assert!(p.has_tech(c6_core::TechKind::Writing));
+        assert!(p.has_civic(c6_core::CivicKind::ForeignTrade));
         assert_eq!(p.trade_capacity, 1);
-        assert!(!w.state().players().get(b).unwrap().has_tech(ids.writing));
+        assert!(
+            !w.state()
+                .players()
+                .get(b)
+                .unwrap()
+                .has_tech(c6_core::TechKind::Writing)
+        );
         w.player_mut(c).unwrap().set_alive(true);
         let before = state.players().get(barb).unwrap().techs;
         context.clear_reports();
         share_research(&mut state.world_with_rules(r, &mut context), barb);
         assert_eq!(state.players().get(barb).unwrap().techs, before);
-        assert!(state.players().get(barb).unwrap().has_tech(ids.writing));
+        assert!(
+            state
+                .players()
+                .get(barb)
+                .unwrap()
+                .has_tech(c6_core::TechKind::Writing)
+        );
     }
 }

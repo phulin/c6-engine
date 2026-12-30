@@ -1,6 +1,7 @@
 //! Directed later positions on the seeded Rome–Qin map. Keep the two
 //! default minors, active player and synchronized random streams intact.
 use super::*;
+use c6_core::{BeliefId, BuildingKind, UnitKind};
 use c6_sim::combat::CombatTarget;
 
 const SITE: PlotId = PlotId::new(497);
@@ -10,7 +11,6 @@ const WEST: PlotId = PlotId::new(496);
 fn position<T>(
     setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId, ReligionId, ReligionId) -> T,
 ) -> (Simulator, T) {
-    let (_, i) = stock_rules();
     let (sim, rome, ostia, china) = start();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -26,12 +26,12 @@ fn position<T>(
             worship: None,
         })
     };
-    let ours = establish(A, rome, i.belief_tithe, i.belief_work_ethic);
+    let ours = establish(A, rome, BeliefId::Tithe, BeliefId::WorkEthic);
     let theirs = establish(B, china, belief("pilgrimage"), belief("reliquaries"));
     w.edit_city(ostia, |c| c.found_religion(ours));
     w.player_mut(A)
         .unwrap()
-        .set_pantheon(Some(i.belief_god_of_craftsmen));
+        .set_pantheon(Some(BeliefId::GodOfCraftsmen));
     w.player_mut(B)
         .unwrap()
         .set_pantheon(Some(belief("divine_spark")));
@@ -76,7 +76,6 @@ fn strike(attacker: UnitId, plot: PlotId) -> Command {
 
 fn promotion(key: &str) -> c6_core::PromotionKind {
     stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == key)
@@ -86,7 +85,7 @@ fn promotion(key: &str) -> c6_core::PromotionKind {
 
 #[test]
 fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let guru_kind = r.units.iter().find(|d| d.religious_heal > 0).unwrap().kind;
     let purge = r
         .units
@@ -98,17 +97,17 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         position(|w, city, _, ours, theirs| {
             w.edit_city(city, |c| c.add_religion_pressure(theirs, 100));
             let guru = religious(w, A, guru_kind, SITE, ours, 20);
-            let foreign = religious(w, B, i.missionary, WEST, ours, 95);
-            let civilian = spawn_at(w, B, i.builder, WEST);
+            let foreign = religious(w, B, UnitKind::Missionary, WEST, ours, 95);
+            let civilian = spawn_at(w, B, UnitKind::Builder, WEST);
             w.edit_unit(civilian, |u| u.hp = 10);
-            let missionary = religious(w, A, i.missionary, EAST, ours, 10);
+            let missionary = religious(w, A, UnitKind::Missionary, EAST, ours, 10);
             w.edit_unit(missionary, |u| {
                 u.acted_this_turn = true;
                 u.eligible_to_heal = false;
                 u.has_moved = true;
             });
             let inq = religious(w, A, purge, PlotId::new(697), ours, 10);
-            let apostle = religious(w, A, i.apostle, PlotId::new(741), theirs, 10);
+            let apostle = religious(w, A, UnitKind::Apostle, PlotId::new(741), theirs, 10);
             let card = r
                 .policies
                 .iter()
@@ -167,12 +166,11 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
 
 #[test]
 fn city_center_shelters_a_rival_at_peace_but_prevents_advance_at_war() {
-    let i = stock_rules().1;
     for war in [false, true] {
         let (mut sim, (attacker, defender, china)) = position(|w, _, china, ours, theirs| {
             w.set_war(A, B, war);
-            let a = religious(w, A, i.apostle, PlotId::new(495), ours, 100);
-            let d = religious(w, B, i.apostle, PlotId::new(494), theirs, 1);
+            let a = religious(w, A, UnitKind::Apostle, PlotId::new(495), ours, 100);
+            let d = religious(w, B, UnitKind::Apostle, PlotId::new(494), theirs, 1);
             w.edit_unit(d, |u| {
                 u.promotions.insert(promotion("martyr").index());
             });
@@ -202,17 +200,16 @@ fn city_center_shelters_a_rival_at_peace_but_prevents_advance_at_war() {
 
 #[test]
 fn rival_selection_skips_same_faith_then_prefers_strength_and_preserves_civilians() {
-    let i = stock_rules().1;
     for stack in [true, false] {
         let (mut sim, (a, d, builder, others)) = position(|w, _, _, ours, theirs| {
-            let a = religious(w, A, i.apostle, SITE, ours, 100);
-            let builder = spawn_at(w, B, i.builder, WEST);
+            let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
+            let builder = spawn_at(w, B, UnitKind::Builder, WEST);
             let mut others = vec![];
             if stack {
-                others.push(religious(w, B, i.apostle, WEST, ours, 100));
-                others.push(religious(w, B, i.missionary, WEST, theirs, 100));
+                others.push(religious(w, B, UnitKind::Apostle, WEST, ours, 100));
+                others.push(religious(w, B, UnitKind::Missionary, WEST, theirs, 100));
             }
-            let d = religious(w, B, i.apostle, WEST, theirs, 1);
+            let d = religious(w, B, UnitKind::Apostle, WEST, theirs, 1);
             (a, d, builder, others)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -229,7 +226,6 @@ fn rival_selection_skips_same_faith_then_prefers_strength_and_preserves_civilian
 
 #[test]
 fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_prompt() {
-    let i = stock_rules().1;
     let (mut sim, (apostle, warrior, captive)) = position(|w, _, _, ours, _| {
         let barb = w
             .state()
@@ -238,12 +234,12 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
             .find(|(_, p)| p.kind == PlayerKind::Barbarian)
             .unwrap()
             .0;
-        let apostle = religious(w, A, i.apostle, SITE, ours, 30);
+        let apostle = religious(w, A, UnitKind::Apostle, SITE, ours, 30);
         w.edit_unit(apostle, |u| {
             u.promotions.insert(promotion("heathen_conversion").index());
         });
-        let warrior = spawn_at(w, barb, i.warrior, WEST);
-        let captive = spawn_at(w, barb, i.builder, WEST);
+        let warrior = spawn_at(w, barb, UnitKind::Warrior, WEST);
+        let captive = spawn_at(w, barb, UnitKind::Builder, WEST);
         w.record_capture(captive, B);
         w.record_barbarian_capture(captive, warrior);
         w.edit_unit(captive, |u| u.charges = 1);
@@ -265,7 +261,7 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
     let (builder, u) = s
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.builder && u.plot == WEST && u.owner == A)
+        .find(|(_, u)| u.kind == UnitKind::Builder && u.plot == WEST && u.owner == A)
         .unwrap();
     assert_eq!(s.captured_from(builder), Some(B));
     assert_eq!(u.charges, 1);
@@ -276,7 +272,7 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
 
 #[test]
 fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let martyr = promotion("martyr");
     let orator = promotion("orator");
     let debater = promotion("debater");
@@ -305,7 +301,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
         &mut sim,
         Command::City(CityOrder::PurchaseFaith {
             city,
-            unit: i.apostle,
+            unit: UnitKind::Apostle,
         }),
     );
     let p = sim.state().players().get(A).unwrap();
@@ -343,7 +339,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
 
 #[test]
 fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_domain() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (start_at_sea, end_at_sea, trained, allowed) in [
         (false, true, false, false),
         (false, true, true, true),
@@ -361,8 +357,8 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
             if end_at_sea {
                 w.set_terrain(WEST, Terrain::Coast, false);
             }
-            let a = religious(w, A, i.apostle, from, ours, 100);
-            let d = religious(w, B, i.missionary, WEST, theirs, 1);
+            let a = religious(w, A, UnitKind::Apostle, from, ours, 100);
+            let d = religious(w, B, UnitKind::Missionary, WEST, theirs, 1);
             w.edit_unit(a, |u| u.embarked = start_at_sea);
             w.edit_unit(d, |u| u.embarked = end_at_sea);
             a
@@ -381,7 +377,7 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
 
 #[test]
 fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, a) = position(|w, _, _, ours, theirs| {
         let wall = r
             .improvements
@@ -389,8 +385,8 @@ fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology
             .find(|d| d.key == "great_wall")
             .unwrap();
         w.set_improvement(WEST, wall.kind);
-        let a = religious(w, A, i.apostle, SITE, ours, 100);
-        let d = religious(w, B, i.apostle, WEST, theirs, 100);
+        let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
+        let d = religious(w, B, UnitKind::Apostle, WEST, theirs, 100);
         w.edit_unit(d, |u| u.fortified_turns = wall.grant_fortification);
         a
     });
@@ -401,7 +397,7 @@ fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology
 
 #[test]
 fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for first_is_rival in [false, true] {
         let (mut sim, (a, d, rome, ours, theirs)) = position(|w, _, _, ours, theirs| {
             let rome = w.state().religions().get(ours).unwrap().holy_city;
@@ -409,11 +405,11 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
             w.set_war(A, B, true);
             w.edit_religion(ours, |f| f.enhancer = Some(belief("monastic_isolation")));
             let site = PlotId::new(697);
-            let a = religious(w, A, i.apostle, PlotId::new(741), theirs, 100);
+            let a = religious(w, A, UnitKind::Apostle, PlotId::new(741), theirs, 100);
             if !first_is_rival {
-                religious(w, B, i.missionary, site, theirs, 100);
+                religious(w, B, UnitKind::Missionary, site, theirs, 100);
             }
-            let d = religious(w, B, i.apostle, site, ours, 1);
+            let d = religious(w, B, UnitKind::Apostle, site, ours, 1);
             (a, d, rome, ours, theirs)
         });
         let site = PlotId::new(697);
@@ -424,10 +420,15 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
             .find(|x| x.target_plot == site)
             .unwrap();
         assert_eq!(action.target, CombatTarget::Unit(d));
-        let site_faith = (economy::district_adjacency_yields(r, sim.state(), i.holy_site, site)
-            .faith
-            + r.building(i.shrine).yields.faith
-            + r.building(i.temple).yields.faith)
+        let site_faith = (economy::district_adjacency_yields(
+            r,
+            sim.state(),
+            c6_core::DistrictKind::HolySite,
+            site,
+        )
+        .faith
+            + r.building(BuildingKind::Shrine).yields.faith
+            + r.building(BuildingKind::Temple).yields.faith)
             / 100;
         assert_eq!(
             action.forecast.defender_strength,

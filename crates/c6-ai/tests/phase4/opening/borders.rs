@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ImprovementKind, ResourceKind};
 
 fn activate(w: &mut WorldMut<'_>, city: CityId) {
     economy::settle_city_activation(w, city);
@@ -7,7 +8,6 @@ fn activate(w: &mut WorldMut<'_>, city: CityId) {
 #[test]
 fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_repeat_on_transfer()
 {
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         found(w, B, 20);
@@ -16,7 +16,7 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
             c.next_culture_plot = Some(plot(8));
         });
         // The unrevealed strategic deposit must not break a twelve-way tie.
-        w.set_resource(plot(12), ids.iron);
+        w.set_resource(plot(12), ResourceKind::Iron);
         let mut ring = vec![80, 105, 129, 57, 130, 33, 131, 34, 108, 35, 60, 84];
         let mut rng = w.state().rng().gameplay;
         let first = ring.remove(rng.draw_index(12));
@@ -25,7 +25,7 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
             w,
             city,
             c6_sim::state::ProductionItem::Wonder {
-                kind: ids.pyramids,
+                kind: c6_core::WonderKind::Pyramids,
                 plot: plot(11),
             },
         );
@@ -49,12 +49,11 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
 
 #[test]
 fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
-    let (_, ids) = stock_rules();
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         let other = found(w, B, 14);
         w.player_mut(A).unwrap().set_gold(100000);
-        w.set_resource(plot(12), ids.wheat);
+        w.set_resource(plot(12), ResourceKind::Wheat);
         let mut rng = w.state().rng().gameplay;
         activate(w, city);
         rng.below(1);
@@ -240,16 +239,21 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
 #[test]
 fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 6);
         let tile = plot(4);
         w.claim_plot_for_city(b, tile);
         w.set_terrain(tile, Terrain::Grassland, true);
-        w.set_improvement(tile, ids.mine);
+        w.set_improvement(tile, ImprovementKind::Mine);
         w.set_improvement_pillaged(tile, true);
-        assert!(!w.state().players().get(A).unwrap().has_tech(ids.mining));
+        assert!(
+            !w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .has_tech(c6_core::TechKind::Mining)
+        );
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
                 target: Target::Borders(A),
@@ -260,13 +264,13 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
             w,
             a,
             c6_sim::state::ProductionItem::District {
-                kind: ids.campus,
+                kind: c6_core::DistrictKind::Campus,
                 plot: plot(3),
             },
         );
         let map = w.state().board();
         assert_eq!(map.city_owner(tile), Some(a));
-        assert_eq!(map.improvement(tile), Some(ids.mine));
+        assert_eq!(map.improvement(tile), Some(ImprovementKind::Mine));
         assert_eq!(map.improvement_owner(tile), Some(A));
         assert!(map.is_improvement_pillaged(tile));
         assert_eq!(w.state().cities().get(b).unwrap().plots_acquired, 6);

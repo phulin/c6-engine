@@ -214,14 +214,8 @@ impl<'a> PlayerView<'a> {
 
     /// Best currently buildable road or railroad on this engineer's plot.
     pub fn buildable_route(&self, engineer: UnitId) -> Option<c6_core::RouteTier> {
-        economy::routes::prepare(
-            self.rules(),
-            self.stock_ids,
-            self.world.state(),
-            self.actor,
-            engineer,
-        )
-        .map(|plan| plan.tier)
+        economy::routes::prepare(self.rules(), self.world.state(), self.actor, engineer)
+            .map(|plan| plan.tier)
     }
 
     pub fn can_repair_route(&self, unit: UnitId) -> bool {
@@ -641,7 +635,7 @@ impl<'a> PlayerView<'a> {
         launcher: combat::weapons::Launcher,
         device: c6_rules::Device,
     ) -> impl Iterator<Item = PlotId> + '_ {
-        combat::weapons::projected_targets(self.world, self.stock_ids, self.actor, launcher, device)
+        combat::weapons::projected_targets(self.world, self.actor, launcher, device)
     }
 
     /// Requires sight of every affected tile. Concealed defenders remain hidden.
@@ -649,7 +643,7 @@ impl<'a> PlayerView<'a> {
         &self,
         strike: combat::weapons::Strike,
     ) -> Option<combat::weapons::Projection> {
-        combat::weapons::project(self.world, self.stock_ids, self.actor, strike)
+        combat::weapons::project(self.world, self.actor, strike)
     }
 
     pub fn forecast_launch(

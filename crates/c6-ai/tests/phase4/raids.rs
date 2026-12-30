@@ -1,3 +1,4 @@
+use c6_core::{ImprovementKind, UnitKind};
 #[path = "raids/concurrent.rs"]
 mod concurrent;
 #[path = "raids/controllers.rs"]
@@ -35,7 +36,6 @@ use c6_sim::state::ScoutReport;
 const PLAYERS: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian];
 
 fn camp(w: &mut WorldMut<'_>, x: u32, scout_x: u32) -> (TribeId, UnitId) {
-    let ids = stock_rules().1;
     w.place_camp(plot(x), 1);
     let t = w
         .start_tribe(
@@ -46,7 +46,7 @@ fn camp(w: &mut WorldMut<'_>, x: u32, scout_x: u32) -> (TribeId, UnitId) {
             },
         )
         .unwrap();
-    let u = spawn(w, C, ids.scout, scout_x);
+    let u = spawn(w, C, UnitKind::Scout, scout_x);
     w.edit_unit(u, |u| u.tribe = Some(t));
     w.edit_tribe(t, |t| t.scout = u);
     (t, u)
@@ -69,7 +69,7 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
             let city = found(w, A, 3);
             found(w, A, 15);
             found(w, B, 22);
-            w.set_improvement(plot(4), stock_rules().1.farm);
+            w.set_improvement(plot(4), ImprovementKind::Farm);
             let (_, scout) = camp(w, 9, 7);
             let (_, other) = camp(w, 19, 12);
             (city, scout, other)
@@ -107,18 +107,14 @@ fn sight_needs_a_visibility_transition_and_an_owned_site() {
             found(w, A, 3);
             found(w, B, 22);
             if improved {
-                w.set_improvement(plot(4), stock_rules().1.farm);
+                w.set_improvement(plot(4), ImprovementKind::Farm);
             }
             if shared {
-                spawn(w, C, stock_rules().1.warrior, 5);
+                spawn(w, C, UnitKind::Warrior, 5);
             }
             let (_, u) = camp(w, 11, 7);
-            let m = c6_sim::visibility::snapshot_plot_for_player(
-                stock_rules().0,
-                w.state(),
-                C,
-                plot(4),
-            );
+            let m =
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(4));
             w.remember_plot(C, plot(4), m);
             u
         });
@@ -169,7 +165,6 @@ fn reporting_scout_keeps_first_city_while_spotting_another_player() {
 
 #[test]
 fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
-    let ids = stock_rules().1;
     let (mut sim, (t, units)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -185,11 +180,11 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
             });
         });
         let units = [
-            (ids.warrior, 70),
-            (ids.warrior, 40),
-            (ids.warrior, 90),
-            (ids.spearman, 100),
-            (ids.archer, 100),
+            (UnitKind::Warrior, 70),
+            (UnitKind::Warrior, 40),
+            (UnitKind::Warrior, 90),
+            (UnitKind::Spearman, 100),
+            (UnitKind::Archer, 100),
         ]
         .map(|(kind, hp)| {
             let u = spawn(w, C, kind, 11);
@@ -282,7 +277,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
 
 fn resume(mut state: GameState) -> Simulator {
     c6_sim::visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
     );
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
         .with_runtime_verification(true)
@@ -298,15 +293,19 @@ fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 #[test]
 fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrouping() {
     use c6_ai::npc::{RaidPhase, TacticalOrder};
-    let ids = stock_rules().1;
     let (mut sim, (id, members, city)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 21);
-        w.set_improvement(plot(4), ids.farm);
-        w.set_improvement(plot(2), ids.farm);
+        w.set_improvement(plot(4), ImprovementKind::Farm);
+        w.set_improvement(plot(2), ImprovementKind::Farm);
         let (id, _) = camp(w, 13, 14);
-        let members = [(ids.warrior, 4), (ids.warrior, 2), (ids.archer, 5)].map(|(kind, x)| {
+        let members = [
+            (UnitKind::Warrior, 4),
+            (UnitKind::Warrior, 2),
+            (UnitKind::Archer, 5),
+        ]
+        .map(|(kind, x)| {
             let u = spawn(w, C, kind, x);
             w.edit_unit(u, |u| u.tribe = Some(id));
             u
@@ -412,13 +411,12 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
 
 #[test]
 fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
-    let ids = stock_rules().1;
     let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 21);
         let (id, _) = camp(w, 11, 12);
-        let u = spawn(w, C, ids.warrior, 6);
+        let u = spawn(w, C, UnitKind::Warrior, 6);
         w.edit_unit(u, |u| u.tribe = Some(id));
         w.edit_tribe(id, |t| {
             let target = ScoutReport {
@@ -452,13 +450,12 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
 fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     use c6_ai::npc::{RaidPhase, TacticalOrder};
     use c6_sim::state::ExpeditionProgress;
-    let ids = stock_rules().1;
     let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 21);
         let (id, _) = camp(w, 13, 14);
-        let u = spawn(w, C, ids.warrior, 12);
+        let u = spawn(w, C, UnitKind::Warrior, 12);
         w.edit_unit(u, |u| u.tribe = Some(id));
         w.edit_tribe(id, |t| {
             t.boldness = 25;
@@ -551,13 +548,17 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
 #[test]
 fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return() {
     use c6_sim::state::ExpeditionProgress;
-    let ids = stock_rules().1;
     let (mut sim, (id, units)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 21);
         let (id, _) = camp(w, 13, 14);
-        let units = [(ids.warrior, 4), (ids.warrior, 8), (ids.archer, 12)].map(|(kind, x)| {
+        let units = [
+            (UnitKind::Warrior, 4),
+            (UnitKind::Warrior, 8),
+            (UnitKind::Archer, 12),
+        ]
+        .map(|(kind, x)| {
             let u = spawn(w, C, kind, x);
             w.edit_unit(u, |u| u.tribe = Some(id));
             u
@@ -619,7 +620,7 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
 
 #[test]
 fn scouting_route_survives_a_checkpoint_and_new_activation() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let (_, scout) = camp(w, 2, 4);
@@ -668,10 +669,11 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
 
 #[test]
 fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
-    let ids = stock_rules().1;
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        w.player_mut(C).unwrap().insert_tech(ids.sailing);
+        w.player_mut(C)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Sailing);
         let city = found(w, A, 3);
         let other = found(w, B, 16);
         w.place_camp(plot(13), 1);
@@ -688,7 +690,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         // A visible land outpost would immediately cancel the report.
         // Annex the site so the messenger stays reserved in fog.
         w.claim_plot_for_city(other, plot(13));
-        let scout = spawn(w, C, ids.galley, 10);
+        let scout = spawn(w, C, UnitKind::Galley, 10);
         w.edit_unit(scout, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.scout = scout;

@@ -521,9 +521,9 @@ mod tests {
     use super::*;
     #[test]
     fn fresh_reinforcement_requires_an_oil_surplus_but_retained_request_only_checks_stock() {
-        let (rules, ids) = c6_rules::stock_rules();
+        let rules = c6_rules::stock_rules();
         let tank = rules.units.iter().find(|d| d.key == "tank").unwrap();
-        let oil = rules.resource(ids.oil);
+        let oil = rules.resource(c6_core::ResourceKind::Oil);
         for (stock, demand, fresh, retained) in [
             (1, 2, true, true),
             (1, 3, false, true),
@@ -533,16 +533,17 @@ mod tests {
             values::with_city(
                 |w, actor, city| {
                     let center = w.state().cities().get(city).unwrap().plot;
-                    w.set_resource(center, ids.oil);
+                    w.set_resource(center, c6_core::ResourceKind::Oil);
                     let mut p = w.player_mut(actor).unwrap();
                     p.insert_tech(oil.reveal_tech.unwrap());
                     p.insert_tech(tank.prereq_tech.unwrap());
-                    p.strategic_stock_mut()[ids.oil.index()] = stock;
-                    p.power_fuel_mut().push((ids.oil, demand));
+                    p.strategic_stock_mut()[c6_core::ResourceKind::Oil.index()] = stock;
+                    p.power_fuel_mut()
+                        .push((c6_core::ResourceKind::Oil, demand));
                 },
                 |eval| {
                     let v = eval.v;
-                    assert_eq!(v.net_military_supply(ids.oil), Some(3));
+                    assert_eq!(v.net_military_supply(c6_core::ResourceKind::Oil), Some(3));
                     let choose = |previous| {
                         eval.military
                             .reinforcement(v, c6_core::PlayerId::new(1), previous, |k| {

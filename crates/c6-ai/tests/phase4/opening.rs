@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{GovernmentKind, UnitKind};
 use c6_rules::{Difficulty::*, FoundingGrants, Leader};
 use c6_sim::{MatchConfig, SeatDifficulty, StockSetup};
 
@@ -29,12 +30,11 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
     let default = Simulator::new_stock_with_leaders(cfg, setup.leaders);
     let s = sim.state();
     assert_eq!(s.rng().map, default.state().rng().map);
-    let ids = sim.stock_ids();
     let unique = sim
         .rules()
         .leader(Some(Leader::Montezuma))
         .unwrap()
-        .unit(ids.warrior);
+        .unit(UnitKind::Warrior);
     for (i, (difficulty, n)) in [(Deity, 2), (King, 3), (Prince, 3), (Deity, 6)]
         .into_iter()
         .enumerate()
@@ -47,7 +47,7 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
         );
         assert_eq!(p.human_difficulty, (i == 0).then_some(Deity));
         assert_eq!(p.difficulty(), Some(difficulty));
-        assert_eq!(p.current_civic, Some(ids.c_code_of_laws));
+        assert_eq!(p.current_civic, Some(c6_core::CivicKind::CodeOfLaws));
         assert_eq!(p.units.len(), n);
         assert_eq!(
             p.founding_grants,
@@ -59,7 +59,7 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
         );
         for &uid in &p.units[1..] {
             let u = s.units().get(uid).unwrap();
-            assert_eq!(u.kind, if i < 2 { unique } else { ids.warrior });
+            assert_eq!(u.kind, if i < 2 { unique } else { UnitKind::Warrior });
             assert!(p.visible.contains(u.plot.index()));
         }
     }
@@ -72,7 +72,6 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
 
 #[test]
 fn opening_deity_grants_one_per_type_per_founding_after_reload_without_population_or_payment() {
-    let (_, ids) = stock_rules();
     let mut sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
         StockSetup {
@@ -113,10 +112,13 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
         .units
         .iter()
         .filter_map(|&id| state.units().get(id))
-        .filter(|u| u.kind != ids.warrior)
+        .filter(|u| u.kind != UnitKind::Warrior)
         .collect();
     assert_eq!(grants.len(), 2);
-    assert_eq!((grants[0].kind, grants[1].kind), (ids.settler, ids.builder));
+    assert_eq!(
+        (grants[0].kind, grants[1].kind),
+        (UnitKind::Settler, UnitKind::Builder)
+    );
     // The founder still occupies the center. The replacement Settler
     // can share its origin, but then the Builder's search encounters
     // both civilians and chooses a neighboring tile.
@@ -145,7 +147,7 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
             })
             .unwrap();
         w.move_unit(settler, plot);
-        lifecycle::apply_found_city(ids, &mut w, A, settler, plot, n.to_string());
+        lifecycle::apply_found_city(&mut w, A, settler, plot, n.to_string());
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.founding_grants, FoundingGrants::default());
         let units: Vec<_> = p
@@ -154,10 +156,10 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
             .filter_map(|&id| w.state().units().get(id))
             .collect();
         assert_eq!(
-            units.iter().filter(|u| u.kind == ids.builder).count(),
+            units.iter().filter(|u| u.kind == UnitKind::Builder).count(),
             expected
         );
-        let replacement = units.iter().find(|u| u.kind == ids.settler);
+        let replacement = units.iter().find(|u| u.kind == UnitKind::Settler);
         assert_eq!(replacement.is_some(), n == 2);
         if let Some(next) = replacement {
             settler = next.id;
@@ -173,13 +175,13 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         combat::evaluate_unit_strength,
         modifiers::{self, EvalContext},
     };
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (city, uid, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         (
             city,
-            spawn(w, A, ids.warrior, 4),
-            spawn(w, B, ids.warrior, 18),
+            spawn(w, A, UnitKind::Warrior, 4),
+            spawn(w, B, UnitKind::Warrior, 18),
         )
     });
     let ctx = EvalContext::for_city(A, city);
@@ -265,11 +267,11 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
     for (_, p) in sim.state().players().iter() {
         assert_eq!(p.computer_difficulty(), Some(Prince));
     }
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let capital = found(w, A, 2);
         found(w, B, 18);
-        spawn(w, A, ids.warrior, 2);
+        spawn(w, A, UnitKind::Warrior, 2);
         w.edit_city(capital, |c| c.occupied = true);
         capital
     });
@@ -304,7 +306,7 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
 #[test]
 fn opening_district_combat_applies_each_participants_modifier_once() {
     use c6_sim::combat::{self, strikes};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
         w.edit_city(city, |c| {
@@ -313,7 +315,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
             c.outer_max_hp = 100;
         });
         w.set_war(A, B, true);
-        (city, spawn(w, A, ids.warrior, 5))
+        (city, spawn(w, A, UnitKind::Warrior, 5))
     });
     let forecasts = |s: &GameState| {
         let rt = sim.runtime();
@@ -361,7 +363,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
 #[test]
 fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
     use c6_rules::Era::*;
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for start_era in [
         Classical,
         Medieval,
@@ -388,9 +390,9 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
             assert_eq!(
                 p.government,
                 if chiefdom {
-                    ids.chiefdom
+                    GovernmentKind::Chiefdom
                 } else {
-                    c6_core::GovernmentKind::NONE
+                    GovernmentKind::NONE
                 }
             );
             if p.kind != PlayerKind::Major {
@@ -424,7 +426,7 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
                 .all(|t| p.has_civic(t.kind))
         );
         let settler = p.units[0];
-        assert_eq!(s.units().get(settler).unwrap().kind, ids.settler);
+        assert_eq!(s.units().get(settler).unwrap().kind, UnitKind::Settler);
         sim.execute(
             A,
             Command::Unit(UnitOrder::FoundCity {
@@ -437,7 +439,10 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
         let capital = state.players().get(A).unwrap().capital;
         let city = state.cities().get(capital).unwrap();
         assert_eq!(city.population, start_era.opening().capital.population);
-        assert_eq!(city.has_building(ids.monument), start_era >= Medieval);
+        assert_eq!(
+            city.has_building(c6_core::BuildingKind::Monument),
+            start_era >= Medieval
+        );
         sim.runtime().verify_matches_rebuild(state).unwrap();
         let restored: GameState =
             bincode::deserialize(&bincode::serialize(state).unwrap()).unwrap();
@@ -449,7 +454,7 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
 #[test]
 fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
     use c6_rules::Era::*;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     assert_eq!(
         r.wonders
             .iter()
@@ -488,7 +493,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
@@ -562,7 +567,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.policy_slots(), [0; 4]);
-        assert_eq!(view.anarchy_turns(sim.stock_ids().chiefdom), 0);
+        assert_eq!(view.anarchy_turns(GovernmentKind::Chiefdom), 0);
         assert_eq!(
             sim.obligations(A).contains(&Obligation::ConsiderGovernment),
             offset <= 1
@@ -575,7 +580,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
             .unwrap();
             assert!(!sim.obligations(A).contains(&Obligation::ConsiderGovernment));
         }
-        let government = sim.stock_ids().oligarchy;
+        let government = GovernmentKind::Oligarchy;
         sim.execute(
             A,
             Command::Progression(ProgressionOrder::SetGovernment { government }),
@@ -587,7 +592,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
 
 #[test]
 fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_capture_and_reload() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = GameState::new_at_era(
         1,
         2,
@@ -610,7 +615,7 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let original = found(&mut w, A, 2);

@@ -6,6 +6,7 @@ use crate::{
     diplomacy::{influence, loyalty},
     lifecycle::{self, ownership},
 };
+use c6_core::BuildingKind;
 use c6_core::CityId;
 use c6_rules::{CityState, GovernorKind::Amani};
 
@@ -17,8 +18,7 @@ fn evidence() -> Value {
 }
 
 fn found(w: &mut WorldMut<'_>, owner: PlayerId, plot: u32) -> CityId {
-    let (_, i) = stock_rules();
-    lifecycle::apply_found_city(i, w, owner, UnitId::NONE, PlotId::new(plot), String::new())
+    lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(plot), String::new())
 }
 
 fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
@@ -31,7 +31,7 @@ fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
 #[ignore = "requires C6_GOTM_218_OPENING with the restored Trade recipients"]
 fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     let pair = evidence();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -67,7 +67,7 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     );
     // Probe the Lighthouse requirement with the same test building
     // before and after AllPlayers puts the revived major back.
-    w.add_city_building(last, i.lighthouse);
+    w.add_city_building(last, BuildingKind::Lighthouse);
     let gold = |s: &GameState| {
         economy::envoys::Schedule::new(r, s, sender)
             .yields(r, s.cities().get(last).unwrap(), None)
@@ -95,7 +95,7 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     );
     // Transfer only copies buildings in live districts. Supply the
     // same test Lighthouse on the restored city as well.
-    w.add_city_building(last, i.lighthouse);
+    w.add_city_building(last, BuildingKind::Lighthouse);
     assert_eq!(gold(w.state()), 400);
     // A subsequent actual change of post ends the grant.
     loyalty::assign_governor(&mut w, sender, Amani, last);

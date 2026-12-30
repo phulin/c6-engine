@@ -1,6 +1,8 @@
 //! Player-private diplomatic intelligence. No unfiltered incident queue
 //! or foreign observation records are exposed to the observer.
 use crate::PlayerView;
+#[cfg(test)]
+use c6_core::TechKind;
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_sim::state::intelligence::{Contact, Report, Visibility};
 
@@ -63,9 +65,7 @@ impl<'a> PlayerView<'a> {
         let known = self.city_state(minor).is_some();
         self.player.discovered.iter_ones().filter_map(move |i| {
             let plot = self.player.remembered[i];
-            (known
-                && plot.owner() == Some(minor)
-                && plot.district_kind == self.stock_ids.city_center)
+            (known && plot.owner() == Some(minor) && plot.district_kind == DistrictKind::CityCenter)
                 .then_some((PlotId::new(i as u32), plot.district_city?))
         })
     }
@@ -134,7 +134,7 @@ impl PlayerView<'_> {
             && self.player.alive
             && self.player.kind == PlayerKind::Major
             && self.has_met(city.owner)
-            && known.district_kind == self.stock_ids.city_center
+            && known.district_kind == DistrictKind::CityCenter
             && known.district_city == Some(id)
             && known.owner() == Some(city.owner))
         .then_some(city)
@@ -326,9 +326,7 @@ fn opening_agenda_requires_contact_and_open_visibility() {
             .iter()
             .any(|m| m.reason.is_none() && m.value == -6)
     );
-    w.player_mut(a)
-        .unwrap()
-        .insert_tech(sim.stock_ids().printing);
+    w.player_mut(a).unwrap().insert_tech(TechKind::Printing);
     assert_eq!(observe(w.state(), b), Some(OpeningAgenda::Sympathizer));
     assert!(
         score(w.state())
@@ -365,9 +363,7 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     w.set_met(a, b);
     w.edit_age(a, |p| p.age = c6_rules::Age::Heroic);
     w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
-    w.player_mut(a)
-        .unwrap()
-        .insert_tech(sim.stock_ids().printing);
+    w.player_mut(a).unwrap().insert_tech(TechKind::Printing);
     let observe = |s: &c6_sim::state::GameState| {
         let sim = Simulator::from_snapshot(s.clone());
         let v = PlayerView::from_simulator(&sim, a).unwrap();

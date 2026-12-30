@@ -2,18 +2,19 @@
 //! suzerainty and absence of other fuel use are inputs.
 use super::*;
 use crate::economy::power;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind};
 
 pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let records = &pair["cities"];
     let cities = [capital, found(w, &records[1]), found(w, &records[2])];
     let zone = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     for n in 0..2 {
         districts::complete(w, cities[n], &records[n], zone, [3424, 3592][n]);
-        w.add_city_building(cities[n], i.workshop);
+        w.add_city_building(cities[n], BuildingKind::Workshop);
     }
     let mexico = minor(w, CityState::MexicoCity);
     w.add_envoys(A, mexico, 3);
@@ -31,11 +32,11 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
     assert_eq!(pair["end"]["plots"][2672]["im"], "IMPROVEMENT_MINE");
     assert_eq!(pair["end"]["plots"][2672]["oc"], records[2]["id"]);
     w.transfer_territory(cities[2], deposit);
-    w.set_resource(deposit, i.coal);
-    w.set_improvement(deposit, i.mine);
+    w.set_resource(deposit, ResourceKind::Coal);
+    w.set_improvement(deposit, ImprovementKind::Mine);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.resource(i.coal).reveal_tech.unwrap());
+        .insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
     for t in 130..159 {
         w.set_turn(t);
         if t == 142 {
@@ -51,9 +52,9 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
             let end = num(&counts[(t + 1).to_string()]) as usize;
             for index in start..end {
                 let b = match records[n]["building_keys"][index].as_str().unwrap() {
-                    "BUILDING_FACTORY" => i.factory,
-                    "BUILDING_WORKSHOP" => i.workshop,
-                    "BUILDING_COAL_POWER_PLANT" => i.coal_plant,
+                    "BUILDING_FACTORY" => BuildingKind::Factory,
+                    "BUILDING_WORKSHOP" => BuildingKind::Workshop,
+                    "BUILDING_COAL_POWER_PLANT" => BuildingKind::CoalPowerPlant,
                     _ => continue,
                 };
                 w.add_city_building(city, b);
@@ -86,7 +87,7 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
                 first.plot,
                 PlotId::new(num(&moment["x"]) + 84 * num(&moment["y"]))
             );
-            assert_eq!(deliveries[0].fuel, i.coal);
+            assert_eq!(deliveries[0].fuel, ResourceKind::Coal);
             assert_eq!(moment["extra"][0][1], 41); // XP2 RESOURCE_COAL
         } else {
             assert_eq!(after, before);
@@ -107,11 +108,11 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
 }
 
 pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power::Delivery> {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(w.state().turn(), t);
     crate::climate::reset_consumption(w, A);
     let extracted = economy::stockpile::collect(w, A);
-    assert_eq!(extracted[i.coal.index()], 3);
+    assert_eq!(extracted[ResourceKind::Coal.index()], 3);
     power::military_upkeep(w, A);
     let deliveries = power::dispatch(w, A, Some(extracted));
     let s = w.state();
@@ -126,11 +127,17 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
         t + 1
     );
     if t >= 159 {
-        assert_eq!(s.players().get(A).unwrap().power_fuel, [(i.coal, 2)]);
+        assert_eq!(
+            s.players().get(A).unwrap().power_fuel,
+            [(ResourceKind::Coal, 2)]
+        );
         // Yi's direct grant starts after retirement and does not
         // count toward the Mine extraction used for plant priority.
         assert_eq!(
-            s.players().get(A).unwrap().strategic_amount(i.coal),
+            s.players()
+                .get(A)
+                .unwrap()
+                .strategic_amount(ResourceKind::Coal),
             50 + i32::from(t >= 160)
         );
         let fuel = &s.climate().account(A).unwrap().fuels[0];
@@ -139,7 +146,11 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
     economy::stockpile::trim(w, A);
     if t >= 151 {
         assert_eq!(
-            w.state().players().get(A).unwrap().strategic_amount(i.coal),
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .strategic_amount(ResourceKind::Coal),
             50
         );
     }
@@ -150,7 +161,7 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
 // Only consumers and producers are included. The acquired center stands
 // in for the transfer tested separately on this pair.
 pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let records = &pair["cities"];
     let mut cities = w.state().players().get(A).unwrap().cities.clone();
     for n in 3..8 {
@@ -158,7 +169,6 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
     }
     w.set_turn(145);
     cities.push(crate::lifecycle::apply_found_city(
-        i,
         w,
         A,
         UnitId::NONE,
@@ -168,18 +178,18 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
     let zone = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     for (n, site) in [3344, 3590, 2670, 3262, 3290, 3879, 3547, 3588, 2759]
         .into_iter()
         .enumerate()
     {
-        districts::complete(w, cities[n], &records[n], i.campus, site);
+        districts::complete(w, cities[n], &records[n], DistrictKind::Campus, site);
     }
     for (n, site) in [(3, 3093), (4, 3117), (6, 3458), (7, 3753), (8, 2841)] {
         districts::complete(w, cities[n], &records[n], zone, site);
     }
     for (n, site) in [(0, 3173), (2, 3006)] {
-        districts::complete(w, cities[n], &records[n], i.theater_square, site);
+        districts::complete(w, cities[n], &records[n], DistrictKind::TheaterSquare, site);
     }
     // Four more surviving deposits. Completion dates and stock are
     // unknown. Keep Oil unavailable and do not assume a Tank payment.
@@ -189,8 +199,8 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
         assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_MINE");
         let plot = PlotId::new(site as u32);
         w.transfer_territory(cities[n], plot);
-        w.set_resource(plot, i.coal);
-        w.set_improvement(plot, i.mine);
+        w.set_resource(plot, ResourceKind::Coal);
+        w.set_improvement(plot, ImprovementKind::Mine);
     }
     let broadcast = r
         .buildings
@@ -202,7 +212,7 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
         w.set_turn(t);
         crate::climate::reset_consumption(w, A);
         let extracted = economy::stockpile::collect(w, A);
-        assert_eq!(extracted[i.coal.index()], 15);
+        assert_eq!(extracted[ResourceKind::Coal.index()], 15);
         power::military_upkeep(w, A);
         // The market and lab histories at 2675 are not chronological.
         // Its Science first rises from 19 to 33 in the 168 report.
@@ -213,13 +223,13 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
             let end = num(&counts[(t + 1).to_string()]) as usize;
             for index in start..end {
                 let b = match records[n]["building_keys"][index].as_str().unwrap() {
-                    "BUILDING_WORKSHOP" => i.workshop,
-                    "BUILDING_FACTORY" => i.factory,
-                    "BUILDING_COAL_POWER_PLANT" => i.coal_plant,
-                    "BUILDING_FOSSIL_FUEL_POWER_PLANT" => i.oil_plant,
+                    "BUILDING_WORKSHOP" => BuildingKind::Workshop,
+                    "BUILDING_FACTORY" => BuildingKind::Factory,
+                    "BUILDING_COAL_POWER_PLANT" => BuildingKind::CoalPowerPlant,
+                    "BUILDING_FOSSIL_FUEL_POWER_PLANT" => BuildingKind::OilPowerPlant,
                     "BUILDING_BROADCAST_CENTER" => broadcast,
-                    "BUILDING_RESEARCH_LAB" => i.research_lab,
-                    "BUILDING_MARKET" if n == 8 => i.research_lab,
+                    "BUILDING_RESEARCH_LAB" => BuildingKind::ResearchLab,
+                    "BUILDING_MARKET" if n == 8 => BuildingKind::ResearchLab,
                     _ => continue,
                 };
                 if t > 168 {

@@ -2,6 +2,7 @@
 use super::*;
 use crate::progression::religion;
 use crate::state::{NextReligion, Religion};
+use c6_core::{BeliefId, GovernmentKind};
 use c6_core::{CityId, ReligionId};
 
 fn register(w: &mut WorldMut<'_>, founder: u32, holy_city: CityId) -> ReligionId {
@@ -9,8 +10,8 @@ fn register(w: &mut WorldMut<'_>, founder: u32, holy_city: CityId) -> ReligionId
         id: ReligionId::NONE,
         founder: PlayerId::new(founder),
         holy_city,
-        founder_belief: c6_core::BeliefId::NONE,
-        follower_belief: c6_core::BeliefId::NONE,
+        founder_belief: BeliefId::NONE,
+        follower_belief: BeliefId::NONE,
         worship: None,
         enhancer: None,
     })
@@ -30,7 +31,7 @@ fn gotm_227_holy_site_forecasts() {
 
 fn check_forecasts(include_neighbors: bool) {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -58,7 +59,6 @@ fn check_forecasts(include_neighbors: bool) {
             .unwrap();
         let owner = PlayerId::new(num(&entity["owner"]));
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -112,7 +112,7 @@ fn check_forecasts(include_neighbors: bool) {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                GovernmentKind::Chiefdom,
             ));
         }
         for (site, record) in pair["pressure_neighbors"].as_object().unwrap() {
@@ -123,7 +123,6 @@ fn check_forecasts(include_neighbors: bool) {
                 8 + minors.iter().position(|c| c["center"] == plot).unwrap() as u32
             };
             let id = crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 PlayerId::new(owner),
                 UnitId::NONE,
@@ -144,7 +143,7 @@ fn check_forecasts(include_neighbors: bool) {
                     &mut w,
                     id,
                     ProductionItem::District {
-                        kind: i.holy_site,
+                        kind: c6_core::DistrictKind::HolySite,
                         plot,
                     },
                 );
@@ -249,7 +248,7 @@ fn check_forecasts(include_neighbors: bool) {
 
 #[test]
 fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -269,18 +268,11 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let [home, target, rival, far] = [62, 67, 72, 87].map(|p| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            A,
-            UnitId::NONE,
-            PlotId::new(p),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(p), String::new())
     });
     let a = register(&mut w, 0, home);
     let b = register(&mut w, 1, rival);
@@ -318,7 +310,7 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
     use crate::state::Report;
     use crate::state::reports::CityReligionChange::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -338,13 +330,12 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let b = PlayerId::new(1);
     let cities = [66, 71, 76, 81, 86, 91].map(|plot| {
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             if plot == 91 { b } else { A },
             UnitId::NONE,

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_sim::state::{District, Expedition, ExpeditionProgress};
 
 fn report(city: CityId) -> ScoutReport {
@@ -11,12 +12,8 @@ fn report(city: CityId) -> ScoutReport {
 }
 fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     w.set_active_player(C);
-    w.player_mut(C)
-        .unwrap()
-        .insert_tech(stock_rules().1.sailing);
-    w.player_mut(C)
-        .unwrap()
-        .insert_tech(stock_rules().1.shipbuilding);
+    w.player_mut(C).unwrap().insert_tech(TechKind::Sailing);
+    w.player_mut(C).unwrap().insert_tech(TechKind::Shipbuilding);
     let city = found(w, A, 3);
     found(w, B, 22);
     w.place_camp(plot(16), 1);
@@ -35,14 +32,14 @@ fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     (t, city)
 }
 fn remember(w: &mut WorldMut<'_>, p: PlotId) {
-    let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+    let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
     w.remember_plot(C, p, m)
 }
 #[test]
 fn recruited_galley_returns_to_the_raid_after_a_blocked_report() {
     let (mut sim, (t, scout)) = scenario(PLAYERS, |w| {
         let (t, city) = naval(w);
-        let scout = spawn(w, C, stock_rules().1.galley, 15);
+        let scout = spawn(w, C, UnitKind::Galley, 15);
         w.edit_unit(scout, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
             t.scout = scout;
@@ -92,14 +89,21 @@ fn recruited_galley_returns_to_the_raid_after_a_blocked_report() {
 
 #[test]
 fn overlapping_naval_ranged_and_siege_tags_do_not_recruit_the_same_class_twice() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let ship = r.units.iter().find(|d| d.key == "quadrireme").unwrap().kind;
     let (mut sim, (t, members, reserve)) = scenario(PLAYERS, |w| {
         let (t, city) = naval(w);
         let mut members = Vec::new();
-        for (i, kind) in [ids.galley, ids.galley, ids.galley, ship, ship, ship]
-            .into_iter()
-            .enumerate()
+        for (i, kind) in [
+            UnitKind::Galley,
+            UnitKind::Galley,
+            UnitKind::Galley,
+            ship,
+            ship,
+            ship,
+        ]
+        .into_iter()
+        .enumerate()
         {
             let u = spawn(w, C, kind, 8 + i as u32);
             w.edit_unit(u, |u| u.tribe = Some(t));
@@ -140,7 +144,6 @@ fn overlapping_naval_ranged_and_siege_tags_do_not_recruit_the_same_class_twice()
 
 #[test]
 fn rampage_prioritizes_an_unguarded_combat_district_then_a_passive_specialty() {
-    let (_, ids) = stock_rules();
     for combat in [true, false] {
         let (mut sim, scout) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
@@ -154,13 +157,17 @@ fn rampage_prioritizes_an_unguarded_combat_district_then_a_passive_specialty() {
             w.insert_district(District {
                 city,
                 plot: plot(8),
-                kind: if combat { ids.encampment } else { ids.campus },
+                kind: if combat {
+                    DistrictKind::Encampment
+                } else {
+                    DistrictKind::Campus
+                },
                 hp: if combat { 100 } else { 0 },
                 max_hp: if combat { 100 } else { 0 },
                 ..center
             });
             let (t, scout) = camp(w, 14, 9);
-            spawn(w, A, ids.warrior, 14);
+            spawn(w, A, UnitKind::Warrior, 14);
             assert!(w.remove_camp(plot(14)));
             assert_eq!(w.state().tribes()[t.index()].rampage_target, Some(A));
             if !combat {
@@ -236,7 +243,7 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         w.claim_plot_for_city(city, plot(4));
         let other = w.state().board().city_owner(plot(22)).unwrap();
         w.claim_plot_for_city(other, plot(16));
-        let scout = spawn(w, C, stock_rules().1.galley, 12);
+        let scout = spawn(w, C, UnitKind::Galley, 12);
         w.edit_unit(scout, |u| u.tribe = Some(from));
         w.edit_tribe(from, |t| {
             t.scout = scout;
@@ -294,7 +301,7 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
 fn newly_assigned_galley_must_really_reach_the_second_ring() {
     let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
         let (tribe, city) = naval(w);
-        let unit = spawn(w, C, stock_rules().1.galley, 6);
+        let unit = spawn(w, C, UnitKind::Galley, 6);
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         let turn = w.state().turn();
         w.edit_tribe(tribe, |t| {
@@ -354,7 +361,6 @@ fn naval_staging_uses_remembered_city_and_water_domains_without_uncovering_land(
 
 #[test]
 fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius() {
-    let ids = stock_rules().1;
     for (fresh, contact, steps) in [
         (false, false, 5),
         (true, false, 5),
@@ -367,7 +373,7 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
             found(w, B, 22);
             let (tribe, scout) = camp(w, 18, 16);
             w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-            let unit = spawn(w, C, ids.archer, 9);
+            let unit = spawn(w, C, UnitKind::Archer, 9);
             w.edit_unit(unit, |u| {
                 u.tribe = Some(tribe);
                 u.movement = MovementPoints::from_whole(steps);
@@ -386,11 +392,11 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
                     progress: ExpeditionProgress::Recruited,
                 });
             });
-            spawn(w, B, ids.warrior, 14);
+            spawn(w, B, UnitKind::Warrior, 14);
             if contact {
                 // A spent team member can spot an opponent even though only the
                 // archer can make an attack from the original team's rear.
-                let other = spawn(w, C, ids.warrior, 13);
+                let other = spawn(w, C, UnitKind::Warrior, 13);
                 w.edit_unit(other, |u| {
                     u.tribe = Some(tribe);
                     u.movement = MovementPoints::ZERO;
@@ -434,14 +440,13 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
 
 #[test]
 fn first_contact_on_the_march_is_not_a_war_declaration() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (tribe, scout) = camp(w, 16, 17);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let unit = spawn(w, C, ids.archer, 10);
+        let unit = spawn(w, C, UnitKind::Archer, 10);
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.expedition = Some(Expedition {
@@ -451,7 +456,7 @@ fn first_contact_on_the_march_is_not_a_war_declaration() {
                 progress: ExpeditionProgress::Recruited,
             });
         });
-        spawn(w, A, ids.warrior, 7);
+        spawn(w, A, UnitKind::Warrior, 7);
         for x in 3..=10 {
             remember(w, plot(x));
         }
@@ -521,7 +526,7 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
         found(w, B, 22);
         let (t, scout) = camp(w, 16, 17);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let unit = spawn(w, C, stock_rules().1.warrior, 9);
+        let unit = spawn(w, C, UnitKind::Warrior, 9);
         w.edit_unit(unit, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
             t.expedition = Some(Expedition {
@@ -584,7 +589,7 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
 
 #[test]
 fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let archer = r
         .units
         .iter()
@@ -599,7 +604,7 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
         let unit = spawn(w, C, archer, 11);
         w.edit_unit(unit, |u| u.tribe = Some(t));
-        spawn(w, A, ids.builder, 4);
+        spawn(w, A, UnitKind::Builder, 4);
         w.edit_tribe(t, |t| {
             t.expedition = Some(Expedition {
                 target: report(city),
@@ -635,7 +640,7 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
 fn first_turn_exposure_checks_refill_edge_and_leaves_normal_routes_intact() {
     let (sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        let unit = spawn(w, C, stock_rules().1.warrior, 7);
+        let unit = spawn(w, C, UnitKind::Warrior, 7);
         for x in 1..=7 {
             remember(w, plot(x));
         }
@@ -672,10 +677,8 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
             w.set_active_player(C);
             let city = found(w, A, 3);
             let home = found(w, C, 15);
-            w.player_mut(C)
-                .unwrap()
-                .insert_tech(stock_rules().1.shipbuilding);
-            let unit = spawn(w, C, stock_rules().1.warrior, 9);
+            w.player_mut(C).unwrap().insert_tech(TechKind::Shipbuilding);
+            let unit = spawn(w, C, UnitKind::Warrior, 9);
             w.edit_city(home, |c| {
                 c.identity.independent = Some(Box::new(FreeCity {
                     roster: vec![unit],
@@ -730,7 +733,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
 fn projected_arrival_executes_the_march_before_pillage_even_after_reload() {
     let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
         let (tribe, city) = naval(w);
-        let unit = spawn(w, C, stock_rules().1.galley, 6);
+        let unit = spawn(w, C, UnitKind::Galley, 6);
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.expedition = Some(Expedition {

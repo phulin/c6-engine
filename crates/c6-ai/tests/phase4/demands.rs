@@ -1,5 +1,6 @@
 use super::*;
 use crate::pacts::reload;
+use c6_core::{ResourceKind, UnitKind};
 use c6_sim::state::diplomacy::DemandOpinion;
 
 fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
@@ -51,7 +52,7 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
             ..Default::default()
         },
         Payment {
-            resources: vec![(sim.stock_ids().wheat, 1)],
+            resources: vec![(ResourceKind::Wheat, 1)],
             ..Default::default()
         },
     ] {
@@ -127,7 +128,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         A,
         Command::City(CityOrder::SetProduction {
             city,
-            item: c6_sim::state::ProductionItem::Unit(stock_rules().1.warrior),
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
         }),
     )
     .unwrap();
@@ -149,7 +150,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         }),
     )
     .unwrap();
-    let iron = sim.stock_ids().iron;
+    let iron = ResourceKind::Iron;
     let ask = demand(Payment {
         resources: vec![(iron, 3)],
         ..Default::default()
@@ -199,16 +200,15 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
 #[test]
 fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     let (s, _) = partners();
-    let i = s.stock_ids();
     let mut s = grant(&s, A, |w| {
-        w.player_mut(B).unwrap().strategic_stock_mut()[i.horses.index()] = 9;
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Horses.index()] = 9;
         w.player_mut(B)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.silk, 2));
+            .push((ResourceKind::Silk, 2));
         economy::reconcile_luxury_amenities(w);
     });
-    for k in [i.horses, i.silk] {
+    for k in [ResourceKind::Horses, ResourceKind::Silk] {
         reject(
             &mut s,
             A,
@@ -221,7 +221,11 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     s.execute(
         A,
         demand(Payment {
-            resources: vec![(i.iron, 6), (i.silk, 2), (i.horses, 9)],
+            resources: vec![
+                (ResourceKind::Iron, 6),
+                (ResourceKind::Silk, 2),
+                (ResourceKind::Horses, 9),
+            ],
             ..Default::default()
         }),
     )
@@ -231,27 +235,48 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     });
     reject(&mut stale, B, accept());
     let mut stale = grant(&s, B, |w| {
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 50
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 50
     });
     reject(&mut stale, B, accept());
     let mut s = switch(&s, B);
     s.execute(B, accept()).unwrap();
-    assert_eq!(view(&s, A).player().strategic_amount(i.iron), 6);
-    assert_eq!(view(&s, A).player().strategic_amount(i.horses), 9);
-    assert_eq!(view(&s, B).player().strategic_amount(i.horses), 0);
-    assert_eq!(view(&s, B).player().strategic_amount(i.iron), 14);
-    assert_eq!(view(&s, A).luxury_supply(i.silk).unwrap().imported, 2);
+    assert_eq!(view(&s, A).player().strategic_amount(ResourceKind::Iron), 6);
+    assert_eq!(
+        view(&s, A).player().strategic_amount(ResourceKind::Horses),
+        9
+    );
+    assert_eq!(
+        view(&s, B).player().strategic_amount(ResourceKind::Horses),
+        0
+    );
+    assert_eq!(
+        view(&s, B).player().strategic_amount(ResourceKind::Iron),
+        14
+    );
+    assert_eq!(
+        view(&s, A)
+            .luxury_supply(ResourceKind::Silk)
+            .unwrap()
+            .imported,
+        2
+    );
     let d = &s.state().diplomacy().deals()[0];
     assert!(d.active && d.terms.demand);
-    assert_eq!(d.terms.request.resources, [(i.silk, 2)]);
+    assert_eq!(d.terms.request.resources, [(ResourceKind::Silk, 2)]);
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(d.expires);
     deals::settle(&mut w, &mut Vec::new());
     let s = Simulator::from_snapshot(state);
-    assert_eq!(view(&s, A).luxury_supply(i.silk).unwrap().imported, 0);
-    assert_eq!(view(&s, A).player().strategic_amount(i.iron), 6);
+    assert_eq!(
+        view(&s, A)
+            .luxury_supply(ResourceKind::Silk)
+            .unwrap()
+            .imported,
+        0
+    );
+    assert_eq!(view(&s, A).player().strategic_amount(ResourceKind::Iron), 6);
 }
 
 #[test]
@@ -269,7 +294,7 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     reject(&mut sim, A, proposal(income + 1));
     sim.execute(A, proposal(income)).unwrap();
     let mut stale = grant(&sim, B, |w| {
-        spawn(w, A, stock_rules().1.swordsman, 4);
+        spawn(w, A, UnitKind::Swordsman, 4);
     });
     reject(&mut stale, B, accept());
     let mut sim = switch(&sim, B);
@@ -285,7 +310,7 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     let available = view(&sim, B).tradable_gold_per_turn() as u16;
     sim.execute(A, demand(recurring(available))).unwrap();
     let mut sim = grant(&sim, B, |w| {
-        spawn(w, B, stock_rules().1.swordsman, 11);
+        spawn(w, B, UnitKind::Swordsman, 11);
     });
     reject(&mut sim, B, accept());
     assert_eq!(

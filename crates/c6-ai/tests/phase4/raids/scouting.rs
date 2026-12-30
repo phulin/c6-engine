@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 
 fn frontier(hp: i16) -> (Simulator, UnitId) {
     scenario(PLAYERS, |w| {
@@ -107,15 +108,14 @@ fn recovering_a_missing_local_operation_delivers_the_live_report() {
 
 #[test]
 fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge, near)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, _) = camp(w, 16, 17);
-        let guard = spawn(w, C, ids.warrior, 8);
-        let charge = spawn(w, C, ids.battering_ram, 8);
-        let near = spawn(w, C, ids.warrior, 13);
+        let guard = spawn(w, C, UnitKind::Warrior, 8);
+        let charge = spawn(w, C, UnitKind::BatteringRam, 8);
+        let near = spawn(w, C, UnitKind::Warrior, 13);
         for id in [guard, charge, near] {
             w.edit_unit(id, |u| u.tribe = Some(t));
         }
@@ -129,7 +129,7 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
         });
         for i in 0..192 {
             let p = PlotId::new(i);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         (guard, charge, near)
@@ -151,7 +151,7 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
 
 #[test]
 fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on_failure() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let spec = rules.units.iter().find(|d| d.flags.paradrop).unwrap().kind;
     for field in [false, true] {
         let (mut sim, unit) = scenario(PLAYERS, |w| {
@@ -161,7 +161,7 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             let (t, scout) = camp(w, 18, 17);
             w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
             if field {
-                w.set_improvement_by(plot(14), ids.airstrip, Some(C));
+                w.set_improvement_by(plot(14), ImprovementKind::Airstrip, Some(C));
             }
             let unit = spawn(w, C, spec, 15);
             w.edit_unit(unit, |u| u.tribe = Some(t));
@@ -201,7 +201,6 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
 
 #[test]
 fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_together() {
-    let i = stock_rules().1;
     for stranded in [false, true] {
         let (mut sim, (a, b, partner)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
@@ -215,9 +214,9 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
                     }
                 }
             }
-            let a = spawn(w, C, i.warrior, 11);
-            let b = spawn(w, C, i.warrior, 11);
-            let partner = spawn(w, C, i.builder, 11);
+            let a = spawn(w, C, UnitKind::Warrior, 11);
+            let b = spawn(w, C, UnitKind::Warrior, 11);
+            let partner = spawn(w, C, UnitKind::Builder, 11);
             w.link_escort(a, partner);
             for unit in [a, b, partner] {
                 w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
@@ -249,15 +248,14 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
 
 #[test]
 fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, _) = camp(w, 16, 17);
-        let guard = spawn(w, C, ids.warrior, 14);
-        let charge = spawn(w, C, ids.battering_ram, 11);
-        let other = spawn(w, C, ids.archer, 15);
+        let guard = spawn(w, C, UnitKind::Warrior, 14);
+        let charge = spawn(w, C, UnitKind::BatteringRam, 11);
+        let other = spawn(w, C, UnitKind::Archer, 15);
         for id in [guard, charge, other] {
             w.edit_unit(id, |u| u.tribe = Some(t));
         }
@@ -328,7 +326,7 @@ fn only_the_active_tribal_scout_gets_terrain_aware_counts_at_known_stops() {
     assert_eq!(count(&sim), count(&resume(hidden)) + 1);
     let (major, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(A);
-        spawn(w, A, stock_rules().1.scout, 9)
+        spawn(w, A, UnitKind::Scout, 9)
     });
     PlayerView::from_simulator(&major, A)
         .unwrap()
@@ -343,8 +341,9 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
     let cell = |x: u32, y: u32| PlotId::new(24 * (y + 2) + x);
     let (sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        let ids = stock_rules().1;
-        w.player_mut(C).unwrap().insert_tech(ids.sailing);
+        w.player_mut(C)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Sailing);
         for (x, y) in [
             (12, 3),
             (12, 4),
@@ -369,7 +368,7 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
                 },
             )
             .unwrap();
-        let id = spawn_at(w, C, ids.galley, cell(12, 3));
+        let id = spawn_at(w, C, UnitKind::Galley, cell(12, 3));
         w.edit_unit(id, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| t.scout = id);
         id
@@ -398,7 +397,7 @@ fn second_pass_keeps_activation_influence_after_sighting_and_reload() {
             }
         }
         w.set_terrain(plot(8), Terrain::Mountain, false);
-        spawn(w, A, stock_rules().1.warrior, 13);
+        spawn(w, A, UnitKind::Warrior, 13);
         camp(w, 5, 9).1
     });
     let mut ai = NpcDriver::new();
@@ -435,7 +434,7 @@ fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
             found(w, B, 22);
             let (_, scout) = camp(w, 5, 10);
             w.edit_unit(scout, |u| u.hp = hp);
-            let warrior = spawn(w, A, stock_rules().1.warrior, 9);
+            let warrior = spawn(w, A, UnitKind::Warrior, 9);
             w.edit_unit(warrior, |u| {
                 u.movement = MovementPoints::ZERO;
                 u.attacks_remaining = 0;
@@ -479,7 +478,7 @@ fn threatened_barbarian_scout_fortifies_without_a_safety_point() {
         found(w, B, 22);
         let (_, scout) = camp(w, 5, 10);
         w.edit_unit(scout, |u| u.hp = 68);
-        spawn(w, A, stock_rules().1.warrior, 9);
+        spawn(w, A, UnitKind::Warrior, 9);
         for p in w.state().board().geometry().neighbors_raw(plot(10)) {
             if p != plot(9) {
                 w.set_terrain(p, Terrain::Mountain, false);
@@ -496,13 +495,12 @@ fn threatened_barbarian_scout_fortifies_without_a_safety_point() {
 #[test]
 fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
     use c6_rules::barbarians::ClanKind;
-    let i = stock_rules().1;
     let (mut sim, (city, id, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         w.set_turn(181);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.set_improvement(plot(4), i.farm);
+        w.set_improvement(plot(4), ImprovementKind::Farm);
         w.set_clan_claim_counter(0);
         w.place_camp(plot(7), 1);
         let id = w
@@ -514,7 +512,7 @@ fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
                 },
             )
             .unwrap();
-        let scout = spawn(w, C, i.scout, 7);
+        let scout = spawn(w, C, UnitKind::Scout, 7);
         w.edit_unit(scout, |u| u.tribe = Some(id));
         w.edit_tribe(id, |t| {
             t.scout = scout;

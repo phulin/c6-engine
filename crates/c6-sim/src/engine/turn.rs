@@ -1,5 +1,6 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
+use c6_core::UnitKind;
 pub(super) mod income;
 mod roster;
 mod round;
@@ -294,10 +295,10 @@ impl Simulator {
             return;
         };
         let damage = if s.fallout(plot) > 0 {
-            spy.damage + crate::combat::weapons::fallout_damage(self.rules.unit(self.stock_ids.spy))
+            spy.damage + crate::combat::weapons::fallout_damage(self.rules.unit(UnitKind::Spy))
         } else if spy.damage > 0 {
             let mut unit =
-                crate::world::fresh_unit(&self.rules, s, actor, self.stock_ids.spy, plot, None);
+                crate::world::fresh_unit(&self.rules, s, actor, UnitKind::Spy, plot, None);
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
             spy.damage - super::healing::rate(self.world(), &unit).clamp(0, spy.damage)
@@ -467,7 +468,6 @@ impl Simulator {
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        let ids = self.stock_ids;
         let mut w = self.world_mut();
         diplomacy::intelligence::gossip::flush(&mut w);
         events.push(GameEvent::TurnStarted {
@@ -514,7 +514,6 @@ impl Simulator {
             diplomacy::statements::settle(&mut w, actor, events);
             let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
             let opening = income::opening_before_faith(
-                ids,
                 &mut w,
                 actor,
                 &mut cities,
@@ -527,22 +526,16 @@ impl Simulator {
             let faith = opening.gross.faith;
             #[cfg(feature = "native-replay")]
             let faith = if self.apply_opening_policies(actor) {
-                economy::treasury::budget(
-                    &self.rules,
-                    self.stock_ids,
-                    &self.state,
-                    actor,
-                    |_, _| {},
-                )
-                .total
-                .faith
+                economy::treasury::budget(&self.rules, &self.state, actor, |_, _| {})
+                    .total
+                    .faith
             } else {
                 faith
             };
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             income::credit_faith(&mut w, actor, faith);
 
-            let extracted = income::activate_components(self.stock_ids, &mut w, actor, events);
+            let extracted = income::activate_components(&mut w, actor, events);
             income::report_progress(&mut w, events);
             crate::combat::history::snapshot(&mut w, actor);
             // Trade activation precedes city production and unit operations.
@@ -651,7 +644,7 @@ impl Simulator {
         if player_kind == PlayerKind::FreeCities {
             lifecycle::free_cities::activate(&mut w, actor);
         } else if player_kind == PlayerKind::Barbarian {
-            crate::world::barbarians::activate(self.stock_ids, &mut w, actor, events);
+            crate::world::barbarians::activate(&mut w, actor, events);
         }
 
         let human = w

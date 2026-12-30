@@ -4,11 +4,12 @@ use crate::WorldMut;
 use crate::engine::dispatch::clear_unassigned_overflow;
 use crate::modifiers::YieldBatch;
 use c6_core::CityId;
+use c6_core::{ImprovementKind, ResourceKind, TechKind};
 
 pub(super) fn harvest(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, amount: i32) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
-    let unit = crate::world::spawn_unit(w, actor, i.builder, plot, None);
+    let unit = crate::world::spawn_unit(w, actor, c6_core::UnitKind::Builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -31,7 +32,7 @@ pub(super) fn compare(
     city: CityId,
     improve: impl Fn(&mut WorldMut<'_>, CityId, u32, c6_core::ImprovementKind),
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let record = report(pair, &pair["cities"][1]);
     assert_eq!(
@@ -150,8 +151,8 @@ pub(super) fn compare(
             policies::discoveries(&mut w, actor, turn);
             if turn == 90 {
                 let p = w.state().players().get(actor).unwrap();
-                assert!(p.has_tech(i.construction) && p.has_tech(i.mathematics));
-                assert!(!p.has_tech(i.engineering));
+                assert!(p.has_tech(TechKind::Construction) && p.has_tech(TechKind::Mathematics));
+                assert!(!p.has_tech(TechKind::Engineering));
                 assert_eq!(economy::actions::progress_percent(r, w.state(), actor), 21);
                 if chop {
                     assert_eq!(pair["start"]["plots"][1436]["f"], "FEATURE_JUNGLE");
@@ -172,11 +173,11 @@ pub(super) fn compare(
                         crate::climate::coast::claim(&mut w, city, plot);
                     }
                 }
-                improve(&mut w, city, 1287, i.plantation);
+                improve(&mut w, city, 1287, ImprovementKind::Plantation);
                 w.player_mut(actor)
                     .unwrap()
                     .free_luxuries_mut()
-                    .extend([(i.wine, 1), (i.diamonds, 1)]);
+                    .extend([(ResourceKind::Wine, 1), (ResourceKind::Diamonds, 1)]);
                 economy::reconcile_luxury_amenities(&mut w);
                 for n in [1435, 1586, 1287] {
                     economy::citizens::lock(&mut w, city, PlotId::new(n), 1);
@@ -184,7 +185,7 @@ pub(super) fn compare(
             }
             if live && turn == 92 {
                 refresh_builder(&mut w, PlotId::new(1436));
-                improve(&mut w, city, 1436, i.mine);
+                improve(&mut w, city, 1436, ImprovementKind::Mine);
                 economy::citizens::lock(&mut w, city, PlotId::new(1508), 0);
                 economy::citizens::lock(&mut w, city, PlotId::new(1436), 1);
             }

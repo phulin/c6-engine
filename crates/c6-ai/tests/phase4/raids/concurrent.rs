@@ -1,5 +1,6 @@
 use super::*;
 use PlayerKind::{FreeCities, Major};
+use c6_core::UnitKind;
 use c6_sim::state::entities::FreeCity;
 
 fn reload(ai: &NpcDriver) -> NpcDriver {
@@ -40,18 +41,17 @@ fn reports_are_scheduled_by_sighting_instead_of_camp_foundation() {
 
 #[test]
 fn recycled_unit_slot_controls_recruitment_and_team_priority() {
-    let ids = stock_rules().1;
     let (mut sim, (tribe, members)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (tribe, _) = camp(w, 10, 11);
-        let lost = spawn(w, C, ids.warrior, 7);
-        let old = spawn(w, C, ids.warrior, 8);
-        let spare = spawn(w, C, ids.warrior, 9);
-        let archer = spawn(w, C, ids.archer, 12);
+        let lost = spawn(w, C, UnitKind::Warrior, 7);
+        let old = spawn(w, C, UnitKind::Warrior, 8);
+        let spare = spawn(w, C, UnitKind::Warrior, 9);
+        let archer = spawn(w, C, UnitKind::Archer, 12);
         w.remove_unit(lost);
-        let replacement = spawn(w, C, ids.warrior, 7);
+        let replacement = spawn(w, C, UnitKind::Warrior, 7);
         for id in [replacement, old, spare, archer] {
             w.edit_unit(id, |u| u.tribe = Some(tribe));
         }
@@ -82,12 +82,13 @@ fn recycled_unit_slot_controls_recruitment_and_team_priority() {
 
 #[test]
 fn blocked_messenger_becomes_available_to_an_existing_muster() {
-    let ids = stock_rules().1;
     let (mut sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.player_mut(C).unwrap().insert_tech(ids.sailing);
+        w.player_mut(C)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Sailing);
         w.set_terrain(plot(9), Terrain::Coast, false);
         w.place_camp(plot(10), 1);
         let tribe = w
@@ -99,7 +100,7 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
                 },
             )
             .unwrap();
-        let scout = spawn(w, C, ids.galley, 9);
+        let scout = spawn(w, C, UnitKind::Galley, 9);
         w.edit_unit(scout, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
@@ -129,17 +130,16 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
 
 #[test]
 fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let origin = found(w, A, 3);
         let destination = found(w, B, 22);
         let (tribe, scout) = camp(w, 16, 17);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let unit = spawn(w, C, ids.warrior, 10);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         for _ in 0..2 {
-            let trader_unit = spawn(w, A, ids.trader, 9);
+            let trader_unit = spawn(w, A, UnitKind::Trader, 9);
             w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin,
@@ -180,14 +180,16 @@ fn independent(w: &mut WorldMut<'_>, x: u32) -> CityId {
 
 #[test]
 fn later_city_reporting_first_claims_the_only_team_even_across_reload() {
-    let ids = stock_rules().1;
     let (mut sim, (home, units)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);
         found(w, A, 1);
         found(w, B, 22);
         independent(w, 7);
         let home = independent(w, 16);
-        let units = vec![spawn(w, C, ids.warrior, 10), spawn(w, C, ids.warrior, 11)];
+        let units = vec![
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, C, UnitKind::Warrior, 11),
+        ];
         w.record_aggressor(plot(16), B);
         w.record_aggressor(plot(7), A);
         (home, units)
@@ -211,16 +213,15 @@ fn later_city_reporting_first_claims_the_only_team_even_across_reload() {
 
 #[test]
 fn retaliation_recruits_across_domains_and_captures_nearby_civilian() {
-    let ids = stock_rules().1;
     let (mut sim, (home, unit, ship, victim)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);
         found(w, A, 3);
         found(w, B, 22);
         let home = independent(w, 14);
         w.set_terrain(plot(13), Terrain::Coast, false);
-        let unit = spawn(w, C, ids.warrior, 10);
-        let ship = spawn(w, C, ids.galley, 13);
-        let victim = spawn(w, A, ids.builder, 9);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
+        let ship = spawn(w, C, UnitKind::Galley, 13);
+        let victim = spawn(w, A, UnitKind::Builder, 9);
         w.record_aggressor(plot(14), A);
         (home, unit, ship, victim)
     });
@@ -365,16 +366,15 @@ fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release
 
 #[test]
 fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
-    let ids = stock_rules().1;
     let (mut sim, (archer, left, right)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);
         found(w, A, 3);
         found(w, B, 22);
         independent(w, 14);
-        let archer = spawn(w, C, ids.archer, 10);
-        spawn(w, C, ids.warrior, 15);
-        let left = spawn(w, A, ids.warrior, 8);
-        let right = spawn(w, A, ids.warrior, 12);
+        let archer = spawn(w, C, UnitKind::Archer, 10);
+        spawn(w, C, UnitKind::Warrior, 15);
+        let left = spawn(w, A, UnitKind::Warrior, 8);
+        let right = spawn(w, A, UnitKind::Warrior, 12);
         w.edit_unit(right, |u| u.hp = 40);
         w.record_aggressor(plot(14), A);
         (archer, left, right)
@@ -429,14 +429,13 @@ fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
 
 #[test]
 fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_rally() {
-    let ids = stock_rules().1;
     let (mut sim, (home, other, first)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);
         found(w, A, 1);
         found(w, B, 22);
         let home = independent(w, 14);
         let other = independent(w, 19);
-        let first = spawn(w, C, ids.warrior, 9);
+        let first = spawn(w, C, UnitKind::Warrior, 9);
         w.record_aggressor(plot(14), A);
         (home, other, first)
     });
@@ -474,8 +473,8 @@ fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_ra
     let mut w = state.world_mut(&mut context);
     w.set_turn(w.state().turn() + 1);
     w.record_aggressor(plot(19), B);
-    let near_home = spawn(&mut w, C, ids.warrior, 14);
-    let near_rally = spawn(&mut w, C, ids.warrior, 10);
+    let near_home = spawn(&mut w, C, UnitKind::Warrior, 14);
+    let near_rally = spawn(&mut w, C, UnitKind::Warrior, 10);
     sim = resume(state);
     ai = reload(&ai);
     for (city, units) in [

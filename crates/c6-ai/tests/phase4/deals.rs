@@ -1,3 +1,4 @@
+use c6_core::{CivicKind, ResourceKind};
 #[path = "alliances/clocks.rs"]
 mod alliance_clocks;
 #[path = "demands.rs"]
@@ -14,7 +15,6 @@ use c6_sim::diplomacy::deals::{self, Order::*};
 use c6_sim::state::diplomacy::{Payment, Terms};
 
 fn partners() -> (Simulator, (CityId, CityId)) {
-    let ids = stock_rules().1;
     scenario(&[PlayerKind::Major; 3], |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 10);
@@ -22,11 +22,11 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         w.set_met(A, B);
         for id in [A, B] {
             let mut p = w.player_mut(id).unwrap();
-            p.insert_civic(ids.c_early_empire);
-            p.insert_civic(ids.c_civil_service);
+            p.insert_civic(CivicKind::EarlyEmpire);
+            p.insert_civic(CivicKind::CivilService);
         }
         w.player_mut(A).unwrap().set_gold(10000);
-        w.player_mut(B).unwrap().strategic_stock_mut()[ids.iron.index()] = 20;
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
         (a, b)
     })
 }
@@ -43,7 +43,7 @@ fn switch(sim: &Simulator, actor: PlayerId) -> Simulator {
 #[test]
 fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     let (mut sim, _) = partners();
-    let iron = sim.stock_ids().iron;
+    let iron = ResourceKind::Iron;
     let terms = Terms {
         give: Payment {
             gold: 25,

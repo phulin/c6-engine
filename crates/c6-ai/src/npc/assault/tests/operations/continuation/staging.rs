@@ -24,7 +24,7 @@ fn duel_coastal_team_stages_on_water_and_survives_a_backup_switch() {
             w.set_turn(sim.state().turn() + 1);
             w.set_terrain(water, Terrain::Coast, false);
             let mut galley = *sim.state().units().get(old.units[0]).unwrap();
-            galley.kind = sim.stock_ids().galley;
+            galley.kind = c6_core::UnitKind::Galley;
             galley.plot = water;
             ship = w.spawn_unit(galley);
             c6_sim::visibility::refresh_all(w);

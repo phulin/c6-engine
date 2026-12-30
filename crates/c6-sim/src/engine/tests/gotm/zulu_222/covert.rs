@@ -7,13 +7,14 @@ use crate::state::{
     espionage::{Assignment, Loot, Mission, NoticeKind, Outcome, Spy, Station},
     intelligence::{CitizenId, Contact, Gossip, Occurrence},
 };
+use c6_core::DistrictKind;
 
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with spy records"]
 fn gotm_222_undetected_operations() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let host = PlayerId::new(0);
     let observer = PlayerId::new(1);
     let mut state = opening(&pair, Leader::Shaka);
@@ -22,9 +23,9 @@ fn gotm_222_undetected_operations() {
     let capital = found(&mut w, 0, 1578);
     let second = found(&mut w, 0, 1510);
     for (city, kind, q) in [
-        (capital, i.campus, 1651),
-        (capital, i.commercial_hub, 1653),
-        (second, i.commercial_hub, 1363),
+        (capital, DistrictKind::Campus, 1651),
+        (capital, DistrictKind::CommercialHub, 1653),
+        (second, DistrictKind::CommercialHub, 1363),
     ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
@@ -123,7 +124,7 @@ fn gotm_222_undetected_operations() {
                 rng.below(216) == 215
             })
             .unwrap();
-        crate::espionage::check_operation(i, &mut w, actor, 0, &mut Vec::new());
+        crate::espionage::check_operation(&mut w, actor, 0, &mut Vec::new());
         let s = w.state();
         let p = s.players().get(actor).unwrap();
         let target = s.players().get(host).unwrap();
@@ -278,7 +279,6 @@ fn gotm_222_loyalty_and_theft_balances() {
 fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     use crate::diplomacy::loyalty;
     let pair = read("C6_GOTM_222");
-    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -289,7 +289,13 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     w.set_met(zulu, PlayerId::new(2));
     // Supply a single garrison and two capitals four tiles apart. Neither
     // the submitted unit rank nor the actual pressure history is assumed.
-    let unit = crate::world::spawn_unit(&mut w, zulu, i.warrior, PlotId::new(1346), None);
+    let unit = crate::world::spawn_unit(
+        &mut w,
+        zulu,
+        c6_core::UnitKind::Warrior,
+        PlotId::new(1346),
+        None,
+    );
     let mut sim = crate::Simulator::from_snapshot(s);
     let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {

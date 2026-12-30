@@ -2,6 +2,7 @@
 //! subject contributes whole points before the next subject is visited.
 use crate::npc::{Contracts, Sighting, value};
 use c6_core::Q8;
+use c6_core::{GovernmentKind, UnitKind};
 mod military;
 mod routes;
 use c6_core::Yields;
@@ -76,12 +77,15 @@ impl<'a> Effects<'a> {
     // experience term. Minors have no Great Person point accrual.
     pub(super) fn government(&self, g: &GovernmentDef, horizon: i32) -> i32 {
         let v = self.view;
-        let ids = v.stock_ids();
         let mut output = 0;
-        if g.kind == ids.autocracy || g.kind == ids.oligarchy {
-            let fraction = if g.kind == ids.autocracy { 25 } else { 51 };
+        if g.kind == GovernmentKind::Autocracy || g.kind == GovernmentKind::Oligarchy {
+            let fraction = if g.kind == GovernmentKind::Autocracy {
+                25
+            } else {
+                51
+            };
             let mut extra = self.stream(fraction * (v.player().units.len() as i32) / 10, horizon);
-            if g.kind == ids.autocracy {
+            if g.kind == GovernmentKind::Autocracy {
                 let best = self
                     .cities
                     .iter()
@@ -94,7 +98,7 @@ impl<'a> Effects<'a> {
         }
         // The per-district analyst uses the specialty count. City yields,
         // housing, favor and ability grants use the ordinary rows below.
-        if g.kind == ids.digital_democracy {
+        if g.kind == GovernmentKind::DigitalDemocracy {
             for c in &self.cities {
                 output += whole(self.stream(i32::from(c.specialty) * 2 * ONE, horizon))
             }
@@ -335,8 +339,8 @@ impl<'a> Effects<'a> {
             Predicate::TrainingClass { class, first, last } if (*first..=*last).contains(&era) => {
                 self.class_training(*class, pct, horizon)
             }
-            Predicate::Builder => self.type_training(v.stock_ids().builder, pct, horizon),
-            Predicate::Settler => self.type_training(v.stock_ids().settler, pct, horizon),
+            Predicate::Builder => self.type_training(UnitKind::Builder, pct, horizon),
+            Predicate::Settler => self.type_training(UnitKind::Settler, pct, horizon),
             Predicate::UnitType(k) => self.type_training(*k, pct, horizon),
             _ => 0,
         }
@@ -362,7 +366,7 @@ impl<'a> Effects<'a> {
                     self.view.production_cost(c.id, item)?;
                     // The Build City Improvement tree inherits CityBuild's
                     // priority 2. Its Build Unit node has no priority override.
-                    let priority = if unit == self.view.stock_ids().builder
+                    let priority = if unit == UnitKind::Builder
                         && self.contracts.builder_request(self.view, c.id).is_some()
                     {
                         2

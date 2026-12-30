@@ -1,7 +1,7 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn pursuit(age: usize, last: u32) -> (Simulator, UnitId, CityId) {
-    let ids = stock_rules().1;
     let (sim, (ship, guard, city)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         w.set_turn(9);
@@ -10,7 +10,7 @@ fn pursuit(age: usize, last: u32) -> (Simulator, UnitId, CityId) {
         }
         let city = found(w, A, 7);
         found(w, B, 22);
-        let guard = spawn(w, A, ids.warrior, last);
+        let guard = spawn(w, A, UnitKind::Warrior, last);
         w.place_camp(plot(14), 1);
         let tribe = w
             .start_tribe(
@@ -21,7 +21,7 @@ fn pursuit(age: usize, last: u32) -> (Simulator, UnitId, CityId) {
                 },
             )
             .unwrap();
-        let ship = spawn(w, C, ids.galley, 9);
+        let ship = spawn(w, C, UnitKind::Galley, 9);
         w.edit_unit(ship, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| t.scout = ship);
         w.set_raid_cooldown(A, 20);

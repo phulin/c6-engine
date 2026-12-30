@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Channel, GovernorKind, TargetKind};
 use c6_sim::modifiers::{self, EvalContext};
 
@@ -18,7 +19,7 @@ fn reyna(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, turns: u8) {
 fn credit(s: &GameState, city: CityId) -> i32 {
     let c = s.cities().get(city).unwrap();
     modifiers::sum_yields(
-        stock_rules().0,
+        stock_rules(),
         s,
         TargetKind::City,
         Channel::YieldFlat,
@@ -158,7 +159,7 @@ fn forward_history_authorizes_dispatch_but_a_reverse_path_only_supplies_the_itin
 fn idle_activation_replaces_only_successful_paths_and_leaves_active_ones_intact() {
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        spawn(w, A, stock_rules().1.trader, 2);
+        spawn(w, A, UnitKind::Trader, 2);
         t
     });
     let advance = |sim: &mut Simulator| {
@@ -208,7 +209,7 @@ fn fractional_route_income_combines_before_conversion_to_hundredths() {
         let (origin, b, t) = setup(w, 8);
         let c = found(w, B, 14);
         w.set_route(plot(3), RouteTier::Railroad);
-        (origin, b, c, t, spawn(w, A, stock_rules().1.trader, 2))
+        (origin, b, c, t, spawn(w, A, UnitKind::Trader, 2))
     });
     send(&mut sim, t, b);
     send(&mut sim, u, c);
@@ -228,7 +229,6 @@ fn fractional_route_income_combines_before_conversion_to_hundredths() {
 
 #[test]
 fn plunder_uses_q8_until_final_gold_and_releases_the_city_without_a_post() {
-    let ids = stock_rules().1;
     let (mut sim, (origin, destination, unit)) =
         scenario_at_speed(&[PlayerKind::Major; 3], c6_rules::GameSpeed::Epic, |w| {
             found(w, A, 2);
@@ -236,7 +236,7 @@ fn plunder_uses_q8_until_final_gold_and_releases_the_city_without_a_post() {
             let destination = found(w, C, 17);
             w.set_war(A, B, true);
             w.set_route(plot(12), RouteTier::Railroad);
-            let trader = spawn(w, B, ids.trader, 10);
+            let trader = spawn(w, B, UnitKind::Trader, 10);
             w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: B,
                 origin,
@@ -246,7 +246,7 @@ fn plunder_uses_q8_until_final_gold_and_releases_the_city_without_a_post() {
                 started_turn: 1,
                 turns_remaining: 20,
             });
-            (origin, destination, spawn(w, A, ids.warrior, 10))
+            (origin, destination, spawn(w, A, UnitKind::Warrior, 10))
         });
     assert_eq!(traffic(sim.state(), destination), 1);
     sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))

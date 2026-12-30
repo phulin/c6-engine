@@ -1,9 +1,10 @@
 use super::*;
 use crate::state::congress::{Resolution, Target, WorkObject};
+use c6_core::WonderKind;
 
 #[test]
 fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let c = s.cities().get(city).unwrap();
@@ -18,7 +19,7 @@ fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind
         .kind;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.complete_wonder(i.pyramids, city, first);
+    w.complete_wonder(WonderKind::Pyramids, city, first);
     w.complete_wonder(gardens, city, second);
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(20_000);
@@ -43,7 +44,7 @@ fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind
 
 #[test]
 fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_only() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -114,7 +115,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     use crate::state::WonderSite;
     use c6_rules::Terrain;
 
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let c = s.cities().get(city).unwrap();
@@ -146,10 +147,10 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
             connections: [None; 2],
         })
     };
-    district(&mut w, i.campus, campus);
+    district(&mut w, c6_core::DistrictKind::Campus, campus);
     let d = w.state().board().district(campus).unwrap();
     w.edit_district(d, |d| d.pillaged = true);
-    start(&mut w, i.pyramids, first);
+    start(&mut w, WonderKind::Pyramids, first);
     district(&mut w, pool.district, port);
     economy::create_building(&mut w, city, wheel.kind);
     economy::create_building(&mut w, city, pool.kind);
@@ -164,8 +165,8 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         slot(w.state(), CHINA, port),
         slot(w.state(), CHINA, campus) + 2
     );
-    start(&mut w, i.oracle, second);
-    start(&mut w, i.stonehenge, abandoned);
+    start(&mut w, WonderKind::Oracle, second);
+    start(&mut w, WonderKind::Stonehenge, abandoned);
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(100_000);
     w.player_mut(CHINA)
@@ -199,7 +200,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     );
     // Finish in the opposite order. The damaged buildings contribute
     // nothing in the later wonder pass, preserving the district tie.
-    for (kind, plot) in [(i.oracle, second), (i.pyramids, first)] {
+    for (kind, plot) in [(WonderKind::Oracle, second), (WonderKind::Pyramids, first)] {
         w.complete_wonder(kind, city, plot);
         w.set_wonder_pillaged(plot, true);
     }

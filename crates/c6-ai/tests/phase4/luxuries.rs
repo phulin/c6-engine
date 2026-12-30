@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::ImprovementKind;
 use c6_core::ResourceKind;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::economy::luxuries::Supply;
@@ -69,33 +70,37 @@ fn boundary(sim: &Simulator, turn: u32) -> Simulator {
 }
 #[test]
 fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_boundary() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = setup(|w| {
-        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.jeans, 2), (ids.perfume, 2)];
-        w.set_resource(plot(10), ids.silk);
+        *w.player_mut(A).unwrap().free_luxuries_mut() =
+            vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)];
+        w.set_resource(plot(10), ResourceKind::Silk);
     });
     assert_eq!((lux(&sim, A), lux(&sim, B)), (2, 1));
     sim.execute(
         A,
-        offer(B, &[(ids.jeans, 1), (ids.perfume, 2)], &[(ids.silk, 1)]),
+        offer(
+            B,
+            &[(ResourceKind::Jeans, 1), (ResourceKind::Perfume, 2)],
+            &[(ResourceKind::Silk, 1)],
+        ),
     )
     .unwrap();
     assert_eq!((lux(&sim, A), lux(&sim, B)), (2, 1));
     let sim = accept(&sim, B);
     assert_eq!((lux(&sim, A), lux(&sim, B)), (2, 2));
     assert_eq!(
-        supply(&sim, A, ids.jeans),
+        supply(&sim, A, ResourceKind::Jeans),
         Supply {
             domestic: 2,
             exported: 1,
             imported: 0
         }
     );
-    assert_eq!(supply(&sim, A, ids.jeans).available(), 1);
-    assert_eq!(supply(&sim, B, ids.perfume).imported, 2);
-    assert_eq!(supply(&sim, B, ids.perfume).available(), 0);
+    assert_eq!(supply(&sim, A, ResourceKind::Jeans).available(), 1);
+    assert_eq!(supply(&sim, B, ResourceKind::Perfume).imported, 2);
+    assert_eq!(supply(&sim, B, ResourceKind::Perfume).available(), 0);
     assert!(
-        sim.validate(B, &offer(C, &[(ids.perfume, 1)], &[]))
+        sim.validate(B, &offer(C, &[(ResourceKind::Perfume, 1)], &[]))
             .is_err()
     );
     let bytes = bincode::serialize(sim.state()).unwrap();
@@ -103,67 +108,74 @@ fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_bounda
         .with_runtime_verification(true);
     for t in 2..=31 {
         sim = boundary(&sim, t);
-        assert_eq!(supply(&sim, B, ids.jeans).imported, i32::from(t < 31));
+        assert_eq!(
+            supply(&sim, B, ResourceKind::Jeans).imported,
+            i32::from(t < 31)
+        );
         assert_eq!(lux(&sim, B), if t < 31 { 2 } else { 1 });
     }
-    assert_eq!(supply(&sim, A, ids.perfume).available(), 2);
-    assert_eq!(supply(&sim, A, ids.silk).imported, 0);
+    assert_eq!(supply(&sim, A, ResourceKind::Perfume).available(), 2);
+    assert_eq!(supply(&sim, A, ResourceKind::Silk).imported, 0);
     assert!(sim.state().diplomacy().deals().is_empty());
 }
 
 #[test]
 fn proposals_recheck_both_sides_and_reject_oversubscribed_copies_atomically() {
-    let ids = stock_rules().1;
     let (mut sim, ()) =
-        setup(|w| *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.toys, 2)]);
+        setup(|w| *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ResourceKind::Toys, 2)]);
     for invalid in [
-        vec![(ids.toys, 0)],
-        vec![(ids.toys, 3)],
-        vec![(ids.toys, 1), (ids.toys, 2)],
-        vec![(ids.iron, 1)],
+        vec![(ResourceKind::Toys, 0)],
+        vec![(ResourceKind::Toys, 3)],
+        vec![(ResourceKind::Toys, 1), (ResourceKind::Toys, 2)],
+        vec![(ResourceKind::Iron, 1)],
         vec![(ResourceKind::NONE, 1)],
     ] {
         let before = sim.snapshot();
         assert!(sim.execute(A, offer(B, &invalid, &[])).is_err());
         assert_eq!(&before, sim.state());
     }
-    sim.execute(A, offer(B, &[(ids.toys, 2)], &[])).unwrap();
-    sim.execute(A, offer(C, &[(ids.toys, 1)], &[])).unwrap();
+    sim.execute(A, offer(B, &[(ResourceKind::Toys, 2)], &[]))
+        .unwrap();
+    sim.execute(A, offer(C, &[(ResourceKind::Toys, 1)], &[]))
+        .unwrap();
     let sim = accept(&sim, C);
     let mut sim = reload(&sim, B, 1);
     let before = sim.snapshot();
     assert!(sim.execute(B, Command::Deal(Accept { from: A })).is_err());
     assert_eq!(sim.state(), &before);
-    assert_eq!(supply(&sim, A, ids.toys).available(), 1);
-    assert_eq!(supply(&sim, C, ids.toys).imported, 1);
+    assert_eq!(supply(&sim, A, ResourceKind::Toys).available(), 1);
+    assert_eq!(supply(&sim, C, ResourceKind::Toys).imported, 1);
     let (mut sim, ()) = setup(|_| {});
     // XP2 lists tradable copies on both sides of the negotiating table.
-    assert!(sim.execute(A, offer(B, &[], &[(ids.toys, 1)])).is_err());
+    assert!(
+        sim.execute(A, offer(B, &[], &[(ResourceKind::Toys, 1)]))
+            .is_err()
+    );
 }
 
 #[test]
 fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expiration() {
-    let ids = stock_rules().1;
     let (mut sim, raider) = setup(|w| {
-        w.set_resource(plot(4), ids.diamonds);
-        w.set_improvement(plot(4), ids.mine);
+        w.set_resource(plot(4), ResourceKind::Diamonds);
+        w.set_improvement(plot(4), ImprovementKind::Mine);
         w.set_war(C, A, true);
-        spawn(w, C, ids.warrior, 4)
+        spawn(w, C, c6_core::UnitKind::Warrior, 4)
     });
     assert_eq!(lux(&sim, A), 1);
-    sim.execute(A, offer(B, &[(ids.diamonds, 1)], &[])).unwrap();
+    sim.execute(A, offer(B, &[(ResourceKind::Diamonds, 1)], &[]))
+        .unwrap();
     let mut sim = reload(&accept(&sim, B), C, 2);
     sim.execute(C, Command::Combat(CombatOrder::Pillage { unit: raider }))
         .unwrap();
     assert_eq!(
-        supply(&sim, A, ids.diamonds),
+        supply(&sim, A, ResourceKind::Diamonds),
         Supply {
             domestic: 0,
             exported: 1,
             imported: 0
         }
     );
-    assert_eq!(supply(&sim, A, ids.diamonds).available(), 0);
+    assert_eq!(supply(&sim, A, ResourceKind::Diamonds).available(), 0);
     assert_eq!((lux(&sim, A), lux(&sim, B)), (0, 1));
     let mut war = reload(&sim, A, 3);
     war.execute(
@@ -171,37 +183,39 @@ fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expirat
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
     )
     .unwrap();
-    assert_eq!(supply(&war, B, ids.diamonds).imported, 1);
+    assert_eq!(supply(&war, B, ResourceKind::Diamonds).imported, 1);
     assert_eq!(lux(&war, B), 1);
     war.execute(A, Command::ForceEndTurn).unwrap();
     for end in [war, boundary(&sim, 31)] {
-        assert_eq!(supply(&end, A, ids.diamonds), Supply::default());
+        assert_eq!(supply(&end, A, ResourceKind::Diamonds), Supply::default());
         assert_eq!((lux(&end, A), lux(&end, B)), (0, 0));
     }
 }
 
 #[test]
 fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = setup(|w| {
-        w.set_resource(plot(15), ids.diamonds);
-        w.set_resource(plot(16), ids.diamonds);
-        w.set_improvement(plot(16), ids.mine);
+        w.set_resource(plot(15), ResourceKind::Diamonds);
+        w.set_resource(plot(16), ResourceKind::Diamonds);
+        w.set_improvement(plot(16), ImprovementKind::Mine);
         for id in [A, B] {
             w.add_envoys(id, D, 2);
             w.player_mut(id).unwrap().set_envoys_available(2);
         }
-        *w.player_mut(B).unwrap().free_luxuries_mut() = vec![(ids.diamonds, 1)];
+        *w.player_mut(B).unwrap().free_luxuries_mut() = vec![(ResourceKind::Diamonds, 1)];
     });
-    assert_eq!(supply(&sim, A, ids.diamonds).imported, 0);
+    assert_eq!(supply(&sim, A, ResourceKind::Diamonds).imported, 0);
     sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
     )
     .unwrap();
-    assert_eq!(supply(&sim, A, ids.diamonds).imported, 2);
+    assert_eq!(supply(&sim, A, ResourceKind::Diamonds).imported, 2);
     assert_eq!((lux(&sim, A), lux(&sim, D)), (1, 1));
-    assert!(sim.execute(A, offer(C, &[(ids.diamonds, 1)], &[])).is_err());
+    assert!(
+        sim.execute(A, offer(C, &[(ResourceKind::Diamonds, 1)], &[]))
+            .is_err()
+    );
     let mut sim = reload(&sim, B, 2);
     sim.execute(
         B,
@@ -209,31 +223,30 @@ fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
     )
     .unwrap();
     assert_eq!(lux(&sim, A), 0);
-    assert_eq!(supply(&sim, B, ids.diamonds).imported, 0);
+    assert_eq!(supply(&sim, B, ResourceKind::Diamonds).imported, 0);
     sim.execute(
         B,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
     )
     .unwrap();
-    assert_eq!(supply(&sim, B, ids.diamonds).imported, 2);
-    assert_eq!(supply(&sim, B, ids.diamonds).available(), 1);
+    assert_eq!(supply(&sim, B, ResourceKind::Diamonds).imported, 2);
+    assert_eq!(supply(&sim, B, ResourceKind::Diamonds).available(), 1);
     assert_eq!(lux(&sim, B), 1);
 }
 
 #[test]
 fn only_operating_districts_and_valid_improvements_connect_luxuries() {
-    let ids = stock_rules().1;
     for (completed, pillaged) in [(false, false), (true, true), (true, false)] {
         let (sim, ()) = setup(|w| {
             let city = w.state().players().get(A).unwrap().capital;
             for x in [2, 4] {
-                w.set_resource(plot(x), ids.wine);
+                w.set_resource(plot(x), ResourceKind::Wine);
             }
-            w.set_improvement(plot(2), ids.mine);
+            w.set_improvement(plot(2), ImprovementKind::Mine);
             w.insert_district(c6_sim::state::District {
                 id: c6_core::DistrictId::NONE,
                 city,
-                kind: ids.campus,
+                kind: c6_core::DistrictKind::Campus,
                 plot: plot(4),
                 completed,
                 pillaged,
@@ -253,10 +266,14 @@ fn only_operating_districts_and_valid_improvements_connect_luxuries() {
             });
         });
         let active = completed && !pillaged;
-        assert_eq!(supply(&sim, A, ids.wine).domestic, i32::from(active));
+        assert_eq!(
+            supply(&sim, A, ResourceKind::Wine).domestic,
+            i32::from(active)
+        );
         assert_eq!(lux(&sim, A), i16::from(active));
         assert_eq!(
-            sim.validate(A, &offer(B, &[(ids.wine, 1)], &[])).is_ok(),
+            sim.validate(A, &offer(B, &[(ResourceKind::Wine, 1)], &[]))
+                .is_ok(),
             active
         );
     }

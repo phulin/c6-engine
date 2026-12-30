@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::{CityState, Leader, ProjectYield};
 use c6_sim::state::ProductionOrder;
 
@@ -16,7 +17,7 @@ fn settle(sim: &Simulator, city: CityId) -> GameState {
 
 #[test]
 fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         w.edit_city(city, |c| {
             c.population = 5;
@@ -27,7 +28,7 @@ fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
             -10
         );
     });
-    let item = Train(i.warrior);
+    let item = Train(UnitKind::Warrior);
     set(&mut sim, city, item);
     let display = economy::city_yields(r, sim.state(), city).production;
     let raw = display / 90 * 256;
@@ -58,7 +59,7 @@ fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
 
 #[test]
 fn buying_a_builder_reprices_training_without_spending_the_investment() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 9);
@@ -66,14 +67,14 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
         w.player_mut(A).unwrap().set_gold(100000);
         (city, other)
     });
-    let item = Train(i.builder);
+    let item = Train(UnitKind::Builder);
     for id in [city, other] {
         set(&mut sim, id, item);
         credit(&mut sim, id, 350);
     }
     sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
         .unwrap();
-    let def = r.unit(i.builder);
+    let def = r.unit(UnitKind::Builder);
     let price = (def.cost + def.cost_progression) * 100;
     for id in [city, other] {
         let order = sim.state().cities().get(id).unwrap().queue[0];
@@ -88,7 +89,7 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
 
 #[test]
 fn invalidated_last_building_banks_only_the_untyped_city_rate() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -99,7 +100,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.add_envoys(A, B, 1);
         w.edit_city(city, |c| {
             c.queue = vec![ProductionOrder {
-                item: Building(i.monument),
+                item: Building(c6_core::BuildingKind::Monument),
                 cost: 6000,
                 progress: 101,
                 fraction: 17,
@@ -108,7 +109,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.set_fallout(plot(2), 1);
         city
     });
-    let base = economy::production_yield(r, sim.state(), city, Train(i.warrior));
+    let base = economy::production_yield(r, sim.state(), city, Train(UnitKind::Warrior));
     assert!(economy::city_yields(r, sim.state(), city).production > base);
     let state = settle(&sim, city);
     let c = state.cities().get(city).unwrap();
@@ -122,7 +123,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
 
 #[test]
 fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once_per_credit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let project = r
         .projects
         .iter()
@@ -151,7 +152,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
         },
     );
     let item = Project(project.kind);
-    set(&mut sim, city, Train(i.warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     let active = economy::city_yields(r, sim.state(), city).production;
     assert_eq!(
         economy::production_yield(r, sim.state(), city, item),
@@ -174,7 +175,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
 
 #[test]
 fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let oracle = r.wonders.iter().find(|d| d.key == "oracle").unwrap();
     let (mut sim, (city, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -185,7 +186,10 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
             p.set_leader(Some(leader));
             p.insert_civic(oracle.prereq_civic.unwrap());
         }
-        w.player_mut(A).unwrap().active_policies_mut().push(i.agoge);
+        w.player_mut(A)
+            .unwrap()
+            .active_policies_mut()
+            .push(c6_core::PolicyKind::Agoge);
         (city, rival)
     });
     let oracle_at = |x| ProductionItem::Wonder {
@@ -194,7 +198,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
     };
     set(&mut sim, city, oracle_at(3));
     assert_eq!(credit(&mut sim, city, 1199), None);
-    queue(&mut sim, city, Train(i.warrior));
+    queue(&mut sim, city, Train(UnitKind::Warrior));
     let mut state = sim.snapshot();
     economy::complete_item(
         &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
@@ -205,13 +209,13 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
     assert_eq!((c.production_salvage, c.production_overflow), (0, 0));
     assert_eq!(
         (c.queue[0].item, c.queue[0].progress),
-        (Train(i.warrior), 825)
+        (Train(UnitKind::Warrior), 825)
     );
 }
 
 #[test]
 fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = setup(|w, _| {
         let landmark = r
             .natural_wonders
@@ -219,10 +223,10 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
             .position(|d| d.name == "Ik-Kil")
             .unwrap();
         w.set_natural_wonder(plot(4), c6_core::NaturalWonderKind::new(landmark as u16));
-        w.player_mut(A).unwrap().insert_tech(i.writing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
     });
     let item = District {
-        kind: i.campus,
+        kind: c6_core::DistrictKind::Campus,
         plot: plot(3),
     };
     let turns = |state: &GameState| {
@@ -238,7 +242,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().insert_tech(i.mining);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
     assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
     economy::credit_production(&mut w, city, 100);
     let order = w.state().cities().get(city).unwrap().queue[0];
@@ -247,7 +251,6 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
 
 #[test]
 fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
-    let (_, i) = stock_rules();
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 9);
@@ -258,7 +261,6 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
                 .insert(c6_rules::Dedication::Monumentality as usize);
         });
         let serfdom = stock_rules()
-            .0
             .policies
             .iter()
             .find(|p| p.key == "serfdom")
@@ -268,18 +270,18 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
         p.set_faith(7000);
         (city, other)
     });
-    let item = Train(i.builder);
+    let item = Train(UnitKind::Builder);
     set(&mut sim, other, item);
     credit(&mut sim, other, 350);
-    set(&mut sim, other, Train(i.warrior));
-    set(&mut sim, city, Train(i.warrior));
+    set(&mut sim, other, Train(UnitKind::Warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     queue(&mut sim, city, item);
     queue(&mut sim, city, item);
     sim.execute(
         A,
         Command::City(CityOrder::PurchaseFaith {
             city,
-            unit: i.builder,
+            unit: UnitKind::Builder,
         }),
     )
     .unwrap();
@@ -288,7 +290,7 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.builder)
+        .find(|(_, u)| u.kind == UnitKind::Builder)
         .unwrap();
     assert_eq!(builder.charges, 5);
     assert!(builder.movement.is_zero());

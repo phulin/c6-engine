@@ -1,9 +1,9 @@
 //! Spy command eligibility at player changes and after checkpoint restore.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 
 fn check(sim: &Simulator, actor: PlayerId, order: Order, legal: bool) {
-    let (_, ids) = stock_rules();
-    let detached = PlayerView::new(sim.world(), ids, actor).unwrap();
+    let detached = PlayerView::new(sim.world(), actor).unwrap();
     assert_eq!(
         sim.validate(actor, &Command::Espionage(order)).is_ok(),
         legal,
@@ -40,7 +40,7 @@ fn job(mission: Mission) -> Order {
 
 #[test]
 fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let promotion = rules
         .promotions
         .iter()
@@ -56,7 +56,7 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         let home = capital(w.state(), actor);
         let city = capital(w.state(), host);
         super::unit_activation::reserve_training_slot(&mut w, actor);
-        economy::complete_item(&mut w, home, ProductionItem::Unit(ids.spy));
+        economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
         w.edit_spies(actor, |v| {
             v[0].as_mut().unwrap().choices.insert(promotion.index());
         });
@@ -110,15 +110,17 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
 
 #[test]
 fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_order() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
-    district(&mut w, ids.commercial_hub);
-    let site = district(&mut w, ids.industrial_zone);
-    w.add_city_building(city, ids.workshop);
-    w.edit_city(city, |c| c.building_plots.push((ids.workshop, site)));
+    district(&mut w, DistrictKind::CommercialHub);
+    let site = district(&mut w, DistrictKind::IndustrialZone);
+    w.add_city_building(city, BuildingKind::Workshop);
+    w.edit_city(city, |c| {
+        c.building_plots.push((BuildingKind::Workshop, site))
+    });
     let policy = rules
         .policies
         .iter()
@@ -145,7 +147,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     let mut state = sim.snapshot();
     state
         .world_mut(&mut context)
-        .pillage_building(city, ids.workshop);
+        .pillage_building(city, BuildingKind::Workshop);
     let mut sim = restore(&state);
     check(&sim, A, CANCEL, false);
     until(&mut sim, 9, A);
@@ -160,7 +162,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
 
 #[test]
 fn copied_civics_cannot_open_a_city_state_spy_slot() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -174,7 +176,7 @@ fn copied_civics_cannot_open_a_city_state_spy_slot() {
             rules,
             sim.state(),
             capital(&state, C),
-            ProductionItem::Unit(ids.spy)
+            ProductionItem::Unit(UnitKind::Spy)
         )
         .is_err()
     );
@@ -211,7 +213,6 @@ fn unavailable_orders_do_not_disclose_hidden_cities_or_foreign_agents() {
 
 #[test]
 fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in_transit() {
-    let ids = stock_rules().1;
     let mut sim = restore(&setup());
     dispatch(&mut sim, A, B);
     until(&mut sim, 8, A);
@@ -235,7 +236,7 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
     let mut sim = restore(&state);
     let escape = Order::Escape {
         spy: 0,
-        route: ids.city_center,
+        route: DistrictKind::CityCenter,
     };
     check(&sim, A, CANCEL, false);
     check(&sim, A, job(Mission::ListeningPost), false);
@@ -279,7 +280,6 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
     // A pending choice is a separate control. An active assignment still
     // blocks promotion, even after movement is restored.
     let promotion = stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.spy == Some(SpyEffect::EstablishReduction(100)))

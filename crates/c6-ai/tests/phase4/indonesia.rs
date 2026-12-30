@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{DistrictKind, Yields};
+use c6_core::{ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Channel, Feature, Leader, TargetKind};
 use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 use c6_sim::{
@@ -9,7 +10,6 @@ use c6_sim::{
 };
 fn unit(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -34,13 +34,16 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 
 #[test]
 fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_entertainment() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (kind, y) in [
-        (ids.campus, Yields::whole(0, 0, 0, 1, 0, 0)),
-        (ids.holy_site, Yields::whole(0, 0, 0, 0, 0, 1)),
-        (ids.industrial_zone, Yields::whole(0, 1, 0, 0, 0, 0)),
-        (ids.theater_square, Yields::whole(0, 0, 0, 0, 1, 0)),
-        (ids.entertainment_complex, Yields::ZERO),
+        (DistrictKind::Campus, Yields::whole(0, 0, 0, 1, 0, 0)),
+        (DistrictKind::HolySite, Yields::whole(0, 0, 0, 0, 0, 1)),
+        (
+            DistrictKind::IndustrialZone,
+            Yields::whole(0, 1, 0, 0, 0, 0),
+        ),
+        (DistrictKind::TheaterSquare, Yields::whole(0, 0, 0, 0, 1, 0)),
+        (DistrictKind::EntertainmentComplex, Yields::ZERO),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             indonesia(w);
@@ -66,7 +69,8 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             200
         );
         assert_eq!(
-            economy::district_adjacency_yields(r, sim.state(), ids.city_center, plot(3)).faith,
+            economy::district_adjacency_yields(r, sim.state(), DistrictKind::CityCenter, plot(3))
+                .faith,
             0
         );
         let other = sim.state().board().district(plot(4)).unwrap();
@@ -96,14 +100,14 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
         assert_eq!(
             economy::city_net_amenities(r, sim.state(), city)
                 - economy::city_net_amenities(r, &state, city),
-            i32::from(kind == ids.entertainment_complex)
+            i32::from(kind == DistrictKind::EntertainmentComplex)
         );
     }
 }
 
 #[test]
 fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, B, 18);
@@ -132,7 +136,7 @@ fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
 
 #[test]
 fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tourism() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         let home = found(w, A, 3);
@@ -140,15 +144,16 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let builder = spawn(w, A, ids.builder, 4);
+        let builder = spawn(w, A, UnitKind::Builder, 4);
         w.edit_unit(builder, |u| u.embarked = true);
         let legal = |w: &WorldMut<'_>| {
-            economy::can_build_improvement(r, w.state(), A, builder, ids.kampung).is_ok()
+            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Kampung)
+                .is_ok()
         };
-        w.set_resource(plot(5), ids.fish);
+        w.set_resource(plot(5), ResourceKind::Fish);
         c6_sim::visibility::refresh_all(w);
         assert!(!legal(w));
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         assert!(legal(w));
         w.player_mut(A).unwrap().set_leader(None);
         assert!(!legal(w));
@@ -157,13 +162,13 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         w.player_mut(A).unwrap().insert_civic(archaeology.heritage);
         w.set_resource(plot(5), archaeology.shipwreck);
         assert!(!legal(w));
-        w.set_resource(plot(5), ids.oil);
+        w.set_resource(plot(5), ResourceKind::Oil);
         assert!(!legal(w));
-        w.set_resource(plot(5), ids.fish);
-        w.set_resource(plot(4), ids.fish);
+        w.set_resource(plot(5), ResourceKind::Fish);
+        w.set_resource(plot(4), ResourceKind::Fish);
         assert!(!legal(w));
-        w.set_resource(plot(4), c6_core::ResourceKind::NONE);
-        w.set_improvement(plot(5), ids.fishing_boats);
+        w.set_resource(plot(4), ResourceKind::NONE);
+        w.set_improvement(plot(5), ImprovementKind::FishingBoats);
         (home, builder)
     });
     let tile = |s: &GameState| economy::plot_yields(r, s, plot(4), Some(A));
@@ -175,7 +180,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         A,
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: ids.kampung,
+            improvement: ImprovementKind::Kampung,
         }),
     )
     .unwrap();
@@ -186,7 +191,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(ids.flight);
+    p.insert_tech(TechKind::Flight);
     p.insert_tech(
         r.techs
             .iter()
@@ -213,7 +218,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
 
 #[test]
 fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_frigate() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let jong = unit("indonesian_jong");
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
@@ -225,21 +230,21 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
         let mut p = w.player_mut(A).unwrap();
         p.set_faith(60000);
         p.insert_civic(r.unit(jong).prereq_civic.unwrap());
-        p.insert_tech(ids.sailing);
-        w.player_mut(B).unwrap().insert_tech(ids.sailing);
+        p.insert_tech(TechKind::Sailing);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Sailing);
         assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, jong).is_err());
-        district(w, home, ids.harbor, 5);
+        district(w, home, DistrictKind::Harbor, 5);
         (home, foreign)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.faith_unit_cost(home, jong), Some(60000));
-    assert!(view.faith_unit_cost(home, ids.galley).is_some());
-    assert!(view.faith_unit_cost(home, ids.warrior).is_none());
+    assert!(view.faith_unit_cost(home, UnitKind::Galley).is_some());
+    assert!(view.faith_unit_cost(home, UnitKind::Warrior).is_none());
     assert!(view.faith_unit_cost(home, unit("frigate")).is_none());
     assert!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .faith_unit_cost(foreign, ids.galley)
+            .faith_unit_cost(foreign, UnitKind::Galley)
             .is_none()
     );
     sim.execute(
@@ -263,14 +268,16 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
 
 #[test]
 fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
-    let (_, ids) = stock_rules();
     let (mut sim, (apostle, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         w.set_terrain(plot(7), Terrain::Coast, false);
-        (spawn(w, A, ids.apostle, 6), spawn(w, A, ids.builder, 6))
+        (
+            spawn(w, A, UnitKind::Apostle, 6),
+            spawn(w, A, UnitKind::Builder, 6),
+        )
     });
     assert_eq!(
         prepare_step(sim.world(), A, worker, plot(7)).unwrap().cost,
@@ -307,7 +314,7 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
 
 #[test]
 fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_domains() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 3);
@@ -315,10 +322,10 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
         for x in 4..=9 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         (
             spawn(w, A, unit("indonesian_jong"), 3),
-            spawn(w, A, ids.builder, 3),
+            spawn(w, A, UnitKind::Builder, 3),
         )
     });
     let strength = |s: &Simulator| {
@@ -414,15 +421,18 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
 
 #[test]
 fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_balance() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 19);
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-        (spawn(w, A, ids.galley, 3), spawn(w, A, ids.warrior, 3))
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+        (
+            spawn(w, A, UnitKind::Galley, 3),
+            spawn(w, A, UnitKind::Warrior, 3),
+        )
     });
     sim.execute(
         A,
@@ -471,7 +481,6 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
 #[test]
 fn kampung_projection_agrees_with_placement_after_fish_harvest() {
     use c6_sim::BuilderAction::HarvestResource;
-    let (_, ids) = stock_rules();
     for (feature, adjacent) in [
         (Feature::None, true),
         (Feature::Lake, true),
@@ -481,29 +490,34 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
             indonesia(w);
             found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(ids.celestial_navigation);
+                .insert_tech(TechKind::CelestialNavigation);
             for x in [4, 5] {
                 w.set_terrain(plot(x), Terrain::Coast, false);
                 w.set_feature(plot(x), feature);
             }
-            w.set_resource(plot(4), ids.fish);
+            w.set_resource(plot(4), ResourceKind::Fish);
             if adjacent {
-                w.set_resource(plot(5), ids.fish);
+                w.set_resource(plot(5), ResourceKind::Fish);
             }
-            let builder = spawn(w, A, ids.builder, 4);
+            let builder = spawn(w, A, UnitKind::Builder, 4);
             w.edit_unit(builder, |u| u.embarked = true);
             builder
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let (direct, forecast) = v.worker_prospects(plot(4));
-        assert!(!direct.contains(&ids.kampung));
-        assert!(!v.worker_improvements_at(plot(4)).contains(&ids.kampung));
+        assert!(!direct.contains(&ImprovementKind::Kampung));
+        assert!(
+            !v.worker_improvements_at(plot(4))
+                .contains(&ImprovementKind::Kampung)
+        );
         for plan in [forecast, v.worker_clearing(plot(4))] {
             assert_eq!(
-                plan.is_some_and(|(a, kinds)| a == HarvestResource && kinds.contains(&ids.kampung)),
+                plan.is_some_and(
+                    |(a, kinds)| a == HarvestResource && kinds.contains(&ImprovementKind::Kampung)
+                ),
                 adjacent
             );
         }
@@ -517,7 +531,8 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
         .unwrap();
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            v.worker_improvements_at(plot(4)).contains(&ids.kampung),
+            v.worker_improvements_at(plot(4))
+                .contains(&ImprovementKind::Kampung),
             adjacent
         );
     }
@@ -525,7 +540,6 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
 
 #[test]
 fn jong_promotion_notice_is_private_ordered_and_dismissible() {
-    let (_, ids) = stock_rules();
     let (mut sim, [first, second]) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 3);
@@ -542,7 +556,7 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
             });
             id
         });
-        let scout = spawn(w, B, ids.scout, 17);
+        let scout = spawn(w, B, UnitKind::Scout, 17);
         w.edit_unit(scout, |u| u.xp = 15);
         for id in [scout, ships[1], ships[0], ships[1]] {
             w.check_promotion_notification(id);
@@ -585,7 +599,7 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
 
 #[test]
 fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let jong = unit("indonesian_jong");
     let (sim, (old, partner)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);

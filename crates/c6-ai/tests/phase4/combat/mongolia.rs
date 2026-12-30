@@ -1,11 +1,11 @@
 use super::land_promotions::strength;
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::Leader;
 use c6_sim::combat::CapturePreview;
 
 fn kind(name: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == name)
@@ -40,7 +40,7 @@ fn preview(sim: &Simulator, a: UnitId) -> Option<CapturePreview> {
 
 #[test]
 fn mongol_horde_compares_raw_weapon_strength_and_a_combat_prize_blocks_melee_advance() {
-    let horse = stock_rules().1.horseman;
+    let horse = UnitKind::Horseman;
     for (roll, captured) in [(50, true), (51, false)] {
         let (sim, (a, b)) = encounter(horse, horse);
         let mut s = sim.snapshot();
@@ -83,20 +83,19 @@ fn mongol_horde_compares_raw_weapon_strength_and_a_combat_prize_blocks_melee_adv
 
 #[test]
 fn capture_accepts_more_ranged_defenders_than_attackers_and_uses_promotion_classes() {
-    let i = stock_rules().1;
     let keshig = kind("mongolian_keshig");
     let cart = kind("sumerian_war_cart");
     let archer = kind("scythian_horse_archer");
     for (own, other, can_capture) in [
-        (i.knight, i.horseman, true),
-        (i.horseman, i.knight, true),
-        (i.horseman, keshig, true),
-        (i.horseman, cart, true),
-        (cart, i.horseman, true),
+        (UnitKind::Knight, UnitKind::Horseman, true),
+        (UnitKind::Horseman, UnitKind::Knight, true),
+        (UnitKind::Horseman, keshig, true),
+        (UnitKind::Horseman, cart, true),
+        (cart, UnitKind::Horseman, true),
         (keshig, archer, true),
-        (keshig, i.warrior, false),
-        (archer, i.horseman, false),
-        (i.archer, i.horseman, false),
+        (keshig, UnitKind::Warrior, false),
+        (archer, UnitKind::Horseman, false),
+        (UnitKind::Archer, UnitKind::Horseman, false),
     ] {
         let (sim, (a, _)) = encounter(own, other);
         assert_eq!(
@@ -137,17 +136,16 @@ fn capture_accepts_more_ranged_defenders_than_attackers_and_uses_promotion_class
 
 #[test]
 fn strength_grant_requires_matching_tags_on_the_subject_and_works_on_defense() {
-    let i = stock_rules().1;
     for (own, mode, bonus) in [
-        (i.horseman, AttackMode::Melee, 3),
-        (i.knight, AttackMode::Melee, 3),
+        (UnitKind::Horseman, AttackMode::Melee, 3),
+        (UnitKind::Knight, AttackMode::Melee, 3),
         (kind("mongolian_keshig"), AttackMode::Ranged, 3),
         (kind("scythian_horse_archer"), AttackMode::Ranged, 0),
         (kind("sumerian_war_cart"), AttackMode::Melee, 0),
     ] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let a = spawn(w, A, own, 5);
-            let b = spawn(w, B, i.warrior, 6);
+            let b = spawn(w, B, UnitKind::Warrior, 6);
             let scores = |w: &WorldMut<'_>| [true, false].map(|atk| strength(w, a, b, atk, mode));
             let before = scores(w);
             w.player_mut(A)
@@ -160,7 +158,7 @@ fn strength_grant_requires_matching_tags_on_the_subject_and_works_on_defense() {
 
 #[test]
 fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = kind("mongolian_keshig");
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
@@ -171,7 +169,7 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
         w.set_war(A, B, true);
         let ordu = r.buildings.iter().find(|b| b.key == "ordu").unwrap().kind;
         w.add_city_building(city, ordu);
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.horses.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Horses.index()] = 10;
         economy::complete_item(w, city, c6_sim::state::ProductionItem::Unit(k));
         let guard = w
             .state()
@@ -180,8 +178,8 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
             .find(|(_, u)| u.kind == k)
             .unwrap()
             .0;
-        spawn(w, B, i.warrior, 5);
-        (guard, spawn(w, A, i.builder, 3))
+        spawn(w, B, UnitKind::Warrior, 5);
+        (guard, spawn(w, A, UnitKind::Builder, 3))
     });
     // InitUnit sets movement before the city's OnUnitInitialized gives
     // the permanent Ordu bonus. The new maximum applies at the next refill.

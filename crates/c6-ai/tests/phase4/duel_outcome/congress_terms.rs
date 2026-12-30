@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{GovernmentKind, PolicyKind};
 use c6_rules::{CompetitionKind, Mission, PolicySlotKind};
 use c6_sim::state::{PolicyPlacement, PolicyPosition, ProductionItem, congress::UnitCost};
 
@@ -44,7 +45,7 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
                     support: true,
                 },
                 Resolution {
-                    target: Target::PowerPlant(stock_rules().0.congress_plants().next().unwrap()),
+                    target: Target::PowerPlant(stock_rules().congress_plants().next().unwrap()),
                     support: true,
                 },
             ]
@@ -83,7 +84,7 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
 
 #[test]
 fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactment() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let counter = r
         .policies
         .iter()
@@ -96,7 +97,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         w.set_turn(391);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
-        let gov = Target::Government(ids.autocracy);
+        let gov = Target::Government(GovernmentKind::Autocracy);
         w.edit_congress(|c| {
             if !rebuild {
                 c.agenda = vec![Issue::DiplomaticVictory];
@@ -110,9 +111,9 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         });
         let mut p = w.player_mut(A).unwrap();
         p.set_diplomatic_favor(100);
-        p.set_government(ids.autocracy);
+        p.set_government(GovernmentKind::Autocracy);
         p.insert_civic(counter.prereq_civic.unwrap());
-        p.insert_civic(ids.c_code_of_laws);
+        p.insert_civic(c6_core::CivicKind::CodeOfLaws);
         let slot = |index, policy| PolicyPlacement {
             position: PolicyPosition {
                 slot: PolicySlotKind::Wildcard,
@@ -122,7 +123,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         };
         let mut cards = vec![slot(0, counter.kind)];
         if rebuild {
-            cards.push(slot(1, ids.discipline));
+            cards.push(slot(1, PolicyKind::Discipline));
         }
         p.set_policy_slots(&cards);
         let mut sim = restore(&s);
@@ -143,7 +144,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         assert_eq!(sim.state(), replay.state());
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.active_policies.contains(&counter.kind), support);
-        assert!(!p.active_policies.contains(&ids.discipline));
+        assert!(!p.active_policies.contains(&PolicyKind::Discipline));
         // Congress removes the previous resolution before applying this
         // agenda. BuildSlots can restore the card without enacting it.
         assert_eq!(p.has_policy_effects(counter.kind), !rebuild);
@@ -158,8 +159,8 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
 #[test]
 fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclude_minors() {
     let mut s = duel();
-    let (r, ids) = stock_rules();
-    let item = ProductionItem::Unit(ids.warrior);
+    let r = stock_rules();
+    let item = ProductionItem::Unit(c6_core::UnitKind::Warrior);
     let price = |s: &GameState, id| economy::production_cost_hundredths(r, s, id, item);
     let base = [A, B, C].map(|id| price(&s, id));
     let mut context = c6_sim::SimRuntime::setup();

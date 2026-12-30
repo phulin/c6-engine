@@ -1,5 +1,6 @@
 use super::super::{governors::establish, pacts};
 use super::*;
+use c6_core::ImprovementKind;
 use c6_core::ResourceKind;
 use c6_rules::{
     GovernorKind::Amani,
@@ -12,7 +13,7 @@ fn stock(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
 }
 
 fn imports(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
-    economy::luxuries::supply(stock_rules().0, s, s.players().get(id).unwrap(), k)
+    economy::luxuries::supply(stock_rules(), s, s.players().get(id).unwrap(), k)
         .unwrap()
         .imported
 }
@@ -31,8 +32,8 @@ fn amenities(w: &mut WorldMut<'_>, id: PlayerId) -> i32 {
 
 #[test]
 fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
-    let (r, i) = stock_rules();
-    let iron = i.iron;
+    let r = stock_rules();
+    let iron = ResourceKind::Iron;
     let deposit = r.resource(iron).extraction;
     scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
@@ -47,7 +48,7 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
         w.player_mut(A).unwrap().insert_revealed_resource(iron);
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), deposit + 2);
-        w.set_improvement(plot(10), i.mine);
+        w.set_improvement(plot(10), ImprovementKind::Mine);
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 3 * deposit + 2);
         w.set_improvement_pillaged(plot(10), true);
@@ -61,7 +62,7 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
 
 #[test]
 fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposits() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let pair =
         ["cinnamon", "cloves"].map(|key| r.resources.iter().find(|k| k.key == key).unwrap().kind);
     scenario(&[Major, Major, Minor], |w| {
@@ -96,7 +97,7 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
 
 #[test]
 fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         found(w, A, 8);
@@ -104,15 +105,20 @@ fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them(
         found(w, C, 20);
         effect(w, C, CityState::BuenosAires);
         for x in [2, 4] {
-            w.set_resource(plot(x), i.wheat);
-            w.set_improvement(plot(x), i.farm);
+            w.set_resource(plot(x), ResourceKind::Wheat);
+            w.set_improvement(plot(x), ImprovementKind::Farm);
         }
-        w.set_resource(plot(8), i.cattle);
-        w.set_resource(plot(20), i.stone);
+        w.set_resource(plot(8), ResourceKind::Cattle);
+        w.set_resource(plot(20), ResourceKind::Stone);
         assert_eq!(amenities(w, A), 2);
         assert!(
-            economy::luxuries::supply(r, w.state(), w.state().players().get(A).unwrap(), i.wheat)
-                .is_none()
+            economy::luxuries::supply(
+                r,
+                w.state(),
+                w.state().players().get(A).unwrap(),
+                ResourceKind::Wheat
+            )
+            .is_none()
         );
         w.set_improvement_pillaged(plot(2), true);
         assert_eq!(amenities(w, A), 2);
@@ -125,25 +131,27 @@ fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them(
 
 #[test]
 fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure() {
-    let (r, i) = stock_rules();
-    let gain = r.resource(i.iron).extraction;
+    let r = stock_rules();
+    let gain = r.resource(ResourceKind::Iron).extraction;
     let (mut sim, (home, host)) = scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         found(w, B, 20);
         let host = found(w, C, 12);
         for id in [A, B] {
             w.set_met(id, C);
-            w.player_mut(id).unwrap().insert_revealed_resource(i.iron);
+            w.player_mut(id)
+                .unwrap()
+                .insert_revealed_resource(ResourceKind::Iron);
         }
         w.add_envoys(B, C, 3);
-        w.set_resource(plot(12), i.diamonds);
-        w.set_resource(plot(13), i.iron);
-        w.set_improvement(plot(13), i.mine);
+        w.set_resource(plot(12), ResourceKind::Diamonds);
+        w.set_resource(plot(13), ResourceKind::Iron);
+        w.set_improvement(plot(13), ImprovementKind::Mine);
         establish(w, host, Amani, &[], 5);
         w.player_mut(A).unwrap().set_governor_titles(2);
         (home, host)
     });
-    assert_eq!(imports(sim.state(), A, i.diamonds), 0);
+    assert_eq!(imports(sim.state(), A, ResourceKind::Diamonds), 0);
     for promotion in [Affluence, ForeignInvestor] {
         sim.execute(
             A,
@@ -155,13 +163,13 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let stocks = |s: &GameState| [A, B, C].map(|p| stock(s, p, i.iron));
-    assert_eq!(imports(w.state(), A, i.diamonds), 1);
+    let stocks = |s: &GameState| [A, B, C].map(|p| stock(s, p, ResourceKind::Iron));
+    assert_eq!(imports(w.state(), A, ResourceKind::Diamonds), 1);
     economy::collect_strategic_resources(&mut w, C);
     let reported = |s: &GameState, id| {
         economy::stockpile::balances(r, s, s.players().get(id).unwrap())
             .into_iter()
-            .find(|b| b.resource == i.iron)
+            .find(|b| b.resource == ResourceKind::Iron)
             .unwrap()
             .city_states
     };
@@ -169,21 +177,21 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     assert_eq!([A, B].map(|id| reported(w.state(), id)), [0, gain]);
     w.add_envoys(A, C, 2);
     assert_eq!(w.state().suzerain(C), Some(A));
-    assert_eq!(imports(w.state(), A, i.diamonds), 2);
-    assert_eq!(imports(w.state(), B, i.diamonds), 0);
+    assert_eq!(imports(w.state(), A, ResourceKind::Diamonds), 2);
+    assert_eq!(imports(w.state(), B, ResourceKind::Diamonds), 0);
     economy::collect_strategic_resources(&mut w, C);
     assert_eq!(stocks(w.state()), [3 * gain, gain, 0]);
     assert_eq!([A, B].map(|id| reported(w.state(), id)), [2 * gain, 0]);
     w.unassign_governor(A, host);
-    assert_eq!(imports(w.state(), A, i.diamonds), 0);
+    assert_eq!(imports(w.state(), A, ResourceKind::Diamonds), 0);
     economy::collect_strategic_resources(&mut w, C);
     assert_eq!(stocks(w.state()), [3 * gain, 2 * gain, 0]);
 }
 
 #[test]
 fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics() {
-    let (r, i) = stock_rules();
-    let gain = r.resource(i.iron).extraction;
+    let r = stock_rules();
+    let gain = r.resource(ResourceKind::Iron).extraction;
     let (mut sim, ()) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -193,9 +201,11 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
             w.add_envoys(p, C, 2);
             w.player_mut(p).unwrap().set_envoys_available(1);
         }
-        w.player_mut(A).unwrap().insert_revealed_resource(i.iron);
-        w.player_mut(C).unwrap().strategic_stock_mut()[i.iron.index()] = 7;
-        w.set_resource(plot(12), i.iron);
+        w.player_mut(A)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Iron);
+        w.player_mut(C).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 7;
+        w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =
         |s: &GameState| s.players().get(C).unwrap().remembered[plot(12).index()].resource;
@@ -210,8 +220,8 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
         &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         C,
     );
-    assert_eq!(stock(&state, C, i.iron), 7);
-    assert_eq!(stock(&state, A, i.iron), gain);
+    assert_eq!(stock(&state, C, ResourceKind::Iron), 7);
+    assert_eq!(stock(&state, A, ResourceKind::Iron), gain);
     let mut sim = pacts::reload(&sim, B, 2);
     sim.execute(B, order).unwrap();
     assert_eq!(sim.state().suzerain(C), None);
@@ -220,24 +230,23 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
 
 #[test]
 fn patron_research_and_elimination_change_fresh_minor_snapshots() {
-    let i = stock_rules().1;
     let (sim, ()) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
         found(w, B, 20);
         found(w, C, 12);
         w.set_met(A, C);
         w.add_envoys(A, C, 3);
-        w.set_resource(plot(12), i.iron);
+        w.set_resource(plot(12), ResourceKind::Iron);
     });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     s.world_mut(&mut context)
         .player_mut(A)
         .unwrap()
-        .insert_revealed_resource(i.iron);
+        .insert_revealed_resource(ResourceKind::Iron);
     assert_eq!(
-        c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, &s, C, plot(12)).resource,
-        i.iron
+        c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
+        ResourceKind::Iron
     );
     context.clear_reports();
     s.world_mut(&mut context)
@@ -245,14 +254,14 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
         .unwrap()
         .set_alive(false);
     assert_eq!(
-        c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, &s, C, plot(12)).resource,
+        c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
         ResourceKind::NONE
     );
 }
 
 #[test]
 fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -263,12 +272,14 @@ fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
         w.add_envoys(A, C, 2);
         w.player_mut(A).unwrap().set_envoys_available(1);
         w.add_envoys(B, C, 3);
-        w.player_mut(B).unwrap().insert_revealed_resource(i.iron);
-        w.set_resource(plot(12), i.iron);
+        w.player_mut(B)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Iron);
+        w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =
         |s: &GameState| s.players().get(C).unwrap().remembered[plot(12).index()].resource;
-    assert_eq!(remembered(sim.state()), i.iron);
+    assert_eq!(remembered(sim.state()), ResourceKind::Iron);
     sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: C }),
@@ -276,7 +287,10 @@ fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
     .unwrap();
     let s = sim.state();
     assert_eq!(s.suzerain(C), None);
-    assert!(!s.sees_resource(s.players().get(C).unwrap(), r.resource(i.iron)));
-    assert_eq!(remembered(s), i.iron);
-    assert_eq!(remembered(pacts::reload(&sim, B, 2).state()), i.iron);
+    assert!(!s.sees_resource(s.players().get(C).unwrap(), r.resource(ResourceKind::Iron)));
+    assert_eq!(remembered(s), ResourceKind::Iron);
+    assert_eq!(
+        remembered(pacts::reload(&sim, B, 2).state()),
+        ResourceKind::Iron
+    );
 }

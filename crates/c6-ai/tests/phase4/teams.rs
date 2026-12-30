@@ -1,3 +1,4 @@
+use c6_core::{BeliefId, CivicKind, TechKind, UnitKind};
 #[path = "teams/victory.rs"]
 mod victory;
 use super::*;
@@ -69,7 +70,7 @@ fn changing_direct_sight_reaches_teammates_and_temporary_coalitions() {
             found(w, A, 2);
             found(w, B, 15);
             found(w, C, 21);
-            spawn(w, A, stock_rules().1.warrior, 7)
+            spawn(w, A, UnitKind::Warrior, 7)
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(view.team_of(B), None);
@@ -105,11 +106,11 @@ fn changing_direct_sight_reaches_teammates_and_temporary_coalitions() {
 }
 #[test]
 fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[MAJOR; 3], |w| {
         w.initialize_teams(&TEAMS).unwrap();
-        let tech = ids.archery;
-        let civic = ids.c_craftsmanship;
+        let tech = TechKind::Archery;
+        let civic = CivicKind::Craftsmanship;
         let mut p = w.player_mut(A).unwrap();
         p.set_current_tech(Some(tech));
         p.set_current_civic(Some(civic));
@@ -126,13 +127,13 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
         assert!(!progression::boost_civic(w, C, civic));
     });
     let c = sim.state().players().get(C).unwrap();
-    assert!(c.has_tech(ids.archery));
-    assert!(c.tech_boosts.contains(ids.archery.index()));
-    assert!(c.civic_boosts.contains(ids.c_craftsmanship.index()));
-    assert!(!c.has_civic(ids.c_craftsmanship));
+    assert!(c.has_tech(TechKind::Archery));
+    assert!(c.tech_boosts.contains(TechKind::Archery.index()));
+    assert!(c.civic_boosts.contains(CivicKind::Craftsmanship.index()));
+    assert!(!c.has_civic(CivicKind::Craftsmanship));
     let b = sim.state().players().get(B).unwrap();
-    assert!(!b.tech_boosts.contains(ids.archery.index()));
-    assert!(!b.civic_boosts.contains(ids.c_craftsmanship.index()));
+    assert!(!b.tech_boosts.contains(TechKind::Archery.index()));
+    assert!(!b.civic_boosts.contains(CivicKind::Craftsmanship.index()));
 }
 
 fn team_result(
@@ -196,14 +197,13 @@ fn score_sums_alive_members_and_breaks_ties_by_team_id() {
 
 #[test]
 fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_teammates() {
-    let ids = stock_rules().1;
     let v = team_result(|w, [_, b, c]| {
         let religion = w.insert_religion(c6_sim::state::Religion {
             id: ReligionId::NONE,
             founder: C,
             holy_city: c,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
@@ -260,12 +260,12 @@ mod wars {
             for (id, x) in [(A, 2), (B, 8), (C, 14)] {
                 found(w, id, x);
             }
-            spawn(w, D, stock_rules().1.settler, 21);
+            spawn(w, D, UnitKind::Settler, 21);
             w.set_met(A, B);
             for p in [B, D] {
                 w.player_mut(p)
                     .unwrap()
-                    .insert_civic(stock_rules().1.c_civil_service);
+                    .insert_civic(CivicKind::CivilService);
             }
         });
         let mut sim = reload(&sim, B, 1);
@@ -423,11 +423,8 @@ mod wars {
         let s = sim.state();
         for red in [A, C] {
             let p = s.players().get(red).unwrap();
-            assert!(
-                p.civic_boosts
-                    .contains(sim.stock_ids().c_nationalism.index())
-            );
-            assert!(p.tech_boosts.contains(sim.stock_ids().writing.index()));
+            assert!(p.civic_boosts.contains(CivicKind::Nationalism.index()));
+            assert!(p.tech_boosts.contains(TechKind::Writing.index()));
             for blue in [B, D] {
                 let d = s.diplomacy().get(red, blue);
                 assert!(d.met);
@@ -530,7 +527,7 @@ mod wars {
             w.player_mut(D).unwrap().set_alive(false);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(stock_rules().1.c_foreign_trade);
+                .insert_civic(CivicKind::ForeignTrade);
             let mut h = w.state().diplomacy().get(A, B).history;
             h.denounced_on = Some(1);
             w.set_diplomatic_history(A, B, h);
@@ -600,7 +597,6 @@ fn teammate_population_neither_helps_nor_hurts_loyalty() {
 #[test]
 fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
     use c6_sim::espionage::Order;
-    let (_, ids) = stock_rules();
     let (mut sim, (city, attacker)) = scenario(&[MAJOR; 3], |w| {
         w.initialize_teams(&TEAMS).unwrap();
         let home = found(w, A, 2);
@@ -608,24 +604,24 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         let city = found(w, C, 11);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(ids.c_diplomatic_service);
-        economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(ids.spy));
+            .insert_civic(CivicKind::DiplomaticService);
+        economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(UnitKind::Spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);
             let religion = w.insert_religion(c6_sim::state::Religion {
                 id: ReligionId::NONE,
                 founder: owner,
                 holy_city,
-                founder_belief: ids.belief_tithe,
-                follower_belief: ids.belief_work_ethic,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::WorkEthic,
                 worship: None,
                 enhancer: None,
             });
             w.edit_unit(id, |u| u.religion = Some(religion));
             id
         };
-        let attacker = unit(A, ids.apostle, 7, home);
-        unit(C, ids.missionary, 8, city);
+        let attacker = unit(A, UnitKind::Apostle, 7, home);
+        unit(C, UnitKind::Missionary, 8, city);
         (city, attacker)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -652,8 +648,8 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
 
 #[test]
 fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
-    let (r, ids) = stock_rules();
-    let tech = ids.apprenticeship;
+    let r = stock_rules();
+    let tech = TechKind::Apprenticeship;
     let civic = r.civics.iter().find(|c| c.key == "feudalism").unwrap().kind;
     for nested in [false, true] {
         let (sim, ()) = scenario(&[MAJOR; 3], |w| {

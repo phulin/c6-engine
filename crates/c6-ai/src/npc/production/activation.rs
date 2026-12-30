@@ -129,7 +129,7 @@ impl MinorSeat {
                         v,
                         &mut self.savings,
                         origin,
-                        ProductionItem::Unit(v.stock_ids().builder),
+                        ProductionItem::Unit(c6_core::UnitKind::Builder),
                         threatened(origin),
                     )
                 })?;

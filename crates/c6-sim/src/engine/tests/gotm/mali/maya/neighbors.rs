@@ -92,7 +92,7 @@ fn gotm_226_maya_neighbor_centers() {
 
 #[test]
 fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_changes() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -112,7 +112,7 @@ fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     let [owner, other, third] = [0, 1, 2].map(PlayerId::new);

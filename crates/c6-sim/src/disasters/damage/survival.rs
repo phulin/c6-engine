@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::{StandingOrder, game::Waypoint};
 use crate::{Simulator, world::spawn_unit};
+use c6_core::UnitKind;
 use c6_rules::{Leader, UnitClass, disasters::EVENTS, stock_rules};
 
 const ROME: PlayerId = PlayerId::new(0);
@@ -14,7 +15,7 @@ fn opening() -> GameState {
 
 #[test]
 fn eruption_skips_retreating_civilians_and_secondary_layers() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -24,13 +25,13 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
         .find(|u| u.promotion_class == UnitClass::RockBand)
         .unwrap()
         .kind;
-    let builder = spawn_unit(&mut w, ROME, i.builder, BANK, None);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, BANK, None);
     let protected = [
-        i.naturalist,
+        UnitKind::Naturalist,
         band,
         r.archaeology.unwrap().archaeologist,
-        i.trader,
-        i.missionary,
+        UnitKind::Trader,
+        UnitKind::Missionary,
     ]
     .map(|k| spawn_unit(&mut w, CHINA, k, BANK, None));
     let event = EVENTS
@@ -82,12 +83,11 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
 
 #[test]
 fn river_clears_shared_path_without_cancelling_the_surviving_builders_destination() {
-    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let soldier = spawn_unit(&mut w, ROME, i.warrior, BANK, None);
-    let builder = spawn_unit(&mut w, ROME, i.builder, BANK, None);
+    let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, BANK, None);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, BANK, None);
     w.link_escort(soldier, builder);
     let destination = PlotId::new(385);
     let order = StandingOrder::MoveTo {
@@ -123,7 +123,6 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
 
 #[test]
 fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
-    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -131,14 +130,14 @@ fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == ROME && u.kind == i.settler)
+        .find(|(_, u)| u.owner == ROME && u.kind == UnitKind::Settler)
         .unwrap()
         .0;
     w.move_unit(settler, BANK);
     let mut record = Occurrence::new(w.state().turn(), Source::River, Severity::Major, BANK);
     let mut impact = Impact::default();
     for (owner, plot) in [(ROME, PlotId::new(385)), (CHINA, PlotId::new(430))] {
-        spawn_unit(&mut w, owner, i.builder, plot, None);
+        spawn_unit(&mut w, owner, UnitKind::Builder, plot, None);
         apply(&mut w, plot, Civilians, 30, &mut record, &mut impact);
     }
     apply(&mut w, BANK, Civilians, 30, &mut record, &mut impact);
@@ -149,7 +148,6 @@ fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
 
 #[test]
 fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() {
-    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -157,8 +155,8 @@ fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() 
         .map(|n| PlotId::new(n as u32))
         .find(|&p| w.state().board().is_navigable_water(p))
         .unwrap();
-    let ship = spawn_unit(&mut w, ROME, i.galley, sea, None);
-    let soldier = spawn_unit(&mut w, ROME, i.warrior, sea, None);
+    let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, sea, None);
+    let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, sea, None);
     w.link_escort(ship, soldier);
     w.edit_unit(soldier, |u| u.embarked = true);
     w.edit_unit(ship, |u| u.hp = 60);

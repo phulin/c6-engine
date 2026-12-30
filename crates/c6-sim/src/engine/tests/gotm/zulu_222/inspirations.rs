@@ -3,10 +3,11 @@ use crate::{
     diplomacy,
     progression::{self, boosts},
 };
+use c6_core::CivicKind;
 use c6_rules::Era;
 
 fn participants() -> (GameState, [PlayerId; 6]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -31,7 +32,7 @@ fn participants() -> (GameState, [PlayerId; 6]) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ))
     });
     (s, ids)
@@ -39,7 +40,6 @@ fn participants() -> (GameState, [PlayerId; 6]) {
 
 #[test]
 fn major_and_following_minor_attack_one_city_state() {
-    let (_, i) = stock_rules();
     let (mut s, [major, _, follower, target, _, _]) = participants();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -53,18 +53,17 @@ fn major_and_following_minor_attack_one_city_state() {
     for id in [major, follower, target] {
         let p = s.players().get(id).unwrap();
         assert_eq!(
-            p.civic_boosts.contains(i.c_defensive_tactics.index()),
+            p.civic_boosts.contains(CivicKind::DefensiveTactics.index()),
             id == target
         );
         assert_eq!(
-            p.civic_boosts.contains(i.c_nationalism.index()),
+            p.civic_boosts.contains(CivicKind::Nationalism.index()),
             id == follower
         );
     }
 }
 
 fn minor_progress() -> [i32; 2] {
-    let (_, i) = stock_rules();
     let (mut s, [patron, opponent, minor, a, b, c]) = participants();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -81,7 +80,7 @@ fn minor_progress() -> [i32; 2] {
             .get(minor)
             .unwrap()
             .civic_boosts
-            .contains(i.c_political_philosophy.index())
+            .contains(CivicKind::PoliticalPhilosophy.index())
     );
     // The last peer contact occurs while following the patron's declaration.
     w.set_met(patron, c);
@@ -91,9 +90,9 @@ fn minor_progress() -> [i32; 2] {
     diplomacy::apply_declare_war(&mut w, patron, opponent);
     assert!(w.state().is_at_war(minor, opponent));
     let p = s.players().get(minor).unwrap();
-    assert!(!p.tech_boosts.contains(i.writing.index()));
-    assert!(!p.civic_boosts.contains(i.c_defensive_tactics.index()));
-    [i.c_political_philosophy, i.c_nationalism].map(|kind| {
+    assert!(!p.tech_boosts.contains(c6_core::TechKind::Writing.index()));
+    assert!(!p.civic_boosts.contains(CivicKind::DefensiveTactics.index()));
+    [CivicKind::PoliticalPhilosophy, CivicKind::Nationalism].map(|kind| {
         assert!(p.civic_boosts.contains(kind.index()));
         p.civic_progress[kind.index()]
     })
@@ -181,7 +180,7 @@ fn gotm_222_inspirations() {
         assert_eq!(pair["turns"][turn]["civics"], count);
         assert_eq!(pair["turns"][turn - 1]["civics"], count - 1);
     }
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut s, [actor, ..]) = participants();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

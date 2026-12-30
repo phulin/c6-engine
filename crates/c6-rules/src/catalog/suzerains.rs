@@ -1,14 +1,18 @@
 //! Continuous city-state effects attached by XP2 unique influence bonuses.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 
-pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(super) fn install(r: &mut Ruleset) {
     use crate::{CityState::*, GreatPersonClass::*};
     use Channel::*;
     use ModifierOp::*;
     use Predicate::*;
     r.global_modifiers.push(ModifierDef::flag(
         crate::RuleFlag::UnlimitedPromotionChoices,
-        All(vec![ReceivesCityStateBonus(Yerevan), UnitType(ids.apostle)]),
+        All(vec![
+            ReceivesCityStateBonus(Yerevan),
+            UnitType(c6_core::UnitKind::Apostle),
+        ]),
     ));
     let mut city = |channel, predicate, op| {
         r.global_modifiers.push(ModifierDef {
@@ -93,7 +97,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         .find(|b| b.key == "seaport")
         .unwrap()
         .kind;
-    for building in [ids.lighthouse, ids.shipyard, seaport] {
+    for building in [BuildingKind::Lighthouse, BuildingKind::Shipyard, seaport] {
         city(
             CityPower,
             All(vec![HasBuilding(building), ReceivesCityStateBonus(Cardiff)]),
@@ -103,14 +107,17 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     city(
         Amenities,
         All(vec![
-            HasDistrict(ids.commercial_hub),
+            HasDistrict(DistrictKind::CommercialHub),
             ReceivesCityStateBonus(Muscat),
         ]),
         Add(1),
     );
     city(
         GrowthPercent,
-        All(vec![HasDistrict(ids.campus), ReceivesCityStateBonus(Mitla)]),
+        All(vec![
+            HasDistrict(DistrictKind::Campus),
+            ReceivesCityStateBonus(Mitla),
+        ]),
         AddPercent(15),
     );
     city(
@@ -151,16 +158,19 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     for (class, requires) in [
         (
             General,
-            Any(vec![HasBuilding(ids.barracks), HasBuilding(stable)]),
+            Any(vec![
+                HasBuilding(BuildingKind::Barracks),
+                HasBuilding(stable),
+            ]),
         ),
-        (Admiral, HasBuilding(ids.lighthouse)),
-        (Engineer, HasBuilding(ids.workshop)),
-        (Merchant, HasBuilding(ids.market)),
-        (Prophet, HasBuilding(ids.shrine)),
-        (Scientist, HasBuilding(ids.library)),
-        (Writer, HasBuilding(ids.amphitheater)),
-        (Artist, HasBuilding(ids.amphitheater)),
-        (Musician, HasBuilding(ids.amphitheater)),
+        (Admiral, HasBuilding(BuildingKind::Lighthouse)),
+        (Engineer, HasBuilding(BuildingKind::Workshop)),
+        (Merchant, HasBuilding(BuildingKind::Market)),
+        (Prophet, HasBuilding(BuildingKind::Shrine)),
+        (Scientist, HasBuilding(BuildingKind::Library)),
+        (Writer, HasBuilding(BuildingKind::Amphitheater)),
+        (Artist, HasBuilding(BuildingKind::Amphitheater)),
+        (Musician, HasBuilding(BuildingKind::Amphitheater)),
     ] {
         city(
             GreatPersonFlat,

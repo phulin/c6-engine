@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::intelligence::{CitizenId, Contact, Gossip, Source};
 use crate::{diplomacy::intelligence::gossip, progression};
+use c6_core::TechKind;
 use c6_rules::Era;
 
 #[test]
@@ -10,7 +11,7 @@ fn gotm_218_research_in_personal_era_order() {
     let path = std::env::var("C6_GOTM_218_RESEARCH").unwrap();
     let rows: Vec<(u32, usize, String, Option<String>)> =
         serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     // Isolate the age filter with a qualified observer. Project each
     // major onto the same subject, updating its era in ledger order.
     let mut state = world_for_pair();
@@ -85,7 +86,7 @@ fn gotm_218_research_in_personal_era_order() {
 
 #[test]
 fn gotm_218_vietnam_research_during_secret_access() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -103,7 +104,11 @@ fn gotm_218_vietnam_research_during_secret_access() {
     let humanism = r.civics.iter().find(|c| c.key == "humanism").unwrap().kind;
     // Supply only research occurrences. At equal priority the first
     // technology competes with the same-turn civic.
-    for (turn, tech) in [(119, ids.castles), (123, ids.stirrups), (126, education)] {
+    for (turn, tech) in [
+        (119, TechKind::Castles),
+        (123, TechKind::Stirrups),
+        (126, education),
+    ] {
         w.set_turn(turn);
         progression::grant_technology(&mut w, host, tech);
         if turn == 119 {
@@ -122,9 +127,9 @@ fn gotm_218_vietnam_research_during_secret_access() {
         r,
         w.state(),
         host,
-        Some(ids.castles),
+        Some(TechKind::Castles),
         None
     ));
-    progression::grant_technology(&mut w, host, ids.mathematics);
+    progression::grant_technology(&mut w, host, TechKind::Mathematics);
     assert!(w.state().intelligence().pending.is_empty());
 }

@@ -1,5 +1,5 @@
 //! StartEras parameters and typed starting-unit, building and boost rows.
-use crate::{Difficulty, Era, FoundingGrants, Ruleset, StockIds};
+use crate::{Difficulty, Era, FoundingGrants, Ruleset};
 use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
 use serde::{Deserialize, Serialize};
 
@@ -141,7 +141,6 @@ pub struct StartRows {
 impl StartRows {
     pub fn units(
         &self,
-        ids: StockIds,
         era: Era,
         difficulty: Difficulty,
         human: bool,
@@ -154,8 +153,8 @@ impl StartRows {
             grants.traders = u8::from(era >= Industrial);
             let n = (difficulty as u8).saturating_sub(Difficulty::King as u8);
             let mut rows = [
-                (ids.settler, 1, false),
-                (ids.builder, u8::from(era >= Medieval), true),
+                (UnitKind::Settler, 1, false),
+                (UnitKind::Builder, u8::from(era >= Medieval), true),
                 (first, 1, true),
                 (last, 1, true),
                 (extra, n, true),
@@ -175,8 +174,8 @@ impl StartRows {
         (
             grants,
             [
-                (ids.settler, self.settlers, false),
-                (ids.builder, u8::from(era == Classical), false),
+                (UnitKind::Settler, self.settlers, false),
+                (UnitKind::Builder, u8::from(era == Classical), false),
                 (self.recon.0, self.recon.1, true),
                 (self.combat.0, self.combat.1, false),
                 (self.bonus, warriors - 1, true),
@@ -186,14 +185,14 @@ impl StartRows {
     /// XP2's two-entry unsigned hash table visits Settler before Builder.
     /// With the additional Trader and guard rows, five buckets are active.
     /// A newly inserted guard in bucket zero precedes the Trader there.
-    pub fn spend(&self, ids: StockIds, g: &mut FoundingGrants) -> [Option<UnitKind>; 4] {
+    pub fn spend(&self, g: &mut FoundingGrants) -> [Option<UnitKind>; 4] {
         fn take(k: UnitKind, n: &mut u8) -> Option<UnitKind> {
             *n = n.checked_sub(1)?;
             Some(k)
         }
-        let settler = take(ids.settler, &mut g.settlers);
-        let trader = take(ids.trader, &mut g.traders);
-        let builder = take(ids.builder, &mut g.builders);
+        let settler = take(UnitKind::Settler, &mut g.settlers);
+        let trader = take(UnitKind::Trader, &mut g.traders);
+        let builder = take(UnitKind::Builder, &mut g.builders);
         let guard = self.guard.and_then(|(k, _)| take(k, &mut g.guards));
         match self.guard.map(|(_, bucket)| bucket) {
             Some(0) => [settler, guard, trader, builder],
@@ -203,10 +202,15 @@ impl StartRows {
     }
 }
 
-pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(crate) fn install(r: &mut Ruleset) {
     use Era::*;
     let u = |key: &str| r.units.iter().find(|d| d.key == key).unwrap().kind;
-    let (war, spear, scout, sword) = (ids.warrior, ids.spearman, ids.scout, ids.swordsman);
+    let (war, spear, scout, sword) = (
+        UnitKind::Warrior,
+        UnitKind::Spearman,
+        UnitKind::Scout,
+        UnitKind::Swordsman,
+    );
     let (pike, cross, skirm, shot, musket) = (
         u("pikeman"),
         u("crossbowman"),
@@ -225,7 +229,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
     let rows=[
         (Ancient,1,(war,1),(war,0),war,None,[war,war,war],"","",""),
         (Classical,1,(scout,1),(spear,1),spear,None,[war,spear,war],"celestial_navigation horseback_riding iron_working","drama_and_poetry political_philosophy",""),
-        (Medieval,2,(scout,1),(ids.archer,1),spear,Some((spear,3)),[spear,ids.archer,sword],"military_tactics apprenticeship education","naval_tradition feudalism","monument"),
+        (Medieval,2,(scout,1),(UnitKind::Archer,1),spear,Some((spear,3)),[spear,UnitKind::Archer,sword],"military_tactics apprenticeship education","naval_tradition feudalism","monument"),
         (Renaissance,2,(skirm,2),(cross,1),pike,Some((pike,0)),[pike,cross,sword],"cartography mass_production banking","humanism diplomatic_service mercantilism the_enlightenment","granary library shrine ancient_walls grove"),
         (Industrial,2,(skirm,2),(cross,2),shot,Some((shot,0)),[shot,cross,musket],"scientific_theory ballistics military_science rifling","colonialism nationalism","arena lighthouse market temple amphitheater consulate"),
         (Modern,3,(ranger,3),(field,2),ranger,Some((shot,0)),[shot,field,musket],"flight replaceable_parts steel refining","mobilization","medieval_walls university workshop"),

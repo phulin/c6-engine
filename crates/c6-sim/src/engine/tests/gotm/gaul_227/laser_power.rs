@@ -2,13 +2,14 @@
 //! and closing demand. Neither the Builder orders nor their dates survive.
 use super::*;
 use crate::economy::{actions::*, power};
+use c6_core::{BuildingKind, DistrictKind, ProjectKind, ResourceKind};
 use c6_rules::GovernorKind::Magnus;
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_harvest_lasers_and_power() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -19,7 +20,6 @@ fn gotm_227_harvest_lasers_and_power() {
     let row = &pair["cities"][12];
     assert_eq!(row["plot"], 3131);
     let host = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
@@ -36,15 +36,14 @@ fn gotm_227_harvest_lasers_and_power() {
     );
     w.complete_wonder(biosphere.kind, host, PlotId::new(3291));
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
         PlotId::new(3131),
         String::new(),
     );
-    districts::complete(&mut w, city, row, i.spaceport, 3045);
-    districts::complete(&mut w, city, row, i.harbor, 3298);
+    districts::complete(&mut w, city, row, DistrictKind::Spaceport, 3045);
+    districts::complete(&mut w, city, row, DistrictKind::Harbor, 3298);
     for name in ["lighthouse", "shipyard", "seaport"] {
         assert_eq!(
             row["live_buildings"][format!("BUILDING_{}", name.to_ascii_uppercase())],
@@ -75,7 +74,11 @@ fn gotm_227_harvest_lasers_and_power() {
     p.set_governor_titles(2);
     let techs = num(&pair["turns"][217]["techs"]) as usize;
     assert_eq!(techs, 73);
-    p.insert_tech(r.project(i.terrestrial_laser).prereq_tech.unwrap());
+    p.insert_tech(
+        r.project(ProjectKind::TerrestrialLaser)
+            .prereq_tech
+            .unwrap(),
+    );
     for t in r.techs.iter().take(techs - 1) {
         p.insert_tech(t.kind);
     }
@@ -112,13 +115,13 @@ fn gotm_227_harvest_lasers_and_power() {
         let action = if start["f"] == "FEATURE_FOREST" && end["f"].is_null() {
             BuilderAction::RemoveFeature
         } else if start["r"] == "RESOURCE_STONE" && end["r"].is_null() {
-            w.set_resource(plot, i.stone);
+            w.set_resource(plot, ResourceKind::Stone);
             BuilderAction::HarvestResource
         } else {
             continue;
         };
         w.transfer_territory(city, plot);
-        let unit = crate::world::spawn_unit(&mut w, A, i.builder, plot, None);
+        let unit = crate::world::spawn_unit(&mut w, A, c6_core::UnitKind::Builder, plot, None);
         let plan = prepare_builder_action(r, w.state(), A, unit, action).unwrap();
         assert_eq!(plan.yields.production, 18900);
         sites.push((unit, action));
@@ -165,7 +168,7 @@ fn gotm_227_harvest_lasers_and_power() {
     assert_eq!(route_food(&w), food + 200);
     // Supply the removals after establishment with no ordinary credits
     // or prior investment. Their dates and order are unknown.
-    let item = ProductionItem::Project(i.terrestrial_laser);
+    let item = ProductionItem::Project(ProjectKind::TerrestrialLaser);
     let baseline = w.state().players().get(A).unwrap().buildings_constructed;
     for (n, (unit, action)) in sites.into_iter().enumerate() {
         if w.state().cities().get(city).unwrap().queue.is_empty() {
@@ -188,7 +191,7 @@ fn gotm_227_harvest_lasers_and_power() {
     }
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.buildings_constructed - baseline, 8);
-    assert_eq!(p.project_completions(i.terrestrial_laser), 8);
+    assert_eq!(p.project_completions(ProjectKind::TerrestrialLaser), 8);
     let power = |w: &WorldMut<'_>| power::CityPower::current(r, w.state(), city).unwrap();
     assert_eq!((power(&w).free, power(&w).missing), (27, 13));
     for source in &pair["laser_sources"].as_array().unwrap()[1..] {
@@ -229,7 +232,7 @@ fn gotm_227_harvest_lasers_and_power() {
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_factory_shortage_at_824() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let row = &pair["cities"][9];
     assert_eq!(row["plot"], 824);
     let counts = &report(&pair, row)["BuildingsConstructed"];
@@ -242,7 +245,6 @@ fn gotm_227_factory_shortage_at_824() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
@@ -252,10 +254,10 @@ fn gotm_227_factory_shortage_at_824() {
     let zone = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     districts::complete(&mut w, city, row, zone, 992);
-    districts::complete(&mut w, city, row, i.campus, 1077);
-    w.add_city_building(city, i.research_lab);
+    districts::complete(&mut w, city, row, DistrictKind::Campus, 1077);
+    w.add_city_building(city, BuildingKind::ResearchLab);
     // Supply two of the final three solar farms and no other power.
     for q in [826, 742] {
         assert_eq!(pair["end"]["plots"][q]["im"], "IMPROVEMENT_SOLAR_FARM");
@@ -274,12 +276,12 @@ fn gotm_227_factory_shortage_at_824() {
     for turn in 202..=216 {
         w.set_turn(turn);
         if turn == 203 {
-            w.add_city_building(city, i.factory);
+            w.add_city_building(city, BuildingKind::Factory);
         }
         if turn == 206 {
-            w.add_city_building(city, i.coal_plant);
+            w.add_city_building(city, BuildingKind::CoalPowerPlant);
         }
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
         power::dispatch_with_notices(&mut w, A, None, |e| events.push((turn, e)));
     }
     assert_eq!(

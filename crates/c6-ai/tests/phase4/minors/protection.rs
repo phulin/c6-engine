@@ -5,6 +5,7 @@ use c6_ai::{
     MatchRunner, MatchSnapshot, NpcDriver,
     npc::{ActivationPhase, NpcOperation::*},
 };
+use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_rules::{CityState as Identity, Leader};
 
 fn continuing(unit: UnitId) -> NpcDriver {
@@ -19,7 +20,6 @@ fn continuing(unit: UnitId) -> NpcDriver {
 
 #[test]
 fn protection_requires_a_continuing_team_five_hexes_and_thirty_three_damage() {
-    let i = stock_rules().1;
     for (x, hp, prior, rest) in [
         (15, 67, true, true),
         (15, 68, true, false),
@@ -32,8 +32,8 @@ fn protection_requires_a_continuing_team_five_hexes_and_thirty_three_damage() {
             found(w, C, 10);
             w.set_war(C, A, true);
             w.set_active_player(C);
-            spawn(w, A, i.catapult, 8);
-            let id = spawn(w, C, i.warrior, x);
+            spawn(w, A, UnitKind::Catapult, 8);
+            let id = spawn(w, C, UnitKind::Warrior, x);
             w.edit_unit(id, |u| u.hp = hp);
             id
         });
@@ -62,16 +62,15 @@ fn protection_requires_a_continuing_team_five_hexes_and_thirty_three_damage() {
 
 #[test]
 fn lethal_exposure_reserves_a_move_but_finishes_on_arrival_after_saved_retreat() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         found(w, C, 10);
         w.set_war(C, A, true);
         w.set_active_player(C);
-        spawn(w, A, i.catapult, 8);
-        spawn(w, A, i.warrior, 18);
-        let id = spawn(w, C, i.warrior, 17);
+        spawn(w, A, UnitKind::Catapult, 8);
+        spawn(w, A, UnitKind::Warrior, 18);
+        let id = spawn(w, C, UnitKind::Warrior, 17);
         w.edit_unit(id, |u| {
             u.hp = 10;
             u.xp = 15;
@@ -104,15 +103,14 @@ fn lethal_exposure_reserves_a_move_but_finishes_on_arrival_after_saved_retreat()
 
 #[test]
 fn safe_reserve_heals_before_another_unit_wanders() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         found(w, C, 10);
         w.set_active_player(C);
-        spawn(w, C, i.archer, 10);
-        spawn(w, C, i.warrior, 11);
-        let id = spawn(w, C, i.warrior, 13);
+        spawn(w, C, UnitKind::Archer, 10);
+        spawn(w, C, UnitKind::Warrior, 11);
+        let id = spawn(w, C, UnitKind::Warrior, 13);
         w.edit_unit(id, |u| u.hp = 99);
         id
     });
@@ -128,18 +126,17 @@ fn safe_reserve_heals_before_another_unit_wanders() {
 
 #[test]
 fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
-    let i = stock_rules().1;
     let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(C, A, true);
-        spawn(w, A, i.catapult, 8);
+        spawn(w, A, UnitKind::Catapult, 8);
         for x in 11..=16 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let ship = spawn(w, C, i.galley, 15);
+        let ship = spawn(w, C, UnitKind::Galley, 15);
         w.edit_unit(ship, |u| u.hp = 67);
         ship
     });
@@ -203,7 +200,6 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         .unwrap()
         .0;
     let mut seen = vec![];
-    let i = stock_rules().1;
     for (actor, minor) in base
         .state
         .players()
@@ -257,13 +253,13 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         {
             w.remove_unit(id);
         }
-        let old = spawn_at(&mut w, actor, i.slinger, home);
-        let reserve = spawn_at(&mut w, actor, i.slinger, station);
-        spawn_at(&mut w, barb, i.catapult, enemy);
+        let old = spawn_at(&mut w, actor, UnitKind::Slinger, home);
+        let reserve = spawn_at(&mut w, actor, UnitKind::Slinger, station);
+        spawn_at(&mut w, barb, UnitKind::Catapult, enemy);
         let mut p = w.player_mut(actor).unwrap();
-        p.set_current_tech(Some(i.rocketry));
-        p.set_current_civic(Some(i.c_foreign_trade));
-        p.insert_tech(i.archery);
+        p.set_current_tech(Some(TechKind::Rocketry));
+        p.set_current_civic(Some(CivicKind::ForeignTrade));
+        p.insert_tech(TechKind::Archery);
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
         p.set_gold(100_000);
@@ -316,7 +312,6 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
 
 #[test]
 fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
-    let i = stock_rules().1;
     let (sim, (guard, slinger, siege)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
@@ -324,13 +319,13 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         w.set_active_player(C);
         w.set_war(C, A, true);
         let mut p = w.player_mut(C).unwrap();
-        p.set_current_tech(Some(i.rocketry));
-        p.set_current_civic(Some(i.c_foreign_trade));
+        p.set_current_tech(Some(TechKind::Rocketry));
+        p.set_current_civic(Some(CivicKind::ForeignTrade));
         p.set_gold(0);
         (
-            spawn(w, C, i.warrior, 10),
-            spawn(w, C, i.slinger, 11),
-            spawn(w, A, i.catapult, 8),
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, C, UnitKind::Slinger, 11),
+            spawn(w, A, UnitKind::Catapult, 8),
         )
     });
     let mut driver = NpcDriver::new();
@@ -340,7 +335,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     let turn = s.turn() + 1;
     let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
-    w.player_mut(C).unwrap().insert_tech(i.archery);
+    w.player_mut(C).unwrap().insert_tech(TechKind::Archery);
     let save = MatchSnapshot {
         state: s,
         npc_ai: driver.state().clone(),
@@ -380,7 +375,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
             });
         }
         if age == 3 {
-            w.player_mut(C).unwrap().insert_tech(i.irrigation);
+            w.player_mut(C).unwrap().insert_tech(TechKind::Irrigation);
         }
         let (end, commands) = replay(next, C);
         assert_eq!(
@@ -401,7 +396,6 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
 
 #[test]
 fn garrison_fortifies_through_ten_advantage_counting_each_local_enemy_once() {
-    let i = stock_rules().1;
     for scout in [true, false] {
         let (sim, guard) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -409,11 +403,11 @@ fn garrison_fortifies_through_ten_advantage_counting_each_local_enemy_once() {
             found(w, C, 10);
             w.set_active_player(C);
             w.set_war(C, A, true);
-            let guard = spawn(w, C, i.spearman, 10);
-            spawn_at(w, C, i.warrior, PlotId::new(2 * 24 + 10));
-            spawn(w, A, i.catapult, 9);
+            let guard = spawn(w, C, UnitKind::Spearman, 10);
+            spawn_at(w, C, UnitKind::Warrior, PlotId::new(2 * 24 + 10));
+            spawn(w, A, UnitKind::Catapult, 9);
             if scout {
-                spawn(w, A, i.scout, 8);
+                spawn(w, A, UnitKind::Scout, 8);
             }
             guard
         });
@@ -439,7 +433,6 @@ fn garrison_fortifies_through_ten_advantage_counting_each_local_enemy_once() {
 
 #[test]
 fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priority() {
-    let i = stock_rules().1;
     for (population, original, loans) in [(1, false, true), (1, true, false), (5, true, true)] {
         let (sim, (capital, donor)) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -456,10 +449,10 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
             w.edit_city(capital, |c| c.population = population);
             w.set_active_player(C);
             w.set_war(C, A, true);
-            spawn(w, A, i.catapult, 6);
-            spawn(w, A, i.catapult, 17);
-            spawn(w, C, i.warrior, 7);
-            let donor = spawn(w, C, i.warrior, 16);
+            spawn(w, A, UnitKind::Catapult, 6);
+            spawn(w, A, UnitKind::Catapult, 17);
+            spawn(w, C, UnitKind::Warrior, 7);
+            let donor = spawn(w, C, UnitKind::Warrior, 16);
             (capital, donor)
         });
         let mut prior = c6_ai::npc::NpcAiState::default();
@@ -505,7 +498,6 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
 
 #[test]
 fn two_trees_replay_an_outside_guard_swap_without_lending_the_archer() {
-    let i = stock_rules().1;
     let (sim, (outside, first, second)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
@@ -513,13 +505,13 @@ fn two_trees_replay_an_outside_guard_swap_without_lending_the_archer() {
         found(w, C, 17);
         w.set_active_player(C);
         w.set_war(C, A, true);
-        spawn(w, A, i.catapult, 8);
-        spawn(w, A, i.catapult, 16);
-        let outside = spawn(w, C, i.archer, 7);
-        let first = spawn(w, C, i.warrior, 6);
-        spawn(w, C, i.warrior, 5);
-        spawn(w, C, i.warrior, 4);
-        let second = spawn(w, C, i.archer, 17);
+        spawn(w, A, UnitKind::Catapult, 8);
+        spawn(w, A, UnitKind::Catapult, 16);
+        let outside = spawn(w, C, UnitKind::Archer, 7);
+        let first = spawn(w, C, UnitKind::Warrior, 6);
+        spawn(w, C, UnitKind::Warrior, 5);
+        spawn(w, C, UnitKind::Warrior, 4);
+        let second = spawn(w, C, UnitKind::Archer, 17);
         (outside, first, second)
     });
     // The incumbent belongs to the second operation. It blocks placement

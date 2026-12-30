@@ -1,9 +1,10 @@
 use super::*;
 use c6_core::{BeliefId, ReligionId};
+use c6_core::{DistrictKind, ResourceKind};
 
 pub(super) fn followers(d: &Value, w: &mut crate::WorldMut<'_>) {
     use c6_rules::ReligionKind::*;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let belief = |name: &str| r.beliefs.iter().find(|v| v.key == name).unwrap().id;
     // The T33, 34, 45 and 79 founding moments identify the founders.
     // Only the local majority's two saved beliefs are needed here.
@@ -56,18 +57,18 @@ pub(super) fn followers(d: &Value, w: &mut crate::WorldMut<'_>) {
 }
 
 pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let city = |q| w.state().city_at_plot(PlotId::new(q)).unwrap().0;
     let suguba = r.districts.iter().find(|v| v.key == "suguba").unwrap().kind;
     let targets = [
-        (city(2395), ids.commercial_hub, 2397),
-        (city(1247), ids.commercial_hub, 1078),
-        (city(1736), ids.commercial_hub, 1737),
+        (city(2395), DistrictKind::CommercialHub, 2397),
+        (city(1247), DistrictKind::CommercialHub, 1078),
+        (city(1736), DistrictKind::CommercialHub, 1737),
         (city(2220), suguba, 2137),
-        (city(2395), ids.encampment, 2480),
-        (city(2395), ids.industrial_zone, 2312),
-        (city(2220), ids.industrial_zone, 2305),
+        (city(2395), DistrictKind::Encampment, 2480),
+        (city(2395), DistrictKind::IndustrialZone, 2312),
+        (city(2220), DistrictKind::IndustrialZone, 2305),
     ];
     let aerodrome = city(2916);
     for (id, kind, plot) in targets {
@@ -88,8 +89,8 @@ pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
                 .kind,
         );
     // Supply two Coal for eight Power and one Oil for the queued Biplane.
-    w.player_mut(actor).unwrap().strategic_stock_mut()[ids.coal.index()] = 2;
-    w.player_mut(actor).unwrap().strategic_stock_mut()[ids.oil.index()] = 1;
+    w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
     let deliveries = economy::power::dispatch(w, actor, None);
     assert_eq!(deliveries.len(), 3);
     for row in d["cities"].as_array().unwrap() {
@@ -113,7 +114,7 @@ pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
 pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
     use crate::progression::great_people as gp;
     use c6_rules::GreatPersonClass::*;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     // DoTurnActivate awards points before city production. Withhold the
     // Bank and Stock Exchange for the two T203 building count increases.
@@ -123,7 +124,7 @@ pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
         .find(|v| v.key == "stock_exchange")
         .unwrap()
         .kind;
-    let completed = [(2905, ids.bank), (3329, stock)].map(|(q, k)| {
+    let completed = [(2905, c6_core::BuildingKind::Bank), (3329, stock)].map(|(q, k)| {
         let e = d["city_entities"]
             .as_array()
             .unwrap()
@@ -142,7 +143,7 @@ pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
     closing_accounts(d, w.state(), completed);
     gp::initialize(w);
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
-    gp::settle_great_people(ids, w, actor);
+    gp::settle_great_people(w, actor);
     let p = w.state().players().get(actor).unwrap();
     for class in [
         General, Admiral, Engineer, Merchant, Prophet, Scientist, Writer, Artist, Musician,
@@ -172,7 +173,7 @@ fn closing_accounts(
     use crate::progression::great_people as gp;
     use crate::state::great_people::Offer;
     use c6_rules::{GreatPersonClass as Class, great_people::individuals};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();
     let mut context = crate::SimRuntime::setup();
@@ -210,7 +211,7 @@ fn closing_accounts(
     {
         w.change_person_points(actor, class, start * 100);
     }
-    gp::settle_great_people(ids, &mut w, actor);
+    gp::settle_great_people(&mut w, actor);
     let claimed = w.state().great_people().offer(Class::Engineer).unwrap();
     assert_eq!(claimed.claimant, Some(actor));
     for (city, building) in completed {
@@ -247,7 +248,7 @@ fn closing_accounts(
 
 pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
     use c6_rules::{Age, Dedication, great_people::actions::Legacy};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     for q in d["rail"].as_array().unwrap() {
         w.set_route(PlotId::new(num(q)), c6_core::RouteTier::Railroad);

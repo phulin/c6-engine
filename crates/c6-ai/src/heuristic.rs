@@ -1,6 +1,7 @@
 //! Fast heuristic major-player policy operating strictly through `PlayerView`.
 
 use crate::Policy;
+use c6_core::{BuildingKind, UnitKind};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 
 use c6_sim::state::{PlayerKind, ProductionItem};
@@ -31,7 +32,6 @@ impl Policy for HeuristicPolicy {
             self.turn_key = key;
             self.acted_units.clear();
         }
-        let ids = view.stock_ids();
 
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
         for ob in view.iter_obligations() {
@@ -163,7 +163,7 @@ impl Policy for HeuristicPolicy {
                     let options = view.producible_items(city);
                     let city_count = view.player().cities.len();
                     let unit_count = view.player().units.len();
-                    let pick = pick_production(&options, ids, city_count, unit_count, rng);
+                    let pick = pick_production(&options, city_count, unit_count, rng);
                     if let Some(item) = pick {
                         return Command::City(CityOrder::SetProduction { city, item });
                     }
@@ -229,7 +229,7 @@ impl Policy for HeuristicPolicy {
                 let warrior = view
                     .rules()
                     .leader(view.player().leader)
-                    .map_or(ids.warrior, |l| l.unit(ids.warrior));
+                    .map_or(UnitKind::Warrior, |l| l.unit(UnitKind::Warrior));
                 let item = ProductionItem::Unit(warrior);
                 if view.iter_city_construction(cid).any(|i| i == item)
                     && view
@@ -425,7 +425,6 @@ impl Policy for HeuristicPolicy {
 
 fn pick_production(
     options: &[ProductionItem],
-    ids: c6_rules::StockIds,
     city_count: usize,
     unit_count: usize,
     rng: &mut Rng,
@@ -436,19 +435,19 @@ fn pick_production(
     let want = |item: ProductionItem| options.contains(&item).then_some(item);
 
     if city_count < 3
-        && let Some(s) = want(ProductionItem::Unit(ids.settler))
+        && let Some(s) = want(ProductionItem::Unit(UnitKind::Settler))
     {
         return Some(s);
     }
     if unit_count < city_count * 3 + 2 {
         for uk in [
-            ids.knight,
-            ids.crossbowman,
-            ids.swordsman,
-            ids.horseman,
-            ids.archer,
-            ids.warrior,
-            ids.slinger,
+            UnitKind::Knight,
+            UnitKind::Crossbowman,
+            UnitKind::Swordsman,
+            UnitKind::Horseman,
+            UnitKind::Archer,
+            UnitKind::Warrior,
+            UnitKind::Slinger,
         ] {
             if let Some(item) = want(ProductionItem::Unit(uk)) {
                 return Some(item);
@@ -456,12 +455,12 @@ fn pick_production(
         }
     }
     for bk in [
-        ids.monument,
-        ids.granary,
-        ids.library,
-        ids.ancient_walls,
-        ids.market,
-        ids.workshop,
+        BuildingKind::Monument,
+        BuildingKind::Granary,
+        BuildingKind::Library,
+        BuildingKind::AncientWalls,
+        BuildingKind::Market,
+        BuildingKind::Workshop,
     ] {
         if let Some(item) = want(ProductionItem::Building(bk)) {
             return Some(item);
@@ -474,7 +473,7 @@ fn pick_production(
     {
         return Some(dist);
     }
-    if let Some(b) = want(ProductionItem::Unit(ids.builder)) {
+    if let Some(b) = want(ProductionItem::Unit(UnitKind::Builder)) {
         return Some(b);
     }
     Some(options[rng.below(options.len() as u32) as usize])

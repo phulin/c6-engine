@@ -1,16 +1,16 @@
 use super::*;
+use c6_core::UnitKind;
 
 #[test]
 fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() {
-    let i = stock_rules().1;
     let (mut game, [strike, second]) = duel(|w, _, qin| {
         w.end_war(A, B, false);
         w.set_war(A, C, true);
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 5, 8);
-        let bomber = spawn_at(w, A, i.bomber, from);
+        let bomber = spawn_at(w, A, UnitKind::Bomber, from);
         arm(w, target);
-        let second = spawn_at(w, A, i.bomber, from);
+        let second = spawn_at(w, A, UnitKind::Bomber, from);
         [bomber, second].map(|unit| Strike {
             launcher: Launcher::Unit(unit),
             device: Device::Nuclear,
@@ -49,7 +49,6 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
 
 #[test]
 fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tiles() {
-    let i = stock_rules().1;
     let (mut sim, (strike, ship, flight, patrol)) = duel(|w, rome, _| {
         let (target, _, _) = fleet::offshore(w.state(), rome);
         let from = strip_site(w.state(), target, 4, 9);
@@ -61,10 +60,10 @@ fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tile
             .find(|&(p, d)| d >= 2 && w.state().board().owner(p).is_none())
             .unwrap()
             .0;
-        let ship = spawn_at(w, A, i.aircraft_carrier, target);
-        let flight = plane(w, A, i.fighter, Base::Carrier(ship));
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, target);
+        let flight = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(flight, Some(patrol));
-        let bomber = spawn_at(w, A, i.bomber, from);
+        let bomber = spawn_at(w, A, UnitKind::Bomber, from);
         arm(w, target);
         (
             Strike {
@@ -96,15 +95,14 @@ fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tile
 
 #[test]
 fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
-    let i = stock_rules().1;
     let (mut sim, (strike, patrol, guard)) = duel(|w, _, qin| {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 4, 8);
-        let bomber = spawn_at(w, A, i.bomber, from);
+        let bomber = spawn_at(w, A, UnitKind::Bomber, from);
         w.edit_unit(bomber, |u| u.hp = 50);
-        let patrol = plane(w, B, i.fighter, Base::Center(qin));
+        let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
-        let guard = spawn_at(w, A, i.scout, target);
+        let guard = spawn_at(w, A, UnitKind::Scout, target);
         arm(w, target);
         (
             Strike {
@@ -134,11 +132,11 @@ fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
 
 #[test]
 fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (strike, robot, worker)) = duel(|w, rome, _| {
         let origin = Base::Center(rome).plot(w.state()).unwrap();
         let target = strip_site(w.state(), origin, 4, 8);
-        let bomber = plane(w, A, i.bomber, Base::Center(rome));
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Center(rome));
         let kind = r
             .units
             .iter()
@@ -146,7 +144,7 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
             .unwrap()
             .kind;
         let robot = spawn_at(w, A, kind, target);
-        let worker = spawn_at(w, A, i.builder, target);
+        let worker = spawn_at(w, A, UnitKind::Builder, target);
         w.link_escort(robot, worker);
         arm(w, target);
         (
@@ -169,7 +167,7 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let cleaner = spawn_at(&mut w, A, i.builder, strike.target);
+    let cleaner = spawn_at(&mut w, A, UnitKind::Builder, strike.target);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut replay = checkpoint(&sim);

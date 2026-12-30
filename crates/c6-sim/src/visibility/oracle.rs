@@ -105,7 +105,7 @@ fn shared_moves_match_full_refresh() {
     use crate::state::diplomacy::{Deal, Terms};
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    let (rules, _) = c6_rules::stock_rules();
+    let rules = c6_rules::stock_rules();
     let recipient = PlayerId::new(0);
     let ally = PlayerId::new(1);
     let minor = PlayerId::new(2);
@@ -157,7 +157,7 @@ fn shared_moves_match_full_refresh() {
 fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    let (r, ids) = c6_rules::stock_rules();
+    let r = c6_rules::stock_rules();
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
@@ -173,7 +173,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
         .units()
         .get(w.state().players().get(minor).unwrap().units[0])
         .unwrap();
-    scout.kind = ids.scout;
+    scout.kind = c6_core::UnitKind::Scout;
     scout.plot = PlotId::new(0);
     let mut id = scout.id;
     for step in 0..4 {

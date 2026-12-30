@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_core::{GovernmentKind, PolicyKind};
 use c6_rules::GameSpeed;
 use c6_sim::state::{
@@ -32,33 +33,32 @@ fn policies(cards: &[PolicyKind]) -> Command {
 }
 
 fn ready(w: &mut WorldMut<'_>, id: PlayerId, x: u32) -> CityId {
-    let (_, i) = stock_rules();
     let city = found(w, id, x);
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {
-            item: ProductionItem::Unit(i.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
         })
     });
     let mut p = w.player_mut(id).unwrap();
-    p.set_current_tech(Some(i.rocketry));
-    p.set_current_civic(Some(i.c_foreign_trade));
+    p.set_current_tech(Some(TechKind::Rocketry));
+    p.set_current_civic(Some(CivicKind::ForeignTrade));
     city
 }
 
 #[test]
 fn partial_government_loadout_requires_completion_only_when_feasible() {
-    let i = stock_rules().1;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(CivicKind::CodeOfLaws);
     });
     assert_eq!(sim.obligations(A), [Obligation::ChoosePolicies]);
-    sim.execute(A, policies(&[i.urban_planning])).unwrap();
+    sim.execute(A, policies(&[PolicyKind::UrbanPlanning]))
+        .unwrap();
     assert_eq!(
         sim.validate(A, &Command::EndTurn),
         Err(CommandError::PendingObligation(Obligation::ChoosePolicies))
@@ -78,50 +78,52 @@ fn partial_government_loadout_requires_completion_only_when_feasible() {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.set_government(i.autocracy);
-        p.insert_civic(i.c_code_of_laws);
+        p.set_government(GovernmentKind::Autocracy);
+        p.insert_civic(CivicKind::CodeOfLaws);
     });
-    sim.execute(A, policies(&[i.discipline])).unwrap();
+    sim.execute(A, policies(&[PolicyKind::Discipline])).unwrap();
     assert!(sim.validate(A, &Command::EndTurn).is_ok());
 }
 
 #[test]
 fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
-    let i = stock_rules().1;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_code_of_laws);
-        p.insert_civic(i.c_political_philosophy);
+        p.insert_civic(CivicKind::CodeOfLaws);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.set_gold(100000);
-        *p.active_policies_mut() = vec![i.discipline, i.god_king];
+        *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     });
     let price = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .policy_unlock_cost();
     assert!(price > 0);
-    assert!(sim.validate(A, &govern(i.autocracy)).is_err());
+    assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
     sim.execute(A, Command::Progression(ProgressionOrder::UnlockPolicies))
         .unwrap();
-    assert!(sim.validate(A, &govern(i.chiefdom)).is_err());
+    assert!(sim.validate(A, &govern(GovernmentKind::Chiefdom)).is_err());
     assert!(
         sim.validate(A, &Command::Progression(ProgressionOrder::UnlockPolicies))
             .is_err()
     );
-    let report = sim.execute(A, govern(i.autocracy)).unwrap();
+    let report = sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
     assert_eq!(
         government_events(&report.events),
         [
-            PolicyCleared(i.discipline),
-            PolicyCleared(i.god_king),
-            GovernmentChanged(i.autocracy)
+            PolicyCleared(PolicyKind::Discipline),
+            PolicyCleared(PolicyKind::GodKing),
+            GovernmentChanged(GovernmentKind::Autocracy)
         ]
     );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gold, 100000 - price);
-    assert_eq!(p.active_policies, [i.discipline, i.god_king]);
-    assert!(sim.validate(A, &govern(i.oligarchy)).is_err());
+    assert_eq!(
+        p.active_policies,
+        [PolicyKind::Discipline, PolicyKind::GodKing]
+    );
+    assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -132,12 +134,11 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
 
 #[test]
 fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
-    let i = stock_rules().1;
     for speed in [GameSpeed::Online, GameSpeed::Marathon] {
         let (mut sim, city) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             let home = ready(w, A, 2);
             ready(w, B, 19);
-            w.add_city_building(home, i.shrine);
+            w.add_city_building(home, c6_core::BuildingKind::Shrine);
             w.set_met(A, B);
             w.edit_intelligence(|intel| {
                 intel.record(
@@ -152,11 +153,11 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 )
             });
             let mut p = w.player_mut(A).unwrap();
-            p.insert_civic(i.c_code_of_laws);
-            p.insert_civic(i.c_political_philosophy);
-            p.set_government(i.autocracy);
+            p.insert_civic(CivicKind::CodeOfLaws);
+            p.insert_civic(CivicKind::PoliticalPhilosophy);
+            p.set_government(GovernmentKind::Autocracy);
             p.set_policy_unlocked_this_turn(true);
-            *p.active_policies_mut() = vec![i.god_king, i.discipline];
+            *p.active_policies_mut() = vec![PolicyKind::GodKing, PolicyKind::Discipline];
             p.set_gold(50000);
             home
         });
@@ -164,10 +165,10 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .anarchy_turns(i.chiefdom),
+                .anarchy_turns(GovernmentKind::Chiefdom),
             3
         );
-        let report = sim.execute(A, govern(i.chiefdom)).unwrap();
+        let report = sim.execute(A, govern(GovernmentKind::Chiefdom)).unwrap();
         assert!(
             government_events(&report.events)
                 .ends_with(&[AnarchyStarted, GovernmentChanged(GovernmentKind::NONE)])
@@ -180,14 +181,14 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             PlayerView::from_simulator(&sim, A).unwrap().policy_slots(),
             [0; 4]
         );
-        assert!(sim.validate(A, &govern(i.oligarchy)).is_err());
-        assert!(sim.validate(A, &policies(&[i.god_king])).is_err());
+        assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
+        assert!(sim.validate(A, &policies(&[PolicyKind::GodKing])).is_err());
         assert!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
                 .gossip_reports()
                 .iter()
-                .any(|r| r.kind == Gossip::Anarchy(i.chiefdom))
+                .any(|r| r.kind == Gossip::Anarchy(GovernmentKind::Chiefdom))
         );
         let bytes = bincode::serialize(sim.state()).unwrap();
         let mut loaded = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
@@ -201,22 +202,22 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 assert_eq!(sim.state(), loaded.state());
             }
             let p = sim.state().players().get(A).unwrap();
-            assert_eq!(p.tech_progress[i.rocketry.index()], 0);
+            assert_eq!(p.tech_progress[TechKind::Rocketry.index()], 0);
             assert!(p.gold < 50000);
             assert!(sim.state().cities().get(city).unwrap().queue[0].progress > 0);
             if turn < 3 {
                 assert!(p.anarchy.is_some());
                 assert_eq!(p.faith, 0);
-                assert_eq!(p.civic_progress[i.c_foreign_trade.index()], 0);
+                assert_eq!(p.civic_progress[CivicKind::ForeignTrade.index()], 0);
             } else {
                 assert!(p.anarchy.is_none());
-                assert_eq!(p.government, i.chiefdom);
+                assert_eq!(p.government, GovernmentKind::Chiefdom);
                 assert!(p.faith > 0);
-                assert!(p.civic_progress[i.c_foreign_trade.index()] > 0);
-                assert_eq!(p.active_policies, [i.discipline]);
+                assert!(p.civic_progress[CivicKind::ForeignTrade.index()] > 0);
+                assert_eq!(p.active_policies, [PolicyKind::Discipline]);
                 assert!(p.policy_unlocked_this_turn);
                 assert!(sim.obligations(A).contains(&Obligation::ChoosePolicies));
-                assert!(sim.validate(A, &govern(i.autocracy)).is_err());
+                assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
             }
         }
     }
@@ -224,15 +225,15 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
 
 #[test]
 fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = ready(w, A, 2);
         ready(w, B, 19);
         let turn = w.state().turn();
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(CivicKind::CodeOfLaws);
         p.set_last_policy_change(Some(turn));
-        *p.active_policies_mut() = vec![i.discipline, i.god_king];
+        *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
         let kind = r
             .wonders
             .iter()
@@ -251,11 +252,21 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.policy_slots(), [1, 1, 0, 1]);
     assert_eq!(view.player().last_policy_change, None);
-    assert_eq!(view.player().active_policies, [i.discipline, i.god_king]);
+    assert_eq!(
+        view.player().active_policies,
+        [PolicyKind::Discipline, PolicyKind::GodKing]
+    );
     assert!(sim.obligations(A).contains(&Obligation::ChoosePolicies));
     assert!(
-        sim.validate(A, &policies(&[i.discipline, i.god_king, i.urban_planning]))
-            .is_ok()
+        sim.validate(
+            A,
+            &policies(&[
+                PolicyKind::Discipline,
+                PolicyKind::GodKing,
+                PolicyKind::UrbanPlanning
+            ])
+        )
+        .is_ok()
     );
 }
 
@@ -274,18 +285,17 @@ fn arrange(placements: Vec<PolicyPlacement>) -> Command {
 
 #[test]
 fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard() {
-    let i = stock_rules().1;
     for slot in [Military, Wildcard] {
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             ready(w, A, 2);
             ready(w, B, 19);
             let mut p = w.player_mut(A).unwrap();
-            p.set_government(i.autocracy);
-            p.insert_civic(i.c_code_of_laws);
-            p.insert_civic(i.c_political_philosophy);
+            p.set_government(GovernmentKind::Autocracy);
+            p.insert_civic(CivicKind::CodeOfLaws);
+            p.insert_civic(CivicKind::PoliticalPhilosophy);
             p.set_policy_unlocked_this_turn(true);
         });
-        sim.execute(A, arrange(vec![placed(slot, 0, i.discipline)]))
+        sim.execute(A, arrange(vec![placed(slot, 0, PolicyKind::Discipline)]))
             .unwrap();
         let save = serde_json::to_vec(sim.state()).unwrap();
         let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
@@ -294,15 +304,16 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
                 .policy_placements(),
-            [placed(slot, 0, i.discipline)]
+            [placed(slot, 0, PolicyKind::Discipline)]
         );
-        sim.execute(A, govern(i.classical_republic)).unwrap();
+        sim.execute(A, govern(GovernmentKind::ClassicalRepublic))
+            .unwrap();
         assert_eq!(
             sim.state()
                 .players()
                 .get(A)
                 .unwrap()
-                .has_policy(i.discipline),
+                .has_policy(PolicyKind::Discipline),
             slot == Wildcard
         );
     }
@@ -310,7 +321,7 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
 
 #[test]
 fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_cards() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let leader = r
         .policies
         .iter()
@@ -321,11 +332,16 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.set_government(i.autocracy);
-        p.insert_civic(i.c_code_of_laws);
-        p.insert_civic(i.c_political_philosophy);
+        p.set_government(GovernmentKind::Autocracy);
+        p.insert_civic(CivicKind::CodeOfLaws);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.set_gold(1000000);
-        *p.active_policies_mut() = vec![i.discipline, i.god_king, leader, i.urban_planning];
+        *p.active_policies_mut() = vec![
+            PolicyKind::Discipline,
+            PolicyKind::GodKing,
+            leader,
+            PolicyKind::UrbanPlanning,
+        ];
     });
     let price = PlayerView::from_simulator(&sim, A)
         .unwrap()
@@ -334,26 +350,26 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
     let before = sim.snapshot();
     for invalid in [
         vec![
-            placed(Military, 0, i.discipline),
-            placed(Wildcard, 0, i.discipline),
+            placed(Military, 0, PolicyKind::Discipline),
+            placed(Wildcard, 0, PolicyKind::Discipline),
         ],
         vec![
-            placed(Economic, 0, i.god_king),
-            placed(Economic, 0, i.urban_planning),
+            placed(Economic, 0, PolicyKind::GodKing),
+            placed(Economic, 0, PolicyKind::UrbanPlanning),
         ],
-        vec![placed(Wildcard, 1, i.discipline)],
-        vec![placed(GreatPerson, 0, i.discipline)],
-        vec![placed(Diplomatic, 0, i.discipline)],
+        vec![placed(Wildcard, 1, PolicyKind::Discipline)],
+        vec![placed(GreatPerson, 0, PolicyKind::Discipline)],
+        vec![placed(Diplomatic, 0, PolicyKind::Discipline)],
         vec![placed(Military, 0, PolicyKind::NONE)],
     ] {
         assert!(sim.execute(A, arrange(invalid)).is_err());
         assert_eq!(sim.state(), &before);
     }
     let cards = vec![
-        placed(Military, 0, i.discipline),
-        placed(Economic, 0, i.urban_planning),
+        placed(Military, 0, PolicyKind::Discipline),
+        placed(Economic, 0, PolicyKind::UrbanPlanning),
         placed(Diplomatic, 0, leader),
-        placed(Wildcard, 0, i.god_king),
+        placed(Wildcard, 0, PolicyKind::GodKing),
     ];
     let cmd = arrange(cards.clone());
     let wire = bincode::serialize(&cmd).unwrap();
@@ -368,7 +384,12 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
     assert!(
         sim.validate(
             A,
-            &policies(&[i.discipline, i.god_king, leader, i.urban_planning])
+            &policies(&[
+                PolicyKind::Discipline,
+                PolicyKind::GodKing,
+                leader,
+                PolicyKind::UrbanPlanning
+            ])
         )
         .is_err()
     );
@@ -376,19 +397,18 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
 
 #[test]
 fn review_a_civic_government_unlock_without_adopting_it() {
-    let (_, i) = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.set_current_civic(Some(i.c_political_philosophy));
+        p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
         assert_eq!(
             c6_sim::progression::credit_culture(w, A, 1000000),
-            Some(i.c_political_philosophy)
+            Some(CivicKind::PoliticalPhilosophy)
         );
         w.player_mut(A)
             .unwrap()
-            .set_current_civic(Some(i.c_foreign_trade));
+            .set_current_civic(Some(CivicKind::ForeignTrade));
     });
     assert_eq!(
         sim.validate(A, &Command::EndTurn),
@@ -404,21 +424,24 @@ fn review_a_civic_government_unlock_without_adopting_it() {
     );
     sim.execute(A, acknowledge.clone()).unwrap();
     assert!(sim.validate(A, &acknowledge).is_err());
-    assert_eq!(sim.state().players().get(A).unwrap().government, i.chiefdom);
-    sim.execute(A, govern(i.oligarchy)).unwrap();
+    assert_eq!(
+        sim.state().players().get(A).unwrap().government,
+        GovernmentKind::Chiefdom
+    );
+    sim.execute(A, govern(GovernmentKind::Oligarchy)).unwrap();
 }
 
 #[test]
 fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let higher = r.governments.iter().find(|g| g.tier == 2).unwrap();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_political_philosophy);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.insert_civic(higher.prereq_civic.unwrap());
-        p.set_government(i.oligarchy);
+        p.set_government(GovernmentKind::Oligarchy);
         p.set_policy_unlocked_this_turn(true);
         home
     });
@@ -438,7 +461,10 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
     economy::complete_item(&mut w, city, ProductionItem::Building(hall));
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.available_policies().contains(&i.oligarchic_legacy));
+    assert!(
+        view.available_policies()
+            .contains(&PolicyKind::OligarchicLegacy)
+    );
     assert!(view.player().policy_unlocked_this_turn);
     assert!(view.player().last_policy_change.is_none());
     assert!(
@@ -451,7 +477,7 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
 
 #[test]
 fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inspiration = r.policies.iter().find(|d| d.key == "inspiration").unwrap();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
@@ -465,9 +491,9 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
             .unwrap();
         p.set_government(gov.kind);
         p.insert_civic(inspiration.prereq_civic.unwrap());
-        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(CivicKind::CodeOfLaws);
     });
-    let later = placed(Wildcard, 1, i.discipline);
+    let later = placed(Wildcard, 1, PolicyKind::Discipline);
     sim.execute(
         A,
         arrange(vec![placed(Wildcard, 0, inspiration.kind), later]),
@@ -496,39 +522,42 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
 
 #[test]
 fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let card = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(CivicKind::CodeOfLaws);
         p.insert_civic(card.prereq_civic.unwrap());
-        p.set_government(i.autocracy);
+        p.set_government(GovernmentKind::Autocracy);
         p.set_gold(1_000_000);
     });
     for (cards, ticks) in [
-        (vec![i.discipline, card.kind], 0),
+        (vec![PolicyKind::Discipline, card.kind], 0),
         (vec![card.kind], 0),
-        (vec![i.discipline, i.urban_planning], -1),
-        (vec![i.discipline, card.kind], -1),
-        (vec![i.discipline, i.god_king], -2),
+        (vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning], -1),
+        (vec![PolicyKind::Discipline, card.kind], -1),
+        (vec![PolicyKind::Discipline, PolicyKind::GodKing], -2),
     ] {
         let report = sim.execute(A, policies(&cards)).unwrap();
         let events = government_events(&report.events);
         assert_eq!(events.last(), Some(&PoliciesChanged));
         if cards == [card.kind] {
-            assert_eq!(events, [PolicyCleared(i.discipline), PoliciesChanged]);
+            assert_eq!(
+                events,
+                [PolicyCleared(PolicyKind::Discipline), PoliciesChanged]
+            );
         }
         let p = sim.state().players().get(A).unwrap();
-        assert_eq!(p.unit_production_rounding_q8(i.builder), ticks);
-        assert_eq!(p.unit_production_rounding_q8(i.settler), 0);
+        assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), ticks);
+        assert_eq!(p.unit_production_rounding_q8(UnitKind::Settler), 0);
     }
 }
 
 #[test]
 fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let card = r
         .policies
         .iter()
@@ -545,18 +574,18 @@ fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() 
         ready(w, B, 19);
         w.add_city_building(city, port);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(CivicKind::CodeOfLaws);
         p.insert_civic(card.prereq_civic.unwrap());
-        p.set_government(i.autocracy);
+        p.set_government(GovernmentKind::Autocracy);
         p.set_gold(1_000_000);
         city
     });
     for (cards, ticks) in [
         (vec![card.kind], 0),
-        (vec![card.kind, i.urban_planning], 0),
-        (vec![i.discipline], -1),
+        (vec![card.kind, PolicyKind::UrbanPlanning], 0),
+        (vec![PolicyKind::Discipline], -1),
         (vec![card.kind], -1),
-        (vec![i.discipline], -2),
+        (vec![PolicyKind::Discipline], -2),
     ] {
         sim.execute(A, policies(&cards)).unwrap();
         let c = sim.state().cities().get(city).unwrap();
@@ -569,15 +598,15 @@ fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() 
 
 #[test]
 fn restored_slots_only_reattach_effects_when_enacted_again() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let ilkum = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
         for civic in [
-            i.c_code_of_laws,
-            i.c_political_philosophy,
+            CivicKind::CodeOfLaws,
+            CivicKind::PoliticalPhilosophy,
             ilkum.prereq_civic.unwrap(),
         ] {
             p.insert_civic(civic);
@@ -587,7 +616,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         p.active_policies_mut().push(ilkum.kind);
         city
     });
-    sim.execute(A, govern(i.autocracy)).unwrap();
+    sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
     )
@@ -595,9 +624,9 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     let p = sim.state().players().get(A).unwrap();
     assert!(p.has_policy(ilkum.kind) && p.has_enacted_policy(ilkum.kind));
     assert!(!p.has_policy_effects(ilkum.kind));
-    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     let before = economy::city_yields(r, sim.state(), city).production;
-    sim.execute(A, policies(&[ilkum.kind, i.discipline]))
+    sim.execute(A, policies(&[ilkum.kind, PolicyKind::Discipline]))
         .unwrap();
     assert!(
         !sim.state()
@@ -610,7 +639,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         .execute(
             A,
             arrange(vec![
-                placed(Economic, 0, i.urban_planning),
+                placed(Economic, 0, PolicyKind::UrbanPlanning),
                 placed(Wildcard, 0, ilkum.kind),
             ]),
         )
@@ -618,7 +647,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     let p = sim.state().players().get(A).unwrap();
     assert!(p.has_policy_effects(ilkum.kind));
     assert!(government_events(&result.events).contains(&PolicyEnacted(ilkum.kind)));
-    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     assert_eq!(
         economy::city_yields(r, sim.state(), city).production,
         before + 100

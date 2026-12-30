@@ -1,12 +1,13 @@
 use super::*;
 use c6_core::ProjectKind;
+use c6_core::{BeliefId, BuildingKind, ResourceKind};
 use c6_rules::{GreatPersonClass as G, ProjectYield as Yield};
 
 fn project(
     key: &str,
     extra: impl FnOnce(&mut WorldMut<'_>, CityId),
 ) -> (Simulator, CityId, ProjectKind) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let def = r.projects.iter().find(|d| d.key == key).unwrap();
     let (mut sim, city) = setup(|w, city| {
         let district = District {
@@ -116,11 +117,11 @@ fn carnivals_grant_an_amenity_only_while_active_and_five_point_awards() {
 
 #[test]
 fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, _) = project("industrial_zone_logistics", |w, city| {
-        w.add_city_building(city, ids.factory);
-        w.add_city_building(city, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 1;
+        w.add_city_building(city, BuildingKind::Factory);
+        w.add_city_building(city, BuildingKind::CoalPowerPlant);
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
     });
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -131,7 +132,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
             .players()
             .get(A)
             .unwrap()
-            .strategic_amount(ids.coal),
+            .strategic_amount(ResourceKind::Coal),
         1
     );
     assert!(w.state().cities().get(city).unwrap().fully_powered(r));
@@ -142,7 +143,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
         [0; 4]
     );
     let powered = economy::city_yields(r, sim.state(), city);
-    set(&mut sim, city, Building(ids.monument));
+    set(&mut sim, city, Building(BuildingKind::Monument));
     assert!(!sim.state().cities().get(city).unwrap().fully_powered(r));
     assert_eq!(
         powered.production,
@@ -152,17 +153,16 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
 
 #[test]
 fn holy_site_prayers_adds_a_hundred_percentage_points_while_active() {
-    let (_, ids) = stock_rules();
     let (mut sim, city, _) = project("holy_site_prayers", |w, city| {
         found(w, B, 9);
-        let prophet = spawn(w, A, ids.great_prophet, 3);
+        let prophet = spawn(w, A, c6_core::UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(
             w,
             A,
             prophet,
             city,
-            ids.belief_tithe,
-            ids.belief_work_ethic,
+            BeliefId::Tithe,
+            BeliefId::WorkEthic,
         );
     });
     let faith = sim.state().players().get(A).unwrap().religion.unwrap();
@@ -178,6 +178,6 @@ fn holy_site_prayers_adds_a_hundred_percentage_points_while_active() {
             .pressure_q8(faith)
     };
     assert_eq!(spread(&sim), 8 * 256);
-    set(&mut sim, city, Building(ids.monument));
+    set(&mut sim, city, Building(BuildingKind::Monument));
     assert_eq!(spread(&sim), 4 * 256);
 }

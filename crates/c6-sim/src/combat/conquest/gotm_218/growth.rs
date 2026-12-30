@@ -1,19 +1,12 @@
 use super::*;
 use crate::WorldMut;
 use crate::state::{CitizenFocus, entities::GrowthNotices};
+use c6_core::{ImprovementKind, ResourceKind, UnitKind};
 
 fn city(w: &mut WorldMut<'_>, center: u32) -> c6_core::CityId {
-    let (_, ids) = stock_rules();
     let owner = PlayerId::new(0);
     w.set_active_player(owner);
-    lifecycle::apply_found_city(
-        ids,
-        w,
-        owner,
-        UnitId::NONE,
-        PlotId::new(center),
-        String::new(),
-    )
+    lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(center), String::new())
 }
 
 #[test]
@@ -71,7 +64,7 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
 
 #[test]
 fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -111,7 +104,7 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
 #[test]
 fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
     use economy::actions::{BuilderAction, apply_builder_action, prepare_builder_action};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -140,13 +133,13 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
             .unwrap()
             .kind,
     );
-    w.set_resource(p(3852), ids.fish);
-    w.set_improvement(p(3852), ids.fishing_boats);
-    w.set_resource(p(3599), ids.wheat);
-    w.set_improvement(p(3599), ids.farm);
-    w.set_improvement(p(3600), ids.mine);
+    w.set_resource(p(3852), ResourceKind::Fish);
+    w.set_improvement(p(3852), ImprovementKind::FishingBoats);
+    w.set_resource(p(3599), ResourceKind::Wheat);
+    w.set_improvement(p(3599), ImprovementKind::Farm);
+    w.set_improvement(p(3600), ImprovementKind::Mine);
     for n in [3769, 3853, 3936] {
-        w.set_improvement(p(n), ids.kampung);
+        w.set_improvement(p(n), ImprovementKind::Kampung);
     }
     w.set_improvement(
         p(3686),
@@ -167,7 +160,7 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
         c.growth_notices.food_focus = Some(122);
         c.growth_notices.amenities = Some(143);
     });
-    let builder = world::spawn_unit(&mut w, owner, ids.builder, p(3600), None);
+    let builder = world::spawn_unit(&mut w, owner, UnitKind::Builder, p(3600), None);
     let plan = prepare_builder_action(
         r,
         w.state(),
@@ -206,7 +199,7 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
     )
     .unwrap();
     let end = &pair["end"]["plots"];
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     let p = PlotId::new;
     // Controlled operations. Fish survive in the submission, while Wheat
@@ -235,26 +228,34 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
                 assert_eq!(end[index]["t"], "TERRAIN_COAST");
                 w.claim_plot_for_city(id, p(n));
                 w.set_terrain(p(n), Terrain::Coast, false);
-                w.set_resource(p(n), ids.fish);
+                w.set_resource(p(n), ResourceKind::Fish);
             }
             assert!(end[3638]["im"].is_null());
             assert_eq!(end[3722]["im"], "IMPROVEMENT_FISHING_BOATS");
-            w.set_improvement(p(3722), ids.fishing_boats);
+            w.set_improvement(p(3722), ImprovementKind::FishingBoats);
         } else {
             assert_eq!(pair["start"]["plots"][3266]["r"], "RESOURCE_WHEAT");
             assert_eq!(end[3266]["im"], "IMPROVEMENT_ALCAZAR");
             assert!(end[3266]["r"].is_null());
             w.set_terrain(plot, Terrain::Plains, false);
-            w.set_resource(plot, ids.wheat);
+            w.set_resource(plot, ResourceKind::Wheat);
         }
-        let builder = world::spawn_unit(&mut w, owner, ids.builder, plot, None);
+        let builder = world::spawn_unit(&mut w, owner, UnitKind::Builder, plot, None);
         w.edit_unit(builder, |u| u.embarked = sea);
         crate::visibility::refresh_all(&mut w);
         let plan = prepare_builder_action(r, w.state(), owner, builder, HarvestResource).unwrap();
         assert_eq!(plan.yields.food, credit);
         let kampung = |s: &GameState, action| {
-            economy::projected_improvement_site(r, s, owner, plot, ids.kampung, action, false)
-                .is_ok()
+            economy::projected_improvement_site(
+                r,
+                s,
+                owner,
+                plot,
+                ImprovementKind::Kampung,
+                action,
+                false,
+            )
+            .is_ok()
         };
         assert!(!kampung(w.state(), None));
         assert_eq!(kampung(w.state(), Some(HarvestResource)), sea);

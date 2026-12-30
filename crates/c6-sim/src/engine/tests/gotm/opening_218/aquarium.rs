@@ -31,7 +31,7 @@ fn gotm_218_opening_aquarium_balance() {
         pair["end"]["plots"][3814]["wonder_type"],
         "BUILDING_CRISTO_REDENTOR"
     );
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -39,7 +39,6 @@ fn gotm_218_opening_aquarium_balance() {
     w.set_active_player(owner);
     w.set_turn(147);
     let id = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         owner,
         UnitId::NONE,

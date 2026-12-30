@@ -8,7 +8,7 @@ use crate::state::{
     diplomacy::{Deal, Terms, WarAgreement, WarCause},
 };
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -18,7 +18,6 @@ pub enum Kind {
 
 pub fn available(
     r: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     from: PlayerId,
     to: PlayerId,
@@ -46,7 +45,7 @@ pub fn available(
             .players()
             .get(from)
             .unwrap()
-            .has_civic(ids.c_foreign_trade)
+            .has_civic(c6_core::CivicKind::ForeignTrade)
         || war::eligible(s, from, target).is_err()
     {
         return false;
@@ -65,14 +64,14 @@ pub fn available(
     match kind {
         Kind::Joint => {
             war::eligible(s, to, target).is_ok()
-                && (casus::justified(r, ids, s, from, target, cause)
-                    || casus::justified(r, ids, s, to, target, cause))
+                && (casus::justified(r, s, from, target, cause)
+                    || casus::justified(r, s, to, target, cause))
         }
         Kind::ThirdParty => {
             d.at_war(to, target)
                 && (d.war_cause(to, target) == Some(cause)
                     || cause == WarCause::Formal
-                    || casus::justified(r, ids, s, from, target, cause))
+                    || casus::justified(r, s, from, target, cause))
         }
     }
 }
@@ -90,15 +89,10 @@ fn items(d: &Deal) -> [(PlayerId, PlayerId, Kind, Option<WarAgreement>); 3] {
     ]
 }
 
-pub(super) fn validate(
-    r: &CompiledRules,
-    ids: StockIds,
-    s: &GameState,
-    d: &Deal,
-) -> Result<(), &'static str> {
+pub(super) fn validate(r: &CompiledRules, s: &GameState, d: &Deal) -> Result<(), &'static str> {
     for (from, to, kind, item) in items(d) {
         if let Some(agreement) = item
-            && !available(r, ids, s, from, to, kind, agreement)
+            && !available(r, s, from, to, kind, agreement)
         {
             return Err("war agreement unavailable");
         }
@@ -106,7 +100,7 @@ pub(super) fn validate(
     Ok(())
 }
 
-pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
+pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
     // Keep war terms independent. Peace with a target ends only that
     // commitment, without canceling payments or renewing border access.
     for (from, to, kind, item) in items(d) {
@@ -124,9 +118,9 @@ pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, d: &Deal, events: &mut 
             terms,
             expires: d.expires,
         });
-        war::declare_agreed(ids, w, from, target, cause, events);
+        war::declare_agreed(w, from, target, cause, events);
         if kind == Kind::Joint {
-            war::declare_agreed(ids, w, to, target, cause, events);
+            war::declare_agreed(w, to, target, cause, events);
         }
     }
 }

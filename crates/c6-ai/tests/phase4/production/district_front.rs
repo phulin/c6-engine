@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{DistrictRole, Feature};
 
 fn enqueue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
@@ -15,24 +16,24 @@ fn cancel(sim: &mut Simulator, city: CityId, index: usize) {
 
 #[test]
 fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let p = plot(3);
     let (mut sim, city) = setup(|w, _| {
         let mut player = w.player_mut(A).unwrap();
-        player.insert_tech(i.writing);
-        player.insert_tech(i.mining);
-        player.insert_tech(r.resource(i.wheat).harvest.unwrap().tech);
-        w.set_resource(p, i.wheat);
+        player.insert_tech(TechKind::Writing);
+        player.insert_tech(TechKind::Mining);
+        player.insert_tech(r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
+        w.set_resource(p, ResourceKind::Wheat);
         w.set_feature(p, Feature::Woods);
-        w.set_improvement(p, i.farm);
+        w.set_improvement(p, ImprovementKind::Farm);
     });
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: p,
     };
     sim.execute(A, Command::City(CityOrder::ManageCitizen { city, plot: p }))
         .unwrap();
-    set(&mut sim, city, Train(i.scout));
+    set(&mut sim, city, Train(UnitKind::Scout));
     enqueue(&mut sim, city, item);
     cancel(&mut sim, city, 1);
     assert_eq!(credit(&mut sim, city, 150), None);
@@ -42,8 +43,8 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
     assert_eq!(c.locked_plots, [p]);
     assert_eq!(c.worked_plots, [p]);
     assert_eq!(s.board().district(p), None);
-    assert_eq!(s.board().improvement(p), Some(i.farm));
-    assert_eq!(s.board().resource(p), Some(i.wheat));
+    assert_eq!(s.board().improvement(p), Some(ImprovementKind::Farm));
+    assert_eq!(s.board().resource(p), Some(ResourceKind::Wheat));
     assert_eq!(s.board().feature(p), Feature::Woods);
     sim.execute(
         A,
@@ -75,22 +76,21 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
 
 #[test]
 fn site_can_change_cities_before_activation_but_not_after() {
-    let i = stock_rules().1;
     let p = plot(5);
     let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 3);
         let b = found(w, A, 7);
         found(w, B, 17);
         w.claim_plot_for_city(a, p);
-        w.player_mut(A).unwrap().insert_tech(i.writing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
         (a, b)
     });
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: p,
     };
-    let backup = Train(i.warrior);
-    set(&mut sim, a, Train(i.scout));
+    let backup = Train(UnitKind::Warrior);
+    set(&mut sim, a, Train(UnitKind::Scout));
     enqueue(&mut sim, a, item);
     enqueue(&mut sim, a, backup);
     sim.execute(
@@ -121,51 +121,56 @@ fn site_can_change_cities_before_activation_but_not_after() {
 
 #[test]
 fn changed_specialty_capacity_drops_the_plan_without_clearing_its_tile() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = setup(|w, _| {
         let mut player = w.player_mut(A).unwrap();
-        player.insert_tech(i.writing);
-        player.insert_tech(r.district(i.holy_site).prereq_tech.unwrap());
-        w.set_improvement(plot(1), i.farm);
+        player.insert_tech(TechKind::Writing);
+        player.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
+        w.set_improvement(plot(1), ImprovementKind::Farm);
     });
     let first = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
     let competing = District {
-        kind: i.holy_site,
+        kind: DistrictKind::HolySite,
         plot: plot(1),
     };
-    set(&mut sim, city, Train(i.scout));
+    set(&mut sim, city, Train(UnitKind::Scout));
     enqueue(&mut sim, city, first);
     enqueue(&mut sim, city, competing);
-    enqueue(&mut sim, city, Building(i.monument));
+    enqueue(&mut sim, city, Building(BuildingKind::Monument));
     cancel(&mut sim, city, 0);
     assert_eq!(credit(&mut sim, city, 100000), Some(first));
     let c = sim.state().cities().get(city).unwrap();
-    assert_eq!(c.active_order().unwrap().item, Building(i.monument));
+    assert_eq!(
+        c.active_order().unwrap().item,
+        Building(BuildingKind::Monument)
+    );
     assert_eq!(sim.state().board().district(plot(1)), None);
-    assert_eq!(sim.state().board().improvement(plot(1)), Some(i.farm));
+    assert_eq!(
+        sim.state().board().improvement(plot(1)),
+        Some(ImprovementKind::Farm)
+    );
 }
 
 #[test]
 fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
-    let i = stock_rules().1;
     let (mut sim, city) = scenario(
         &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
         |w| {
             let city = found(w, A, 2);
             found(w, B, 11);
             found(w, C, 19);
-            w.player_mut(A).unwrap().insert_tech(i.writing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
             city
         },
     );
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
-    set(&mut sim, city, Train(i.warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     enqueue(&mut sim, city, item);
     let quote = sim.state().cities().get(city).unwrap().queue[1].cost;
     let mut state = sim.snapshot();
@@ -173,14 +178,16 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(i.mining);
+        .insert_tech(TechKind::Mining);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let forecast = v.district_forecast_cost(city, i.campus, plot(3)).unwrap();
+    let forecast = v
+        .district_forecast_cost(city, DistrictKind::Campus, plot(3))
+        .unwrap();
     assert!(forecast > quote);
     assert_eq!(v.production_cost(city, item), Some(forecast));
     let cost = sim.state().cities().get(city).unwrap().queue[0].cost;
-    assert_eq!(credit(&mut sim, city, cost), Some(Train(i.warrior)));
+    assert_eq!(credit(&mut sim, city, cost), Some(Train(UnitKind::Warrior)));
     assert_eq!(
         sim.state().cities().get(city).unwrap().queue[0].cost,
         forecast
@@ -188,16 +195,19 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     assert_eq!(credit(&mut sim, city, 275), None);
     cancel(&mut sim, city, 0);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.district_forecast_cost(city, i.campus, plot(3)), None);
-    assert_eq!(v.district_progress(city, i.campus), Some(2));
+    assert_eq!(
+        v.district_forecast_cost(city, DistrictKind::Campus, plot(3)),
+        None
+    );
+    assert_eq!(v.district_progress(city, DistrictKind::Campus), Some(2));
     assert_eq!(
         v.own_city(city).unwrap().previous_production,
-        Some(c6_sim::state::PreviousProduction::Unit(i.warrior))
+        Some(c6_sim::state::PreviousProduction::Unit(UnitKind::Warrior))
     );
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .district_progress(city, i.campus),
+            .district_progress(city, DistrictKind::Campus),
         None
     );
     assert_eq!(v.production_cost(city, item), Some(forecast));
@@ -208,7 +218,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
 
 #[test]
 fn empire_limit_applies_to_activated_sites_and_their_preview() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let d = r
         .districts
         .iter()
@@ -223,7 +233,7 @@ fn empire_limit_applies_to_activated_sites_and_their_preview() {
             .insert_civic(d.prereq_civic.unwrap());
         (a, b)
     });
-    set(&mut sim, a, Train(stock_rules().1.scout));
+    set(&mut sim, a, Train(UnitKind::Scout));
     enqueue(
         &mut sim,
         a,
@@ -251,7 +261,6 @@ fn empire_limit_applies_to_activated_sites_and_their_preview() {
 
 #[test]
 fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
-    let i = stock_rules().1;
     let (mut sim, (city, warrior)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
@@ -260,11 +269,16 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
             c.population = 4;
         });
         let mut player = w.player_mut(B).unwrap();
-        player.insert_tech(i.writing);
-        player.insert_tech(stock_rules().0.district(i.holy_site).prereq_tech.unwrap());
-        w.set_improvement(plot(9), i.farm);
+        player.insert_tech(TechKind::Writing);
+        player.insert_tech(
+            stock_rules()
+                .district(DistrictKind::HolySite)
+                .prereq_tech
+                .unwrap(),
+        );
+        w.set_improvement(plot(9), ImprovementKind::Farm);
         w.set_war(A, B, true);
-        let warrior = spawn(w, A, i.warrior, 7);
+        let warrior = spawn(w, A, UnitKind::Warrior, 7);
         w.set_active_player(B);
         (city, warrior)
     });
@@ -273,7 +287,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
         Command::City(CityOrder::SetProduction {
             city,
             item: District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(7),
             },
         }),
@@ -284,7 +298,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
         Command::City(CityOrder::QueueProduction {
             city,
             item: District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(9),
             },
         }),
@@ -299,17 +313,20 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     attack(&mut sim, warrior, 8);
     assert!(sim.state().districts().get(id).is_none());
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
-    assert_eq!(sim.state().board().improvement(plot(9)), Some(i.farm));
+    assert_eq!(
+        sim.state().board().improvement(plot(9)),
+        Some(ImprovementKind::Farm)
+    );
     assert_eq!(sim.state().board().owner(plot(9)), Some(A));
 }
 
 #[test]
 fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.writing);
-        p.insert_tech(r.district(i.holy_site).prereq_tech.unwrap());
+        p.insert_tech(TechKind::Writing);
+        p.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         w.edit_city(city, |c| {
             c.queue.clear();
             c.population = 3;
@@ -321,7 +338,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
         let cap = forecasts[0].district_capacity();
         assert_eq!(cap, economy::DistrictCapacity { used, limit });
         let holy = District {
-            kind: i.holy_site,
+            kind: DistrictKind::HolySite,
             plot: plot(1),
         };
         assert_eq!(
@@ -329,7 +346,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
             cap.available() > 0
         );
         assert!(
-            view.district_forecast_cost(city, i.holy_site, plot(1))
+            view.district_forecast_cost(city, DistrictKind::HolySite, plot(1))
                 .is_some()
         );
         assert!(
@@ -340,10 +357,10 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
         );
     };
     let campus = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
-    set(&mut sim, city, Train(i.warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     enqueue(&mut sim, city, campus);
     check(&sim, 0, 1);
     cancel(&mut sim, city, 0);

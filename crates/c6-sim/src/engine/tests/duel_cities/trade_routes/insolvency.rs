@@ -3,6 +3,7 @@
 use super::*;
 use crate::state::income::{CENT, TICK};
 use crate::{CityOrder, ProgressionOrder};
+use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 
 fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
     let actor = sim.state().active_player();
@@ -15,8 +16,8 @@ fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
 }
 
 fn bill(state: &GameState) -> i64 {
-    let (r, i) = stock_rules();
-    economy::treasury::gold_budget(r, i, state, ROME).maintenance
+    let r = stock_rules();
+    economy::treasury::gold_budget(r, state, ROME).maintenance
 }
 
 fn land(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
@@ -33,7 +34,6 @@ fn land(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
 }
 
 fn opening_orders(sim: &mut Simulator) {
-    let (_, i) = stock_rules();
     for city in sim
         .state()
         .players()
@@ -46,19 +46,21 @@ fn opening_orders(sim: &mut Simulator) {
             sim,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: ProductionItem::Unit(i.scout),
+                item: ProductionItem::Unit(UnitKind::Scout),
             }),
         );
     }
     issue(
         sim,
-        Command::Progression(ProgressionOrder::ChooseTech { tech: i.pottery }),
+        Command::Progression(ProgressionOrder::ChooseTech {
+            tech: TechKind::Pottery,
+        }),
     );
 }
 
 #[test]
 fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, origin, port, _, trader) = crossing();
     let plots = land(&state, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -71,11 +73,11 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     let troops: Vec<_> = plots
         .iter()
         .take(4)
-        .map(|&plot| spawn_unit(&mut w, ROME, i.infantry, plot, None))
+        .map(|&plot| spawn_unit(&mut w, ROME, UnitKind::Infantry, plot, None))
         .collect();
-    let ram = spawn_unit(&mut w, ROME, i.battering_ram, plots[0], None);
+    let ram = spawn_unit(&mut w, ROME, UnitKind::BatteringRam, plots[0], None);
     w.link_escort(troops[0], ram);
-    w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
+    w.player_mut(ROME).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
     w.player_mut(ROME).unwrap().set_gold(0);
     let mut sim = checkpoint(w.state());
     issue(
@@ -89,7 +91,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     opening_orders(&mut sim);
     issue(&mut sim, Command::EndTurn);
     opening_orders(&mut sim);
-    let budget = economy::treasury::gold_budget(r, i, sim.state(), ROME);
+    let budget = economy::treasury::gold_budget(r, sim.state(), ROME);
     let mut events = issue(&mut sim, Command::EndTurn);
     while sim.state().active_player() != ROME {
         events.extend(issue(&mut sim, Command::EndTurn));
@@ -113,14 +115,14 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     assert!(s.units().get(trader).is_some());
     assert!(s.trade_itinerary(origin, port).is_some());
     assert_eq!(bill(s), 2700);
-    assert!(p.shortages.contains(i.oil.index()));
+    assert!(p.shortages.contains(ResourceKind::Oil.index()));
     for &id in &troops[1..] {
         assert_eq!(s.units().get(id).unwrap().fuel_penalty, 5);
     }
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(10000);
-    w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
+    w.player_mut(ROME).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
     let mut sim = checkpoint(w.state());
     for _ in 0..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
@@ -128,24 +130,23 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     let s = sim.state();
     let p = s.players().get(ROME).unwrap();
     assert_eq!(p.bankruptcy_amenities, 0);
-    assert!(!p.shortages.contains(i.oil.index()));
+    assert!(!p.shortages.contains(ResourceKind::Oil.index()));
     assert_eq!(s.units().get(troops[1]).unwrap().fuel_penalty, 0);
 }
 
 #[test]
 fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
-    let (_, i) = stock_rules();
     let mut state = duel();
     let plots = land(&state, ROME);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (j, &plot) in plots.iter().take(2).enumerate() {
-        let id = spawn_unit(&mut w, ROME, i.infantry, plot, None);
+        let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plot, None);
         w.edit_unit_grants(id, |g| g.ignore_resource_maintenance = j == 0);
         w.delay_unit_death(id);
     }
-    let id = spawn_unit(&mut w, ROME, i.infantry, plots[2], None);
-    w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 1;
+    let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[2], None);
+    w.player_mut(ROME).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(bill(w.state()), 600);
@@ -155,7 +156,6 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
 
 #[test]
 fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
-    let (_, i) = stock_rules();
     let mut state = duel();
     let minor = PlayerId::new(2);
     let plot = state.cities().get(capital(&state, minor)).unwrap().plot;
@@ -164,8 +164,8 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
     w.player_mut(ROME).unwrap().set_gold(100000);
-    w.player_mut(ROME).unwrap().insert_tech(i.archery);
-    spawn_unit(&mut w, minor, i.slinger, plot, None);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Archery);
+    spawn_unit(&mut w, minor, UnitKind::Slinger, plot, None);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
     issue(
@@ -176,7 +176,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
         .units
         .iter()
         .copied()
-        .find(|&u| sim.state().units().get(u).unwrap().kind == i.slinger)
+        .find(|&u| sim.state().units().get(u).unwrap().kind == UnitKind::Slinger)
         .unwrap();
     opening_orders(&mut sim);
     issue(&mut sim, Command::EndTurn);
@@ -208,16 +208,16 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
 
 #[test]
 fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     policy(&mut w, ROME, "retainers");
-    let guard = spawn_unit(&mut w, ROME, i.archer, center, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Archer, center, None);
     w.set_treasury_precise(ROME, 0, 2);
-    let before = economy::treasury::budget(r, i, w.state(), ROME, |_, _| {});
+    let before = economy::treasury::budget(r, w.state(), ROME, |_, _| {});
     w.set_treasury_precise(ROME, -1000 * CENT - before.net_precise(), 2);
     let culture = w
         .state()
@@ -234,7 +234,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
         .0;
     sim.finish_activation(previous, &mut vec![]);
     let s = sim.state();
-    let after = economy::treasury::budget(r, i, s, ROME, |_, _| {});
+    let after = economy::treasury::budget(r, s, ROME, |_, _| {});
     assert!(s.units().get(guard).is_none());
     assert!(before.total.culture > after.total.culture);
     let p = s.players().get(ROME).unwrap();
@@ -247,7 +247,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
 
 #[test]
 fn completed_and_intact_structures_charge_separately_from_the_production_queue() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let plot = land(&s, ROME)[0];
@@ -255,15 +255,15 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
-    district.kind = i.campus;
+    district.kind = c6_core::DistrictKind::Campus;
     district.plot = plot;
     district.completed = false;
     w.claim_plot_for_city(city, plot);
     let campus = w.insert_district(district);
     assert_eq!(bill(w.state()), 0);
     w.edit_district(campus, |d| d.completed = true);
-    let item = ProductionItem::Building(i.library);
-    let cost = r.building(i.library).cost * 100;
+    let item = ProductionItem::Building(BuildingKind::Library);
+    let cost = r.building(BuildingKind::Library).cost * 100;
     economy::queue::place_order(
         &mut w,
         city,
@@ -277,9 +277,9 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
     );
     assert_eq!(bill(w.state()), 100);
     w.edit_city(city, |c| c.queue.clear());
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     assert_eq!(bill(w.state()), 200);
-    w.pillage_building(city, i.library);
+    w.pillage_building(city, BuildingKind::Library);
     assert_eq!(bill(w.state()), 100);
     w.edit_district(campus, |d| d.pillaged = true);
     assert_eq!(bill(w.state()), 0);

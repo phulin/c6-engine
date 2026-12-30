@@ -3,13 +3,14 @@ use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
 use crate::{progression, world::spawn_unit};
+use c6_core::{CivicKind, ImprovementKind, TechKind};
 use c6_core::{DistrictKind, UnitKind};
 
 fn korea(w: &mut WorldMut<'_>, actor: PlayerId, leader: Leader) -> (DistrictKind, UnitKind) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let l = r.leader(Some(leader)).unwrap();
-    let district = l.district(i.campus);
-    let cannon = r.unit(i.crossbowman).upgrade_to.unwrap();
+    let district = l.district(DistrictKind::Campus);
+    let cannon = r.unit(UnitKind::Crossbowman).upgrade_to.unwrap();
     let unit = l.unit(cannon);
     let mut p = w.player_mut(actor).unwrap();
     p.set_leader(Some(leader));
@@ -25,7 +26,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -39,8 +40,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
     let mut found = |turn, plot| {
         w.set_turn(turn);
         let plot = PlotId::new(plot);
-        let settler = spawn_unit(&mut w, owner, i.settler, plot, None);
-        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, plot, String::new())
+        let settler = spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
+        crate::lifecycle::apply_found_city(&mut w, owner, settler, plot, String::new())
     };
     found(1, 1989);
     let city = found(4, 2154);
@@ -57,8 +58,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
         assert_eq!(pair["end"]["plots"][site]["saved_owner"], 5);
         w.claim_plot_for_city(city, PlotId::new(site as u32));
     }
-    w.player_mut(owner).unwrap().insert_tech(i.mining);
-    w.player_mut(owner).unwrap().insert_tech(i.writing);
+    w.player_mut(owner).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     // Hold one amenity constant. A pillage is a possible explanation for
     // the fall on T38. The summary records neither its cause nor the attacker.
@@ -100,13 +101,13 @@ fn gotm_226_sejong_seowon_and_hwacha() {
                 r,
                 w.state(),
                 PlotId::new(1986),
-                r.improvement(i.farm),
+                r.improvement(ImprovementKind::Farm),
             );
             let mine = economy::improvement_adjacency(
                 r,
                 w.state(),
                 PlotId::new(1984),
-                r.improvement(i.mine),
+                r.improvement(ImprovementKind::Mine),
             );
             assert_eq!((farm.food, mine.science), (100, 100));
         }
@@ -123,7 +124,9 @@ fn gotm_226_sejong_seowon_and_hwacha() {
         if turn == 125 {
             w.set_turn(109);
             // Supply the prerequisite and a spawn location independently.
-            w.player_mut(owner).unwrap().insert_tech(i.gunpowder);
+            w.player_mut(owner)
+                .unwrap()
+                .insert_tech(TechKind::Gunpowder);
             let before = score(w.state());
             let id = spawn_unit(&mut w, owner, unit, PlotId::new(2154), None);
             progression::unit_created(&mut w, id);
@@ -142,7 +145,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             .unwrap();
         let before = w.state().players().get(owner).unwrap().culture_overflow;
         progression::grant_technology(&mut w, owner, tech.kind);
-        let rate = economy::treasury::budget(r, i, w.state(), owner, |_, _| {})
+        let rate = economy::treasury::budget(r, w.state(), owner, |_, _| {})
             .total
             .science;
         let after = w.state().players().get(owner).unwrap().culture_overflow;
@@ -152,7 +155,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
 
 #[test]
 fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     for leader in [Leader::Sejong, Leader::Seondeok] {
         let (mut s, city) = synthetic_capital();
@@ -168,23 +171,24 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
             0
         };
         let mut p = w.player_mut(owner).unwrap();
-        p.set_current_civic(Some(i.c_code_of_laws));
-        p.set_current_tech(Some(i.machinery));
-        progression::grant_technology(&mut w, owner, i.mining);
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        p.set_current_tech(Some(TechKind::Machinery));
+        progression::grant_technology(&mut w, owner, TechKind::Mining);
         assert_eq!(
-            w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
+            w.state().players().get(owner).unwrap().civic_progress[CivicKind::CodeOfLaws.index()],
             0
         );
         progression::credit_science(&mut w, owner, 50000);
         assert_eq!(
-            w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
+            w.state().players().get(owner).unwrap().civic_progress[CivicKind::CodeOfLaws.index()],
             grant
         );
         // An older era's group can trigger later, even with the player already ahead.
-        for k in [i.iron_working, i.construction] {
+        for k in [TechKind::IronWorking, TechKind::Construction] {
             progression::grant_technology(&mut w, owner, k);
             assert_eq!(
-                w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
+                w.state().players().get(owner).unwrap().civic_progress
+                    [CivicKind::CodeOfLaws.index()],
                 grant * 2
             );
         }
@@ -207,7 +211,7 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
 
 #[test]
 fn gotm_226_hwacha_field_setup_and_replacement() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city) = synthetic_capital();
     let owner = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -215,14 +219,19 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
     let (_, kind) = korea(&mut w, owner, Leader::Sejong);
     let item = ProductionItem::Unit(kind);
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
-    w.player_mut(owner).unwrap().insert_tech(i.gunpowder);
+    w.player_mut(owner)
+        .unwrap()
+        .insert_tech(TechKind::Gunpowder);
     economy::can_produce(r, w.state(), city, item).unwrap();
     let p = w.state().players().get(owner).unwrap();
-    assert_eq!(economy::available_upgrade(r, p, i.crossbowman), Some(kind));
+    assert_eq!(
+        economy::available_upgrade(r, p, UnitKind::Crossbowman),
+        Some(kind)
+    );
     assert!(!economy::trainable_unit_type(
         r,
         p,
-        r.unit(i.crossbowman).upgrade_to.unwrap()
+        r.unit(UnitKind::Crossbowman).upgrade_to.unwrap()
     ));
     economy::complete_item(&mut w, city, item);
     let id = w.state().players().get(owner).unwrap().units[0];

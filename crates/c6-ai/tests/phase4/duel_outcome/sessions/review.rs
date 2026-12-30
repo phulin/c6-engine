@@ -126,7 +126,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
             });
         }
     });
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (kind, amount, actors) in [
         (Kind::SpaceStation, 30, &[A, B][..]),
         (Kind::WorldGames, 50, &[A][..]),

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::{CityOrder, DiplomacyOrder, diplomacy::apply_send_envoy};
 
 #[test]
@@ -24,7 +25,7 @@ fn last_city_replaces_capital_and_return_stacks_only_once_per_plot() {
             }
             w.edit_city(city, |c| c.hp = 1);
             w.set_war(A, B, true);
-            (city, spawn(w, A, stock_rules().1.warrior, 7))
+            (city, spawn(w, A, UnitKind::Warrior, 7))
         });
         let expected = score(sim.state(), A) + points;
         attack(&mut sim, unit, 8);
@@ -57,7 +58,7 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
                 w.add_envoys(A, C, 2);
                 w.add_envoys(B, C, 2);
                 w.player_mut(A).unwrap().set_gold(20000);
-                let warrior = spawn(w, C, stock_rules().1.warrior, 18);
+                let warrior = spawn(w, C, UnitKind::Warrior, 18);
                 let start = score(w.state(), A);
                 apply_send_envoy(w, A, C);
                 w.set_war(A, B, true);
@@ -87,7 +88,7 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
         let returned = *w.state().players().get(C).unwrap().units.last().unwrap();
         assert_eq!(
             w.state().units().get(returned).unwrap().kind,
-            stock_rules().1.warrior
+            UnitKind::Warrior
         );
         apply_send_envoy(&mut w, B, C);
         assert_eq!(w.state().suzerain(C), Some(B));

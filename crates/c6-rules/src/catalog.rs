@@ -1,6 +1,4 @@
 //! Stock Gathering Storm core ruleset builder.
-//! Exposes `StockIds` with exact typed indices for fast lookups in tests,
-//! map generation, and policies without ever comparing strings.
 
 mod buildings;
 mod dedications;
@@ -12,23 +10,20 @@ mod tiles;
 use crate::defs::*;
 use crate::modifier::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
 use c6_core::{
-    BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
-    ProjectKind, PromotionKind, ResourceKind, TechKind, UnitKind, WonderKind, Yields,
+    BuildingKind, CivicKind, DistrictKind, ImprovementKind, ProjectKind, ResourceKind, TechKind,
+    UnitKind, Yields,
 };
 use std::sync::{Arc, LazyLock};
-
-mod ids;
-pub use ids::StockIds;
 
 fn terrain_mask(terrains: &[Terrain]) -> u8 {
     terrains.iter().fold(0u8, |m, &t| m | (1u8 << (t as u8)))
 }
 
-pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
+pub fn build_stock_rules() -> Arc<CompiledRules> {
     build_stock_rules_with_content(Content::INSTALLED)
 }
 
-pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, StockIds) {
+pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
     let mut r = Ruleset {
         content,
         name: "Gathering Storm Core".into(),
@@ -52,28 +47,28 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     global::tourism(&mut r);
     tiles::install(&mut r);
     crate::structures::install(&mut r);
-    let mining = ids::tech(&r, "mining");
-    let animal_husbandry = ids::tech(&r, "animal_husbandry");
-    let computers = ids::tech(&r, "computers");
-    let mathematics = ids::tech(&r, "mathematics");
-    let printing = ids::tech(&r, "printing");
-    let power_cells = ids::tech(&r, "advanced_power_cells");
-    let fission = ids::tech(&r, "nuclear_fission");
-    let fusion = ids::tech(&r, "nuclear_fusion");
-    let mitigation = ids::civic(&r, "global_warming_mitigation");
-    let mine = ids::improvement(&r, "mine");
-    let camp = ids::improvement(&r, "camp");
-    let feitoria = ids::improvement(&r, "feitoria");
-    let coal = ids::resource(&r, "coal");
-    let oil = ids::resource(&r, "oil");
-    let uranium = ids::resource(&r, "uranium");
-    let aluminum = ids::resource(&r, "aluminum");
-    let city_center = ids::district(&r, "city_center");
-    let spaceport = ids::district(&r, "spaceport");
-    let monument = ids::building(&r, "monument");
-    let coal_plant = ids::building(&r, "coal_power_plant");
-    let oil_plant = ids::building(&r, "oil_power_plant");
-    let nuclear_plant = ids::building(&r, "nuclear_power_plant");
+    let mining = TechKind::Mining;
+    let animal_husbandry = TechKind::AnimalHusbandry;
+    let computers = TechKind::Computers;
+    let mathematics = TechKind::Mathematics;
+    let printing = TechKind::Printing;
+    let power_cells = TechKind::AdvancedPowerCells;
+    let fission = TechKind::NuclearFission;
+    let fusion = TechKind::NuclearFusion;
+    let mitigation = CivicKind::GlobalWarmingMitigation;
+    let mine = ImprovementKind::Mine;
+    let camp = ImprovementKind::Camp;
+    let feitoria = ImprovementKind::Feitoria;
+    let coal = ResourceKind::Coal;
+    let oil = ResourceKind::Oil;
+    let uranium = ResourceKind::Uranium;
+    let aluminum = ResourceKind::Aluminum;
+    let city_center = DistrictKind::CityCenter;
+    let spaceport = DistrictKind::Spaceport;
+    let monument = BuildingKind::Monument;
+    let coal_plant = BuildingKind::CoalPowerPlant;
+    let oil_plant = BuildingKind::OilPowerPlant;
+    let nuclear_plant = BuildingKind::NuclearPowerPlant;
     for (kind, fuel, output_per_fuel) in [
         (coal_plant, coal, 4),
         (oil_plant, oil, 4),
@@ -136,11 +131,11 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
 
     crate::units::install(&mut r);
     dedications::install(&mut r);
-    let settler = ids::unit(&r, "settler");
-    let spy = ids::unit(&r, "spy");
-    r.improvements[feitoria.index()].exclusive_builder = Some(ids::unit(&r, "portuguese_nau"));
+    let settler = UnitKind::Settler;
+    let spy = UnitKind::Spy;
+    r.improvements[feitoria.index()].exclusive_builder = Some(UnitKind::PortugueseNau);
     crate::governance::populate(&mut r);
-    let pyramids = ids::wonder(&r, "pyramids");
+    let pyramids = c6_core::WonderKind::Pyramids;
     r.wonders[pyramids.index()].modifiers.push(ModifierDef {
         target: TargetKind::Player,
         channel: Channel::BuilderCharges,
@@ -152,15 +147,15 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     // Keep the original project IDs stable for queued orders in saved matches.
     #[rustfmt::skip]
     let missions = [
-        ("earth_satellite", "Launch Earth Satellite", 900, "rocketry", SpaceProject::EarthSatellite),
-        ("moon_landing", "Launch Moon Landing", 1500, "satellites", SpaceProject::MoonLanding),
-        ("mars_colony", "Launch Mars Colony", 1800, "nanotechnology", SpaceProject::MarsColony),
-        ("exoplanet", "Launch Exoplanet Expedition", 2100, "smart_materials", SpaceProject::Expedition),
+        ("earth_satellite", "Launch Earth Satellite", 900, TechKind::Rocketry, SpaceProject::EarthSatellite),
+        ("moon_landing", "Launch Moon Landing", 1500, TechKind::Satellites, SpaceProject::MoonLanding),
+        ("mars_colony", "Launch Mars Colony", 1800, TechKind::Nanotechnology, SpaceProject::MarsColony),
+        ("exoplanet", "Launch Exoplanet Expedition", 2100, TechKind::SmartMaterials, SpaceProject::Expedition),
     ];
     for (key, name, cost, tech, mission) in missions {
         r.projects.push(ProjectDef {
             once_per_player: true,
-            prereq_tech: Some(ids::tech(&r, tech)),
+            prereq_tech: Some(tech),
             space: Some(mission),
             ..projects::base(r.projects.len(), key, name, spaceport, cost)
         });
@@ -205,7 +200,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     ];
     for (key, name, space) in stations {
         r.projects.push(ProjectDef {
-            prereq_tech: Some(ids::tech(&r, "offworld_mission")),
+            prereq_tech: Some(TechKind::OffworldMission),
             space: Some(space),
             ..projects::base(r.projects.len(), key, name, spaceport, 600)
         });
@@ -270,37 +265,36 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     // the original catalog. Append new resources without renumbering them.
     crate::archaeology::install(&mut r);
     tiles::production_resources(&mut r, mine, camp, mining, animal_husbandry);
-    let ids = StockIds::resolve(&r);
 
     let gold = Yields::whole(0, 0, 1, 0, 0, 0);
     let culture = Yields::whole(0, 0, 0, 0, 1, 0);
-    r.improvements[ids.pairidaeza.index()].district_yields = vec![
-        (ids.city_center, gold),
-        (ids.commercial_hub, gold),
-        (ids.holy_site, culture),
-        (ids.theater_square, culture),
+    r.improvements[ImprovementKind::Pairidaeza.index()].district_yields = vec![
+        (DistrictKind::CityCenter, gold),
+        (DistrictKind::CommercialHub, gold),
+        (DistrictKind::HolySite, culture),
+        (DistrictKind::TheaterSquare, culture),
     ];
-    tiles::sites::install(&mut r, ids);
-    crate::resources::install(&mut r, ids);
-    tiles::builders::install(&mut r, ids);
-    buildings::install(&mut r, ids);
-    crate::boosts::install(&mut r, ids);
-    r.villages = Some(crate::villages::Villages::stock(ids));
-    r.camp_inspiration = Some(ids.c_military_tradition);
-    crate::leaders::populate(&mut r, ids);
-    global::city_states(&mut r, ids);
-    suzerains::install(&mut r, ids);
-    crate::wonders::populate(&mut r, ids);
-    crate::great_people::actions::install(&mut r, ids);
-    crate::opening::install(&mut r, ids);
-    industries::install(&mut r, ids);
-    (Arc::new(CompiledRules::new(r)), ids)
+    tiles::sites::install(&mut r);
+    crate::resources::install(&mut r);
+    tiles::builders::install(&mut r);
+    buildings::install(&mut r);
+    crate::boosts::install(&mut r);
+    r.villages = Some(crate::villages::Villages::stock());
+    r.camp_inspiration = Some(CivicKind::MilitaryTradition);
+    crate::leaders::populate(&mut r);
+    global::city_states(&mut r);
+    suzerains::install(&mut r);
+    crate::wonders::populate(&mut r);
+    crate::great_people::actions::install(&mut r);
+    crate::opening::install(&mut r);
+    industries::install(&mut r);
+    Arc::new(CompiledRules::new(r))
 }
 
-static STOCK: LazyLock<(Arc<CompiledRules>, StockIds)> = LazyLock::new(build_stock_rules);
+static STOCK: LazyLock<Arc<CompiledRules>> = LazyLock::new(build_stock_rules);
 
-pub fn stock_rules() -> (&'static Arc<CompiledRules>, StockIds) {
-    (&STOCK.0, STOCK.1)
+pub fn stock_rules() -> &'static Arc<CompiledRules> {
+    &STOCK
 }
 
 #[cfg(test)]
@@ -308,10 +302,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn packs_preserve_definition_ids() {
+        use c6_core::*;
+        for mask in 0..32 {
+            let content = Content {
+                monopolies: mask & 1 != 0,
+                ethiopia: mask & 2 != 0,
+                maya_gran_colombia: mask & 4 != 0,
+                babylon: mask & 8 != 0,
+                vietnam_kublai_khan: mask & 16 != 0,
+            };
+            let rules = build_stock_rules_with_content(content);
+            macro_rules! check {
+                ($kind:ident, $table:ident, $id:ident) => {
+                    assert_eq!(rules.$table.len(), $kind::ALL.len());
+                    for &kind in $kind::ALL {
+                        let row = &rules.$table[kind.index()];
+                        assert_eq!(row.$id, kind);
+                        assert_eq!(row.key, kind.key());
+                    }
+                };
+            }
+            check!(UnitKind, units, kind);
+            check!(DistrictKind, districts, kind);
+            check!(BuildingKind, buildings, kind);
+            check!(ImprovementKind, improvements, kind);
+            check!(ResourceKind, resources, kind);
+            check!(TechKind, techs, kind);
+            check!(CivicKind, civics, kind);
+            check!(PolicyKind, policies, kind);
+            check!(GovernmentKind, governments, kind);
+            check!(WonderKind, wonders, kind);
+            check!(PromotionKind, promotions, kind);
+            check!(ProjectKind, projects, kind);
+            check!(BeliefId, beliefs, id);
+            assert_eq!(rules.natural_wonders.len(), NaturalWonderKind::ALL.len());
+            for &kind in NaturalWonderKind::ALL {
+                assert_eq!(rules.natural_wonders[kind.index()].name, kind.key());
+            }
+            assert_eq!(rules.industry.is_some(), content.monopolies);
+            assert_eq!(
+                rules.available_projects().count(),
+                34 + if content.monopolies {
+                    27 + usize::from(content.maya_gran_colombia)
+                } else {
+                    0
+                }
+            );
+        }
+    }
+
+    #[test]
     fn stock_catalog_compiles_and_indexes_modifiers() {
-        let (rules, ids) = stock_rules();
-        assert_eq!(rules.unit(ids.warrior).melee, 20);
-        assert_eq!(rules.unit(ids.warrior).upgrade_to, Some(ids.swordsman));
+        let rules = stock_rules();
+        assert_eq!(rules.unit(UnitKind::Warrior).melee, 20);
+        assert_eq!(
+            rules.unit(UnitKind::Warrior).upgrade_to,
+            Some(UnitKind::Swordsman)
+        );
         assert!(
             !rules
                 .modifiers

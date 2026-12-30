@@ -2,6 +2,7 @@
 use super::duel_promotions::{duel, kind, veteran};
 use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
+use c6_core::UnitKind;
 use c6_rules::Leader;
 use c6_sim::combat::CombatTarget;
 
@@ -15,7 +16,7 @@ fn strike(attacker: UnitId, plot: PlotId) -> Command {
 
 #[test]
 fn neutral_territory_filters_approaches_before_any_attack_roll() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (open, center) in [(true, false), (false, false), (true, true)] {
         let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 3], |w| {
             found(w, A, 2);
@@ -31,8 +32,8 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
                 .insert_civic(r.border_civic.unwrap());
             w.set_open_borders(C, A, open);
             w.set_open_borders(C, B, true);
-            let a = spawn(w, A, i.warrior, 7);
-            let b = spawn(w, B, i.warrior, 8);
+            let a = spawn(w, A, UnitKind::Warrior, 7);
+            let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(b, |u| u.hp = 1);
             (a, b)
         });
@@ -68,11 +69,10 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
 
 #[test]
 fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder() {
-    let i = stock_rules().1;
     let (mut sim, (from, to, guard, ram, builder, winner, retaker)) = duel(|w, [from, to, far]| {
-        let guard = spawn_at(w, B, i.warrior, to);
-        let ram = spawn_at(w, B, i.battering_ram, to);
-        let builder = spawn_at(w, B, i.builder, to);
+        let guard = spawn_at(w, B, UnitKind::Warrior, to);
+        let ram = spawn_at(w, B, UnitKind::BatteringRam, to);
+        let builder = spawn_at(w, B, UnitKind::Builder, to);
         w.link_escort(guard, builder);
         w.link_escort(guard, ram);
         w.edit_unit(builder, |u| {
@@ -80,7 +80,7 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
             u.charges = 1;
         });
         w.edit_unit(guard, |u| u.hp = 1);
-        let winner = spawn_at(w, A, i.infantry, from);
+        let winner = spawn_at(w, A, UnitKind::Infantry, from);
         veteran(w, winner, &["battlecry"]);
         let retaker = spawn_at(w, B, kind("mechanized_infantry"), far);
         (from, to, guard, ram, builder, winner, retaker)
@@ -101,11 +101,11 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
     }
     let u = s.units().get(winner).unwrap();
     assert_eq!(u.plot, to);
-    assert!(u.has_promotion(i.battlecry) && u.xp > xp);
+    assert!(u.has_promotion(c6_core::PromotionKind::Battlecry) && u.xp > xp);
     let first = s
         .units()
         .iter()
-        .find(|(_, u)| u.plot == to && u.kind == i.builder)
+        .find(|(_, u)| u.plot == to && u.kind == UnitKind::Builder)
         .unwrap()
         .0;
     assert_eq!(s.captured_from(first), Some(B));
@@ -121,7 +121,7 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
     let (id, u) = s
         .units()
         .iter()
-        .find(|(_, u)| u.plot == to && u.kind == i.builder)
+        .find(|(_, u)| u.plot == to && u.kind == UnitKind::Builder)
         .unwrap();
     assert_ne!(id, builder);
     assert_eq!(s.captured_from(id), Some(A));
@@ -134,7 +134,6 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
 
 #[test]
 fn occupied_prize_cancels_only_the_attackers_placement() {
-    let i = stock_rules().1;
     let (mut sim, (a, b, ram, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
@@ -142,12 +141,12 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(Leader::GenghisKhan));
-        let a = spawn(w, A, i.horseman, 7);
-        let b = spawn(w, B, i.horseman, 8);
+        let a = spawn(w, A, UnitKind::Horseman, 7);
+        let b = spawn(w, B, UnitKind::Horseman, 8);
         veteran(w, b, &["caparison"]);
         w.edit_unit(b, |u| u.hp = 1);
-        let ram = spawn(w, B, i.battering_ram, 8);
-        let builder = spawn(w, B, i.builder, 8);
+        let ram = spawn(w, B, UnitKind::BatteringRam, 8);
+        let builder = spawn(w, B, UnitKind::Builder, 8);
         w.link_escort(b, builder);
         w.link_escort(b, ram);
         *w.gameplay_rng() = capture_seed(AttackMode::Melee, 50);
@@ -159,7 +158,7 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
     for id in [b, ram, builder] {
         assert!(s.units().get(id).is_none());
     }
-    for k in [i.horseman, i.builder] {
+    for k in [UnitKind::Horseman, UnitKind::Builder] {
         let (id, u) = s
             .units()
             .iter()
@@ -174,11 +173,10 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
 
 #[test]
 fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_in_fog() {
-    let i = stock_rules().1;
     let (mut sim, (a, guard, ram, to)) = duel(|w, [from, _, to]| {
         let a = spawn_at(w, A, kind("spec_ops"), from);
-        let guard = spawn_at(w, B, i.infantry, to);
-        let ram = spawn_at(w, B, i.battering_ram, to);
+        let guard = spawn_at(w, B, UnitKind::Infantry, to);
+        let ram = spawn_at(w, B, UnitKind::BatteringRam, to);
         w.link_escort(guard, ram);
         w.edit_unit(ram, |u| u.hp = 65);
         (a, guard, ram, to)
@@ -212,7 +210,6 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
 
 #[test]
 fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
-    let i = stock_rules().1;
     let (mut sim, (actor, a, b, worker, to)) = duel(|w, [from, to, _]| {
         let actor = w
             .state()
@@ -221,9 +218,9 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
             .find(|(_, p)| p.kind == PlayerKind::Barbarian)
             .unwrap()
             .0;
-        let a = spawn_at(w, actor, i.swordsman, from);
-        let b = spawn_at(w, A, i.warrior, to);
-        let worker = spawn_at(w, A, i.builder, to);
+        let a = spawn_at(w, actor, UnitKind::Swordsman, from);
+        let b = spawn_at(w, A, UnitKind::Warrior, to);
+        let worker = spawn_at(w, A, UnitKind::Builder, to);
         w.link_escort(b, worker);
         w.edit_unit(b, |u| u.hp = 1);
         w.set_active_player(actor);
@@ -270,7 +267,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
             assert!(s.units().get(b).is_none() && s.units().get(worker).is_none());
             assert_eq!(s.units().get(a).unwrap().plot, to);
             assert!(s.units().iter().any(|(id, u)| u.plot == to
-                && u.kind == i.builder
+                && u.kind == UnitKind::Builder
                 && u.owner == actor
                 && s.captured_from(id) == Some(A)));
         }
@@ -281,7 +278,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
 #[test]
 fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
     use c6_sim::state::air::Base;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for loaded in [false, true] {
         let (mut sim, (carrier, plane, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
@@ -289,15 +286,19 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             for x in 5..=7 {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
-            let carrier = spawn(w, A, i.aircraft_carrier, 5);
+            let carrier = spawn(w, A, UnitKind::AircraftCarrier, 5);
             let attacker = spawn(w, B, kind("destroyer"), 6);
             w.edit_unit(carrier, |u| u.hp = 1);
-            let def = r.unit(i.fighter);
+            let def = r.unit(UnitKind::Fighter);
             if let Some(k) = def.prereq_resource {
                 w.player_mut(A).unwrap().strategic_stock_mut()[k.index()] +=
                     i32::from(def.resource_cost);
             }
-            economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(i.fighter));
+            economy::complete_item(
+                w,
+                home,
+                c6_sim::state::ProductionItem::Unit(UnitKind::Fighter),
+            );
             let plane = w.state().flights().last().unwrap().unit;
             w.set_war(A, B, true);
             (carrier, plane, attacker)
@@ -335,18 +336,17 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
 
 #[test]
 fn two_independent_blockers_cannot_offer_a_single_firing_swap() {
-    let i = stock_rules().1;
     for double in [false, true] {
         let (sim, (a, other)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 19);
             w.set_war(A, B, true);
-            let a = spawn(w, A, i.archer, 5);
-            let other = spawn(w, A, i.warrior, 6);
+            let a = spawn(w, A, UnitKind::Archer, 5);
+            let other = spawn(w, A, UnitKind::Warrior, 6);
             if double {
-                spawn(w, A, i.spearman, 6);
+                spawn(w, A, UnitKind::Spearman, 6);
             }
-            spawn(w, B, i.warrior, 8);
+            spawn(w, B, UnitKind::Warrior, 8);
             (a, other)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -362,20 +362,19 @@ fn two_independent_blockers_cannot_offer_a_single_firing_swap() {
 
 #[test]
 fn stacked_noncombatants_leave_a_pillage_target_and_both_resolve_on_entry() {
-    let i = stock_rules().1;
     let (mut sim, (a, ram, worker)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
             w.claim_plot_for_city(home, plot(9));
-            w.set_improvement(plot(9), i.mine);
-            let worker = spawn(w, A, i.builder, 9);
-            let ram = spawn(w, A, i.battering_ram, 9);
-            let a = spawn(w, C, i.warrior, 10);
+            w.set_improvement(plot(9), c6_core::ImprovementKind::Mine);
+            let worker = spawn(w, A, UnitKind::Builder, 9);
+            let ram = spawn(w, A, UnitKind::BatteringRam, 9);
+            let a = spawn(w, C, UnitKind::Warrior, 10);
             // A lone support unit on the opposite side competes with
             // the mine. Neither occupant of the mine is a lone target.
-            spawn(w, A, i.battering_ram, 11);
+            spawn(w, A, UnitKind::BatteringRam, 11);
             w.set_active_player(C);
             (a, ram, worker)
         },

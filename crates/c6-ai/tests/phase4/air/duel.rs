@@ -1,11 +1,12 @@
 //! Late-game checkpoints of the README match. Use the generated terrain,
 //! both capital sites and the default minor seats throughout.
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Era, Leader};
 use combat::CombatTarget;
 
 fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simulator, T) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -17,10 +18,10 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
         let units = w.state().players().get(actor).unwrap().units.clone();
         let settler = *units
             .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(i, &mut w, actor, settler, site, String::new());
+        lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
             for id in units {
                 if id != settler {
@@ -31,7 +32,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
             for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
                 player.insert_tech(t.kind);
             }
-            player.strategic_stock_mut()[i.aluminum.index()] = 40;
+            player.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 40;
             player.set_gold(200_000);
         }
     }
@@ -62,7 +63,6 @@ fn plane(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, base: Base) -> U
 }
 fn promote(w: &mut WorldMut<'_>, unit: UnitId, key: &str) {
     let n = stock_rules()
-        .0
         .promotions
         .iter()
         .position(|p| p.key == key)
@@ -103,13 +103,12 @@ fn strip_site(s: &GameState, origin: PlotId, near: u32, far: u32) -> PlotId {
 }
 fn strip(w: &mut WorldMut<'_>, owner: PlayerId, p: PlotId) -> Base {
     w.set_feature(p, c6_rules::Feature::None);
-    w.set_improvement_by(p, stock_rules().1.airstrip, Some(owner));
+    w.set_improvement_by(p, c6_core::ImprovementKind::Airstrip, Some(owner));
     Base::Airstrip(p)
 }
 
 #[test]
 fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
-    let (_, i) = stock_rules();
     let (mut sim, (ship, jet, bomber, patrol, next, last)) = duel(|w, _, qin| {
         let b = w.state().board();
         let g = b.geometry();
@@ -143,13 +142,13 @@ fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
                 Some((p, course[1], course[2], patrol))
             })
             .unwrap();
-        let ship = spawn_at(w, A, i.aircraft_carrier, start);
-        let jet = plane(w, A, i.fighter, Base::Carrier(ship));
-        let bomber = plane(w, A, i.bomber, Base::Carrier(ship));
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, start);
+        let jet = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(ship));
         w.patrol(jet, Some(patrol));
         (ship, jet, bomber, patrol, next, last)
     });
-    assert!(available_base(stock_rules().0, sim.state(), A, Base::Carrier(ship)).is_none());
+    assert!(available_base(stock_rules(), sim.state(), A, Base::Carrier(ship)).is_none());
     sim.execute(A, step(ship, next)).unwrap();
     assert_eq!(view(&sim).flight(jet).unwrap().patrol, Some(patrol));
     assert_eq!(view(&sim).own_unit(bomber).unwrap().plot, next);
@@ -177,7 +176,6 @@ fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
 
 #[test]
 fn neutral_airstrip_can_be_bombed_or_overrun_before_the_owners_activation() {
-    let (_, i) = stock_rules();
     let (mut sim, (target, bomber, guard, fighter, carrier)) = duel(|w, rome, qin| {
         let b = w.state().board();
         let enemy = w.state().cities().get(qin).unwrap().plot;
@@ -195,11 +193,11 @@ fn neutral_airstrip_can_be_bombed_or_overrun_before_the_owners_activation() {
             .0;
         let staging = strip_site(w.state(), target, 4, 8);
         let base = strip(w, A, staging);
-        let bomber = plane(w, A, i.bomber, base);
+        let bomber = plane(w, A, UnitKind::Bomber, base);
         let base = strip(w, B, target);
-        let fighter = plane(w, B, i.fighter, base);
-        let guard = spawn_at(w, A, i.infantry, from);
-        let carrier = spawn_at(w, B, i.aircraft_carrier, port);
+        let fighter = plane(w, B, UnitKind::Fighter, base);
+        let guard = spawn_at(w, A, UnitKind::Infantry, from);
+        let carrier = spawn_at(w, B, UnitKind::AircraftCarrier, port);
         strips::open_turn(w, rome);
         (target, bomber, guard, fighter, carrier)
     });
@@ -231,7 +229,6 @@ fn neutral_airstrip_can_be_bombed_or_overrun_before_the_owners_activation() {
 
 #[test]
 fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
-    let (_, i) = stock_rules();
     let (mut sim, (bomber, ace, aa, infantry, center, ground)) = duel(|w, _, qin| {
         let center = w.state().cities().get(qin).unwrap().plot;
         let b = w.state().board();
@@ -242,8 +239,8 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
             .unwrap();
         let start = strip_site(w.state(), center, 4, 7);
         let base = strip(w, A, start);
-        let bomber = plane(w, A, i.bomber, base);
-        let ace = plane(w, B, i.fighter, Base::Center(qin));
+        let bomber = plane(w, A, UnitKind::Bomber, base);
+        let ace = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(ace, Some(center));
         promote(w, ace, "dogfighting");
         promote(w, ace, "interceptor");
@@ -255,8 +252,8 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
         ] {
             promote(w, bomber, key);
         }
-        let aa = spawn_at(w, B, i.antiair_gun, ground);
-        let infantry = spawn_at(w, B, i.infantry, ground);
+        let aa = spawn_at(w, B, UnitKind::AntiairGun, ground);
+        let infantry = spawn_at(w, B, UnitKind::Infantry, ground);
         let scout = w
             .state()
             .board()
@@ -264,7 +261,7 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
             .neighborhood(center, 1)
             .find(|&p| p != center && p != ground && w.state().board().is_passable_land(p))
             .unwrap();
-        spawn_at(w, A, i.scout, scout);
+        spawn_at(w, A, UnitKind::Scout, scout);
         w.edit_city(qin, |c| {
             c.outer_max_hp = 200;
             c.outer_hp = 200;
@@ -320,7 +317,7 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
 
 #[test]
 fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (district, plane, patrol, base)) = duel(|w, _, qin| {
         let city = w.state().cities().get(qin).unwrap().plot;
         let b = w.state().board();
@@ -349,7 +346,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
             w,
             qin,
             ProductionItem::District {
-                kind: i.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: site,
             },
         );
@@ -357,7 +354,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
         for p in around.into_iter().filter(|&p| p != patrol && p.is_some()) {
             let b = w.state().board();
             if b.is_passable_land(p) {
-                spawn_at(w, A, i.archer, p);
+                spawn_at(w, A, UnitKind::Archer, p);
             } else if b.is_navigable_water(p) {
                 spawn_at(
                     w,
@@ -368,7 +365,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
             }
         }
         let base = strip(w, A, start);
-        let plane = plane(w, A, i.fighter, base);
+        let plane = plane(w, A, UnitKind::Fighter, base);
         (district, plane, patrol, start)
     });
     let siege = |s: &Simulator| {
@@ -396,7 +393,6 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
 
 #[test]
 fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasing() {
-    let (_, i) = stock_rules();
     let (mut sim, (target, site, infantry, patrol, reinforcement, spare)) = duel(|w, _, qin| {
         let home = w.state().cities().get(qin).unwrap().plot;
         let b = w.state().board();
@@ -422,17 +418,17 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
                 Some((p, from))
             })
             .unwrap();
-        let settler = spawn_at(w, B, i.settler, site);
-        let target = lifecycle::apply_found_city(i, w, B, settler, site, "Frontier".into());
+        let settler = spawn_at(w, B, UnitKind::Settler, site);
+        let target = lifecycle::apply_found_city(w, B, settler, site, "Frontier".into());
         w.edit_city(target, |c| c.hp = 1);
-        let patrol = plane(w, B, i.fighter, Base::Center(qin));
+        let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(site));
         w.name_veteran(patrol, "Guard".into());
-        let infantry = spawn_at(w, A, i.infantry, from);
+        let infantry = spawn_at(w, A, UnitKind::Infantry, from);
         let start = strip_site(w.state(), site, 4, 12);
         let base = strip(w, A, start);
-        let reinforcement = plane(w, A, i.fighter, base);
-        let spare = plane(w, A, i.bomber, base);
+        let reinforcement = plane(w, A, UnitKind::Fighter, base);
+        let spare = plane(w, A, UnitKind::Bomber, base);
         (target, site, infantry, patrol, reinforcement, spare)
     });
     let rebase = |unit| Order::Rebase {
@@ -478,7 +474,6 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
 
 #[test]
 fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_returns() {
-    let (_, i) = stock_rules();
     let (mut sim, (city, ship, wing, home, patrol)) = duel(|w, rome, _| {
         let b = w.state().board();
         let origin = w.state().cities().get(rome).unwrap().plot;
@@ -499,13 +494,13 @@ fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_retur
             })
             .unwrap()
             .0;
-        let settler = spawn_at(w, A, i.settler, coast);
-        let city = lifecycle::apply_found_city(i, w, A, settler, coast, "Port".into());
-        let ship = spawn_at(w, A, i.aircraft_carrier, coast);
+        let settler = spawn_at(w, A, UnitKind::Settler, coast);
+        let city = lifecycle::apply_found_city(w, A, settler, coast, "Port".into());
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, coast);
         let start = strip_site(w.state(), coast, 4, 12);
         let base = strip(w, A, start);
-        let wing = std::array::from_fn::<_, 3, _>(|_| plane(w, A, i.fighter, base));
-        let patrol = plane(w, A, i.fighter, Base::Carrier(ship));
+        let wing = std::array::from_fn::<_, 3, _>(|_| plane(w, A, UnitKind::Fighter, base));
+        let patrol = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         let sector = w
             .state()
             .board()
@@ -544,7 +539,7 @@ fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_retur
 
 #[test]
 fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (rome, fighter, other, base)) = duel(|w, rome, _| {
         let c = w.state().cities().get(rome).unwrap();
         let plot = c
@@ -567,15 +562,15 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
         economy::complete_item(w, rome, ProductionItem::District { kind: site, plot });
         w.add_city_building(rome, hangar);
         let base = Base::Aerodrome(w.state().board().district(plot).unwrap());
-        let fighter = plane(w, A, i.fighter, base);
+        let fighter = plane(w, A, UnitKind::Fighter, base);
         for _ in 0..2 {
-            plane(w, A, i.bomber, base);
+            plane(w, A, UnitKind::Bomber, base);
         }
         let center = w.state().cities().get(rome).unwrap().plot;
         w.patrol(fighter, Some(center));
         let start = strip_site(w.state(), plot, 4, 12);
         let strip = strip(w, A, start);
-        let other = plane(w, A, i.fighter, strip);
+        let other = plane(w, A, UnitKind::Fighter, strip);
         w.pillage_building(rome, hangar);
         (rome, fighter, other, base)
     });
@@ -607,7 +602,6 @@ mod pairing;
 
 #[test]
 fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint() {
-    let i = stock_rules().1;
     let (mut sim, (guard, support, plane, base)) = duel(|w, rome, qin| {
         w.set_turn(321);
         let border = |city| {
@@ -621,11 +615,11 @@ fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint()
         };
         let visit = border(qin);
         let patrol = border(rome);
-        let guard = spawn_at(w, A, i.infantry, visit);
-        let support = spawn_at(w, A, i.military_engineer, visit);
+        let guard = spawn_at(w, A, UnitKind::Infantry, visit);
+        let support = spawn_at(w, A, UnitKind::MilitaryEngineer, visit);
         w.link_escort(guard, support);
         let base = Base::Center(qin);
-        let plane = plane(w, B, i.fighter, base);
+        let plane = plane(w, B, UnitKind::Fighter, base);
         w.patrol(plane, Some(patrol));
         (guard, support, plane, base)
     });
@@ -662,14 +656,13 @@ mod projections;
 
 #[test]
 fn concealed_scout_blocks_rebasing_only_when_resolving_the_order() {
-    let i = stock_rules().1;
     let (sim, (unit, base, guard, plot)) = duel(|w, rome, _| {
         let base = Base::Center(rome);
         let plot = base.plot(w.state()).unwrap();
         let site = strip_site(w.state(), plot, 4, 6);
         let field = strip(w, A, site);
-        let unit = plane(w, A, i.fighter, field);
-        let guard = spawn_at(w, B, i.scout, plot);
+        let unit = plane(w, A, UnitKind::Fighter, field);
+        let guard = spawn_at(w, B, UnitKind::Scout, plot);
         promote(w, guard, "camouflage");
         (unit, base, guard, plot)
     });

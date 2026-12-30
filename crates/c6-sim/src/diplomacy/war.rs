@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use crate::{GameEvent, progression};
 use c6_core::{EntityId, PlayerId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 
 /// Team declarations run in ascending player order. An unteamed side
 /// (notably a city-state) makes the declaration strictly bilateral.
@@ -79,8 +79,8 @@ pub fn can_declare_war(
     actor: PlayerId,
     target: PlayerId,
 ) -> Result<(), &'static str> {
-    let (rules, ids) = c6_rules::stock_rules();
-    super::casus::select(rules, ids, s, actor, target, None).map(|_| ())
+    let rules = c6_rules::stock_rules();
+    super::casus::select(rules, s, actor, target, None).map(|_| ())
 }
 
 pub fn can_make_peace(
@@ -134,9 +134,8 @@ pub(super) fn peace_eligible(
 }
 
 pub fn apply_declare_war(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
-    let (_, ids) = c6_rules::stock_rules();
     let cause = super::casus::default_cause(w.state(), actor, target);
-    declare_with_cause(ids, w, actor, target, cause, &mut Vec::new());
+    declare_with_cause(w, actor, target, cause, &mut Vec::new());
 }
 
 pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
@@ -302,7 +301,6 @@ fn finish(
 }
 
 pub(crate) fn declare_with_cause(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -310,18 +308,16 @@ pub(crate) fn declare_with_cause(
     events: &mut Vec<GameEvent>,
 ) {
     let rules = w.rules();
-    if eligible(w.state(), a, b).is_err()
-        || !super::casus::justified(rules, ids, w.state(), a, b, cause)
+    if eligible(w.state(), a, b).is_err() || !super::casus::justified(rules, w.state(), a, b, cause)
     {
         return;
     }
-    declare_agreed(ids, w, a, b, cause, events);
+    declare_agreed(w, a, b, cause, events);
 }
 
 /// Both joint and third-party war share declarations already justified
 /// by the terms. Recheck basic eligibility after automatic pact responses.
 pub(super) fn declare_agreed(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -331,23 +327,21 @@ pub(super) fn declare_agreed(
     if eligible(w.state(), a, b).is_err() {
         return;
     }
-    expand(ids, w, a, b, cause, events);
+    expand(w, a, b, cause, events);
     align_minors(w, events);
 }
 
 /// Emergency declarations override normal eligibility.
 pub(super) fn emergency(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    expand(ids, w, a, b, WarCause::Emergency, events);
+    expand(w, a, b, WarCause::Emergency, events);
 }
 
 fn expand(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -356,13 +350,12 @@ fn expand(
 ) {
     for (actor, target) in pairs(w.state(), a, b) {
         if !w.state().is_at_war(actor, target) {
-            individual(ids, w, actor, target, cause, events);
+            individual(w, actor, target, cause, events);
         }
     }
 }
 
 fn individual(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -401,7 +394,7 @@ fn individual(
             && !s.same_team(id, b)
             && eligible(s, id, a).is_ok()
         {
-            expand(ids, w, id, a, WarCause::DefensivePact, events);
+            expand(w, id, a, WarCause::DefensivePact, events);
         }
         grievances(w, a, b, id, minor, patron, amount);
     }

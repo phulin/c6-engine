@@ -9,7 +9,7 @@ use crate::state::{
 };
 use crate::{GameEvent, espionage, progression::works};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 use settlement::{Item, Ledger};
 
 #[derive(Default)]
@@ -453,19 +453,13 @@ impl Plan {
         Ok(plan)
     }
 
-    pub(super) fn apply(
-        self,
-        ids: StockIds,
-        w: &mut WorldMut<'_>,
-        d: &Deal,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(super) fn apply(self, w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
         let r = w.rules();
         let mut held = Vec::new();
         let mut ledger = Ledger::default();
         for step in self.steps {
             match step {
-                Step::Item(from, kind, item) => ledger.enact(ids, w, d, from, kind, item),
+                Step::Item(from, kind, item) => ledger.enact(w, d, from, kind, item),
                 Step::Work(from, id) => {
                     // City transfers may already have moved the work, rebuilt
                     // its venue or recycled an earlier receiving city slot.
@@ -484,7 +478,7 @@ impl Plan {
                 Step::Captive(from, to, spy) => {
                     let release = espionage::Order::Release { owner: to, spy };
                     if espionage::validate(r, w.state(), from, release).is_ok() {
-                        espionage::apply(ids, w, from, release, events);
+                        espionage::apply(w, from, release, events);
                     }
                 }
             }

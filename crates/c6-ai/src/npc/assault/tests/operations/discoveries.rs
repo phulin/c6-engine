@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{CivicKind, TechKind};
 use c6_sim::state::{
     income::CENT,
     quests::{Assignment, Quest},
@@ -15,7 +16,6 @@ fn copied(
     reverse: bool,
 ) -> (Simulator, NpcDriver, Vec<UnitId>) {
     let (mut npc, war, _) = war(start, actor);
-    let ids = start.stock_ids();
     let s = war.state();
     let p = s.players().get(actor).unwrap();
     let city = s.cities().get(p.capital).unwrap();
@@ -41,10 +41,10 @@ fn copied(
         }
         let mut owner = w.player_mut(actor).unwrap();
         owner.set_gold(100_000);
-        owner.insert_tech(ids.animal_husbandry);
-        owner.insert_civic(ids.c_code_of_laws);
-        owner.set_tech_queue(&[ids.archery, ids.mining, ids.pottery]);
-        owner.set_civic_queue(&[ids.c_craftsmanship, ids.c_foreign_trade]);
+        owner.insert_tech(TechKind::AnimalHusbandry);
+        owner.insert_civic(CivicKind::CodeOfLaws);
+        owner.set_tech_queue(&[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
+        owner.set_civic_queue(&[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
         owner.set_science_overflow(100);
         owner.set_culture_overflow(100);
         drop(owner);
@@ -56,7 +56,7 @@ fn copied(
         }
         for plot in [city.plot, other] {
             let mut u = *s.units().get(p.units[0]).unwrap();
-            u.kind = ids.slinger;
+            u.kind = c6_core::UnitKind::Slinger;
             u.plot = plot;
             u.hp = 100;
             u.movement = MovementPoints::from_whole(2);
@@ -65,8 +65,8 @@ fn copied(
         w.edit_quests(|log| {
             log.cancel_for(QIN);
             for (minor, objective) in [
-                (A, Quest::Eureka(ids.archery)),
-                (B, Quest::Inspiration(ids.c_craftsmanship)),
+                (A, Quest::Eureka(TechKind::Archery)),
+                (B, Quest::Inspiration(CivicKind::Craftsmanship)),
             ] {
                 log.assign(Assignment {
                     actor: QIN,
@@ -76,20 +76,20 @@ fn copied(
             }
         });
         let mut q = w.player_mut(QIN).unwrap();
-        q.insert_tech(ids.animal_husbandry);
-        q.insert_civic(ids.c_code_of_laws);
-        q.set_current_tech(Some(ids.archery));
-        q.set_current_civic(Some(ids.c_craftsmanship));
+        q.insert_tech(TechKind::AnimalHusbandry);
+        q.insert_civic(CivicKind::CodeOfLaws);
+        q.set_current_tech(Some(TechKind::Archery));
+        q.set_current_civic(Some(CivicKind::Craftsmanship));
         drop(q);
         assert_eq!(
             progression::credit_science(w, QIN, 100_000),
-            Some(ids.archery)
+            Some(TechKind::Archery)
         );
         assert_eq!(w.state().quest(QIN, A), None);
         assert!(w.state().quest(QIN, B).is_some());
         assert_eq!(
             progression::credit_culture(w, QIN, 100_000),
-            Some(ids.c_craftsmanship)
+            Some(CivicKind::Craftsmanship)
         );
         assert_eq!(w.state().quest(QIN, B), None);
         for minor in [A, B] {
@@ -100,12 +100,12 @@ fn copied(
             let m = w.state().players().get(minor).unwrap();
             assert!(m.research_reports.is_empty());
             assert_eq!(
-                m.tech_progress_precise(ids.archery.index()),
-                i64::from(war.rules().tech(ids.archery).cost - 1) * 100 * CENT
+                m.tech_progress_precise(TechKind::Archery.index()),
+                i64::from(war.rules().tech(TechKind::Archery).cost - 1) * 100 * CENT
             );
             assert_eq!(
-                m.civic_progress_precise(ids.c_craftsmanship.index()),
-                i64::from(war.rules().civic(ids.c_craftsmanship).cost - 1) * 100 * CENT
+                m.civic_progress_precise(CivicKind::Craftsmanship.index()),
+                i64::from(war.rules().civic(CivicKind::Craftsmanship).cost - 1) * 100 * CENT
             );
         }
         c6_sim::visibility::refresh_all(w);
@@ -119,7 +119,6 @@ fn copied(
 #[test]
 fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recruitment() {
     let start = duel();
-    let ids = start.stock_ids();
     for (actor, reverse) in [(A, false), (B, false), (A, true), (B, true)] {
         let (mut sim, mut npc, slingers) = copied(&start, actor, reverse);
         let previous = if actor == A { QIN } else { A };
@@ -134,17 +133,17 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
             [
                 GameEvent::TechCompleted {
                     player: actor,
-                    tech: ids.archery
+                    tech: TechKind::Archery
                 },
                 GameEvent::CivicCompleted {
                     player: actor,
-                    civic: ids.c_craftsmanship
+                    civic: CivicKind::Craftsmanship
                 }
             ]
         );
         let p = sim.state().players().get(actor).unwrap();
-        assert_eq!(p.current_tech, Some(ids.mining));
-        assert_eq!(p.current_civic, Some(ids.c_foreign_trade));
+        assert_eq!(p.current_tech, Some(TechKind::Mining));
+        assert_eq!(p.current_civic, Some(CivicKind::ForeignTrade));
         let decision = npc.decide(&sim);
         let first = decision.command().clone();
         assert!(matches!(
@@ -210,7 +209,7 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                     .civic_queue()
                     .collect();
                 assert_eq!(queue.len(), 2);
-                assert_eq!(queue[0], ids.c_foreign_trade);
+                assert_eq!(queue[0], CivicKind::ForeignTrade);
             }
             if cmd == Command::EndTurn {
                 break;
@@ -233,17 +232,16 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
 #[test]
 fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
     let start = duel();
-    let i = start.stock_ids();
     for actor in [A, B] {
         let (sim, mut npc, _) = copied(&start, actor, false);
         let mut sim = edit(&sim, |w| {
             w.set_active_player(actor);
             let mut p = w.player_mut(actor).unwrap();
-            p.set_tech_queue(&[i.mining, i.pottery]);
-            p.set_current_civic(Some(i.c_foreign_trade));
+            p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery]);
+            p.set_current_civic(Some(CivicKind::ForeignTrade));
             drop(p);
-            assert!(progression::boost_civic(w, actor, i.c_craftsmanship));
-            assert!(progression::boost_tech(w, actor, i.archery));
+            assert!(progression::boost_civic(w, actor, CivicKind::Craftsmanship));
+            assert!(progression::boost_tech(w, actor, TechKind::Archery));
         });
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(
@@ -254,11 +252,11 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
             [
                 ResearchCompletion::Civic {
                     player: actor,
-                    civic: i.c_craftsmanship
+                    civic: CivicKind::Craftsmanship
                 },
                 ResearchCompletion::Technology {
                     player: actor,
-                    tech: i.archery
+                    tech: TechKind::Archery
                 }
             ]
         );

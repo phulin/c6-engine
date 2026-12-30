@@ -3,6 +3,7 @@
 use super::*;
 use crate::state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
 use crate::{CityOrder, Command, GameEvent};
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 
 fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     let mut context = crate::SimRuntime::setup();
@@ -31,7 +32,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
 }
 
 fn replay(s: &GameState) -> PowerForecast {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let bytes = serde_json::to_vec(s).unwrap();
     let expected = predict(s, None);
     let restored = serde_json::from_slice(&bytes).unwrap();
@@ -75,7 +76,7 @@ fn replay(s: &GameState) -> PowerForecast {
 }
 
 fn wonder(w: &mut WorldMut<'_>, home: CityId, name: &str) -> ProductionItem {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let def = r.wonders.iter().find(|d| d.key == name).unwrap();
     let adjacent = district(w, home, def.adjacent_district.unwrap());
     let p = w.state().districts().get(adjacent).unwrap().plot;
@@ -93,7 +94,7 @@ fn wonder(w: &mut WorldMut<'_>, home: CityId, name: &str) -> ProductionItem {
         })
         .unwrap();
     w.set_terrain(site, c6_rules::Terrain::Grassland, false);
-    w.set_resource(site, c6_core::ResourceKind::NONE);
+    w.set_resource(site, ResourceKind::NONE);
     w.set_feature(site, c6_rules::Feature::None);
     if let Some(k) = def.prereq_civic {
         w.player_mut(CHINA).unwrap().insert_civic(k);
@@ -109,7 +110,7 @@ fn wonder(w: &mut WorldMut<'_>, home: CityId, name: &str) -> ProductionItem {
 
 #[test]
 fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishes_in_time() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -136,7 +137,7 @@ fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishe
         c.food_stored = 600;
     });
     economy::reassign_citizens(&mut w, other);
-    let settler = Unit(i.settler);
+    let settler = Unit(UnitKind::Settler);
     let mut s = orders(s, &[(home, wat), (other, settler)]);
     let initial = economy::city_housing(r, &s, other);
     let normal = replay(&s);
@@ -157,27 +158,27 @@ fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishe
 
 #[test]
 fn regional_repair_can_finish_a_later_campus_that_would_have_missed_its_last_credit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let iz = district(&mut w, home, i.industrial_zone);
+    let iz = district(&mut w, home, DistrictKind::IndustrialZone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
     w.add_city_building(home, building("workshop"));
-    w.add_city_building(home, i.factory);
-    w.pillage_building(home, i.factory);
+    w.add_city_building(home, BuildingKind::Factory);
+    w.pillage_building(home, BuildingKind::Factory);
     let mut player = w.player_mut(CHINA).unwrap();
-    player.insert_tech(r.building(i.factory).prereq_tech.unwrap());
-    player.insert_tech(r.district(i.campus).prereq_tech.unwrap());
+    player.insert_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap());
+    player.insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
     drop(player);
     let city = w.state().cities().get(other).unwrap();
     let campus =
         economy::district_sites(r, w.state(), city, w.state().players().get(CHINA).unwrap())
-            .find(|item| matches!(item,District{kind,..} if *kind==i.campus))
+            .find(|item| matches!(item,District{kind,..} if *kind==DistrictKind::Campus))
             .unwrap();
-    let repair = RepairBuilding(i.factory);
+    let repair = RepairBuilding(BuildingKind::Factory);
     let mut s = orders(s, &[(home, repair), (other, campus)]);
     let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| c.queue[0].progress = 0);
@@ -196,22 +197,22 @@ fn regional_repair_can_finish_a_later_campus_that_would_have_missed_its_last_cre
 
 #[test]
 fn repaired_district_and_new_granary_use_this_turns_food_and_housing() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
-    let campus = district(&mut w, home, i.campus);
+    let campus = district(&mut w, home, DistrictKind::Campus);
     w.edit_district(campus, |d| d.pillaged = true);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.district(i.campus).prereq_tech.unwrap());
-    w.player_mut(CHINA).unwrap().insert_tech(i.pottery);
+        .insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
+    w.player_mut(CHINA).unwrap().insert_tech(TechKind::Pottery);
     w.edit_city(other, |c| c.food_stored = 1499);
     let repair = RepairDistrict(campus);
-    let granary = Building(i.granary);
+    let granary = Building(BuildingKind::Granary);
     let s = orders(s, &[(home, repair), (other, granary)]);
     let before = economy::growth_forecast(r, &s, other).unwrap();
     let expected = replay(&s);
@@ -225,7 +226,7 @@ fn repaired_district_and_new_granary_use_this_turns_food_and_housing() {
 
 #[test]
 fn random_wonder_reward_is_never_an_owner_oracle() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -238,7 +239,6 @@ fn random_wonder_reward_is_never_an_owner_oracle() {
         assert!(
             power::forecast(
                 crate::World::from_parts(r, &s, &SimRuntime::rebuild(&s)),
-                i,
                 CHINA,
                 None
             )
@@ -253,7 +253,6 @@ fn random_wonder_reward_is_never_an_owner_oracle() {
 
 #[test]
 fn first_unit_investments_charge_iron_once_per_city_with_the_established_discount() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -261,11 +260,11 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_tech(i.iron_working);
-    p.strategic_stock_mut()[i.iron.index()] = 40;
+    p.insert_tech(TechKind::IronWorking);
+    p.strategic_stock_mut()[ResourceKind::Iron.index()] = 40;
     drop(p);
     promote(&mut w, home, Promotion::BlackMarketeer);
-    let item = Unit(i.swordsman);
+    let item = Unit(UnitKind::Swordsman);
     let mut s = orders(s, &[(home, item), (other, item)]);
     for id in [home, other] {
         s.world_mut(&mut context).edit_city(id, |c| {
@@ -274,13 +273,13 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
         });
     }
     let forecast = replay(&s);
-    assert_eq!(forecast.stock[i.iron.index()], 16);
+    assert_eq!(forecast.stock[ResourceKind::Iron.index()], 16);
     assert!(forecast.activation.iter().all(|c| c.completed.is_none()));
 }
 
 #[test]
 fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -288,15 +287,15 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let wat = wonder(&mut w, home, "angkor_wat");
-    district(&mut w, other, i.industrial_zone);
+    district(&mut w, other, DistrictKind::IndustrialZone);
     w.add_city_building(other, building("workshop"));
-    w.add_city_building(other, i.factory);
-    w.pillage_building(other, i.factory);
+    w.add_city_building(other, BuildingKind::Factory);
+    w.pillage_building(other, BuildingKind::Factory);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.building(i.factory).prereq_tech.unwrap());
+        .insert_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap());
     let mut s = orders(s, &[(home, wat)]);
-    let repair = RepairBuilding(i.factory);
+    let repair = RepairBuilding(BuildingKind::Factory);
     let forecast = predict(&s, Some((other, repair)));
     assert_eq!(forecast.activation[0].completed, Some(wat));
     assert_eq!(forecast.activation[1].completed, Some(repair));

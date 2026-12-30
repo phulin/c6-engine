@@ -9,6 +9,7 @@ use crate::{
     diplomacy::deals::Order,
     progression::{self, culture, works},
 };
+use c6_core::{DistrictKind, UnitKind};
 use c6_core::{PlotId, UnitId};
 use c6_rules::{Era, Feature, Terrain, WorkKind};
 
@@ -16,7 +17,7 @@ const BOLOGNA: PlayerId = PlayerId::new(3);
 
 #[test]
 fn battles_feed_separate_reveals_in_explored_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let a = r.archaeology.unwrap();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
@@ -26,7 +27,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     w.player_mut(ROME).unwrap().set_era(Era::Modern);
     w.player_mut(CHINA).unwrap().set_era(Era::Medieval);
     let mut targets = vec![];
-    for (water, kind) in [(false, ids.warrior), (true, ids.galley)] {
+    for (water, kind) in [(false, UnitKind::Warrior), (true, UnitKind::Galley)] {
         let b = w.state().board();
         let clear = |p: PlotId| {
             b.terrain(p).is_water() == water
@@ -135,7 +136,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
 fn work(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Work {
     let slot = Slot {
         city,
-        venue: Venue::Building(stock_rules().0.archaeology.unwrap().museum),
+        venue: Venue::Building(stock_rules().archaeology.unwrap().museum),
         index: w.state().cities().get(city).unwrap().works.len() as u8,
     };
     let site = Record {
@@ -173,7 +174,7 @@ fn switch(sim: Simulator, actor: PlayerId) -> Simulator {
 
 #[test]
 fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origin() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let a = r.archaeology.unwrap();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
@@ -236,7 +237,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
 fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
     use crate::state::Report;
     use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -245,7 +246,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     let gallery = r
         .buildings
         .iter()
-        .find(|d| d.district == i.government_plaza && d.work_slots == 4)
+        .find(|d| d.district == DistrictKind::Government && d.work_slots == 4)
         .unwrap()
         .kind;
     let theater = tourism::theater(&mut w, city);
@@ -261,10 +262,10 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .copied()
         .find(|&p| p != c.plot && p != theater && w.state().board().is_passable_land(p))
         .unwrap();
-    d.kind = i.government_plaza;
+    d.kind = DistrictKind::Government;
     w.insert_district(d);
     economy::create_building(&mut w, city, gallery);
-    let apostle = spawn_unit(&mut w, CHINA, i.apostle, d.plot, None);
+    let apostle = spawn_unit(&mut w, CHINA, UnitKind::Apostle, d.plot, None);
     works::relic(
         &mut w,
         CHINA,
@@ -336,7 +337,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
 
 #[test]
 fn artifact_theme_compares_work_definitions_even_without_distinct_site_records() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();

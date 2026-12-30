@@ -159,14 +159,14 @@ mod tests {
     }
     #[test]
     fn coastal_generation_is_deterministic_and_groups_the_highest_scoring_45_percent() {
-        let (r, ids) = c6_rules::stock_rules();
+        let r = c6_rules::stock_rules();
         for profile in [MapProfile::DuelPangaea, MapProfile::StandardContinents] {
             let cfg = MatchConfig {
                 profile,
                 ..Default::default()
             };
-            let state = generate_game(r, ids, cfg);
-            let second = generate_game(r, ids, cfg);
+            let state = generate_game(r, cfg);
+            let second = generate_game(r, cfg);
             assert_eq!(state.board(), second.board());
             assert_eq!(state.climate(), second.climate());
             assert!(!state.climate().melting_ice.is_empty());

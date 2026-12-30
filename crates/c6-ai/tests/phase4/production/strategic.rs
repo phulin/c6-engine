@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::{ResourceKind, TechKind, UnitKind};
 use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
 
 #[test]
 fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purchase() {
-    let (r, ids) = stock_rules();
-    let item = Train(ids.swordsman);
+    let r = stock_rules();
+    let item = Train(UnitKind::Swordsman);
     for established in [false, true] {
         let (sim, (city, other, warrior)) = iron(4);
         let mut state = sim.snapshot();
@@ -42,39 +43,39 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
             continue;
         }
         set(&mut sim, city, item);
-        assert_eq!(balance(&sim, ids.iron), (4, 0));
+        assert_eq!(balance(&sim, ResourceKind::Iron), (4, 0));
         let mut training = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
         credit(&mut training, city, 1);
-        assert_eq!(balance(&training, ids.iron), (0, 0));
+        assert_eq!(balance(&training, ResourceKind::Iron), (0, 0));
         sim.execute(
             A,
             Command::City(CityOrder::CancelProduction { city, index: 0 }),
         )
         .unwrap();
-        assert_eq!(balance(&sim, ids.iron), (4, 4));
+        assert_eq!(balance(&sim, ResourceKind::Iron), (4, 4));
         sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
             .unwrap();
-        assert_eq!(balance(&sim, ids.iron), (0, 0));
+        assert_eq!(balance(&sim, ResourceKind::Iron), (0, 0));
     }
 }
 
 #[test]
 fn healing_requires_one_unreserved_resource_even_without_upkeep() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (stock, hp) in [(20, 50), (21, 65)] {
         let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 17);
-            let unit = spawn(w, A, ids.swordsman, 3);
+            let unit = spawn(w, A, UnitKind::Swordsman, 3);
             w.edit_unit(unit, |u| u.hp = 50);
             let mut p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            p.insert_tech(ids.iron_working);
-            p.strategic_stock_mut()[ids.iron.index()] = stock;
+            p.insert_tech(TechKind::IronWorking);
+            p.strategic_stock_mut()[ResourceKind::Iron.index()] = stock;
             (city, unit)
         });
-        set(&mut sim, city, Train(ids.swordsman));
+        set(&mut sim, city, Train(UnitKind::Swordsman));
         sim.execute(A, Command::EndTurn).unwrap();
         crate::finish_recovery_round(&mut sim);
         assert_eq!(sim.state().units().get(unit).unwrap().hp, hp);
@@ -83,7 +84,7 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
 
 #[test]
 fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, gold, iron) in [
         (None, 2500, 5),
         (Some("professional_army"), 1000, 5),
@@ -98,14 +99,14 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 }
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                let unit = spawn(w, C, ids.warrior, 3);
-                let own = spawn(w, A, ids.warrior, 1);
-                let line = spawn(w, C, r.unit(ids.musketman).upgrade_to.unwrap(), 2);
+                let unit = spawn(w, C, UnitKind::Warrior, 3);
+                let own = spawn(w, A, UnitKind::Warrior, 1);
+                let line = spawn(w, C, r.unit(UnitKind::Musketman).upgrade_to.unwrap(), 2);
                 let mut p = w.player_mut(A).unwrap();
                 p.set_gold(100_000);
-                p.insert_tech(r.unit(ids.infantry).prereq_tech.unwrap());
-                p.insert_tech(ids.iron_working);
-                p.strategic_stock_mut()[ids.iron.index()] = 20;
+                p.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
+                p.insert_tech(TechKind::IronWorking);
+                p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
                 p.set_leader(Some(c6_rules::Leader::Matthias));
                 if let Some(key) = key {
                     p.active_policies_mut()
@@ -140,24 +141,23 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         let before = sim.state().players().get(A).unwrap().gold;
         let quote = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
         assert_eq!(quote.gold_cost_hundredths, gold);
-        assert_eq!(quote.resource, Some((ids.iron, iron)));
+        assert_eq!(quote.resource, Some((ResourceKind::Iron, iron)));
         let local = economy::actions::prepare_upgrade(r, sim.state(), A, own).unwrap();
         assert_eq!(
             local.resource,
-            Some((ids.iron, if iron == 5 { 20 } else { 10 }))
+            Some((ResourceKind::Iron, if iron == 5 { 20 } else { 10 }))
         );
         sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
             .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().gold, before - gold);
-        assert_eq!(balance(&sim, ids.iron), (20 - iron, 20 - iron));
+        assert_eq!(balance(&sim, ResourceKind::Iron), (20 - iron, 20 - iron));
         assert!(!sim.state().diplomacy().is_levied(unit));
         let replacement = *sim.state().players().get(A).unwrap().units.last().unwrap();
         assert!(sim.state().diplomacy().is_levied(replacement));
         // Upgrade initializes an ordinary unit before restoring its levy.
-        assert!(
-            sim.state()
-                .history()
-                .contains(&(A, c6_sim::state::MomentKey::StrategicUnit(ids.iron)))
-        );
+        assert!(sim.state().history().contains(&(
+            A,
+            c6_sim::state::MomentKey::StrategicUnit(ResourceKind::Iron)
+        )));
     }
 }

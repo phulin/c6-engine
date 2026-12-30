@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn human(w: &mut WorldMut<'_>) {
     w.player_mut(A)
@@ -40,12 +41,11 @@ fn exploration_region_history_follows_city_radius_chokes_and_ownership_even_afte
 
 #[test]
 fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 22);
-        spawn(w, A, ids.warrior, 11)
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 22);
+        spawn(w, A, UnitKind::Warrior, 11)
     });
     assert!(view(&sim).can_automate_explore(unit));
     assert!(
@@ -82,24 +82,32 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
 
 #[test]
 fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_promotions() {
-    let ids = stock_rules().1;
     for case in 0..6 {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             if case != 0 {
                 human(w);
             }
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 22);
-            let id = spawn(w, A, if case == 1 { ids.builder } else { ids.warrior }, 10);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 22);
+            let id = spawn(
+                w,
+                A,
+                if case == 1 {
+                    UnitKind::Builder
+                } else {
+                    UnitKind::Warrior
+                },
+                10,
+            );
             match case {
                 2 => w.place_village(plot(11)),
                 3 => {
-                    let other = spawn(w, A, ids.builder, 10);
+                    let other = spawn(w, A, UnitKind::Builder, 10);
                     w.link_escort(id, other);
                 }
                 4 => {
                     w.set_war(A, B, true);
-                    spawn(w, B, ids.warrior, 11);
+                    spawn(w, B, UnitKind::Warrior, 11);
                 }
                 5 => w.edit_unit(id, |u| u.xp = u.xp_for_next_level()),
                 _ => {}
@@ -116,17 +124,16 @@ fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_p
 
 #[test]
 fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
-    let ids = stock_rules().1;
     for hostile in [true, false] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             human(w);
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 22);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 22);
             if hostile {
                 w.set_war(A, B, true);
-                spawn(w, B, ids.warrior, 11);
+                spawn(w, B, UnitKind::Warrior, 11);
             }
-            let id = spawn(w, A, ids.scout, 10);
+            let id = spawn(w, A, UnitKind::Scout, 10);
             w.edit_unit(id, |u| {
                 u.standing_order = StandingOrder::AutomateExploration;
                 u.movement = MovementPoints::ZERO;
@@ -144,16 +151,16 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
 
 #[test]
 fn first_move_explores_current_region_before_closer_other_land() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         let mut regions = vec![2; 192];
         regions[plot(10).index()] = 1;
         regions[plot(17).index()] = 1;
         w.set_camp_regions(regions);
-        spawn(w, A, ids.settler, 0);
-        spawn(w, B, ids.settler, 22);
-        let id = spawn(w, A, ids.warrior, 10);
+        spawn(w, A, UnitKind::Settler, 0);
+        spawn(w, B, UnitKind::Settler, 22);
+        let id = spawn(w, A, UnitKind::Warrior, 10);
         for i in 0..192 {
             let tile = PlotId::new(i);
             if tile == plot(4) || tile == plot(17) {
@@ -188,16 +195,15 @@ fn first_productive_road_wins_until_strictly_more_new_tiles_are_found() {
 
 #[test]
 fn known_exploration_regions_refresh_on_activation_and_remain_fixed_midturn() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         let mut regions = vec![1; 192];
         regions[plot(8).index()] = 2;
         regions[plot(14).index()] = 3;
         w.set_camp_regions(regions);
-        spawn(w, A, ids.settler, 0);
-        spawn(w, B, ids.settler, 22);
-        spawn(w, A, ids.warrior, 5)
+        spawn(w, A, UnitKind::Settler, 0);
+        spawn(w, B, UnitKind::Settler, 22);
+        spawn(w, A, UnitKind::Warrior, 5)
     });
     next(&mut sim);
     assert_eq!(sim.state().known_exploration_regions(A), &[1]);
@@ -215,7 +221,7 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
     use c6_sim::state::disasters::{Occurrence, Storm};
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
-        spawn(w, A, stock_rules().1.scout, 4);
+        spawn(w, A, UnitKind::Scout, 4);
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(3 * 24 + 12);
         });

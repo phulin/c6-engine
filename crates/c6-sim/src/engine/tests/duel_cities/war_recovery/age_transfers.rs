@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::{MomentKey::*, Report};
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
+use c6_core::DistrictKind;
 use c6_rules::{Age, Dedication, Dedication::*};
 
 fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
@@ -52,7 +53,7 @@ fn conquest_uses_retained_size_and_preserves_religious_pressure() {
 
 #[test]
 fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_encampments() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -67,14 +68,14 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
     let academy = r
         .buildings
         .iter()
-        .find(|b| b.district == i.encampment && b.completes_district)
+        .find(|b| b.district == DistrictKind::Encampment && b.completes_district)
         .unwrap()
         .kind;
     economy::complete_item(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.encampment,
+            kind: DistrictKind::Encampment,
             plot,
         },
     );
@@ -93,12 +94,12 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         assert!(
             w.state()
                 .history()
-                .contains(&(ROME, FullDistrict(i.encampment)))
+                .contains(&(ROME, FullDistrict(DistrictKind::Encampment)))
         );
         assert!(
             !w.state()
                 .history()
-                .contains(&(CHINA, FullDistrict(i.encampment)))
+                .contains(&(CHINA, FullDistrict(DistrictKind::Encampment)))
         );
         assert!(w.state().history().contains(&(CHINA, CitySize(20))));
         assert!(!w.state().history().contains(&(CHINA, CitySize(15))));
@@ -118,7 +119,6 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
 
 #[test]
 fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_heroic() {
-    let (_, i) = stock_rules();
     for d in [FreeInquiry, PenBrushAndVoice] {
         let mut s = duel();
         let mut context = crate::SimRuntime::setup();
@@ -143,7 +143,7 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
                 .cities()
                 .get(second)
                 .unwrap()
-                .has_building(i.palace)
+                .has_building(c6_core::BuildingKind::Palace)
         );
         assert_eq!(points(&context, ROME), [(1, Some(d))]);
         let mut w = s.world_mut(&mut context);
@@ -165,7 +165,7 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
 
 #[test]
 fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -234,7 +234,6 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
 fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_founder() {
     use crate::state::{CityFaith, Religion};
     use c6_core::{BeliefId, ReligionId};
-    let (_, i) = stock_rules();
     let (sim, city) = declare();
     for initiated in [false, true] {
         let mut s = sim.snapshot();
@@ -244,8 +243,8 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
             id: ReligionId::NONE,
             founder: ROME,
             holy_city: capital(w.state(), ROME),
-            founder_belief: i.belief_tithe,
-            follower_belief: i.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
@@ -254,7 +253,7 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
             founder: CHINA,
             holy_city: city,
             founder_belief: BeliefId::NONE,
-            follower_belief: i.belief_choral_music,
+            follower_belief: BeliefId::ChoralMusic,
             worship: None,
             enhancer: None,
         });

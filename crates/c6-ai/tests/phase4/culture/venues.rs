@@ -1,11 +1,11 @@
 use super::*;
+use c6_core::{BuildingKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::{Age, Dedication, Era, Feature, WorkKind};
 use c6_sim::progression::{culture::settle_tourism, parks};
 use c6_sim::state::works::{Park, Venue, Work};
 
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -14,7 +14,6 @@ fn building(key: &str) -> c6_core::BuildingKind {
 }
 fn civic(key: &str) -> c6_core::CivicKind {
     stock_rules()
-        .0
         .civics
         .iter()
         .find(|b| b.key == key)
@@ -22,12 +21,11 @@ fn civic(key: &str) -> c6_core::CivicKind {
         .kind
 }
 fn income(w: &WorldMut<'_>) -> i32 {
-    player_tourism_per_turn(stock_rules().0, w.state(), A)
+    player_tourism_per_turn(stock_rules(), w.state(), A)
 }
 
 #[test]
 fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let city = found(w, A, 3);
         let remote = found(w, A, 9);
@@ -42,11 +40,11 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         let studio = building("film_studio");
         let mall = building("shopping_mall");
         w.add_city_building(city, studio);
-        w.add_city_building(city, i.amphitheater);
+        w.add_city_building(city, BuildingKind::Amphitheater);
         w.add_city_building(remote, mall);
         for (kind, venue) in [
-            (WorkKind::Writing, i.amphitheater),
-            (WorkKind::Relic, i.palace),
+            (WorkKind::Writing, BuildingKind::Amphitheater),
+            (WorkKind::Relic, BuildingKind::Palace),
         ] {
             w.edit_works(city, |v| {
                 v.push(Work {
@@ -65,15 +63,15 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
             });
         }
         assert_eq!(income(w), 14);
-        w.player_mut(A).unwrap().insert_tech(i.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         assert_eq!(income(w), 16);
-        w.player_mut(A).unwrap().insert_tech(i.computers);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Computers);
         assert_eq!(income(w), 20);
         w.player_mut(A)
             .unwrap()
             .insert_civic(civic("environmentalism"));
         assert_eq!(income(w), 24);
-        w.pillage_building(city, i.amphitheater);
+        w.pillage_building(city, BuildingKind::Amphitheater);
         assert_eq!(income(w), 24, "displayed works survive pillage");
         let flows = |w: &WorldMut<'_>| {
             [B, C].map(|id| w.state().players().get(A).unwrap().cumulative_tourism[id.index()])
@@ -91,7 +89,7 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
 
 #[test]
 fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let wall = building("tsikhe");
@@ -117,7 +115,7 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
 
 #[test]
 fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_features() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 4);
         let p = plot(5);
@@ -138,9 +136,9 @@ fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_fea
         );
         assert_eq!(output(w, plot(3)), ice);
         assert_eq!(income(w), 0);
-        w.player_mut(A).unwrap().insert_tech(i.flight);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
         assert_eq!(income(w), 2);
-        w.set_improvement(p, i.plantation);
+        w.set_improvement(p, ImprovementKind::Plantation);
         assert_eq!(
             income(w),
             3,
@@ -153,7 +151,7 @@ fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_fea
 
 #[test]
 fn signed_resort_output_cannot_reduce_a_different_citys_foreign_visitors() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let resort = r
         .improvements
         .iter()
@@ -220,8 +218,8 @@ fn transferred_park_preserves_founder_dedication_and_sums_signed_appeal_before_s
 
 #[test]
 fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bonuses() {
-    let (r, i) = stock_rules();
-    let ski = i.ski_resort;
+    let r = stock_rules();
+    let ski = ImprovementKind::SkiResort;
     assert!(r.improvement(ski).disaster_resistant);
     for case in [
         "early", "engineer", "water", "distant", "foreign", "adjacent", "volcano", "valid",
@@ -257,9 +255,9 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
                 w.set_feature(p, Feature::Volcano);
             }
             let kind = if case == "engineer" {
-                i.military_engineer
+                UnitKind::MilitaryEngineer
             } else {
-                i.builder
+                UnitKind::Builder
             };
             let builder = spawn(w, A, kind, if case == "distant" { 6 } else { 5 });
             (city, builder)

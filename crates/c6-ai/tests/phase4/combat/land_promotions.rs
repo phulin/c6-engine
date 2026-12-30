@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{DistrictKind, UnitKind};
 use c6_sim::combat::{self, CombatTarget, strikes::Site};
 use c6_sim::movement;
 
 pub(super) fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
     let k = stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == key)
@@ -25,7 +25,7 @@ pub(super) fn strength(
     let from = s.units().get(unit).unwrap().plot;
     let to = s.units().get(other).unwrap().plot;
     combat::evaluate_unit_strength(
-        c6_sim::World::from_parts(stock_rules().0, s, &SimRuntime::rebuild(s)),
+        c6_sim::World::from_parts(stock_rules(), s, &SimRuntime::rebuild(s)),
         unit,
         attack,
         mode,
@@ -38,7 +38,7 @@ pub(super) fn strength(
 #[test]
 fn matchup_filters_use_promotion_class_and_require_the_correct_combat_role() {
     use AttackMode::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let monk = r
         .units
         .iter()
@@ -46,21 +46,98 @@ fn matchup_filters_use_promotion_class_and_require_the_correct_combat_role() {
         .unwrap()
         .kind;
     for (own, other, promotion, mode, offense, defense) in [
-        (i.warrior, i.spearman, "battlecry", Melee, 7, 0),
-        (i.warrior, monk, "battlecry", Melee, 0, 0),
-        (i.spearman, i.warrior, "thrust", Melee, 5, 5),
-        (i.spearman, i.warrior, "schiltron", Melee, 0, 10),
-        (i.spearman, i.knight, "schiltron", Melee, 0, 0),
-        (i.knight, i.spearman, "reactive_armor", Melee, 0, 7),
-        (i.knight, i.horseman, "reactive_armor", Melee, 0, 0),
-        (i.knight, i.knight, "reactive_armor", Melee, 0, 7),
-        (i.horseman, i.catapult, "spiking_the_guns", Melee, 7, 0),
-        (i.horseman, i.archer, "coursers", Melee, 5, 0),
-        (i.knight, i.archer, "barding", Ranged, 0, 7),
-        (i.knight, i.catapult, "barding", Bombard, 0, 0),
-        (i.catapult, i.warrior, "grape_shot", Bombard, 7, 7),
-        (i.catapult, i.warrior, "shrapnel", Bombard, 10, 10),
-        (i.knight, i.warrior, "rout", Melee, 5, 0),
+        (
+            UnitKind::Warrior,
+            UnitKind::Spearman,
+            "battlecry",
+            Melee,
+            7,
+            0,
+        ),
+        (UnitKind::Warrior, monk, "battlecry", Melee, 0, 0),
+        (UnitKind::Spearman, UnitKind::Warrior, "thrust", Melee, 5, 5),
+        (
+            UnitKind::Spearman,
+            UnitKind::Warrior,
+            "schiltron",
+            Melee,
+            0,
+            10,
+        ),
+        (
+            UnitKind::Spearman,
+            UnitKind::Knight,
+            "schiltron",
+            Melee,
+            0,
+            0,
+        ),
+        (
+            UnitKind::Knight,
+            UnitKind::Spearman,
+            "reactive_armor",
+            Melee,
+            0,
+            7,
+        ),
+        (
+            UnitKind::Knight,
+            UnitKind::Horseman,
+            "reactive_armor",
+            Melee,
+            0,
+            0,
+        ),
+        (
+            UnitKind::Knight,
+            UnitKind::Knight,
+            "reactive_armor",
+            Melee,
+            0,
+            7,
+        ),
+        (
+            UnitKind::Horseman,
+            UnitKind::Catapult,
+            "spiking_the_guns",
+            Melee,
+            7,
+            0,
+        ),
+        (
+            UnitKind::Horseman,
+            UnitKind::Archer,
+            "coursers",
+            Melee,
+            5,
+            0,
+        ),
+        (UnitKind::Knight, UnitKind::Archer, "barding", Ranged, 0, 7),
+        (
+            UnitKind::Knight,
+            UnitKind::Catapult,
+            "barding",
+            Bombard,
+            0,
+            0,
+        ),
+        (
+            UnitKind::Catapult,
+            UnitKind::Warrior,
+            "grape_shot",
+            Bombard,
+            7,
+            7,
+        ),
+        (
+            UnitKind::Catapult,
+            UnitKind::Warrior,
+            "shrapnel",
+            Bombard,
+            10,
+            10,
+        ),
+        (UnitKind::Knight, UnitKind::Warrior, "rout", Melee, 5, 0),
     ] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let u = spawn(w, A, own, 4);
@@ -77,7 +154,6 @@ fn matchup_filters_use_promotion_class_and_require_the_correct_combat_role() {
 
 #[test]
 fn emplacement_has_no_district_subject_for_either_type_of_strike() {
-    let i = stock_rules().1;
     let scores = |promoted| {
         let (sim, (city, unit, target)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -88,11 +164,11 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
             });
-            let target = spawn(w, B, i.archer, 5);
+            let target = spawn(w, B, UnitKind::Archer, 5);
             if promoted {
                 learn(w, target, "emplacement");
             }
-            (city, spawn(w, A, i.archer, 4), target)
+            (city, spawn(w, A, UnitKind::Archer, 4), target)
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let city = view.forecast_strike(Site::City(city), target).unwrap();
@@ -107,12 +183,12 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
 }
 #[test]
 fn urban_and_garrison_bonuses_use_separate_attacker_and_defender_sites() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 7);
         let site = super::ground::fort(w, city);
-        let attacker = spawn(w, A, i.warrior, 5);
-        let defender = spawn(w, B, i.archer, 6);
+        let attacker = spawn(w, A, UnitKind::Warrior, 5);
+        let defender = spawn(w, B, UnitKind::Archer, 6);
         let scores = |w: &WorldMut<'_>| {
             [
                 strength(w, attacker, defender, true, AttackMode::Melee),
@@ -125,25 +201,25 @@ fn urban_and_garrison_bonuses_use_separate_attacker_and_defender_sites() {
         assert_eq!(scores(w), [a + 10, d + 10]);
         w.edit_district(site, |x| x.pillaged = true);
         assert_eq!(scores(w), [a, d]);
-        w.set_improvement(plot(5), i.fort);
+        w.set_improvement(plot(5), c6_core::ImprovementKind::Fort);
         assert_eq!(scores(w), [a, d + 10]);
         w.set_improvement_pillaged(plot(5), true);
         assert_eq!(scores(w), [a, d]);
         w.edit_district(site, |x| {
             x.pillaged = false;
-            x.kind = i.campus;
+            x.kind = DistrictKind::Campus;
         });
-        assert!(!r.district(i.campus).defensible);
+        assert!(!r.district(DistrictKind::Campus).defensible);
         assert_eq!(scores(w), [a + 10, d + 10]);
     });
 }
 #[test]
 fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 7);
         let site = super::ground::fort(w, city);
-        let unit = spawn(w, A, i.archer, 5);
+        let unit = spawn(w, A, UnitKind::Archer, 5);
         let scores = |w: &WorldMut<'_>| {
             combat::evaluate_unit_strength(
                 c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
@@ -166,7 +242,7 @@ fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
 }
 #[test]
 fn adjacent_hold_the_line_uses_cavalry_tags_and_excludes_anti_cavalry_recipients() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let keshig = r
         .units
         .iter()
@@ -174,8 +250,8 @@ fn adjacent_hold_the_line_uses_cavalry_tags_and_excludes_anti_cavalry_recipients
         .unwrap()
         .kind;
     scenario(&[PlayerKind::Major; 2], |w| {
-        let recipient = spawn(w, A, i.warrior, 4);
-        let source = spawn(w, A, i.spearman, 3);
+        let recipient = spawn(w, A, UnitKind::Warrior, 4);
+        let source = spawn(w, A, UnitKind::Spearman, 3);
         let enemy = spawn(w, B, keshig, 5);
         let scores = |w: &WorldMut<'_>| strength(w, recipient, enemy, false, AttackMode::Ranged);
         let a = scores(w);
@@ -183,24 +259,24 @@ fn adjacent_hold_the_line_uses_cavalry_tags_and_excludes_anti_cavalry_recipients
         assert_eq!(scores(w), a + 10);
         w.move_unit(source, plot(2));
         assert_eq!(scores(w), a);
-        w.edit_unit(recipient, |u| u.kind = i.spearman);
+        w.edit_unit(recipient, |u| u.kind = UnitKind::Spearman);
         let d = scores(w);
-        assert_eq!(d, r.unit(i.spearman).melee as i32 + 10);
+        assert_eq!(d, r.unit(UnitKind::Spearman).melee as i32 + 10);
         w.move_unit(source, plot(3));
         assert_eq!(scores(w), d);
-        w.edit_unit(enemy, |u| u.kind = i.archer);
+        w.edit_unit(enemy, |u| u.kind = UnitKind::Archer);
         assert_eq!(scores(w), d - 10);
     });
 }
 #[test]
 fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        let a = spawn(w, A, i.horseman, 4);
-        let b = spawn(w, B, i.spearman, 5);
-        let flank = spawn(w, A, i.warrior, 8);
+        let a = spawn(w, A, UnitKind::Horseman, 4);
+        let b = spawn(w, B, UnitKind::Spearman, 5);
+        let flank = spawn(w, A, UnitKind::Warrior, 8);
         w.move_unit(flank, PlotId::new(4 * 24 + 5));
-        spawn(w, B, i.warrior, 6);
+        spawn(w, B, UnitKind::Warrior, 6);
         let scores = |w: &WorldMut<'_>| {
             [
                 strength(w, a, b, true, AttackMode::Melee),
@@ -223,10 +299,10 @@ fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
 }
 #[test]
 fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for shore in [true, false] {
         scenario(&[PlayerKind::Major; 2], |w| {
-            let unit = spawn(w, A, i.warrior, 4);
+            let unit = spawn(w, A, UnitKind::Warrior, 4);
             if shore {
                 w.set_terrain(plot(4), Terrain::Coast, false);
                 w.edit_unit(unit, |u| u.embarked = true);
@@ -249,7 +325,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             assert_eq!(cost(w), MovementPoints::from_whole(3));
             learn(w, unit, "amphibious");
             assert_eq!(cost(w), MovementPoints::ONE);
-            let enemy = spawn(w, B, i.warrior, 5);
+            let enemy = spawn(w, B, UnitKind::Warrior, 5);
             let scores = |w: &WorldMut<'_>| {
                 [
                     strength(w, unit, enemy, true, AttackMode::Melee),
@@ -264,17 +340,16 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
 }
 #[test]
 fn forward_observers_can_use_another_units_vision_across_a_mountain() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 15);
         w.set_war(A, B, true);
-        let u = spawn(w, A, i.catapult, 5);
+        let u = spawn(w, A, UnitKind::Catapult, 5);
         learn(w, u, "forward_observers");
         w.set_terrain(plot(6), Terrain::Mountain, false);
-        spawn(w, B, i.warrior, 7);
-        spawn(w, B, i.warrior, 8);
-        spawn(w, A, i.scout, 9);
+        spawn(w, B, UnitKind::Warrior, 7);
+        spawn(w, B, UnitKind::Warrior, 8);
+        spawn(w, A, UnitKind::Scout, 9);
         u
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

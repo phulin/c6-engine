@@ -1,3 +1,4 @@
+use c6_core::{BuildingKind, UnitKind};
 mod amenities;
 use super::{
     super::wetlands::{found, read},
@@ -15,7 +16,7 @@ fn minor(w: &mut WorldMut<'_>, kind: CityState) -> PlayerId {
 }
 
 fn district(w: &mut WorldMut<'_>, city: CityId, key: &str, q: u32) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
     let plot = PlotId::new(q);
     w.transfer_territory(city, plot);
@@ -23,13 +24,12 @@ fn district(w: &mut WorldMut<'_>, city: CityId, key: &str, q: u32) {
 }
 
 fn amenities(w: &mut WorldMut<'_>, city: CityId, target: i16) {
-    let net = economy::city_net_amenities(stock_rules().0, w.state(), city);
+    let net = economy::city_net_amenities(stock_rules(), w.state(), city);
     w.edit_city(city, |c| c.luxury_amenities += target - net as i16);
 }
 
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -39,7 +39,7 @@ fn building(key: &str) -> c6_core::BuildingKind {
 
 #[test]
 fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -97,7 +97,7 @@ fn gotm_222_consulate_grants_on_transfer() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -204,7 +204,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
         .find(|c| c["plot"] == 1510)
         .unwrap();
     let history = report(&pair, record);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -223,7 +223,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     assert_eq!(route["plot"], 1510);
     assert_eq!(path[0], PlotId::new(2026));
     assert_eq!(path[7], PlotId::new(1510));
-    let trader = crate::world::spawn_unit(&mut w, a, i.trader, path[7], None);
+    let trader = crate::world::spawn_unit(&mut w, a, UnitKind::Trader, path[7], None);
     w.add_trade_route(crate::state::TradeRoute {
         owner: a,
         origin,
@@ -296,7 +296,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
         assert_eq!(history["BuildingsConstructed"][turn], count);
         assert_eq!(history["Population"][turn], 18);
         if count == 16 {
-            economy::create_building(&mut w, city, i.research_lab);
+            economy::create_building(&mut w, city, BuildingKind::ResearchLab);
             economy::power::settle(&mut w, a);
             assert_eq!(
                 p["power"]["1510"]["loads"],
@@ -317,7 +317,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     // The returned governor is assigned but not yet established. This
     // restores the personal eight points while the Chamber still costs two.
     economy::create_building(&mut w, origin, building("gov_tall"));
-    economy::create_building(&mut w, city, i.monument);
+    economy::create_building(&mut w, city, BuildingKind::Monument);
     w.player_mut(a).unwrap().set_governor_titles(1);
     crate::diplomacy::loyalty::apply_assign_governor(&mut w, a, Pingala, city);
     w.advance_governors(a);
@@ -337,7 +337,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
 
 #[test]
 fn last_envoy_loss_preserves_the_consulate_debit() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -367,7 +367,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let saved = &ratings["production"]["science"]["2322"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -408,7 +408,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
         district(&mut w, id, key, q);
     }
     w.retire_person(a, Legacy::Universities);
-    for k in [i.library, i.university] {
+    for k in [BuildingKind::Library, BuildingKind::University] {
         economy::create_building(&mut w, city, k);
     }
     let card = r
@@ -513,12 +513,12 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     amenities(&mut w, city, 1);
     // The account records accumulated progress, not its start turn.
     assert_eq!(production(w.state()), before[1]);
-    let lab = ProductionItem::Building(i.research_lab);
+    let lab = ProductionItem::Building(BuildingKind::ResearchLab);
     let amount = num(&queue["lab_progress"]) as i32 * 25;
     w.edit_city(city, |c| {
         c.queue.push(crate::state::ProductionOrder {
             item: lab,
-            cost: r.building(i.research_lab).cost * 100,
+            cost: r.building(BuildingKind::ResearchLab).cost * 100,
             progress: amount / 64,
             fraction: (amount % 64) as u8,
         })
@@ -550,7 +550,7 @@ fn gotm_222_consulate_war_and_peace_at_transfer() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -611,7 +611,7 @@ fn gotm_222_production_categories_and_heartbeat() {
     use ProductionItem::*;
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -661,10 +661,10 @@ fn gotm_222_production_categories_and_heartbeat() {
         let schedule = economy::envoys::Schedule::new(r, w.state(), a);
         let c = w.state().cities().get(id).unwrap();
         for (index, item) in [
-            Unit(i.warrior),
-            Building(i.research_lab),
+            Unit(UnitKind::Warrior),
+            Building(BuildingKind::ResearchLab),
             District {
-                kind: i.campus,
+                kind: c6_core::DistrictKind::Campus,
                 plot: PlotId::NONE,
             },
             Project(r.projects[0].kind),
@@ -705,7 +705,14 @@ fn gotm_222_production_categories_and_heartbeat() {
             ctx.city.production = Some(Unit(def.kind));
             ctx.unit.target = Some(def.kind);
             let player = num(&ratings["production"]["unit_q8"][n]) as i32;
-            assert_eq!(player, if def.kind == i.builder { 255 } else { 256 });
+            assert_eq!(
+                player,
+                if def.kind == UnitKind::Builder {
+                    255
+                } else {
+                    256
+                }
+            );
             assert_eq!(
                 256 + crate::modifiers::production_bonus_q8(
                     r,
@@ -738,7 +745,7 @@ fn gotm_222_production_categories_and_heartbeat() {
 
 #[test]
 fn heartbeat_stacks_with_skyscrapers_before_brussels() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -781,7 +788,7 @@ fn heartbeat_stacks_with_skyscrapers_before_brussels() {
 #[test]
 fn to_arms_expiry_delays_training_until_the_next_credit() {
     use crate::progression::ages;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -797,7 +804,7 @@ fn to_arms_expiry_delays_training_until_the_next_credit() {
             p.dedications.insert(Dedication::ToArms as usize);
         });
     }
-    let item = ProductionItem::Unit(i.warrior);
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     let turns = |s: &GameState, city| {
         economy::production_turns_q8(r, s, s.cities().get(city).unwrap(), item, 40 * 256, 0)
     };

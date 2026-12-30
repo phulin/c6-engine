@@ -1,9 +1,10 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind, WonderKind};
 use c6_rules::{CityState, Leader, great_people::actions::Legacy};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     *w.player_mut(A).unwrap().active_policies_mut() = keys
         .iter()
         .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
@@ -12,7 +13,7 @@ fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
 
 #[test]
 fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let maize = r.resources.iter().find(|v| v.key == "maize").unwrap().kind;
     scenario(&[Major, Major], |w| {
         let center = plot(4);
@@ -28,31 +29,43 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
             (200, 100, 200)
         );
         let baseline = food(w);
-        assert!(economy::can_produce(r, w.state(), home, Building(i.water_mill)).is_err());
-        w.player_mut(A).unwrap().insert_tech(i.wheel);
-        economy::can_produce(r, w.state(), home, Building(i.water_mill)).unwrap();
-        complete(w, home, Building(i.water_mill));
+        assert!(
+            economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).is_err()
+        );
+        w.player_mut(A).unwrap().insert_tech(TechKind::Wheel);
+        economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).unwrap();
+        complete(w, home, Building(BuildingKind::WaterMill));
         assert_eq!(tile(w).food, 300);
         assert_eq!(food(w), baseline + 200);
-        w.pillage_building(home, i.water_mill);
+        w.pillage_building(home, BuildingKind::WaterMill);
         assert_eq!(food(w), baseline);
-        complete(w, home, RepairBuilding(i.water_mill));
+        complete(w, home, RepairBuilding(BuildingKind::WaterMill));
         assert_eq!(food(w), baseline + 200);
     });
 }
 
 #[test]
 fn doubled_adjacency_cannot_unlock_a_building_policy() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (kind, building, adjacency, policy) in [
-        (i.campus, i.library, "natural_philosophy", "rationalism"),
         (
-            i.theater_square,
-            i.amphitheater,
+            DistrictKind::Campus,
+            BuildingKind::Library,
+            "natural_philosophy",
+            "rationalism",
+        ),
+        (
+            DistrictKind::TheaterSquare,
+            BuildingKind::Amphitheater,
             "aesthetics",
             "grand_opera",
         ),
-        (i.commercial_hub, i.market, "town_charters", "free_market"),
+        (
+            DistrictKind::CommercialHub,
+            BuildingKind::Market,
+            "town_charters",
+            "free_market",
+        ),
     ] {
         let (sim, city) = scenario(&[Major, Major], |w| {
             w.player_mut(A)
@@ -91,11 +104,11 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
             let mut vacant = around.into_iter().filter(|&p| p != plot(4));
             let a = vacant.next().unwrap();
             let b = vacant.next().unwrap();
-            if kind == i.campus {
+            if kind == DistrictKind::Campus {
                 w.set_terrain(a, Terrain::Mountain, false);
                 w.set_terrain(b, Terrain::Mountain, false);
-            } else if kind == i.theater_square {
-                w.complete_wonder(i.oracle, city, a);
+            } else if kind == DistrictKind::TheaterSquare {
+                w.complete_wonder(WonderKind::Oracle, city, a);
             } else {
                 w.set_river(site, Direction::East);
             }
@@ -118,7 +131,7 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
 
 #[test]
 fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (population, supplied) in [(14, 0), (15, 3)] {
         let (sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = found(w, A, 4);
@@ -133,7 +146,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
                 w,
                 city,
                 District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: site,
                 },
             );
@@ -156,7 +169,11 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             cards(w, &["rationalism"]);
             let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
             let base = science(w);
-            for k in [i.library, i.university, i.research_lab] {
+            for k in [
+                BuildingKind::Library,
+                BuildingKind::University,
+                BuildingKind::ResearchLab,
+            ] {
                 w.add_city_building(city, k);
             }
             // Library 2+1, University 4+2, Lab 3+4 (+5 with power).
@@ -167,18 +184,22 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
                 2100 * 2 + 600
             };
             assert_eq!(science(w) - base, expected);
-            w.pillage_building(city, i.library);
+            w.pillage_building(city, BuildingKind::Library);
             assert_eq!(
                 science(w) - base,
                 expected - if population == 15 { 700 } else { 550 }
             );
-            complete(w, city, RepairBuilding(i.library));
+            complete(w, city, RepairBuilding(BuildingKind::Library));
             assert_eq!(science(w) - base, expected);
             city
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let previews = [i.library, i.university, i.research_lab]
-            .map(|k| view.building_output(city, k).unwrap().science);
+        let previews = [
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::ResearchLab,
+        ]
+        .map(|k| view.building_output(city, k).unwrap().science);
         assert_eq!(
             previews,
             if supplied == 0 {
@@ -190,7 +211,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
         assert_eq!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
-                .building_output(city, i.library),
+                .building_output(city, BuildingKind::Library),
             None
         );
     }
@@ -198,7 +219,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
 
 #[test]
 fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacency() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[Major, Major, Minor], |w| {
         let city = found(w, A, 4);
         found(w, B, 17);
@@ -212,26 +233,26 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
             w,
             city,
             District {
-                kind: i.theater_square,
+                kind: DistrictKind::TheaterSquare,
                 plot: site,
             },
         );
         let adj = w.state().board().geometry().neighbors_raw(site);
         let mut nearby = adj.into_iter().filter(|&p| p != plot(4));
-        w.complete_wonder(i.oracle, city, nearby.next().unwrap());
-        w.complete_wonder(i.pyramids, city, nearby.next().unwrap());
+        w.complete_wonder(WonderKind::Oracle, city, nearby.next().unwrap());
+        w.complete_wonder(WonderKind::Pyramids, city, nearby.next().unwrap());
         cards(w, &["grand_opera"]);
         let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).culture;
         let baseline = culture(w);
-        w.add_city_building(city, i.amphitheater);
+        w.add_city_building(city, BuildingKind::Amphitheater);
         assert_eq!(culture(w) - baseline, 400);
-        w.pillage_building(city, i.amphitheater);
+        w.pillage_building(city, BuildingKind::Amphitheater);
         let id = w.state().board().district(site).unwrap();
         w.edit_district(id, |d| d.pillaged = true);
-        let repair = RepairBuilding(i.amphitheater);
+        let repair = RepairBuilding(BuildingKind::Amphitheater);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(r.building(i.amphitheater).prereq_civic.unwrap());
+            .insert_civic(r.building(BuildingKind::Amphitheater).prereq_civic.unwrap());
         assert!(economy::can_produce(r, w.state(), city, repair).is_err());
         assert_eq!(culture(w), baseline - 400);
         complete(w, city, ProductionItem::RepairDistrict(id));
@@ -243,14 +264,16 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        view.building_output(city, i.amphitheater).unwrap().culture,
+        view.building_output(city, BuildingKind::Amphitheater)
+            .unwrap()
+            .culture,
         400
     );
 }
 
 #[test]
 fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         let p = plot(4);
         let city = found(w, A, 4);
@@ -288,7 +311,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
 
 #[test]
 fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, home) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 3);
         found(w, B, 17);
@@ -304,7 +327,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
             w,
             home,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             },
         );
@@ -315,7 +338,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
             c.population = 15;
             c.luxury_amenities = 6;
             c.queue = vec![c6_sim::state::ProductionOrder {
-                item: Building(i.monument),
+                item: Building(BuildingKind::Monument),
                 cost: 6000,
                 progress: 0,
                 fraction: 0,
@@ -326,22 +349,29 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     // (2 + Hypatia) * 1.5 + Bologna, then Kilwa (+15%) on Q8 ticks.
     assert_eq!(
-        v.building_output(home, i.library).unwrap().science,
+        v.building_output(home, BuildingKind::Library)
+            .unwrap()
+            .science,
         (1408 + 211) * 100 / 256
     );
-    assert_eq!(v.building_output(home, i.factory).unwrap().production, 575);
+    assert_eq!(
+        v.building_output(home, BuildingKind::Factory)
+            .unwrap()
+            .production,
+        575
+    );
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let base = economy::city_yields(r, w.state(), home);
-    w.add_city_building(home, i.factory);
+    w.add_city_building(home, BuildingKind::Factory);
     assert_eq!(
         economy::city_yields(r, w.state(), home).production - base.production,
         575
     );
-    w.edit_city(home, |c| c.queue[0].item = Unit(i.warrior));
+    w.edit_city(home, |c| c.queue[0].item = Unit(UnitKind::Warrior));
     assert_eq!(
-        economy::building_output(r, w.state(), home, i.factory)
+        economy::building_output(r, w.state(), home, BuildingKind::Factory)
             .unwrap()
             .production,
         300
@@ -351,7 +381,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
 #[test]
 fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_damage() {
     use c6_sim::state::income::TICK;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -367,10 +397,10 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
         .units
         .iter()
         .copied()
-        .find(|&id| w.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     let center = w.state().units().get(settler).unwrap().plot;
-    let home = lifecycle::apply_found_city(i, &mut w, B, settler, center, String::new());
+    let home = lifecycle::apply_found_city(&mut w, B, settler, center, String::new());
     let vacant: Vec<_> = w
         .state()
         .cities()
@@ -391,31 +421,36 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
         })
         .collect();
     let mine = vacant[0];
-    w.set_resource(mine, i.coal);
-    w.set_improvement(mine, i.mine);
+    w.set_resource(mine, ResourceKind::Coal);
+    w.set_improvement(mine, c6_core::ImprovementKind::Mine);
     w.player_mut(B)
         .unwrap()
-        .insert_tech(r.resource(i.coal).reveal_tech.unwrap());
-    for (kind, plot) in [(i.campus, vacant[1]), (i.industrial_zone, vacant[2])] {
+        .insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+    for (kind, plot) in [
+        (DistrictKind::Campus, vacant[1]),
+        (DistrictKind::IndustrialZone, vacant[2]),
+    ] {
         complete(&mut w, home, District { kind, plot });
     }
     for k in [
-        i.library,
-        i.university,
-        i.research_lab,
-        i.workshop,
-        i.factory,
-        i.coal_plant,
+        BuildingKind::Library,
+        BuildingKind::University,
+        BuildingKind::ResearchLab,
+        BuildingKind::Workshop,
+        BuildingKind::Factory,
+        BuildingKind::CoalPowerPlant,
     ] {
         w.add_city_building(home, k);
     }
-    w.player_mut(B).unwrap().set_current_tech(Some(i.rocketry));
     w.player_mut(B)
         .unwrap()
-        .set_current_civic(Some(i.c_code_of_laws));
+        .set_current_tech(Some(TechKind::Rocketry));
+    w.player_mut(B)
+        .unwrap()
+        .set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
     w.edit_city(home, |c| {
         c.queue = vec![c6_sim::state::ProductionOrder {
-            item: Unit(i.builder),
+            item: Unit(UnitKind::Builder),
             cost: 5000,
             progress: 0,
             fraction: 0,
@@ -439,34 +474,41 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
             let mut w = state.world_mut(&mut context);
             if turn == 1 {
                 w.set_improvement_pillaged(mine, true);
-                w.pillage_building(home, i.coal_plant);
+                w.pillage_building(home, BuildingKind::CoalPowerPlant);
             } else {
                 w.set_improvement_pillaged(mine, false);
-                complete(&mut w, home, RepairBuilding(i.coal_plant));
+                complete(&mut w, home, RepairBuilding(BuildingKind::CoalPowerPlant));
             }
             sim = resume(&state);
         }
         let v = PlayerView::from_simulator(&sim, B).unwrap();
         let p = v.player();
-        let stock = p.strategic_amount(i.coal);
-        let gain = v.strategic_accumulation()[i.coal.index()];
+        let stock = p.strategic_amount(ResourceKind::Coal);
+        let gain = v.strategic_accumulation()[ResourceKind::Coal.index()];
         assert_eq!(
             gain,
             if turn == 1 {
                 0
             } else {
-                r.resource(i.coal).extraction
+                r.resource(ResourceKind::Coal).extraction
             }
         );
-        let expected = p.tech_progress_precise(i.rocketry.index()) + v.income_q8().science * TICK;
-        let output = v.building_output(home, i.research_lab).unwrap().science;
+        let expected =
+            p.tech_progress_precise(TechKind::Rocketry.index()) + v.income_q8().science * TICK;
+        let output = v
+            .building_output(home, BuildingKind::ResearchLab)
+            .unwrap()
+            .science;
         assert_eq!(output > 500, turn == 1);
         sim.execute(A, Command::EndTurn).unwrap();
         sim = resume(sim.state());
         let p = sim.state().players().get(B).unwrap();
-        assert_eq!(p.tech_progress_precise(i.rocketry.index()), expected);
+        assert_eq!(
+            p.tech_progress_precise(TechKind::Rocketry.index()),
+            expected
+        );
         let spent = if turn == 1 { 0 } else { 2 };
-        assert_eq!(p.strategic_amount(i.coal), stock + gain - spent);
+        assert_eq!(p.strategic_amount(ResourceKind::Coal), stock + gain - spent);
         assert_eq!(
             sim.state().cities().get(home).unwrap().temporary_power(),
             if turn == 1 { 0 } else { 5 }
@@ -477,14 +519,13 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
 #[test]
 fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_closes() {
     use c6_core::Yields;
-    let (_, i) = stock_rules();
     let stock = building("stock_exchange");
     let port = building("seaport");
     let (sim, city) = scenario(&[Major, Major], |w| {
         let city = found(w, A, 4);
         found(w, B, 17);
         w.set_terrain(plot(5), Terrain::Coast, false);
-        for (kind, site) in [(i.harbor, 5), (i.commercial_hub, 3)] {
+        for (kind, site) in [(DistrictKind::Harbor, 5), (DistrictKind::CommercialHub, 3)] {
             complete(
                 w,
                 city,
@@ -494,7 +535,14 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
                 },
             );
         }
-        for k in [i.market, i.bank, stock, i.lighthouse, i.shipyard, port] {
+        for k in [
+            BuildingKind::Market,
+            BuildingKind::Bank,
+            stock,
+            BuildingKind::Lighthouse,
+            BuildingKind::Shipyard,
+            port,
+        ] {
             w.add_city_building(city, k);
         }
         w.edit_city(city, |c| c.power_supplied = 3);
@@ -512,7 +560,9 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
         }
         assert_eq!(v.building_output(city, stock).unwrap().gold, 1100);
         assert_eq!(
-            v.building_output(city, i.shipyard).unwrap().production,
+            v.building_output(city, BuildingKind::Shipyard)
+                .unwrap()
+                .production,
             economy::district_output(
                 sim.rules(),
                 sim.state(),
@@ -535,7 +585,7 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
 fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technologies() {
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::{EvalContext, sum_yields};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, other, unit)) = scenario(&[Major, Major], |w| {
         let other = found(w, A, 2);
         found(w, B, 16);
@@ -553,7 +603,7 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
         }
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (city, other, spawn(w, A, i.warrior, 7))
+        (city, other, spawn(w, A, UnitKind::Warrior, 7))
     });
     let rates = |s: &GameState, owner, city| {
         let y = sum_yields(
@@ -580,7 +630,7 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
 
 #[test]
 fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (old, new)) = scenario(&[Major, Major], |w| {
         let old = found(w, A, 4);
         found(w, B, 19);
@@ -598,17 +648,17 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
         };
         for city in [old, new] {
             w.edit_city(city, |c| c.luxury_amenities = 1);
-            assert_eq!(output(w, city, i.library).science, 100);
-            assert_eq!(output(w, city, i.workshop).culture, 300);
-            assert_eq!(output(w, city, i.factory).production, 200);
+            assert_eq!(output(w, city, BuildingKind::Library).science, 100);
+            assert_eq!(output(w, city, BuildingKind::Workshop).culture, 300);
+            assert_eq!(output(w, city, BuildingKind::Factory).production, 200);
         }
         w.transfer_city(old, B);
-        assert_eq!(output(w, old, i.library).science, 0);
-        assert_eq!(output(w, old, i.university).science, 0);
+        assert_eq!(output(w, old, BuildingKind::Library).science, 0);
+        assert_eq!(output(w, old, BuildingKind::University).science, 0);
         w.transfer_city(old, A);
-        assert_eq!(output(w, old, i.library).science, 0);
-        assert_eq!(output(w, old, i.workshop).culture, 0);
-        assert_eq!(output(w, old, i.factory).production, 0);
+        assert_eq!(output(w, old, BuildingKind::Library).science, 0);
+        assert_eq!(output(w, old, BuildingKind::Workshop).culture, 0);
+        assert_eq!(output(w, old, BuildingKind::Factory).production, 0);
         // A second Mausoleum activation adds one new copy to both cities.
         w.retire_person(A, Legacy::AdditionalWorkshopCulture);
         w.retire_person(A, Legacy::AdditionalFactoryProduction);
@@ -617,12 +667,16 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for (city, n) in [(old, 1), (new, 2)] {
         assert_eq!(
-            view.building_output(city, i.workshop).unwrap().culture,
+            view.building_output(city, BuildingKind::Workshop)
+                .unwrap()
+                .culture,
             300 * n
         );
         assert_eq!(
-            view.building_output(city, i.factory).unwrap().production,
-            r.building(i.factory).yields.production + 200 * n
+            view.building_output(city, BuildingKind::Factory)
+                .unwrap()
+                .production,
+            r.building(BuildingKind::Factory).yields.production + 200 * n
         );
     }
 }

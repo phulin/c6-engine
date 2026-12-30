@@ -1,8 +1,9 @@
 //! Monopolies and Corporations mode. Industry effects belong to the
 //! purchasing city even when the plot is unworked or changes hands.
 use super::*;
+use c6_core::UnitKind;
 
-pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(super) fn install(r: &mut Ruleset) {
     use crate::works::{Collection, Product};
     use IndustryEffect::*;
     use ModifierOp::{Add, AddPercent, AddYields, GreatPersonPoints};
@@ -31,7 +32,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             kind,
             key: format!("create_corporation_product_{}", res.key),
             name: format!("Create {} Product", res.name),
-            district: ids.city_center,
+            district: c6_core::DistrictKind::CityCenter,
             cost: 500,
             progress_target_percent: None,
             activity: None,
@@ -54,7 +55,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     let merchant = &mut r.units[merchant.index()];
     merchant.build_charges = true;
     merchant.charges = 1;
-    r.improvements[industry.kind.index()].exclusive_builder = Some(ids.builder);
+    r.improvements[industry.kind.index()].exclusive_builder = Some(UnitKind::Builder);
     // AdjustCityAllMilitaryUnitsProduction checks prerequisites, never
     // the owner's era (even for a unit with no prerequisite). Support
     // formations qualify. The civilian effect has an explicit list.
@@ -62,7 +63,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         .units
         .iter()
         .map(|unit| {
-            if [ids.builder, ids.settler, ids.trader].contains(&unit.kind) {
+            if [UnitKind::Builder, UnitKind::Settler, UnitKind::Trader].contains(&unit.kind) {
                 Some(Civilian)
             } else if unit.formation != FormationClass::Civilian
                 && unit

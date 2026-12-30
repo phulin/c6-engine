@@ -1,6 +1,7 @@
 //! No staged unlocks, exploration or economic grants. Qin's starting
 //! Warrior heads east, toward Zanzibar. Both majors pursue Foreign Trade.
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
+use c6_core::{CivicKind, UnitKind};
 use c6_core::{PlayerId, Rng};
 use c6_rules::{CityState, Leader};
 use c6_sim::state::{PlayerKind, ProductionItem};
@@ -13,10 +14,9 @@ use c6_view::PlayerView;
 const QIN: PlayerId = PlayerId::new(1);
 
 fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-    let i = v.stock_ids();
     if let Some((settler, _)) = v
         .owned_units()
-        .find(|(id, u)| u.kind == i.settler && v.can_found_city(*id))
+        .find(|(id, u)| u.kind == UnitKind::Settler && v.can_found_city(*id))
     {
         return Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -25,7 +25,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     }
     if v.actor() == QIN {
         if let Some((trader, destination)) = v.owned_units().find_map(|(id, u)| {
-            if u.kind != i.trader {
+            if u.kind != UnitKind::Trader {
                 return None;
             }
             v.legal_trade_destinations(id)
@@ -41,7 +41,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         // with newly trained Warriors to guard the road against plunder.
         if let Some((unit, to)) = v
             .owned_units()
-            .filter(|(_, u)| u.kind == i.warrior && u.plot.index() < 499)
+            .filter(|(_, u)| u.kind == UnitKind::Warrior && u.plot.index() < 499)
             .find_map(|(id, u)| {
                 v.iter_legal_step_moves(id)
                     .find(|p| p.index() == u.plot.index() + 1)
@@ -52,16 +52,18 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         }
     }
     match v.iter_obligations().next() {
-        Some(Obligation::ChooseCivic) if v.available_civics().contains(&i.c_foreign_trade) => {
+        Some(Obligation::ChooseCivic)
+            if v.available_civics().contains(&CivicKind::ForeignTrade) =>
+        {
             Command::Progression(ProgressionOrder::ChooseCivic {
-                civic: i.c_foreign_trade,
+                civic: CivicKind::ForeignTrade,
             })
         }
         Some(Obligation::ChooseProduction(city)) => {
             let item = [
-                ProductionItem::Unit(i.trader),
-                ProductionItem::Building(i.monument),
-                ProductionItem::Unit(i.warrior),
+                ProductionItem::Unit(UnitKind::Trader),
+                ProductionItem::Building(c6_core::BuildingKind::Monument),
+                ProductionItem::Unit(UnitKind::Warrior),
             ]
             .into_iter()
             .find(|&item| v.production_cost(city, item).is_some())

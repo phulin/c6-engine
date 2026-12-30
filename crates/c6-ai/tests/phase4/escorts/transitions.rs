@@ -1,5 +1,6 @@
 //! Formation operations in the README match and controlled placements.
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, cmd: Command) {
@@ -15,10 +16,10 @@ fn replay(sim: &mut Simulator, cmd: Command) {
 
 #[test]
 fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget() {
-    let i = stock_rules().1;
     let (mut sim, p, (left, right)) = duel(|w, p| {
         let mut group = |plot| {
-            let pair = [i.battering_ram, i.warrior].map(|kind| spawn_at(w, A, kind, plot));
+            let pair =
+                [UnitKind::BatteringRam, UnitKind::Warrior].map(|kind| spawn_at(w, A, kind, plot));
             w.link_escort(pair[0], pair[1]);
             for id in pair {
                 w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
@@ -51,14 +52,13 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
 
 #[test]
 fn surviving_unit_retains_last_formation_location_through_death_or_exit() {
-    let i = stock_rules().1;
     for death in [true, false] {
         let (mut sim, (guard, civilian)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            spawn(w, A, i.warrior, 9); // Keep the destination observed after the death.
-            let guard = spawn(w, A, i.warrior, 5);
-            let civilian = spawn(w, A, i.builder, 5);
+            spawn(w, A, UnitKind::Warrior, 9); // Keep the destination observed after the death.
+            let guard = spawn(w, A, UnitKind::Warrior, 5);
+            let civilian = spawn(w, A, UnitKind::Builder, 5);
             w.link_escort(guard, civilian);
             w.move_one(civilian, plot(7));
             if death {
@@ -101,17 +101,16 @@ fn surviving_unit_retains_last_formation_location_through_death_or_exit() {
 
 #[test]
 fn split_target_uses_first_members_placement_and_keeps_its_lock_and_location() {
-    let i = stock_rules().1;
     let (mut sim, (guard, civilian, ram, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        let guard = spawn(w, A, i.warrior, 5);
-        let civilian = spawn(w, A, i.builder, 5);
+        let guard = spawn(w, A, UnitKind::Warrior, 5);
+        let civilian = spawn(w, A, UnitKind::Builder, 5);
         w.edit_unit(guard, |u| u.moved_into_zoc = true);
         w.link_escort(guard, civilian);
         w.move_one(civilian, plot(7));
-        let ram = spawn(w, A, i.battering_ram, 5);
-        let other = spawn(w, A, i.battering_ram, 7);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 5);
+        let other = spawn(w, A, UnitKind::BatteringRam, 7);
         (guard, civilian, ram, other)
     });
     assert!(!view(&sim).can_escort(other, civilian));
@@ -131,17 +130,16 @@ fn split_target_uses_first_members_placement_and_keeps_its_lock_and_location() {
 
 #[test]
 fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
-    let i = stock_rules().1;
     let (mut sim, (first, second, ram, block)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         w.set_war(A, B, true);
-        let first = spawn(w, A, i.warrior, 5);
-        let second = spawn(w, A, i.warrior, 6);
-        let ram = spawn(w, A, i.battering_ram, 5);
+        let first = spawn(w, A, UnitKind::Warrior, 5);
+        let second = spawn(w, A, UnitKind::Warrior, 6);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 5);
         w.link_escort(ram, first);
-        let block = spawn(w, A, i.battering_ram, 6);
-        spawn(w, B, i.warrior, 7);
+        let block = spawn(w, A, UnitKind::BatteringRam, 6);
+        spawn(w, B, UnitKind::Warrior, 7);
         (first, second, ram, block)
     });
     let swap = Command::Movement(MovementOrder::SwapUnits { first, second });
@@ -178,12 +176,11 @@ fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
 
 #[test]
 fn retained_fog_boundary_replans_after_reveal_on_both_sides_of_resume() {
-    let i = stock_rules().1;
     let (mut sim, (guard, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
-        let guard = spawn(w, A, i.warrior, 4);
-        let ram = spawn(w, A, i.battering_ram, 4);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let guard = spawn(w, A, UnitKind::Warrior, 4);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 4);
         w.link_escort(ram, guard);
         (guard, ram)
     });
@@ -224,19 +221,18 @@ fn retained_fog_boundary_replans_after_reveal_on_both_sides_of_resume() {
 
 #[test]
 fn linked_support_and_garrison_keep_their_own_combat_roles() {
-    let (_, i) = stock_rules();
     let (mut sim, p, (guard, ram, defender, city)) = duel(|w, p| {
-        let settler = spawn_at(w, B, i.settler, p.inland);
-        let city = lifecycle::apply_found_city(i, w, B, settler, p.inland, "Chang'an".into());
+        let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
+        let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
         w.edit_city(city, |c| {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
         });
-        let defender = spawn_at(w, B, i.swordsman, p.inland);
-        let worker = spawn_at(w, B, i.builder, p.inland);
+        let defender = spawn_at(w, B, UnitKind::Swordsman, p.inland);
+        let worker = spawn_at(w, B, UnitKind::Builder, p.inland);
         w.link_escort(worker, defender);
-        let guard = spawn_at(w, A, i.warrior, p.beach);
-        let ram = spawn_at(w, A, i.battering_ram, p.beach);
+        let guard = spawn_at(w, A, UnitKind::Warrior, p.beach);
+        let ram = spawn_at(w, A, UnitKind::BatteringRam, p.beach);
         w.link_escort(ram, guard);
         (guard, ram, defender, city)
     });
@@ -266,14 +262,13 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
 
 #[test]
 fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order() {
-    let i = stock_rules().1;
     for pending in [false, true] {
         let (mut sim, (guard, ram, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            let guard = spawn(w, A, i.warrior, 5);
-            let ram = spawn(w, A, i.battering_ram, 5);
-            let builder = spawn(w, A, i.builder, 5);
+            let guard = spawn(w, A, UnitKind::Warrior, 5);
+            let ram = spawn(w, A, UnitKind::BatteringRam, 5);
+            let builder = spawn(w, A, UnitKind::Builder, 5);
             w.link_escort(guard, ram);
             for id in [guard, builder] {
                 if id == guard || pending {
@@ -311,7 +306,6 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
 
 #[test]
 fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
-    let i = stock_rules().1;
     for (charges, split_worker, free_step) in [(1, true, true), (2, true, false), (2, false, true)]
     {
         let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -319,8 +313,8 @@ fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
             found(w, B, 18);
             w.set_terrain(plot(4), Terrain::Grassland, true);
             w.set_feature(plot(4), Feature::Woods);
-            let guard = spawn(w, A, i.warrior, 3);
-            let builder = spawn(w, A, i.builder, 3);
+            let guard = spawn(w, A, UnitKind::Warrior, 3);
+            let builder = spawn(w, A, UnitKind::Builder, 3);
             w.edit_unit(builder, |u| u.charges = charges);
             (guard, builder)
         });
@@ -330,7 +324,7 @@ fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
             &mut sim,
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
-                improvement: i.farm,
+                improvement: ImprovementKind::Farm,
             }),
         );
         let soldier = view(&sim).own_unit(guard).unwrap();
@@ -361,12 +355,12 @@ fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
 #[test]
 fn final_charge_refreshes_survivors_against_their_live_allowance() {
     use c6_sim::state::{PolicyPlacement, PolicyPosition};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        let guard = spawn(w, A, i.warrior, 3);
-        let builder = spawn(w, A, i.builder, 3);
+        let guard = spawn(w, A, UnitKind::Warrior, 3);
+        let builder = spawn(w, A, UnitKind::Builder, 3);
         w.edit_unit(builder, |u| u.charges = 1);
         w.link_escort(guard, builder);
         w.player_mut(A)
@@ -390,7 +384,7 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         &mut sim,
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: i.farm,
+            improvement: ImprovementKind::Farm,
         }),
     );
     let soldier = view(&sim).own_unit(guard).unwrap();
@@ -404,7 +398,7 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
 
 #[test]
 fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for logistics in [false, true] {
         let (mut sim, (guard, settler)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -418,8 +412,8 @@ fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
                     .kind;
                 w.player_mut(A).unwrap().active_policies_mut().push(policy);
             }
-            let guard = spawn(w, A, i.warrior, 9);
-            let settler = spawn(w, A, i.settler, 9);
+            let guard = spawn(w, A, UnitKind::Warrior, 9);
+            let settler = spawn(w, A, UnitKind::Settler, 9);
             w.link_escort(guard, settler);
             (guard, settler)
         });

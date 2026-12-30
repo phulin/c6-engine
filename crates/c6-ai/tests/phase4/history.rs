@@ -18,7 +18,7 @@ fn score(state: &GameState, id: PlayerId) -> u32 {
 
 #[test]
 fn first_research_is_independent_by_tree_and_item_era_even_when_backfilling() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for (era, expected) in [(Ancient, 0), (Future, 4), (Classical, 8), (Medieval, 12)] {
             for id in [A, B] {
@@ -43,7 +43,7 @@ fn first_research_is_independent_by_tree_and_item_era_even_when_backfilling() {
 
 #[test]
 fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -74,7 +74,7 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
 
 #[test]
 fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothing() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 16);
@@ -179,7 +179,7 @@ fn appointment_and_promotion_moments_are_personal_and_only_the_first_full_tree_s
 
 #[test]
 fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_stars() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
@@ -195,9 +195,9 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
             progression::scaled_research_cost(tech.cost, tech.era, Ancient),
         );
         assert_eq!(score(w.state(), A), 3);
-        w.add_city_building(city, ids.amphitheater);
+        w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
         w.change_person_points(A, c6_rules::GreatPersonClass::Writer, 5900);
-        progression::great_people::settle_great_people(ids, w, A);
+        progression::great_people::settle_great_people(w, A);
         assert_eq!(score(w.state(), A), 5);
         for (method, points) in [
             (Recruitment::Faith { percent: 49 }, 2),

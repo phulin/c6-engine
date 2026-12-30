@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::GovernmentKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::WorldMut;
@@ -9,7 +10,7 @@ fn plot(x: u32) -> PlotId {
 }
 
 fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
-    let def = stock_rules().0.unit(kind);
+    let def = stock_rules().unit(kind);
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     w.spawn_unit(Unit {
         id: UnitId::NONE,
@@ -43,7 +44,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
 
 #[test]
 fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         7,
         7,
@@ -68,18 +69,18 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ))
     });
-    lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, plot(6), "Home".into());
+    lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Home".into());
     w.player_mut(me).unwrap().set_trade_capacity(2);
     w.set_war(me, rival, true);
-    spawn(&mut w, me, ids.warrior, 7);
-    let enemy = spawn(&mut w, rival, ids.scout, 8);
-    spawn(&mut w, barb, ids.swordsman, 5);
+    spawn(&mut w, me, UnitKind::Warrior, 7);
+    let enemy = spawn(&mut w, rival, UnitKind::Scout, 8);
+    spawn(&mut w, barb, UnitKind::Swordsman, 5);
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, me).unwrap();
+    let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), me).unwrap();
     let mut memory = Vec::new();
     crate::npc::homeland::observe(&view, &mut memory, true);
     assert!(memory.iter().any(|s| s.unit == enemy));
@@ -92,7 +93,10 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     );
     // Each selected modifier contributes once. The civic preview has no
     // extra per-government copy of the active government rows.
-    for (gov, amount) in [(ids.communism, 10), (ids.corporate_libertarianism, -10)] {
+    for (gov, amount) in [
+        (GovernmentKind::Communism, 10),
+        (GovernmentKind::CorporateLibertarianism, -10),
+    ] {
         let expected = military.city_yields(
             Yields {
                 science: amount,
@@ -166,7 +170,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
 #[test]
 fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
     use c6_rules::Era::{Atomic, Information};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let policy = &r
         .policies
         .iter()
@@ -192,9 +196,9 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    let city = lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, plot(6), "Port".into());
+    let city = lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Port".into());
     let worked = w.state().board().geometry().neighbors_raw(plot(6));
     w.edit_city(city, |c| {
         c.population = 6;
@@ -212,7 +216,7 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         p.insert_tech(tech(unlock));
         p.set_highest_melee_strength(1);
         let rt = SimRuntime::rebuild(w.state());
-        let view = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), ids, me).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), me).unwrap();
         let effects = Effects::new(&view, &[], &contracts, &view.research_and_production().1);
         assert_eq!(effects.policy(policy, 50) > 0, positive, "{era:?} {unlock}");
     }

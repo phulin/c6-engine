@@ -3,6 +3,7 @@
 //! through the simulator. No injected religion, pressure, charges or victory.
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_core::{BeliefId, BuildingKind, DistrictKind, UnitKind};
 use c6_core::{ReligionId, Rng};
 use c6_rules::{GreatPersonClass::Prophet, Leader};
 use c6_sim::state::{Phase, VictoryKind};
@@ -12,7 +13,6 @@ use c6_sim::{
 };
 
 fn start() -> (Simulator, CityId, CityId, CityId) {
-    let (_, ids) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -26,36 +26,29 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
         let settler = *p
             .units
             .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == ids.settler)
+            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         w.player_mut(actor).unwrap().set_faith(300000);
-        lifecycle::apply_found_city(
-            ids,
-            &mut w,
-            actor,
-            settler,
-            PlotId::new(location),
-            name.into(),
-        )
+        lifecycle::apply_found_city(&mut w, actor, settler, PlotId::new(location), name.into())
     };
     let rome = capital(A, 741, "Rome");
     let china = capital(B, 494, "Chang'an");
-    let settler = spawn(&mut w, A, ids.settler, 1);
+    let settler = spawn(&mut w, A, UnitKind::Settler, 1);
     w.move_unit(settler, PlotId::new(498));
     let frontier =
-        lifecycle::apply_found_city(ids, &mut w, A, settler, PlotId::new(498), "Ostia".into());
+        lifecycle::apply_found_city(&mut w, A, settler, PlotId::new(498), "Ostia".into());
     w.edit_city(china, |c| c.population = 5);
     for (city, site) in [(rome, 697), (frontier, 497), (china, 539)] {
         economy::complete_item(
             &mut w,
             city,
             ProductionItem::District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: PlotId::new(site),
             },
         );
-        w.add_city_building(city, ids.shrine);
-        w.add_city_building(city, ids.temple);
+        w.add_city_building(city, BuildingKind::Shrine);
+        w.add_city_building(city, BuildingKind::Temple);
     }
     w.change_person_points(A, Prophet, 6000);
     c6_sim::visibility::refresh_all(&mut w);
@@ -138,7 +131,7 @@ fn establish(
     let prophet = *p
         .units
         .iter()
-        .find(|&&u| sim.state().units().get(u).unwrap().kind == stock_rules().1.great_prophet)
+        .find(|&&u| sim.state().units().get(u).unwrap().kind == UnitKind::GreatProphet)
         .unwrap();
     let cmd = Command::Religion(ReligionOrder::FoundReligion {
         prophet,
@@ -182,7 +175,7 @@ fn establish(
 
 #[test]
 fn seeded_duel_from_both_prophets_to_the_winning_spread() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, rome, frontier, china) = start();
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(&mut sim, Command::GreatPerson(Order::Recruit(offer.person)));
@@ -190,9 +183,9 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
         &mut sim,
         A,
         697,
-        i.belief_god_of_craftsmen,
-        i.belief_tithe,
-        i.belief_work_ethic,
+        BeliefId::GodOfCraftsmen,
+        BeliefId::Tithe,
+        BeliefId::WorkEthic,
     );
     for city in [rome, frontier] {
         assert_eq!(
@@ -201,10 +194,10 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
         );
     }
     let apostles = [
-        buy(&mut sim, rome, i.apostle),
-        buy(&mut sim, rome, i.apostle),
+        buy(&mut sim, rome, UnitKind::Apostle),
+        buy(&mut sim, rome, UnitKind::Apostle),
     ];
-    let missionary = buy(&mut sim, frontier, i.missionary);
+    let missionary = buy(&mut sim, frontier, UnitKind::Missionary);
     next(&mut sim, B);
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(
@@ -248,7 +241,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
         539,
         belief("divine_spark"),
         belief("pilgrimage"),
-        i.belief_choral_music,
+        BeliefId::ChoralMusic,
     );
     let inquisitor_kind = r
         .units
@@ -266,14 +259,14 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
         )
         .is_err()
     );
-    let apostle = buy(&mut sim, china, i.apostle);
+    let apostle = buy(&mut sim, china, UnitKind::Apostle);
     next(&mut sim, A);
     // Founding displaced Roman pressure. Scripture now boosts the next wave.
     assert_eq!(
         sim.state().cities().get(china).unwrap().pressure_q8(roman),
         640
     );
-    let attacker = buy(&mut sim, frontier, i.apostle);
+    let attacker = buy(&mut sim, frontier, UnitKind::Apostle);
     step(&mut sim, missionary, 495);
     next(&mut sim, B);
     issue(
@@ -385,7 +378,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
 
 #[test]
 fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yields() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inq = r
         .units
         .iter()
@@ -395,34 +388,34 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
     let (sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let away = found(w, B, 10);
-        let p = spawn(w, A, i.great_prophet, 2);
+        let p = spawn(w, A, UnitKind::GreatProphet, 2);
         let first = c6_sim::progression::religion::apply_found_religion(
             w,
             A,
             p,
             home,
-            i.belief_tithe,
-            i.belief_work_ethic,
+            BeliefId::Tithe,
+            BeliefId::WorkEthic,
         );
-        let p = spawn(w, B, i.great_prophet, 10);
+        let p = spawn(w, B, UnitKind::GreatProphet, 10);
         let second = c6_sim::progression::religion::apply_found_religion(
             w,
             B,
             p,
             away,
             belief("pilgrimage"),
-            i.belief_choral_music,
+            BeliefId::ChoralMusic,
         );
         economy::complete_item(
             w,
             away,
             ProductionItem::District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(9),
             },
         );
-        w.add_city_building(away, i.shrine);
-        w.add_city_building(away, i.temple);
+        w.add_city_building(away, BuildingKind::Shrine);
+        w.add_city_building(away, BuildingKind::Temple);
         let attacker = spawn(w, A, inq, 8);
         w.edit_unit(attacker, |u| u.religion = Some(first));
         let defender = spawn(w, B, inq, 9);
@@ -431,9 +424,9 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
             u.hp = 94
         });
         // This third religious unit belongs to B but flanks for A.
-        let flank = spawn(w, B, i.missionary, 10);
+        let flank = spawn(w, B, UnitKind::Missionary, 10);
         w.edit_unit(flank, |u| u.religion = Some(first));
-        let support = spawn(w, A, i.missionary, 11);
+        let support = spawn(w, A, UnitKind::Missionary, 11);
         let n = w.state().board().geometry().neighbors_raw(plot(9))[0];
         w.move_unit(support, n);
         w.edit_unit(support, |u| u.religion = Some(second));
@@ -441,10 +434,11 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = view.iter_legal_attacks(attacker).next().unwrap().forecast;
-    let site = (economy::district_adjacency_yields(r, sim.state(), i.holy_site, plot(9)).faith
-        + r.building(i.shrine).yields.faith
-        + r.building(i.temple).yields.faith)
-        / 100;
+    let site =
+        (economy::district_adjacency_yields(r, sim.state(), DistrictKind::HolySite, plot(9)).faith
+            + r.building(BuildingKind::Shrine).yields.faith
+            + r.building(BuildingKind::Temple).yields.faith)
+            / 100;
     assert_eq!(forecast.attacker_strength, 75 + 2);
     // Q8 wound penalty rounds to one, even below ten damage.
     assert_eq!(forecast.defender_strength, 75 + 35 + 15 + site + 2 - 1);
@@ -452,39 +446,38 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
 
 #[test]
 fn theological_pressure_uses_the_winners_final_plot_after_checking_military_escorts() {
-    let i = stock_rules().1;
     for escorted in [true, false] {
         let (mut sim, (attacker, edge, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
             let edge = found(w, B, 14);
             let away = found(w, B, 20);
-            let p = spawn(w, A, i.great_prophet, 2);
+            let p = spawn(w, A, UnitKind::GreatProphet, 2);
             let faith = c6_sim::progression::religion::apply_found_religion(
                 w,
                 A,
                 p,
                 home,
-                i.belief_tithe,
-                i.belief_work_ethic,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
             );
-            let p = spawn(w, B, i.great_prophet, 20);
+            let p = spawn(w, B, UnitKind::GreatProphet, 20);
             let other = c6_sim::progression::religion::apply_found_religion(
                 w,
                 B,
                 p,
                 away,
                 belief("pilgrimage"),
-                i.belief_choral_music,
+                BeliefId::ChoralMusic,
             );
-            let attacker = spawn(w, A, i.apostle, 7);
-            let defender = spawn(w, B, i.missionary, 8);
+            let attacker = spawn(w, A, UnitKind::Apostle, 7);
+            let defender = spawn(w, B, UnitKind::Missionary, 8);
             w.edit_unit(attacker, |u| u.religion = Some(faith));
             w.edit_unit(defender, |u| {
                 u.religion = Some(other);
                 u.hp = 1
             });
             if escorted {
-                spawn(w, B, i.warrior, 8);
+                spawn(w, B, UnitKind::Warrior, 8);
             }
             (attacker, edge, faith)
         });
@@ -508,7 +501,7 @@ fn theological_pressure_uses_the_winners_final_plot_after_checking_military_esco
 
 #[test]
 fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inq = r
         .units
         .iter()
@@ -516,9 +509,9 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
         .unwrap()
         .kind;
     for (kind, promotion, pressure, keep) in [
-        (i.missionary, None, 173, 90),
-        (i.apostle, Some("translator"), 579, 75),
-        (i.apostle, Some("proselytizer"), 193, 25),
+        (UnitKind::Missionary, None, 173, 90),
+        (UnitKind::Apostle, Some("translator"), 579, 75),
+        (UnitKind::Apostle, Some("proselytizer"), 193, 25),
         (inq, None, 123, 25),
     ] {
         let purge = kind == inq;
@@ -526,23 +519,23 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
             let home = found(w, A, 2);
             let city = found(w, if purge { A } else { B }, 9);
             let other = found(w, B, 18);
-            let p = spawn(w, A, i.great_prophet, 2);
+            let p = spawn(w, A, UnitKind::GreatProphet, 2);
             let faith = c6_sim::progression::religion::apply_found_religion(
                 w,
                 A,
                 p,
                 home,
-                i.belief_tithe,
-                i.belief_work_ethic,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
             );
-            let p = spawn(w, B, i.great_prophet, 18);
+            let p = spawn(w, B, UnitKind::GreatProphet, 18);
             let rival = c6_sim::progression::religion::apply_found_religion(
                 w,
                 B,
                 p,
                 other,
                 belief("pilgrimage"),
-                i.belief_choral_music,
+                BeliefId::ChoralMusic,
             );
             w.edit_city(city, |c| c.population = 5);
             w.edit_city(city, |c| c.add_religion_pressure(rival, 400));
@@ -600,7 +593,6 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
 
 #[test]
 fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
-    let (_, i) = stock_rules();
     let (mut sim, rome, _, _) = start();
     let person = sim.state().great_people().offer(Prophet).unwrap().person;
     issue(&mut sim, Command::GreatPerson(Order::Recruit(person)));
@@ -612,7 +604,7 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
         .units
         .iter()
         .copied()
-        .find(|&id| sim.state().units().get(id).unwrap().kind == i.great_prophet)
+        .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::GreatProphet)
         .unwrap();
     let choices = |s: &Simulator| {
         PlayerView::from_simulator(s, A)
@@ -623,7 +615,7 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
     issue(
         &mut sim,
         Command::Religion(ReligionOrder::FoundPantheon {
-            belief: i.belief_god_of_craftsmen,
+            belief: BeliefId::GodOfCraftsmen,
         }),
     );
     assert!(choices(&sim).is_empty());
@@ -637,12 +629,12 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
         Command::Religion(ReligionOrder::FoundReligion {
             prophet,
             founder_belief: belief("mosque"),
-            follower_belief: i.belief_work_ethic,
+            follower_belief: BeliefId::WorkEthic,
         }),
     );
     assert!(choices(&sim).is_empty());
-    let first = buy(&mut sim, rome, i.apostle);
-    let second = buy(&mut sim, rome, i.apostle);
+    let first = buy(&mut sim, rome, UnitKind::Apostle);
+    let second = buy(&mut sim, rome, UnitKind::Apostle);
     let can_launch = |s: &Simulator, u| {
         PlayerView::from_simulator(s, A)
             .unwrap()

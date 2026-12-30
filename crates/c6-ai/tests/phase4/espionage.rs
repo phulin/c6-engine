@@ -1,3 +1,4 @@
+use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
 #[path = "espionage/duel_intelligence.rs"]
 mod duel_intelligence;
 use super::*;
@@ -10,17 +11,17 @@ pub(super) fn training() -> (Simulator, CityId) {
 }
 
 pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityId) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(ids.c_diplomatic_service);
+        p.insert_civic(c6_core::CivicKind::DiplomaticService);
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });
-        let spy = ProductionItem::Unit(ids.spy);
+        let spy = ProductionItem::Unit(UnitKind::Spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
         economy::complete_item(w, home, spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_err());
@@ -28,15 +29,17 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
             w,
             target,
             ProductionItem::District {
-                kind: ids.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot: plot(15),
             },
         );
-        w.add_city_building(target, ids.workshop);
-        w.add_city_building(target, ids.factory);
+        w.add_city_building(target, BuildingKind::Workshop);
+        w.add_city_building(target, BuildingKind::Factory);
         w.edit_city(target, |c| {
-            c.building_plots
-                .extend([(ids.workshop, plot(15)), (ids.factory, plot(15))])
+            c.building_plots.extend([
+                (BuildingKind::Workshop, plot(15)),
+                (BuildingKind::Factory, plot(15)),
+            ])
         });
         target
     })
@@ -45,10 +48,9 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
 pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (_, ids) = stock_rules();
     let mut events = vec![];
     w.set_turn(turn);
-    espionage::settle(ids, &mut w, A, &mut events);
+    espionage::settle(&mut w, A, &mut events);
     c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
@@ -136,8 +138,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
         .unwrap();
     let d = sim.state().board().district(plot(15)).unwrap();
     let mut interrupted = sim.snapshot();
-    let ids = stock_rules().1;
-    for building in [ids.factory, ids.workshop] {
+    for building in [BuildingKind::Factory, BuildingKind::Workshop] {
         interrupted
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .pillage_building(city, building);
@@ -164,9 +165,9 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
         assert_eq!(a.state(), b.state());
         assert!(!a.state().districts().get(d).unwrap().pillaged);
         let c = a.state().cities().get(city).unwrap();
-        if !c.has_operating_building(ids.workshop) {
-            assert!(!c.has_operating_building(ids.factory));
-            assert!(c.has_operating_building(ids.palace));
+        if !c.has_operating_building(BuildingKind::Workshop) {
+            assert!(!c.has_operating_building(BuildingKind::Factory));
+            assert!(c.has_operating_building(BuildingKind::Palace));
             found_success = true;
             break;
         }
@@ -197,7 +198,7 @@ fn dominance_halves_operations_in_the_target_civilization() {
 
 #[test]
 fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for unlimited in [false, true] {
         let (mut sim, city) = training();
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
@@ -264,7 +265,6 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
 
 fn promotion(key: &str) -> usize {
     stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == key)
@@ -293,7 +293,6 @@ pub(super) fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
 #[test]
 fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_missions() {
     let (sim, city) = training();
-    let (_, ids) = stock_rules();
     for (disguise, expected) in [(false, 6), (true, 3)] {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
@@ -302,7 +301,7 @@ fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_mission
             &mut w,
             city,
             ProductionItem::District {
-                kind: ids.harbor,
+                kind: DistrictKind::Harbor,
                 plot: plot(17),
             },
         );
@@ -492,7 +491,6 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
 
 fn heist() -> (Simulator, CityId, CityId) {
     use c6_sim::state::works::{Slot, Work};
-    let (_, ids) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -505,16 +503,16 @@ fn heist() -> (Simulator, CityId, CityId) {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.theater_square,
+            kind: DistrictKind::TheaterSquare,
             plot: plot(17),
         },
     );
-    w.add_city_building(city, ids.amphitheater);
+    w.add_city_building(city, BuildingKind::Amphitheater);
     w.edit_works(city, |works| {
         for (building, index, creator) in [
-            (ids.palace, 0, 90),
-            (ids.amphitheater, 1, 91),
-            (ids.amphitheater, 0, 92),
+            (BuildingKind::Palace, 0, 90),
+            (BuildingKind::Amphitheater, 1, 91),
+            (BuildingKind::Amphitheater, 0, 92),
         ] {
             works.push(Work {
                 relic: None,
@@ -560,7 +558,7 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     assert_eq!(stolen[0].movable_on, 60);
     assert_eq!(
         stolen[0].slot.venue,
-        c6_sim::state::works::Venue::Building(stock_rules().1.palace)
+        c6_sim::state::works::Venue::Building(BuildingKind::Palace)
     );
     assert_eq!(stolen[0].slot.city, home);
     let left = &sim.state().cities().get(city).unwrap().works;
@@ -576,11 +574,10 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let ids = stock_rules().1;
         if close_source {
             w.edit_works(city, |works| {
                 works.retain(|work| {
-                    work.slot.venue == c6_sim::state::works::Venue::Building(ids.palace)
+                    work.slot.venue == c6_sim::state::works::Venue::Building(BuildingKind::Palace)
                 })
             });
         } else {
@@ -593,7 +590,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
                     creator: UnitId::new(80),
                     slot: c6_sim::state::works::Slot {
                         city: home,
-                        venue: c6_sim::state::works::Venue::Building(ids.palace),
+                        venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
                         index: 0,
                     },
                     movable_on: 0,
@@ -617,7 +614,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
 fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affects_combat() {
     use c6_rules::Leader;
     use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, target) = training();
     sim.execute(
         A,
@@ -639,13 +636,13 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let unit = spawn(&mut w, A, ids.warrior, 7);
-        let enemy = spawn(&mut w, B, ids.warrior, 8);
+        let unit = spawn(&mut w, A, UnitKind::Warrior, 7);
+        let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
         w.player_mut(A).unwrap().set_leader(leader);
         if printing {
-            w.player_mut(A).unwrap().insert_tech(ids.printing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         }
-        w.player_mut(B).unwrap().insert_tech(ids.printing);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Printing);
         if post {
             w.edit_city(target, |c| {
                 c.trading_posts.insert(A.index());
@@ -670,11 +667,11 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         };
         assert_eq!(
             score(unit, enemy, true),
-            i32::from(rules.unit(ids.warrior).melee) + strength
+            i32::from(rules.unit(UnitKind::Warrior).melee) + strength
         );
         assert_eq!(
             score(enemy, unit, false),
-            i32::from(rules.unit(ids.warrior).melee)
+            i32::from(rules.unit(UnitKind::Warrior).melee)
         );
         let (after, _) = advance(sim.snapshot(), 16);
         assert_eq!(after.state().rng(), sim.state().rng());
@@ -691,7 +688,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 
 #[test]
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A)
             .unwrap()
@@ -706,10 +703,12 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     let capacity =
         |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
-    w.player_mut(A).unwrap().set_current_tech(Some(ids.castles));
+    w.player_mut(A)
+        .unwrap()
+        .set_current_tech(Some(TechKind::Castles));
     assert_eq!(
         c6_sim::progression::credit_science(&mut w, A, 200000),
-        Some(ids.castles)
+        Some(TechKind::Castles)
     );
     assert_eq!(capacity(&w), 1);
     let agency = rules
@@ -740,14 +739,16 @@ mod districts;
 
 #[test]
 fn army_reports_refresh_visible_units_and_expire_on_the_twenty_second_activation() {
-    let (_, ids) = stock_rules();
     let (mut sim, (known, hidden)) = scenario(
         &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
         |w| {
             found(w, A, 2);
             found(w, B, 10);
             found(w, C, 20);
-            (spawn(w, C, ids.warrior, 12), spawn(w, C, ids.archer, 19))
+            (
+                spawn(w, C, UnitKind::Warrior, 12),
+                spawn(w, C, UnitKind::Archer, 19),
+            )
         },
     );
     sim.execute(A, Command::EndTurn).unwrap();
@@ -785,20 +786,19 @@ fn army_reports_refresh_visible_units_and_expire_on_the_twenty_second_activation
 
 #[test]
 fn unit_combat_reveals_the_attacker_to_the_defenders_military_records() {
-    let ids = stock_rules().1;
     let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
-        spawn(w, B, ids.warrior, 11);
-        spawn(w, A, ids.warrior, 10)
+        spawn(w, B, UnitKind::Warrior, 11);
+        spawn(w, A, UnitKind::Warrior, 10)
     });
     attack(&mut sim, attacker, 11);
     let reports = sim.state().players().get(B).unwrap().espionage.armies();
     assert!(
         reports
             .iter()
-            .any(|r| r.owner == A && r.unit == attacker && r.kind == ids.warrior)
+            .any(|r| r.owner == A && r.unit == attacker && r.kind == UnitKind::Warrior)
     );
     let mut state = sim.snapshot();
     state

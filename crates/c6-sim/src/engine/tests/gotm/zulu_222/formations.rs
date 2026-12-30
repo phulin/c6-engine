@@ -3,11 +3,12 @@
 use super::*;
 use crate::diplomacy::levy;
 use crate::state::MomentKey;
+use c6_core::TechKind;
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
 
 #[test]
 fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for rank in [Single, Corps, Army] {
         let mut s = GameState::new(
             1,
@@ -28,12 +29,12 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ))
         });
         crate::traits::initialize(&mut w, actor, r.leader(Some(Leader::Shaka)).unwrap());
         let center = PlotId::new(44);
-        crate::lifecycle::apply_found_city(i, &mut w, minor, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, minor, UnitId::NONE, center, String::new());
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, 3);
         let mut player = w.player_mut(actor).unwrap();
@@ -47,7 +48,13 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
             .unwrap()
             .kind;
         for plot in [44, 45, 43] {
-            let unit = crate::world::spawn_unit(&mut w, minor, i.spearman, PlotId::new(plot), None);
+            let unit = crate::world::spawn_unit(
+                &mut w,
+                minor,
+                c6_core::UnitKind::Spearman,
+                PlotId::new(plot),
+                None,
+            );
             w.edit_unit(unit, |u| u.formation = rank);
         }
         let mut live = SimRuntime::live(&s, r);
@@ -67,7 +74,8 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
             formed
         );
         assert_eq!(
-            p.civic_boosts.contains(i.c_mobilization.index()),
+            p.civic_boosts
+                .contains(c6_core::CivicKind::Mobilization.index()),
             rank == Corps
         );
         assert_eq!(p.tech_boosts.contains(combined.index()), rank == Army);
@@ -107,13 +115,13 @@ fn gotm_222_historic_moments() {
     let pair = read("C6_GOTM_222");
     let moments = read("C6_GOTM_222_MOMENTS");
     let rows = moments.as_array().unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap();
     for (turn, key, index) in [
         (
             57,
             "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST",
-            r.tech(i.horseback_riding).collection_index,
+            r.tech(TechKind::HorsebackRiding).collection_index,
         ),
         (
             78,
@@ -123,7 +131,7 @@ fn gotm_222_historic_moments() {
         (
             79,
             "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST",
-            r.tech(i.apprenticeship).collection_index,
+            r.tech(TechKind::Apprenticeship).collection_index,
         ),
     ] {
         let row = rows
@@ -176,7 +184,7 @@ fn gotm_222_trained_weapon_peaks() {
     };
     let pair = read("C6_GOTM_222");
     let peaks = read("C6_GOTM_222_RATINGS");
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -227,7 +235,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     let saved = read("C6_GOTM_222_RATINGS");
     let moments = read("C6_GOTM_222_MOMENTS");
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -382,7 +390,7 @@ fn gotm_222_opening_military_snapshot() {
     };
     let pair = read("C6_GOTM_222");
     let saved = &read("C6_GOTM_222_RATINGS")["opening"];
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -421,13 +429,13 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let mut state = load_map(&pair, "end", Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2602);
     let city =
-        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     assert!(
         ratings["policies"]["slots"]
             .as_array()
@@ -545,7 +553,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     // increased allowances already exist at these saved positions.
     let mut research = sim.snapshot();
     let mut w = research.world_mut(&mut context);
-    crate::progression::grant_technology(&mut w, actor, i.mining);
+    crate::progression::grant_technology(&mut w, actor, TechKind::Mining);
     for (id, points) in [(gun, 3), (convoy, 5), (balloon, 2)] {
         let u = w.state().units().get(id).unwrap();
         assert!(u.has_moved);
@@ -637,12 +645,11 @@ fn gotm_222_cavalry_replacement_movement() {
     // A controlled way to spend all movement while retaining the attack.
     // The closing counters do not identify the order or a predecessor.
     let mut state = load_map(&pair, "end", Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,

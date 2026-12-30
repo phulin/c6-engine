@@ -56,7 +56,7 @@ fn gotm_218_liberation_only_defers_revived_seats_until_next_round() {
 }
 
 fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(84, 54, true, Terrain::Grassland);
     let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
     let mut context = crate::SimRuntime::setup();
@@ -71,7 +71,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     let a = PlayerId::new(actor);
@@ -79,7 +79,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     w.player_mut(a).unwrap().set_leader(Some(Leader::Gitarja));
     w.set_active_player(a);
     let found = |w: &mut crate::WorldMut<'_>, p, x| {
-        lifecycle::apply_found_city(ids, w, p, UnitId::NONE, PlotId::new(x), String::new())
+        lifecycle::apply_found_city(w, p, UnitId::NONE, PlotId::new(x), String::new())
     };
     // Additional seats control the position in the roster. The reversed
     // seating and the still-living founder are independent controls.

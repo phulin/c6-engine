@@ -99,7 +99,7 @@ fn city_order(
 
     for item in v.iter_city_construction(city) {
         match item {
-            Unit(k) if k == v.stock_ids().builder => continue,
+            Unit(k) if k == UnitKind::Builder => continue,
             Unit(k) if v.rules().unit(k).flags.is_trader => {
                 if !military.defensive
                     && let Some(score) = eval.unit(k)
@@ -222,10 +222,7 @@ impl<'a> DistrictScoring<'a> {
     ) -> Self {
         Self {
             buildings,
-            favored: v
-                .player()
-                .city_state
-                .map(|k| v.stock_ids().city_state_district(k.category())),
+            favored: v.player().city_state.map(|k| k.category().district()),
             open_slot: forecast.district_capacity().available() > 0,
         }
     }
@@ -662,10 +659,9 @@ mod tests {
     use super::*;
     #[test]
     fn district_claim_limits_reset_at_each_stage_and_while_underway() {
-        let i = c6_rules::stock_rules().1;
         let mut goal = DistrictGoal {
             city: CityId::new(0),
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: PlotId::new(1),
             value: 1,
             reservation: Reservation::Held,
@@ -674,7 +670,7 @@ mod tests {
         };
         for (stage, limit) in [
             (Stage::Unlock, 8),
-            (Stage::Clear(i.mining), 10),
+            (Stage::Clear(TechKind::Mining), 10),
             (Stage::Build, 15),
         ] {
             if goal.stage != stage {

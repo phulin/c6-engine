@@ -3,9 +3,10 @@
 use super::*;
 use crate::WorldMut;
 use crate::state::{PreviousProduction as Previous, ProductionItem as Item, ProductionOrder};
+use c6_core::{BuildingKind, GovernmentKind, UnitKind};
 
 fn enqueue(w: &mut WorldMut<'_>, city: c6_core::CityId, item: Item) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let s = w.state();
     economy::can_produce(r, s, city, item).unwrap();
     let cost = economy::city_production_cost_hundredths(r, s, s.cities().get(city).unwrap(), item);
@@ -49,7 +50,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     assert_eq!(site["type"], "DISTRICT_WATER_ENTERTAINMENT_COMPLEX");
     assert_eq!(site["complete"], true);
 
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     let kind = r
         .available_districts()
@@ -62,7 +63,6 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     w.set_active_player(owner);
     w.set_turn(147);
     let id = lifecycle::apply_found_city(
-        ids,
         &mut w,
         owner,
         UnitId::NONE,
@@ -80,13 +80,8 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     w.edit_city(id, |c| c.queue[0].progress = c.queue[0].cost - 100);
     let rt = SimRuntime::rebuild(w.state());
     let before = economy::city_net_amenities(r, w.state(), id);
-    let f = economy::power::forecast(
-        crate::World::from_parts(r, w.state(), &rt),
-        ids,
-        owner,
-        None,
-    )
-    .unwrap();
+    let f =
+        economy::power::forecast(crate::World::from_parts(r, w.state(), &rt), owner, None).unwrap();
     let previous = Some(Previous::District(kind));
     assert_eq!(f.activation[0].previous_production, previous);
     assert_eq!(f.gold_budget.districts - f.opening.tax.districts, 100);
@@ -100,7 +95,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     assert!(c.queue.is_empty());
     assert_eq!(c.previous_production, previous);
     assert_eq!(
-        economy::treasury::gold_budget(r, ids, w.state(), owner).districts,
+        economy::treasury::gold_budget(r, w.state(), owner).districts,
         100
     );
     let mut restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
@@ -127,31 +122,32 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
 
 #[test]
 fn gotm_218_previous_production_persists_through_successor_and_purchase() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
     let id = lifecycle::apply_found_city(
-        ids,
         &mut w,
         owner,
         UnitId::NONE,
         PlotId::new(3350),
         String::new(),
     );
-    w.player_mut(owner).unwrap().complete_tech(ids.pottery);
-    let monument = Item::Building(ids.monument);
-    let granary = Item::Building(ids.granary);
+    w.player_mut(owner)
+        .unwrap()
+        .complete_tech(c6_core::TechKind::Pottery);
+    let monument = Item::Building(BuildingKind::Monument);
+    let granary = Item::Building(BuildingKind::Granary);
     enqueue(&mut w, id, monument);
     enqueue(&mut w, id, granary);
     let credit = |w: &mut WorldMut<'_>, gain| economy::credit_production(w, id, gain);
     assert_eq!(
-        credit(&mut w, r.building(ids.monument).cost * 100),
+        credit(&mut w, r.building(BuildingKind::Monument).cost * 100),
         Some(monument)
     );
-    let previous = Some(Previous::Building(ids.monument));
+    let previous = Some(Previous::Building(BuildingKind::Monument));
     assert_eq!(
         w.state().cities().get(id).unwrap().previous_production,
         previous
@@ -164,7 +160,7 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
         previous
     );
     assert_eq!(credit(&mut w, 100), None);
-    enqueue(&mut w, id, Item::Unit(ids.warrior));
+    enqueue(&mut w, id, Item::Unit(UnitKind::Warrior));
     assert_eq!(
         w.state().cities().get(id).unwrap().previous_production,
         None
@@ -174,13 +170,12 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
 #[test]
 fn gotm_218_builder_production_after_ilkum_and_public_works() {
     use crate::progression::government;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let home = lifecycle::apply_found_city(
-        i,
         &mut w,
         owner,
         UnitId::NONE,
@@ -192,14 +187,14 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     // include other events and cannot establish each purchase.
     let mut p = w.player_mut(owner).unwrap();
     for _ in 0..37 {
-        p.record_training(i.builder);
+        p.record_training(UnitKind::Builder);
     }
     let ilkum = policy("ilkum");
     p.active_policies_mut().push(ilkum.kind);
     p.insert_civic(ilkum.obsolete_civic.unwrap());
     assert!(government::expire_policies(&mut w, owner));
     assert!(!government::expire_policies(&mut w, owner));
-    let item = Item::Unit(i.builder);
+    let item = Item::Unit(UnitKind::Builder);
     enqueue(&mut w, home, item);
     let public = policy("public_works");
     let mut p = w.player_mut(owner).unwrap();
@@ -223,7 +218,7 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     };
     let branch = serde_json::to_vec(w.state()).unwrap();
     credit(&mut w, 331);
-    government::adopt(&mut w, owner, i.merchant_republic);
+    government::adopt(&mut w, owner, GovernmentKind::MerchantRepublic);
     assert!(
         w.state()
             .players()
@@ -244,7 +239,11 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     for unit in &r.units {
         assert_eq!(
             p.unit_production_rounding_q8(unit.kind),
-            if unit.kind == i.builder { -2 } else { 0 }
+            if unit.kind == UnitKind::Builder {
+                -2
+            } else {
+                0
+            }
         );
     }
     assert_eq!(
@@ -271,7 +270,7 @@ fn gotm_218_builder_inventory_across_pyramids_transfer() {
     assert_eq!(plots[3048]["wonder_type"], "BUILDING_PYRAMIDS");
     assert_eq!(plots[3506]["im"], "IMPROVEMENT_LUMBER_MILL");
     assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_BUILDER"], 55);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -286,26 +285,30 @@ fn gotm_218_builder_inventory_across_pyramids_transfer() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let p = PlotId::new;
     for (owner, plot) in [(a, 3733), (b, 2543)] {
-        lifecycle::apply_found_city(i, &mut w, owner, UnitId::NONE, p(plot), String::new());
+        lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, p(plot), String::new());
     }
-    w.player_mut(a).unwrap().set_government(i.merchant_republic);
-    w.player_mut(b).unwrap().set_government(i.oligarchy);
-    let city = lifecycle::apply_found_city(i, &mut w, b, UnitId::NONE, p(2880), String::new());
+    w.player_mut(a)
+        .unwrap()
+        .set_government(GovernmentKind::MerchantRepublic);
+    w.player_mut(b)
+        .unwrap()
+        .set_government(GovernmentKind::Oligarchy);
+    let city = lifecycle::apply_found_city(&mut w, b, UnitId::NONE, p(2880), String::new());
     w.claim_plot_for_city(city, p(3048));
-    w.complete_wonder(i.pyramids, city, p(3048));
-    let outgoing = world::spawn_unit(&mut w, b, i.builder, p(2543), None);
+    w.complete_wonder(c6_core::WonderKind::Pyramids, city, p(3048));
+    let outgoing = world::spawn_unit(&mut w, b, UnitKind::Builder, p(2543), None);
     w.edit_unit(outgoing, |u| u.charges = 2);
-    let exhausted = world::spawn_unit(&mut w, b, i.builder, p(2544), None);
+    let exhausted = world::spawn_unit(&mut w, b, UnitKind::Builder, p(2544), None);
     w.edit_unit(exhausted, |u| u.charges = 1);
     // Control the unknown order by capturing before the wonder. The
     // predecessor's two charges overwrite the fresh unit's base three.
-    let captor = world::spawn_unit(&mut w, a, i.warrior, p(3505), None);
-    let old = world::spawn_unit(&mut w, source, i.builder, p(3506), None);
+    let captor = world::spawn_unit(&mut w, a, UnitKind::Warrior, p(3505), None);
+    let old = world::spawn_unit(&mut w, source, UnitKind::Builder, p(3506), None);
     w.edit_unit(old, |u| u.charges = 2);
     let prize = crate::movement::capture::replace(&mut w, captor, old).unwrap();
     assert_eq!(w.state().units().get(prize).unwrap().charges, 2);
@@ -333,7 +336,7 @@ fn gotm_218_builder_inventory_across_pyramids_transfer() {
         if plots[plot]["w"] == true {
             w.set_terrain(p(plot as u32), Terrain::Coast, false);
         }
-        let id = world::spawn_unit(&mut w, a, i.builder, p(plot as u32), None);
+        let id = world::spawn_unit(&mut w, a, UnitKind::Builder, p(plot as u32), None);
         w.edit_unit(id, |u| {
             u.charges = charges - 1;
             u.embarked = plots[plot]["w"] == true;
@@ -353,7 +356,7 @@ fn gotm_218_builder_inventory_across_pyramids_transfer() {
         total += u.charges;
     }
     assert_eq!(total, 57);
-    let late = world::spawn_unit(&mut w, source, i.builder, p(3507), None);
+    let late = world::spawn_unit(&mut w, source, UnitKind::Builder, p(3507), None);
     let late = crate::movement::capture::replace(&mut w, captor, late).unwrap();
     assert_eq!(w.state().units().get(late).unwrap().charges, 3);
 }

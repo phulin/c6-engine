@@ -3,24 +3,28 @@ use super::*;
 use crate::SimRuntime;
 use crate::WorldMut;
 use c6_core::CityId;
+use c6_core::{
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
+    ResourceKind, TechKind, UnitKind,
+};
 #[path = "growth/hubs.rs"]
 mod hubs;
 #[path = "growth/iron.rs"]
 mod iron;
 
 pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.set_turn(turn as u32);
     let t = turn.to_string();
     let e = report(d, &d["cities"][0]);
     // Candidate orders only. Preserve all production and the Slinger account.
     let actor = PlayerId::new(0);
-    let settler = ProductionItem::Unit(ids.settler);
-    let scout = ProductionItem::Unit(ids.scout);
-    let warrior = ProductionItem::Unit(ids.warrior);
-    let trader = ProductionItem::Unit(ids.trader);
+    let settler = ProductionItem::Unit(UnitKind::Settler);
+    let scout = ProductionItem::Unit(UnitKind::Scout);
+    let warrior = ProductionItem::Unit(UnitKind::Warrior);
+    let trader = ProductionItem::Unit(UnitKind::Trader);
     match turn {
-        3 => order(w, city, ProductionItem::Unit(ids.slinger)),
+        3 => order(w, city, ProductionItem::Unit(UnitKind::Slinger)),
         7 => {
             let c = w.state().cities().get(city).unwrap();
             assert_eq!(c.queue[0].progress, 2400);
@@ -56,7 +60,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
             for t in 24..=27 {
                 test.set_turn(t);
                 if t == 27 {
-                    crate::progression::grant_civic(&mut test, actor, ids.c_craftsmanship);
+                    crate::progression::grant_civic(&mut test, actor, CivicKind::Craftsmanship);
                 }
                 assert_eq!(economy::settle_city_activation(&mut test, city), None);
             }
@@ -66,7 +70,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         27 => {
             // The count is observed. Supply Craftsmanship as the third civic.
             assert_eq!(d["turns"][26]["civics"], 3);
-            crate::progression::grant_civic(w, actor, ids.c_craftsmanship);
+            crate::progression::grant_civic(w, actor, CivicKind::Craftsmanship);
             let q = w.state().cities().get(city).unwrap().queue[0];
             assert_eq!((q.progress, q.cost), (3400, 4400));
         }
@@ -106,7 +110,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         // Neither the unit nor rolls are saved. Contact makes
         // Diplomacy eligible. Survivors is fifth of six at T8.
         w.place_village(hut);
-        let unit = crate::world::spawn_unit(w, PlayerId::new(0), ids.warrior, hut, None);
+        let unit = crate::world::spawn_unit(w, PlayerId::new(0), UnitKind::Warrior, hut, None);
         *w.gameplay_rng() = (0..1000)
             .map(c6_core::StockRng::from_seed)
             .find(|rng| {
@@ -135,7 +139,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
 #[test]
 #[ignore = "requires the prepared 228 pair with Growth records"]
 fn gotm_228_growth_starvation_and_recovery() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
@@ -150,7 +154,6 @@ fn gotm_228_growth_starvation_and_recovery() {
     let e = report(&d, row);
     w.set_turn(2);
     crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,
@@ -163,7 +166,6 @@ fn gotm_228_growth_starvation_and_recovery() {
         a.dedications.insert(Dedication::HicSuntDracones as usize);
     });
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,
@@ -172,7 +174,7 @@ fn gotm_228_growth_starvation_and_recovery() {
     );
     // One ordinary building from the first sample. Supply a Granary.
     assert_eq!(e["BuildingsConstructed"]["140"], 1);
-    economy::create_building(&mut w, city, ids.granary);
+    economy::create_building(&mut w, city, BuildingKind::Granary);
     assert_eq!(economy::city_housing(r, w.state(), city), 7);
     // DoCityGrowth checks the live amenities again after either population change.
     w.edit_city(city, |c| c.luxury_amenities = 2);
@@ -197,7 +199,7 @@ fn gotm_228_growth_starvation_and_recovery() {
 }
 
 pub(super) fn balances(d: &Value, s: &GameState) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut trial = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = trial.world_mut(&mut context);
@@ -260,7 +262,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
 }
 
 pub(super) fn borders(d: &Value, s: &GameState) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut trial = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = trial.world_mut(&mut context);
@@ -341,11 +343,11 @@ pub(super) fn borders(d: &Value, s: &GameState) {
 
 #[test]
 fn training_population_retries_idle_workers_before_food() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let item = ProductionItem::Unit(ids.warrior);
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     order(&mut w, city, item);
     w.edit_city(city, |c| {
         c.population = 2;
@@ -379,7 +381,7 @@ fn training_population_retries_idle_workers_before_food() {
 
 #[test]
 fn training_population_obeys_original_owner_minimum_and_purchase_path() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let unit = r
         .units
         .iter()
@@ -401,7 +403,7 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         p.set_leader(Some(Leader::Suleiman));
         p.unique_units_mut().insert(unit.kind.index());
         p.insert_tech(unit.prereq_tech.unwrap());
-        p.strategic_stock_mut()[ids.niter.index()] = 20;
+        p.strategic_stock_mut()[ResourceKind::Niter.index()] = 20;
         w.edit_city(city, |c| {
             c.population = size;
             if foreign {
@@ -438,7 +440,7 @@ pub(super) fn second_city(
     capital: CityId,
     trade_envoy: impl Fn(&mut WorldMut<'_>) -> PlayerId,
 ) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let row = &d["cities"][1];
     assert_eq!(row["founded"], w.state().turn());
@@ -447,15 +449,15 @@ pub(super) fn second_city(
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == ids.settler)
+        .find(|(_, u)| u.owner == actor && u.kind == UnitKind::Settler)
         .unwrap()
         .0;
     assert_eq!(
         crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap(),
         site
     );
-    let second = crate::lifecycle::apply_found_city(ids, w, actor, unit, site, String::new());
-    let settler = ProductionItem::Unit(ids.settler);
+    let second = crate::lifecycle::apply_found_city(w, actor, unit, site, String::new());
+    let settler = ProductionItem::Unit(UnitKind::Settler);
     order(w, capital, settler);
     let find = |s: &GameState, k| {
         s.units()
@@ -464,13 +466,13 @@ pub(super) fn second_city(
             .unwrap()
             .0
     };
-    let builder = find(w.state(), ids.builder);
-    let trader = find(w.state(), ids.trader);
+    let builder = find(w.state(), UnitKind::Builder);
+    let trader = find(w.state(), UnitKind::Trader);
     w.move_unit(builder, PlotId::new(2828));
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(ids.pottery);
-    p.insert_tech(ids.irrigation);
-    let granary = ProductionItem::Building(ids.granary);
+    p.insert_tech(TechKind::Pottery);
+    p.insert_tech(TechKind::Irrigation);
+    let granary = ProductionItem::Building(BuildingKind::Granary);
     order(w, second, granary);
 
     crate::visibility::refresh_all(w);
@@ -482,7 +484,7 @@ pub(super) fn second_city(
         let n = if turn <= 41 { 2 } else { 3 };
         let cities = &w.state().players().get(actor).unwrap().cities;
         assert_eq!(cities.len(), n);
-        let b = economy::treasury::budget(r, ids, w.state(), actor, |id, y| {
+        let b = economy::treasury::budget(r, w.state(), actor, |id, y| {
             let c = w.state().cities().get(id).unwrap();
             let row = d["cities"]
                 .as_array()
@@ -510,9 +512,9 @@ pub(super) fn second_city(
                 assert_eq!(amount, e[k][&t], "T{turn} {:?} {k}", c.plot);
             }
             if id == second {
-                assert_eq!(c.has_building(ids.granary), turn >= 45);
+                assert_eq!(c.has_building(BuildingKind::Granary), turn >= 45);
                 assert_eq!(
-                    u8::from(c.has_building(ids.granary)),
+                    u8::from(c.has_building(BuildingKind::Granary)),
                     e["BuildingsConstructed"][&t]
                 );
                 assert_eq!(
@@ -588,7 +590,7 @@ pub(super) fn second_city(
         }
         if turn == 28 {
             let route = economy::trade::prepare_route(r, w.state(), actor, trader, second).unwrap();
-            economy::trade::apply_establish_route(ids, w, route);
+            economy::trade::apply_establish_route(w, route);
         }
         if let Some(plot) = match turn {
             28 => Some(2828),
@@ -607,16 +609,23 @@ pub(super) fn second_city(
                 u.movement = c6_core::MovementPoints::from_whole(2)
             });
             assert_eq!(
-                economy::can_build_improvement(r, w.state(), actor, builder, ids.plantation)
-                    .unwrap(),
+                economy::can_build_improvement(
+                    r,
+                    w.state(),
+                    actor,
+                    builder,
+                    ImprovementKind::Plantation
+                )
+                .unwrap(),
                 site
             );
-            economy::apply_build_improvement(ids, w, builder, site, ids.plantation);
+            economy::apply_build_improvement(w, builder, site, ImprovementKind::Plantation);
         }
         if turn == 32 {
             let mut p = w.player_mut(actor).unwrap();
-            p.active_policies_mut().retain(|&k| k != ids.god_king);
-            p.active_policies_mut().push(ids.urban_planning);
+            p.active_policies_mut()
+                .retain(|&k| k != PolicyKind::GodKing);
+            p.active_policies_mut().push(PolicyKind::UrbanPlanning);
         }
         if turn == 34 {
             assert!(w.state().units().get(builder).is_none());
@@ -640,7 +649,7 @@ pub(super) fn second_city(
             classical(d, w);
         }
         if turn == 42 {
-            district(d, w, capital, 0, ids.commercial_hub);
+            district(d, w, capital, 0, DistrictKind::CommercialHub);
         }
         if turn == 41 {
             assert_eq!(turn, d["cities"][2]["founded"]);
@@ -648,12 +657,12 @@ pub(super) fn second_city(
             // two, Horses plus Honey account for seven Food.
             w.player_mut(actor)
                 .unwrap()
-                .insert_tech(ids.animal_husbandry);
+                .insert_tech(TechKind::AnimalHusbandry);
             let site = PlotId::new(num(&d["cities"][2]["plot"]));
-            let unit = find(w.state(), ids.settler);
+            let unit = find(w.state(), UnitKind::Settler);
             w.move_unit(unit, site);
             crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
-            crate::lifecycle::apply_found_city(ids, w, actor, unit, site, String::new());
+            crate::lifecycle::apply_found_city(w, actor, unit, site, String::new());
         }
     }
 }
@@ -689,7 +698,7 @@ fn district(
 fn classical(d: &Value, w: &mut WorldMut<'_>) {
     use crate::progression::{ages, grant_civic};
     use c6_rules::Era;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let rival = PlayerId::new(1);
     let turn = w.state().turn();
@@ -708,21 +717,21 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     w.remember_moment(rival, crate::state::MomentKey::GovernmentTier(1));
     w.player_mut(rival)
         .unwrap()
-        .insert_civic(i.c_political_philosophy);
+        .insert_civic(CivicKind::PoliticalPhilosophy);
     assert!(ages::advance(w, Era::Classical).contains(&(actor, Age::Golden)));
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.ages.era_start_score, score);
     assert_eq!(ages::thresholds(p), (48, 62));
-    grant_civic(w, actor, i.c_political_philosophy);
+    grant_civic(w, actor, CivicKind::PoliticalPhilosophy);
     assert_eq!(
         w.state().players().get(actor).unwrap().ages.era_score,
         score + num(&moments[1][1])
     );
-    government::can_adopt_government(r, w.state(), actor, i.autocracy).unwrap();
-    government::adopt(w, actor, i.autocracy);
+    government::can_adopt_government(r, w.state(), actor, GovernmentKind::Autocracy).unwrap();
+    government::adopt(w, actor, GovernmentKind::Autocracy);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(government::policy_slots(r, w.state(), p), [1, 1, 0, 2]);
-    assert_eq!(p.active_policies, [i.urban_planning]);
+    assert_eq!(p.active_policies, [PolicyKind::UrbanPlanning]);
     assert_eq!(
         p.ages.era_score,
         score + num(&moments[1][1]) + num(&moments[2][1])
@@ -730,16 +739,16 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(p.ages.era_score, d["turns"][turn as usize]["era"]);
     // Restoration alone leaves the production modifier detached. Supply
     // a move to a wildcard as a possible enactment for the T49 comparison.
-    assert!(!p.has_policy_effects(i.urban_planning));
+    assert!(!p.has_policy_effects(PolicyKind::UrbanPlanning));
     let mut cards = government::placements(r, w.state(), p);
     cards[0].position = crate::state::PolicyPosition {
         slot: PolicySlotKind::Wildcard,
         index: 0,
     };
     let mut p = w.player_mut(actor).unwrap();
-    p.enact_policy(i.urban_planning);
+    p.enact_policy(PolicyKind::UrbanPlanning);
     p.set_policy_slots(&cards);
-    assert!(p.has_policy_effects(i.urban_planning));
+    assert!(p.has_policy_effects(PolicyKind::UrbanPlanning));
     // T48 occurrence 31781967 names the card but not its slot.
     let league = r
         .policies
@@ -758,7 +767,7 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
 }
 
 fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let moment = &d["classical"][3];
     w.set_turn(num(&moment[0]));
@@ -768,7 +777,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
     assert_eq!(before.gold / 100, e["Gold"]["50"]);
     assert_eq!(d["graphs"]["GOVERNORTITLES"][2][0], w.state().turn());
     let titles = w.state().players().get(actor).unwrap().governor_titles;
-    district(d, w, capital, 1, i.government_plaza);
+    district(d, w, capital, 1, DistrictKind::Government);
     assert_eq!(
         w.state().players().get(actor).unwrap().governor_titles,
         titles + 1
@@ -801,9 +810,13 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
         .unwrap()
         .kind;
     let counts = &e["BuildingsConstructed"];
-    for (index, (turn, building)) in [(54u32, i.monument), (59, i.market), (62, hall)]
-        .into_iter()
-        .enumerate()
+    for (index, (turn, building)) in [
+        (54u32, BuildingKind::Monument),
+        (59, BuildingKind::Market),
+        (62, hall),
+    ]
+    .into_iter()
+    .enumerate()
     {
         w.set_turn(turn);
         assert_eq!(counts[turn.to_string()], index + 1);
@@ -815,10 +828,13 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
             let p = w.state().players().get(actor).unwrap();
             assert_eq!(d["graphs"]["GOVERNORTITLES"][3][0], turn);
             assert_eq!(p.governor_titles, titles + 2);
-            assert!(p.government_legacies.contains(i.autocracy.index()));
+            assert!(
+                p.government_legacies
+                    .contains(GovernmentKind::Autocracy.index())
+            );
             assert_eq!(after, before + c6_core::Yields::whole(1, 1, 1, 1, 1, 1));
         } else {
-            let (k, gain) = if building == i.market {
+            let (k, gain) = if building == BuildingKind::Market {
                 ("Gold", after.gold - before.gold)
             } else {
                 ("Culture", after.culture - before.culture)
@@ -834,24 +850,24 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
 #[test]
 fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     use crate::state::reports::{BuilderChange, CityPlotChange, Report};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     p.set_leader(Some(Leader::JohnCurtin));
-    p.insert_tech(ids.animal_husbandry);
+    p.insert_tech(TechKind::AnimalHusbandry);
     let site = PlotId::new(41);
     let claim = PlotId::new(42);
-    w.set_resource(site, ids.cattle);
-    let unit = crate::world::spawn_unit(&mut w, actor, ids.builder, site, None);
+    w.set_resource(site, ResourceKind::Cattle);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, site, None);
     w.edit_unit(unit, |u| u.charges = 1);
     assert_eq!(
-        economy::can_build_improvement(r, w.state(), actor, unit, ids.pasture),
+        economy::can_build_improvement(r, w.state(), actor, unit, ImprovementKind::Pasture),
         Ok(site)
     );
     assert_eq!(w.state().board().city_owner(claim), None);
-    economy::apply_build_improvement(ids, &mut w, unit, site, ids.pasture);
+    economy::apply_build_improvement(&mut w, unit, site, ImprovementKind::Pasture);
     assert_eq!(w.state().board().city_owner(claim), Some(city));
     assert!(w.state().units().get(unit).is_none());
     let entries = &context.reports().cities;
@@ -864,7 +880,7 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     };
     let built = reported(BuilderChange::Improved {
         plot: site,
-        improvement: ids.pasture,
+        improvement: ImprovementKind::Pasture,
     });
     let spent = reported(BuilderChange::Charges {
         previous: 1,
@@ -876,7 +892,7 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
 #[test]
 fn policy_expiry_reports_each_condition_in_physical_order() {
     use crate::state::reports::GovernmentEvent::PolicyObsoleted;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -888,9 +904,9 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
         .kind;
     w.set_world_era(c6_rules::Era::Information);
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(i.autocracy);
-    p.insert_civic(r.policy(i.god_king).obsolete_civic.unwrap());
-    *p.active_policies_mut() = vec![i.god_king, dark];
+    p.set_government(GovernmentKind::Autocracy);
+    p.insert_civic(r.policy(PolicyKind::GodKing).obsolete_civic.unwrap());
+    *p.active_policies_mut() = vec![PolicyKind::GodKing, dark];
     assert!(government::expire_policies(&mut w, actor));
     assert!(!government::expire_policies(&mut w, actor));
     let reports: Vec<_> = w
@@ -903,7 +919,7 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     assert_eq!(
         reports,
         [
-            PolicyObsoleted(i.god_king),
+            PolicyObsoleted(PolicyKind::GodKing),
             PolicyObsoleted(dark),
             PolicyObsoleted(dark)
         ]
@@ -913,7 +929,7 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
 #[test]
 fn potala_loss_retracts_retained_builder_policy_once() {
     use crate::state::reports::GovernmentEvent::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -927,7 +943,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     w.complete_wonder(wonder, city, site);
     let card = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(i.autocracy);
+    p.set_government(GovernmentKind::Autocracy);
     p.insert_civic(card.prereq_civic.unwrap());
     p.active_policies_mut().push(card.kind);
     let layout = government::Layout::before(r, w.state(), actor);
@@ -935,7 +951,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     layout.rebuild(&mut w);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.active_policies, [card.kind]);
-    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
@@ -945,6 +961,9 @@ fn potala_loss_retracts_retained_builder_policy_once() {
         .collect();
     assert_eq!(
         reports,
-        [PolicyCleared(card.kind), GovernmentChanged(i.autocracy)]
+        [
+            PolicyCleared(card.kind),
+            GovernmentChanged(GovernmentKind::Autocracy)
+        ]
     );
 }

@@ -2,6 +2,7 @@ use super::*;
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::lifecycle::ownership;
 use crate::{CityOrder, Command, ProgressionOrder, progression};
+use c6_core::{CivicKind, UnitKind};
 use c6_rules::{DistrictRole, GovernorKind::*, GovernorPromotion::*};
 
 const BOLOGNA: PlayerId = PlayerId::new(3);
@@ -14,22 +15,22 @@ fn checkpoint(s: &GameState) -> Simulator {
 
 fn rate(s: &GameState, id: CityId) -> i32 {
     loyalty::loyalty_per_turn_q8(
-        crate::World::from_parts(stock_rules().0, s, &SimRuntime::rebuild(s)),
+        crate::World::from_parts(stock_rules(), s, &SimRuntime::rebuild(s)),
         id,
     )
 }
 
 #[test]
 fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_post() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for civic in [
-        ids.c_state_workforce,
-        ids.c_early_empire,
-        ids.c_state_workforce,
+        CivicKind::StateWorkforce,
+        CivicKind::EarlyEmpire,
+        CivicKind::StateWorkforce,
     ] {
         progression::grant_civic(&mut w, ROME, civic);
     }
@@ -151,7 +152,6 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
 
 #[test]
 fn occupied_city_counts_a_based_fighter_only_while_on_site() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -159,7 +159,7 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
     w.edit_city(city, |c| c.occupied = true);
     let plot = w.state().cities().get(city).unwrap().plot;
     let before = rate(w.state(), city);
-    let fighter = spawn_unit(&mut w, CHINA, ids.fighter, plot, None);
+    let fighter = spawn_unit(&mut w, CHINA, UnitKind::Fighter, plot, None);
     w.base_aircraft(fighter, crate::state::air::Base::Center(city));
     assert_eq!(rate(w.state(), city), before + 8 * 256);
     let patrol = w.state().board().geometry().neighbors_raw(plot)[0];
@@ -169,7 +169,7 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
 
 #[test]
 fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -188,9 +188,9 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
                 && !b.has_goody(plot)
         })
         .unwrap();
-    let settler = spawn_unit(&mut w, CHINA, ids.settler, site, None);
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(ids, &mut w, CHINA, settler, site, String::new());
+    let city = lifecycle::apply_found_city(&mut w, CHINA, settler, site, String::new());
     visibility::refresh_all(&mut w);
     let b = w.state().board();
     let available: Vec<_> = b

@@ -1,6 +1,7 @@
 //! GOTM 226. Run with C6_GOTM_JSON pointing at the 782811 / 785829 extraction.
 use super::*;
 use crate::{SimRuntime, economy};
+use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_rules::Difficulty;
 
 // PolicyEnacted gives the incoming policy. Supply its slot in this
@@ -8,7 +9,6 @@ use c6_rules::Difficulty;
 fn recorded_policy(w: &mut crate::WorldMut<'_>, key: &str, replace: Option<&str>) {
     let policy = |key: &str| {
         stock_rules()
-            .0
             .policies
             .iter()
             .find(|p| p.key == key)
@@ -33,7 +33,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     assert_eq!(pair["seat"]["leader"], "LEADER_MANSA_MUSA");
     assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
@@ -108,7 +108,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
                 }
             }
             let income =
-                economy::treasury::income_with_production(r, i, w.state(), actor, |_, _, _, _| {});
+                economy::treasury::income_with_production(r, w.state(), actor, |_, _, _, _| {});
             for (graph, rate) in [
                 ("FAITHPERTURN", income.faith),
                 ("CULTURE", income.culture),
@@ -196,7 +196,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
         for &id in &cities {
             let completed = economy::settle_city_activation(&mut w, id);
             if turn == 38 && id == cities[0] {
-                assert_eq!(completed, Some(ProductionItem::Unit(i.settler)));
+                assert_eq!(completed, Some(ProductionItem::Unit(UnitKind::Settler)));
             }
         }
         if turn >= 58 {
@@ -251,7 +251,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             assert_eq!(second["BuildingsConstructed"]["34"], 0);
             assert_eq!(second["BuildingsConstructed"]["35"], 1);
             assert_eq!(second["BuildingsBuiltByType"]["BUILDING_MONUMENT"], 1);
-            economy::create_building(&mut w, cities[1], i.monument);
+            economy::create_building(&mut w, cities[1], c6_core::BuildingKind::Monument);
         }
         if turn == 36 {
             // At one gross surplus food before happiness, natural growth
@@ -266,7 +266,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             assert_eq!(pair["start"]["plots"][2884]["im"], "IMPROVEMENT_GOODY_HUT");
             let hut = PlotId::new(2884);
             w.place_village(hut);
-            let u = crate::world::spawn_unit(&mut w, actor, i.warrior, hut, None);
+            let u = crate::world::spawn_unit(&mut w, actor, UnitKind::Warrior, hut, None);
             *w.gameplay_rng() = (0..1000)
                 .map(c6_core::StockRng::from_seed)
                 .find(|rng| {
@@ -297,15 +297,14 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
                 let &[(city, kind, unit)] = reports.as_slice() else {
                     panic!("expected one training report")
                 };
-                assert_eq!((city, kind), (cities[0], i.settler));
+                assert_eq!((city, kind), (cities[0], UnitKind::Settler));
                 // Supply the recorded destination without simulating travel.
                 w.move_unit(unit, site);
                 unit
             } else {
-                crate::world::spawn_unit(&mut w, actor, i.settler, site, None)
+                crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, site, None)
             };
             cities.push(crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 actor,
                 settler,
@@ -325,7 +324,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_growth() {
     let (pair, mut s, cities) = controlled_growth(49);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -335,7 +334,7 @@ fn gotm_226_growth() {
     assert_eq!(q["im"], "IMPROVEMENT_MINE");
     assert_eq!(q["oc"], pair["cities"][1]["id"]);
     assert_eq!(w.state().board().city_owner(mine), Some(cities[1]));
-    w.set_improvement(mine, i.mine);
+    w.set_improvement(mine, ImprovementKind::Mine);
     for viewer in [None, Some(actor), Some(PlayerId::new(1))] {
         let y = economy::plot_yields(r, w.state(), mine, viewer);
         assert_eq!((y.production, y.gold), (100, 400));
@@ -343,12 +342,12 @@ fn gotm_226_growth() {
 }
 
 pub(super) fn ready_settler(w: &mut crate::WorldMut<'_>, city: c6_core::CityId) {
-    order(w, city, ProductionItem::Unit(stock_rules().1.settler));
+    order(w, city, ProductionItem::Unit(UnitKind::Settler));
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
 }
 
 fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionItem) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     economy::can_produce(r, w.state(), city, item).unwrap();
     let cost = economy::city_production_cost_hundredths(
         r,
@@ -374,7 +373,7 @@ fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionIte
 }
 
 fn synthetic_capital() -> (GameState, c6_core::CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(10, 10, false, Terrain::Grassland);
     let mut base = GameState::new(1, 1, 500, board, r.wonders.len());
     let mut context = crate::SimRuntime::setup();
@@ -388,24 +387,24 @@ fn synthetic_capital() -> (GameState, c6_core::CityId) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor)
         .unwrap()
         .set_leader(Some(Leader::MansaMusa));
     let site = PlotId::new(55);
-    let settler = crate::world::spawn_unit(&mut w, actor, i.settler, site, None);
-    let city = crate::lifecycle::apply_found_city(i, &mut w, actor, settler, site, String::new());
+    let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, site, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
     (base, city)
 }
 
 #[test]
 fn gotm_226_settler_payment_sequence() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut base, city) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = base.world_mut(&mut context);
-    let item = ProductionItem::Unit(i.settler);
+    let item = ProductionItem::Unit(UnitKind::Settler);
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     w.edit_city(city, |c| {
         c.population = 4;
@@ -448,10 +447,15 @@ fn iron_and_luxury(
     city: c6_core::CityId,
     entity: &Value,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     // Only the technology count survives. Supply the prerequisites.
-    for tech in [i.mining, i.bronze_working, i.pottery, i.irrigation] {
+    for tech in [
+        TechKind::Mining,
+        TechKind::BronzeWorking,
+        TechKind::Pottery,
+        TechKind::Irrigation,
+    ] {
         w.player_mut(actor).unwrap().insert_tech(tech);
     }
     assert_eq!(pair["start"]["plots"][2802]["r"], "RESOURCE_IRON");
@@ -471,12 +475,12 @@ fn iron_and_luxury(
             assert_eq!(entity["Gold"]["49"], y[2]);
             assert_eq!(y[3], 1);
         }
-        let u = crate::world::spawn_unit(w, actor, i.builder, plot, None);
+        let u = crate::world::spawn_unit(w, actor, UnitKind::Builder, plot, None);
         assert_eq!(
-            economy::can_build_improvement(r, w.state(), actor, u, i.mine),
+            economy::can_build_improvement(r, w.state(), actor, u, ImprovementKind::Mine),
             Ok(plot)
         );
-        economy::apply_build_improvement(i, w, u, plot, i.mine);
+        economy::apply_build_improvement(w, u, plot, ImprovementKind::Mine);
     }
     assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
     assert!(
@@ -498,12 +502,12 @@ fn iron_and_luxury(
     let mut context = crate::SimRuntime::setup();
     let mut branch = local.world_mut(&mut context);
     let sugar = PlotId::new(3054);
-    let u = crate::world::spawn_unit(&mut branch, actor, i.builder, sugar, None);
+    let u = crate::world::spawn_unit(&mut branch, actor, UnitKind::Builder, sugar, None);
     assert_eq!(
-        economy::can_build_improvement(r, branch.state(), actor, u, i.plantation),
+        economy::can_build_improvement(r, branch.state(), actor, u, ImprovementKind::Plantation),
         Ok(sugar)
     );
-    economy::apply_build_improvement(i, &mut branch, u, sugar, i.plantation);
+    economy::apply_build_improvement(&mut branch, u, sugar, ImprovementKind::Plantation);
     let planted = economy::city_output_whole(r, branch.state(), city);
     assert_eq!(planted[2], num(&entity["Gold"]["50"]) as i32 + 2);
 

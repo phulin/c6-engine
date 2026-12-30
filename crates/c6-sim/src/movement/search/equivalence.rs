@@ -1,3 +1,4 @@
+use c6_core::{UnitKind};
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
 use c6_core::{EntityId, PlayerId, RouteTier};
@@ -6,7 +7,7 @@ use c6_core::{EntityId, PlayerId, RouteTier};
 /// balances, even for labels that never appear in the returned path.
 #[test]
 fn solo_and_group_loops_agree_on_every_label() {
-    let (r, ids) = c6_rules::stock_rules();
+    let r = c6_rules::stock_rules();
     let actor = PlayerId::new(0);
     for seed in 1..=12 {
         let mut state = Simulator::new_stock(MatchConfig {
@@ -32,9 +33,9 @@ fn solo_and_group_loops_agree_on_every_label() {
         }
         w.edit_unit(id, |u| {
             u.kind = if seed % 4 == 0 {
-                ids.horseman
+                UnitKind::Horseman
             } else {
-                ids.scout
+                UnitKind::Scout
             }
         });
         let u = state.units().get(id).unwrap();

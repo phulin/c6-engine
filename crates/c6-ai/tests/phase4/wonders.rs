@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind, CivicKind, DistrictKind, ResourceKind, UnitKind};
 use c6_rules::{Channel, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_i32};
 use c6_sim::state::ProductionItem;
 
 fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
-    let rules = stock_rules().0;
+    let rules = stock_rules();
     let kind = rules.wonders.iter().find(|d| d.key == key).unwrap().kind;
     economy::complete_item(
         w,
@@ -18,7 +19,7 @@ fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
 
 #[test]
 fn pyramids_grant_one_builder_and_transfer_only_the_recurring_bonus() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let bonus = |s: &GameState, p| {
         sum_i32(
             rules,
@@ -40,10 +41,10 @@ fn pyramids_grant_one_builder_and_transfer_only_the_recurring_bonus() {
     let unit = state
         .units()
         .iter()
-        .find(|(_, u)| u.kind == ids.builder)
+        .find(|(_, u)| u.kind == UnitKind::Builder)
         .unwrap()
         .1;
-    assert_eq!(unit.charges, rules.unit(ids.builder).charges + 1);
+    assert_eq!(unit.charges, rules.unit(UnitKind::Builder).charges + 1);
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .transfer_city(city, B);
@@ -53,7 +54,7 @@ fn pyramids_grant_one_builder_and_transfer_only_the_recurring_bonus() {
         state
             .units()
             .iter()
-            .filter(|(_, u)| u.kind == ids.builder)
+            .filter(|(_, u)| u.kind == UnitKind::Builder)
             .count(),
         1
     );
@@ -99,14 +100,14 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
         (
             200,
             300,
-            123 + i64::from(stock_rules().0.civic(stock_rules().1.c_code_of_laws).cost * 100)
+            123 + i64::from(stock_rules().civic(CivicKind::CodeOfLaws).cost * 100)
                 + p.civic_progress.iter().map(|&v| i64::from(v)).sum::<i64>()
         )
     );
 }
 #[test]
 fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_centers_within_six() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .wonders
         .iter()
@@ -124,7 +125,9 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         };
         w.set_terrain(plot(3), Terrain::Desert, true);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        w.player_mut(A).unwrap().insert_tech(i.iron_working);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::IronWorking);
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
             (Terrain::Desert, false, false),
@@ -154,11 +157,11 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
             economy::collect_strategic_resources(w, A);
             economy::collect_strategic_resources(w, B);
             assert_eq!(
-                w.state().players().get(A).unwrap().strategic_stock[i.iron.index()],
+                w.state().players().get(A).unwrap().strategic_stock[ResourceKind::Iron.index()],
                 stock
             );
             assert_eq!(
-                w.state().players().get(B).unwrap().strategic_stock[i.iron.index()],
+                w.state().players().get(B).unwrap().strategic_stock[ResourceKind::Iron.index()],
                 0
             );
         }
@@ -167,7 +170,6 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
 
 fn huey() -> c6_core::WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == "huey_teocalli")
@@ -179,7 +181,7 @@ fn huey() -> c6_core::WonderKind {
 fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once() {
     use c6_core::EntityId;
     use c6_rules::Feature;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = huey();
     let item = ProductionItem::Wonder {
         kind,
@@ -239,7 +241,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
 
 #[test]
 fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -252,7 +254,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
         build(w, city, "huey_teocalli", 9);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (city, spawn(w, A, i.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     let yields = |s: &GameState, x, owner| economy::plot_yields(r, s, plot(x), Some(owner));
     let first = yields(sim.state(), 1, A);
@@ -269,7 +271,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
 
 fn local_percent(s: &GameState, city: CityId) -> c6_core::Yields {
     c6_sim::modifiers::sum_yields(
-        stock_rules().0,
+        stock_rules(),
         s,
         TargetKind::City,
         Channel::LocalYieldPercent,
@@ -334,7 +336,6 @@ fn casa_requires_established_governors_and_uses_the_home_continent() {
 
 fn unit_kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -343,13 +344,12 @@ fn unit_kind(key: &str) -> UnitKind {
 }
 
 fn religion(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> c6_core::ReligionId {
-    let ids = stock_rules().1;
     let id = w.insert_religion(c6_sim::state::Religion {
         id: c6_core::ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
@@ -360,16 +360,15 @@ fn religion(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> c6_co
 #[test]
 fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge() {
     use c6_sim::ReligionOrder;
-    let (_, i) = stock_rules();
     let (mut sim, (guru, other, foreign, civilian)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let away = found(w, B, 15);
         let us = religion(w, A, home);
         let them = religion(w, B, away);
         let guru = spawn(w, A, unit_kind("guru"), 6);
-        let other = spawn(w, A, i.apostle, 7);
-        let foreign = spawn(w, B, i.missionary, 5);
-        let civilian = spawn(w, A, i.builder, 6);
+        let other = spawn(w, A, UnitKind::Apostle, 7);
+        let foreign = spawn(w, B, UnitKind::Missionary, 5);
+        let civilian = spawn(w, A, UnitKind::Builder, 6);
         for id in [guru, other, foreign, civilian] {
             w.edit_unit(id, |u| {
                 u.hp = if id == guru { 90 } else { 10 };
@@ -423,7 +422,7 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
 #[test]
 fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
     use c6_sim::{modifiers, movement};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = unit_kind("guru");
     let (mut sim, (home, missionary, rel)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
@@ -433,12 +432,12 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
             w,
             home,
             ProductionItem::District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(2),
             },
         );
-        w.add_city_building(home, i.shrine);
-        w.add_city_building(home, i.temple);
+        w.add_city_building(home, BuildingKind::Shrine);
+        w.add_city_building(home, BuildingKind::Temple);
         assert_eq!(
             economy::faith_purchase_cost_hundredths(r, w.state(), home, kind),
             Ok(24000)
@@ -460,7 +459,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
             );
             w.move_unit(id, plot(x));
         }
-        let missionary = spawn(w, A, i.missionary, 7);
+        let missionary = spawn(w, A, UnitKind::Missionary, 7);
         w.edit_unit(missionary, |u| u.religion = Some(rel));
         (home, missionary, rel)
     });
@@ -470,7 +469,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
         Ok(20000)
     );
     assert_eq!(
-        economy::faith_purchase_cost_hundredths(r, s, home, i.missionary),
+        economy::faith_purchase_cost_hundredths(r, s, home, UnitKind::Missionary),
         Ok(15000)
     );
     let guided = |s: &GameState, id| {
@@ -484,7 +483,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
     for (id, u) in s
         .units()
         .iter()
-        .filter(|(_, u)| u.kind == kind || u.kind == i.missionary)
+        .filter(|(_, u)| u.kind == kind || u.kind == UnitKind::Missionary)
     {
         assert_eq!(
             guided(s, id),
@@ -520,7 +519,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
 #[test]
 fn sankore_and_zimbabwe_route_endpoints_count_local_bonus_copies_without_improvements() {
     use c6_sim::economy::trade::{city_trade_route_yields, route_yields};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (origin, dest, trader) = super::trade::setup(w, 11);
         let local = found(w, A, 16);
@@ -577,7 +576,7 @@ fn sankore_and_zimbabwe_route_endpoints_count_local_bonus_copies_without_improve
 #[test]
 fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
     use c6_sim::movement::prepare_step;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let k = r.archaeology.unwrap().archaeologist;
     let (mut sim, (worker, theirs, warrior, attacker, city)) =
         scenario(&[PlayerKind::Major; 2], |w| {
@@ -586,17 +585,25 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             let city = found(w, B, 8);
             let worker = spawn(w, A, k, 14);
             let theirs = spawn(w, B, k, 4);
-            let warrior = spawn(w, A, i.warrior, 1);
-            let infantry = spawn(w, B, i.warrior, 17);
+            let warrior = spawn(w, A, UnitKind::Warrior, 1);
+            let infantry = spawn(w, B, UnitKind::Warrior, 17);
             let robot = spawn(w, B, unit_kind("giant_death_robot"), 18);
             build(w, city, "terracotta_army", 9);
             assert!(w.state().units().get(infantry).unwrap().can_promote());
             assert!(!w.state().units().get(robot).unwrap().can_promote());
             for p in [A, B] {
-                w.player_mut(p).unwrap().insert_civic(i.c_early_empire);
+                w.player_mut(p)
+                    .unwrap()
+                    .insert_civic(CivicKind::EarlyEmpire);
             }
             w.edit_city(city, |c| c.hp = 1);
-            (worker, theirs, warrior, spawn(w, A, i.warrior, 7), city)
+            (
+                worker,
+                theirs,
+                warrior,
+                spawn(w, A, UnitKind::Warrior, 7),
+                city,
+            )
         });
     assert!(prepare_step(sim.world(), A, worker, plot(15)).is_err());
     assert!(prepare_step(sim.world(), B, theirs, plot(3)).is_ok());
@@ -619,17 +626,16 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
 
 #[test]
 fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
-    let (_, i) = stock_rules();
     let (mut sim, (builder, missionary, inquisitor, enemy, spent, attacker, city)) =
         scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
             let city = found(w, B, 8);
-            let builder = spawn(w, A, i.builder, 2);
-            let missionary = spawn(w, A, i.missionary, 3);
+            let builder = spawn(w, A, UnitKind::Builder, 2);
+            let missionary = spawn(w, A, UnitKind::Missionary, 3);
             let inquisitor = spawn(w, A, unit_kind("inquisitor"), 4);
-            let enemy = spawn(w, B, i.builder, 16);
-            let spent = spawn(w, B, i.apostle, 16);
+            let enemy = spawn(w, B, UnitKind::Builder, 16);
+            let spent = spawn(w, B, UnitKind::Apostle, 16);
             build(w, city, "pyramids", 9);
             let other = *w
                 .state()
@@ -641,7 +647,6 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
                 .find(|&&p| p != plot(7) && p != plot(8) && p != plot(9))
                 .unwrap();
             let k = stock_rules()
-                .0
                 .wonders
                 .iter()
                 .find(|d| d.key == "hagia_sophia")
@@ -668,7 +673,7 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
                 inquisitor,
                 enemy,
                 spent,
-                spawn(w, A, i.warrior, 7),
+                spawn(w, A, UnitKind::Warrior, 7),
                 city,
             )
         });
@@ -701,7 +706,7 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
 fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors() {
     use c6_core::{Direction as D, RouteTier as T};
     use c6_sim::progression::{culture::player_tourism_per_turn, parks::appeal};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let resort = r
         .improvements
         .iter()
@@ -755,7 +760,6 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
 #[test]
 fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
     use c6_rules::GreatPersonClass as G;
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 16);
@@ -763,7 +767,7 @@ fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
             w,
             home,
             ProductionItem::District {
-                kind: i.theater_square,
+                kind: DistrictKind::TheaterSquare,
                 plot: plot(2),
             },
         );
@@ -772,7 +776,7 @@ fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
         w.claim_plot_for_city(home, plot(6));
         build(w, home, "terracotta_army", 5);
         build(w, home, "sydney_opera_house", 6);
-        c6_sim::progression::great_people::settle_great_people(i, w, A);
+        c6_sim::progression::great_people::settle_great_people(w, A);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(
             [G::Writer, G::Artist, G::Musician, G::General].map(|g| p.gp_earned[g as usize]),
@@ -785,7 +789,7 @@ fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
 fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic_inspirations() {
     use c6_rules::{Era, GreatPersonClass as G};
     use c6_sim::progression::great_people::{Currency, Order, initialize};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let host = found(w, B, 16);
@@ -837,7 +841,7 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
 #[test]
 fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
     use c6_sim::movement::max_movement;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (ship, worker, admiral, embarked)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 16);
@@ -845,10 +849,10 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         build(w, home, "great_lighthouse", 4);
-        let worker = spawn(w, A, i.builder, 5);
+        let worker = spawn(w, A, UnitKind::Builder, 5);
         w.edit_unit(worker, |u| u.embarked = true);
         (
-            spawn(w, A, i.galley, 6),
+            spawn(w, A, UnitKind::Galley, 6),
             worker,
             spawn(w, A, unit_kind("great_admiral"), 7),
             [
@@ -873,7 +877,7 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
     let movement = |id| max_movement(r, sim.state(), id);
     assert_eq!(
         movement(ship),
-        MovementPoints::from_whole(r.unit(i.galley).base_movement as u32 + 1)
+        MovementPoints::from_whole(r.unit(UnitKind::Galley).base_movement as u32 + 1)
     );
     assert_eq!(movement(worker), MovementPoints::from_whole(3));
     for id in embarked {
@@ -887,7 +891,7 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
 
 #[test]
 fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 16);
@@ -902,16 +906,16 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
             w,
             city,
             ProductionItem::District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: site,
             },
         );
-        w.add_city_building(city, i.shrine);
-        w.add_city_building(city, i.temple);
+        w.add_city_building(city, BuildingKind::Shrine);
+        w.add_city_building(city, BuildingKind::Temple);
         build(w, city, "pyramids", 2);
         build(w, city, "meenakshi_temple", 4);
         let p = w.state().players().get(A).unwrap();
-        assert_eq!(p.unit_built_count(i.builder), 1);
+        assert_eq!(p.unit_built_count(UnitKind::Builder), 1);
         assert_eq!(p.unit_built_count(unit_kind("guru")), 2);
         // Both religious origins are occupied until one guide moves away.
         assert!(

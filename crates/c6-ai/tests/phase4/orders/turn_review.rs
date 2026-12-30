@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::{Difficulty, GovernorKind};
 use c6_view::TurnReview::*;
 
@@ -10,14 +11,13 @@ fn human(w: &mut WorldMut<'_>) {
 
 #[test]
 fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted() {
-    let i = stock_rules().1;
     let (mut s, (guard, charge, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
-        spawn(w, B, i.settler, 20);
-        let guard = spawn(w, A, i.warrior, 4);
-        let charge = spawn(w, A, i.settler, 4);
+        spawn(w, B, UnitKind::Settler, 20);
+        let guard = spawn(w, A, UnitKind::Warrior, 4);
+        let charge = spawn(w, A, UnitKind::Settler, 4);
         w.link_escort(guard, charge);
-        (guard, charge, spawn(w, A, i.warrior, 4))
+        (guard, charge, spawn(w, A, UnitKind::Warrior, 4))
     });
     let v = view(&s);
     assert!(v.can_end_turn());
@@ -141,7 +141,7 @@ fn force_cannot_skip_an_active_disposition() {
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     let mut sim = restore(&sim);
@@ -158,7 +158,6 @@ fn force_cannot_skip_an_active_disposition() {
 
 #[test]
 fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
-    let i = stock_rules().1;
     let mut first_exit = None;
     for reuse in [false, true] {
         let (mut s, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -166,11 +165,11 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
             found(w, A, 3);
             found(w, B, 12);
             w.set_met(A, B);
-            let first = spawn(w, A, i.warrior, 11);
-            let second = spawn(w, A, i.warrior, 11);
+            let first = spawn(w, A, UnitKind::Warrior, 11);
+            let second = spawn(w, A, UnitKind::Warrior, 11);
             let first = if reuse {
                 w.remove_unit(first);
-                spawn(w, A, i.warrior, 11)
+                spawn(w, A, UnitKind::Warrior, 11)
             } else {
                 first
             };
@@ -204,32 +203,31 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
 
 #[test]
 fn prophet_checks_escort_stack_before_founding_and_can_detach() {
-    let (_, i) = stock_rules();
     let (mut s, prophet) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         let city = found(w, A, 3);
         found(w, B, 20);
         w.player_mut(A)
             .unwrap()
-            .set_pantheon(Some(i.belief_religious_settlements));
+            .set_pantheon(Some(BeliefId::ReligiousSettlements));
         economy::complete_item(
             w,
             city,
             c6_sim::state::ProductionItem::District {
-                kind: i.holy_site,
+                kind: c6_core::DistrictKind::HolySite,
                 plot: plot(4),
             },
         );
-        let prophet = spawn(w, A, i.great_prophet, 4);
-        let guard = spawn(w, A, i.warrior, 4);
+        let prophet = spawn(w, A, UnitKind::GreatProphet, 4);
+        let guard = spawn(w, A, UnitKind::Warrior, 4);
         w.link_escort(guard, prophet);
-        spawn(w, A, i.warrior, 4);
+        spawn(w, A, UnitKind::Warrior, 4);
         prophet
     });
     let cmd = Command::Religion(c6_sim::ReligionOrder::FoundReligion {
         prophet,
-        founder_belief: i.belief_tithe,
-        follower_belief: i.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
     });
     assert!(view(&s).is_overstacked(prophet));
     assert_eq!(view(&s).founding_beliefs(prophet).count(), 0);

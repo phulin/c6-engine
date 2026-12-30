@@ -1,6 +1,7 @@
 //! Replay the Standard Chiefdom price clock and card pool in the stock Duel.
 use super::*;
 use crate::{Command, ProgressionOrder};
+use c6_core::{CivicKind, PolicyKind, TechKind};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -24,12 +25,11 @@ struct Poll {
 }
 
 fn install_opening(s: GameState) -> GameState {
-    let (_, i) = stock_rules();
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
         ROME,
         Command::Progression(ProgressionOrder::SetPolicies {
-            policies: vec![i.discipline, i.god_king],
+            policies: vec![PolicyKind::Discipline, PolicyKind::GodKing],
         }),
     )
     .unwrap();
@@ -38,13 +38,15 @@ fn install_opening(s: GameState) -> GameState {
 
 #[test]
 fn first_deck_and_later_civic_preserve_the_price_clock() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
-    w.player_mut(ROME).unwrap().insert_tech(i.animal_husbandry);
-    grant_civic(&mut w, ROME, i.c_code_of_laws);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::AnimalHusbandry);
+    grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
@@ -54,17 +56,17 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
-    w.player_mut(ROME).unwrap().insert_tech(i.archery);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Archery);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 6000);
     w.set_turn(27);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
     w.set_turn(31);
-    w.player_mut(ROME).unwrap().insert_tech(i.mining);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
     w.set_turn(40);
-    w.player_mut(ROME).unwrap().insert_tech(i.pottery);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Pottery);
     w.set_turn(42);
-    grant_civic(&mut w, ROME, i.c_foreign_trade);
+    grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
     w.player_mut(ROME)
         .unwrap()
@@ -76,7 +78,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
 #[test]
 #[ignore = "python3 scripts/native/civvis_policy.py supplies external CIVVIS polls"]
 fn recorded() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [opening, dark]: [Vec<Poll>; 2] =
         serde_json::from_str(&std::env::var("CIVVIS_POLICY").unwrap()).unwrap();
     assert_eq!((opening.len(), dark.len()), (102, 6));
@@ -142,7 +144,7 @@ fn recorded() {
                 _ => {}
             }
             let player = s.players().get(ROME).unwrap();
-            assert_eq!(player.government, i.chiefdom);
+            assert_eq!(player.government, c6_core::GovernmentKind::Chiefdom);
             let slots = government::policy_slots(r, &s, player);
             assert_eq!(slots.iter().sum::<u8>(), poll.policy_slots, "{key:?}");
             let mut pool: Vec<_> = r

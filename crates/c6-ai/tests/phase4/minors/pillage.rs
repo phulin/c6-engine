@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, ImprovementKind, TechKind, UnitKind};
 
 fn replay(sim: &Simulator, ai: &mut NpcDriver) -> Command {
     let mut restored = NpcDriver::from_state(
@@ -12,7 +13,6 @@ fn replay(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 
 fn ship(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -22,12 +22,11 @@ fn ship(key: &str) -> UnitKind {
 
 #[test]
 fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raiding() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 4);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
-        w.set_improvement(plot(9), ids.mine);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
         for x in 10..=11 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -64,7 +63,7 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
     spawn(
         &mut defended.world_mut(&mut c6_sim::SimRuntime::setup()),
         A,
-        ids.warrior,
+        UnitKind::Warrior,
         9,
     );
     let defended = Simulator::from_snapshot(defended);
@@ -91,16 +90,15 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
 
 #[test]
 fn wounded_corsair_uses_free_raid_then_shelters_outside_the_archers_range() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 3);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
-        w.set_improvement(plot(9), ids.mine);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
         for x in 10..=15 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        spawn(w, A, ids.archer, 8);
+        spawn(w, A, UnitKind::Archer, 8);
         w.set_active_player(C);
         let unit = spawn(w, C, ship("ottoman_barbary_corsair"), 10);
         w.edit_unit(unit, |u| u.hp = 40);
@@ -129,14 +127,13 @@ fn wounded_corsair_uses_free_raid_then_shelters_outside_the_archers_range() {
 
 #[test]
 fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, district)) = scenario(BARBS, |w| {
         let city = found(w, A, 4);
         found(w, B, 21);
         for x in [9, 11] {
             w.claim_plot_for_city(city, plot(x));
         }
-        w.set_improvement(plot(9), ids.mine);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
         let center = *w
             .state()
             .districts()
@@ -145,13 +142,13 @@ fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
         let district = w.insert_district(District {
             city,
             plot: plot(11),
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             hp: 0,
             max_hp: 0,
             ..center
         });
         w.set_active_player(C);
-        (spawn(w, C, ids.horseman, 10), district)
+        (spawn(w, C, UnitKind::Horseman, 10), district)
     });
     let mut ai = NpcDriver::new();
     let cmd = replay(&sim, &mut ai);
@@ -169,14 +166,13 @@ fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
 
 #[test]
 fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on_arrival() {
-    let ids = stock_rules().1;
     let (sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 4);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
-        w.set_improvement(plot(9), ids.mine);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
         w.set_active_player(C);
-        spawn(w, C, ids.horseman, 10)
+        spawn(w, C, UnitKind::Horseman, 10)
     });
     for destroyed in [false, true] {
         let mut s = sim.snapshot();
@@ -207,19 +203,22 @@ fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on
 
 #[test]
 fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() {
-    let ids = stock_rules().1;
-    for (kind, spotter) in [(ids.archer, true), (ids.archer, false), (ids.warrior, true)] {
+    for (kind, spotter) in [
+        (UnitKind::Archer, true),
+        (UnitKind::Archer, false),
+        (UnitKind::Warrior, true),
+    ] {
         let (mut sim, (unit, target)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
             // The entry exposes tile 7. Only an opening sighting gives
             // the archer an activation forecast from the captured tile.
             if spotter {
-                let watcher = spawn(w, C, ids.builder, 6);
+                let watcher = spawn(w, C, UnitKind::Builder, 6);
                 w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
             }
-            let target = spawn(w, A, ids.builder, 9);
-            let enemy = spawn(w, A, ids.warrior, 7);
+            let target = spawn(w, A, UnitKind::Builder, 9);
+            let enemy = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(enemy, |u| u.hp = 1);
             w.set_active_player(C);
             (spawn(w, C, kind, 10), target)
@@ -251,7 +250,7 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
         let cmd = replay(&sim, &mut ai);
         assert_eq!(
             matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,mode:AttackMode::Ranged,..}) if attacker==unit),
-            kind == ids.archer && spotter,
+            kind == UnitKind::Archer && spotter,
             "{cmd:?}"
         );
     }
@@ -259,21 +258,20 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
 
 #[test]
 fn unified_capture_keeps_civilian_then_loot_then_support_priority() {
-    let ids = stock_rules().1;
     for (civilian, loot, destination) in [(true, true, 11), (false, true, 11), (false, false, 9)] {
         let (mut sim, unit) = scenario(BARBS, |w| {
             let city = found(w, A, 2);
             found(w, B, 21);
-            spawn(w, A, ids.battering_ram, 9);
+            spawn(w, A, UnitKind::BatteringRam, 9);
             if civilian {
-                spawn(w, A, ids.builder, 11);
+                spawn(w, A, UnitKind::Builder, 11);
             }
             if loot {
                 w.claim_plot_for_city(city, plot(11));
-                w.set_improvement(plot(11), ids.mine);
+                w.set_improvement(plot(11), ImprovementKind::Mine);
             }
             w.set_active_player(C);
-            spawn(w, C, ids.warrior, 10)
+            spawn(w, C, UnitKind::Warrior, 10)
         });
         let cmd = replay(&sim, &mut NpcDriver::new());
         let expected = Command::Movement(MovementOrder::MoveUnit {
@@ -291,17 +289,16 @@ fn unified_capture_keeps_civilian_then_loot_then_support_priority() {
 
 #[test]
 fn coastal_radius_includes_target_one_beyond_last_second_turn_stop() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
-        w.set_improvement(plot(9), ids.mine);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
         for x in 10..=18 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         for x in [9, 12, 15] {
-            spawn(w, C, ids.builder, x + 24);
+            spawn(w, C, UnitKind::Builder, x + 24);
         }
         w.set_active_player(C);
         spawn(w, C, ship("privateer"), 18)
@@ -328,19 +325,18 @@ fn coastal_radius_includes_target_one_beyond_last_second_turn_stop() {
 
 #[test]
 fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
         w.set_terrain(plot(9), Terrain::Grassland, true);
-        w.set_improvement(plot(9), ids.mine);
-        let unit = spawn(w, C, ids.warrior, 10);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ONE;
             u.movement_start = MovementPoints::ONE;
         });
-        spawn(w, C, ids.warrior, 8);
+        spawn(w, C, UnitKind::Warrior, 8);
         w.set_active_player(C);
         unit
     });
@@ -354,14 +350,13 @@ fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex()
 
 #[test]
 fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 6);
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(8));
-        w.set_improvement(plot(8), ids.mine);
+        w.set_improvement(plot(8), ImprovementKind::Mine);
         w.set_active_player(C);
-        let unit = spawn(w, C, ids.horseman, 13);
+        let unit = spawn(w, C, UnitKind::Horseman, 13);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::from_whole(10);
             u.movement_start = u.movement
@@ -400,15 +395,14 @@ fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
 
 #[test]
 fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_units() {
-    let (_, ids) = stock_rules();
     let (mut sim, units) = scenario(BARBS, |w| {
         found(w, B, 21);
         w.set_active_player(C);
         {
             let mut p = w.player_mut(C).unwrap();
-            p.insert_tech(ids.animal_husbandry);
-            p.insert_tech(ids.mining);
-            p.set_current_tech(Some(ids.pottery));
+            p.insert_tech(TechKind::AnimalHusbandry);
+            p.insert_tech(TechKind::Mining);
+            p.set_current_tech(Some(TechKind::Pottery));
         }
         [4, 13].map(|x| {
             let city = found(w, A, x);
@@ -418,18 +412,18 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
             w.insert_district(District {
                 city,
                 plot: plot(x + 1),
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 hp: 0,
                 max_hp: 0,
                 ..template
             });
-            spawn(w, C, ids.warrior, x + 1)
+            spawn(w, C, UnitKind::Warrior, x + 1)
         })
     });
     let pillage = |unit| Command::Combat(CombatOrder::Pillage { unit });
     sim.execute(C, pillage(units[0])).unwrap();
     let p = sim.state().players().get(C).unwrap();
-    assert!(p.has_tech(ids.pottery));
+    assert!(p.has_tech(TechKind::Pottery));
     assert_eq!(p.science_overflow, 400);
     assert!(p.current_tech.is_none());
     assert_eq!(p.research_reports.len(), 1);
@@ -448,7 +442,9 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
         restored
             .execute(
                 C,
-                Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery })
+                Command::Progression(ProgressionOrder::ChooseTech {
+                    tech: TechKind::Pottery
+                })
             )
             .is_err()
     );

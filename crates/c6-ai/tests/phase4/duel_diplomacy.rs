@@ -101,7 +101,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
             view(&r.sim, id)
                 .player()
                 .tech_boosts
-                .contains(stock_rules().1.writing.index())
+                .contains(c6_core::TechKind::Writing.index())
         );
     }
     let start = r.sim.state().turn();
@@ -141,7 +141,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(seat)
             .unwrap()
-            .insert_civic(stock_rules().1.c_civil_service);
+            .insert_civic(c6_core::CivicKind::CivilService);
     }
     r = MatchRunner::from_snapshot(checkpoint, seats(), false);
     let alliance = Terms {

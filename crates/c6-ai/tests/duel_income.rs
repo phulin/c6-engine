@@ -1,5 +1,6 @@
 //! Exact opening boundaries on the README Duel, saved just before activation.
 use c6_core::PlayerId;
+use c6_core::{CivicKind, PolicyKind, ResourceKind, TechKind};
 use c6_rules::{GreatPersonClass, Leader, stock_rules};
 use c6_sim::state::{
     GameState,
@@ -11,7 +12,7 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn start() -> GameState {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -26,10 +27,10 @@ fn start() -> GameState {
         .unwrap()
         .units
         .iter()
-        .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&&id| w.state().units().get(id).unwrap().kind == c6_core::UnitKind::Settler)
         .unwrap();
     let plot = lifecycle::can_found_city(r, w.state(), QIN, settler).unwrap();
-    let city = lifecycle::apply_found_city(i, &mut w, QIN, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(&mut w, QIN, settler, plot, String::new());
     w.edit_city(city, |c| c.project_yields_q8 = [1, 1, 1, 1]);
     s
 }
@@ -40,8 +41,7 @@ fn restore(s: &GameState) -> Simulator {
 
 #[test]
 fn checkpoint_one_tick_either_side_of_both_discoveries() {
-    let (_, i) = stock_rules();
-    let (t, c) = (i.mining, i.c_code_of_laws);
+    let (t, c) = (TechKind::Mining, CivicKind::CodeOfLaws);
     let initial = start();
     let preview = restore(&initial);
     let view = PlayerView::from_simulator(&preview, QIN).unwrap();
@@ -128,7 +128,7 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
 
 #[test]
 fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = start();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -148,16 +148,16 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
         c.worked_plots = vec![ring[0]];
         c.siphoned_gold = 2;
     });
-    let theology = r.policy(i.god_king).obsolete_civic.unwrap();
+    let theology = r.policy(PolicyKind::GodKing).obsolete_civic.unwrap();
     let mut p = w.player_mut(QIN).unwrap();
-    p.insert_tech(i.masonry);
-    p.insert_tech(i.construction);
-    p.insert_civic(i.c_code_of_laws);
-    p.set_current_tech(Some(i.castles));
+    p.insert_tech(TechKind::Masonry);
+    p.insert_tech(TechKind::Construction);
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_current_tech(Some(TechKind::Castles));
     p.set_current_civic(Some(theology));
     p.set_science_overflow(100000);
     p.set_culture_overflow(100000);
-    *p.active_policies_mut() = vec![i.discipline, i.god_king];
+    *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     drop(p);
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, QIN).unwrap();
@@ -165,9 +165,9 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
     let forecast = v.power_forecast(None).unwrap();
     assert_eq!(sim.state(), &s);
     let opening = &forecast.opening;
-    assert_eq!(opening.technologies, [i.castles]);
+    assert_eq!(opening.technologies, [TechKind::Castles]);
     assert_eq!(opening.civics, [theology]);
-    assert_eq!(opening.active_policies, [i.discipline]);
+    assert_eq!(opening.active_policies, [PolicyKind::Discipline]);
     assert_eq!(opening.tax.siphoned, 200);
     assert_eq!(forecast.gold_budget.siphoned, 0);
     assert_eq!(forecast.opening_income_q8.science, initial.science);
@@ -187,17 +187,17 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
 
 #[test]
 fn forecasting_bronze_working_never_reports_a_hidden_iron_deposit() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = start();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(QIN).unwrap().capital;
     let tile = w.state().cities().get(city).unwrap().plot;
     let mut p = w.player_mut(QIN).unwrap();
-    p.set_current_tech(r.resource(i.iron).reveal_tech);
+    p.set_current_tech(r.resource(ResourceKind::Iron).reveal_tech);
     p.set_science_overflow(100000);
     drop(p);
-    for kind in [i.iron, c6_core::ResourceKind::NONE] {
+    for kind in [ResourceKind::Iron, ResourceKind::NONE] {
         w.set_resource(tile, kind);
         let sim = restore(w.state());
         let v = PlayerView::from_simulator(&sim, QIN).unwrap();

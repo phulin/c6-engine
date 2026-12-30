@@ -3,6 +3,8 @@
 use super::{GameEvent, Simulator, StandingOrder, Unit};
 use crate::movement;
 use crate::state::UnitInstance;
+#[cfg(test)]
+use c6_core::UnitKind;
 use c6_core::{PlayerId, UnitId};
 
 impl Simulator {
@@ -34,13 +36,7 @@ impl Simulator {
             match instance {
                 UnitInstance::Unit(id) => self.restore_unit(id),
                 UnitInstance::Spy(index) => {
-                    crate::espionage::check_operation(
-                        self.stock_ids,
-                        &mut self.world_mut(),
-                        actor,
-                        index,
-                        events,
-                    );
+                    crate::espionage::check_operation(&mut self.world_mut(), actor, index, events);
                 }
             }
         }
@@ -537,7 +533,7 @@ impl Simulator {
                         launcher: weapons::Launcher::Unit(id),
                         target: plot,
                     };
-                    if weapons::validate(self.world(), self.stock_ids, actor, strike).is_ok() {
+                    if weapons::validate(self.world(), actor, strike).is_ok() {
                         self.launch_or_hold(actor, strike, events);
                     } else {
                         self.finish_front_operation(id);
@@ -597,7 +593,7 @@ fn computer_fortification_waits_for_the_order_after_restoring_moves() {
         .units
         .iter()
         .copied()
-        .find(|&id| sim.state.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+        .find(|&id| sim.state.units().get(id).unwrap().kind == UnitKind::Warrior)
         .unwrap();
     let fortify = Command::Movement(MovementOrder::FortifyUnit { unit });
     sim.execute(
@@ -655,7 +651,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     sim.world_mut().edit_unit(id, |u| u.attacks_remaining = 0);
     sim.activate_units(owner, &mut Vec::new());
     let u = sim.state.units().get(id).unwrap();
-    assert_eq!(u.kind, sim.stock_ids().settler);
+    assert_eq!(u.kind, UnitKind::Settler);
     assert_eq!(u.attacks_remaining, 1);
     assert_eq!(combat::attacks_per_turn(sim.rules(), sim.state(), u), 1);
     for mode in [Melee, Ranged, Bombard, Theological] {
@@ -722,7 +718,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
         w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
     }
-    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.builder, origin, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, origin, None);
     w.edit_unit(unit, |u| {
         u.fortified_turns = 2;
         u.movement = c6_core::MovementPoints::ZERO;
@@ -776,7 +772,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         w.set_terrain(plot, Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
     }
-    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.scout, start, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
@@ -820,8 +816,8 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
         w.set_feature(p, c6_rules::Feature::None);
     }
-    let scout = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.scout, start, None);
-    let target = crate::world::spawn_unit(&mut w, enemy, sim.stock_ids.builder, destination, None);
+    let scout = crate::world::spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
+    let target = crate::world::spawn_unit(&mut w, enemy, UnitKind::Builder, destination, None);
     let order = StandingOrder::MoveTo {
         destination,
         allow_attack: true,
@@ -870,8 +866,8 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
         w.set_feature(p, c6_rules::Feature::None);
     }
-    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.slinger, start, None);
-    let target = crate::world::spawn_unit(&mut w, enemy, sim.stock_ids.warrior, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Slinger, start, None);
+    let target = crate::world::spawn_unit(&mut w, enemy, UnitKind::Warrior, plot, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
 
     let mut sim = Simulator::from_snapshot(sim.snapshot());

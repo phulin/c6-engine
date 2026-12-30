@@ -4,8 +4,9 @@ use super::{CityStateSelection, MapOptions, landscape, spawn_unit};
 use crate::WorldMut;
 use crate::state::{GameState, Player, PlayerKind};
 use crate::{economy::construction, movement, visibility::units::Source};
+use c6_core::GovernmentKind;
 use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
-use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader, StockIds};
+use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader};
 
 /// A missing handicap inherits the game value, including for human seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,7 +56,6 @@ fn draw_agenda(
 }
 
 pub(super) fn participants(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     setup: StockSetup<'_>,
     majors: u8,
@@ -101,9 +101,9 @@ pub(super) fn participants(
             r.resources.len(),
             // StartingGovernments.Change requests a review, not an adoption.
             if era >= Era::Medieval {
-                c6_core::GovernmentKind::NONE
+                GovernmentKind::NONE
             } else {
-                ids.chiefdom
+                GovernmentKind::Chiefdom
             },
         );
         player.city_state = minor;
@@ -118,10 +118,10 @@ pub(super) fn participants(
         if minor.is_none() {
             player.diplomatic_victory_points = opening.victory_points;
         }
-        player.current_civic = (era == Era::Ancient).then_some(ids.c_code_of_laws);
+        player.current_civic = (era == Era::Ancient).then_some(c6_core::CivicKind::CodeOfLaws);
         player.policy_unlocked_this_turn = era != Era::Ancient;
         player.start_plot = starts.get(index).copied().and_then(PlotId::into_option);
-        let (grants, units) = rows.units(ids, era, difficulty, human, minor.is_some());
+        let (grants, units) = rows.units(era, difficulty, human, minor.is_some());
         player.founding_grants = grants;
         let range = if minor.is_some() { 1 } else { 2 };
         let start = player.start_plot;
@@ -245,13 +245,13 @@ fn reveal(
     });
 }
 
-pub(crate) fn founding(ids: StockIds, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+pub(crate) fn founding(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     let r = w.rules();
     let p = w.state().players().get(owner).unwrap();
     let mut grants = p.founding_grants;
     if grants != Default::default() {
         let rows = &r.starts[w.state().start_era() as usize];
-        for kind in rows.spend(ids, &mut grants).into_iter().flatten() {
+        for kind in rows.spend(&mut grants).into_iter().flatten() {
             construction::grant_founding(w, city, kind);
         }
         w.player_mut(owner).unwrap().set_founding_grants(grants);
@@ -261,10 +261,10 @@ pub(crate) fn founding(ids: StockIds, w: &mut WorldMut<'_>, owner: PlayerId, cit
     }) {
         // Minor walls ignore the prerequisite technology.
         if crate::economy::defenses::player_capacity(r, w.state(), owner) == 0 {
-            construction::create_building(w, city, ids.ancient_walls);
+            construction::create_building(w, city, c6_core::BuildingKind::AncientWalls);
         }
     }
-    starting_buildings(w, city, ids.city_center);
+    starting_buildings(w, city, DistrictKind::CityCenter);
 }
 
 pub(crate) fn starting_buildings(w: &mut WorldMut<'_>, city: CityId, district: DistrictKind) {

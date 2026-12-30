@@ -2,6 +2,7 @@
 //! remain conditional. Keep the third city's unexplained T128 Science visible.
 use super::*;
 use crate::state::MomentKey;
+use c6_core::UnitKind;
 use progression::ages::{self, Moment};
 
 fn moment<'a>(pair: &'a Value, t: u32, key: &str) -> &'a Value {
@@ -18,7 +19,7 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 }
 
 fn wonder(pair: &Value, w: &mut WorldMut<'_>, city: CityId, n: usize, t: u32, site: u32) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let m = moment(pair, t, "MOMENT_BUILDING_CONSTRUCTED_PAST_ERA_WONDER");
     let record = &pair["cities"][n];
     assert_eq!(record["plot"], num(&m["y"]) * 84 + num(&m["x"]));
@@ -52,11 +53,11 @@ fn mine(pair: &Value, w: &mut WorldMut<'_>, city: CityId, site: u32) {
     );
     let plot = PlotId::new(site);
     w.transfer_territory(city, plot);
-    w.set_improvement(plot, stock_rules().1.mine);
+    w.set_improvement(plot, c6_core::ImprovementKind::Mine);
 }
 
 fn grants_credit(w: &mut WorldMut<'_>, city: CityId) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let jobs = w.state().cities().get(city).unwrap().worked_plots.clone();
     w.edit_city(city, |c| {
         c.food_stored = 0;
@@ -78,7 +79,7 @@ pub(super) fn continue_history(
     project: ProductionItem,
     james: UnitId,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [capital, second, third, fourth, fifth]: [CityId; 5] = cities.try_into().unwrap();
     let mut cities = cities.to_vec();
     let records = &pair["cities"];
@@ -99,7 +100,6 @@ pub(super) fn continue_history(
                 assert_eq!(num(&m["x"]) + 84 * num(&m["y"]), plot);
             }
             let city = crate::lifecycle::apply_found_city(
-                i,
                 w,
                 A,
                 UnitId::NONE,
@@ -133,7 +133,11 @@ pub(super) fn continue_history(
             }
             124 => {
                 assert_eq!(records[4]["building_keys"][4], "BUILDING_WATER_MILL");
-                finish(w, fifth, ProductionItem::Building(i.water_mill));
+                finish(
+                    w,
+                    fifth,
+                    ProductionItem::Building(c6_core::BuildingKind::WaterMill),
+                );
             }
             125 => {
                 mine(pair, w, second, 3335);
@@ -298,7 +302,7 @@ pub(super) fn continue_history(
 // a pricing control only. Neither its identities nor its orders are known.
 fn levy_control(pair: &Value, w: &mut WorldMut<'_>) {
     use crate::diplomacy::levy;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let m = moment(pair, 126, "MOMENT_PLAYER_LEVIED_MILITARY");
     assert_eq!(
         pair["gaul_moments"]
@@ -326,12 +330,16 @@ fn levy_control(pair: &Value, w: &mut WorldMut<'_>) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
-    crate::lifecycle::apply_found_city(i, w, minor, UnitId::NONE, PlotId::new(plot), String::new());
+    crate::lifecycle::apply_found_city(w, minor, UnitId::NONE, PlotId::new(plot), String::new());
     w.set_met(A, minor);
     w.add_envoys(A, minor, 3);
-    for (unit, site) in [(i.swordsman, 1674), (i.swordsman, 1675), (i.archer, 1676)] {
+    for (unit, site) in [
+        (UnitKind::Swordsman, 1674),
+        (UnitKind::Swordsman, 1675),
+        (UnitKind::Archer, 1676),
+    ] {
         crate::world::spawn_unit(w, minor, unit, PlotId::new(site), None);
     }
     let gold = i64::from(num(&pair["turns"][125]["stats"]["Gold"]));

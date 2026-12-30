@@ -1,5 +1,6 @@
 //! Owned-site queries for planning construction before a builder arrives.
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::BuilderAction;
 use c6_sim::modifiers::EvalContext;
 
@@ -147,13 +148,12 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return vec![];
         }
-        let ids = self.stock_ids;
         self.rules()
             .available_improvements()
             .filter(|d| {
                 if d.engineer_only
                     || d.adjacent_build
-                    || d.exclusive_builder.is_some_and(|u| u != ids.builder)
+                    || d.exclusive_builder.is_some_and(|u| u != UnitKind::Builder)
                 {
                     return false;
                 }
@@ -216,7 +216,7 @@ impl PlayerView<'_> {
             return None;
         }
         let d = self.rules().improvements.get(k.index())?;
-        if k == self.stock_ids.mine
+        if k == c6_core::ImprovementKind::Mine
             || !(d.appeal_tourism
                 || d.unconditional_culture_tourism
                 || d.culture_tourism_tech.is_some()
@@ -252,9 +252,9 @@ impl PlayerView<'_> {
             self.rules(),
             self.world.state(),
             self.actor,
-            ProductionItem::Unit(self.stock_ids.builder),
+            ProductionItem::Unit(UnitKind::Builder),
         ) / 100
-            / (i32::from(self.rules().unit(self.stock_ids.builder).charges) + extra).max(1)
+            / (i32::from(self.rules().unit(UnitKind::Builder).charges) + extra).max(1)
     }
 
     /// Current food rates and displayed timers, before any pending builds.
@@ -352,7 +352,6 @@ impl PlayerView<'_> {
     pub fn income_q8(&self) -> economy::IncomeQ8 {
         economy::treasury::income_with_production(
             self.rules(),
-            self.stock_ids,
             self.world.state(),
             self.actor,
             |_, _, _, _| {},
@@ -360,11 +359,6 @@ impl PlayerView<'_> {
     }
 
     pub fn research_yields(&self) -> Yields {
-        economy::treasury::research_yields(
-            self.rules(),
-            self.stock_ids,
-            self.world.state(),
-            self.actor,
-        )
+        economy::treasury::research_yields(self.rules(), self.world.state(), self.actor)
     }
 }

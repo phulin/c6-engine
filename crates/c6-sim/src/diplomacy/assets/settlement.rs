@@ -26,7 +26,6 @@ pub(super) struct Ledger {
 impl Ledger {
     pub(super) fn enact(
         &mut self,
-        ids: StockIds,
         w: &mut WorldMut<'_>,
         d: &Deal,
         from: PlayerId,
@@ -77,9 +76,13 @@ impl Ledger {
                 }
                 crate::visibility::grant_pair(w, to, from, shared);
                 for owner in [to, from] {
-                    crate::progression::boost_civic(w, owner, ids.c_diplomatic_service);
+                    crate::progression::boost_civic(
+                        w,
+                        owner,
+                        c6_core::CivicKind::DiplomaticService,
+                    );
                 }
-                alliances::check_chemistry(ids, w, to, from);
+                alliances::check_chemistry(w, to, from);
             }
             Item::Income(_) | Item::Access | Item::Resource(..) => {
                 let fixed = w.state().turn() + deals::DURATION;

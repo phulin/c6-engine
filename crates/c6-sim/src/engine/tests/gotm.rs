@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::{Board, Player};
 use c6_core::{Direction, NaturalWonderKind, PlotId};
+use c6_core::{DistrictKind, UnitKind};
 use c6_rules::{Age, Dedication, Feature, Leader, Terrain};
 use serde_json::Value;
 
@@ -14,7 +15,7 @@ fn opening(pair: &Value, leader: Leader) -> GameState {
 }
 
 fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let map = &pair[snapshot];
     let width = num(&map["width"]);
     let height = num(&map["height"]);
@@ -108,7 +109,7 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     w.player_mut(PlayerId::new(0))
@@ -118,7 +119,7 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
 }
 
 fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u32, u16, u32)> {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut last = 0;
     let mut count = 0;
@@ -143,7 +144,6 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
         if c["founded"].is_null() {
             if w.state().city_at_plot(plot).is_none() {
                 crate::lifecycle::apply_found_city(
-                    ids,
                     &mut w,
                     actor,
                     UnitId::NONE,
@@ -161,9 +161,8 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
                 a.dedications.insert(Dedication::HicSuntDracones as usize);
             });
         }
-        let settler = crate::world::spawn_unit(&mut w, actor, ids.settler, plot, None);
-        let mut sim =
-            Simulator::from_parts(Arc::clone(r), ids, state).with_runtime_verification(true);
+        let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, plot, None);
+        let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
         let result = sim
             .execute(
                 actor,
@@ -295,14 +294,13 @@ fn gotm_227_acquired_campus_and_mine_border() {
 
     // Supply the previous owner's completed Campus and a single vacant
     // tile. The two snapshots do not date the Mine or any tile acquisition.
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let gaul = PlayerId::new(0);
     let other = PlayerId::new(3);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut found = |owner, plot| {
         apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -338,13 +336,16 @@ fn gotm_227_acquired_campus_and_mine_border() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: campus,
         },
     );
     ownership::transfer(&mut w, city, gaul, 100);
     let district = w.state().board().district(campus).unwrap();
-    assert_eq!(w.state().districts().get(district).unwrap().kind, i.campus);
+    assert_eq!(
+        w.state().districts().get(district).unwrap().kind,
+        DistrictKind::Campus
+    );
     assert_eq!(w.state().board().city_owner(campus), Some(city));
     let site = PlotId::new(2507);
     assert_eq!(plots[site.index()]["im"], "IMPROVEMENT_MINE");
@@ -353,14 +354,16 @@ fn gotm_227_acquired_campus_and_mine_border() {
         w.claim_plot_for_city(rival, PlotId::new(foreign));
     }
     assert_eq!(w.state().board().owner(PlotId::new(2508)), None);
-    w.player_mut(gaul).unwrap().insert_tech(i.mining);
-    let builder = crate::world::spawn_unit(&mut w, gaul, i.builder, site, None);
-    let mut sim = Simulator::from_parts(Arc::clone(r), i, state).with_runtime_verification(true);
+    w.player_mut(gaul)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Mining);
+    let builder = crate::world::spawn_unit(&mut w, gaul, UnitKind::Builder, site, None);
+    let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
     sim.execute(
         gaul,
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: i.mine,
+            improvement: c6_core::ImprovementKind::Mine,
         }),
     )
     .unwrap();
@@ -385,7 +388,7 @@ fn report<'a>(pair: &'a Value, c: &Value) -> &'a Value {
 }
 
 fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let city = w.state().cities().get(id).unwrap();
     assert!(city.queue.is_empty());
     crate::economy::can_produce(r, w.state(), id, item).unwrap();

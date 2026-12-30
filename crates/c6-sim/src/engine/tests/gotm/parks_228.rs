@@ -6,6 +6,7 @@ use crate::{
     progression::{culture, parks},
     world::spawn_unit,
 };
+use c6_core::{ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{GovernorKind, GovernorPromotion};
 
 #[test]
@@ -17,7 +18,7 @@ fn gotm_228_mountain_appeal_and_park_selection() {
 }
 
 fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     assert_eq!(d["seat"]["leader"], "LEADER_T_ROOSEVELT");
     assert_eq!(d["end"]["turn"], 203);
     let mut state = load_map(d, "end", Leader::BullMoose);
@@ -32,7 +33,6 @@ fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
     let mut cities = vec![];
     for c in d["cities"].as_array().unwrap() {
         let city = crate::lifecycle::apply_found_city(
-            ids,
             &mut w,
             actor,
             UnitId::NONE,
@@ -174,7 +174,7 @@ fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
 }
 
 fn final_map(d: &Value) -> GameState {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, mountains) = before_parks(d);
     let ps = d["end"]["plots"].as_array().unwrap();
     let actor = PlayerId::new(0);
@@ -184,7 +184,7 @@ fn final_map(d: &Value) -> GameState {
     // higher-Appeal site with base 3000 would now take precedence.
     let mut control = state.clone();
     let mut w = control.world_mut(&mut context);
-    let unit = spawn_unit(&mut w, actor, ids.naturalist, PlotId::new(2917), None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Naturalist, PlotId::new(2917), None);
     assert!(parks::prepare(r, w.state(), actor, unit, north(2917)).is_none());
     w.move_unit(unit, PlotId::new(3084));
     assert!(parks::prepare(r, w.state(), actor, unit, north(3000)).is_some());
@@ -205,12 +205,11 @@ fn final_map(d: &Value) -> GameState {
         let naturalist = spawn_unit(
             &mut state.world_with_rules(r, &mut context),
             actor,
-            ids.naturalist,
+            UnitKind::Naturalist,
             tile,
             None,
         );
-        let mut sim =
-            Simulator::from_parts(Arc::clone(r), ids, state).with_runtime_verification(true);
+        let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
         sim.execute(
             actor,
             Command::Culture(CultureOrder::CreatePark { naturalist, north }),
@@ -249,15 +248,15 @@ fn final_map(d: &Value) -> GameState {
 }
 
 fn tourism_controls(d: &Value, mut state: GameState) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // Supply Flight, one global +25% bonus and Information-era Potala
     // tourism. These controls don't establish the exact research path.
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(ids.flight);
-    p.insert_tech(ids.computers);
+    p.insert_tech(TechKind::Flight);
+    p.insert_tech(TechKind::Computers);
     p.set_era(c6_rules::Era::Information);
     let check = |s: &GameState, center, first, last, expected| {
         let (id, _) = s.city_at_plot(PlotId::new(center)).unwrap();
@@ -293,13 +292,13 @@ fn tourism_controls(d: &Value, mut state: GameState) {
     // Plot records round separately. Resort 3087 is outside radius three.
     assert_eq!((at(4255), at(4002)), (Some(2), Some(7)));
     assert_eq!((at(3169), at(3087)), (Some(8), None));
-    w.set_improvement(PlotId::new(4002), c6_core::ImprovementKind::NONE);
+    w.set_improvement(PlotId::new(4002), ImprovementKind::NONE);
     check(w.state(), 4169, 194, 194, 2);
 }
 
 #[test]
 fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -307,7 +306,7 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     let bare = PlotId::new(39);
     for plot in [mine, bare] {
         w.set_terrain(plot, Terrain::Grassland, true);
-        w.set_improvement(plot, ids.mine);
+        w.set_improvement(plot, ImprovementKind::Mine);
     }
     for i in [31, 32, 42, 49, 50] {
         w.set_feature(PlotId::new(i), Feature::Woods);
@@ -324,7 +323,7 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
             .locations
             .is_empty()
     );
-    w.player_mut(actor).unwrap().insert_tech(ids.flight);
+    w.player_mut(actor).unwrap().insert_tech(TechKind::Flight);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
     culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;
@@ -347,7 +346,7 @@ mod engineer_228;
 mod identity_228;
 
 fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(9, 9, false, Terrain::Grassland);
     let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
     let mut context = crate::SimRuntime::setup();
@@ -361,14 +360,14 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor)
         .unwrap()
         .set_leader(Some(Leader::BullMoose));
     let center = PlotId::new(40);
     let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     (state, actor, city)
 }
 
@@ -377,7 +376,7 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
 fn gotm_228_park_history_and_industrialization() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
     let radio = r.boosts.as_ref().unwrap().park;
@@ -386,7 +385,7 @@ fn gotm_228_park_history_and_industrialization() {
         if plot["r"] == "RESOURCE_COAL" {
             state
                 .world_mut(&mut context)
-                .set_resource(PlotId::new(index as _), ids.coal);
+                .set_resource(PlotId::new(index as _), ResourceKind::Coal);
         }
     }
     let mut credit = None;
@@ -418,7 +417,7 @@ fn gotm_228_park_history_and_industrialization() {
             .into_iter()
             .find(|&p| w.state().board().is_passable_land(p))
             .unwrap();
-        let naturalist = spawn_unit(&mut w, actor, ids.naturalist, tile, None);
+        let naturalist = spawn_unit(&mut w, actor, UnitKind::Naturalist, tile, None);
         let before = w.state().players().get(actor).unwrap().ages.era_score;
         // Isolate park points from discovery on initial sight reconciliation.
         let site = parks::prepare(r, w.state(), actor, naturalist, north)
@@ -445,7 +444,7 @@ fn gotm_228_park_history_and_industrialization() {
 }
 
 fn industrialization(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let yields = |s: &GameState, p| crate::economy::plot_yields(r, s, p, Some(actor));
     let b = w.state().board();
     let plots = (0..b.plot_count())
@@ -453,13 +452,13 @@ fn industrialization(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
         .filter(|&p| b.owner(p) == Some(actor))
         .map(|p| (p, yields(w.state(), p)))
         .collect::<Vec<_>>();
-    let tech = r.resource(i.coal).reveal_tech.unwrap();
+    let tech = r.resource(ResourceKind::Coal).reveal_tech.unwrap();
     crate::progression::grant_technology(w, actor, tech);
     let b = w.state().board();
     let mut counts = [0; 4];
     for (p, mut expected) in plots {
-        let mine = b.improvement(p) == Some(i.mine) && !b.is_improvement_pillaged(p);
-        let coal = b.resource(p) == Some(i.coal);
+        let mine = b.improvement(p) == Some(ImprovementKind::Mine) && !b.is_improvement_pillaged(p);
+        let coal = b.resource(p) == Some(ResourceKind::Coal);
         let production = usize::from(mine) + 2 * usize::from(coal);
         counts[production] += 1;
         expected.production += production as i32 * 100;

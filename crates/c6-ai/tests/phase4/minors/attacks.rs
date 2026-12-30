@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 use c6_sim::state::District;
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
@@ -21,7 +22,6 @@ fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
 
 #[test]
 fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
-    let ids = stock_rules().1;
     let (mut s, (city, fort, weak, other)) = scenario(MINOR, |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -30,7 +30,7 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
         let template = *w.state().districts().get(center).unwrap();
         let fort = w.insert_district(District {
             city,
-            kind: ids.encampment,
+            kind: c6_core::DistrictKind::Encampment,
             plot: plot(9),
             hp: 100,
             max_hp: 100,
@@ -45,8 +45,8 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
             c.outer_hp = 100
         });
         w.set_war(C, A, true);
-        let other = spawn(w, A, ids.warrior, 8);
-        let weak = spawn(w, A, ids.warrior, 11);
+        let other = spawn(w, A, UnitKind::Warrior, 8);
+        let weak = spawn(w, A, UnitKind::Warrior, 11);
         w.edit_unit(weak, |u| u.hp = 1);
         w.set_active_player(C);
         (city, fort, weak, other)
@@ -72,7 +72,6 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
 
 #[test]
 fn siege_preference_is_locked_only_by_an_improving_strike() {
-    let ids = stock_rules().1;
     for siege_first in [true, false] {
         let (mut s, (city, target)) = scenario(MINOR, |w| {
             found(w, A, 2);
@@ -84,8 +83,8 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
                 c.outer_hp = 100
             });
             w.set_war(C, A, true);
-            let siege = spawn(w, A, ids.catapult, if siege_first { 8 } else { 12 });
-            let weak = spawn(w, A, ids.warrior, if siege_first { 12 } else { 8 });
+            let siege = spawn(w, A, UnitKind::Catapult, if siege_first { 8 } else { 12 });
+            let weak = spawn(w, A, UnitKind::Warrior, if siege_first { 12 } else { 8 });
             w.edit_unit(weak, |u| u.hp = 1);
             w.set_active_player(C);
             (city, if siege_first { siege } else { weak })
@@ -101,7 +100,6 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
 
 #[test]
 fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
-    let ids = stock_rules().1;
     let (mut s, (siege, healthy)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -116,12 +114,12 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
         }
         // The center is occupied and lateral movement blocked. Use
         // adjacent one-range shooters so both meet their recruitment ring.
-        let hurt = spawn(w, C, ids.slinger, 9);
+        let hurt = spawn(w, C, UnitKind::Slinger, 9);
         w.edit_unit(hurt, |u| u.hp = 70);
-        let healthy = spawn(w, C, ids.slinger, 11);
-        let siege = spawn(w, C, ids.catapult, 10);
+        let healthy = spawn(w, C, UnitKind::Slinger, 11);
+        let siege = spawn(w, C, UnitKind::Catapult, 10);
         for x in [8, 12] {
-            let id = spawn(w, A, ids.warrior, x);
+            let id = spawn(w, A, UnitKind::Warrior, x);
             w.edit_unit(id, |u| u.hp = 1);
         }
         (siege, healthy)
@@ -150,16 +148,15 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
 
 #[test]
 fn high_threat_precedes_capture_and_hidden_opponents_have_no_reverse_forecast() {
-    let ids = stock_rules().1;
     let (mut s, (unit, hidden)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        let unit = spawn(w, C, ids.warrior, 10);
-        spawn(w, A, ids.builder, 9);
-        spawn(w, A, ids.warrior, 11);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
+        spawn(w, A, UnitKind::Builder, 9);
+        spawn(w, A, UnitKind::Warrior, 11);
         w.set_active_player(C);
-        (unit, spawn(w, A, ids.warrior, 19))
+        (unit, spawn(w, A, UnitKind::Warrior, 19))
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
     assert!(v.visible_threat(hidden).is_none());
@@ -178,14 +175,22 @@ fn high_threat_precedes_capture_and_hidden_opponents_have_no_reverse_forecast() 
 
 #[test]
 fn ordinary_targets_require_favorable_return_exchange_and_capture_uses_live_unit() {
-    let ids = stock_rules().1;
     for civilian in [true, false] {
         let (mut s, (unit, target)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
             w.set_active_player(C);
-            let unit = spawn(w, C, ids.warrior, 10);
-            let target = spawn(w, A, if civilian { ids.builder } else { ids.swordsman }, 11);
+            let unit = spawn(w, C, UnitKind::Warrior, 10);
+            let target = spawn(
+                w,
+                A,
+                if civilian {
+                    UnitKind::Builder
+                } else {
+                    UnitKind::Swordsman
+                },
+                11,
+            );
             (unit, target)
         });
         let mut ai = NpcDriver::new();
@@ -220,18 +225,17 @@ mod pillage;
 
 #[test]
 fn civilian_capture_prefers_earlier_plots_then_first_eligible_responder() {
-    let ids = stock_rules().1;
     let (mut sim, (first, earlier, later)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
         // The first target in spawn order is out of reach of both
         // responders to the earlier plot, and vice versa.
-        let later = spawn(w, A, ids.builder, 16);
-        let earlier = spawn(w, A, ids.builder, 8);
-        spawn(w, C, ids.warrior, 15);
-        let first = spawn(w, C, ids.warrior, 9);
-        spawn(w, C, ids.warrior, 7);
+        let later = spawn(w, A, UnitKind::Builder, 16);
+        let earlier = spawn(w, A, UnitKind::Builder, 8);
+        spawn(w, C, UnitKind::Warrior, 15);
+        let first = spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, C, UnitKind::Warrior, 7);
         (first, earlier, later)
     });
     let command = npc_order(&sim, &mut NpcDriver::new());
@@ -252,7 +256,6 @@ mod camps;
 
 #[test]
 fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_passenger() {
-    let ids = stock_rules().1;
     let (mut sim, (city, passenger, escort)) = scenario(MINOR, |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -264,12 +267,12 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
         });
         w.set_war(C, A, true);
         w.set_terrain(plot(9), Terrain::Coast, false);
-        let passenger = spawn(w, A, ids.warrior, 9);
+        let passenger = spawn(w, A, UnitKind::Warrior, 9);
         w.edit_unit(passenger, |u| {
             u.hp = 1;
             u.embarked = true;
         });
-        let escort = spawn(w, A, ids.galley, 9);
+        let escort = spawn(w, A, UnitKind::Galley, 9);
         w.set_active_player(C);
         (city, passenger, escort)
     });
@@ -287,12 +290,14 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
 
 #[test]
 fn civilian_capture_beyond_one_step_uses_the_attack_enabled_destination() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, victim)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
-        (spawn(w, C, ids.warrior, 10), spawn(w, A, ids.builder, 8))
+        (
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, A, UnitKind::Builder, 8),
+        )
     });
     let cmd = npc_order(&sim, &mut NpcDriver::new());
     assert_eq!(

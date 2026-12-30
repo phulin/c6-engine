@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::ImprovementKind;
 
 fn range(w: &mut WorldMut<'_>, land: impl IntoIterator<Item = u32>, sources: &[u32]) {
     for i in 0..192 {
@@ -8,7 +9,7 @@ fn range(w: &mut WorldMut<'_>, land: impl IntoIterator<Item = u32>, sources: &[u
         w.set_terrain(plot(x), Terrain::Grassland, false);
     }
     for &x in sources {
-        w.set_improvement(plot(x), stock_rules().1.mountain_tunnel);
+        w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
     }
 }
 
@@ -96,7 +97,7 @@ fn equal_trade_exits_follow_registration_order_and_repair() {
             range(w, [2, 9, 10, 34], &[]);
             let trip = setup(w, 10);
             for x in sources {
-                w.set_improvement(plot(x), stock_rules().1.mountain_tunnel);
+                w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
             }
             if reopen {
                 w.set_improvement_pillaged(plot(8), true);

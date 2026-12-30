@@ -1,5 +1,6 @@
 //! Directed landings on an open shore of the README Duel.
 use super::*;
+use c6_core::UnitKind;
 use c6_core::{Direction, MovementPoints as Mp};
 use c6_rules::{Domain, Feature, Leader};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
@@ -62,7 +63,6 @@ fn shore(s: &GameState) -> Shore {
 }
 
 fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Shore, T) {
-    let (_, i) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -73,7 +73,9 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+    w.player_mut(A)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Shipbuilding);
     let data = setup(&mut w, shore);
     c6_sim::visibility::refresh_all(&mut w);
     (
@@ -98,19 +100,23 @@ fn step(sim: &mut Simulator, unit: UnitId, to: PlotId) {
 
 #[test]
 fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
-    let (_, i) = stock_rules();
     for landing in [false, true] {
         let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
-            let settler = spawn_at(w, B, i.settler, p.inland);
-            let city = lifecycle::apply_found_city(i, w, B, settler, p.inland, "Chang'an".into());
+            let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
+            let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
             w.edit_city(city, |c| {
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
             });
             w.player_mut(B).unwrap().set_highest_ranged_strength(35);
-            let warrior = spawn_at(w, A, i.warrior, if landing { p.sea } else { p.beach });
+            let warrior = spawn_at(
+                w,
+                A,
+                UnitKind::Warrior,
+                if landing { p.sea } else { p.beach },
+            );
             w.edit_unit(warrior, |u| u.embarked = landing);
-            let enemy = spawn_at(w, B, i.galley, p.bay);
+            let enemy = spawn_at(w, B, UnitKind::Galley, p.bay);
             (warrior, enemy)
         });
         let to = if landing { p.beach } else { p.sea };
@@ -138,10 +144,9 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
 
 #[test]
 fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
-    let i = stock_rules().1;
     let (mut sim, p, (ship, guard)) = duel(|w, p| {
-        let ship = spawn_at(w, A, i.galley, p.sea);
-        let guard = spawn_at(w, A, i.warrior, p.sea);
+        let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
+        let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
         w.edit_unit(ship, |u| {
             u.movement = Mp::ONE;
             u.has_moved = true;
@@ -168,12 +173,12 @@ fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
 
 #[test]
 fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for canal in [false, true] {
         let (mut sim, p, units) = duel(|w, p| {
             let site = if canal { p.inland } else { p.beach };
-            let settler = spawn_at(w, A, i.settler, site);
-            let city = lifecycle::apply_found_city(i, w, A, settler, site, "Rome".into());
+            let settler = spawn_at(w, A, UnitKind::Settler, site);
+            let city = lifecycle::apply_found_city(w, A, settler, site, "Rome".into());
             if canal {
                 let kind = r
                     .districts
@@ -190,11 +195,11 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
                     },
                 );
             }
-            let ship = spawn_at(w, A, i.galley, p.sea);
-            let guard = spawn_at(w, A, i.warrior, p.sea);
+            let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
+            let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
             w.edit_unit(guard, |u| u.embarked = true);
             w.link_escort(ship, guard);
-            spawn_at(w, B, i.galley, p.bay);
+            spawn_at(w, B, UnitKind::Galley, p.bay);
             [ship, guard]
         });
         for id in units {
@@ -222,7 +227,6 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
 // The shooter must have four movement points on land as well as at sea.
 fn landing_archer() -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == "scythian_horse_archer")
@@ -232,7 +236,7 @@ fn landing_archer() -> UnitKind {
 
 #[test]
 fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from_land() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let naval = r
         .units
         .iter()
@@ -244,7 +248,7 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
     let (mut sim, p, (archer, ship)) = duel(|w, p| {
         let ship = spawn_at(w, A, naval, p.sea);
         let archer = spawn_at(w, A, landing_archer(), p.sea);
-        let builder = spawn_at(w, A, i.builder, p.sea);
+        let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
         for (id, moves) in [(archer, 4), (builder, 3)] {
             w.edit_unit(id, |u| {
                 u.embarked = true;
@@ -253,7 +257,7 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
             });
             w.link_escort(ship, id);
         }
-        spawn_at(w, B, i.archer, p.inland);
+        spawn_at(w, B, UnitKind::Archer, p.inland);
         (archer, ship)
     });
     let mode = AttackMode::Ranged;
@@ -280,11 +284,10 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
 
 #[test]
 fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
-    let i = stock_rules().1;
     for balance in [3, 4] {
         let (mut sim, p, archer) = duel(|w, p| {
             let archer = spawn_at(w, A, landing_archer(), p.sea);
-            let builder = spawn_at(w, A, i.builder, p.sea);
+            let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
             for (id, moves) in [(archer, balance), (builder, 3)] {
                 w.edit_unit(id, |u| {
                     u.embarked = true;
@@ -293,7 +296,7 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
                 });
             }
             w.link_escort(archer, builder);
-            spawn_at(w, B, i.archer, p.inland);
+            spawn_at(w, B, UnitKind::Archer, p.inland);
             archer
         });
         let qin = PlayerView::from_simulator(&sim, B).unwrap();
@@ -310,21 +313,20 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
 
 #[test]
 fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_harbor() {
-    let (_, i) = stock_rules();
     let (mut sim, p, (admiral, guard, ship)) = duel(|w, p| {
-        let settler = spawn_at(w, A, i.settler, p.beach);
-        let city = lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
+        let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
+        let city = lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());
         economy::complete_item(
             w,
             city,
             c6_sim::state::ProductionItem::District {
-                kind: i.harbor,
+                kind: c6_core::DistrictKind::Harbor,
                 plot: p.sea,
             },
         );
-        let ship = spawn_at(w, A, i.galley, p.beach);
-        let guard = spawn_at(w, A, i.warrior, p.beach);
-        let admiral = spawn_at(w, A, i.great_admiral, p.beach);
+        let ship = spawn_at(w, A, UnitKind::Galley, p.beach);
+        let guard = spawn_at(w, A, UnitKind::Warrior, p.beach);
+        let admiral = spawn_at(w, A, UnitKind::GreatAdmiral, p.beach);
         w.link_escort(ship, guard);
         w.link_escort(ship, admiral);
         w.edit_unit(guard, |u| u.movement = Mp::ZERO);
@@ -353,21 +355,21 @@ mod transitions;
 
 #[test]
 fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for center in [false, true] {
         let (mut sim, p, (unit, enemy)) = duel(|w, p| {
             w.player_mut(A)
                 .unwrap()
                 .insert_civic(r.flanking_civic.unwrap());
             if center {
-                let settler = spawn_at(w, A, i.settler, p.beach);
-                lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
+                let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
+                lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());
             }
-            let ship = spawn_at(w, A, i.galley, p.sea);
-            let unit = spawn_at(w, A, i.warrior, p.sea);
+            let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
+            let unit = spawn_at(w, A, UnitKind::Warrior, p.sea);
             w.edit_unit(unit, |u| u.embarked = true);
             w.link_escort(ship, unit);
-            let enemy = spawn_at(w, B, i.warrior, p.inland);
+            let enemy = spawn_at(w, B, UnitKind::Warrior, p.inland);
             (unit, enemy)
         });
         let f = view(&sim).forecast_return_at(unit, enemy, p.beach).unwrap();
@@ -379,12 +381,11 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
 
 #[test]
 fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
-    let i = stock_rules().1;
     for moves in [3, 4] {
         let (mut sim, p, (unit, worker, ship, victim)) = duel(|w, p| {
-            let ship = spawn_at(w, A, i.galley, p.sea);
-            let unit = spawn_at(w, A, i.horseman, p.sea);
-            let worker = spawn_at(w, A, i.naturalist, p.sea);
+            let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
+            let unit = spawn_at(w, A, UnitKind::Horseman, p.sea);
+            let worker = spawn_at(w, A, UnitKind::Naturalist, p.sea);
             for (id, budget) in [(unit, 4), (worker, moves)] {
                 w.edit_unit(id, |u| {
                     u.embarked = true;
@@ -395,7 +396,7 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
             }
             w.set_feature(p.inland, Feature::None);
             w.set_terrain(p.inland, Terrain::Grassland, false);
-            let victim = spawn_at(w, B, i.warrior, p.inland);
+            let victim = spawn_at(w, B, UnitKind::Warrior, p.inland);
             (unit, worker, ship, victim)
         });
         step(&mut sim, unit, p.beach);

@@ -1,4 +1,5 @@
 //! Stage an existing route and later rail construction on the default Duel.
+use c6_core::UnitKind;
 use c6_core::{PlayerId, PlotId, RouteTier};
 use c6_rules::{CityState, Leader};
 use c6_sim::state::congress::{Resolution, Target};
@@ -14,7 +15,6 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let r = sim.rules();
-    let i = sim.stock_ids();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -26,10 +26,10 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
             .unwrap()
             .units
             .iter()
-            .find(|&&u| w.state().units().get(u).unwrap().kind == i.settler)
+            .find(|&&u| w.state().units().get(u).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let p = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-        lifecycle::apply_found_city(i, &mut w, owner, settler, p, String::new());
+        lifecycle::apply_found_city(&mut w, owner, settler, p, String::new());
     }
     w.set_met(rome, minor);
     let owner = w.state().players().get(rome).unwrap();
@@ -37,7 +37,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     let dest = w.state().players().get(minor).unwrap().capital;
     let center = w.state().cities().get(dest).unwrap().plot;
     let mut unit = *w.state().units().get(owner.units[0]).unwrap();
-    unit.kind = i.trader;
+    unit.kind = UnitKind::Trader;
     unit.plot = w.state().cities().get(origin).unwrap().plot;
     let trader = w.spawn_unit(unit);
     w.player_mut(rome).unwrap().set_trade_capacity(1);

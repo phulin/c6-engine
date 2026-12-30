@@ -17,7 +17,7 @@ fn gotm_226_first_mali_excavations() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let def = r.archaeology.unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
@@ -94,7 +94,7 @@ fn gotm_226_first_mali_excavations() {
 
 #[test]
 fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     for spent in [false, true] {
         let (mut s, city) = synthetic_capital();
@@ -113,7 +113,7 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
         w.edit_archaeology(|a| a.sites.push(site));
         let unit = spawn_unit(&mut w, MALI, d.archaeologist, plot, None);
         archaeology::assign(&mut w, city, d.archaeologist, unit);
-        let guard = spawn_unit(&mut w, MALI, i.warrior, plot, None);
+        let guard = spawn_unit(&mut w, MALI, c6_core::UnitKind::Warrior, plot, None);
         crate::movement::change_escort(&mut w, guard, Some(unit));
         if spent {
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
@@ -138,7 +138,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();

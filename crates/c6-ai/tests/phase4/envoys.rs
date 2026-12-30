@@ -1,12 +1,12 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
+use c6_core::{BeliefId, DistrictKind, GovernmentKind, UnitKind};
 use c6_core::{BuildingKind, ReligionId, Yields};
 use c6_rules::{CityState, Content, DistrictRole, Leader};
 use c6_sim::state::{ProductionItem as Item, Religion};
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -21,7 +21,7 @@ fn minor(w: &mut WorldMut<'_>, pid: PlayerId, kind: CityState) {
 
 #[test]
 fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, second) = scenario(&[Major, Major, Minor, Major], |w| {
         found(w, PlayerId::new(3), 17);
         let a = found(w, A, 2);
@@ -33,8 +33,8 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
             id: ReligionId::NONE,
             founder: B,
             holy_city: holy,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
@@ -69,8 +69,8 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
 
 #[test]
 fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
-    let r = stock_rules().0;
-    let (old, _) = c6_rules::catalog::build_stock_rules_with_content(Content {
+    let r = stock_rules();
+    let old = c6_rules::catalog::build_stock_rules_with_content(Content {
         ethiopia: false,
         ..Default::default()
     });
@@ -122,7 +122,7 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
 
 #[test]
 fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let quarter = r
         .districts
         .iter()
@@ -170,12 +170,12 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
         };
         assert_eq!(
             income(w),
-            (i32::from(r.government(ids.chiefdom).influence) + 5) * 100
+            (i32::from(r.government(GovernmentKind::Chiefdom).influence) + 5) * 100
         );
         w.pillage_building(home, consulate);
         assert_eq!(
             income(w),
-            (i32::from(r.government(ids.chiefdom).influence) + 3) * 100
+            (i32::from(r.government(GovernmentKind::Chiefdom).influence) + 3) * 100
         );
         assert_eq!(
             economy::city_yields(r, w.state(), home) - before,
@@ -186,7 +186,7 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
 
 #[test]
 fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let d = PlayerId::new(3);
     scenario(&[Major, Major, Minor, Minor], |w| {
         let host = found(w, A, 2);
@@ -220,7 +220,7 @@ fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
 
 #[test]
 fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_units() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Minor, Minor], |w| {
         let city = found(w, A, 2);
         minor(w, B, CityState::Brussels);
@@ -240,13 +240,13 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         let boosted_ticks = (base + 100) * 256 / 100 * 115 / 100;
         w.add_envoys(A, B, 3);
         w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
-        let train = Item::Unit(ids.warrior);
+        let train = Item::Unit(UnitKind::Warrior);
         order(w, train);
         assert_eq!(prod(w), base);
         for item in [
-            Item::Building(ids.monument),
+            Item::Building(BuildingKind::Monument),
             Item::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(1),
             },
             Item::Wonder {
@@ -276,7 +276,7 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
     use super::espionage::{advance, operate, roll_seed, training};
     use c6_sim::espionage::{Order, Outcome};
     use c6_sim::state::espionage::Mission;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -327,7 +327,7 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
 #[test]
 fn production_forecasts_match_item_specific_rates_with_another_order_active() {
     use c6_sim::state::ProductionOrder;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for kind in [Major, Minor, PlayerKind::FreeCities] {
         let (sim, city) = scenario(&[kind, Minor, Major], |w| {
             let city = found(w, A, 2);
@@ -341,16 +341,16 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
             w.player_mut(A)
                 .unwrap()
                 .active_policies_mut()
-                .push(ids.agoge);
+                .push(c6_core::PolicyKind::Agoge);
             w.edit_city(city, |c| {
                 c.queue = vec![ProductionOrder {
-                    item: Item::Building(ids.monument),
+                    item: Item::Building(BuildingKind::Monument),
                     progress: 1001,
                     fraction: 49,
                     cost: 6000,
                 }];
                 c.suspended = vec![ProductionOrder {
-                    item: Item::Unit(ids.warrior),
+                    item: Item::Unit(UnitKind::Warrior),
                     progress: 333,
                     fraction: 17,
                     cost: 4000,
@@ -367,22 +367,22 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         let forecast = forecasts[0];
         assert_eq!(forecast.city().id, city);
         assert_eq!(forecast.yields(), v.city_yields(city));
-        let unit = Item::Unit(ids.warrior);
+        let unit = Item::Unit(UnitKind::Warrior);
         assert_eq!(
             economy::production_yield(r, sim.state(), city, unit) != forecast.yields().production,
             kind == Major
         );
         for item in [
             unit,
-            Item::Unit(ids.archer),
+            Item::Unit(UnitKind::Archer),
             Item::Formation {
-                kind: ids.warrior,
+                kind: UnitKind::Warrior,
                 rank: c6_rules::MilitaryFormation::Corps,
             },
-            Item::Building(ids.monument),
-            Item::RepairBuilding(ids.monument),
+            Item::Building(BuildingKind::Monument),
+            Item::RepairBuilding(BuildingKind::Monument),
             Item::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(1),
             },
             Item::Wonder {
@@ -391,7 +391,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
             },
             Item::Project(r.projects[0].kind),
             Item::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(21),
             },
         ] {
@@ -403,12 +403,14 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         }
         for percent in [0, 13, 50, 100] {
             assert_eq!(
-                forecast.unit_turns_with_bonus(ids.warrior, percent),
-                v.unit_turns_with_bonus(city, ids.warrior, percent)
+                forecast.unit_turns_with_bonus(UnitKind::Warrior, percent),
+                v.unit_turns_with_bonus(city, UnitKind::Warrior, percent)
             );
         }
         assert!(
-            forecast.unit_turns_with_bonus(ids.warrior, 100).unwrap()
+            forecast
+                .unit_turns_with_bonus(UnitKind::Warrior, 100)
+                .unwrap()
                 < forecast.turns(unit).unwrap()
         );
     }
@@ -416,7 +418,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
 
 #[test]
 fn envoy_tiers_wait_for_contact_and_resume_after_a_city_state_declares_war() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         let home = found(w, A, 2);
         w.player_mut(B)

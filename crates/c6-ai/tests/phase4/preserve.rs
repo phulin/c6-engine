@@ -1,12 +1,12 @@
 use super::*;
 use c6_core::{BuildingKind, DistrictKind, Yields};
+use c6_core::{CivicKind, ImprovementKind};
 use c6_rules::{DistrictCost, DistrictRole, Feature, GovernorKind, GovernorPromotion};
 use c6_sim::progression::{culture, parks};
 use c6_sim::state::ProductionItem::{self, Building, District};
 
 fn kind(key: &str) -> DistrictKind {
     stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.key == key)
@@ -15,7 +15,6 @@ fn kind(key: &str) -> DistrictKind {
 }
 fn building(key: &str) -> BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|d| d.key == key)
@@ -32,12 +31,12 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
 }
 fn plot_output(w: &WorldMut<'_>, x: u32) -> Yields {
-    economy::plot_yields(stock_rules().0, w.state(), plot(x), Some(A))
+    economy::plot_yields(stock_rules(), w.state(), plot(x), Some(A))
 }
 
 #[test]
 fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land_only() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = r.district(kind("preserve"));
     assert_eq!(
         (d.kind.index(), d.collection_index, d.role),
@@ -55,8 +54,10 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
         w.claim_plot_for_city(other, plot(6));
         let can = |w: &WorldMut<'_>, item| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!can(w, at(5)));
-        w.player_mut(A).unwrap().insert_civic(ids.c_mysticism);
-        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A).unwrap().insert_civic(CivicKind::Mysticism);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Writing);
         assert!(!can(w, at(4)));
         assert!(can(w, at(5)));
         w.set_terrain(plot(5), Terrain::Coast, false);
@@ -72,7 +73,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
             );
         }
         let campus = District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(2),
         };
         assert!(!can(w, campus));
@@ -93,7 +94,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
 
 #[test]
 fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let other = found(w, A, 10);
@@ -140,7 +141,7 @@ fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
 
 #[test]
 fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_specialists() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let grove = building("grove");
     let sanctuary = building("sanctuary");
     assert_eq!((grove.index(), sanctuary.index()), (78, 79));
@@ -154,7 +155,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         found(w, B, 18);
         w.claim_plot_for_city(city, plot(5));
         w.claim_plot_for_city(other, plot(7));
-        w.player_mut(A).unwrap().insert_civic(ids.c_mysticism);
+        w.player_mut(A).unwrap().insert_civic(CivicKind::Mysticism);
         let can = |w: &WorldMut<'_>, kind| {
             economy::can_produce(r, w.state(), city, Building(kind)).is_ok()
         };
@@ -181,11 +182,11 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         w.pillage_building(other, grove);
         assert_eq!(plot_output(w, 6), base + Yields::whole(2, 2, 2, 2, 2, 2));
         w.add_city_building(other, grove);
-        w.set_improvement(plot(6), ids.farm);
+        w.set_improvement(plot(6), ImprovementKind::Farm);
         assert_eq!(plot_output(w, 6).faith, 0);
         w.set_improvement_pillaged(plot(6), true);
         assert_eq!(plot_output(w, 6), base);
-        w.set_improvement(plot(6), c6_core::ImprovementKind::NONE);
+        w.set_improvement(plot(6), ImprovementKind::NONE);
         assert_eq!(plot_output(w, 6), high);
         economy::reassign_citizens(w, city);
         assert!(
@@ -216,7 +217,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
 
 #[test]
 fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -252,7 +253,7 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let neighbor = plot(4);
         w.set_feature(neighbor, Feature::Woods);
         let bonus = parks::appeal(r, w.state(), p);
-        w.set_improvement(neighbor, ids.lumber_mill);
+        w.set_improvement(neighbor, ImprovementKind::LumberMill);
         assert_eq!(parks::appeal(r, w.state(), p), bonus - 1);
         assert_eq!(plot_output(w, 4).gold, 0);
     });

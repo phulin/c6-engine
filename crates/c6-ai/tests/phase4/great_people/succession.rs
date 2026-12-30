@@ -1,6 +1,7 @@
 //! Staged race balances on the README Duel. Compare commands on both
 //! sides of a binary checkpoint, including the synchronized random stream.
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Age, DistrictRole};
 use c6_sim::{
     MatchConfig, MovementOrder, UnitOrder,
@@ -13,7 +14,7 @@ fn duel() -> GameState {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for actor in [A, B] {
@@ -24,10 +25,10 @@ fn duel() -> GameState {
             .unwrap()
             .units
             .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(i, &mut w, actor, settler, plot, String::new());
+        lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
         w.player_mut(actor)
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Prince));
@@ -63,7 +64,6 @@ fn wrap(mut s: GameState) -> Simulator {
 
 #[test]
 fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -72,10 +72,10 @@ fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
     w.schedule_era_transition(121);
     w.set_active_player(B);
     let china = w.state().players().get(B).unwrap().capital;
-    w.add_city_building(china, i.library);
+    w.add_city_building(china, c6_core::BuildingKind::Library);
     w.change_person_points(A, G::Scientist, 4800);
     w.change_person_points(B, G::Scientist, 5900);
-    settle_great_people(i, &mut w, B);
+    settle_great_people(&mut w, B);
     let normal = ages::thresholds(w.state().players().get(A).unwrap()).0;
     w.edit_age(A, |a| a.era_score = normal - 1);
     let first = w.state().great_people().offer(G::Scientist).unwrap();
@@ -169,13 +169,12 @@ fn successive_patronage_in_the_information_era_draws_the_last_singleton_only_onc
 #[test]
 fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_city() {
     let mut s = duel();
-    let (_, i) = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let capital = w.state().players().get(A).unwrap().capital;
     let target = PlotId::new(498);
-    let settler = spawn_at(&mut w, A, i.settler, target);
-    let host = lifecycle::apply_found_city(i, &mut w, A, settler, target, "Ostia".into());
+    let settler = spawn_at(&mut w, A, UnitKind::Settler, target);
+    let host = lifecycle::apply_found_city(&mut w, A, settler, target, "Ostia".into());
     let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
     w.edit_great_people(|g| g.current[G::Engineer as usize].as_mut().unwrap().person = person);
     w.player_mut(A).unwrap().set_gold(200000);
@@ -227,18 +226,17 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
             .get(A)
             .unwrap()
             .tech_boosts
-            .contains(i.printing.index())
+            .contains(c6_core::TechKind::Printing.index())
     );
 }
 
 #[test]
 fn retirement_and_authorship_check_the_entire_escort_formation() {
-    let (_, i) = stock_rules();
     for class in [G::Engineer, G::Writer] {
         let (mut sim, (guard, extra)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 15);
-            settle_great_people(i, w, A);
+            settle_great_people(w, A);
             if class == G::Engineer {
                 let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
                 w.edit_great_people(|g| {
@@ -248,9 +246,12 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
             let cost = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, cost * 100);
             w.set_terrain(plot(1), Terrain::Coast, false);
-            spawn(w, A, i.trader, 2);
-            spawn(w, A, i.great_admiral, 2);
-            (spawn(w, A, i.warrior, 2), spawn(w, A, i.warrior, 2))
+            spawn(w, A, UnitKind::Trader, 2);
+            spawn(w, A, UnitKind::GreatAdmiral, 2);
+            (
+                spawn(w, A, UnitKind::Warrior, 2),
+                spawn(w, A, UnitKind::Warrior, 2),
+            )
         });
         let offer = choice(&sim, A, class).unwrap();
         perform(&mut sim, A, Recruit(offer.person));
@@ -289,7 +290,7 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
 
 #[test]
 fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let c = found(w, A, 2);
         found(w, A, 9);
@@ -357,7 +358,6 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
 
 #[test]
 fn simultaneous_port_candidates_break_population_ties_by_district_order() {
-    let (_, i) = stock_rules();
     let (sim, older_city) = scenario(&[PlayerKind::Major; 2], |w| {
         let capital = found(w, A, 2);
         let second = found(w, A, 9);
@@ -368,7 +368,7 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
                 w,
                 city,
                 ProductionItem::District {
-                    kind: i.harbor,
+                    kind: c6_core::DistrictKind::Harbor,
                     plot: plot(x),
                 },
             );
@@ -389,7 +389,7 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
 
 #[test]
 fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, A, 9);
@@ -415,7 +415,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         );
         let id = w.state().board().district(plot(3)).unwrap();
         w.edit_district(id, |d| d.pillaged = true);
-        spawn(w, A, i.great_admiral, 9)
+        spawn(w, A, UnitKind::GreatAdmiral, 9)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(

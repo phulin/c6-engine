@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::StandingOrder;
 use crate::{Command, CommandError, MovementOrder, Obligation};
+use c6_core::UnitKind;
 use c6_rules::Difficulty;
 
 fn resume(s: &GameState) -> Simulator {
@@ -10,7 +11,6 @@ fn resume(s: &GameState) -> Simulator {
 
 #[test]
 fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
-    let i = stock_rules().1;
     let base = duel();
     for (human, assigned) in [(true, false), (true, true), (false, false)] {
         let mut state = base.clone();
@@ -27,7 +27,7 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
             c.overflow_fraction = 13;
             if assigned {
                 c.queue.push(ProductionOrder {
-                    item: ProductionItem::Unit(i.warrior),
+                    item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 4000,
                     progress: 25,
                     fraction: 1,
@@ -65,7 +65,6 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
 
 #[test]
 fn completed_warrior_interrupts_a_held_human_fortification_only() {
-    let (_, i) = stock_rules();
     let base = duel();
     for human in [true, false] {
         let mut state = base.clone();
@@ -78,13 +77,13 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
                 .unwrap()
                 .set_human_difficulty(Some(Difficulty::Prince));
         }
-        let unit = spawn_unit(&mut w, ROME, i.warrior, center, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
         economy::queue::place_order(
             &mut w,
             city,
             ProductionOrder {
-                item: ProductionItem::Unit(i.warrior),
+                item: ProductionItem::Unit(UnitKind::Warrior),
                 cost: 4000,
                 progress: 3999,
                 fraction: 0,
@@ -113,7 +112,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
             sim.state()
                 .units()
                 .iter()
-                .filter(|(_, u)| u.plot == center && u.kind == i.warrior)
+                .filter(|(_, u)| u.plot == center && u.kind == UnitKind::Warrior)
                 .count(),
             2
         );
@@ -136,7 +135,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
 
 #[test]
 fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let center = state.cities().get(city).unwrap().plot;
@@ -145,17 +144,19 @@ fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
     w.player_mut(ROME)
         .unwrap()
         .set_human_difficulty(Some(Difficulty::Prince));
-    let item = ProductionItem::Unit(i.builder);
+    let item = ProductionItem::Unit(UnitKind::Builder);
     for _ in 0..2 {
         assert!(economy::construction::grant_in_city(
-            &mut w, city, i.builder
+            &mut w,
+            city,
+            UnitKind::Builder
         ));
     }
     let builders: Vec<_> = w
         .state()
         .units()
         .iter()
-        .filter_map(|(id, u)| (u.kind == i.builder && u.plot == center).then_some(id))
+        .filter_map(|(id, u)| (u.kind == UnitKind::Builder && u.plot == center).then_some(id))
         .collect();
     assert_eq!(builders.len(), 2);
     let mut sim = resume(&state);

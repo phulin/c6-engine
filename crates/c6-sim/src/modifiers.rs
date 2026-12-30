@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn movement_rows_match_full_source_scan_for_every_promotion() {
-        let (stock, _) = c6_rules::stock_rules();
+        let stock = c6_rules::stock_rules();
         let mut defs = stock.rules.clone();
         defs.global_modifiers.push(c6_rules::ModifierDef {
             target: TargetKind::Unit,

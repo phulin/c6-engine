@@ -1,21 +1,25 @@
 //! The occurrence identifies both types, with no coordinates or payout.
 use super::*;
 use crate::progression::culture::improvement_tourism_source;
+use c6_core::CivicKind;
 use c6_rules::{Civilization, PlunderKind};
 
 #[test]
 fn rock_hewn_church_is_foreign_to_shaka() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let def = r
         .improvements
         .iter()
         .find(|d| d.key == "rock_hewn_church")
         .unwrap();
     assert_eq!(def.civilization, Some(Civilization::Ethiopia));
-    assert_eq!(def.prereq_civic, Some(i.c_drama_and_poetry));
+    assert_eq!(def.prereq_civic, Some(CivicKind::DramaAndPoetry));
     assert!(def.disaster_resistant && def.excludes_adjacent_copy && def.requires_hills);
     assert!(def.valid_features.contains(&(Feature::VolcanicSoil, None)));
-    assert_eq!((def.appeal, def.faith_tourism_tech), (1, Some(i.flight)));
+    assert_eq!(
+        (def.appeal, def.faith_tourism_tech),
+        (1, Some(c6_core::TechKind::Flight))
+    );
     assert_eq!((def.plunder, def.plunder_amount), (PlunderKind::Faith, 25));
     let mut s = GameState::new(
         1,
@@ -35,20 +39,13 @@ fn rock_hewn_church_is_foreign_to_shaka() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
     w.player_mut(actor)
         .unwrap()
-        .insert_civic(i.c_drama_and_poetry);
-    crate::lifecycle::apply_found_city(
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        PlotId::new(44),
-        String::new(),
-    );
+        .insert_civic(CivicKind::DramaAndPoetry);
+    crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(44), String::new());
     let plot = PlotId::new(45);
     w.set_terrain(plot, Terrain::Grassland, true);
     assert_eq!(
@@ -69,7 +66,7 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     let raid = raids.iter().find(|v| v["turn"] == 201).unwrap();
     assert_eq!(raid["unit"], "cavalry");
     assert_eq!(raid["improvement"], "rock_hewn_church");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let church = r
         .improvements
         .iter()
@@ -100,7 +97,6 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     let amount = 25 + 225 * progress / 100;
     eprintln!("T201 {progress}% progress, {amount} Faith before modifiers");
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         rival,
         UnitId::NONE,

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, CivicKind, GovernmentKind, ProjectKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Device, Era, WeaponProject};
 use c6_sim::state::{
     ProductionItem,
@@ -24,7 +25,6 @@ fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u
 
 #[test]
 fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
-    let ids = stock_rules().1;
     let (mut sim, _) = scenario(&[MAJOR; 3], |w| {
         found(w, A, 2);
         found(w, B, 12);
@@ -34,9 +34,9 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         let mut p = w.player_mut(A).unwrap();
         p.set_faith(5000);
         p.set_policy_unlocked_this_turn(true);
-        p.insert_civic(ids.c_political_philosophy);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
     });
-    let belief = ids.belief_religious_settlements;
+    let belief = BeliefId::ReligiousSettlements;
     sim.execute(
         A,
         Command::Religion(ReligionOrder::FoundPantheon { belief }),
@@ -45,7 +45,7 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
     sim.execute(
         A,
         Command::Progression(ProgressionOrder::SetGovernment {
-            government: ids.autocracy,
+            government: GovernmentKind::Autocracy,
         }),
     )
     .unwrap();
@@ -58,14 +58,17 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
     let s = view(&sim, C);
     let messages = s.gossip_reports();
     assert_eq!(messages.len(), 2);
-    assert_eq!(messages[1].kind, Gossip::Government(ids.autocracy));
+    assert_eq!(
+        messages[1].kind,
+        Gossip::Government(GovernmentKind::Autocracy)
+    );
     assert_eq!(messages[1].contact.source, Some(Source::Mission));
     assert!(
         sim.state()
             .intelligence()
             .pending
             .iter()
-            .any(|i| i.kind == Gossip::Settler(ids.settler))
+            .any(|i| i.kind == Gossip::Settler(UnitKind::Settler))
     );
     let restored = reload(&sim, A, 1);
     assert_eq!(restored.state().intelligence(), sim.state().intelligence());
@@ -73,7 +76,7 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
 
 #[test]
 fn first_power_includes_surplus_and_is_not_repeated_after_a_blackout() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let renewable = r
         .improvements
         .iter()
@@ -110,7 +113,7 @@ fn first_power_includes_surplus_and_is_not_repeated_after_a_blackout() {
 
 #[test]
 fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let device = Device::Nuclear;
     let project = |effect| {
         r.projects
@@ -119,7 +122,7 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
             .unwrap()
     };
     let unlock = project(WeaponProject::Unlock(device));
-    let build = project(WeaponProject::Produce(device, ids.uranium));
+    let build = project(WeaponProject::Produce(device, ResourceKind::Uranium));
     let (mut sim, home) = scenario(&[MAJOR; 3], |w| {
         let city = found(w, A, 2);
         found(w, B, 12);
@@ -127,9 +130,9 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         contact(w, B, A, 4);
         contact(w, C, A, 3);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.rocketry);
+        p.insert_tech(TechKind::Rocketry);
         p.insert_tech(unlock.prereq_tech.unwrap());
-        p.strategic_stock_mut()[ids.uranium.index()] = 2 * device.cost();
+        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 2 * device.cost();
         city
     });
     let item = ProductionItem::Project(unlock.kind);
@@ -171,25 +174,24 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
 
 #[test]
 fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payloads() {
-    let (_, ids) = stock_rules();
     let mut sim = setup(|w| {
         contact(w, A, B, 3);
         let mut p = w.player_mut(B).unwrap();
-        p.set_current_tech(Some(ids.mining));
+        p.set_current_tech(Some(TechKind::Mining));
         progression::credit_science(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
-        p.set_current_civic(Some(ids.c_code_of_laws));
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
         progression::credit_culture(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
         p.set_era(Era::Classical);
-        p.set_current_tech(Some(ids.animal_husbandry));
+        p.set_current_tech(Some(TechKind::AnimalHusbandry));
         progression::credit_science(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
         p.set_era(Era::Medieval);
-        p.set_current_civic(Some(ids.c_state_workforce));
+        p.set_current_civic(Some(CivicKind::StateWorkforce));
         progression::credit_culture(w, B, 100_000);
         let previous = Report {
-            kind: Gossip::Technology(ids.archery),
+            kind: Gossip::Technology(TechKind::Archery),
             turn: 0,
             subject: Some(B),
             other: None,
@@ -201,16 +203,16 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
     assert_eq!(
         q.iter().map(|i| i.kind).collect::<Vec<_>>(),
         [
-            Gossip::Technology(ids.mining),
-            Gossip::Civic(ids.c_code_of_laws),
-            Gossip::Technology(ids.animal_husbandry),
+            Gossip::Technology(TechKind::Mining),
+            Gossip::Civic(CivicKind::CodeOfLaws),
+            Gossip::Technology(TechKind::AnimalHusbandry),
         ]
     );
     sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(
         view(&sim, A).gossip_reports()[1].kind,
-        Gossip::Civic(ids.c_code_of_laws)
+        Gossip::Civic(CivicKind::CodeOfLaws)
     );
 }
 
@@ -249,8 +251,8 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
 
 #[test]
 fn third_earned_promotion_checks_the_previous_unit_level_and_domain() {
-    let (r, ids) = stock_rules();
-    for kind in [ids.warrior, ids.galley] {
+    let r = stock_rules();
+    for kind in [UnitKind::Warrior, UnitKind::Galley] {
         for level in [1, 2] {
             let (mut sim, id) = scenario(&[MAJOR; 2], |w| {
                 found(w, A, 2);
@@ -287,7 +289,7 @@ fn third_earned_promotion_checks_the_previous_unit_level_and_domain() {
                 }),
             )
             .unwrap();
-            let expected = if kind == ids.galley {
+            let expected = if kind == UnitKind::Galley {
                 Gossip::NavalPromotion(kind, promotion)
             } else {
                 Gossip::LandPromotion(kind, promotion)
@@ -306,21 +308,20 @@ fn third_earned_promotion_checks_the_previous_unit_level_and_domain() {
 
 #[test]
 fn religion_founding_is_public_but_the_empire_majority_requires_secret_access() {
-    let ids = stock_rules().1;
     let (sim, rel) = scenario(&[MAJOR; 3], |w| {
         let city = found(w, A, 3);
         found(w, B, 13);
         found(w, C, 21);
         contact(w, B, A, 0);
         contact(w, C, A, 3);
-        let prophet = spawn(w, A, ids.great_prophet, 3);
+        let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         progression::religion::apply_found_religion(
             w,
             A,
             prophet,
             city,
-            ids.belief_tithe,
-            ids.belief_choral_music,
+            BeliefId::Tithe,
+            BeliefId::ChoralMusic,
         )
     });
     for observer in [B, C] {
@@ -340,7 +341,6 @@ fn religion_founding_is_public_but_the_empire_majority_requires_secret_access() 
 
 #[test]
 fn first_construction_updates_local_counts_without_competing_for_the_research_report() {
-    let (_, ids) = stock_rules();
     let (sim, _) = scenario(&[MAJOR; 3], |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 12);
@@ -349,19 +349,29 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, C, B, 1);
         contact(w, B, C, 1);
         w.player_mut(C).unwrap().set_era(Era::Industrial);
-        for (city, kind) in [(a, ids.archer), (b, ids.archer), (c, ids.galley)] {
+        for (city, kind) in [
+            (a, UnitKind::Archer),
+            (b, UnitKind::Archer),
+            (c, UnitKind::Galley),
+        ] {
             economy::complete_item(w, city, ProductionItem::Unit(kind));
         }
-        w.player_mut(A).unwrap().set_current_tech(Some(ids.mining));
+        w.player_mut(A)
+            .unwrap()
+            .set_current_tech(Some(TechKind::Mining));
         progression::credit_science(w, A, 100_000);
     });
     let s = sim.state();
-    for (owner, kind) in [(A, ids.archer), (B, ids.archer), (C, ids.galley)] {
+    for (owner, kind) in [
+        (A, UnitKind::Archer),
+        (B, UnitKind::Archer),
+        (C, UnitKind::Galley),
+    ] {
         assert_eq!(s.players().get(owner).unwrap().unit_built_count(kind), 1);
     }
     let queue = &s.intelligence().pending;
     assert_eq!(queue.len(), 1);
-    assert_eq!(queue[0].kind, Gossip::Technology(ids.mining));
+    assert_eq!(queue[0].kind, Gossip::Technology(TechKind::Mining));
     let restored = reload(&sim, C, 1);
     assert_eq!(restored.state().intelligence().pending, *queue);
 }
@@ -415,24 +425,23 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
 #[test]
 fn moon_landing_archives_culture_completion_before_public_launch_news() {
     use c6_sim::state::intelligence::Occurrence;
-    let (_, ids) = stock_rules();
     scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 16);
         contact(w, B, A, 0);
         let mut p = w.player_mut(A).unwrap();
         p.space_mut().space_stage = 1;
-        p.set_current_civic(Some(ids.c_code_of_laws));
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
         p.set_civic_progress_precise(
-            ids.c_code_of_laws.index(),
+            CivicKind::CodeOfLaws.index(),
             19 * 256 * c6_sim::state::income::TICK,
         );
-        economy::complete_item(w, city, ProductionItem::Project(ids.moon_landing));
+        economy::complete_item(w, city, ProductionItem::Project(ProjectKind::MoonLanding));
         let intel = w.state().intelligence();
-        let launch = Gossip::SpaceProject(ids.moon_landing);
+        let launch = Gossip::SpaceProject(ProjectKind::MoonLanding);
         assert!(
             matches!(intel.occurrences(), [.., Occurrence::Incident(civic), Occurrence::Incident(space)]
-            if civic.kind == Gossip::Civic(ids.c_code_of_laws) && space.kind == launch)
+            if civic.kind == Gossip::Civic(CivicKind::CodeOfLaws) && space.kind == launch)
         );
         assert_eq!(intel.reports(B).len(), 1);
         assert_eq!(intel.reports(B)[0].kind, launch);

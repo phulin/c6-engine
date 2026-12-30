@@ -8,9 +8,9 @@ fn stored(c: &crate::state::City) -> i64 {
 // Keep the five T52 workers and vary which one is unforced. This leaves
 // all opening yields unchanged while controlling the job lost to training.
 pub(super) fn compare(state: &GameState, id: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let original = state.cities().get(id).unwrap();
-    let item = ProductionItem::Unit(i.settler);
+    let item = ProductionItem::Unit(c6_core::UnitKind::Settler);
     assert_eq!(original.worked_plots.len(), 5);
     assert_eq!(economy::city_housing(r, state, id), 8);
     let mut stocks = Vec::new();

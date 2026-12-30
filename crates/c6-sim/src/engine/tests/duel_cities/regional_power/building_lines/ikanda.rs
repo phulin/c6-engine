@@ -1,7 +1,8 @@
 use super::*;
+use c6_core::DistrictKind;
 
 fn check_city(keys: &[&str]) -> (i32, i32) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -12,7 +13,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     let kind = r
         .leader(Some(Leader::Shaka))
         .unwrap()
-        .district(i.encampment);
+        .district(DistrictKind::Encampment);
     let site = district(&mut w, city, kind);
     neutral(&mut w, city);
     let income = |s: &GameState| {
@@ -101,7 +102,7 @@ fn gotm_222_ikanda_building_lines() {
 
 #[test]
 fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -111,7 +112,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let kind = r
         .leader(Some(Leader::Shaka))
         .unwrap()
-        .district(i.encampment);
+        .district(DistrictKind::Encampment);
     district(&mut w, city, kind);
     let academy = building("military_academy");
     economy::create_building(&mut w, city, academy);

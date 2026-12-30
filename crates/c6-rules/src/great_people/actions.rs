@@ -1,5 +1,6 @@
 //! Great Person action requirements and permanent effects in Gathering Storm.
-use crate::{DistrictRole as D, Era, ModifierDef, Predicate, Ruleset, StockIds};
+use crate::{DistrictRole as D, Era, ModifierDef, Predicate, Ruleset};
+use c6_core::{BuildingKind, ResourceKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -483,7 +484,7 @@ impl super::Individual {
     }
 }
 
-pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(crate) fn install(r: &mut Ruleset) {
     use crate::{Channel::*, Domain, ModifierOp::*, TargetKind::*};
     use Legacy::*;
     use Predicate::*;
@@ -599,25 +600,25 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             Player,
             FreeResource,
             Retired(IroncladCoal),
-            ResourceGrant(ids.coal, 1),
+            ResourceGrant(ResourceKind::Coal, 1),
         ),
         add(
             Player,
             FreeResource,
             Retired(BattleshipCoal),
-            ResourceGrant(ids.coal, 1),
+            ResourceGrant(ResourceKind::Coal, 1),
         ),
         add(
             Player,
             FreeResource,
             Retired(SubmarineOil),
-            ResourceGrant(ids.oil, 1),
+            ResourceGrant(ResourceKind::Oil, 1),
         ),
         add(
             Player,
             FreeResource,
             Retired(TankOil),
-            ResourceGrant(ids.oil, 1),
+            ResourceGrant(ResourceKind::Oil, 1),
         ),
         add(
             City,
@@ -675,7 +676,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             Player,
             FreeResource,
             Retired(StrategicTradeGold),
-            ResourceGrant(ids.oil, 3),
+            ResourceGrant(ResourceKind::Oil, 3),
         ),
         add(
             City,
@@ -700,17 +701,19 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         ),
     ]);
     for legacy in [WorkshopCulture, AdditionalWorkshopCulture] {
-        r.buildings[ids.workshop.index()].modifiers.push(add(
-            City,
-            YieldFlat,
-            Retired(legacy),
-            AddYields(c6_core::Yields::whole(0, 0, 0, 0, 3, 0)),
-        ));
+        r.buildings[BuildingKind::Workshop.index()]
+            .modifiers
+            .push(add(
+                City,
+                YieldFlat,
+                Retired(legacy),
+                AddYields(c6_core::Yields::whole(0, 0, 0, 0, 3, 0)),
+            ));
     }
     for (building, legacy, amount) in [
-        (ids.library, Libraries, 1),
-        (ids.university, Universities, 2),
-        (ids.research_lab, Laboratories, 4),
+        (BuildingKind::Library, Libraries, 1),
+        (BuildingKind::University, Universities, 2),
+        (BuildingKind::ResearchLab, Laboratories, 4),
     ] {
         for b in r
             .buildings

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 use c6_rules::great_people::actions::Legacy;
 
 #[test]
@@ -10,7 +11,7 @@ fn gotm_222_scientists_after_transfer() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -20,7 +21,6 @@ fn gotm_222_scientists_after_transfer() {
         let plot = num(&c["plot"]);
         let owner = PlayerId::new(num(&rows[plot.to_string()]["original"]));
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -52,9 +52,13 @@ fn gotm_222_scientists_after_transfer() {
     for &(city, row) in &cities {
         w.edit_city(city, |c| c.luxury_amenities = 1);
         let expected = &rows[row["plot"].to_string()]["flat"];
-        for (j, k) in [i.library, i.university, i.research_lab]
-            .into_iter()
-            .enumerate()
+        for (j, k) in [
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::ResearchLab,
+        ]
+        .into_iter()
+        .enumerate()
         {
             let y = economy::building_output(r, w.state(), city, k).unwrap();
             assert_eq!(
@@ -79,11 +83,11 @@ fn gotm_222_scientists_after_transfer() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot,
         },
     );
-    for k in [i.library, i.university] {
+    for k in [BuildingKind::Library, BuildingKind::University] {
         economy::create_building(&mut w, city, k);
     }
     let cards = ratings["policies"]["slots"].as_array().unwrap();
@@ -94,7 +98,7 @@ fn gotm_222_scientists_after_transfer() {
         economy::building_policies::attach(&mut w, a, k);
     }
     assert_eq!(
-        economy::district_adjacency_yields(r, w.state(), i.campus, plot).science,
+        economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, plot).science,
         300
     );
     // No T210 assignment table. Hold non-Campus Science at zero and
@@ -102,7 +106,7 @@ fn gotm_222_scientists_after_transfer() {
     for t in ["210", "211"] {
         let mut jobs = vec![];
         if t == "211" {
-            economy::create_building(&mut w, city, i.research_lab);
+            economy::create_building(&mut w, city, BuildingKind::ResearchLab);
             assert_eq!(
                 ratings["production"]["power"]["2180"]["loads"],
                 serde_json::json!([])
@@ -145,7 +149,7 @@ fn gotm_222_building_changes_after_slot_restoration() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
@@ -155,7 +159,6 @@ fn gotm_222_building_changes_after_slot_restoration() {
         let plot = num(&c["plot"]);
         let owner = PlayerId::new(num(&rows[plot.to_string()]["original"]));
         let city = lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -192,14 +195,16 @@ fn gotm_222_building_changes_after_slot_restoration() {
                     &mut w,
                     city,
                     ProductionItem::District {
-                        kind: i.campus,
+                        kind: DistrictKind::Campus,
                         plot,
                     },
                 );
                 assert!(
-                    economy::district_adjacency_yields(r, w.state(), i.campus, plot).science >= 400
+                    economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, plot)
+                        .science
+                        >= 400
                 );
-                for k in [i.library, i.university] {
+                for k in [BuildingKind::Library, BuildingKind::University] {
                     economy::create_building(&mut w, city, k);
                 }
                 attach(&mut w, "rationalism");
@@ -258,9 +263,13 @@ fn gotm_222_building_changes_after_slot_restoration() {
         let pct = saved["percent"][0].as_i64().unwrap() as i32;
         assert_eq!(saved["percent"], serde_json::json!([pct, pct, pct]));
         let preview = |s: &GameState, k| economy::building_output(r, s, city, k).unwrap();
-        for (n, k) in [i.library, i.university, i.research_lab]
-            .into_iter()
-            .enumerate()
+        for (n, k) in [
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::ResearchLab,
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = r.building(k).yields.science + 100 * num(&saved["flat"][n]) as i32;
             assert_eq!(
@@ -275,7 +284,7 @@ fn gotm_222_building_changes_after_slot_restoration() {
             let b = r.buildings.iter().find(|d| d.key == *key).unwrap();
             let y = preview(w.state(), b.kind);
             let delta = y - b.yields;
-            let science = if b.kind == i.research_lab {
+            let science = if b.kind == BuildingKind::ResearchLab {
                 y.science * 100 / (100 + pct) - b.yields.science
             } else {
                 delta.science
@@ -313,8 +322,8 @@ fn gotm_222_building_changes_after_slot_restoration() {
         total[1] += after.science - before.science;
         total[2] += after.culture - before.culture;
         if plot == 2238 {
-            w.pillage_building(city, i.university);
-            w.pillage_building(city, i.library);
+            w.pillage_building(city, BuildingKind::University);
+            w.pillage_building(city, BuildingKind::Library);
             assert_eq!(before.science - income(w.state()).science, 3 * 256);
         }
     }

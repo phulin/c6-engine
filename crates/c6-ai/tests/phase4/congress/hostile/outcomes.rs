@@ -1,6 +1,7 @@
 //! Synthetic coalitions exercise the paths gated out of the two-major game.
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 use c6_sim::state::{
     MomentKey, VictoryKind,
     congress::{Emergency as Incident, Entrant},
@@ -23,14 +24,13 @@ fn incident(kind: Kind, objective: Option<PlotId>) -> Incident {
 }
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, x: u32) -> (CityId, ReligionId) {
-    let ids = stock_rules().1;
     let holy_city = found(w, founder, x);
     let id = w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
@@ -144,7 +144,7 @@ fn recycled_slots_order_sources_and_destinations_before_history_dispatch() {
                 w.transfer_city(left, C);
                 w.transfer_city(left, B);
             }
-            spawn(w, D, stock_rules().1.settler, 21);
+            spawn(w, D, UnitKind::Settler, 21);
             w.edit_congress(|g| {
                 g.emergencies.push(incident(
                     Kind::Religious,
@@ -174,7 +174,7 @@ fn new_target_settlement_reuses_each_expired_reward_only_for_the_new_source() {
         let (old, a) = faith(w, A, 2);
         faith(w, B, 8);
         let (far, _) = faith(w, C, 17);
-        spawn(w, D, stock_rules().1.settler, 22);
+        spawn(w, D, UnitKind::Settler, 22);
         w.edit_congress(|g| g.emergencies.push(incident(Kind::Religious, Some(plot(8)))));
         (a, old, far)
     });
@@ -185,7 +185,7 @@ fn new_target_settlement_reuses_each_expired_reward_only_for_the_new_source() {
     let passive = sim.state().cities().get(far).unwrap().pressure_q8(faith_a);
     assert_eq!(passive, 2 * 256);
     let mut sim = branch(&sim, A, |w| {
-        spawn(w, A, stock_rules().1.settler, 12);
+        spawn(w, A, UnitKind::Settler, 12);
         refresh(w);
     });
     let settler = *sim.state().players().get(A).unwrap().units.last().unwrap();
@@ -236,7 +236,7 @@ fn liberation_latches_before_reoccupation_and_pays_only_the_scoring_member() {
             w.set_active_player(B);
             w.edit_city(city, |c| c.hp = 1);
             w.edit_congress(|g| g.emergencies.push(incident(Kind::CityState, Some(plot(8)))));
-            (city, spawn(w, B, stock_rules().1.warrior, 7))
+            (city, spawn(w, B, UnitKind::Warrior, 7))
         },
     );
     replay(
@@ -311,7 +311,7 @@ fn a_pending_or_locked_discussion_suppresses_the_counter_emergency() {
             let city = found(w, B, 8);
             found(w, B, 13);
             found(w, C, 19);
-            spawn(w, D, stock_rules().1.settler, 23);
+            spawn(w, D, UnitKind::Settler, 23);
             setup(w);
             w.set_war(A, B, true);
             w.player_mut(A).unwrap().set_diplomatic_victory_points(2);
@@ -322,7 +322,7 @@ fn a_pending_or_locked_discussion_suppresses_the_counter_emergency() {
             e.stage = stage;
             e.end = if stage == Stage::Proposed { 0 } else { 29 };
             w.edit_congress(|g| g.emergencies.push(e));
-            spawn(w, A, stock_rules().1.warrior, 7)
+            spawn(w, A, UnitKind::Warrior, 7)
         });
         attack(&mut sim, unit, 8);
         assert!(
@@ -348,7 +348,7 @@ fn the_religious_goal_uses_half_the_adjusted_duration_plus_one() {
             faith(w, A, 2);
             faith(w, B, 9);
             faith(w, C, 15);
-            spawn(w, D, stock_rules().1.settler, 22);
+            spawn(w, D, UnitKind::Settler, 22);
             setup(w);
             let mut e = incident(Kind::Religious, Some(plot(9)));
             e.start = 30;
@@ -387,7 +387,7 @@ fn only_an_already_processed_lockout_releases_a_nested_holy_city_incident() {
             faith(w, A, 10);
             let (holy, b) = faith(w, B, 4);
             let (_, c) = faith(w, C, 17);
-            spawn(w, D, stock_rules().1.settler, 22);
+            spawn(w, D, UnitKind::Settler, 22);
             w.edit_city(holy, |city| {
                 city.add_religion_pressure(b, 200);
                 city.add_religion_pressure(c, 350);
@@ -425,7 +425,7 @@ fn simultaneous_military_timeout_and_nuclear_success_settle_opposite_rewards() {
         found(w, A, 2);
         found(w, B, 9);
         found(w, C, 16);
-        spawn(w, D, stock_rules().1.settler, 22);
+        spawn(w, D, UnitKind::Settler, 22);
         w.set_war(A, B, true);
         w.set_war(A, C, true);
         w.set_emergency_access(B, C, true);
@@ -465,10 +465,10 @@ fn alliance_threshold_and_empty_capital_goal_use_the_actual_target_at_activation
     use c6_rules::GameSpeed::Online;
     for points in [159, 160] {
         let (mut sim, ()) = scenario_at_speed(&[MAJOR; 4], Online, |w| {
-            spawn(w, A, stock_rules().1.settler, 2);
+            spawn(w, A, UnitKind::Settler, 2);
             found(w, B, 9);
             found(w, C, 15);
-            spawn(w, D, stock_rules().1.settler, 22);
+            spawn(w, D, UnitKind::Settler, 22);
             setup(w);
             w.set_alliance_points(A, B, points);
         });

@@ -1,20 +1,20 @@
 use super::*;
 use crate::economy::{power, stockpile};
 use crate::state::climate::{Consumption, Fuel};
+use c6_core::ResourceKind;
 use c6_rules::{MilitaryFormation::*, great_people::actions::Legacy};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_final_upkeep_and_climate_accounts() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut cities = Vec::new();
     for row in pair["cities"].as_array().unwrap() {
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -23,7 +23,7 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
         );
         cities.push((id, &row["id"]));
     }
-    let fuels = [i.coal, i.oil, i.uranium];
+    let fuels = [ResourceKind::Coal, ResourceKind::Oil, ResourceKind::Uranium];
     for (index, plot) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
         if plot["o"] != 0 || plot["im"].is_null() {
             continue;

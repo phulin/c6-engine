@@ -12,7 +12,7 @@ fn gotm_226_resort_rates_and_dominance() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
@@ -26,7 +26,7 @@ fn gotm_226_resort_rates_and_dominance() {
         .kind;
     w.complete_wonder(eiffel, capital, PlotId::new(3060));
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(i.computers);
+    p.insert_tech(c6_core::TechKind::Computers);
     p.insert_civic(
         r.civics
             .iter()
@@ -55,7 +55,7 @@ fn gotm_226_resort_rates_and_dominance() {
             assert_eq!(saved["saved_appeal"], 6);
             w.transfer_territory(city, q);
             let before = city_tourism_per_turn(r, w.state(), city).unwrap();
-            w.set_improvement(q, i.ski_resort);
+            w.set_improvement(q, c6_core::ImprovementKind::SkiResort);
             assert_eq!(parks::appeal(r, w.state(), q), 6);
             let gain = city_tourism_per_turn(r, w.state(), city).unwrap() - before;
             assert_eq!(gain, 9);

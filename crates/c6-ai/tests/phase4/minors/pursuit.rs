@@ -1,18 +1,18 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[test]
 fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch() {
-    let i = stock_rules().1;
     let (s, unit) = scenario(BARBS, |w| {
         for x in 3..=11 {
             for y in [2, 4] {
                 w.set_terrain(PlotId::new(y * 24 + x), Terrain::Mountain, false);
             }
         }
-        spawn(w, A, i.warrior, 7);
-        spawn(w, C, i.builder, 9);
-        spawn(w, C, i.warrior, 5)
+        spawn(w, A, UnitKind::Warrior, 7);
+        spawn(w, C, UnitKind::Builder, 9);
+        spawn(w, C, UnitKind::Warrior, 5)
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
     let mut q = v.spatial_queries();
@@ -41,12 +41,14 @@ fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch(
 
 #[test]
 fn civilian_planning_keeps_alternate_incoming_edges_for_a_ranged_captor() {
-    let i = stock_rules().1;
     let (mut s, (unit, target)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
-        (spawn(w, C, i.archer, 10), spawn(w, A, i.builder, 8))
+        (
+            spawn(w, C, UnitKind::Archer, 10),
+            spawn(w, A, UnitKind::Builder, 8),
+        )
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
     let mut q = v.spatial_queries();
@@ -68,18 +70,17 @@ fn civilian_planning_keeps_alternate_incoming_edges_for_a_ranged_captor() {
 
 #[test]
 fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movement() {
-    let i = stock_rules().1;
     let (s, unit) = scenario(BARBS, |w| {
         for x in 4..=10 {
             w.set_route(plot(x), c6_core::RouteTier::Railroad);
         }
-        let u = spawn(w, C, i.warrior, 5);
+        let u = spawn(w, C, UnitKind::Warrior, 5);
         w.edit_unit(u, |u| {
             u.movement = MovementPoints::QUARTER;
             u.has_moved = true;
         });
-        spawn(w, C, i.builder, 9);
-        spawn(w, A, i.archer, 10);
+        spawn(w, C, UnitKind::Builder, 9);
+        spawn(w, A, UnitKind::Archer, 10);
         u
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
@@ -106,14 +107,15 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
 
 #[test]
 fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
-    let i = stock_rules().1;
     let (s, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
-        w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Shipbuilding);
         w.set_terrain(plot(6), Terrain::Coast, false);
-        let u = spawn(w, A, i.archer, 6);
+        let u = spawn(w, A, UnitKind::Archer, 6);
         w.edit_unit(u, |u| u.embarked = true);
-        spawn(w, B, i.archer, 8);
+        spawn(w, B, UnitKind::Archer, 8);
         u
     });
     let v = PlayerView::from_simulator(&s, A).unwrap();
@@ -125,14 +127,14 @@ fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
 
 #[test]
 fn a_planned_volley_removes_a_marksman_after_one_attack_across_a_checkpoint() {
-    let (rules, i) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, archer) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
         w.place_camp(plot(10), 1);
-        spawn(w, A, i.warrior, 8);
-        let archer = spawn(w, C, i.archer, 10);
+        spawn(w, A, UnitKind::Warrior, 8);
+        let archer = spawn(w, C, UnitKind::Archer, 10);
         w.edit_unit(archer, |u| {
             u.attacks_remaining = 2;
             for key in ["volley", "arrow_storm", "suppression", "expert_marksman"] {
@@ -165,7 +167,6 @@ fn a_planned_volley_removes_a_marksman_after_one_attack_across_a_checkpoint() {
 
 #[test]
 fn controlled_parents_cannot_continue_to_a_civilian_or_empty_stop() {
-    let i = stock_rules().1;
     let (s, u) = scenario(BARBS, |w| {
         for x in 3..=10 {
             for y in [2, 4] {
@@ -183,9 +184,9 @@ fn controlled_parents_cannot_continue_to_a_civilian_or_empty_stop() {
             })
             .unwrap();
         w.set_terrain(side, Terrain::Grassland, false);
-        spawn_at(w, A, i.warrior, side);
-        spawn(w, A, i.builder, 7);
-        spawn(w, C, i.warrior, 5)
+        spawn_at(w, A, UnitKind::Warrior, side);
+        spawn(w, A, UnitKind::Builder, 7);
+        spawn(w, C, UnitKind::Warrior, 5)
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
     let mut q = v.spatial_queries();
@@ -199,7 +200,6 @@ fn controlled_parents_cannot_continue_to_a_civilian_or_empty_stop() {
 
 #[test]
 fn civilian_recruitment_uses_railroad_reach_even_outside_the_attack_horizon() {
-    let i = stock_rules().1;
     let (mut s, (unit, target)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -207,8 +207,11 @@ fn civilian_recruitment_uses_railroad_reach_even_outside_the_attack_horizon() {
             w.set_route(plot(x), c6_core::RouteTier::Railroad);
         }
         w.set_active_player(C);
-        spawn(w, C, i.builder, 9);
-        (spawn(w, C, i.warrior, 5), spawn(w, A, i.builder, 10))
+        spawn(w, C, UnitKind::Builder, 9);
+        (
+            spawn(w, C, UnitKind::Warrior, 5),
+            spawn(w, A, UnitKind::Builder, 10),
+        )
     });
     let mut ai = NpcDriver::new();
     let cmd = npc_order(&s, &mut ai);

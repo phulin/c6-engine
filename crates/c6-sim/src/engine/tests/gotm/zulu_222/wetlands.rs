@@ -1,15 +1,14 @@
 use super::*;
 use crate::WorldMut;
 use crate::lifecycle::{apply_found_city, ownership::transfer};
+use c6_core::{BuildingKind, DistrictKind, ResourceKind};
 
 pub(super) fn read(name: &str) -> Value {
     serde_json::from_reader(std::fs::File::open(std::env::var(name).unwrap()).unwrap()).unwrap()
 }
 
 pub(super) fn found(w: &mut WorldMut<'_>, owner: u32, q: u32) -> c6_core::CityId {
-    let (_, i) = stock_rules();
     apply_found_city(
-        i,
         w,
         PlayerId::new(owner),
         UnitId::NONE,
@@ -21,7 +20,6 @@ pub(super) fn found(w: &mut WorldMut<'_>, owner: u32, q: u32) -> c6_core::CityId
 pub(super) fn restore_wonder(w: &mut WorldMut<'_>, pair: &Value, city: c6_core::CityId, q: u32) {
     let key = &pair["end"]["plots"][q as usize]["wonder_type"];
     let k = stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| format!("BUILDING_{}", d.key.to_uppercase()) == *key)
@@ -35,7 +33,7 @@ pub(super) fn restore_wonder(w: &mut WorldMut<'_>, pair: &Value, city: c6_core::
 #[ignore = "requires GOTM 222 pair with city histories"]
 fn gotm_222_chichen_itza_first_job() {
     let pair = read("C6_GOTM_222");
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -85,7 +83,7 @@ fn gotm_222_marshes_before_potala() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -102,12 +100,16 @@ fn gotm_222_marshes_before_potala() {
         .find(|d| d.key == "industrial_zone")
         .unwrap()
         .kind;
-    for (q, kind) in [(2237, i.campus), (2311, zone), (2310, i.commercial_hub)] {
+    for (q, kind) in [
+        (2237, DistrictKind::Campus),
+        (2311, zone),
+        (2310, DistrictKind::CommercialHub),
+    ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
     }
-    for k in [i.library, i.university] {
+    for k in [BuildingKind::Library, BuildingKind::University] {
         economy::create_building(&mut w, city, k);
     }
     let fascism = r
@@ -216,7 +218,7 @@ fn gotm_222_locked_specialists_and_population_threshold() {
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
     let rows = &ratings["production"]["science"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -309,8 +311,10 @@ fn gotm_222_locked_specialists_and_population_threshold() {
         w.edit_city(city, |c| c.luxury_amenities += 1 - net as i16);
     }
     assert_eq!(pair["end"]["plots"][1614]["r"], "RESOURCE_IRON");
-    w.set_resource(PlotId::new(1614), i.iron);
-    w.player_mut(a).unwrap().insert_revealed_resource(i.iron);
+    w.set_resource(PlotId::new(1614), ResourceKind::Iron);
+    w.player_mut(a)
+        .unwrap()
+        .insert_revealed_resource(ResourceKind::Iron);
     let fascism = r
         .governments
         .iter()
@@ -341,7 +345,7 @@ fn gotm_222_locked_specialists_and_population_threshold() {
     assert_eq!(graphs[0]["BuildingsConstructed"]["211"], 9);
     transfer(&mut w, host, a, 50);
     assert_eq!(whole(w.state()), [11, 19, 8]);
-    economy::create_building(&mut w, cities[0], i.university);
+    economy::create_building(&mut w, cities[0], BuildingKind::University);
     assert_eq!(whole(w.state()), [15, 19, 8]);
     let city = cities[1];
     assert_eq!(graphs[1]["Population"]["211"], 15);
@@ -366,7 +370,7 @@ fn gotm_222_locked_specialists_and_population_threshold() {
     transfer(&mut w, palace, a, 50);
     assert_eq!(whole(w.state()), [14, 18, 6]);
     // Controlled loss of the sole Campus slot, after the observed state.
-    w.pillage_building(city, i.library);
+    w.pillage_building(city, BuildingKind::Library);
     let campus = PlotId::new(1836);
     let reset = economy::citizens::next_lock(r, w.state(), a, city, campus).unwrap();
     assert_eq!(reset, 0);
@@ -420,7 +424,7 @@ pub(super) fn capital_sites(
     record: &Value,
     city: c6_core::CityId,
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = PlayerId::new(0);
     for (index, tile) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
         if tile["o"] != 0 || tile["oc"] != record["id"] {
@@ -439,13 +443,13 @@ pub(super) fn capital_sites(
             }
         }
         if tile["im"] == "IMPROVEMENT_QUARRY" {
-            w.set_improvement(plot, i.quarry);
+            w.set_improvement(plot, c6_core::ImprovementKind::Quarry);
         }
     }
     for d in record["districts"].as_array().unwrap() {
         let plot = PlotId::new(num(&d["plot"]));
         let kind = if d["type"] == "DISTRICT_IKANDA" {
-            i.encampment
+            DistrictKind::Encampment
         } else {
             r.districts
                 .iter()

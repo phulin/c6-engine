@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::{DiplomacyOrder, UnitOrder};
 
 fn teams(npc: &NpcDriver, actor: PlayerId) -> Vec<&AssaultForce> {
@@ -27,7 +28,7 @@ fn concurrent(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, Unit
         .copied()
         .find(|&id| {
             let u = next.state().units().get(id).unwrap();
-            u.kind == sim.stock_ids().warrior && u.plot != forces[1].proposal.rally
+            u.kind == UnitKind::Warrior && u.plot != forces[1].proposal.rally
         })
         .unwrap();
     let sim = edit(&next, |w| {
@@ -145,7 +146,7 @@ fn second_controller_keeps_its_guard_when_the_first_recruits_a_linked_support() 
         let mut ram = UnitId::NONE;
         let mut sim = edit(&sim, |w| {
             let mut u = *sim.state().units().get(guard).unwrap();
-            u.kind = sim.stock_ids().battering_ram;
+            u.kind = UnitKind::BatteringRam;
             u.hp = 100;
             u.xp = 0;
             ram = w.spawn_unit(u);
@@ -340,7 +341,7 @@ fn only_an_unprocessed_single_can_be_borrowed_from_a_lower_bid() {
         let guard = donor.units[0];
         let sim = edit(&sim, |w| {
             let mut support = *sim.state().units().get(guard).unwrap();
-            support.kind = sim.stock_ids().battering_ram;
+            support.kind = UnitKind::BatteringRam;
             let ram = w.spawn_unit(support);
             w.link_escort(guard, ram);
         });
@@ -400,7 +401,7 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
             .units
             .iter()
             .copied()
-            .find(|&id| sim.state().units().get(id).unwrap().kind == sim.stock_ids().warrior)
+            .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Warrior)
             .unwrap();
         let approach = board
             .geometry()

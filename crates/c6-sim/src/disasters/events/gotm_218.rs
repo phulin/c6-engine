@@ -1,11 +1,12 @@
 use super::*;
 use crate::economy::{construction::improvement_site, district_adjacency_yields};
 use crate::state::{Board, Player, PlayerKind};
+use c6_core::{DistrictKind, ImprovementKind};
 use c6_core::{PlayerId, ResourceKind, UnitId};
 use c6_rules::{Leader, disasters::Severity, stock_rules};
 
 fn add_player(w: &mut WorldMut<'_>) -> PlayerId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -15,11 +16,11 @@ fn add_player(w: &mut WorldMut<'_>) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ))
 }
 fn remember(w: &mut WorldMut<'_>, actor: PlayerId, site: PlotId) {
-    let m = crate::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), actor, site);
+    let m = crate::visibility::snapshot_plot_for_player(stock_rules(), w.state(), actor, site);
     w.update_player_sight(actor, |p, _, _| {
         p.discovered.insert(site.index());
         p.remembered[site.index()] = m;
@@ -27,7 +28,7 @@ fn remember(w: &mut WorldMut<'_>, actor: PlayerId, site: PlotId) {
 }
 #[test]
 fn research_changes_only_the_researchers_explored_resource_layer() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -41,7 +42,7 @@ fn research_changes_only_the_researchers_explored_resource_layer() {
     let site = PlotId::new(1106);
     let hidden = PlotId::new(1804);
     for p in [site, hidden] {
-        w.set_resource(p, ids.uranium);
+        w.set_resource(p, ResourceKind::Uranium);
     }
     for p in [actor, other] {
         remember(&mut w, p, site);
@@ -53,13 +54,13 @@ fn research_changes_only_the_researchers_explored_resource_layer() {
     crate::progression::grant_technology(
         &mut w,
         actor,
-        r.resource(ids.uranium).reveal_tech.unwrap(),
+        r.resource(ResourceKind::Uranium).reveal_tech.unwrap(),
     );
     assert_eq!(
         w.state().players().get(other).unwrap().remembered[site.index()],
         expected
     );
-    expected.resource = ids.uranium;
+    expected.resource = ResourceKind::Uranium;
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.remembered[site.index()], expected);
     assert!(!p.discovered.contains(hidden.index()));
@@ -84,7 +85,7 @@ fn gotm_218_crabs_lost_under_fog() {
     assert!(d["end"]["plots"][3197]["r"].is_null());
     // The two saves establish removal. Supply an eruption, a nearby city and
     // prior exploration to exercise the effects on fogged adjacency queries.
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -98,7 +99,9 @@ fn gotm_218_crabs_lost_under_fog() {
     w.player_mut(actor)
         .unwrap()
         .set_leader(Some(Leader::Gitarja));
-    w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+    w.player_mut(actor)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Shipbuilding);
     let shore = PlotId::new(3196);
     let site = PlotId::new(3197);
     let vent = PlotId::new(3198);
@@ -110,7 +113,6 @@ fn gotm_218_crabs_lost_under_fog() {
     let crabs = r.resources.iter().find(|d| d.key == "crabs").unwrap().kind;
     w.set_resource(site, crabs);
     crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,
@@ -123,9 +125,9 @@ fn gotm_218_crabs_lost_under_fog() {
     w.mark_defeated(dead);
     let mut expected = w.state().players().get(actor).unwrap().remembered[site.index()];
     assert_eq!(expected.resource, crabs);
-    w.set_improvement(site, ids.fishing_boats);
-    improvement_site(r, w.state(), actor, shore, ids.kampung).unwrap();
-    let gold = district_adjacency_yields(r, w.state(), ids.harbor, shore).gold;
+    w.set_improvement(site, ImprovementKind::FishingBoats);
+    improvement_site(r, w.state(), actor, shore, ImprovementKind::Kampung).unwrap();
+    let gold = district_adjacency_yields(r, w.state(), DistrictKind::Harbor, shore).gold;
     w.edit_climate(|c| {
         c.disasters
             .volcanoes
@@ -158,9 +160,9 @@ fn gotm_218_crabs_lost_under_fog() {
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.remembered[site.index()], expected);
     assert!(!p.visible.contains(site.index()));
-    assert!(improvement_site(r, w.state(), actor, shore, ids.kampung).is_err());
+    assert!(improvement_site(r, w.state(), actor, shore, ImprovementKind::Kampung).is_err());
     assert_eq!(
-        gold - district_adjacency_yields(r, w.state(), ids.harbor, shore).gold,
+        gold - district_adjacency_yields(r, w.state(), DistrictKind::Harbor, shore).gold,
         100
     );
 }
@@ -173,7 +175,7 @@ fn gotm_218_opening_hurricane_exploration() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -245,7 +247,7 @@ fn gotm_218_opening_hurricane_exploration() {
     let edge = PlotId::new(2671);
     assert_eq!(w.state().board().terrain(start), Terrain::Ocean);
     assert_eq!(w.state().board().terrain(edge), Terrain::Coast);
-    let ship = crate::world::spawn_unit(&mut w, actor, ids.caravel, start, None);
+    let ship = crate::world::spawn_unit(&mut w, actor, c6_core::UnitKind::Caravel, start, None);
     for p in [start, edge] {
         remember(&mut w, actor, p);
     }
@@ -271,7 +273,7 @@ fn active_storm_membership_agrees_with_damage_footprints() {
             1,
             500,
             Board::new(8, 6, wrap, Terrain::Ocean),
-            stock_rules().0.wonders.len(),
+            stock_rules().wonders.len(),
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

@@ -230,15 +230,14 @@ mod tests {
 
     #[test]
     fn city_scores_use_farthest_nearby_major_and_lowest_human_handicap() {
-        let (_, ids) = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let major = PlayerId::new(1);
         for i in [103, 114] {
             let p = PlotId::new(i);
-            let uid = crate::world::spawn_unit(&mut w, major, ids.settler, p, None);
-            crate::lifecycle::apply_found_city(ids, &mut w, major, uid, p, String::new());
+            let uid = crate::world::spawn_unit(&mut w, major, c6_core::UnitKind::Settler, p, None);
+            crate::lifecycle::apply_found_city(&mut w, major, uid, p, String::new());
         }
         assert_eq!(score(w.state(), PlotId::new(106), 4), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));
@@ -269,7 +268,7 @@ mod tests {
         w.set_feature(p, Feature::Oasis);
         assert_eq!(score(w.state(), p, 4), None);
         w.set_feature(p, Feature::None);
-        w.set_resource(p, stock_rules().1.horses);
+        w.set_resource(p, c6_core::ResourceKind::Horses);
         assert_eq!(score(w.state(), p, 4), None);
         w.place_village(PlotId::new(61));
         assert_eq!(score(w.state(), PlotId::new(61), 4), None);
@@ -280,7 +279,7 @@ mod tests {
     #[test]
     fn skipped_island_preserves_region_draw_order_and_random_stream() {
         let draw = |full: bool| {
-            let (r, ids) = stock_rules();
+            let r = stock_rules();
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
@@ -294,7 +293,7 @@ mod tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
             w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
             let mut labels = vec![1; 240];
@@ -328,7 +327,7 @@ mod tests {
 
     #[test]
     fn visibility_is_a_live_veto_and_first_wave_draws_each_region_only_once() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -344,7 +343,7 @@ mod tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
         }
         w.update_player_sight(BARB, |p, _, _| {

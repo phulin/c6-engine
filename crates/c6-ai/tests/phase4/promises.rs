@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::state::diplomacy::{
     PromiseKind::{self, *},
     WarCause,
@@ -112,8 +113,8 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.set_active_player(B);
             let mut p = w.player_mut(A).unwrap();
             p.set_diplomatic_favor(60);
-            p.insert_civic(stock_rules().1.c_early_empire);
-            [18, 14, 6].map(|x| spawn(w, B, stock_rules().1.settler, x))
+            p.insert_civic(c6_core::CivicKind::EarlyEmpire);
+            [18, 14, 6].map(|x| spawn(w, B, UnitKind::Settler, x))
         },
     );
     sim.execute(B, settle(first)).unwrap();
@@ -244,11 +245,10 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
                     },
                 });
             }
-            let ids = stock_rules().1;
             let units = [
-                spawn(w, B, ids.warrior, 5),
-                spawn(w, B, ids.archer, 6),
-                spawn(w, B, ids.battering_ram, 5),
+                spawn(w, B, UnitKind::Warrior, 5),
+                spawn(w, B, UnitKind::Archer, 6),
+                spawn(w, B, UnitKind::BatteringRam, 5),
             ];
             w.observe_armies(A, &units, true);
         });

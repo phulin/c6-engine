@@ -3,6 +3,7 @@ use super::super::super::wetlands::{capital_sites, restore_wonder};
 use super::*;
 use crate::diplomacy::{influence, weariness};
 use crate::state::congress::{Resolution, Target};
+use c6_core::{ImprovementKind, ResourceKind};
 
 #[test]
 #[ignore = "requires GOTM 222 submission and Resources v16"]
@@ -12,7 +13,7 @@ fn gotm_222_empire_amenities_after_potala() {
     let data = read("C6_GOTM_222_RATINGS");
     let rows = &data["production"]["science"];
     let ledger = &data["amenities"];
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -76,10 +77,10 @@ fn gotm_222_empire_amenities_after_potala() {
             continue;
         }
         let kind = match tile["im"].as_str() {
-            Some("IMPROVEMENT_PLANTATION") => i.plantation,
-            Some("IMPROVEMENT_CAMP") => i.camp,
-            Some("IMPROVEMENT_PASTURE") => i.pasture,
-            Some("IMPROVEMENT_SKI_RESORT") => i.ski_resort,
+            Some("IMPROVEMENT_PLANTATION") => ImprovementKind::Plantation,
+            Some("IMPROVEMENT_CAMP") => ImprovementKind::Camp,
+            Some("IMPROVEMENT_PASTURE") => ImprovementKind::Pasture,
+            Some("IMPROVEMENT_SKI_RESORT") => ImprovementKind::SkiResort,
             _ => continue,
         };
         let owner = records.iter().find(|row| row["id"] == tile["oc"]).unwrap();
@@ -200,7 +201,7 @@ fn gotm_222_empire_amenities_after_potala() {
 #[ignore = "requires GOTM 222 Hub layout"]
 fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
     let pair = read("C6_GOTM_222");
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -260,7 +261,7 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
 
 #[test]
 fn muscat_imports_rank_before_the_token_signal() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -275,12 +276,12 @@ fn muscat_imports_rank_before_the_token_signal() {
     w.player_mut(a)
         .unwrap()
         .free_luxuries_mut()
-        .push((i.toys, 1));
+        .push((ResourceKind::Toys, 1));
     // The minor's second copy changes supply without increasing the cap.
     w.player_mut(m)
         .unwrap()
         .free_luxuries_mut()
-        .push((i.toys, 1));
+        .push((ResourceKind::Toys, 1));
     let grants = |s: &GameState| cities.map(|id| s.cities().get(id).unwrap().luxury_amenities);
     influence::grant(&mut w, a, m, 3);
     assert_eq!(economy::city_amenities(r, w.state(), hub).city_states, 1);

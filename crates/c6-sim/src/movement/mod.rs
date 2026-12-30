@@ -321,7 +321,7 @@ pub fn can_enter_territory(
     actor: PlayerId,
     plot_owner: Option<PlayerId>,
 ) -> bool {
-    borders::can_enter(c6_rules::stock_rules().0, state, actor, plot_owner)
+    borders::can_enter(c6_rules::stock_rules(), state, actor, plot_owner)
 }
 
 /// Checks whether `dest` is in enemy Zone of Control for `unit_id`.

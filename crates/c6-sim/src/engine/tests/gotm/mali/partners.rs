@@ -9,15 +9,16 @@ use crate::state::{
     diplomacy::Terms,
     intelligence::{Contact, Gossip, Occurrence, Source},
 };
+use c6_core::UnitKind;
 
 fn accept(w: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, terms: Terms) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (actor, order) in [
         (from, Order::Offer { to, terms }),
         (to, Order::Accept { from }),
     ] {
-        let plan = deals::prepare(r, i, w.state(), actor, order).unwrap();
-        deals::apply(i, w, plan, &mut vec![]);
+        let plan = deals::prepare(r, w.state(), actor, order).unwrap();
+        deals::apply(w, plan, &mut vec![]);
     }
 }
 
@@ -31,7 +32,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [mali, egypt, observer] = [0, 3, 6].map(PlayerId::new);
     let origin = shows::found(&mut w, mali, 3059);
     let destination = shows::found(&mut w, egypt, 3830);
@@ -70,13 +71,14 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 .unwrap()
                 .1
                 .trader_unit;
-            let host = crate::world::spawn_unit(&mut branch, egypt, i.trader, capital, None);
+            let host =
+                crate::world::spawn_unit(&mut branch, egypt, UnitKind::Trader, capital, None);
             branch.update_player_sight(mali, |s, _, _| {
                 s.discovered.insert(3829);
             });
             assert_eq!(branch.state().units().get(visitor).unwrap().plot, capital);
             assert_eq!(branch.state().units().get(host).unwrap().plot, capital);
-            deals::start_round(i, &mut branch, &mut vec![]);
+            deals::start_round(&mut branch, &mut vec![]);
             let state = branch.state();
             assert!(state.trade_routes().is_empty());
             let (record, _) = state.trade_history().next().unwrap();
@@ -102,7 +104,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 c6_core::Yields::ZERO
             );
         }
-        deals::start_round(i, &mut w, &mut vec![]);
+        deals::start_round(&mut w, &mut vec![]);
         if [44, 75, 108, 150, 181, 212].contains(&turn) {
             accept(
                 &mut w,
@@ -122,7 +124,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
             for player in [mali, egypt] {
                 w.player_mut(player)
                     .unwrap()
-                    .insert_civic(i.c_civil_service);
+                    .insert_civic(c6_core::CivicKind::CivilService);
             }
             // The alliance event omits the type. Supply Economic, consistent
             // with the saved +4/+2 Gold vectors on five expired routes.
@@ -150,7 +152,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
             // Conditional uninterrupted branch using the surviving path.
             w.set_world_era(c6_rules::Era::Industrial);
             let trader_unit =
-                crate::world::spawn_unit(&mut w, mali, i.trader, PlotId::new(3059), None);
+                crate::world::spawn_unit(&mut w, mali, UnitKind::Trader, PlotId::new(3059), None);
             let path = [
                 3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316, 3401, 3485, 3570, 3654, 3739, 3823,
                 3824, 3825, 3826, 3827, 3828, 3829, 3830,
@@ -158,7 +160,6 @@ fn gotm_226_egypt_declarations_and_route_115() {
             .map(PlotId::new)
             .to_vec();
             economy::trade::apply_establish_route(
-                i,
                 &mut w,
                 crate::state::TradeRoute {
                     owner: mali,
@@ -208,7 +209,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
 
 #[test]
 fn gotm_226_only_the_displaced_trader_loses_its_route() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, origin) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -222,15 +223,14 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let destination = shows::found(&mut w, host, 59);
     let home = PlotId::new(55);
-    let visitor = crate::world::spawn_unit(&mut w, mali, i.trader, home, None);
+    let visitor = crate::world::spawn_unit(&mut w, mali, UnitKind::Trader, home, None);
     let path = (55..=59).map(PlotId::new).collect();
     let started_turn = w.state().turn();
     economy::trade::apply_establish_route(
-        i,
         &mut w,
         crate::state::TradeRoute {
             owner: mali,
@@ -250,7 +250,7 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
     w.update_player_sight(mali, |s, _, _| {
         s.discovered.insert(58);
     });
-    crate::world::spawn_unit(&mut w, host, i.warrior, border, None);
+    crate::world::spawn_unit(&mut w, host, UnitKind::Warrior, border, None);
     crate::movement::borders::closed(&mut w, host, mali);
     assert!(economy::trade::is_active_trader(w.state(), visitor));
     assert!(!crate::movement::orders::can_cancel(
@@ -258,7 +258,7 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
         mali,
         visitor
     ));
-    crate::world::spawn_unit(&mut w, host, i.trader, border, None);
+    crate::world::spawn_unit(&mut w, host, UnitKind::Trader, border, None);
     crate::movement::borders::closed(&mut w, host, mali);
     assert!(!economy::trade::is_active_trader(w.state(), visitor));
     assert_eq!(w.state().units().get(visitor).unwrap().plot, home);

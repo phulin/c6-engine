@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn tribal_build_map_rejects_domrey_and_other_civilization_units() {
-        let (r, _) = crate::stock_rules();
+        let r = crate::stock_rules();
         for leader in &r.leaders {
             for unlock in &leader.unlocks {
                 if let crate::Unlock::Unit(kind, _) = unlock {
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn eligibility_and_strength_follow_the_tribe_build_map() {
         use RecruitTag::*;
-        let (r, _) = crate::stock_rules();
+        let r = crate::stock_rules();
         assert_eq!(
             r.tribe_roster.0.each_ref().map(Vec::len),
             [5, 4, 7, 6, 3, 5, 5, 5, 1, 4, 7, 3]

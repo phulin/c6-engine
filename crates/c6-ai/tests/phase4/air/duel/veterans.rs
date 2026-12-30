@@ -1,6 +1,7 @@
 //! Branches of the default Trajan/Qin Duel. Check all accepted orders
 //! against a reconstructed runtime and every transition after a checkpoint.
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_rules::{
     MilitaryFormation::{Army, Corps},
     training::Training,
@@ -54,10 +55,9 @@ fn veteran(w: &mut WorldMut<'_>, unit: UnitId, promotions: [&str; 2]) {
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    let i = stock_rules().1;
     let mut p = w.player_mut(A).unwrap();
-    p.insert_civic(i.c_nationalism);
-    p.insert_civic(i.c_mobilization);
+    p.insert_civic(CivicKind::Nationalism);
+    p.insert_civic(CivicKind::Mobilization);
 }
 
 fn sea(s: &GameState) -> (PlotId, PlotId) {
@@ -84,14 +84,13 @@ fn sea(s: &GameState) -> (PlotId, PlotId) {
 
 #[test]
 fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers() {
-    let i = stock_rules().1;
     let (mut sim, (a, b, planes)) = duel(|w, _, _| {
         unlock(w);
         let (p, q) = sea(w.state());
-        let a = spawn_at(w, A, i.aircraft_carrier, p);
-        let b = spawn_at(w, A, i.aircraft_carrier, q);
+        let a = spawn_at(w, A, UnitKind::AircraftCarrier, p);
+        let b = spawn_at(w, A, UnitKind::AircraftCarrier, q);
         veteran(w, b, ["flight_deck", "hangar_deck"]);
-        let planes = [a, a, b, b, b, b].map(|id| plane(w, A, i.fighter, Base::Carrier(id)));
+        let planes = [a, a, b, b, b, b].map(|id| plane(w, A, UnitKind::Fighter, Base::Carrier(id)));
         (a, b, planes)
     });
     replay(&mut sim, name(b, "Augustus"));
@@ -116,10 +115,10 @@ fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers(
 
 #[test]
 fn names_depend_on_earned_levels_and_current_visibility() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (rome, qin, unit, band, foreign)) = duel(|w, rome, qin| {
         let plot = w.state().cities().get(rome).unwrap().plot;
-        let unit = spawn_at(w, A, i.warrior, plot);
+        let unit = spawn_at(w, A, UnitKind::Warrior, plot);
         veteran(w, unit, ["battlecry", "tortoise"]);
         w.edit_unit(unit, |u| {
             u.level = 1;
@@ -133,7 +132,7 @@ fn names_depend_on_earned_levels_and_current_visibility() {
             .kind;
         let band = spawn_at(w, A, kind, plot);
         let target = w.state().cities().get(qin).unwrap().plot;
-        let foreign = spawn_at(w, B, i.warrior, target);
+        let foreign = spawn_at(w, B, UnitKind::Warrior, target);
         veteran(w, foreign, ["battlecry", "tortoise"]);
         w.edit_city(qin, |c| c.name = "新城".into());
         (rome, qin, unit, band, foreign)
@@ -183,7 +182,6 @@ fn names_depend_on_earned_levels_and_current_visibility() {
 
 #[test]
 fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
-    let i = stock_rules().1;
     let (mut sim, (a, b, c, builder, ram)) = duel(|w, rome, _| {
         unlock(w);
         let home = w.state().cities().get(rome).unwrap().plot;
@@ -194,11 +192,11 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
             .filter(|&p| p != home && board.is_passable_land(p));
         let (p, q) = (neighbors.next().unwrap(), neighbors.next().unwrap());
         drop(neighbors);
-        let a = spawn_at(w, A, i.warrior, home);
-        let b = spawn_at(w, A, i.warrior, p);
-        let c = spawn_at(w, A, i.warrior, q);
-        let builder = spawn_at(w, A, i.builder, home);
-        let ram = spawn_at(w, A, i.battering_ram, p);
+        let a = spawn_at(w, A, UnitKind::Warrior, home);
+        let b = spawn_at(w, A, UnitKind::Warrior, p);
+        let c = spawn_at(w, A, UnitKind::Warrior, q);
+        let builder = spawn_at(w, A, UnitKind::Builder, home);
+        let ram = spawn_at(w, A, UnitKind::BatteringRam, p);
         w.link_escort(a, builder);
         w.link_escort(b, ram);
         veteran(w, b, ["battlecry", "commando"]);
@@ -253,12 +251,11 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
 
 #[test]
 fn named_fleet_reinforcement_passes_its_name_to_an_armada() {
-    let i = stock_rules().1;
     let (mut sim, (a, b)) = duel(|w, _, _| {
         unlock(w);
         let (p, q) = sea(w.state());
-        let a = spawn_at(w, A, i.caravel, p);
-        let b = spawn_at(w, A, i.caravel, q);
+        let a = spawn_at(w, A, UnitKind::Caravel, p);
+        let b = spawn_at(w, A, UnitKind::Caravel, q);
         veteran(w, b, ["helmsman", "rutter"]);
         w.edit_unit(b, |u| u.formation = Corps);
         (a, b)
@@ -272,11 +269,10 @@ fn named_fleet_reinforcement_passes_its_name_to_an_armada() {
 
 #[test]
 fn veteran_upgrade_keeps_name_and_rank_but_releases_escort() {
-    let i = stock_rules().1;
     let (mut sim, (unit, builder)) = duel(|w, rome, _| {
         let plot = w.state().cities().get(rome).unwrap().plot;
-        let unit = spawn_at(w, A, i.archer, plot);
-        let builder = spawn_at(w, A, i.builder, plot);
+        let unit = spawn_at(w, A, UnitKind::Archer, plot);
+        let builder = spawn_at(w, A, UnitKind::Builder, plot);
         w.link_escort(unit, builder);
         veteran(w, unit, ["volley", "arrow_storm"]);
         w.edit_unit(unit, |u| {
@@ -306,7 +302,6 @@ fn veteran_upgrade_keeps_name_and_rank_but_releases_escort() {
 
 #[test]
 fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
-    let i = stock_rules().1;
     let (mut sim, old) = duel(|w, _, _| {
         w.set_met(A, C);
         w.add_envoys(A, C, 3);
@@ -315,7 +310,7 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
         for id in p.units.clone() {
             w.remove_unit(id);
         }
-        let old = spawn_at(w, C, i.warrior, plot);
+        let old = spawn_at(w, C, UnitKind::Warrior, plot);
         veteran(w, old, ["battlecry", "commando"]);
         w.name_veteran(old, "Home Guard".into());
         w.edit_unit_grants(old, |g| g.training.insert(Training::Barracks));

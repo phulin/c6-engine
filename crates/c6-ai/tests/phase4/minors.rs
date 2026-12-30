@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, TechKind, UnitKind};
 use c6_sim::diplomacy::levy;
 use c6_sim::{CityOrder, CombatOrder, DiplomacyOrder, MovementOrder, RaidOrder};
 
 #[test]
 fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty() {
-    let ids = stock_rules().1;
     let (mut sim, (warrior, archer, builder)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -15,9 +15,9 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
             w.add_envoys(A, C, 3);
             w.player_mut(A).unwrap().set_gold(20000);
             (
-                spawn(w, C, ids.warrior, 18),
-                spawn(w, C, ids.archer, 17),
-                spawn(w, C, ids.builder, 20),
+                spawn(w, C, UnitKind::Warrior, 18),
+                spawn(w, C, UnitKind::Archer, 17),
+                spawn(w, C, UnitKind::Builder, 20),
             )
         },
     );
@@ -31,7 +31,9 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
     );
     assert_eq!(
         price,
-        100 * i64::from(sim.rules().unit(ids.warrior).cost + sim.rules().unit(ids.archer).cost)
+        100 * i64::from(
+            sim.rules().unit(UnitKind::Warrior).cost + sim.rules().unit(UnitKind::Archer).cost
+        )
     );
     sim.execute(
         A,
@@ -72,7 +74,7 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
         levy::settle(&mut w);
         assert!(state.units().get(warrior).is_none());
         let returned = *state.players().get(C).unwrap().units.last().unwrap();
-        assert_eq!(state.units().get(returned).unwrap().kind, ids.warrior);
+        assert_eq!(state.units().get(returned).unwrap().kind, UnitKind::Warrior);
         assert_eq!(state.captured_from(returned), None);
         assert!(state.units().get(archer).is_none());
         assert!(state.diplomacy().levies().is_empty());
@@ -83,7 +85,6 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
 fn barbarian_report_must_reach_home_before_guard_raids() {
     use c6_ai::{NpcDriver, npc::TacticalOrder};
     use c6_rules::barbarians::{TribeKind, TribeName};
-    let ids = stock_rules().1;
     let (mut sim, (tribe, guard, scout, city, extra, ranged)) = scenario(BARBS, |w| {
         let city = found(w, A, 3);
         found(w, B, 21);
@@ -97,10 +98,10 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
                 },
             )
             .unwrap();
-        let guard = spawn(w, C, ids.warrior, 11);
-        let extra = spawn(w, C, ids.warrior, 12);
-        let ranged = spawn(w, C, ids.archer, 13);
-        let scout = spawn(w, C, ids.scout, 6);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
+        let extra = spawn(w, C, UnitKind::Warrior, 12);
+        let ranged = spawn(w, C, UnitKind::Archer, 13);
+        let scout = spawn(w, C, UnitKind::Scout, 6);
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
             t.boldness = 10;
@@ -202,15 +203,14 @@ const BARBS: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind:
 
 #[test]
 fn ranged_guard_moves_into_range_then_fires_after_a_checkpoint() {
-    let ids = stock_rules().1;
     let (mut sim, archer) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        spawn(w, A, ids.warrior, 8);
-        spawn(w, C, ids.settler, 10);
+        spawn(w, A, UnitKind::Warrior, 8);
+        spawn(w, C, UnitKind::Settler, 10);
         w.set_active_player(C);
-        spawn(w, C, ids.archer, 11)
+        spawn(w, C, UnitKind::Archer, 11)
     });
     let mut ai = c6_ai::NpcDriver::new();
     let cmd = npc_order(&sim, &mut ai);
@@ -230,14 +230,16 @@ fn ranged_guard_moves_into_range_then_fires_after_a_checkpoint() {
 
 #[test]
 fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
-    let ids = stock_rules().1;
     let (mut sim, (warrior, archer)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        spawn(w, A, ids.warrior, 8);
+        spawn(w, A, UnitKind::Warrior, 8);
         w.set_active_player(C);
-        (spawn(w, C, ids.warrior, 9), spawn(w, C, ids.archer, 10))
+        (
+            spawn(w, C, UnitKind::Warrior, 9),
+            spawn(w, C, UnitKind::Archer, 10),
+        )
     });
     let mut ai = c6_ai::NpcDriver::new();
     for expected in [archer, warrior] {
@@ -252,14 +254,13 @@ fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
 
 #[test]
 fn guard_survives_instead_of_taking_a_lethal_exchange() {
-    let ids = stock_rules().1;
     let (sim, guard) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        spawn(w, A, ids.warrior, 9);
+        spawn(w, A, UnitKind::Warrior, 9);
         w.set_active_player(C);
-        let guard = spawn(w, C, ids.warrior, 10);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 5);
         guard
     });
@@ -313,13 +314,12 @@ fn attach_expedition(
 
 #[test]
 fn raid_pillages_only_the_assigned_city() {
-    let ids = stock_rules().1;
     let (sim, (a, b, unit)) = scenario(BARBS, |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 21);
-        w.set_improvement(plot(4), ids.farm);
+        w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         w.set_active_player(C);
-        (a, b, spawn(w, C, ids.warrior, 4))
+        (a, b, spawn(w, C, UnitKind::Warrior, 4))
     });
     for (target_city, target_plot) in [(a, plot(3)), (b, plot(21))] {
         let mut game = Simulator::from_snapshot(sim.snapshot());
@@ -335,7 +335,6 @@ fn raid_pillages_only_the_assigned_city() {
 
 #[test]
 fn city_state_reinforcement_returns_to_garrison_over_two_steps() {
-    let ids = stock_rules().1;
     let (mut sim, guard) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -344,8 +343,8 @@ fn city_state_reinforcement_returns_to_garrison_over_two_steps() {
             found(w, C, 10);
             w.set_active_player(C);
             w.set_war(A, C, true);
-            spawn(w, A, ids.catapult, 8);
-            spawn(w, C, ids.warrior, 12)
+            spawn(w, A, UnitKind::Catapult, 8);
+            spawn(w, C, UnitKind::Warrior, 12)
         },
     );
     let mut ai = c6_ai::NpcDriver::new();
@@ -361,10 +360,9 @@ fn city_state_reinforcement_returns_to_garrison_over_two_steps() {
 
 #[test]
 fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() {
-    let ids = stock_rules().1;
     let (sim, enemy) = scenario(BARBS, |w| {
-        spawn(w, C, ids.builder, 10);
-        let enemy = spawn(w, A, ids.warrior, 8);
+        spawn(w, C, UnitKind::Builder, 10);
+        let enemy = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(enemy, |u| {
             u.movement = MovementPoints::ZERO;
             u.attacks_remaining = 0;
@@ -385,23 +383,28 @@ fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() 
 
 #[test]
 fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
-            spawn(w, A, ids.settler, 2);
-            spawn(w, B, ids.settler, 21);
+            spawn(w, A, UnitKind::Settler, 2);
+            spawn(w, B, UnitKind::Settler, 21);
             w.set_terrain(plot(11), c6_rules::Terrain::Coast, false);
-            w.player_mut(A).unwrap().insert_tech(ids.archery);
-            spawn(w, C, ids.warrior, 10)
+            w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
+            spawn(w, C, UnitKind::Warrior, 10)
         },
     );
     sim.execute(A, Command::EndTurn).unwrap();
-    assert!(!sim.state().players().get(C).unwrap().has_tech(ids.archery));
+    assert!(
+        !sim.state()
+            .players()
+            .get(C)
+            .unwrap()
+            .has_tech(TechKind::Archery)
+    );
     sim.execute(B, Command::EndTurn).unwrap();
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    assert!(v.player().has_tech(ids.archery));
-    assert!(v.player().has_tech(ids.shipbuilding));
+    assert!(v.player().has_tech(TechKind::Archery));
+    assert!(v.player().has_tech(TechKind::Shipbuilding));
     assert!(!v.iter_legal_step_moves(unit).any(|p| p == plot(11)));
     // TurnManager samples player era before the first Shipbuilding grant.
     assert_eq!(v.player().era, c6_rules::Era::Ancient);
@@ -421,7 +424,6 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
 #[test]
 fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieval() {
     use c6_rules::Era;
-    let ids = stock_rules().1;
     for (x, era, points) in [
         (8, Era::Medieval, 3),
         (9, Era::Ancient, 2),
@@ -432,7 +434,7 @@ fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieva
             found(w, B, 13);
             w.set_world_era(era);
             w.place_camp(plot(x), 1);
-            spawn(w, A, ids.warrior, x - 1)
+            spawn(w, A, UnitKind::Warrior, x - 1)
         });
         sim.execute(
             A,
@@ -445,15 +447,14 @@ fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieva
 
 #[test]
 fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
-    let ids = stock_rules().1;
     for kind in [
         PlayerKind::Barbarian,
         PlayerKind::CityState,
         PlayerKind::FreeCities,
     ] {
         for (unit, mode) in [
-            (ids.warrior, AttackMode::Melee),
-            (ids.archer, AttackMode::Ranged),
+            (UnitKind::Warrior, AttackMode::Melee),
+            (UnitKind::Archer, AttackMode::Ranged),
         ] {
             // A major ranged strike can leave the garrison at zero.
             for hp in [0, 1, 2] {
@@ -497,7 +498,6 @@ fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
 
 #[test]
 fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
-    let ids = stock_rules().1;
     for kind in [
         PlayerKind::Barbarian,
         PlayerKind::CityState,
@@ -519,7 +519,16 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
                     }
                     (
                         city,
-                        spawn(w, A, if sea { ids.galley } else { ids.warrior }, 7),
+                        spawn(
+                            w,
+                            A,
+                            if sea {
+                                UnitKind::Galley
+                            } else {
+                                UnitKind::Warrior
+                            },
+                            7,
+                        ),
                     )
                 });
             let report = sim
@@ -552,7 +561,6 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
 #[test]
 fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
     use c6_sim::state::diplomacy::{Deal, Terms};
-    let ids = stock_rules().1;
     for (founder, previous) in [(A, B), (B, A), (C, B), (B, C)] {
         let (mut sim, (city, unit)) = scenario(
             &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
@@ -579,7 +587,7 @@ fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
                     },
                 });
                 w.set_war(A, B, true);
-                (city, spawn(w, A, ids.warrior, 7))
+                (city, spawn(w, A, UnitKind::Warrior, 7))
             },
         );
         attack(&mut sim, unit, 8);
@@ -592,7 +600,6 @@ fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
 
 #[test]
 fn barbarian_destruction_of_a_last_minor_capital_ends_the_seat_even_with_a_settler() {
-    let ids = stock_rules().1;
     let (mut sim, (city, settler, unit)) = scenario(
         &[
             PlayerKind::Barbarian,
@@ -604,10 +611,10 @@ fn barbarian_destruction_of_a_last_minor_capital_ends_the_seat_even_with_a_settl
             let city = found(w, B, 8);
             found(w, C, 14);
             found(w, PlayerId::new(3), 21);
-            let settler = spawn(w, B, ids.settler, 10);
+            let settler = spawn(w, B, UnitKind::Settler, 10);
             w.edit_city(city, |c| c.hp = 1);
             w.set_war(A, B, true);
-            (city, settler, spawn(w, A, ids.warrior, 7))
+            (city, settler, spawn(w, A, UnitKind::Warrior, 7))
         },
     );
     attack(&mut sim, unit, 8);
@@ -621,7 +628,6 @@ fn barbarian_destruction_of_a_last_minor_capital_ends_the_seat_even_with_a_settl
 
 #[test]
 fn destroying_a_replacement_capital_does_not_transfer_it_or_relocate_the_palace() {
-    let ids = stock_rules().1;
     let (mut sim, (second, third, unit)) = scenario(
         &[PlayerKind::Barbarian, PlayerKind::Major, PlayerKind::Major],
         |w| {
@@ -631,10 +637,10 @@ fn destroying_a_replacement_capital_does_not_transfer_it_or_relocate_the_palace(
             let third = found(w, B, 2);
             w.transfer_city(original, C);
             assert_eq!(w.state().players().get(B).unwrap().capital, second);
-            w.add_city_building(second, ids.palace);
+            w.add_city_building(second, BuildingKind::Palace);
             w.edit_city(second, |c| c.hp = 1);
             w.set_war(A, B, true);
-            (second, third, spawn(w, A, ids.warrior, 7))
+            (second, third, spawn(w, A, UnitKind::Warrior, 7))
         },
     );
     attack(&mut sim, unit, 8);
@@ -644,7 +650,12 @@ fn destroying_a_replacement_capital_does_not_transfer_it_or_relocate_the_palace(
     assert!(player.alive);
     assert_eq!(player.cities.as_slice(), &[third]);
     assert_eq!(player.capital, CityId::NONE);
-    assert!(!s.cities().get(third).unwrap().has_building(ids.palace));
+    assert!(
+        !s.cities()
+            .get(third)
+            .unwrap()
+            .has_building(BuildingKind::Palace)
+    );
     assert!(s.pending_capture().is_none());
 }
 
@@ -664,7 +675,7 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
         });
         w.set_war(A, B, true);
         w.set_war(A, C, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
     sim.execute(
@@ -688,23 +699,22 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
 
 #[test]
 fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
-    let ids = stock_rules().1;
     let mut ai = c6_ai::NpcDriver::new();
     let (sim, guard) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
         w.place_camp(plot(11), 1);
-        let guard = spawn(w, C, ids.archer, 11);
+        let guard = spawn(w, C, UnitKind::Archer, 11);
         w.edit_unit(guard, |u| u.standing_order = StandingOrder::Fortify);
-        spawn(w, C, ids.warrior, 15);
+        spawn(w, C, UnitKind::Warrior, 15);
         guard
     });
     let _ = npc_order(&sim, &mut ai);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    spawn(&mut state.world_mut(&mut context), A, ids.warrior, 9);
-    c6_sim::visibility::refresh_all(&mut state.world_with_rules(stock_rules().0, &mut context));
+    spawn(&mut state.world_mut(&mut context), A, UnitKind::Warrior, 9);
+    c6_sim::visibility::refresh_all(&mut state.world_with_rules(stock_rules(), &mut context));
     let sim = Simulator::from_snapshot(state);
     let mut fresh = c6_ai::NpcDriver::from_state(ai.state().clone());
     let cmd = npc_order(&sim, &mut ai);

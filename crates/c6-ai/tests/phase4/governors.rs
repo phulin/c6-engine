@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
 use c6_sim::state::ProductionItem;
 use c6_sim::{DiplomacyOrder, ProgressionOrder};
@@ -21,7 +22,7 @@ pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], 
 
 #[test]
 fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establishment() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
@@ -32,7 +33,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
                 w,
                 id,
                 ProductionItem::District {
-                    kind: ids.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(x),
                 },
             );
@@ -106,7 +107,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
             }
         );
     }
-    progression::great_people::settle_great_people(ids, &mut w, A);
+    progression::great_people::settle_great_people(&mut w, A);
     assert_eq!(
         w.state().players().get(A).unwrap().gp_points
             [c6_rules::GreatPersonClass::Scientist as usize],
@@ -119,21 +120,21 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
 #[test]
 fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bonus() {
     use c6_sim::BuilderAction::*;
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, (city, home, rival, builder, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
-        w.player_mut(A).unwrap().insert_tech(ids.pottery);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Pottery);
         w.set_feature(plot(1), c6_rules::Feature::Woods);
-        w.set_resource(plot(3), ids.wheat);
+        w.set_resource(plot(3), c6_core::ResourceKind::Wheat);
         (
             city,
             home,
             rival,
-            spawn(w, A, ids.builder, 1),
-            spawn(w, A, ids.builder, 3),
+            spawn(w, A, UnitKind::Builder, 1),
+            spawn(w, A, UnitKind::Builder, 3),
         )
     });
     let mut state = sim.snapshot();
@@ -176,25 +177,25 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
 
 #[test]
 fn liang_adds_a_builder_charge_only_in_her_established_city() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
         found(w, B, 17);
         establish(w, city, G::Liang, &[P::ZoningCommissioner], 5);
         for id in [city, other] {
-            economy::complete_item(w, id, ProductionItem::Unit(ids.builder));
+            economy::complete_item(w, id, ProductionItem::Unit(UnitKind::Builder));
             let builder = w
                 .state()
                 .units()
                 .iter()
-                .filter(|(_, u)| u.kind == ids.builder)
+                .filter(|(_, u)| u.kind == UnitKind::Builder)
                 .last()
                 .unwrap()
                 .1;
             assert_eq!(
                 builder.charges,
-                rules.unit(ids.builder).charges + u8::from(id == city)
+                rules.unit(UnitKind::Builder).charges + u8::from(id == city)
             );
             assert_eq!(
                 modifiers::sum_i32(
@@ -212,7 +213,7 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
 
 #[test]
 fn reyna_and_amani_bonuses_stay_in_their_own_city() {
-    let (rules, _) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
@@ -246,7 +247,7 @@ fn reyna_and_amani_bonuses_stay_in_their_own_city() {
 
 #[test]
 fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
-    let (rules, _) = stock_rules();
+    let rules = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
@@ -294,13 +295,17 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
 
 #[test]
 fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.set_river(plot(1), c6_core::Direction::NorthEast);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        for (x, kind) in [(1, ids.commercial_hub), (3, ids.harbor), (4, ids.campus)] {
+        for (x, kind) in [
+            (1, DistrictKind::CommercialHub),
+            (3, DistrictKind::Harbor),
+            (4, DistrictKind::Campus),
+        ] {
             w.claim_plot_for_city(city, plot(x));
             economy::complete_item(
                 w,
@@ -334,7 +339,7 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
 
 #[test]
 fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for revealed in [false, true] {
         let (mut sim, city) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -344,7 +349,7 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 let city = found(w, C, 13);
                 w.set_met(A, C);
                 if revealed {
-                    spawn(w, A, ids.warrior, 12);
+                    spawn(w, A, UnitKind::Warrior, 12);
                 }
                 let mut p = w.player_mut(A).unwrap();
                 p.set_governor_titles(1);
@@ -406,7 +411,6 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
 
 #[test]
 fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
-    let ids = stock_rules().1;
     let (mut sim, (home, warrior, city)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -420,8 +424,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
             w.player_mut(A).unwrap().set_governor_titles(1);
             w.player_mut(A).unwrap().set_gold(20000);
-            spawn(w, C, ids.builder, 10);
-            (home, spawn(w, C, ids.warrior, 14), city)
+            spawn(w, C, UnitKind::Builder, 10);
+            (home, spawn(w, C, UnitKind::Warrior, 14), city)
         },
     );
     let sight = |sim: &Simulator, actor| {
@@ -468,7 +472,7 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
     let returned = *sim.state().players().get(C).unwrap().units.last().unwrap();
     assert_eq!(
         sim.state().units().get(returned).unwrap().kind,
-        stock_rules().1.warrior
+        UnitKind::Warrior
     );
     assert_eq!(sim.state().cities().get(city).unwrap().plots_acquired, 11);
     assert_eq!(sim.state().effective_envoys(A, C), 1);

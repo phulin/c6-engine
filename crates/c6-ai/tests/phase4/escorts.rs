@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{PromotionKind, TechKind, UnitKind};
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 
 fn link(sim: &mut Simulator, guard: UnitId, charge: UnitId) {
@@ -30,11 +31,11 @@ fn assert_group(sim: &Simulator, members: &[UnitId]) {
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 fn setup() -> (Simulator, [UnitId; 4]) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -44,7 +45,13 @@ fn setup() -> (Simulator, [UnitId; 4]) {
             .find(|d| d.key == "indonesian_jong")
             .unwrap()
             .kind;
-        [ids.battering_ram, ids.warrior, ids.builder, jong].map(|kind| spawn(w, A, kind, 3))
+        [
+            UnitKind::BatteringRam,
+            UnitKind::Warrior,
+            UnitKind::Builder,
+            jong,
+        ]
+        .map(|kind| spawn(w, A, kind, 3))
     })
 }
 #[test]
@@ -122,7 +129,6 @@ fn joining_an_existing_group_moves_only_the_acting_member_and_relinks_swapped_sl
 
 #[test]
 fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient() {
-    let ids = stock_rules().1;
     let (mut sim, [ram, soldier, builder, ship]) = setup();
     for id in [soldier, ram, builder] {
         link(&mut sim, ship, id);
@@ -141,7 +147,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         A,
         Command::Unit(UnitOrder::PromoteUnit {
             unit: soldier,
-            promotion: ids.battlecry,
+            promotion: PromotionKind::Battlecry,
         }),
     )
     .unwrap();
@@ -160,8 +166,8 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     {
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(50000);
-        p.insert_tech(ids.iron_working);
-        p.strategic_stock_mut()[ids.iron.index()] = 20;
+        p.insert_tech(TechKind::IronWorking);
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
@@ -172,13 +178,17 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
 
 #[test]
 fn cavalry_protects_its_entire_group_from_zone_of_control() {
-    let ids = stock_rules().1;
     let (mut sim, [rider, ram, worker]) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
         w.set_war(A, B, true);
-        spawn(w, B, ids.warrior, 7);
-        [ids.horseman, ids.battering_ram, ids.builder].map(|kind| spawn(w, A, kind, 5))
+        spawn(w, B, UnitKind::Warrior, 7);
+        [
+            UnitKind::Horseman,
+            UnitKind::BatteringRam,
+            UnitKind::Builder,
+        ]
+        .map(|kind| spawn(w, A, kind, 5))
     });
     link(&mut sim, rider, ram);
     link(&mut sim, rider, worker);
@@ -204,19 +214,23 @@ fn cavalry_protects_its_entire_group_from_zone_of_control() {
 }
 
 fn landing() -> (Simulator, [UnitId; 4]) {
-    let ids = stock_rules().1;
     scenario(&[PlayerKind::Major; 2], |w| {
         for x in 0..24 {
             for y in [2, 4] {
                 w.set_terrain(PlotId::new(y * 24 + x), Terrain::Mountain, false);
             }
         }
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 19);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 19);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-        let members =
-            [ids.galley, ids.warrior, ids.battering_ram, ids.builder].map(|k| spawn(w, A, k, 3));
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+        let members = [
+            UnitKind::Galley,
+            UnitKind::Warrior,
+            UnitKind::BatteringRam,
+            UnitKind::Builder,
+        ]
+        .map(|k| spawn(w, A, k, 3));
         for &id in &members[1..] {
             w.edit_unit(id, |u| u.embarked = true);
             w.link_escort(members[0], id);
@@ -286,7 +300,7 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         if blocked {
-            spawn(&mut w, A, stock_rules().1.builder, 4);
+            spawn(&mut w, A, UnitKind::Builder, 4);
         } else {
             w.edit_unit(members[2], |u| {
                 u.movement = MovementPoints::ONE;
@@ -318,7 +332,7 @@ fn a_landing_cannot_leave_the_naval_member_on_a_transit_only_stack() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_terrain(plot(4), Terrain::Coast, false);
-    spawn(&mut w, A, stock_rules().1.galley, 4);
+    spawn(&mut w, A, UnitKind::Galley, 4);
     w.set_terrain(plot(2), Terrain::Mountain, false);
     let game = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&game, A).unwrap();
@@ -334,7 +348,6 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
     let mut w = state.world_mut(&mut context);
     w.remove_unit(builder);
     let kind = stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == "great_admiral")
@@ -371,25 +384,24 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
 
 #[test]
 fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
-    let ids = stock_rules().1;
     for compatible in [true, false] {
         let (mut sim, (guard, charge, captive)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 19);
             w.set_war(A, B, true);
-            let guard = spawn(w, A, ids.warrior, 7);
+            let guard = spawn(w, A, UnitKind::Warrior, 7);
             let charge = spawn(
                 w,
                 A,
                 if compatible {
-                    ids.battering_ram
+                    UnitKind::BatteringRam
                 } else {
-                    ids.settler
+                    UnitKind::Settler
                 },
                 7,
             );
             w.link_escort(charge, guard);
-            let captive = spawn(w, B, ids.builder, 8);
+            let captive = spawn(w, B, UnitKind::Builder, 8);
             w.edit_unit(captive, |u| {
                 u.hp = 66;
                 u.charges = 1;
@@ -415,7 +427,7 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
         let s = sim.state();
         assert!(s.units().get(captive).is_none());
         assert_eq!(s.unit_grants(captive), Default::default());
-        let replacement = s.units().iter().find(|(_, v)| v.kind == ids.builder);
+        let replacement = s.units().iter().find(|(_, v)| v.kind == UnitKind::Builder);
         assert_eq!(replacement.is_some(), compatible);
         if let Some((id, v)) = replacement {
             assert_eq!(s.captured_from(id), Some(B));
@@ -432,7 +444,6 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
 
 #[test]
 fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() {
-    let ids = stock_rules().1;
     for city in [true, false] {
         let (mut sim, (guard, charge, target, captive)) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -445,10 +456,10 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
                     let c = found(w, B, 8);
                     w.edit_city(c, |v| v.hp = 1);
                 }
-                let guard = spawn(w, A, ids.warrior, 7);
-                let charge = spawn(w, A, ids.battering_ram, 7);
+                let guard = spawn(w, A, UnitKind::Warrior, 7);
+                let charge = spawn(w, A, UnitKind::BatteringRam, 7);
                 w.link_escort(charge, guard);
-                let target = spawn(w, B, ids.warrior, 8);
+                let target = spawn(w, B, UnitKind::Warrior, 8);
                 w.edit_unit(target, |u| u.hp = 1);
                 w.add_levy(c6_sim::state::diplomacy::Levy {
                     counter_active: true,
@@ -457,7 +468,7 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
                     expires: 30,
                     units: vec![target],
                 });
-                let captive = spawn(w, B, ids.builder, 8);
+                let captive = spawn(w, B, UnitKind::Builder, 8);
                 w.link_escort(target, captive);
                 (guard, charge, target, captive)
             },
@@ -473,7 +484,7 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
         assert!(!s.diplomacy().is_levied(target));
         assert!(s.units().get(target).is_none());
         assert!(s.units().get(captive).is_none());
-        assert!(!s.units().iter().any(|(_, v)| v.kind == ids.builder));
+        assert!(!s.units().iter().any(|(_, v)| v.kind == UnitKind::Builder));
         assert!(s.units().get(guard).unwrap().xp > 0);
         assert_eq!(s.units().get(charge).unwrap().xp, 0);
     }
@@ -481,17 +492,19 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
 
 #[test]
 fn a_solo_melee_victor_can_capture_a_second_occupant_but_civilians_do_not_spend_attacks() {
-    let ids = stock_rules().1;
     for defended in [true, false] {
         let (mut sim, (guard, captive)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 19);
             w.set_war(A, B, true);
             if defended {
-                let target = spawn(w, B, ids.warrior, 8);
+                let target = spawn(w, B, UnitKind::Warrior, 8);
                 w.edit_unit(target, |u| u.hp = 1);
             }
-            (spawn(w, A, ids.warrior, 7), spawn(w, B, ids.builder, 8))
+            (
+                spawn(w, A, UnitKind::Warrior, 7),
+                spawn(w, B, UnitKind::Builder, 8),
+            )
         });
         attack(&mut sim, guard, 8);
         let s = sim.state();
@@ -515,17 +528,16 @@ fn a_solo_melee_victor_can_capture_a_second_occupant_but_civilians_do_not_spend_
 
 #[test]
 fn remaining_attacks_preserve_independent_pools_until_the_last_shot() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
         w.set_war(A, B, true);
-        let guard = spawn(w, A, ids.archer, 7);
-        let charge = spawn(w, A, ids.builder, 7);
+        let guard = spawn(w, A, UnitKind::Archer, 7);
+        let charge = spawn(w, A, UnitKind::Builder, 7);
         w.edit_unit(guard, |u| u.attacks_remaining = 2);
         w.edit_unit(charge, |u| u.movement = MovementPoints::ONE);
         w.link_escort(charge, guard);
-        spawn(w, B, ids.infantry, 9);
+        spawn(w, B, UnitKind::Infantry, 9);
         (guard, charge)
     });
     for last in [false, true] {
@@ -553,7 +565,7 @@ fn remaining_attacks_preserve_independent_pools_until_the_last_shot() {
 
 #[test]
 fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for retreat in [true, false] {
         let kind = rules
             .units
@@ -572,7 +584,7 @@ fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() 
             found(w, A, 2);
             found(w, B, 19);
             w.set_war(A, B, true);
-            (spawn(w, A, ids.warrior, 7), spawn(w, B, kind, 8))
+            (spawn(w, A, UnitKind::Warrior, 7), spawn(w, B, kind, 8))
         });
         sim.execute(
             A,
@@ -599,7 +611,7 @@ fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() 
 #[test]
 fn escort_mobility_shares_only_the_escorts_own_exemptions() {
     use c6_rules::training::Training;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let promotion = r
         .promotions
         .iter()
@@ -610,8 +622,8 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
         let (mut sim, (horse, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            let horse = spawn(w, A, ids.horseman, 4);
-            let builder = spawn(w, A, ids.builder, 4);
+            let horse = spawn(w, A, UnitKind::Horseman, 4);
+            let builder = spawn(w, A, UnitKind::Builder, 4);
             w.set_terrain(plot(5), Terrain::Grassland, true);
             if shares {
                 w.edit_unit(horse, |u| {
@@ -652,7 +664,7 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
 
 #[test]
 fn cliffs_allow_embarkation_from_cities_or_with_commando() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let commando = r
         .promotions
         .iter()
@@ -662,8 +674,8 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
     for (city, promoted) in [(true, false), (false, true), (false, false)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, if city { 4 } else { 1 });
-            w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-            let id = spawn(w, A, ids.warrior, 4);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+            let id = spawn(w, A, UnitKind::Warrior, 4);
             w.set_terrain(plot(5), Terrain::Coast, false);
             w.set_cliff(plot(4), c6_core::Direction::East);
             if promoted {
@@ -684,9 +696,8 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
 
 #[test]
 fn promotion_requires_no_queued_movement_operation() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-        let id = spawn(w, A, ids.warrior, 4);
+        let id = spawn(w, A, UnitKind::Warrior, 4);
         w.edit_unit(id, |u| {
             u.xp = 15;
             u.standing_order = StandingOrder::MoveTo {
@@ -708,7 +719,7 @@ fn promotion_requires_no_queued_movement_operation() {
             A,
             Command::Unit(UnitOrder::PromoteUnit {
                 unit,
-                promotion: ids.battlecry
+                promotion: PromotionKind::Battlecry
             })
         )
         .is_err()
@@ -729,7 +740,6 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
     let mut w = state.world_mut(&mut context);
     // A new technology raises the maximum before the shore step.
     let tech = stock_rules()
-        .0
         .techs
         .iter()
         .find(|d| d.key == "square_rigging")

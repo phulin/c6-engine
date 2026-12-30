@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn reload(s: &GameState) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
@@ -7,7 +8,6 @@ fn reload(s: &GameState) -> Simulator {
 
 #[test]
 fn lost_home_fallback_uses_the_recycled_slot_and_leaves_an_unrelated_route_in_transit() {
-    let ids = stock_rules().1;
     let (sim, (lost, early, late, active, passing)) = scenario(&[PlayerKind::Major; 2], |w| {
         let vacant = found(w, A, 2);
         let early = found(w, A, 14);
@@ -15,8 +15,8 @@ fn lost_home_fallback_uses_the_recycled_slot_and_leaves_an_unrelated_route_in_tr
         found(w, B, 21);
         w.remove_city(vacant);
         let late = found(w, A, 6);
-        let active = spawn(w, A, ids.trader, 10);
-        let passing = spawn(w, A, ids.trader, 10);
+        let active = spawn(w, A, UnitKind::Trader, 10);
+        let passing = spawn(w, A, UnitKind::Trader, 10);
         for (origin, trader, start) in [(lost, active, 10), (late, passing, 6)] {
             w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
@@ -49,15 +49,14 @@ fn lost_home_fallback_uses_the_recycled_slot_and_leaves_an_unrelated_route_in_tr
 
 #[test]
 fn failed_idle_search_reserves_order_across_reload_and_reciprocal_war() {
-    let ids = stock_rules().1;
     let (mut sim, (home, near, far, first, second, reverse)) =
         scenario(&[PlayerKind::Major; 2], |w| {
             let (home, near, first) = setup(w, 8);
             let far = found(w, B, 14);
             let queue = w.state().cities().get(near).unwrap().queue.clone();
             w.edit_city(far, |c| c.queue = queue);
-            let second = spawn(w, A, ids.trader, 2);
-            let reverse = spawn(w, B, ids.trader, 8);
+            let second = spawn(w, A, UnitKind::Trader, 2);
+            let reverse = spawn(w, B, UnitKind::Trader, 8);
             for y in 0..8 {
                 w.set_terrain(PlotId::new(24 * y + 5), Terrain::Mountain, false);
             }

@@ -1,5 +1,6 @@
 //! Targeted emergencies require two *other* living majors. Targetless
 //! competitions can use both Duel seats. Stage incidents on the README map.
+use c6_core::{BeliefId, ImprovementKind, UnitKind};
 #[path = "sessions/accords.rs"]
 mod accords;
 #[path = "sessions/competitions.rs"]
@@ -22,13 +23,12 @@ const D: PlayerId = PlayerId::new(3);
 
 fn opening() -> GameState {
     let mut sim = restore(&duel());
-    let ids = sim.stock_ids();
     for owner in [A, B, C, D] {
         let p = sim.state().players().get(owner).unwrap();
         let settler = *p
             .units
             .iter()
-            .find(|&&u| sim.state().units().get(u).unwrap().kind == ids.settler)
+            .find(|&&u| sim.state().units().get(u).unwrap().kind == UnitKind::Settler)
             .unwrap();
         sim.execute(
             owner,
@@ -41,13 +41,15 @@ fn opening() -> GameState {
         if owner == A || owner == B {
             let city = capital(sim.state(), owner);
             for command in [
-                Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery }),
+                Command::Progression(ProgressionOrder::ChooseTech {
+                    tech: c6_core::TechKind::Pottery,
+                }),
                 Command::Progression(ProgressionOrder::ChooseCivic {
-                    civic: ids.c_code_of_laws,
+                    civic: c6_core::CivicKind::CodeOfLaws,
                 }),
                 Command::City(CityOrder::SetProduction {
                     city,
-                    item: ProductionItem::Unit(ids.warrior),
+                    item: ProductionItem::Unit(UnitKind::Warrior),
                 }),
             ] {
                 sim.execute(owner, command).unwrap();
@@ -187,7 +189,7 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
             }
             w.edit_city(city, |c| c.hp = 1);
             let from = nearby(w.state(), city, 1, 1);
-            let attacker = spawn_at(&mut w, actor, stock_rules().1.horseman, from);
+            let attacker = spawn_at(&mut w, actor, UnitKind::Horseman, from);
             refresh(&mut w);
             let mut sim = restore(&state);
             sim.execute(
@@ -230,7 +232,6 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
 
 #[test]
 fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
-    let ids = stock_rules().1;
     let base = opening();
     let home = capital(&base, A);
     let city = capital(&base, B);
@@ -242,7 +243,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
         let command = if kind == EmergencyKind::Nuclear {
             let site = nearby(w.state(), city, 3, 6);
             w.claim_plot_for_city(home, site);
-            w.set_improvement(site, ids.missile_silo);
+            w.set_improvement(site, ImprovementKind::MissileSilo);
             w.set_war(A, B, true);
             w.edit_arsenal(A, |a| a.weapons = [1, 0]);
             w.update_player_sight(A, |p, _, _| {
@@ -259,15 +260,15 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
                     id: c6_core::ReligionId::NONE,
                     founder,
                     holy_city,
-                    founder_belief: ids.belief_tithe,
-                    follower_belief: ids.belief_work_ethic,
+                    founder_belief: BeliefId::Tithe,
+                    follower_belief: BeliefId::WorkEthic,
                     worship: None,
                     enhancer: None,
                 });
             }
             let faith = w.state().players().get(A).unwrap().religion;
             let site = nearby(w.state(), city, 1, 1);
-            let unit = spawn_at(&mut w, A, ids.missionary, site);
+            let unit = spawn_at(&mut w, A, UnitKind::Missionary, site);
             w.edit_unit(unit, |u| u.religion = faith);
             Command::Religion(ReligionOrder::SpreadReligion { unit })
         };
@@ -331,7 +332,7 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         w.set_river(plot, Direction::East);
         w.set_floodplain(plot, 10000, Direction::East.bit());
         w.set_feature(plot, c6_rules::Feature::Floodplains);
-        w.set_improvement(plot, stock_rules().1.farm);
+        w.set_improvement(plot, ImprovementKind::Farm);
     }
     w.edit_congress(|c| c.next_session = 151);
     w.edit_climate(|c| {
@@ -460,7 +461,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         .find(|p| p.competition == Some((Kind::WorldGames, 50)))
         .unwrap();
     let item = ProductionItem::Project(project.kind);
-    let next = ProductionItem::Unit(sim.stock_ids().warrior);
+    let next = ProductionItem::Unit(UnitKind::Warrior);
     for actor in [A, B] {
         let mut s = sim.snapshot();
         s.world_mut(&mut context).set_active_player(actor);

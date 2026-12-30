@@ -1,6 +1,7 @@
 //! Stock XP2 working deal panel, submission and enactment on the opening map.
 use super::duel_shipments::{change, check, pending, view};
 use super::*;
+use c6_core::CivicKind;
 use c6_rules::{Alliance::Research, Leader};
 use c6_sim::state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
 
@@ -9,7 +10,7 @@ pub(super) fn duel() -> Simulator {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     change(&sim, A, |w| {
         w.set_met(A, B);
         for id in [A, B] {
@@ -17,16 +18,16 @@ pub(super) fn duel() -> Simulator {
                 .state()
                 .units()
                 .iter()
-                .find(|(_, u)| u.owner == id && u.kind == i.settler)
+                .find(|(_, u)| u.owner == id && u.kind == c6_core::UnitKind::Settler)
                 .unwrap()
                 .0;
             let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-            lifecycle::apply_found_city(i, w, id, settler, plot, String::new());
+            lifecycle::apply_found_city(w, id, settler, plot, String::new());
             let mut p = w.player_mut(id).unwrap();
             p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
             p.set_diplomatic_favor(31);
-            p.insert_civic(i.c_early_empire);
-            p.insert_civic(i.c_civil_service);
+            p.insert_civic(CivicKind::EarlyEmpire);
+            p.insert_civic(CivicKind::CivilService);
         }
     })
 }

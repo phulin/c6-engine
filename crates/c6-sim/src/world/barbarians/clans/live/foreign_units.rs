@@ -12,7 +12,6 @@ use c6_rules::{AttackMode, RuleFlag, stock_rules};
 
 fn unit(index: u8) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.collection_index == index)
@@ -27,7 +26,7 @@ fn gotm_222_clan_claim_roles() {
         std::fs::File::open(std::env::var("C6_GOTM_222_CLANS").unwrap()).unwrap(),
     )
     .unwrap();
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut dates = Vec::new();
     let mask = |keys: &serde_json::Value| {
         let mut result = BitMask128::EMPTY;
@@ -102,7 +101,7 @@ fn gotm_222_clan_claim_roles() {
 
 #[test]
 fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -123,13 +122,15 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
         t.clan.as_mut().unwrap().claims.insert(ship.index());
     });
     assert_eq!(pick(w.state()), Some(ship));
-    w.player_mut(BARB).unwrap().insert_tech(i.shipbuilding);
+    w.player_mut(BARB)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Shipbuilding);
     assert_eq!(pick(w.state()), Some(unit(40)));
 }
 
 #[test]
 fn foreign_replacements_and_hills() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -155,7 +156,7 @@ fn foreign_replacements_and_hills() {
 
 #[test]
 fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -205,7 +206,7 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
 
 #[test]
 fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -215,7 +216,13 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
         crate::combat::attacks_per_turn(r, w.state(), w.state().units().get(warakaq).unwrap()),
         2
     );
-    let enemy = spawn_unit(&mut w, PlayerId::new(1), i.warrior, p(142), None);
+    let enemy = spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        c6_core::UnitKind::Warrior,
+        p(142),
+        None,
+    );
     for (index, from, mode) in [
         (110, 141, AttackMode::Melee),
         (107, 143, AttackMode::Ranged),
@@ -262,7 +269,7 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
 
 #[test]
 fn claim_strength_includes_unassigned_carriers_and_aircraft() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut techs = r.barbarian_research.free_techs;
     assert!(r.clans.strength_units.contains(&unit(81)));
     // Combined Arms also unlocks the 85-strength Destroyer.

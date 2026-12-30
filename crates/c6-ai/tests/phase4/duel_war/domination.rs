@@ -1,5 +1,6 @@
 //! Controlled assaults on the default Duel and changes of sovereignty.
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{GovernorKind, WorkKind};
 use c6_sim::MatchConfig;
 use c6_sim::state::{
@@ -43,7 +44,7 @@ fn captive(jailer: PlayerId) -> Spy {
 fn palace(w: &mut WorldMut<'_>, city: CityId) {
     let slot = Slot {
         city,
-        venue: Venue::Building(stock_rules().1.palace),
+        venue: Venue::Building(BuildingKind::Palace),
         index: 0,
     };
     w.edit_works(city, |works| {
@@ -61,7 +62,6 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
-    let (_, ids) = stock_rules();
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -78,7 +78,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
         let settler = *p
             .units
             .iter()
-            .find(|&&id| sim.state().units().get(id).unwrap().kind == ids.settler)
+            .find(|&&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         sim.execute(
             owner,
@@ -91,13 +91,15 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
         if owner == A || owner == B {
             let city = sim.state().players().get(owner).unwrap().capital;
             for order in [
-                Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery }),
+                Command::Progression(ProgressionOrder::ChooseTech {
+                    tech: c6_core::TechKind::Pottery,
+                }),
                 Command::Progression(ProgressionOrder::ChooseCivic {
-                    civic: ids.c_code_of_laws,
+                    civic: c6_core::CivicKind::CodeOfLaws,
                 }),
                 Command::City(CityOrder::SetProduction {
                     city,
-                    item: c6_sim::state::ProductionItem::Unit(ids.warrior),
+                    item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
             ] {
                 sim.execute(owner, order).unwrap();
@@ -130,7 +132,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                 .map(|q| (p, q))
         })
         .unwrap();
-    let attacker = spawn(&mut w, A, ids.horseman, 0);
+    let attacker = spawn(&mut w, A, UnitKind::Horseman, 0);
     w.move_unit(attacker, start);
     w.set_met(A, B);
     w.edit_city(target, |c| {
@@ -195,7 +197,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(defeated.governor_at(target).is_none());
             assert!(defeated.espionage.spies.iter().all(Option::is_none));
             let city = s.cities().get(target).unwrap();
-            assert!(city.works.is_empty() && !city.has_building(ids.palace));
+            assert!(city.works.is_empty() && !city.has_building(BuildingKind::Palace));
             assert_eq!(city.siphoned_gold, 0);
             assert_eq!(s.units().get(attacker).unwrap().plot, center);
             let intel = &s.players().get(A).unwrap().espionage;
@@ -239,7 +241,6 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
 
 #[test]
 fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
-    let ids = stock_rules().1;
     let (mut sim, (capital, successor, trader, attacker)) = scenario(&[Major, Major], |w| {
         found(w, A, 2);
         let capital = found(w, B, 8);
@@ -253,7 +254,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         w.edit_city(successor, |c| c.population = 3);
         palace(w, capital);
         w.edit_spies(B, |agents| agents.push(Some(agent(B, capital))));
-        let trader = spawn(w, B, ids.trader, 10);
+        let trader = spawn(w, B, UnitKind::Trader, 10);
         w.add_trade_route(c6_sim::state::TradeRoute {
             origin: capital,
             destination: successor,
@@ -265,7 +266,12 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         });
         w.set_war(A, B, true);
         w.edit_city(capital, |c| c.hp = 1);
-        (capital, successor, trader, spawn(w, A, ids.warrior, 7))
+        (
+            capital,
+            successor,
+            trader,
+            spawn(w, A, UnitKind::Warrior, 7),
+        )
     });
     attack(&mut sim, attacker, 8);
     let s = sim.state();
@@ -276,7 +282,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
     assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
     assert!(s.units().get(trader).unwrap().movement.is_zero());
     let next = s.cities().get(successor).unwrap();
-    assert!(next.has_building(ids.palace));
+    assert!(next.has_building(BuildingKind::Palace));
     assert!(next.works.is_empty());
     assert!(s.cities().get(capital).unwrap().works.is_empty());
     let mut resumed = restore(&sim);
@@ -298,7 +304,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
         assert!(lifecycle::evaluate_victory(w.state()).is_none());
         w.edit_city(capital, |c| c.hp = 1);
         w.set_war(A, C, true);
-        (capital, spawn(w, A, stock_rules().1.warrior, 7))
+        (capital, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, attacker, 8);
     let claim = sim.state().pending_victory().unwrap();
@@ -321,14 +327,13 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
         s.cities()
             .get(capital)
             .unwrap()
-            .has_building(stock_rules().1.palace)
+            .has_building(BuildingKind::Palace)
     );
 }
 
 #[test]
 fn only_off_map_agents_resume_after_liberation() {
     use c6_sim::state::espionage::{Assignment, Mission};
-    let (_, ids) = stock_rules();
     let (mut sim, (capital, home, attacker)) = scenario(&[Major; 3], |w| {
         let home = found(w, A, 2);
         let capital = found(w, B, 8);
@@ -354,7 +359,7 @@ fn only_off_map_agents_resume_after_liberation() {
         );
         w.set_war(A, C, true);
         w.edit_city(capital, |c| c.hp = 1);
-        (capital, home, spawn(w, A, ids.warrior, 7))
+        (capital, home, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, attacker, 8);
     let mut branch = restore(&sim);
@@ -372,7 +377,7 @@ fn only_off_map_agents_resume_after_liberation() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(4);
-    c6_sim::espionage::settle(ids, &mut w, B, &mut Vec::new());
+    c6_sim::espionage::settle(&mut w, B, &mut Vec::new());
     assert_eq!(
         state.players().get(B).unwrap().espionage.spies,
         [None, None, Some(agent(A, home))]
@@ -381,7 +386,6 @@ fn only_off_map_agents_resume_after_liberation() {
 
 #[test]
 fn wartime_recovery_of_own_foundation_is_automatic_until_cession() {
-    let ids = stock_rules().1;
     for ceded in [false, true] {
         let (mut sim, (city, unit)) = scenario(&[Major, Major], |w| {
             found(w, A, 2);
@@ -400,7 +404,7 @@ fn wartime_recovery_of_own_foundation_is_automatic_until_cession() {
                 w.set_turn(20);
                 w.set_war(A, B, true);
             }
-            (city, spawn(w, A, ids.warrior, 7))
+            (city, spawn(w, A, UnitKind::Warrior, 7))
         });
         attack(&mut sim, unit, 8);
         let s = sim.state();

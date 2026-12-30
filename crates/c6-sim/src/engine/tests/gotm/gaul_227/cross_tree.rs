@@ -12,7 +12,7 @@ use c6_rules::boosts::Reward::{Eureka, Inspiration};
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_cross_tree_research_before_the_launches() {
     let pair = pair();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -248,7 +248,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
 #[test]
 fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     use crate::state::reports::ResearchCompletion::{Civic, Technology};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,

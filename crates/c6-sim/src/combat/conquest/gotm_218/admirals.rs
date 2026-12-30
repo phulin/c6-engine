@@ -2,11 +2,12 @@
 use super::*;
 use crate::progression::ages::military::Victory;
 use crate::state::{MomentKey, great_people::Past};
+use c6_core::{TechKind, UnitKind};
 use c6_rules::great_people::individuals;
 
 #[test]
 fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let [himerios, magellan, nelson] = ["himerios", "ferdinand_magellan", "horatio_nelson"]
         .map(|key| individuals().find(|(_, d)| d.key == key).unwrap().0);
     let jong = r
@@ -27,7 +28,7 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
         for plot in [2628, 2629, 2712, 2713] {
             w.set_terrain(p(plot), Terrain::Coast, false);
         }
-        let spare = world::spawn_unit(&mut w, a, ids.builder, p(2544), None);
+        let spare = world::spawn_unit(&mut w, a, UnitKind::Builder, p(2544), None);
         for (person, turn, plot) in [
             (himerios, 101, 2712),
             (magellan, 121, 2628),
@@ -36,7 +37,7 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
             if tie && person == nelson {
                 w.remove_unit(spare);
             }
-            let unit = world::spawn_unit(&mut w, a, ids.great_admiral, p(plot), None);
+            let unit = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(plot), None);
             w.edit_great_people(|g| {
                 g.past.push(Past {
                     person,
@@ -47,7 +48,7 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
             });
         }
         let ship = world::spawn_unit(&mut w, a, jong, p(2629), None);
-        let target = world::spawn_unit(&mut w, b, ids.warrior, p(2627), None);
+        let target = world::spawn_unit(&mut w, b, UnitKind::Warrior, p(2627), None);
         let credit = MomentKey::CommanderVictory;
         // Himerios already scored on 114, Magellan on 131. Leave the
         // latter available only in the tie control.
@@ -90,7 +91,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     use c6_core::MovementPoints as Mp;
     use c6_rules::AttackMode;
 
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -99,16 +100,16 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     w.set_turn(140);
     w.set_active_player(a);
     w.set_met(a, b);
-    let city = lifecycle::apply_found_city(ids, &mut w, b, UnitId::NONE, p(2543), String::new());
+    let city = lifecycle::apply_found_city(&mut w, b, UnitId::NONE, p(2543), String::new());
     for owner in [a, b] {
-        w.player_mut(owner).unwrap().insert_tech(ids.printing);
+        w.player_mut(owner).unwrap().insert_tech(TechKind::Printing);
     }
     // Use the T147 placements to compare the same unit with each modifier
     // switched on. The opponent and the shot are controlled.
     for plot in [2712, 2628, 3138] {
         w.set_terrain(p(plot), Terrain::Coast, false);
     }
-    let admiral = world::spawn_unit(&mut w, a, ids.great_admiral, p(2712), None);
+    let admiral = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(2712), None);
     let jong = r
         .units
         .iter()
@@ -116,11 +117,11 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
         .unwrap()
         .kind;
     let ship = world::spawn_unit(&mut w, a, jong, p(2712), None);
-    let target = world::spawn_unit(&mut w, b, ids.galley, p(2628), None);
+    let target = world::spawn_unit(&mut w, b, UnitKind::Galley, p(2628), None);
     let maximum = |s: &GameState, unit| movement::max_movement(r, s, unit);
     assert_eq!(maximum(w.state(), admiral), Mp::from_whole(4));
     assert_eq!(maximum(w.state(), ship), Mp::from_whole(5));
-    crate::progression::grant_technology(&mut w, a, ids.mathematics);
+    crate::progression::grant_technology(&mut w, a, TechKind::Mathematics);
     assert_eq!(maximum(w.state(), admiral), Mp::from_whole(5));
     assert_eq!(maximum(w.state(), ship), Mp::from_whole(6));
     assert_eq!(
@@ -128,7 +129,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
         Mp::from_whole(5)
     );
     assert_eq!(maximum(w.state(), target), Mp::from_whole(3));
-    let caravel = world::spawn_unit(&mut w, a, ids.caravel, p(3138), None);
+    let caravel = world::spawn_unit(&mut w, a, UnitKind::Caravel, p(3138), None);
     assert_eq!(maximum(w.state(), caravel), Mp::from_whole(5));
     assert_eq!(
         w.state().units().get(caravel).unwrap().movement,
@@ -175,7 +176,7 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
         mission: Mission::ListeningPost,
     };
     espionage::validate(r, w.state(), a, listen).unwrap();
-    espionage::apply(ids, &mut w, a, listen, &mut vec![]);
+    espionage::apply(&mut w, a, listen, &mut vec![]);
     assert_eq!(strength(w.state()), before + 3);
     intelligence::deactivate(&mut w, a);
     let contact = w.state().intelligence().contact(a, b).unwrap();

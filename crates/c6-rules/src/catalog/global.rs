@@ -268,7 +268,7 @@ fn handicaps(r: &mut Ruleset) {
 /// MINOR_CIV_DEFAULT_TRAIT is inherited by the city-state category leaders.
 /// The builder modifier is player-wide. GetUnitProductionMultiplier adds
 /// that amount to the city's unit bonus before both forecasts and investment.
-pub(super) fn city_states(r: &mut Ruleset, ids: StockIds) {
+pub(super) fn city_states(r: &mut Ruleset) {
     use Channel::*;
     use ModifierOp::*;
     use Predicate::*;
@@ -292,7 +292,7 @@ pub(super) fn city_states(r: &mut Ruleset, ids: StockIds) {
         ModifierDef {
             target: City,
             channel: UnitProductionPercent,
-            predicate: All(vec![CityStatePlayer, UnitType(ids.builder)]),
+            predicate: All(vec![CityStatePlayer, UnitType(c6_core::UnitKind::Builder)]),
             op: AddPercent(200),
         },
         ModifierDef {
@@ -308,7 +308,10 @@ pub(super) fn city_states(r: &mut Ruleset, ids: StockIds) {
         ModifierDef {
             target: City,
             channel: DistrictProductionPercent,
-            predicate: All(vec![CityStatePlayer, ProducingDistrictType(ids.harbor)]),
+            predicate: All(vec![
+                CityStatePlayer,
+                ProducingDistrictType(c6_core::DistrictKind::Harbor),
+            ]),
             op: AddPercent(500),
         },
         ModifierDef {
@@ -324,7 +327,7 @@ pub(super) fn city_states(r: &mut Ruleset, ids: StockIds) {
             channel: DistrictProductionPercent,
             predicate: All(vec![
                 CityStateOfCategory(category),
-                ProducingDistrictType(ids.city_state_district(category)),
+                ProducingDistrictType(category.district()),
             ]),
             op: AddPercent(500),
         });

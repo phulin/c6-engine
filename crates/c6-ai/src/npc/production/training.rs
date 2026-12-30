@@ -234,7 +234,7 @@ impl Contracts {
                         v,
                         reviews,
                         Source::Worker(city, plot),
-                        ProductionItem::Unit(v.stock_ids().builder),
+                        ProductionItem::Unit(c6_core::UnitKind::Builder),
                         value / 256 * 256,
                     );
                 }

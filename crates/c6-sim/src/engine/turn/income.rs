@@ -127,14 +127,13 @@ pub(crate) struct Statement {
 /// Sample each rate exactly when its component runs. A single pre-research
 /// snapshot misses unlocks, disbands, anarchy recovery and obsolete policies.
 pub(crate) fn opening_income(
-    ids: c6_rules::StockIds,
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
     events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
-    let statement = opening_before_faith(ids, world, actor, cities, events, scope);
+    let statement = opening_before_faith(world, actor, cities, events, scope);
     credit_faith(world, actor, statement.gross.faith);
     statement
 }
@@ -148,7 +147,6 @@ pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, fai
 }
 
 pub(super) fn opening_before_faith(
-    ids: c6_rules::StockIds,
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
@@ -158,7 +156,7 @@ pub(super) fn opening_before_faith(
     let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
-        economy::treasury::budget(rules, ids, state, actor, |cid, opening| {
+        economy::treasury::budget(rules, state, actor, |cid, opening| {
             cities.push((cid, opening))
         })
     };
@@ -241,7 +239,6 @@ pub(super) fn opening_before_faith(
 /// From passive religion through Governors::DoTurn. Return extraction
 /// at collection time for power dispatch following city turns.
 pub(super) fn activate_components(
-    ids: c6_rules::StockIds,
     w: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
@@ -249,7 +246,7 @@ pub(super) fn activate_components(
     progression::religion::settle_pressure(w, actor);
     progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
-    progression::great_people::settle_great_people(ids, w, actor);
+    progression::great_people::settle_great_people(w, actor);
     diplomacy::influence_income(w, actor);
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new

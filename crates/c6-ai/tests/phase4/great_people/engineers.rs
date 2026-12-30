@@ -1,26 +1,30 @@
 use super::actions::{activate, setup};
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ProjectKind, TechKind};
 use c6_rules::{Channel, DistrictRole::*, GovernorKind, GovernorPromotion};
 use c6_sim::{CityOrder, UnitOrder};
 use c6_sim::{modifiers, progression::parks};
 
 #[test]
 fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
-    let (r, ids) = stock_rules();
-    for (key, tech) in [("bi_sheng", ids.printing), ("ada_lovelace", ids.computers)] {
+    let r = stock_rules();
+    for (key, tech) in [
+        ("bi_sheng", TechKind::Printing),
+        ("ada_lovelace", TechKind::Computers),
+    ] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
-            w.player_mut(A).unwrap().insert_tech(ids.writing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
             economy::complete_item(
                 w,
                 city,
                 ProductionItem::District {
-                    kind: ids.commercial_hub,
+                    kind: DistrictKind::CommercialHub,
                     plot: plot(1),
                 },
             );
         });
         let item = ProductionItem::District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(3),
         };
         assert!(economy::can_produce(r, sim.state(), city, item).is_err());
@@ -39,7 +43,7 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
 
 #[test]
 fn local_housing_amenities_and_appeal_affect_actual_outputs() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (key, housing, amenities, appeal) in [
         ("john_a_roebling", 2, 1, 0),
         ("jane_drew", 4, 3, 0),
@@ -69,26 +73,27 @@ fn local_housing_amenities_and_appeal_affect_actual_outputs() {
 
 #[test]
 fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
-    let (_, ids) = stock_rules();
     let (mut sim, city, unit) = setup("james_of_st_george", Some(Center), |w, _| {
         w.set_world_era(Era::Medieval);
     });
     assert!(
         economy::construction::forecast_building(
-            stock_rules().0,
+            stock_rules(),
             sim.state(),
             sim.state().cities().get(city).unwrap(),
-            ids.medieval_walls
+            BuildingKind::MedievalWalls
         )
         .is_none()
     );
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(ids.ancient_walls) && c.has_building(ids.medieval_walls));
+    assert!(
+        c.has_building(BuildingKind::AncientWalls) && c.has_building(BuildingKind::MedievalWalls)
+    );
     assert!(c.building_eras.ends_with(&[
-        (ids.medieval_walls, Era::Medieval),
-        (ids.ancient_walls, Era::Medieval)
+        (BuildingKind::MedievalWalls, Era::Medieval),
+        (BuildingKind::AncientWalls, Era::Medieval)
     ]));
     let mut state = sim.snapshot();
     state
@@ -103,7 +108,7 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
 
 #[test]
 fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = r
         .wonders
         .iter()
@@ -135,7 +140,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
             A,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: ProductionItem::Unit(ids.warrior),
+                item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             }),
         )
         .unwrap();
@@ -156,7 +161,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
 
 #[test]
 fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_production() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, role, percent) in [
         ("robert_goddard", IndustrialZone, 20),
         ("wernher_von_braun", Spaceport, 100),
@@ -180,12 +185,12 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
                     .get(A)
                     .unwrap()
                     .tech_boosts
-                    .contains(ids.rocketry.index())
+                    .contains(TechKind::Rocketry.index())
             );
         }
     }
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, _| {
-        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -195,7 +200,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         A,
         Command::City(CityOrder::SetProduction {
             city,
-            item: ProductionItem::Project(ids.earth_satellite),
+            item: ProductionItem::Project(ProjectKind::EarthSatellite),
         }),
     )
     .unwrap();
@@ -209,9 +214,9 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
 
 #[test]
 fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) = setup("leonardo_da_vinci", Some(IndustrialZone), |w, c| {
-        w.add_city_building(c, ids.workshop);
+        w.add_city_building(c, BuildingKind::Workshop);
     });
     let before = economy::city_yields(r, sim.state(), city);
     activate(&mut sim, unit);
@@ -229,20 +234,20 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     );
     let (mut sim, city, unit) = setup("james_watt", Some(IndustrialZone), |w, _| {
         let recipient = found(w, A, 8);
-        w.add_city_building(recipient, ids.arena);
+        w.add_city_building(recipient, BuildingKind::Arena);
     });
     let recipient = sim.state().players().get(A).unwrap().cities[1];
     let source_before = economy::city_yields(r, sim.state(), city);
     let recipient_before = economy::city_yields(r, sim.state(), recipient);
     activate(&mut sim, unit);
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(ids.workshop) && c.has_building(ids.factory));
+    assert!(c.has_building(BuildingKind::Workshop) && c.has_building(BuildingKind::Factory));
     // The host's previous demand list is still empty. Both cities
     // receive powered Factory output. Only the host adds Watt's +2.
     let check = |s: &GameState, factory| {
         assert_eq!(
             economy::city_yields(r, s, city).production - source_before.production,
-            factory + 200 + r.building(ids.workshop).yields.production
+            factory + 200 + r.building(BuildingKind::Workshop).yields.production
         );
         assert_eq!(
             economy::city_yields(r, s, recipient).production - recipient_before.production,
@@ -262,10 +267,10 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
 
 #[test]
 fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, kind) in [
-        ("nikola_tesla", ids.industrial_zone),
-        ("joseph_paxton", ids.entertainment_complex),
+        ("nikola_tesla", DistrictKind::IndustrialZone),
+        ("joseph_paxton", DistrictKind::EntertainmentComplex),
     ] {
         let (mut sim, _, unit) = setup(key, None, |w, city| {
             economy::complete_item(
@@ -276,8 +281,8 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
                     plot: plot(3),
                 },
             );
-            if kind == ids.industrial_zone {
-                w.add_city_building(city, ids.factory);
+            if kind == DistrictKind::IndustrialZone {
+                w.add_city_building(city, BuildingKind::Factory);
             } else {
                 for name in ["zoo", "stadium"] {
                     w.add_city_building(
@@ -288,14 +293,14 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
             }
             w.edit_city(city, |c| c.power_supplied = 2);
             let recipient = found(w, A, 12);
-            w.add_city_building(recipient, ids.arena);
+            w.add_city_building(recipient, BuildingKind::Arena);
         });
         let recipient = sim.state().players().get(A).unwrap().cities[1];
         let before = economy::city_yields(r, sim.state(), recipient);
         let amenities = economy::city_net_amenities(r, sim.state(), recipient);
         activate(&mut sim, unit);
         let sim = restore(&sim, A);
-        if kind == ids.industrial_zone {
+        if kind == DistrictKind::IndustrialZone {
             assert_eq!(
                 economy::city_yields(r, sim.state(), recipient).production - before.production,
                 800
@@ -311,21 +316,24 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
 
 #[test]
 fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_plant() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, target) = scenario(&[PlayerKind::Major; 2], |w| {
         let target = found(w, A, 2);
         let source = found(w, A, 8);
         found(w, B, 18);
-        for (city, x, plant) in [(target, 3, ids.oil_plant), (source, 7, ids.nuclear_plant)] {
+        for (city, x, plant) in [
+            (target, 3, BuildingKind::OilPowerPlant),
+            (source, 7, BuildingKind::NuclearPowerPlant),
+        ] {
             economy::complete_item(
                 w,
                 city,
                 ProductionItem::District {
-                    kind: ids.industrial_zone,
+                    kind: DistrictKind::IndustrialZone,
                     plot: plot(x),
                 },
             );
-            w.add_city_building(city, ids.factory);
+            w.add_city_building(city, BuildingKind::Factory);
             w.add_city_building(city, plant);
         }
         target
@@ -354,11 +362,10 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
 
 #[test]
 fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
-    let (_, ids) = stock_rules();
     let (mut sim, city, unit) = setup("mimar_sinan", Some(Center), |w, _| {
         let victim = w.state().players().get(B).unwrap().capital;
         w.claim_plot_for_city(victim, plot(4));
-        w.set_improvement(plot(4), ids.farm);
+        w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         w.set_improvement_pillaged(plot(4), true);
         let other = PlotId::new(4 * 24 + 3);
         w.claim_plot_for_city(victim, other);
@@ -366,7 +373,7 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
             w,
             victim,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: other,
             },
         );
@@ -379,7 +386,7 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.industrial_zone,
+            kind: DistrictKind::IndustrialZone,
             plot: plot(3),
         },
     );
@@ -402,13 +409,13 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
 
 #[test]
 fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
-        w.add_city_building(host, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 10;
+        w.add_city_building(host, BuildingKind::CoalPowerPlant);
+        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Coal.index()] = 10;
         for x in [12, 13] {
             let c = found(w, A, x);
-            w.add_city_building(c, ids.research_lab);
+            w.add_city_building(c, BuildingKind::ResearchLab);
         }
     });
     let dispatch = |sim: &Simulator| {
@@ -424,17 +431,17 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     activate(&mut sim, unit);
     assert_eq!(
         dispatch(&restore(&sim, A)),
-        [r.building(ids.research_lab).power_demand, 0]
+        [r.building(BuildingKind::ResearchLab).power_demand, 0]
     );
 }
 
 #[test]
 fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     use c6_rules::great_people::actions::Legacy;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.project(i.exoplanet).prereq_tech.unwrap());
+        p.insert_tech(r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
         p.space_mut().space_stage = 3;
         w.retire_person(A, Legacy::RocketEngineering);
         w.edit_city(c, |c| c.production_overflow = 100);
@@ -443,7 +450,7 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
         A,
         Command::City(CityOrder::SetProduction {
             city,
-            item: ProductionItem::Project(i.exoplanet),
+            item: ProductionItem::Project(ProjectKind::Exoplanet),
         }),
     )
     .unwrap();
@@ -456,11 +463,25 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
 
 #[test]
 fn district_grants_follow_modifier_order_and_require_an_uncontaminated_host() {
-    let (_, i) = stock_rules();
     for (key, role, first, second) in [
-        ("james_watt", IndustrialZone, i.factory, i.workshop),
-        ("giovanni_de_medici", CommercialHub, i.bank, i.market),
-        ("isaac_newton", Campus, i.library, i.university),
+        (
+            "james_watt",
+            IndustrialZone,
+            BuildingKind::Factory,
+            BuildingKind::Workshop,
+        ),
+        (
+            "giovanni_de_medici",
+            CommercialHub,
+            BuildingKind::Bank,
+            BuildingKind::Market,
+        ),
+        (
+            "isaac_newton",
+            Campus,
+            BuildingKind::Library,
+            BuildingKind::University,
+        ),
     ] {
         for fallout in [false, true] {
             let (mut sim, city, unit) = setup(key, Some(role), |w, _| {

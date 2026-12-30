@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, ImprovementKind, UnitKind};
 use c6_sim::state::{District, Expedition, ExpeditionProgress};
 
 fn operation(w: &mut WorldMut<'_>, unit: UnitId, city: CityId, assault: bool) -> TribeId {
@@ -30,9 +31,9 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         found(w, B, 22);
         w.player_mut(C)
             .unwrap()
-            .insert_tech(stock_rules().1.sailing);
+            .insert_tech(c6_core::TechKind::Sailing);
         w.set_terrain(plot(7), Terrain::Coast, false);
-        let u = spawn(w, C, stock_rules().1.galley, 7);
+        let u = spawn(w, C, UnitKind::Galley, 7);
         w.edit_unit(u, |u| u.hp = hp);
         let id = operation(w, u, city, assault);
         w.edit_tribe(id, |t| t.name.kind = TribeKind::Naval);
@@ -97,14 +98,13 @@ fn returning_approaching_exhausted_and_unassigned_ships_cannot_be_released() {
 
 #[test]
 fn protection_can_plunder_a_different_city_during_assembly_but_never_releases_land_units() {
-    let ids = stock_rules().1;
     for hp in [34, 35] {
         let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             let city = found(w, A, 3);
             found(w, B, 9);
-            w.set_improvement(plot(10), ids.farm);
-            let unit = spawn(w, C, ids.warrior, 10);
+            w.set_improvement(plot(10), ImprovementKind::Farm);
+            let unit = spawn(w, C, UnitKind::Warrior, 10);
             w.edit_unit(unit, |u| u.hp = hp);
             (operation(w, unit, city, true), unit)
         });
@@ -127,8 +127,7 @@ fn protection_can_plunder_a_different_city_during_assembly_but_never_releases_la
 
 #[test]
 fn pillage_operations_only_target_active_specialty_districts() {
-    let ids = stock_rules().1;
-    for kind in [ids.campus, ids.aqueduct] {
+    for kind in [DistrictKind::Campus, DistrictKind::Aqueduct] {
         let (sim, unit) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             let city = found(w, A, 3);
@@ -146,7 +145,7 @@ fn pillage_operations_only_target_active_specialty_districts() {
                 max_hp: 0,
                 ..center
             });
-            let unit = spawn(w, C, ids.warrior, 4);
+            let unit = spawn(w, C, UnitKind::Warrior, 4);
             operation(w, unit, city, false);
             unit
         });
@@ -158,7 +157,7 @@ fn pillage_operations_only_target_active_specialty_districts() {
         let cmd = choose(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd == Command::Combat(CombatOrder::Pillage { unit }),
-            kind == ids.campus,
+            kind == DistrictKind::Campus,
             "{cmd:?}"
         );
     }
@@ -166,7 +165,7 @@ fn pillage_operations_only_target_active_specialty_districts() {
 
 #[test]
 fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_restore() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let ship = r.units.iter().find(|u| u.key == "privateer").unwrap().kind;
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
@@ -174,11 +173,11 @@ fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_res
         found(w, B, 22);
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(5), Terrain::Coast, false);
-        w.set_improvement(plot(4), ids.fishing_boats);
+        w.set_improvement(plot(4), ImprovementKind::FishingBoats);
         // Even with a second objective at the arrival tile the processed
         // ship must not be assigned another pillage after its raid fails.
         w.claim_plot_for_city(city, plot(5));
-        w.set_improvement(plot(5), ids.fishing_boats);
+        w.set_improvement(plot(5), ImprovementKind::FishingBoats);
         let unit = spawn(w, C, ship, 4);
         operation(w, unit, city, false);
         unit
@@ -203,12 +202,11 @@ fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_res
 }
 
 fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option<UnitId>)) {
-    let ids = stock_rules().1;
     scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         let south = found(w, B, 9);
-        w.set_improvement(plot(10), ids.farm);
+        w.set_improvement(plot(10), ImprovementKind::Farm);
         if battery {
             w.edit_city(south, |c| {
                 c.outer_hp = 100;
@@ -217,11 +215,11 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
             });
             w.player_mut(B).unwrap().set_highest_ranged_strength(20);
         }
-        let unit = spawn(w, C, ids.warrior, 10);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(unit, |u| u.hp = hp);
         operation(w, unit, city, true);
-        spawn(w, A, ids.warrior, 11);
-        let ally = support.then(|| spawn(w, C, ids.builder, 10 + 24));
+        spawn(w, A, UnitKind::Warrior, 11);
+        let ally = support.then(|| spawn(w, C, UnitKind::Builder, 10 + 24));
         (unit, ally)
     })
 }
@@ -309,16 +307,15 @@ fn battery_still_counts_next_attack_despite_support_and_spent_shot() {
 
 #[test]
 fn pillaging_raid_takes_its_assigned_target_before_operation_defense() {
-    let ids = stock_rules().1;
     let (sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 21);
-        w.set_improvement(plot(4), ids.farm);
-        let unit = spawn(w, C, ids.warrior, 4);
+        w.set_improvement(plot(4), ImprovementKind::Farm);
+        let unit = spawn(w, C, UnitKind::Warrior, 4);
         w.edit_unit(unit, |u| u.hp = 10);
         operation(w, unit, city, false);
-        spawn(w, A, ids.warrior, 5);
+        spawn(w, A, UnitKind::Warrior, 5);
         unit
     });
     assert_eq!(
@@ -372,9 +369,8 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
     let tribe = state.units().get(exposed).unwrap().tribe.unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let ids = stock_rules().1;
-    w.set_improvement(plot(8), ids.farm);
-    let wounded = spawn(&mut w, C, ids.warrior, 8);
+    w.set_improvement(plot(8), ImprovementKind::Farm);
+    let wounded = spawn(&mut w, C, UnitKind::Warrior, 8);
     w.edit_unit(wounded, |u| {
         u.hp = 34;
         u.tribe = Some(tribe)
@@ -396,14 +392,13 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
 
 #[test]
 fn fast_raider_finishes_on_plunder_but_a_recovery_pillage_keeps_the_balance() {
-    let ids = stock_rules().1;
     for assault in [false, true] {
         let (mut sim, unit) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             let city = found(w, A, 3);
             found(w, B, 21);
-            w.set_improvement(plot(4), ids.farm);
-            let unit = spawn(w, C, ids.horseman, 4);
+            w.set_improvement(plot(4), ImprovementKind::Farm);
+            let unit = spawn(w, C, UnitKind::Horseman, 4);
             w.edit_unit(unit, |u| u.hp = 34);
             operation(w, unit, city, assault);
             unit

@@ -1,6 +1,7 @@
 //! From the first settlement to the first artifact, with no staged grants.
 use super::*;
 use c6_core::CivicKind;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_sim::CultureOrder;
 
 fn requires(v: &PlayerView<'_>, target: CivicKind, candidate: CivicKind) -> bool {
@@ -13,7 +14,6 @@ fn requires(v: &PlayerView<'_>, target: CivicKind, candidate: CivicKind) -> bool
 }
 
 fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
-    let i = v.stock_ids();
     let a = v.rules().archaeology.unwrap();
     let city = v.player().capital;
     if city.is_none() {
@@ -41,7 +41,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             let civic = v
                 .iter_available_civics()
                 .min_by_key(|&c| {
-                    if requires(v, i.c_drama_and_poetry, c) {
+                    if requires(v, CivicKind::DramaAndPoetry, c) {
                         0
                     } else if requires(v, a.history, c) {
                         1
@@ -59,14 +59,32 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                 .min_by_key(|&item| match item {
                     RepairBuilding(_) | RepairDistrict(_) => 0,
                     Unit(u) if u == a.archaeologist => 1,
-                    District { kind, .. } if kind == i.theater_square => 2,
-                    Building(b) if [i.monument, i.amphitheater, a.museum].contains(&b) => 3,
-                    Building(b) if [i.granary, i.market, i.ancient_walls].contains(&b) => 4,
-                    District { kind, .. } if kind == i.commercial_hub => 4,
-                    Unit(k) if k == i.trader && v.owned_units().all(|(_, u)| u.kind != k) => 4,
+                    District { kind, .. } if kind == DistrictKind::TheaterSquare => 2,
+                    Building(b)
+                        if [BuildingKind::Monument, BuildingKind::Amphitheater, a.museum]
+                            .contains(&b) =>
+                    {
+                        3
+                    }
+                    Building(b)
+                        if [
+                            BuildingKind::Granary,
+                            BuildingKind::Market,
+                            BuildingKind::AncientWalls,
+                        ]
+                        .contains(&b) =>
+                    {
+                        4
+                    }
+                    District { kind, .. } if kind == DistrictKind::CommercialHub => 4,
+                    Unit(k)
+                        if k == UnitKind::Trader && v.owned_units().all(|(_, u)| u.kind != k) =>
+                    {
+                        4
+                    }
                     Project(k) if v.rules().project(k).key == "theater_square_festival" => 5,
                     Project(_) => 6,
-                    Unit(u) if u == i.warrior => 7,
+                    Unit(u) if u == UnitKind::Warrior => 7,
                     _ => 8,
                 })
                 .unwrap();
@@ -82,7 +100,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     if !marched
         && v.turn() > 30
         && let Some((unit, _)) = v.owned_units().find(|(unit, u)| {
-            u.kind == i.warrior
+            u.kind == UnitKind::Warrior
                 && v.can_automate_explore(*unit)
                 && u.standing_order == c6_sim::state::StandingOrder::None
         })
@@ -91,7 +109,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     }
     if let Some((trader, destination)) = v
         .owned_units()
-        .filter(|(_, u)| u.kind == i.trader)
+        .filter(|(_, u)| u.kind == UnitKind::Trader)
         .find_map(|(unit, _)| {
             let origin = v.idle_trader_origin(unit)?;
             let destination = v
@@ -132,7 +150,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         }
     }
     for item in [
-        Building(i.amphitheater),
+        Building(BuildingKind::Amphitheater),
         Building(a.museum),
         Unit(a.archaeologist),
     ] {

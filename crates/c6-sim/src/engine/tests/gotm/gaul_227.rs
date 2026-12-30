@@ -2,6 +2,7 @@
 use super::*;
 use crate::WorldMut;
 use crate::{SimRuntime, economy, progression::culture};
+use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::{CityState, Era};
 
 mod accessions;
@@ -42,7 +43,7 @@ fn pair() -> Value {
 }
 
 fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let id = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -52,7 +53,7 @@ fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.player_mut(id).unwrap().set_city_state(Some(name));
     w.set_met(A, id);
@@ -68,9 +69,9 @@ fn campus_forecast(
     base: i32,
     expected: [i32; 4],
 ) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let item = ProductionItem::District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot,
     };
     let city = s.cities().get(id).unwrap();
@@ -99,7 +100,7 @@ fn campus_forecast(
 
 #[test]
 fn district_forecast_uses_the_optional_factor_once() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -118,11 +119,10 @@ fn district_forecast_uses_the_optional_factor_once() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
-    w.player_mut(owner).unwrap().insert_tech(i.writing);
+    w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
     let id = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         owner,
         UnitId::NONE,
@@ -135,18 +135,18 @@ fn district_forecast_uses_the_optional_factor_once() {
     // 58 Production, three carried forward. The same 55 remains at all rates.
     campus_forecast(w.state(), id, site, 1000, [6, 6, 11, 4]);
     let item = ProductionItem::District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: site,
     };
     order(&mut w, id, item);
     assert_eq!(economy::credit_production(&mut w, id, 1500), None);
-    w.player_mut(owner).unwrap().insert_tech(i.mining);
+    w.player_mut(owner).unwrap().insert_tech(TechKind::Mining);
     let check = |s: &GameState| {
         let city = s.cities().get(id).unwrap();
         // 18 invested, 40 remaining even after the empire price rises.
         for plot in [site, PlotId::NONE, PlotId::new(45)] {
             let query = ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot,
             };
             assert_eq!(
@@ -161,7 +161,7 @@ fn district_forecast_uses_the_optional_factor_once() {
         &mut w,
         id,
         crate::state::ProductionOrder {
-            item: ProductionItem::Building(i.monument),
+            item: ProductionItem::Building(BuildingKind::Monument),
             cost: 6000,
             progress: 0,
             fraction: 0,
@@ -176,7 +176,7 @@ fn district_forecast_uses_the_optional_factor_once() {
             .active_order()
             .unwrap()
             .item,
-        ProductionItem::Building(i.monument)
+        ProductionItem::Building(BuildingKind::Monument)
     );
     check(w.state());
 }
@@ -185,7 +185,7 @@ fn district_forecast_uses_the_optional_factor_once() {
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]
 fn gotm_227_opening() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -196,7 +196,7 @@ fn gotm_227_opening() {
         let plot = PlotId::new(site);
         assert_eq!(w.state().board().owner(plot), None);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), i.campus, plot),
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, plot),
             c6_core::Yields::ZERO
         );
     }
@@ -220,7 +220,6 @@ fn gotm_227_opening() {
     }
     w.set_turn(num(&c["founded"]));
     let id = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
@@ -323,12 +322,12 @@ fn gotm_227_opening() {
             // A candidate build sequence. Every order starts at zero
             // investment and keeps the actual overflow from its predecessor.
             let unit = ProductionItem::Unit;
-            let gaesatae = unit(leader.unit(i.warrior));
-            let monument = ProductionItem::Building(i.monument);
+            let gaesatae = unit(leader.unit(UnitKind::Warrior));
+            let monument = ProductionItem::Building(BuildingKind::Monument);
             let start = match turn {
-                5 | 33 | 36 => Some(unit(i.builder)),
-                14 => Some(unit(i.slinger)),
-                18 | 40 => Some(unit(i.settler)),
+                5 | 33 | 36 => Some(unit(UnitKind::Builder)),
+                14 => Some(unit(UnitKind::Slinger)),
+                18 | 40 => Some(unit(UnitKind::Settler)),
                 30 => Some(gaesatae),
                 25 => Some(monument),
                 _ => None,
@@ -343,7 +342,7 @@ fn gotm_227_opening() {
                             .players()
                             .get(A)
                             .unwrap()
-                            .unit_production_rounding_q8(i.builder),
+                            .unit_production_rounding_q8(UnitKind::Builder),
                         -1
                     );
                 }
@@ -362,10 +361,10 @@ fn gotm_227_opening() {
                 assert_eq!(notices.amenities, Some(turn));
             }
             let finished = match turn {
-                13 | 35 | 39 => Some(unit(i.builder)),
+                13 | 35 | 39 => Some(unit(UnitKind::Builder)),
                 32 => Some(gaesatae),
-                17 => Some(unit(i.slinger)),
-                24 | 46 => Some(unit(i.settler)),
+                17 => Some(unit(UnitKind::Slinger)),
+                24 | 46 => Some(unit(UnitKind::Settler)),
                 29 => Some(monument),
                 _ => None,
             };
@@ -399,7 +398,6 @@ fn gotm_227_opening() {
             if turn == num(&next["founded"]) {
                 others.push((
                     crate::lifecycle::apply_found_city(
-                        i,
                         &mut w,
                         A,
                         UnitId::NONE,
@@ -417,9 +415,9 @@ fn gotm_227_opening() {
                 }
                 14 | 19 | 20 | 39..=43 => {
                     let (site, improvement, owner) = match turn {
-                        14 => (3511, i.mine, id),
-                        19 => (3512, i.mine, id),
-                        20 => (3596, i.mine, id),
+                        14 => (3511, ImprovementKind::Mine, id),
+                        19 => (3512, ImprovementKind::Mine, id),
+                        20 => (3596, ImprovementKind::Mine, id),
                         39 => {
                             assert_eq!(
                                 pair["graphs"]["GOVERNORTITLES"][1],
@@ -427,17 +425,18 @@ fn gotm_227_opening() {
                             );
                             assert_eq!(w.state().players().get(A).unwrap().governor_titles, 1);
                             w.promote_governor(A, c6_rules::GovernorPromotion::Researcher);
-                            (3337, i.farm, others[0].0)
+                            (3337, ImprovementKind::Farm, others[0].0)
                         }
-                        40 => (3342, i.plantation, id),
-                        41 => (3422, i.mine, others[0].0),
-                        42 => (3426, i.plantation, id),
-                        _ => (3506, i.mine, others[0].0),
+                        40 => (3342, ImprovementKind::Plantation, id),
+                        41 => (3422, ImprovementKind::Mine, others[0].0),
+                        42 => (3426, ImprovementKind::Plantation, id),
+                        _ => (3506, ImprovementKind::Mine, others[0].0),
                     };
                     let site = PlotId::new(site);
                     assert_eq!(w.state().board().city_owner(site), Some(owner));
-                    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
-                    economy::apply_build_improvement(i, &mut w, builder, site, improvement);
+                    let builder =
+                        crate::world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
+                    economy::apply_build_improvement(&mut w, builder, site, improvement);
                     if turn == 41 {
                         for plot in [3421, 3506] {
                             assert_eq!(
@@ -500,7 +499,7 @@ fn gotm_227_opening() {
             }
             assert_eq!(city["DistrictsConstructed"]["47"], 2);
             let item = ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: PlotId::new(3344),
             };
             let capital = w.state().cities().get(id).unwrap();
@@ -532,7 +531,7 @@ fn gotm_227_opening() {
 fn gotm_227_impassable_border_yields() {
     use c6_core::Yields;
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -543,7 +542,6 @@ fn gotm_227_impassable_border_yields() {
         .find(|c| c["plot"] == 4335)
         .unwrap();
     let id = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
@@ -567,7 +565,7 @@ fn gotm_227_impassable_border_yields() {
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]
 fn gotm_227_final_tourism() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -586,7 +584,7 @@ fn gotm_227_final_tourism() {
             .kind,
     );
     player.set_era(Era::Future);
-    player.insert_tech(i.flight);
+    player.insert_tech(TechKind::Flight);
     player.insert_tech(r.techs.iter().find(|g| g.key == "computers").unwrap().kind);
     for key in ["environmentalism", "conservation"] {
         player.insert_civic(r.civics.iter().find(|g| g.key == key).unwrap().kind);
@@ -594,7 +592,6 @@ fn gotm_227_final_tourism() {
     let mut cities = Vec::new();
     for c in pair["cities"].as_array().unwrap() {
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,

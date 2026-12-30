@@ -9,7 +9,7 @@ use crate::{
 };
 use c6_core::Q8;
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
-use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
+use c6_rules::{CompiledRules, GreatPersonClass};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CityPower {
@@ -256,11 +256,10 @@ pub struct PowerForecast {
 
 pub fn forecast(
     world: crate::World<'_>,
-    ids: StockIds,
     actor: PlayerId,
     order: Option<(CityId, ProductionItem)>,
 ) -> Option<PowerForecast> {
-    project(world, ids, actor, order).map(|(result, _)| result)
+    project(world, actor, order).map(|(result, _)| result)
 }
 
 /// Eligibility and prices at dispatch, before trader movement and unit orders.
@@ -278,7 +277,6 @@ pub struct OrderForecast {
 
 pub fn forecast_order(
     world: crate::World<'_>,
-    ids: StockIds,
     actor: PlayerId,
     city: CityId,
     item: ProductionItem,
@@ -302,7 +300,7 @@ pub fn forecast_order(
         Formation { kind, .. } | Unit(kind) if kind.index() >= r.units.len() => return None,
         _ => {}
     }
-    let (_, s) = project(world, ids, actor, None)?;
+    let (_, s) = project(world, actor, None)?;
     if s.cities().get(city)?.owner != actor {
         return None;
     }
@@ -333,7 +331,6 @@ pub fn forecast_order(
 
 fn project(
     world: crate::World<'_>,
-    ids: StockIds,
     actor: PlayerId,
     order: Option<(CityId, ProductionItem)>,
 ) -> Option<(PowerForecast, GameState)> {
@@ -403,7 +400,6 @@ fn project(
     let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
     let mut events = vec![];
     let statement = engine::opening_income(
-        ids,
         &mut w,
         actor,
         &mut roster,
@@ -544,7 +540,7 @@ fn project(
     let s = w.state();
     let p = s.players().get(actor)?;
     let mut cities = Vec::with_capacity(p.cities.len());
-    let budget = treasury::budget(r, ids, s, actor, |city, opening| {
+    let budget = treasury::budget(r, s, actor, |city, opening| {
         let c = s.cities().get(city).unwrap();
         cities.push(CityPower::read(r, s, c, c.free_power_at_dispatch, opening));
     });

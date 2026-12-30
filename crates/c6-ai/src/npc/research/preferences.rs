@@ -33,16 +33,15 @@ impl Preferences {
             self.change_after = turn.saturating_add(20);
         }
     }
-    pub(super) fn favors(&self, v: &PlayerView<'_>, t: TechKind) -> bool {
+    pub(super) fn favors(&self, t: TechKind) -> bool {
         if !self.naval {
             return false;
         }
-        let ids = v.stock_ids();
         [
-            ids.sailing,
-            ids.celestial_navigation,
-            ids.shipbuilding,
-            ids.cartography,
+            TechKind::Sailing,
+            TechKind::CelestialNavigation,
+            TechKind::Shipbuilding,
+            TechKind::Cartography,
         ]
         .contains(&t)
     }

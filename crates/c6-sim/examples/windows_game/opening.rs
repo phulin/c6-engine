@@ -41,7 +41,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
     };
     // These games load XP2 alone. Later packs change village weights
     // and add disasters such as meteor showers.
-    let (r, ids) = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    let r = c6_rules::catalog::build_stock_rules_with_content(Default::default());
     let mut state = GameState::new_at_speed(
         cfg.seed,
         cfg.map_seed,
@@ -207,5 +207,5 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             )
         })
         .collect();
-    Simulator::from_recorded_map((r, ids), state, cfg, setup, &starts, rng).unwrap()
+    Simulator::from_recorded_map(r, state, cfg, setup, &starts, rng).unwrap()
 }

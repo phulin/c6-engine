@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::{DistrictRole, Leader, Unlock};
 use c6_sim::state::ProductionItem;
 
 fn unique(leader: Leader) -> UnitKind {
     stock_rules()
-        .0
         .leader(Some(leader))
         .unwrap()
         .unlocks
@@ -28,7 +28,7 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 #[test]
 fn hammurabi_rewards_only_the_first_completed_district_of_each_type() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Hammurabi);
         let capital = found(w, A, 3);
@@ -39,34 +39,34 @@ fn hammurabi_rewards_only_the_first_completed_district_of_each_type() {
             plot: plot(x),
         };
         let before = w.state().players().get(A).unwrap().envoys_available;
-        complete(w, capital, district(i.campus, 4));
+        complete(w, capital, district(DistrictKind::Campus, 4));
         let campus = w.state().board().district(plot(4)).unwrap();
         assert!(
             w.state()
                 .cities()
                 .get(capital)
                 .unwrap()
-                .has_building(i.library)
+                .has_building(BuildingKind::Library)
         );
         w.edit_district(campus, |d| d.pillaged = true);
-        complete(w, second, district(i.campus, 12));
+        complete(w, second, district(DistrictKind::Campus, 12));
         assert!(
             !w.state()
                 .cities()
                 .get(second)
                 .unwrap()
-                .has_building(i.library)
+                .has_building(BuildingKind::Library)
         );
-        complete(w, second, district(i.encampment, 10));
+        complete(w, second, district(DistrictKind::Encampment, 10));
         assert!(
             w.state()
                 .cities()
                 .get(second)
                 .unwrap()
-                .has_building(i.barracks)
+                .has_building(BuildingKind::Barracks)
         );
         assert_eq!(w.state().players().get(A).unwrap().envoys_available, before);
-        complete(w, capital, district(i.aqueduct, 2));
+        complete(w, capital, district(DistrictKind::Aqueduct, 2));
         assert_eq!(
             w.state().players().get(A).unwrap().envoys_available,
             before + 1
@@ -95,14 +95,22 @@ fn hammurabi_rewards_only_the_first_completed_district_of_each_type() {
 #[test]
 fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() {
     use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let sabum = unique(Leader::Hammurabi);
-    for (enemy, expect) in [(i.knight, 34), (i.horseman, 34), (i.warrior, 17)] {
+    for (enemy, expect) in [
+        (UnitKind::Knight, 34),
+        (UnitKind::Horseman, 34),
+        (UnitKind::Warrior, 17),
+    ] {
         let (sim, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
             choose(w, Leader::Hammurabi);
             let a = found(w, A, 3);
             let b = found(w, B, 19);
-            for (city, k, ok) in [(a, sabum, true), (a, i.warrior, true), (b, sabum, false)] {
+            for (city, k, ok) in [
+                (a, sabum, true),
+                (a, UnitKind::Warrior, true),
+                (b, sabum, false),
+            ] {
                 assert_eq!(
                     economy::can_produce(r, w.state(), city, ProductionItem::Unit(k)).is_ok(),
                     ok
@@ -129,7 +137,7 @@ fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() 
 
 #[test]
 fn nau_replaces_the_caravel_with_two_charges_and_a_promotion() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let nau = unique(Leader::Joao);
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Joao);
@@ -137,8 +145,13 @@ fn nau_replaces_the_caravel_with_two_charges_and_a_promotion() {
         let city = found(w, A, 3);
         found(w, B, 20);
         assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_err());
-        w.player_mut(A).unwrap().insert_tech(i.cartography);
-        assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(i.caravel)).is_err());
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Cartography);
+        assert!(
+            economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Caravel))
+                .is_err()
+        );
         assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_ok());
         complete(w, city, ProductionItem::Unit(nau));
         city
@@ -194,7 +207,7 @@ fn international_routes_need_water_while_domestic_trade_keeps_land_range() {
 
 #[test]
 fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for charges in [1, 2] {
         let (mut sim, (origin, dest, trader, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
             choose(w, Leader::Joao);
@@ -203,21 +216,24 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
             }
             let (origin, dest, trader) = trade::setup(w, 15);
             w.set_open_borders(B, A, true);
-            w.set_resource(plot(13), i.fish);
+            w.set_resource(plot(13), ResourceKind::Fish);
             let ship = spawn(w, A, unique(Leader::Joao), 14);
             w.edit_unit(ship, |u| u.charges = charges);
             (origin, dest, trader, ship)
         });
         assert!(trade::allowed(&sim, trader, dest));
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.legal_improvements(ship), vec![i.feitoria]);
+        assert_eq!(
+            view.legal_improvements(ship),
+            vec![ImprovementKind::Feitoria]
+        );
         let before = economy::trade::route_yields(r, sim.state(), origin, dest);
         let host = economy::plot_yields(r, sim.state(), plot(14), Some(B));
         sim.execute(
             A,
             Command::Unit(UnitOrder::ImproveTile {
                 builder: ship,
-                improvement: i.feitoria,
+                improvement: ImprovementKind::Feitoria,
             }),
         )
         .unwrap();
@@ -248,14 +264,13 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
 
 #[test]
 fn feitoria_requires_open_foreign_coast_a_revealed_resource_and_separation() {
-    let (_, i) = stock_rules();
     for (open, resource, nearby, terrain, owner, ok) in [
-        (false, i.fish, false, Terrain::Coast, B, false),
-        (true, i.iron, false, Terrain::Coast, B, false),
-        (true, i.fish, true, Terrain::Coast, B, false),
-        (true, i.fish, false, Terrain::Ocean, B, false),
-        (true, i.fish, false, Terrain::Coast, A, false),
-        (true, i.fish, false, Terrain::Coast, B, true),
+        (false, ResourceKind::Fish, false, Terrain::Coast, B, false),
+        (true, ResourceKind::Iron, false, Terrain::Coast, B, false),
+        (true, ResourceKind::Fish, true, Terrain::Coast, B, false),
+        (true, ResourceKind::Fish, false, Terrain::Ocean, B, false),
+        (true, ResourceKind::Fish, false, Terrain::Coast, A, false),
+        (true, ResourceKind::Fish, false, Terrain::Coast, B, true),
     ] {
         let (sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
             choose(w, Leader::Joao);
@@ -267,7 +282,7 @@ fn feitoria_requires_open_foreign_coast_a_revealed_resource_and_separation() {
             w.set_terrain(plot(13), Terrain::Coast, false);
             w.set_resource(plot(13), resource);
             if nearby {
-                w.set_improvement(plot(13), i.feitoria);
+                w.set_improvement(plot(13), ImprovementKind::Feitoria);
             }
             spawn(w, A, unique(Leader::Joao), 14)
         });
@@ -275,7 +290,7 @@ fn feitoria_requires_open_foreign_coast_a_revealed_resource_and_separation() {
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
                 .legal_improvements(ship)
-                .contains(&i.feitoria),
+                .contains(&ImprovementKind::Feitoria),
             ok
         );
     }

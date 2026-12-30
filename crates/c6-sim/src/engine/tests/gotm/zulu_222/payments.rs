@@ -2,6 +2,7 @@
 //! identify the unit types but carry neither a purchase nor an origin.
 use super::*;
 use crate::state::MomentKey;
+use c6_core::{ResourceKind, UnitKind};
 use c6_rules::MilitaryFormation::{Army, Corps};
 
 #[test]
@@ -13,16 +14,16 @@ fn gotm_222_formation_payments() {
     let pair = read("C6_GOTM_222");
     let data = read("C6_GOTM_222_RATINGS");
     let moments = read("C6_GOTM_222_MOMENTS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
     let counts = &data["military_counts"];
-    let impi = leader.unit(r.unit(i.spearman).upgrade_to.unwrap());
+    let impi = leader.unit(r.unit(UnitKind::Spearman).upgrade_to.unwrap());
     for (kind, count, total) in [
-        (i.scout, 7, 7),
-        (i.spearman, 1, 1),
+        (UnitKind::Scout, 7, 7),
+        (UnitKind::Spearman, 1, 1),
         (impi, 0, 1),
-        (i.heavy_chariot, 3, 3),
+        (UnitKind::HeavyChariot, 3, 3),
     ] {
         let def = r.unit(kind);
         assert_eq!(counts[&def.key]["index"], def.collection_index);
@@ -33,9 +34,9 @@ fn gotm_222_formation_payments() {
         );
     }
     for (turn, key, kind) in [
-        (116, "FORMATION_CORPS_FIRST_IN_WORLD", i.scout),
+        (116, "FORMATION_CORPS_FIRST_IN_WORLD", UnitKind::Scout),
         (121, "UNIT_CREATED_FIRST_UNIQUE", impi),
-        (169, "FORMATION_ARMY_FIRST_IN_WORLD", i.heavy_chariot),
+        (169, "FORMATION_ARMY_FIRST_IN_WORLD", UnitKind::HeavyChariot),
     ] {
         let name = format!("MOMENT_{key}");
         let row = moments
@@ -50,14 +51,8 @@ fn gotm_222_formation_payments() {
         let mut w = s.world_mut(&mut context);
         crate::traits::initialize(&mut w, actor, leader);
         let center = PlotId::new(1578);
-        let city = crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            actor,
-            UnitId::NONE,
-            center,
-            String::new(),
-        );
+        let city =
+            crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
         let plot = PlotId::new(1654);
         w.claim_plot_for_city(city, plot);
         w.set_turn(102);
@@ -65,7 +60,7 @@ fn gotm_222_formation_payments() {
             &mut w,
             city,
             ProductionItem::District {
-                kind: leader.district(i.encampment),
+                kind: leader.district(c6_core::DistrictKind::Encampment),
                 plot,
             },
         );
@@ -106,7 +101,7 @@ fn gotm_222_formation_payments() {
         if kind == impi {
             // Ordinary upgrade without Professional Army. Even with a
             // funded purchase the player's creation counter would differ.
-            let spear = crate::world::spawn_unit(&mut w, actor, i.spearman, center, None);
+            let spear = crate::world::spawn_unit(&mut w, actor, UnitKind::Spearman, center, None);
             let plan = economy::actions::prepare_upgrade(r, w.state(), actor, spear).unwrap();
             assert_eq!(plan.next_kind, impi);
             assert_eq!(plan.gold_cost_hundredths, 13000);
@@ -123,7 +118,7 @@ fn gotm_222_formation_payments() {
             assert!(u.has_moved && u.movement.is_zero() && u.acted_this_turn);
             continue;
         }
-        let (rank, price) = if kind == i.scout {
+        let (rank, price) = if kind == UnitKind::Scout {
             (Corps, 18000)
         } else {
             (Army, 58500)
@@ -134,9 +129,10 @@ fn gotm_222_formation_payments() {
         if rank == Army {
             w.player_mut(actor)
                 .unwrap()
-                .change_reserved_resource(i.iron, 20);
+                .change_reserved_resource(ResourceKind::Iron, 20);
             for amount in [65, 64] {
-                w.player_mut(actor).unwrap().strategic_stock_mut()[i.iron.index()] = amount;
+                w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] =
+                    amount;
                 assert_eq!(
                     economy::can_produce(r, w.state(), city, item).is_ok(),
                     amount == 64
@@ -181,7 +177,7 @@ fn gotm_222_bombard_balance() {
     assert_eq!(iron["reserved"], 0);
     assert_eq!(iron["extracted_q8"], 10 * 256);
     assert_eq!(iron["free"], 6);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let unit = |key| r.units.iter().find(|u| u.key == key).unwrap();
     let bombard = unit("bombard");
     let artillery = unit("artillery");
@@ -196,13 +192,13 @@ fn gotm_222_bombard_balance() {
     let mut w = s.world_mut(&mut context);
     let center = PlotId::new(num(&account["city"]));
     let city =
-        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     // Supply a single-unit order and control the credit that moves to
     // Artillery. The save only gives the Bombard balance after replacement.
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(bombard.prereq_tech.unwrap());
-    p.strategic_stock_mut()[i.niter.index()] = 80;
-    p.strategic_stock_mut()[i.oil.index()] = 1;
+    p.strategic_stock_mut()[ResourceKind::Niter.index()] = 80;
+    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
     let item = ProductionItem::Unit(bombard.kind);
     let order = crate::state::ProductionOrder {
         item,
@@ -239,13 +235,13 @@ fn gotm_222_bombard_balance() {
             .players()
             .get(actor)
             .unwrap()
-            .strategic_amount(i.oil),
+            .strategic_amount(ResourceKind::Oil),
         0
     );
     economy::can_produce(r, w.state(), city, item).unwrap();
     economy::queue::place_order(&mut w, city, order, false);
     assert_eq!(
-        economy::stockpile::available(w.state().players().get(actor).unwrap(), i.niter),
+        economy::stockpile::available(w.state().players().get(actor).unwrap(), ResourceKind::Niter),
         40
     );
     for (niter, balance) in [(40, -3500), (20, 0), (0, 3500), (0, 7000)] {
@@ -255,7 +251,7 @@ fn gotm_222_bombard_balance() {
                 .players()
                 .get(actor)
                 .unwrap()
-                .strategic_amount(i.niter),
+                .strategic_amount(ResourceKind::Niter),
             niter
         );
         assert_eq!(

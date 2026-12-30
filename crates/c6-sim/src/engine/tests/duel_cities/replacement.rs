@@ -5,12 +5,13 @@ use crate::{
     CityOrder, CombatOrder, Command, MovementOrder, ProgressionOrder, ReligionOrder, UnitOrder,
     progression::{culture, works},
 };
+use c6_core::{BeliefId, BuildingKind, TechKind, UnitKind, WonderKind};
 use c6_core::{PlotId, RouteTier, UnitId};
 use c6_rules::Terrain;
 
 fn ready(mut state: GameState) -> Simulator {
     visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules().0, &mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
     );
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -41,20 +42,21 @@ fn replay_events(sim: &mut Simulator, cmd: Command) -> Vec<crate::GameEvent> {
 }
 
 fn end(sim: &mut Simulator) {
-    let i = stock_rules().1;
     let owner = sim.state().active_player();
     for ob in sim.obligations(owner) {
         use crate::Obligation::*;
         match ob {
             ChooseTech => replay(
                 sim,
-                Command::Progression(ProgressionOrder::ChooseTech { tech: i.pottery }),
+                Command::Progression(ProgressionOrder::ChooseTech {
+                    tech: TechKind::Pottery,
+                }),
             ),
             ChooseProduction(city) => replay(
                 sim,
                 Command::City(CityOrder::SetProduction {
                     city,
-                    item: ProductionItem::Unit(i.scout),
+                    item: ProductionItem::Unit(UnitKind::Scout),
                 }),
             ),
             _ => panic!("{ob:?}"),
@@ -76,7 +78,7 @@ fn decide(city: CityId, disposition: CaptureDisposition) -> Command {
 
 #[test]
 fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlement() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let beijing = s.cities().get(home).unwrap().plot;
@@ -119,7 +121,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     visibility::survey_world(&mut w, CHINA);
-    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -141,18 +143,18 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.holy_site,
+            kind: c6_core::DistrictKind::HolySite,
             plot: site,
         },
     );
-    for kind in [i.shrine, i.temple] {
+    for kind in [BuildingKind::Shrine, BuildingKind::Temple] {
         economy::create_building(&mut w, city, kind);
     }
     w.player_mut(CHINA).unwrap().set_trade_capacity(1);
     w.player_mut(CHINA)
         .unwrap()
-        .set_pantheon(Some(i.belief_religious_settlements));
-    let prophet = spawn_unit(&mut w, CHINA, i.great_prophet, site, None);
+        .set_pantheon(Some(BeliefId::ReligiousSettlements));
+    let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, site, None);
     works::relic(
         &mut w,
         CHINA,
@@ -160,17 +162,17 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         crate::state::works::RelicSource::ReligiousUnit,
     );
     let relic = w.state().cities().get(city).unwrap().works[0];
-    let trader = spawn_unit(&mut w, CHINA, i.trader, plot, None);
-    let galley = spawn_unit(&mut w, ROME, i.galley, water, None);
-    let replacement = spawn_unit(&mut w, ROME, i.settler, approach, None);
+    let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, plot, None);
+    let galley = spawn_unit(&mut w, ROME, UnitKind::Galley, water, None);
+    let replacement = spawn_unit(&mut w, ROME, UnitKind::Settler, approach, None);
     w.set_route(approach, RouteTier::Ancient);
     let mut sim = ready(s);
     replay(
         &mut sim,
         Command::Religion(ReligionOrder::FoundReligion {
             prophet,
-            founder_belief: i.belief_tithe,
-            follower_belief: i.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
         }),
     );
     replay(
@@ -292,7 +294,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         (ROME, ROME, 1, 100)
     );
     assert!(c.works.is_empty() && c.majority_religion().is_none());
-    assert!(c.has_building(i.monument) && !c.has_building(i.temple));
+    assert!(c.has_building(BuildingKind::Monument) && !c.has_building(BuildingKind::Temple));
     assert_eq!(c.worked_plots.len(), 1);
     assert_eq!(culture::city_tourism_per_turn(r, s, new), Some(0));
     end(&mut sim);
@@ -305,7 +307,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
 
 #[test]
 fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let minor = PlayerId::new(3);
     let mut s = duel();
     let city = capital(&s, minor);
@@ -335,15 +337,15 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     }
     w.player_mut(CHINA).unwrap().set_envoys_available(1);
     w.set_war(CHINA, minor, true);
-    w.complete_wonder(i.pyramids, city, monument);
+    w.complete_wonder(WonderKind::Pyramids, city, monument);
     economy::wonders::set_damage(&mut w, monument, true);
-    w.player_mut(minor).unwrap().insert_tech(i.masonry);
+    w.player_mut(minor).unwrap().insert_tech(TechKind::Masonry);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| {
         c.population = 6;
         c.hp = 1;
     });
-    let warrior = spawn_unit(&mut w, CHINA, i.warrior, a, None);
+    let warrior = spawn_unit(&mut w, CHINA, UnitKind::Warrior, a, None);
     // The second assault must clear the half-health city in one hit.
     let assault = r
         .units
@@ -385,7 +387,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     assert_eq!(c.owner_before_occupation, Some(minor));
     assert_eq!(c.identity.liberator, Some(ROME));
     let repair = ProductionItem::Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: monument,
     };
     assert!(economy::can_produce(r, s, city, repair).is_ok());
@@ -393,11 +395,11 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         economy::city_production_cost_hundredths(r, s, c, repair),
         5500
     );
-    assert_eq!(s.operating_wonder_city(i.pyramids), None);
+    assert_eq!(s.operating_wonder_city(WonderKind::Pyramids), None);
     assert_eq!(s.board().city_owner(monument), Some(city));
     assert!(s.players().get(minor).unwrap().alive);
     assert_eq!(capital(s, minor), city);
-    assert!(c.has_building(i.palace));
+    assert!(c.has_building(BuildingKind::Palace));
     assert_eq!(s.effective_envoys(ROME, minor), 2);
     assert!(!s.is_at_war(CHINA, minor));
     assert_eq!(
@@ -417,7 +419,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
 
 #[test]
 fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let b = s.board();
     let plot = b
@@ -449,14 +451,14 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
         .collect();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| c.hp = 1);
-    let ship = spawn_unit(&mut w, ROME, i.galley, water[1], None);
-    spawn_unit(&mut w, ROME, i.galley, water[0], None);
+    let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, water[1], None);
+    spawn_unit(&mut w, ROME, UnitKind::Galley, water[0], None);
     let mut sim = ready(s);
     replay(&mut sim, attack(ship, plot));
     assert_eq!(sim.state().units().get(ship).unwrap().plot, plot);
@@ -466,7 +468,11 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         for &p in &water[1..] {
-            let kind = if blocked { i.galley } else { i.warrior };
+            let kind = if blocked {
+                UnitKind::Galley
+            } else {
+                UnitKind::Warrior
+            };
             let unit = spawn_unit(&mut w, ROME, kind, p, None);
             w.edit_unit(unit, |u| u.embarked = !blocked);
         }

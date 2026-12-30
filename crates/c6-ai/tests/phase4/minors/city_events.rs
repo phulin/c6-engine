@@ -1,6 +1,7 @@
 use super::*;
 use PlayerKind::{CityState, FreeCities, Major};
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 use c6_sim::state::entities::FreeCity;
 
 fn restore(ai: &NpcDriver) -> NpcDriver {
@@ -9,7 +10,6 @@ fn restore(ai: &NpcDriver) -> NpcDriver {
 
 #[test]
 fn threatened_first_approach_replans_the_shared_entry_after_capture() {
-    let ids = stock_rules().1;
     for (pressure, continuing, expected) in [(true, false, 2), (false, false, 1), (true, true, 1)] {
         let (sim, victims) = scenario(&[Major, Major, FreeCities], |w| {
             found(w, A, 2);
@@ -21,18 +21,21 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
             });
             if pressure {
                 w.set_war(A, B, true);
-                spawn(w, B, ids.catapult, 3);
+                spawn(w, B, UnitKind::Catapult, 3);
             }
             // Separate the targets with a ridge. Otherwise each captured
             // tile is also a second-turn approach to the other builder.
             // Both attackers can enter either pocket this turn via 82.
-            let units = vec![spawn(w, C, ids.warrior, 9), spawn(w, C, ids.horseman, 8)];
+            let units = vec![
+                spawn(w, C, UnitKind::Warrior, 9),
+                spawn(w, C, UnitKind::Horseman, 8),
+            ];
             for p in [34, 35, 58, 60, 83, 106, 108, 130, 131] {
                 w.set_terrain(PlotId::new(p), Terrain::Mountain, false);
             }
             let victims = [
-                spawn_at(w, A, ids.builder, PlotId::new(59)),
-                spawn_at(w, A, ids.builder, PlotId::new(107)),
+                spawn_at(w, A, UnitKind::Builder, PlotId::new(59)),
+                spawn_at(w, A, UnitKind::Builder, PlotId::new(107)),
             ];
             w.record_aggressor(plot(16), A);
             if continuing {
@@ -60,7 +63,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         // affect the condition, even if deactivation updates sightings.
         w.set_war(A, B, !pressure);
         if !pressure {
-            spawn(&mut w, B, ids.catapult, 3);
+            spawn(&mut w, B, UnitKind::Catapult, 3);
         }
         let changed = Simulator::from_snapshot(state);
         ai.finish_major(&PlayerView::from_simulator(&changed, A).unwrap());
@@ -107,7 +110,6 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
 
 #[test]
 fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
-    let ids = stock_rules().1;
     for kind in [FreeCities, CityState] {
         let (mut sim, (city, first)) = scenario(&[Major, Major, kind], |w| {
             found(w, A, 2);
@@ -123,7 +125,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
                     c.identity.independent = Some(Box::new(FreeCity::default()));
                 }
             });
-            let unit = spawn(w, A, ids.warrior, 11);
+            let unit = spawn(w, A, UnitKind::Warrior, 11);
             w.edit_unit(unit, |u| u.hp = 1);
             (city, unit)
         });
@@ -146,7 +148,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| c.strikes_remaining = 1);
-        let next = spawn(&mut w, A, ids.warrior, 9);
+        let next = spawn(&mut w, A, UnitKind::Warrior, 9);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert!(
             PlayerView::from_simulator(&sim, C)
@@ -173,7 +175,6 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
 
 #[test]
 fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
-    let ids = stock_rules().1;
     let (mut sim, (city, fort, victim)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -182,7 +183,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
         let template = *w.state().districts().get(center).unwrap();
         let fort = w.insert_district(c6_sim::state::District {
             city,
-            kind: ids.encampment,
+            kind: c6_core::DistrictKind::Encampment,
             plot: plot(9),
             hp: 100,
             max_hp: 100,
@@ -197,8 +198,8 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
             c.outer_hp = 100;
         });
         w.set_war(C, A, true);
-        let victim = spawn(w, A, ids.warrior, 8);
-        let first = spawn(w, A, ids.warrior, 11);
+        let victim = spawn(w, A, UnitKind::Warrior, 8);
+        let first = spawn(w, A, UnitKind::Warrior, 11);
         w.edit_unit(first, |u| u.hp = 1);
         w.set_active_player(C);
         (city, fort, victim)
@@ -246,7 +247,6 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
 
 #[test]
 fn free_city_assault_finishes_before_the_home_battery_is_visited() {
-    let ids = stock_rules().1;
     let (mut sim, (city, captive, enemy)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 2);
         found(w, B, 22);
@@ -258,10 +258,10 @@ fn free_city_assault_finishes_before_the_home_battery_is_visited() {
             c.outer_max_hp = 100;
             c.strikes_remaining = 1;
         });
-        let enemy = spawn(w, A, ids.warrior, 16);
-        let captive = spawn(w, A, ids.builder, 8);
-        spawn(w, C, ids.warrior, 9);
-        spawn(w, C, ids.warrior, 10);
+        let enemy = spawn(w, A, UnitKind::Warrior, 16);
+        let captive = spawn(w, A, UnitKind::Builder, 8);
+        spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, C, UnitKind::Warrior, 10);
         w.record_aggressor(plot(15), A);
         (city, captive, enemy)
     });

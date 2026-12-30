@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::state::{
     congress::{Resolution, Target},
     diplomacy::{GrievanceReason::*, PromiseKind::*},
@@ -65,7 +66,7 @@ fn eliminated_offender_loses_each_observers_incursions_but_keeps_its_own() {
                 w.record_incursion(owner, other, kind);
             }
         }
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     resolve(&mut sim, city, Choice::Keep);
@@ -93,7 +94,7 @@ fn city_state_conquest_and_raze_preserve_the_incident_name_after_removal() {
         w.set_met(A, C);
         w.set_met(B, C);
         w.begin_war(A, B, WarCause::Surprise);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     for (choice, reason, value) in [
@@ -142,7 +143,7 @@ fn conquest_reports_the_defender_but_disposition_charges_the_preoccupation_owner
         w.begin_war(A, B, WarCause::Formal);
         w.begin_war(A, d, WarCause::Holy);
         w.set_met(A, C);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     assert_eq!(sim.state().pending_capture().unwrap().previous_owner, B);
@@ -194,7 +195,7 @@ fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_cit
         }
         w.edit_city(capital, |c| c.hp = 1);
         w.begin_war(A, B, WarCause::Formal);
-        (capital, spawn(w, A, stock_rules().1.warrior, 7))
+        (capital, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     assert!(!sim.state().players().get(B).unwrap().alive);
@@ -228,7 +229,7 @@ fn minor_raze_signals_all_contacts_and_liberation_counts_the_recipient() {
         w.edit_city(city, |c| c.hp = 1);
         w.set_met(A, d);
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     resolve(&mut sim, city, Choice::Raze);

@@ -1,10 +1,11 @@
 use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
+use c6_core::{ImprovementKind, TechKind};
 use economy::luxuries::monopolies::{bonus, record};
 
 fn player(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -14,7 +15,7 @@ fn player(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ))
 }
 fn rates(r: &CompiledRules, s: &GameState, id: PlayerId) -> (i32, i32) {
@@ -27,7 +28,7 @@ fn rates(r: &CompiledRules, s: &GameState, id: PlayerId) -> (i32, i32) {
 fn gotm_218_final_monopolies() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = enabled();
+    let r = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
@@ -77,7 +78,7 @@ fn gotm_218_final_monopolies() {
     assert_eq!(sites.len(), 17);
     for &(plot, center, row) in &sites {
         if w.state().board().city_owner(center).is_none() {
-            lifecycle::apply_found_city(ids, &mut w, owner, UnitId::NONE, center, String::new());
+            lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, center, String::new());
         }
         let city = w.state().board().city_owner(center).unwrap();
         assert_eq!(w.state().cities().get(city).unwrap().plot, center);
@@ -86,8 +87,8 @@ fn gotm_218_final_monopolies() {
         }
         assert_eq!(row["p"], false);
         let kind = match row["im"].as_str() {
-            Some("IMPROVEMENT_PLANTATION") => ids.plantation,
-            Some("IMPROVEMENT_MINE") => ids.mine,
+            Some("IMPROVEMENT_PLANTATION") => ImprovementKind::Plantation,
+            Some("IMPROVEMENT_MINE") => ImprovementKind::Mine,
             Some("IMPROVEMENT_INDUSTRY") => r.industry.as_ref().unwrap().kind,
             _ => {
                 assert_eq!(plot, center);
@@ -97,13 +98,12 @@ fn gotm_218_final_monopolies() {
         w.set_improvement(plot, kind);
     }
     assert_eq!(rates(&r, w.state(), owner), (80, 231));
-    super::corporations::follow_on(&r, ids, w.state().clone());
+    super::corporations::follow_on(&r, w.state().clone());
     crate::progression::culture::gotm_218::submission(&r, w.state().clone(), &d);
     let budget = |s: &GameState| {
         let mut cities = 0;
-        let empire = economy::treasury::budget(&r, ids, s, owner, |_, opening| {
-            cities += opening.income.gold
-        });
+        let empire =
+            economy::treasury::budget(&r, s, owner, |_, opening| cities += opening.income.gold);
         empire.total.gold - cities
     };
     let before = budget(w.state());
@@ -118,8 +118,8 @@ fn gotm_218_final_monopolies() {
 
 #[test]
 fn gotm_218_monopoly_control_and_moments() {
-    let (r, ids) = enabled();
-    let (plain, _) = stock_rules();
+    let r = enabled();
+    let plain = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
@@ -127,7 +127,7 @@ fn gotm_218_monopoly_control_and_moments() {
     let b = PlayerId::new(1);
     let m = player(&mut w, PlayerKind::CityState);
     let found = |w: &mut WorldMut<'_>, owner, i| {
-        lifecycle::apply_found_city(ids, w, owner, UnitId::NONE, PlotId::new(i), String::new())
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(i), String::new())
     };
     let home = found(&mut w, a, 2057);
     let abroad = found(&mut w, b, 2482);
@@ -139,7 +139,7 @@ fn gotm_218_monopoly_control_and_moments() {
     }
     w.add_envoys(a, m, 3);
     assert_eq!(rates(&r, w.state(), a), (0, 0));
-    w.set_improvement(own, ids.plantation);
+    w.set_improvement(own, ImprovementKind::Plantation);
     assert_eq!(rates(&r, w.state(), a), (10, 3));
     assert_eq!(rates(plain, w.state(), a), (0, 0));
     record(&mut s.world_with_rules(plain, &mut context));
@@ -153,14 +153,14 @@ fn gotm_218_monopoly_control_and_moments() {
     let initial = score(w.state(), a);
     record(&mut w);
     assert_eq!(score(w.state(), a), initial + 3);
-    w.player_mut(a).unwrap().complete_tech(ids.currency);
+    w.player_mut(a).unwrap().complete_tech(TechKind::Currency);
     let industry = r.industry.as_ref().unwrap().kind;
     assert!(economy::improvement_site(&r, w.state(), a, own, industry).is_ok());
     w.set_improvement_by(own, industry, Some(a));
     crate::progression::constructed_improvement(&mut w, own);
     assert_eq!(score(w.state(), a), initial + 6);
     assert_eq!(rates(&r, w.state(), a), (10, 9));
-    w.set_improvement(other, ids.plantation);
+    w.set_improvement(other, ImprovementKind::Plantation);
     assert_eq!(rates(&r, w.state(), a), (10, 0));
     let mut route = crate::state::TradeRoute {
         owner: b,
@@ -196,7 +196,7 @@ fn gotm_218_monopoly_control_and_moments() {
 // The game history does not date their actual construction.
 #[test]
 fn gotm_218_cocoa_handoffs() {
-    let (r, ids) = enabled();
+    let r = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
@@ -205,7 +205,7 @@ fn gotm_218_cocoa_handoffs() {
     player(&mut w, PlayerKind::Major);
     let c = player(&mut w, PlayerKind::Major);
     let found = |w: &mut WorldMut<'_>, owner, i| {
-        lifecycle::apply_found_city(ids, w, owner, UnitId::NONE, PlotId::new(i), String::new())
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(i), String::new())
     };
     found(&mut w, a, 3733);
     found(&mut w, b, 1641);
@@ -214,8 +214,8 @@ fn gotm_218_cocoa_handoffs() {
     let second = found(&mut w, c, 2057);
     let k = resource(&r, "cocoa");
     for (i, city, kind) in [
-        (2313, first, ids.plantation),
-        (1975, second, ids.plantation),
+        (2313, first, ImprovementKind::Plantation),
+        (1975, second, ImprovementKind::Plantation),
         (1972, second, r.industry.as_ref().unwrap().kind),
     ] {
         let site = PlotId::new(i);
@@ -242,7 +242,7 @@ fn gotm_218_cocoa_handoffs() {
 fn currency_and_new_deposits_report_enterprise_opportunities() {
     use crate::progression::{constructed_improvement, grant_technology};
     use crate::state::reports::EnterpriseOpportunity::{Corporation, Industry};
-    let (r, ids) = enabled();
+    let r = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
@@ -250,14 +250,8 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
     let mode = r.industry.as_ref().unwrap();
     let k = resource(&r, "cocoa");
     let [p, q, third] = [1972, 2058, 2056].map(PlotId::new);
-    let city = lifecycle::apply_found_city(
-        ids,
-        &mut w,
-        a,
-        UnitId::NONE,
-        PlotId::new(2057),
-        String::new(),
-    );
+    let city =
+        lifecycle::apply_found_city(&mut w, a, UnitId::NONE, PlotId::new(2057), String::new());
     let notices = |w: &mut WorldMut<'_>| {
         w.take_progress()
             .filter_map(|d| match d {
@@ -279,10 +273,10 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
         }
         w.set_resource(site, k);
     }
-    w.set_improvement(p, ids.plantation);
-    grant_technology(&mut w, a, ids.currency);
+    w.set_improvement(p, ImprovementKind::Plantation);
+    grant_technology(&mut w, a, TechKind::Currency);
     assert!(notices(&mut w).is_empty());
-    w.set_improvement(q, ids.plantation);
+    w.set_improvement(q, ImprovementKind::Plantation);
     constructed_improvement(&mut w, q);
     assert_eq!(notices(&mut w), [Industry(Some(q))]);
     w.set_improvement(p, mode.kind);
@@ -294,7 +288,7 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
         r.improvement(mode.corporation).prereq_tech.unwrap(),
     );
     assert!(notices(&mut w).is_empty());
-    w.set_improvement(third, ids.plantation);
+    w.set_improvement(third, ImprovementKind::Plantation);
     constructed_improvement(&mut w, third);
     assert_eq!(notices(&mut w), [Corporation(Some(third))]);
     w.set_improvement(p, mode.corporation);

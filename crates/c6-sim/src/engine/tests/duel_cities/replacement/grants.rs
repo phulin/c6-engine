@@ -12,6 +12,7 @@ use crate::{
     diplomacy::{conquest, deals::Order, loyalty::Rebellion},
     lifecycle::ownership,
 };
+use c6_core::{BuildingKind, UnitKind};
 use c6_core::{DistrictId, DistrictKind};
 use c6_rules::{
     Channel, DistrictRole, GreatPersonClass,
@@ -22,7 +23,7 @@ use c6_rules::{
 };
 
 pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -52,9 +53,9 @@ pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
         })
         .unwrap();
     let ring = g.neighborhood(plot, 1).skip(1).collect();
-    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     w.edit_city(city, |c| c.population = 16);
     (s, city, ring)
 }
@@ -69,7 +70,7 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = w.state().active_player();
-    let r = stock_rules().0;
+    let r = stock_rules();
     let district = w.state().board().district(plot).unwrap();
     let role = r
         .district(w.state().districts().get(district).unwrap().kind)
@@ -110,13 +111,12 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
 }
 
 pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: PlayerId) -> Simulator {
-    let (_, i) = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
     w.edit_city(city, |c| c.hp = 1);
     let plot = w.state().cities().get(city).unwrap().plot;
-    let attacker = spawn_unit(&mut w, owner, i.warrior, from, None);
+    let attacker = spawn_unit(&mut w, owner, UnitKind::Warrior, from, None);
     let mut sim = ready(s);
     let events = replay_events(&mut sim, attack(attacker, plot));
     assert!(
@@ -130,14 +130,14 @@ pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: Playe
 #[test]
 fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_targets() {
     use Effect::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
-    let factory = build(&mut w, city, ring[0], i.industrial_zone);
-    build(&mut w, city, ring[1], i.commercial_hub);
-    let park = build(&mut w, city, ring[2], i.entertainment_complex);
+    let factory = build(&mut w, city, ring[0], DistrictKind::IndustrialZone);
+    build(&mut w, city, ring[1], DistrictKind::CommercialHub);
+    let park = build(&mut w, city, ring[2], DistrictKind::EntertainmentComplex);
     for (plot, effect) in [
         (center, HousingAmenities(4, 3)),
         (center, Appeal(2)),
@@ -183,8 +183,8 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
         .unwrap()
         .0;
     let work = super::super::tourism::create(&mut w, ring[1], writer);
-    assert_eq!(work.slot.venue, Venue::Building(i.bank));
-    w.pillage_building(city, i.bank);
+    assert_eq!(work.slot.venue, Venue::Building(BuildingKind::Bank));
+    w.pillage_building(city, BuildingKind::Bank);
     w.begin_war(ROME, CHINA, WarCause::Formal);
     let mut sim = assault(s, city, ring[3], ROME);
     let s = sim.state();
@@ -192,9 +192,9 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     assert_eq!(c.engineers, Default::default());
     assert_eq!(c.incoming_trade_bonuses, 0);
     assert_eq!(c.works, [work]);
-    assert_eq!(works::slots(r, c, i.bank), 2);
-    assert!(!c.has_operating_building(i.bank));
-    assert!(c.has_operating_building(i.factory));
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
+    assert!(!c.has_operating_building(BuildingKind::Bank));
+    assert!(c.has_operating_building(BuildingKind::Factory));
     assert_eq!(c.power_demand, 2);
     for id in [factory, park] {
         let d = s.districts().get(id).unwrap();
@@ -231,7 +231,11 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
-    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.bank));
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::RepairBuilding(BuildingKind::Bank),
+    );
     let s = retire(s, center, HousingAmenities(2, 1));
     // A military return follows the same replacement rules.
     let recaptured = assault(s.clone(), city, ring[4], CHINA);
@@ -260,9 +264,9 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.owner, CHINA);
     assert_eq!(c.engineers, Default::default());
-    assert!(c.has_operating_building(i.bank));
+    assert!(c.has_operating_building(BuildingKind::Bank));
     assert_eq!(c.works, [work]);
-    assert_eq!(works::slots(r, c, i.bank), 2);
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
     assert_eq!(
         c.venues.iter().filter(|&&v| v == work.slot.venue).count(),
         1
@@ -271,11 +275,11 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
 
 #[test]
 fn district_grants_end_on_rebellion_and_the_original_owner_cannot_recover_them() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let holy = build(&mut w, city, ring[0], i.holy_site);
+    let holy = build(&mut w, city, ring[0], DistrictKind::HolySite);
     let air = build(
         &mut w,
         city,
@@ -312,7 +316,7 @@ fn district_grants_end_on_rebellion_and_the_original_owner_cannot_recover_them()
 
 #[test]
 fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -323,9 +327,9 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
         .unwrap();
     build(&mut w, city, ring[0], hydro.district);
     economy::create_building(&mut w, city, hydro.kind);
-    build(&mut w, city, ring[1], i.industrial_zone);
-    economy::create_building(&mut w, city, i.workshop);
-    economy::create_building(&mut w, city, i.factory);
+    build(&mut w, city, ring[1], DistrictKind::IndustrialZone);
+    economy::create_building(&mut w, city, BuildingKind::Workshop);
+    economy::create_building(&mut w, city, BuildingKind::Factory);
     assert!(w.state().cities().get(city).unwrap().ever_generated_power);
     w.edit_city(city, |c| c.power_supplied = 2);
     w.edit_intelligence(|intel| {

@@ -78,7 +78,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn unit(self, command: &UnitOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
+        let (r, s) = (sim.rules(), &sim.state);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
             dispatch.edit(|w, events| {
                 if let Some(item) = plan.apply(w) {
@@ -91,7 +91,7 @@ impl Dispatch<'_> {
         };
         let improve = |dispatch: Self, builder, plot, improvement| {
             dispatch.edit(|w, _| {
-                economy::apply_build_improvement(ids, w, builder, plot, improvement);
+                economy::apply_build_improvement(w, builder, plot, improvement);
             })
         };
         match *command {
@@ -169,15 +169,14 @@ impl Dispatch<'_> {
                 })
             }
             UnitOrder::ActivateGreatPerson { unit } => {
-                let plan =
-                    progression::great_people::actions::prepare(ids, sim.world(), actor, unit)
-                        .ok_or("cannot activate Great Person")?;
-                self.edit(|w, events| plan.apply(ids, w, actor, events))
+                let plan = progression::great_people::actions::prepare(sim.world(), actor, unit)
+                    .ok_or("cannot activate Great Person")?;
+                self.edit(|w, events| plan.apply(w, actor, events))
             }
             UnitOrder::BuildRoute { engineer } => {
-                let route = economy::routes::prepare(r, ids, s, actor, engineer)
-                    .ok_or("cannot build route")?;
-                self.edit(|w, _| route.apply(ids, w, actor))
+                let route =
+                    economy::routes::prepare(r, s, actor, engineer).ok_or("cannot build route")?;
+                self.edit(|w, _| route.apply(w, actor))
             }
             UnitOrder::RepairRoute { unit } => {
                 let plot =
@@ -221,7 +220,7 @@ impl Dispatch<'_> {
                 let plot = lifecycle::can_found_city(r, s, actor, settler)?;
                 self.edit(|w, events| {
                     let city_id =
-                        lifecycle::apply_found_city(ids, w, actor, settler, plot, name.clone());
+                        lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
                     events.push(GameEvent::CityFounded {
                         city: city_id,
                         owner: actor,
@@ -250,7 +249,7 @@ impl Dispatch<'_> {
                 if !movement::infrastructure::can_build_tunnel(r, s, actor, engineer, mountain) {
                     return Err("invalid tunnel site or engineer".into());
                 }
-                improve(self, engineer, mountain, ids.mountain_tunnel)
+                improve(self, engineer, mountain, ImprovementKind::MountainTunnel)
             }
             UnitOrder::ImproveTile {
                 builder,
@@ -330,7 +329,7 @@ impl Dispatch<'_> {
             } => {
                 let route = economy::trade::prepare_route(r, s, actor, trader, destination)?;
                 self.edit(|w, _| {
-                    economy::trade::apply_establish_route(ids, w, route);
+                    economy::trade::apply_establish_route(w, route);
                 })
             }
         }

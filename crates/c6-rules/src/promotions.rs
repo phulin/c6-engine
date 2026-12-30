@@ -529,7 +529,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
 mod tests {
     #[test]
     fn promotion_edges_are_class_local_and_all_nodes_reachable() {
-        let r = crate::stock_rules().0;
+        let r = crate::stock_rules();
         assert_eq!(r.promotions.len(), 145);
         assert_eq!(
             r.promotions.iter().map(|p| p.parents.len()).sum::<usize>(),

@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
 use c6_sim::combat::CapturePreview;
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -143,28 +143,33 @@ fn surviving_nau_charges_transfer_to_the_new_prize_without_its_owner_unlock() {
 
 #[test]
 fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors() {
-    let ids = stock_rules().1;
     let sea_dog = kind("english_seadog");
     for (attacker, victim, enemy, escort, healthy) in [
         (
             kind("privateer"),
-            ids.galley,
+            UnitKind::Galley,
             PlayerKind::Major,
             false,
             false,
         ),
-        (sea_dog, ids.galley, PlayerKind::Barbarian, false, false),
-        (sea_dog, ids.warrior, PlayerKind::Major, false, false),
-        (sea_dog, ids.galley, PlayerKind::Major, true, false),
+        (
+            sea_dog,
+            UnitKind::Galley,
+            PlayerKind::Barbarian,
+            false,
+            false,
+        ),
+        (sea_dog, UnitKind::Warrior, PlayerKind::Major, false, false),
+        (sea_dog, UnitKind::Galley, PlayerKind::Major, true, false),
         (sea_dog, kind("caravel"), PlayerKind::Major, false, true),
     ] {
         let (mut sim, (a, b)) = battle(attacker, victim, enemy, |w, a, b| {
-            if victim == ids.warrior {
+            if victim == UnitKind::Warrior {
                 w.set_terrain(plot(7), Terrain::Grassland, false);
             }
             if escort {
-                w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-                let builder = spawn(w, A, ids.builder, 5);
+                w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
+                let builder = spawn(w, A, UnitKind::Builder, 5);
                 w.edit_unit(builder, |u| u.embarked = true);
                 w.link_escort(a, builder);
             }
@@ -176,7 +181,7 @@ fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors(
         assert_eq!(
             preview(&sim, a),
             escort.then_some(CapturePreview {
-                kind: ids.galley,
+                kind: UnitKind::Galley,
                 chance: 100
             })
         );
@@ -196,16 +201,15 @@ fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors(
 
 #[test]
 fn captured_ship_must_pass_the_new_owners_terrain_gate_without_alternate_placement() {
-    let i = stock_rules().1;
     for navigation in [false, true] {
         let (mut sim, (a, b)) = battle(
             kind("english_seadog"),
-            i.galley,
+            UnitKind::Galley,
             PlayerKind::Major,
             |w, _, _| {
-                w.player_mut(B).unwrap().insert_tech(i.cartography);
+                w.player_mut(B).unwrap().insert_tech(TechKind::Cartography);
                 if navigation {
-                    w.player_mut(A).unwrap().insert_tech(i.cartography);
+                    w.player_mut(A).unwrap().insert_tech(TechKind::Cartography);
                 }
                 w.set_terrain(plot(7), Terrain::Ocean, false);
             },
@@ -213,24 +217,28 @@ fn captured_ship_must_pass_the_new_owners_terrain_gate_without_alternate_placeme
         assert_eq!(preview(&sim, a).unwrap().chance, 100);
         sim.execute(A, fire(a)).unwrap();
         assert!(sim.state().units().get(b).is_none());
-        let prize = sim.state().units().iter().find(|(_, u)| u.kind == i.galley);
+        let prize = sim
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == UnitKind::Galley);
         assert_eq!(prize.map(|(_, u)| u.plot), navigation.then_some(plot(7)));
     }
 }
 
 #[test]
 fn naval_raiders_and_longships_ignore_control_in_search_and_execution() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for def in r.units.iter().filter(|d| {
         d.promotion_class == c6_rules::UnitClass::NavalRaider
             || d.key == "norwegian_longship"
-            || d.kind == i.galley
+            || d.kind == UnitKind::Galley
     }) {
-        let (mut sim, (a, _)) = battle(def.kind, i.galley, PlayerKind::Major, |_, _, _| {});
+        let (mut sim, (a, _)) = battle(def.kind, UnitKind::Galley, PlayerKind::Major, |_, _, _| {});
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let mut query = view.spatial_queries();
         let path = query.route(a, plot(6)).unwrap();
-        let expected = if def.kind == i.galley {
+        let expected = if def.kind == UnitKind::Galley {
             MovementPoints::ZERO
         } else {
             MovementPoints::from_whole(u32::from(def.base_movement) - 1)

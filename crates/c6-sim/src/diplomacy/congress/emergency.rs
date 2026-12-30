@@ -354,7 +354,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     }
 }
 
-pub(crate) fn settle(ids: c6_rules::StockIds, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let rules = w.rules();
     if w.state().congress().emergencies.is_empty() {
         return;
@@ -413,7 +413,7 @@ pub(crate) fn settle(ids: c6_rules::StockIds, w: &mut WorldMut<'_>, events: &mut
                 e.success = false;
             });
             if key.kind.armed() {
-                hostile::activate(ids, w, index, events);
+                hostile::activate(w, index, events);
                 hostile::access(w);
             }
             let members = w.state().congress().emergencies[index].entrants.clone();

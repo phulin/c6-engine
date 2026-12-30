@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, UnitKind};
 use c6_sim::state::{Phase, VictoryOptions};
 
 fn restore(sim: &Simulator) -> Simulator {
@@ -17,12 +18,12 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
             w.set_turn(200);
             w.set_active_player(B);
             let units = [
-                spawn(w, A, stock_rules().1.settler, 3),
-                spawn(w, B, stock_rules().1.settler, 15),
+                spawn(w, A, UnitKind::Settler, 3),
+                spawn(w, B, UnitKind::Settler, 15),
             ];
             w.player_mut(B)
                 .unwrap()
-                .insert_tech(stock_rules().1.archery);
+                .insert_tech(c6_core::TechKind::Archery);
             units
         });
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());
@@ -93,8 +94,8 @@ fn first_settler_loss_and_last_city_loss_use_distinct_peak_conditions() {
     let (sim, (city, spare, first)) = scenario(&[MAJOR; 3], |w| {
         found(w, A, 3);
         let city = found(w, B, 10);
-        let spare = spawn(w, B, stock_rules().1.settler, 11);
-        let first = spawn(w, C, stock_rules().1.settler, 18);
+        let spare = spawn(w, B, UnitKind::Settler, 11);
+        let first = spawn(w, C, UnitKind::Settler, 18);
         (city, spare, first)
     });
     let mut s = restore(&sim).snapshot();
@@ -117,7 +118,7 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
             w.initialize_teams(&TEAMS).unwrap();
             w.set_victory_options(opts);
             for (p, x) in [(A, 3), (B, 11), (C, 20)] {
-                spawn(w, p, stock_rules().1.settler, x);
+                spawn(w, p, UnitKind::Settler, x);
             }
             w.player_mut(A).unwrap().set_diplomatic_victory_points(20);
         });
@@ -165,7 +166,6 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
 #[test]
 fn team_religions_can_split_opponents_without_disabling_faith_mechanics() {
     let d = PlayerId::new(3);
-    let ids = stock_rules().1;
     for enabled in [true, false] {
         let (sim, ()) = scenario(&[MAJOR; 4], |w| {
             w.initialize_teams(&[RED, BLUE, RED, BLUE]).unwrap();
@@ -180,8 +180,8 @@ fn team_religions_can_split_opponents_without_disabling_faith_mechanics() {
                     id: ReligionId::NONE,
                     founder,
                     holy_city: holy,
-                    founder_belief: ids.belief_tithe,
-                    follower_belief: ids.belief_work_ethic,
+                    founder_belief: BeliefId::Tithe,
+                    follower_belief: BeliefId::WorkEthic,
                     worship: None,
                     enhancer: None,
                 });
@@ -249,7 +249,7 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         w.set_met(B, C);
         found(w, d, 12);
         for (id, x) in [(A, 2), (B, 7), (C, 20)] {
-            spawn(w, id, stock_rules().1.settler, x);
+            spawn(w, id, UnitKind::Settler, x);
         }
         w.player_mut(B).unwrap().set_lifetime_culture(20_000);
         for id in [A, C] {
@@ -300,7 +300,7 @@ fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
             }
             let a = found(w, A, 2);
             found(w, B, 10);
-            spawn(w, C, stock_rules().1.settler, 18);
+            spawn(w, C, UnitKind::Settler, 18);
             w.set_active_player(C);
             if revive {
                 w.transfer_city(a, B);
@@ -334,9 +334,9 @@ fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
 fn removing_the_last_blocker_can_win_before_the_next_activation() {
     let (mut sim, ()) = scenario(&[MAJOR; 3], |w| {
         for id in [A, B] {
-            spawn(w, id, stock_rules().1.settler, 2 + id.raw() * 8);
+            spawn(w, id, UnitKind::Settler, 2 + id.raw() * 8);
         }
-        let unit = spawn(w, C, stock_rules().1.settler, 18);
+        let unit = spawn(w, C, UnitKind::Settler, 18);
         w.player_mut(C).unwrap().set_lifetime_culture(30_000);
         hand_visitors(w, A, B, 1);
         w.remove_unit(unit);
@@ -352,13 +352,12 @@ fn removing_the_last_blocker_can_win_before_the_next_activation() {
 }
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     })
@@ -421,7 +420,7 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
         w.edit_city(a, |c| c.add_religion_pressure(f, 46));
         w.edit_city(b, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (a, b, spawn(w, A, stock_rules().1.warrior, 7), f)
+        (a, b, spawn(w, A, UnitKind::Warrior, 7), f)
     });
     // Deliver the conversion before OnCityBuilt claims the last capital.
     let mut s = sim.snapshot();

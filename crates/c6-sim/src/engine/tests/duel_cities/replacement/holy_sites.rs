@@ -4,6 +4,7 @@ use super::*;
 use crate::progression::religion::{self, benefits};
 use crate::state::{Religion, VictoryKind, diplomacy::WarCause};
 use c6_core::ReligionId;
+use c6_core::{BeliefId, BuildingKind, UnitKind};
 use c6_rules::{GovernorKind::Moksha, GovernorPromotion::*};
 
 fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
@@ -20,7 +21,7 @@ fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
 }
 
 fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -28,19 +29,19 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.holy_site,
+            kind: c6_core::DistrictKind::HolySite,
             plot: ring[0],
         },
     );
-    for kind in [i.shrine, i.temple] {
+    for kind in [BuildingKind::Shrine, BuildingKind::Temple] {
         economy::create_building(&mut w, city, kind);
     }
     let roman = w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder: ROME,
         holy_city: capital(w.state(), ROME),
-        founder_belief: i.belief_tithe,
-        follower_belief: i.belief_choral_music,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::ChoralMusic,
         enhancer: None,
         worship: None,
     });
@@ -52,8 +53,8 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         .id;
     w.player_mut(CHINA)
         .unwrap()
-        .set_pantheon(Some(i.belief_religious_settlements));
-    let prophet = spawn_unit(&mut w, CHINA, i.great_prophet, ring[0], None);
+        .set_pantheon(Some(BeliefId::ReligiousSettlements));
+    let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, ring[0], None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -62,7 +63,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
             custom_name: None,
             prophet,
             founder_belief: worship,
-            follower_belief: i.belief_work_ethic,
+            follower_belief: BeliefId::WorkEthic,
         }),
     );
     let mut s = sim.snapshot();
@@ -80,7 +81,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
 
 #[test]
 fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_switch() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for turns in [4, 5] {
         let (s, city, ring, roman, qin) = campaign(turns);
         let home = capital(&s, CHINA);
@@ -109,8 +110,8 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
         );
         post(&mut w, city, 5);
         let mut purchase = ready(branch.clone());
-        let quote =
-            economy::religious_purchase(r, purchase.state(), ROME, city, i.apostle).unwrap();
+        let quote = economy::religious_purchase(r, purchase.state(), ROME, city, UnitKind::Apostle)
+            .unwrap();
         assert_eq!(
             (quote.religion, quote.promotions),
             (qin, 2 + u8::from(active))
@@ -119,14 +120,14 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
             &mut purchase,
             Command::City(CityOrder::PurchaseFaith {
                 city,
-                unit: i.apostle,
+                unit: UnitKind::Apostle,
             }),
         );
         let (id, unit) = purchase
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.kind == i.apostle)
+            .find(|(_, u)| u.kind == UnitKind::Apostle)
             .unwrap();
         assert_eq!((unit.religion, unit.plot), (Some(qin), quote.plot));
         assert_eq!(
@@ -157,7 +158,7 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
             Some((qin, (base + 4) * 256))
         );
         assert_eq!(
-            economy::religious_purchase(r, s, CHINA, city, i.apostle)
+            economy::religious_purchase(r, s, CHINA, city, UnitKind::Apostle)
                 .unwrap()
                 .promotions,
             quote.promotions
@@ -168,7 +169,7 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
 
 #[test]
 fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_conversion() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (s, city, ring, roman, qin) = campaign(5);
     let mut sim = grants::assault(s, city, ring[2], ROME);
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
@@ -187,7 +188,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
     benefits::nearby_pressure(&mut w, center, Some(qin), Some((roman, CHINA)), 250);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.pressure_q8(roman), c.pressure_q8(qin)), (100 * 256, 0));
-    let missionary = spawn_unit(&mut w, CHINA, i.missionary, ring[3], None);
+    let missionary = spawn_unit(&mut w, CHINA, UnitKind::Missionary, ring[3], None);
     w.edit_unit(missionary, |u| u.religion = Some(qin));
     w.set_active_player(CHINA);
     let mut sim = ready(s);
@@ -217,7 +218,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
         .skip(1)
         .find(|&p| w.state().board().is_passable_land(p))
         .unwrap();
-    let apostle = spawn_unit(&mut w, CHINA, i.apostle, from, None);
+    let apostle = spawn_unit(&mut w, CHINA, UnitKind::Apostle, from, None);
     w.edit_unit(apostle, |u| u.religion = Some(qin));
     let mut sim = ready(s);
     assert_eq!(
@@ -239,7 +240,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
 
 #[test]
 fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (s, city, ring, _, qin) = campaign(4);
     let mut sim = grants::assault(s, city, ring[2], ROME);
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
@@ -297,7 +298,7 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
 
 #[test]
 fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for turns in [4, 5] {
         let (s, city, ring, roman, qin) = campaign(turns);
         let mut sim = grants::assault(s, city, ring[2], ROME);
@@ -305,7 +306,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let mut s = sim.snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let defender = spawn_unit(&mut w, ROME, i.missionary, ring[0], None);
+        let defender = spawn_unit(&mut w, ROME, UnitKind::Missionary, ring[0], None);
         w.edit_unit(defender, |u| {
             u.religion = Some(qin);
             u.eligible_to_heal = true;
@@ -316,7 +317,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
             .copied()
             .find(|&plot| w.state().board().geometry().distance(plot, ring[0]) == 1)
             .unwrap();
-        let attacker = spawn_unit(&mut w, CHINA, i.apostle, approach, None);
+        let attacker = spawn_unit(&mut w, CHINA, UnitKind::Apostle, approach, None);
         w.edit_unit(attacker, |u| {
             u.religion = Some(roman);
             u.attacks_remaining = 1;
@@ -349,7 +350,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let f = combat::forecast_attack(crate::World::from_parts(r, s, sim.runtime()), plan);
         assert_eq!(
             f.defender_strength,
-            i32::from(r.unit(i.missionary).religious_strength)
+            i32::from(r.unit(UnitKind::Missionary).religious_strength)
                 + 15
                 - 10 // 99 damage rounds to a ten-point penalty.
                 + faith
@@ -369,7 +370,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
 
 #[test]
 fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_plot() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring, _, qin) = campaign(5);
     let home = capital(&s, CHINA);
     let plot = s.cities().get(city).unwrap().plot;
@@ -395,7 +396,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     assert!(sim.state().congress().last_holy_majorities.is_empty());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    let settler = spawn_unit(&mut w, ROME, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -420,7 +421,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
 
 #[test]
 fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (s, city, ring, _, qin) = campaign(5);
     let mut sim = grants::assault(s, city, ring[2], ROME);
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
@@ -444,7 +445,7 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let warrior = spawn_unit(&mut w, ROME, i.warrior, from, None);
+    let warrior = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
     let mut sim = ready(s);
     replay(&mut sim, attack(warrior, plot));
     if sim.state().pending_capture().is_some() {
@@ -461,7 +462,7 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
     assert_eq!(s.religions().get(qin).unwrap().founder, CHINA);
     assert_eq!(s.religions().get(qin).unwrap().holy_city, city);
     assert_eq!(
-        economy::religious_purchase(r, s, ROME, city, i.apostle)
+        economy::religious_purchase(r, s, ROME, city, UnitKind::Apostle)
             .unwrap()
             .religion,
         qin

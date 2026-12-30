@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, UnitKind};
 use c6_rules::{CompetitionKind as Kind, GreatPersonClass as Class, Leader};
 use c6_sim::CityOrder;
 use c6_sim::state::{
@@ -53,7 +54,7 @@ fn ballot(kind: Kind, support: bool, votes: u16) -> Command {
 fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        spawn(w, B, stock_rules().1.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(30);
         w.set_world_era(Era::Modern);
         for id in [A, B] {
@@ -241,7 +242,7 @@ fn points_are_whole_positive_changes_by_class_and_never_spending_or_nonmember_aw
 fn scores(kind: Kind, score_a: i32, score_b: i32) -> Simulator {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        spawn(w, B, stock_rules().1.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(59);
         w.set_world_era(Era::Future);
         w.edit_congress(|c| {
@@ -306,7 +307,7 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
 fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        spawn(w, B, stock_rules().1.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(30);
         w.set_world_era(Era::Information);
         w.edit_congress(|c| {
@@ -399,11 +400,11 @@ fn nobel_prizes_recruit_from_the_timeline_and_apply_era_filtered_boosts() {
 
 #[test]
 fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
-        spawn(w, B, ids.settler, 15);
-        for (kind, x) in [(ids.spaceport, 3), (ids.campus, 1)] {
+        spawn(w, B, UnitKind::Settler, 15);
+        for (kind, x) in [(DistrictKind::Spaceport, 3), (DistrictKind::Campus, 1)] {
             economy::complete_item(
                 w,
                 city,
@@ -465,7 +466,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
 fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transfers() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        spawn(w, B, stock_rules().1.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(30);
         w.set_world_era(Era::Industrial);
         w.edit_congress(|c| {
@@ -505,52 +506,52 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
 
 #[test]
 fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let sim = scores(Kind::NobelPhysics, 1, 0);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
-    w.set_resource(plot(3), ids.iron);
-    w.set_improvement(plot(3), ids.mine);
+    w.set_resource(plot(3), ResourceKind::Iron);
+    w.set_improvement(plot(3), c6_core::ImprovementKind::Mine);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.resource(ids.iron).reveal_tech.unwrap());
+        .insert_tech(r.resource(ResourceKind::Iron).reveal_tech.unwrap());
     let measure = |w: &mut WorldMut<'_>| {
         let before = w
             .state()
             .players()
             .get(A)
             .unwrap()
-            .strategic_amount(ids.iron);
+            .strategic_amount(ResourceKind::Iron);
         economy::collect_strategic_resources(w, A);
         w.state()
             .players()
             .get(A)
             .unwrap()
-            .strategic_amount(ids.iron)
+            .strategic_amount(ResourceKind::Iron)
             - before
     };
     let base = measure(&mut w);
     assert!(base > 0);
-    w.add_city_building(home, ids.university);
-    w.add_city_building(home, ids.research_lab);
+    w.add_city_building(home, BuildingKind::University);
+    w.add_city_building(home, BuildingKind::ResearchLab);
     assert_eq!(measure(&mut w), base + 2);
-    w.pillage_building(home, ids.research_lab);
+    w.pillage_building(home, BuildingKind::ResearchLab);
     assert_eq!(measure(&mut w), base + 1);
 }
 
 #[test]
 fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
-        spawn(w, B, ids.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         economy::complete_item(
             w,
             city,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(3),
             },
         );
@@ -592,9 +593,9 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
 fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         found(w, A, 2);
-        spawn(w, B, stock_rules().1.settler, 15);
+        spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(35);
-        let settler = spawn(w, C, stock_rules().1.settler, 21);
+        let settler = spawn(w, C, UnitKind::Settler, 21);
         w.remove_unit(settler);
         w.edit_congress(|c| {
             c.next_session = 60;

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{Channel, GameSpeed, MilitaryFormation, TargetKind};
 use c6_sim::state::PlayerKind::{CityState, FreeCities, Major};
 use c6_sim::{
@@ -11,7 +12,7 @@ fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
     let mut ctx = EvalContext::for_city(owner, id);
     ctx.unit.target = Some(kind);
     modifiers::sum_i32(
-        stock_rules().0,
+        stock_rules(),
         w.state(),
         TargetKind::City,
         Channel::UnitProductionPercent,
@@ -21,43 +22,42 @@ fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
 
 #[test]
 fn military_gate_rechecks_current_combat_headcount_and_city_owner() {
-    let (_, i) = stock_rules();
     scenario(&[CityState, Major, FreeCities], |w| {
         let home = found(w, A, 3);
         let foreign = found(w, B, 16);
         let free = found(w, C, 21);
-        let first = spawn(w, A, i.warrior, 3);
+        let first = spawn(w, A, UnitKind::Warrior, 3);
         w.edit_unit(first, |u| u.formation = MilitaryFormation::Army);
         for x in 4..12 {
-            spawn(w, A, i.warrior, x);
+            spawn(w, A, UnitKind::Warrior, x);
         }
-        spawn(w, A, i.builder, 3);
-        spawn(w, A, i.battering_ram, 3);
-        assert_eq!(unit_bonus(w, home, i.warrior), 200);
-        assert_eq!(unit_bonus(w, home, i.battering_ram), 200);
-        assert_eq!(unit_bonus(w, home, i.trader), 0);
-        assert_eq!(unit_bonus(w, foreign, i.builder), 0);
-        assert_eq!(unit_bonus(w, free, i.warrior), 0);
+        spawn(w, A, UnitKind::Builder, 3);
+        spawn(w, A, UnitKind::BatteringRam, 3);
+        assert_eq!(unit_bonus(w, home, UnitKind::Warrior), 200);
+        assert_eq!(unit_bonus(w, home, UnitKind::BatteringRam), 200);
+        assert_eq!(unit_bonus(w, home, UnitKind::Trader), 0);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Builder), 0);
+        assert_eq!(unit_bonus(w, free, UnitKind::Warrior), 0);
         w.transfer_city(foreign, A);
-        assert_eq!(unit_bonus(w, foreign, i.warrior), 200);
-        assert_eq!(unit_bonus(w, foreign, i.builder), 200);
-        let tenth = spawn(w, A, i.archer, 13);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Warrior), 200);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Builder), 200);
+        let tenth = spawn(w, A, UnitKind::Archer, 13);
         for id in [home, foreign] {
-            assert_eq!(unit_bonus(w, id, i.warrior), 0);
-            assert_eq!(unit_bonus(w, id, i.battering_ram), 0);
-            assert_eq!(unit_bonus(w, id, i.builder), 200);
+            assert_eq!(unit_bonus(w, id, UnitKind::Warrior), 0);
+            assert_eq!(unit_bonus(w, id, UnitKind::BatteringRam), 0);
+            assert_eq!(unit_bonus(w, id, UnitKind::Builder), 200);
         }
         w.remove_unit(tenth);
-        assert_eq!(unit_bonus(w, foreign, i.warrior), 200);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Warrior), 200);
         w.transfer_city(foreign, C);
-        assert_eq!(unit_bonus(w, foreign, i.builder), 0);
-        assert_eq!(unit_bonus(w, foreign, i.warrior), 0);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Builder), 0);
+        assert_eq!(unit_bonus(w, foreign, UnitKind::Warrior), 0);
     });
 }
 
 #[test]
 fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_purchases() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
@@ -80,7 +80,7 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         );
         city
     });
-    let builder = Train(i.builder);
+    let builder = Train(UnitKind::Builder);
     {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.gold_purchase_cost(city, builder), Some(20000));
@@ -90,24 +90,27 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         let rate = i64::from(forecast.yields().production) * 64 / 25;
         for (item, multiplier) in [
             (builder, 3),
-            (Train(i.warrior), 3),
-            (Train(i.battering_ram), 3),
-            (Train(i.trader), 1),
-            (Building(i.ancient_walls), 3),
-            (Building(i.medieval_walls), 3),
-            (Building(i.renaissance_walls), 3),
-            (ProductionItem::RepairBuilding(i.ancient_walls), 3),
-            (Building(i.monument), 1),
+            (Train(UnitKind::Warrior), 3),
+            (Train(UnitKind::BatteringRam), 3),
+            (Train(UnitKind::Trader), 1),
+            (Building(BuildingKind::AncientWalls), 3),
+            (Building(BuildingKind::MedievalWalls), 3),
+            (Building(BuildingKind::RenaissanceWalls), 3),
+            (
+                ProductionItem::RepairBuilding(BuildingKind::AncientWalls),
+                3,
+            ),
+            (Building(BuildingKind::Monument), 1),
             (
                 District {
-                    kind: i.harbor,
+                    kind: DistrictKind::Harbor,
                     plot: plot(2),
                 },
                 6,
             ),
             (
                 District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot: plot(4),
                 },
                 1,
@@ -128,7 +131,6 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
 
 #[test]
 fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transferred_unit() {
-    let (_, i) = stock_rules();
     for (speed, price) in [
         (GameSpeed::Online, 500),
         (GameSpeed::Quick, 1000),
@@ -141,18 +143,18 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
                 found(w, owner, x);
                 let mut p = w.player_mut(owner).unwrap();
                 p.set_gold(100000);
-                p.insert_tech(i.archery);
+                p.insert_tech(c6_core::TechKind::Archery);
             }
-            let unit = spawn(w, A, i.slinger, 3);
+            let unit = spawn(w, A, UnitKind::Slinger, 3);
             w.transfer_unit(unit, B);
             w.move_unit(unit, plot(12));
-            let cost = economy::actions::prepare_upgrade(stock_rules().0, w.state(), B, unit)
+            let cost = economy::actions::prepare_upgrade(stock_rules(), w.state(), B, unit)
                 .unwrap()
                 .gold_cost_hundredths;
             assert!(cost > price);
-            let free = spawn(w, C, i.slinger, 20);
+            let free = spawn(w, C, UnitKind::Slinger, 20);
             assert_eq!(
-                economy::actions::prepare_upgrade(stock_rules().0, w.state(), C, free)
+                economy::actions::prepare_upgrade(stock_rules(), w.state(), C, free)
                     .unwrap()
                     .gold_cost_hundredths,
                 cost
@@ -164,7 +166,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         });
         let command = Command::Unit(UnitOrder::UpgradeUnit { unit });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.base_upgrade_price(i.slinger), Some(price));
+        assert_eq!(view.base_upgrade_price(UnitKind::Slinger), Some(price));
         assert_eq!(view.upgrade_quote(unit), None);
         assert!(sim.validate(A, &command).is_err());
         let mut state = sim.snapshot();
@@ -178,7 +180,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
                 .upgrade_quote(unit),
-            Some((i.archer, price))
+            Some((UnitKind::Archer, price))
         );
         sim.execute(A, command).unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
@@ -188,14 +190,14 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
 #[test]
 fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
     use c6_rules::CityStateCategory::*;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let pairs = [
-        (Scientific, i.campus),
-        (Religious, i.holy_site),
-        (Trade, i.commercial_hub),
-        (Cultural, i.theater_square),
-        (Militaristic, i.encampment),
-        (Industrial, i.industrial_zone),
+        (Scientific, DistrictKind::Campus),
+        (Religious, DistrictKind::HolySite),
+        (Trade, DistrictKind::CommercialHub),
+        (Cultural, DistrictKind::TheaterSquare),
+        (Militaristic, DistrictKind::Encampment),
+        (Industrial, DistrictKind::IndustrialZone),
     ];
     for (category, favored) in pairs {
         let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
@@ -212,7 +214,11 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
                     .find(|s| s.category() == category)
                     .unwrap(),
             ));
-            for kind in pairs.map(|(_, k)| k).into_iter().chain([i.harbor]) {
+            for kind in pairs
+                .map(|(_, k)| k)
+                .into_iter()
+                .chain([DistrictKind::Harbor])
+            {
                 let def = r.district(kind);
                 if let Some(tech) = def.prereq_tech {
                     p.insert_tech(tech);
@@ -230,13 +236,21 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
         assert!(base > 0);
         // Preference affects the planner, never CanZone. Other standard
         // districts are legal when their own prerequisites and site permit.
-        for kind in pairs.map(|(_, k)| k).into_iter().chain([i.harbor]) {
+        for kind in pairs
+            .map(|(_, k)| k)
+            .into_iter()
+            .chain([DistrictKind::Harbor])
+        {
             let item = District {
                 kind,
-                plot: if kind == i.harbor { plot(2) } else { plot(5) },
+                plot: if kind == DistrictKind::Harbor {
+                    plot(2)
+                } else {
+                    plot(5)
+                },
             };
             let cost = v.production_cost(city, item).expect("legal district site");
-            let rate = if kind == favored || kind == i.harbor {
+            let rate = if kind == favored || kind == DistrictKind::Harbor {
                 6 * base
             } else {
                 base
@@ -249,7 +263,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             v.production_cost(
                 city,
                 District {
-                    kind: i.encampment,
+                    kind: DistrictKind::Encampment,
                     plot: plot(4)
                 }
             )
@@ -259,7 +273,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             v.production_cost(
                 city,
                 District {
-                    kind: i.harbor,
+                    kind: DistrictKind::Harbor,
                     plot: plot(4)
                 }
             )
@@ -280,7 +294,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             v.production_cost(
                 city,
                 District {
-                    kind: i.harbor,
+                    kind: DistrictKind::Harbor,
                     plot: plot(2)
                 }
             )
@@ -292,14 +306,18 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
 
 #[test]
 fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_uniques() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let replacement = r
         .districts
         .iter()
         .find(|d| d.unique && d.role == c6_rules::DistrictRole::HolySite)
         .unwrap()
         .kind;
-    for (kind, expected) in [(i.holy_site, 600), (replacement, 100), (i.campus, 100)] {
+    for (kind, expected) in [
+        (DistrictKind::HolySite, 600),
+        (replacement, 100),
+        (DistrictKind::Campus, 100),
+    ] {
         let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
             found(w, A, 3);
             let city = found(w, B, 12);
@@ -335,20 +353,20 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
 
 #[test]
 fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let wonder = c6_core::NaturalWonderKind::new(
         r.natural_wonders
             .iter()
             .position(|w| w.name == "Ik-Kil")
             .unwrap() as u16,
     );
-    for kind in [i.commercial_hub, i.harbor] {
+    for kind in [DistrictKind::CommercialHub, DistrictKind::Harbor] {
         let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
             let city = found(w, A, 3);
             found(w, B, 15);
             found(w, C, 20);
             w.set_natural_wonder(plot(5), wonder);
-            if kind == i.harbor {
+            if kind == DistrictKind::Harbor {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
             let mut p = w.player_mut(A).unwrap();

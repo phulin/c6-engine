@@ -1,11 +1,11 @@
 use super::*;
 use c6_core::{BuildingKind, DistrictId, DistrictKind};
+use c6_core::{GovernmentKind, PolicyKind};
 use c6_rules::{Leader, WorkKind};
 use c6_sim::state::works::{Slot, Work};
 
 fn district(key: &str) -> DistrictKind {
     stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.key == key)
@@ -15,7 +15,6 @@ fn district(key: &str) -> DistrictKind {
 
 fn building(key: &str) -> BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|d| d.key == key)
@@ -26,7 +25,7 @@ fn building(key: &str) -> BuildingKind {
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
     let mut p = w.player_mut(owner).unwrap();
     p.set_leader(Some(leader));
-    for &unlock in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
+    for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match unlock {
             c6_rules::Unlock::District(d, _) => {
                 p.unique_districts_mut().insert(d.index());
@@ -46,7 +45,7 @@ fn conquer(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId)
         setup(w, city);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, c6_core::UnitKind::Warrior, 7))
     });
     attack(&mut sim, attacker, 8);
     assert_eq!(sim.state().pending_capture().unwrap().city, city);
@@ -61,7 +60,7 @@ fn insert(
     plot: PlotId,
     completed: bool,
 ) -> DistrictId {
-    let defensible = stock_rules().0.district(kind).defensible;
+    let defensible = stock_rules().district(kind).defensible;
     w.insert_district(c6_sim::state::District {
         id: DistrictId::NONE,
         city,
@@ -114,16 +113,15 @@ fn conquest_floors_survivors_and_the_ottoman_override_only_changes_conquest() {
 
 #[test]
 fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
-    let ids = stock_rules().1;
     let gov = building("gov_tall");
     let (sim, city) = conquer(|w, id| {
-        insert(w, id, ids.holy_site, plot(9), false);
+        insert(w, id, DistrictKind::HolySite, plot(9), false);
         insert(w, id, district("government"), PlotId::new(2 * 24 + 8), true);
         w.add_city_building(id, gov);
         let mut p = w.player_mut(B).unwrap();
-        p.insert_government_legacy(ids.oligarchy);
-        p.set_government(ids.autocracy);
-        p.active_policies_mut().push(ids.oligarchic_legacy);
+        p.insert_government_legacy(GovernmentKind::Oligarchy);
+        p.set_government(GovernmentKind::Autocracy);
+        p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
         p.set_last_policy_change(Some(1));
     });
     let s = sim.state();
@@ -135,8 +133,11 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
     );
     assert!(!c.has_building(gov));
     let old = s.players().get(B).unwrap();
-    assert!(!old.government_legacies.contains(ids.oligarchy.index()));
-    assert!(!old.has_policy(ids.oligarchic_legacy));
+    assert!(
+        !old.government_legacies
+            .contains(GovernmentKind::Oligarchy.index())
+    );
+    assert!(!old.has_policy(PolicyKind::OligarchicLegacy));
     assert!(old.last_policy_change.is_none());
     assert_eq!(
         s.districts().iter().filter(|(_, d)| d.city == city).count(),
@@ -150,14 +151,16 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
 
 #[test]
 fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
-    let ids = stock_rules().1;
     let seowon = district("seowon");
-    for (leader, source, target) in [(A, ids.campus, seowon), (B, seowon, ids.campus)] {
+    for (leader, source, target) in [
+        (A, DistrictKind::Campus, seowon),
+        (B, seowon, DistrictKind::Campus),
+    ] {
         let (sim, city) = conquer(|w, id| {
             set_leader(w, leader, Leader::Seondeok);
             let site = insert(w, id, source, plot(9), true);
             w.edit_district(site, |d| d.pillaged = true);
-            w.add_city_building(id, ids.library);
+            w.add_city_building(id, BuildingKind::Library);
         });
         let state = sim.state();
         let id = state.board().district(plot(9)).unwrap();
@@ -178,7 +181,13 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
         // also gates outer defenses on a positive garrison capacity.
         assert_eq!((d.hp, d.max_hp, d.outer_hp, d.outer_max_hp), (0, 0, 0, 0));
         assert!(d.pillaged);
-        assert!(state.cities().get(city).unwrap().has_building(ids.library));
+        assert!(
+            state
+                .cities()
+                .get(city)
+                .unwrap()
+                .has_building(BuildingKind::Library)
+        );
         assert_eq!(
             economy::production_cost_hundredths(
                 sim.rules(),
@@ -193,7 +202,7 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
 
 #[test]
 fn encampment_and_ikanda_keep_garrison_damage_on_conversion() {
-    let encampment = stock_rules().1.encampment;
+    let encampment = DistrictKind::Encampment;
     let ikanda = district("ikanda");
     for (leader, source, target) in [(A, encampment, ikanda), (B, ikanda, encampment)] {
         let (sim, _) = conquer(|w, id| {
@@ -212,12 +221,11 @@ fn encampment_and_ikanda_keep_garrison_damage_on_conversion() {
 
 #[test]
 fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
-    let ids = stock_rules().1;
     let marae = building("marae");
     let (sim, city) = conquer(|w, id| {
         set_leader(w, A, Leader::Kupe);
-        insert(w, id, ids.theater_square, plot(9), true);
-        w.add_city_building(id, ids.amphitheater);
+        insert(w, id, DistrictKind::TheaterSquare, plot(9), true);
+        w.add_city_building(id, BuildingKind::Amphitheater);
         w.edit_works(id, |works| {
             works.push(Work {
                 relic: None,
@@ -227,7 +235,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
                 creator: UnitId::new(51),
                 slot: Slot {
                     city: id,
-                    venue: c6_sim::state::works::Venue::Building(ids.amphitheater),
+                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Amphitheater),
                     index: 1,
                 },
                 movable_on: 15,
@@ -237,7 +245,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert!(c.has_building(marae));
-    assert!(!c.has_building(ids.amphitheater));
+    assert!(!c.has_building(BuildingKind::Amphitheater));
     assert!(c.works.is_empty());
     let capital = s.players().get(A).unwrap().capital;
     let work = s.cities().get(capital).unwrap().works[0];
@@ -245,7 +253,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         work.slot,
         Slot {
             city: capital,
-            venue: c6_sim::state::works::Venue::Building(ids.palace),
+            venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
             index: 0
         }
     );
@@ -254,7 +262,6 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
 
 #[test]
 fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor() {
-    let ids = stock_rules().1;
     let (sim, city) = conquer(|w, id| {
         for (x, pop, occupied) in [(12, 9, true), (16, 5, false), (20, 5, false)] {
             let seat = found(w, B, x);
@@ -272,7 +279,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
                 creator: UnitId::new(42),
                 slot: Slot {
                     city: id,
-                    venue: c6_sim::state::works::Venue::Building(ids.palace),
+                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
                     index: 0,
                 },
                 movable_on: 8,
@@ -282,31 +289,30 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
     let s = sim.state();
     let former = s.cities().get(city).unwrap();
     assert!(former.works.is_empty());
-    assert!(!former.has_building(ids.palace));
+    assert!(!former.has_building(BuildingKind::Palace));
     let seat = s.players().get(B).unwrap().capital;
     let c = s.cities().get(seat).unwrap();
     assert_eq!(c.plot, plot(16));
-    assert!(c.has_building(ids.palace));
+    assert!(c.has_building(BuildingKind::Palace));
     assert!(c.works.is_empty());
     assert!(
         !former
             .venues
-            .contains(&c6_sim::state::works::Venue::Building(ids.palace))
+            .contains(&c6_sim::state::works::Venue::Building(BuildingKind::Palace))
     );
 }
 
 #[test]
 fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_unique_replacements() {
     use Leader::{Hammurabi, Joao, Saladin};
-    let i = stock_rules().1;
     let palgum = building("palgum");
     let school = building("navigation_school");
     let madrasa = building("madrasa");
     for (from, to, old, new) in [
-        (Hammurabi, Joao, palgum, i.water_mill),
-        (Joao, Hammurabi, i.water_mill, palgum),
-        (Joao, Hammurabi, school, i.university),
-        (Hammurabi, Joao, i.university, school),
+        (Hammurabi, Joao, palgum, BuildingKind::WaterMill),
+        (Joao, Hammurabi, BuildingKind::WaterMill, palgum),
+        (Joao, Hammurabi, school, BuildingKind::University),
+        (Hammurabi, Joao, BuildingKind::University, school),
         (Saladin, Joao, madrasa, school),
         (Joao, Saladin, school, madrasa),
     ] {
@@ -314,8 +320,8 @@ fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_uni
             set_leader(w, A, to);
             set_leader(w, B, from);
             w.set_river(plot(8), c6_core::Direction::East);
-            insert(w, id, i.campus, plot(9), true);
-            w.add_city_building(id, i.library);
+            insert(w, id, DistrictKind::Campus, plot(9), true);
+            w.add_city_building(id, BuildingKind::Library);
             w.add_city_building(id, old);
             w.edit_city(id, |c| {
                 c.building_eras.push((old, c6_rules::Era::Classical))
@@ -331,13 +337,12 @@ fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_uni
 
 #[test]
 fn district_slots_reuse_vacancies_and_skip_incomplete_sites_on_transfer() {
-    let i = stock_rules().1;
     let (sim, city) = conquer(|w, id| {
         let home = w.state().players().get(A).unwrap().capital;
-        let vacancy = insert(w, home, i.campus, plot(3), true);
-        insert(w, home, i.holy_site, plot(1), true);
+        let vacancy = insert(w, home, DistrictKind::Campus, plot(3), true);
+        insert(w, home, DistrictKind::HolySite, plot(1), true);
         w.remove_district(vacancy);
-        insert(w, id, i.holy_site, plot(9), false);
+        insert(w, id, DistrictKind::HolySite, plot(9), false);
         insert(w, id, district("aerodrome"), PlotId::new(2 * 24 + 8), true);
     });
     let s = sim.state();

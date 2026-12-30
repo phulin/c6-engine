@@ -1,12 +1,12 @@
 use super::*;
 use c6_ai::NpcDriver;
+use c6_core::{CivicKind, UnitKind};
 
 use c6_sim::state::{ProductionItem, ProductionOrder};
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
 
 fn activate(w: &mut WorldMut<'_>, capacity: u8) {
-    let i = stock_rules().1;
     w.set_active_player(C);
     w.set_met(A, C);
     w.set_met(B, C);
@@ -15,7 +15,7 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
             let p = plot(x);
             (
                 p,
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p),
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p),
             )
         })
         .collect();
@@ -26,9 +26,9 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
         }
     });
     let mut p = w.player_mut(C).unwrap();
-    p.set_current_tech(Some(i.rocketry));
-    p.insert_civic(i.c_foreign_trade);
-    p.set_current_civic(Some(i.c_early_empire));
+    p.set_current_tech(Some(c6_core::TechKind::Rocketry));
+    p.insert_civic(CivicKind::ForeignTrade);
+    p.set_current_civic(Some(CivicKind::EarlyEmpire));
     p.set_trade_capacity(capacity);
 }
 
@@ -51,8 +51,7 @@ fn edit(sim: &Simulator, elapsed: u32, update: impl FnOnce(&mut WorldMut<'_>)) -
 #[test]
 fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_cities() {
     use PlayerKind::*;
-    let ids = stock_rules().1;
-    let item = ProductionItem::Unit(ids.trader);
+    let item = ProductionItem::Unit(UnitKind::Trader);
     for kind in [Major, CityState, FreeCities] {
         let (sim, (one, two)) = scenario(&[Major, Major, kind], |w| {
             found(w, A, 1);
@@ -78,7 +77,7 @@ fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_citi
                 c.queue.insert(
                     0,
                     ProductionOrder {
-                        item: ProductionItem::Unit(ids.warrior),
+                        item: ProductionItem::Unit(UnitKind::Warrior),
                         cost: 4000,
                         progress: 0,
                         fraction: 0,
@@ -93,18 +92,17 @@ fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_citi
 
 #[test]
 fn restored_trader_revalidates_capacity_before_second_dispatch() {
-    let ids = stock_rules().1;
     let (mut sim, (a, b, east, west)) = scenario(MINOR, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let west = found(w, C, 9);
         let east = found(w, C, 15);
         activate(w, 2);
-        spawn(w, C, ids.warrior, 3);
-        spawn(w, C, ids.warrior, 20);
+        spawn(w, C, UnitKind::Warrior, 3);
+        spawn(w, C, UnitKind::Warrior, 20);
         (
-            spawn(w, C, ids.trader, 9),
-            spawn(w, C, ids.trader, 15),
+            spawn(w, C, UnitKind::Trader, 9),
+            spawn(w, C, UnitKind::Trader, 15),
             east,
             west,
         )
@@ -141,7 +139,6 @@ fn restored_trader_revalidates_capacity_before_second_dispatch() {
 }
 #[test]
 fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
-    let ids = stock_rules().1;
     let (sim, (city, scout, trader)) = scenario(MINOR, |w| {
         let city = found(w, A, 2);
         found(w, B, 21);
@@ -149,8 +146,8 @@ fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
         activate(w, 0);
         (
             city,
-            spawn(w, C, ids.warrior, 3),
-            spawn(w, C, ids.trader, 9),
+            spawn(w, C, UnitKind::Warrior, 3),
+            spawn(w, C, UnitKind::Trader, 9),
         )
     });
     let mut ai = NpcDriver::new();
@@ -197,7 +194,6 @@ fn counts(ai: &NpcDriver) -> (usize, usize) {
 }
 #[test]
 fn initial_sweep_checks_all_then_adds_two_and_clears_failed_paths_on_an_idle_pass() {
-    let ids = stock_rules().1;
     let (sim, ()) = scenario(MINOR, |w| {
         found(w, C, 2);
         for x in [6, 10, 14] {
@@ -207,14 +203,14 @@ fn initial_sweep_checks_all_then_adds_two_and_clears_failed_paths_on_an_idle_pas
             found(w, B, x);
         }
         activate(w, 0);
-        spawn(w, C, ids.warrior, 7);
+        spawn(w, C, UnitKind::Warrior, 7);
     });
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
     assert_eq!(counts(&ai), (1, 0));
     let all = edit(&sim, 1, |w| {
         for x in [10, 14, 18, 22] {
-            spawn(w, C, ids.warrior, x + 1);
+            spawn(w, C, UnitKind::Warrior, x + 1);
         }
     });
     let mut first = NpcDriver::new();
@@ -229,7 +225,6 @@ fn initial_sweep_checks_all_then_adds_two_and_clears_failed_paths_on_an_idle_pas
 
 #[test]
 fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its_quote() {
-    let i = stock_rules().1;
     let (sim, (origin, destination, trader)) = scenario(MINOR, |w| {
         let destination = found(w, A, 2);
         found(w, B, 21);
@@ -237,8 +232,8 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
         w.set_active_player(C);
         w.set_met(A, C);
         w.player_mut(C).unwrap().set_trade_capacity(1);
-        spawn(w, C, i.warrior, 3);
-        (origin, destination, spawn(w, C, i.trader, 13))
+        spawn(w, C, UnitKind::Warrior, 3);
+        (origin, destination, spawn(w, C, UnitKind::Trader, 13))
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.is_visible(plot(2)));
@@ -267,7 +262,7 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
     });
     assert_eq!(quote(&known), quote(&changed));
     let observed = edit(&changed, 0, |w| {
-        spawn(w, C, i.warrior, 7);
+        spawn(w, C, UnitKind::Warrior, 7);
     });
     let view = PlayerView::from_simulator(&observed, C).unwrap();
     assert!(view.is_visible(plot(8)));
@@ -282,8 +277,8 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
         found(w, B, 21);
         found(w, C, 8);
         activate(w, 1);
-        spawn(w, C, stock_rules().1.warrior, 3);
-        (spawn(w, C, stock_rules().1.trader, 8), city)
+        spawn(w, C, UnitKind::Warrior, 3);
+        (spawn(w, C, UnitKind::Trader, 8), city)
     });
     let restricted = edit(&sim, 0, |w| {
         w.edit_congress(|c| {
@@ -304,7 +299,6 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
 
 #[test]
 fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
-    let ids = stock_rules().1;
     let (mut sim, (origin, dest, t)) = scenario(MINOR, |w| {
         for i in 0..192 {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
@@ -313,13 +307,13 @@ fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
             w.set_terrain(plot(x), Terrain::Grassland, false);
         }
         for x in [6, 11] {
-            w.set_improvement(plot(x), ids.mountain_tunnel);
+            w.set_improvement(plot(x), c6_core::ImprovementKind::MountainTunnel);
         }
         let dest = found(w, A, 16);
         found(w, B, 22);
         let origin = found(w, C, 2);
-        spawn(w, C, ids.warrior, 15);
-        let t = spawn(w, C, ids.trader, 2);
+        spawn(w, C, UnitKind::Warrior, 15);
+        let t = spawn(w, C, UnitKind::Trader, 2);
         activate(w, 1);
         (origin, dest, t)
     });
@@ -357,17 +351,16 @@ fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
 
 #[test]
 fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
-    let ids = stock_rules().1;
     let (sim, (origin, dest)) = scenario(MINOR, |w| {
         let dest = found(w, A, 8);
         found(w, B, 22);
         let origin = found(w, C, 2);
-        spawn(w, C, ids.warrior, 9);
+        spawn(w, C, UnitKind::Warrior, 9);
         for x in 3..=8 {
             let p = plot(x + 24);
             w.set_route(p, c6_core::RouteTier::Railroad);
             w.set_route_pillaged(p, x != 3);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         activate(w, 1);
@@ -390,15 +383,14 @@ fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
 
 #[test]
 fn equal_foreign_offers_follow_observation_order_not_city_creation() {
-    let ids = stock_rules().1;
     let (sim, (first, trader)) = scenario(MINOR, |w| {
         found(w, A, 21);
         let first = found(w, B, 3);
         found(w, C, 12);
         activate(w, 1);
-        spawn(w, C, ids.warrior, 20);
-        spawn(w, C, ids.warrior, 4);
-        (first, spawn(w, C, ids.trader, 12))
+        spawn(w, C, UnitKind::Warrior, 20);
+        spawn(w, C, UnitKind::Warrior, 4);
+        (first, spawn(w, C, UnitKind::Trader, 12))
     });
     assert_eq!(
         choose(&sim, &mut NpcDriver::new()),
@@ -411,7 +403,6 @@ fn equal_foreign_offers_follow_observation_order_not_city_creation() {
 
 #[test]
 fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
-    let ids = stock_rules().1;
     let (sim, (target, origin, trader)) = scenario(MINOR, |w| {
         // The rightmost city has the earliest ID, but is the third new
         // destination when all three are revealed together.
@@ -424,17 +415,17 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
             c.trading_posts.insert(C.index());
         });
         activate(w, 0);
-        spawn(w, C, ids.warrior, 6);
-        (target, origin, spawn(w, C, ids.trader, 12))
+        spawn(w, C, UnitKind::Warrior, 6);
+        (target, origin, spawn(w, C, UnitKind::Trader, 12))
     });
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
     assert_eq!(counts(&ai), (1, 0));
     let mut scout = UnitId::NONE;
     let visible = edit(&sim, 1, |w| {
-        spawn(w, C, ids.warrior, 3);
-        spawn(w, C, ids.warrior, 16);
-        scout = spawn(w, C, ids.warrior, 22);
+        spawn(w, C, UnitKind::Warrior, 3);
+        spawn(w, C, UnitKind::Warrior, 16);
+        scout = spawn(w, C, UnitKind::Warrior, 22);
     });
     let _ = choose(&visible, &mut ai);
     assert_eq!(counts(&ai), (3, 0));
@@ -467,7 +458,6 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
 #[test]
 fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh() {
     use c6_core::RouteTier;
-    let ids = stock_rules().1;
     let (sim, (origin, home, foreign, trader)) = scenario(MINOR, |w| {
         let foreign = found(w, A, 2);
         let origin = found(w, C, 9);
@@ -477,8 +467,8 @@ fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh(
         }
         w.remember_itinerary(origin, home, (9..=21).map(plot).collect());
         activate(w, 0);
-        spawn(w, C, ids.warrior, 3);
-        (origin, home, foreign, spawn(w, C, ids.trader, 9))
+        spawn(w, C, UnitKind::Warrior, 3);
+        (origin, home, foreign, spawn(w, C, UnitKind::Trader, 9))
     });
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
@@ -514,17 +504,16 @@ fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh(
 
 #[test]
 fn replacement_trader_in_the_first_slot_dispatches_before_an_older_recruit() {
-    let ids = stock_rules().1;
     let (sim, (first, second, dest)) = scenario(MINOR, |w| {
         let dest = found(w, A, 2);
         found(w, B, 21);
         found(w, C, 9);
         activate(w, 1);
-        spawn(w, C, ids.warrior, 3);
-        let retired = spawn(w, C, ids.trader, 9);
-        let second = spawn(w, C, ids.trader, 9);
+        spawn(w, C, UnitKind::Warrior, 3);
+        let retired = spawn(w, C, UnitKind::Trader, 9);
+        let second = spawn(w, C, UnitKind::Trader, 9);
         w.remove_unit(retired);
-        (spawn(w, C, ids.trader, 9), second, dest)
+        (spawn(w, C, UnitKind::Trader, 9), second, dest)
     });
     assert!(second < first);
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -539,14 +528,16 @@ fn replacement_trader_in_the_first_slot_dispatches_before_an_older_recruit() {
 
 #[test]
 fn trader_recruits_are_fixed_across_replacement_and_recheck_next_turn() {
-    let ids = stock_rules().1;
     let (mut sim, (first, later)) = scenario(MINOR, |w| {
         found(w, A, 2);
         found(w, B, 21);
         found(w, C, 9);
         found(w, C, 15);
         activate(w, 2);
-        (spawn(w, C, ids.trader, 9), spawn(w, C, ids.trader, 15))
+        (
+            spawn(w, C, UnitKind::Trader, 9),
+            spawn(w, C, UnitKind::Trader, 15),
+        )
     });
     let mut ai = NpcDriver::new();
     let start = choose(&sim, &mut ai);
@@ -557,7 +548,7 @@ fn trader_recruits_are_fixed_across_replacement_and_recheck_next_turn() {
     let mut replacement = UnitId::NONE;
     let changed = edit(&sim, 0, |w| {
         w.remove_unit(later);
-        replacement = spawn(w, C, ids.trader, 15);
+        replacement = spawn(w, C, UnitKind::Trader, 15);
     });
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
@@ -576,15 +567,14 @@ fn trader_recruits_are_fixed_across_replacement_and_recheck_next_turn() {
 
 #[test]
 fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital() {
-    let ids = stock_rules().1;
     let (sim, (lost, home, target, trader)) = scenario(MINOR, |w| {
         found(w, A, 1);
         let target = found(w, B, 21);
         let lost = found(w, C, 8);
         let home = found(w, C, 14);
         activate(w, 1);
-        spawn(w, C, ids.warrior, 20);
-        let trader = spawn(w, C, ids.trader, 8);
+        spawn(w, C, UnitKind::Warrior, 20);
+        let trader = spawn(w, C, UnitKind::Trader, 8);
         w.add_trade_route(c6_sim::state::TradeRoute {
             owner: C,
             origin: lost,
@@ -629,14 +619,17 @@ fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital(
 
 #[test]
 fn off_center_idle_recruit_uses_the_city_it_reaches_before_dispatch() {
-    let i = stock_rules().1;
     let (mut sim, (first, later, west)) = scenario(MINOR, |w| {
         found(w, A, 2);
         found(w, B, 21);
         let west = found(w, C, 9);
         found(w, C, 15);
         activate(w, 2);
-        (spawn(w, C, i.trader, 9), spawn(w, C, i.trader, 14), west)
+        (
+            spawn(w, C, UnitKind::Trader, 9),
+            spawn(w, C, UnitKind::Trader, 14),
+            west,
+        )
     });
     let mut ai = NpcDriver::new();
     let start = choose(&sim, &mut ai);

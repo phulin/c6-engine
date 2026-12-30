@@ -21,7 +21,7 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
         |w, [from, mid, to]| {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(stock_rules().1.c_nationalism);
+                .insert_civic(c6_core::CivicKind::Nationalism);
             let primary = spawn_at(w, A, kind("warrior_monk"), mid);
             let defender = spawn_at(w, B, kind("warrior"), from);
             let start = w
@@ -102,7 +102,7 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
 
 #[test]
 fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (unit, target)) = duel(|w, [from, _, to]| {
         let unit = spawn_at(w, A, kind("giant_death_robot"), from);
         spawn_at(w, B, kind("giant_death_robot"), to);
@@ -151,7 +151,7 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
 #[test]
 fn training_abilities_filter_the_chassis_independently_of_combat_and_promotion_class() {
     use Training::*;
-    let r = stock_rules().0;
+    let r = stock_rules();
     for (key, eligible) in [
         ("barbarian_horse_archer", [false, false, false, true, true]),
         ("ranger", [true, false, true, true, true]),

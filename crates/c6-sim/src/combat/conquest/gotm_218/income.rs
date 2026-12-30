@@ -4,6 +4,7 @@ use crate::{
     engine,
     progression::{self, culture, great_people as gp},
 };
+use c6_core::{BuildingKind, DistrictKind};
 use c6_rules::{CityState, Era, GreatPersonClass::Prophet};
 
 const SITES: [(u32, u32); 9] = [
@@ -53,7 +54,7 @@ fn gotm_218_earned_points_and_captured_wonder_sources() {
 
 #[test]
 fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -62,7 +63,6 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     w.set_turn(147);
     for (center, plot) in SITES {
         let id = lifecycle::apply_found_city(
-            i,
             &mut w,
             actor,
             UnitId::NONE,
@@ -74,13 +74,13 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
             .districts()
             .get(w.state().cities().get(id).unwrap().districts[0])
             .unwrap();
-        d.kind = i.holy_site;
+        d.kind = DistrictKind::HolySite;
         d.plot = PlotId::new(plot);
         w.claim_plot_for_city(id, d.plot);
         w.insert_district(d);
-        w.add_city_building(id, i.shrine);
+        w.add_city_building(id, BuildingKind::Shrine);
         if matches!(center, 1859 | 1442 | 1105) {
-            w.add_city_building(id, i.temple);
+            w.add_city_building(id, BuildingKind::Temple);
         }
     }
     // Model the nine saved flat points with Bologna. The previous earnings
@@ -94,7 +94,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(minor)
         .unwrap()
@@ -116,7 +116,6 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     let predict = |s: &GameState| {
         economy::power::forecast(
             crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-            i,
             actor,
             None,
         )
@@ -137,7 +136,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     assert_eq!(prophet.balance_precise, 185_686 * 25);
     assert_eq!(prophet.earned_precise, 30 * 6400);
     assert_eq!(prophet.patronage, None);
-    gp::settle_great_people(i, &mut w, actor);
+    gp::settle_great_people(&mut w, actor);
     let live = w.state().players().get(actor).unwrap();
     assert_eq!(
         i64::from(live.gp_points[Prophet as usize]) * 64
@@ -171,23 +170,22 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
 // Use an isolated branch of the controlled Caravel capture. Research
 // progress only ensures the turn completes the recorded technology.
 pub(super) fn pyramids(s: &GameState) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let plot = PlotId::new(3048);
-    let city = s.wonder_city(i.pyramids).unwrap();
+    let city = s.wonder_city(c6_core::WonderKind::Pyramids).unwrap();
     let mut state = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(147);
     let mut p = w.player_mut(actor).unwrap();
     p.set_era(Era::Modern);
-    p.set_current_tech(Some(i.computers));
+    p.set_current_tech(Some(c6_core::TechKind::Computers));
     p.set_science_overflow(199200);
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     assert_eq!(rate(w.state()), 7);
     let mut live = w.state().clone();
     let preview = engine::opening_income(
-        i,
         &mut w,
         actor,
         &mut vec![],
@@ -207,7 +205,6 @@ pub(super) fn pyramids(s: &GameState) {
     let mut live_log = crate::SimRuntime::setup();
     let mut w = live.world_mut(&mut live_log);
     engine::opening_income(
-        i,
         &mut w,
         actor,
         &mut vec![],
@@ -235,7 +232,7 @@ pub(super) fn pyramids(s: &GameState) {
 #[test]
 fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     use crate::state::espionage::{Assignment, Mission, Spy, Station};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -245,14 +242,7 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     w.set_active_player(owner);
     w.set_met(owner, other);
     let [home, post] = [(owner, 3733), (other, 2543)].map(|(who, plot)| {
-        lifecycle::apply_found_city(
-            ids,
-            &mut w,
-            who,
-            UnitId::NONE,
-            PlotId::new(plot),
-            String::new(),
-        )
+        lifecycle::apply_found_city(&mut w, who, UnitId::NONE, PlotId::new(plot), String::new())
     });
     let plot = w.state().cities().get(post).unwrap().plot;
     let journey = |city, owner, completes| {
@@ -272,7 +262,6 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     let predict = |s: &GameState| {
         economy::power::forecast(
             crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-            ids,
             owner,
             None,
         )
@@ -324,7 +313,7 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
 fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing() {
     use crate::state::{ProductionItem, ProductionOrder, great_people::Offer};
     use c6_rules::GreatPersonClass::Scientist;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -332,7 +321,6 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     w.set_active_player(actor);
     w.set_turn(147);
     let city = lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,
@@ -345,11 +333,11 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot,
         },
     );
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     let person = c6_rules::great_people::individuals()
         .find(|(_, d)| d.key == "dmitri_mendeleev")
         .unwrap()
@@ -389,7 +377,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     );
     let rt = SimRuntime::rebuild(w.state());
     let predict = |s: &GameState| {
-        economy::power::forecast(crate::World::from_parts(r, s, &rt), i, actor, None).unwrap()
+        economy::power::forecast(crate::World::from_parts(r, s, &rt), actor, None).unwrap()
     };
     // Campus, Library and a zero-progress project grant 2 + 10.
     w.change_person_points_precise(actor, Scientist, (107_280 - 12 * 256) * 25);
@@ -407,7 +395,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     let mut live = before.clone();
     let mut live_log = crate::SimRuntime::setup();
     let mut write = live.world_mut(&mut live_log);
-    gp::settle_great_people(i, &mut write, actor);
+    gp::settle_great_people(&mut write, actor);
     economy::settle_city_activation(&mut write, city);
     let choice = gp::choices(r, &live, actor)
         .find(|c| c.person == person)
@@ -433,7 +421,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
 fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     use crate::espionage::{self, Order};
     use crate::state::espionage::{Mission, Spy, Station};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -441,14 +429,8 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     w.set_turn(141);
     w.set_active_player(owner);
     w.set_met(owner, host);
-    let post = lifecycle::apply_found_city(
-        ids,
-        &mut w,
-        host,
-        UnitId::NONE,
-        PlotId::new(2543),
-        String::new(),
-    );
+    let post =
+        lifecycle::apply_found_city(&mut w, host, UnitId::NONE, PlotId::new(2543), String::new());
     w.edit_spies(owner, |agents| {
         agents.push(Some(Spy {
             station: Some(Station {
@@ -465,7 +447,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         mission: Mission::ListeningPost,
     };
     espionage::validate(r, w.state(), owner, listen).unwrap();
-    espionage::apply(ids, &mut w, owner, listen, &mut vec![]);
+    espionage::apply(&mut w, owner, listen, &mut vec![]);
     let job = agent(w.state()).station.unwrap().assignment.unwrap();
     assert_eq!(job.completes, 149);
     // The queue records turn 141 and the submission records dominance.
@@ -477,7 +459,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         .insert(host.index());
     for turn in 147..149 {
         w.set_turn(turn);
-        espionage::settle(ids, &mut w, owner, &mut vec![]);
+        espionage::settle(&mut w, owner, &mut vec![]);
         let spy = agent(w.state());
         assert!(!spy.moves_spent);
         assert_eq!(spy.station.unwrap().assignment, Some(job));
@@ -488,7 +470,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     }
     // Project completion and the cost of a fresh order under dominance.
     w.set_turn(149);
-    espionage::settle(ids, &mut w, owner, &mut vec![]);
+    espionage::settle(&mut w, owner, &mut vec![]);
     let spy = agent(w.state());
     assert!(!spy.moves_spent && spy.station.unwrap().assignment.is_none());
     let history = w.state().players().get(owner).unwrap().espionage.missions();
@@ -498,7 +480,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         (149, 1, PlotId::new(2543))
     );
     espionage::validate(r, w.state(), owner, listen).unwrap();
-    espionage::apply(ids, &mut w, owner, listen, &mut vec![]);
+    espionage::apply(&mut w, owner, listen, &mut vec![]);
     assert_eq!(
         agent(w.state())
             .station

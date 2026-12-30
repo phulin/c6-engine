@@ -1,4 +1,5 @@
 //! Consume one recording on a single Simulator. Never resynchronize from a later frame.
+use c6_core::BuildingKind;
 #[path = "windows_game/deals.rs"]
 mod deals;
 #[path = "windows_game/governors.rs"]
@@ -1258,7 +1259,7 @@ impl Game {
                 let civic = self.civic(&a["key"])?;
                 // XP2 reports progress on Mysticism immediately after founding
                 // a pantheon. Check the inspiration without changing research.
-                if pantheon == Some(actor) && civic == self.sim.stock_ids().c_mysticism {
+                if pantheon == Some(actor) && civic == c6_core::CivicKind::Mysticism {
                     if !self
                         .sim
                         .state()
@@ -1436,7 +1437,7 @@ impl Game {
                     // Windows can request Ancient Walls even before Free Cities
                     // know Masonry (Standard 43, 219237 and 597755). Require a
                     // simulator rejection and immediate replacement for this city.
-                    if item == ProductionItem::Building(self.sim.stock_ids().ancient_walls)
+                    if item == ProductionItem::Building(BuildingKind::AncientWalls)
                         && self.sim.state().players().get(actor).unwrap().kind
                             == c6_sim::state::PlayerKind::FreeCities
                         && next.is_some_and(|n| {
@@ -2372,7 +2373,7 @@ fn only_identical_training_pairs_bind_in_report_order() {
         .find(|(_, u)| u.owner == actor)
         .unwrap()
         .1;
-    horse.kind = sim.stock_ids().horseman;
+    horse.kind = c6_core::UnitKind::Horseman;
     horse.plot = PlotId::new(3);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2435,12 +2436,12 @@ fn destroy_command_distinguishes_keeping_and_razing_a_capture() {
 
 #[test]
 fn city_wall_requests_resolve_to_their_construction_tiers() {
-    let (rules, ids) = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    let rules = c6_rules::catalog::build_stock_rules_with_content(Default::default());
     for (key, expected) in [
-        ("WALLS", ids.ancient_walls),
-        ("CASTLE", ids.medieval_walls),
-        ("STAR_FORT", ids.renaissance_walls),
-        ("MONUMENT", ids.monument),
+        ("WALLS", BuildingKind::AncientWalls),
+        ("CASTLE", BuildingKind::MedievalWalls),
+        ("STAR_FORT", BuildingKind::RenaissanceWalls),
+        ("MONUMENT", BuildingKind::Monument),
     ] {
         assert_eq!(building_kind(&rules, key), Some(expected));
     }
@@ -2571,7 +2572,7 @@ fn replacement_after_a_swap_uses_the_chariots_current_allowance() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap();
     for (feature, remaining, queued) in [
         (Feature::Woods, 2, false),
@@ -2584,7 +2585,7 @@ fn replacement_after_a_swap_uses_the_chariots_current_allowance() {
         w.set_terrain(u.plot, Terrain::Grassland, false);
         w.set_feature(u.plot, feature);
         w.edit_unit(unit, |u| {
-            u.kind = sim.stock_ids().heavy_chariot;
+            u.kind = c6_core::UnitKind::HeavyChariot;
             u.has_moved = true;
             u.movement_start = MovementPoints::from_whole(3);
             u.movement = MovementPoints::from_whole(remaining);
@@ -2608,7 +2609,7 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
     let (id, u) = state
         .units()
         .iter()
-        .find(|(_, u)| u.owner == seat(0) && u.kind == sim.stock_ids().warrior)
+        .find(|(_, u)| u.owner == seat(0) && u.kind == c6_core::UnitKind::Warrior)
         .unwrap();
     let g = state.board().geometry();
     let c = g.coord(u.plot);
@@ -2654,12 +2655,11 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
 fn missionary_on_open_ground(moves: u32) -> (c6_sim::state::GameState, UnitId) {
     use c6_core::MovementPoints;
     let mut sim = Simulator::new_stock(Default::default());
-    let ids = sim.stock_ids();
     let settler = sim
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.settler)
+        .find(|(_, u)| u.owner == seat(0) && u.kind == c6_core::UnitKind::Settler)
         .unwrap()
         .0;
     sim.execute(
@@ -2675,7 +2675,7 @@ fn missionary_on_open_ground(moves: u32) -> (c6_sim::state::GameState, UnitId) {
     let (id, _) = state
         .units()
         .iter()
-        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+        .find(|(_, u)| u.owner == seat(0) && u.kind == c6_core::UnitKind::Warrior)
         .unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2683,15 +2683,15 @@ fn missionary_on_open_ground(moves: u32) -> (c6_sim::state::GameState, UnitId) {
         id: c6_core::ReligionId::NONE,
         founder: seat(0),
         holy_city: home,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: c6_core::BeliefId::Tithe,
+        follower_belief: c6_core::BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
     w.move_unit(id, PlotId::new(3));
     w.edit_unit(id, |u| {
         u.religion = Some(religion);
-        u.kind = ids.missionary;
+        u.kind = c6_core::UnitKind::Missionary;
         u.movement_start = MovementPoints::from_whole(6);
         u.movement = MovementPoints::from_whole(moves);
         u.has_moved = moves < 6;
@@ -2704,12 +2704,11 @@ fn missionary_on_open_ground(moves: u32) -> (c6_sim::state::GameState, UnitId) {
 fn condemn_heretic_removes_the_missionary_and_preserves_the_archers_activity() {
     use serde_json::json;
     let (mut state, missionary) = missionary_on_open_ground(4);
-    let ids = c6_rules::stock_rules().1;
     let actor = seat(1);
     let archer = state
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap()
         .0;
     let mut context = c6_sim::SimRuntime::setup();
@@ -2720,7 +2719,7 @@ fn condemn_heretic_removes_the_missionary_and_preserves_the_archers_activity() {
     w.player_mut(actor).unwrap().set_human_difficulty(None);
     w.move_unit(archer, PlotId::new(3));
     w.edit_unit(archer, |u| {
-        u.kind = ids.archer;
+        u.kind = c6_core::UnitKind::Archer;
         u.standing_order = c6_sim::state::StandingOrder::Skip;
         u.movement = c6_core::MovementPoints::from_whole(2);
     });
@@ -2782,13 +2781,12 @@ fn unavailable_missionary_operation_waits_only_after_spending_movement() {
 fn empty_ranged_target_preserves_an_unspent_archer_and_checks_the_result() {
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
-    let ids = sim.stock_ids();
     let mut state = sim.snapshot();
     let actor = seat(0);
     let archer = state
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap()
         .0;
     let mut context = c6_sim::SimRuntime::setup();
@@ -2800,7 +2798,7 @@ fn empty_ranged_target_preserves_an_unspent_archer_and_checks_the_result() {
         w.set_feature(p, c6_rules::Feature::None);
     }
     w.move_unit(archer, start);
-    w.edit_unit(archer, |u| u.kind = ids.archer);
+    w.edit_unit(archer, |u| u.kind = c6_core::UnitKind::Archer);
     w.update_player_sight(actor, |p, _, _| {
         for plot in [start, empty] {
             p.discovered.insert(plot.index());
@@ -2841,13 +2839,12 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
     let actor = seat(0);
-    let ids = sim.stock_ids();
     let mut state = sim.snapshot();
     let warrior = |owner| {
         state
             .units()
             .iter()
-            .find(|(_, u)| u.owner == owner && u.kind == ids.warrior)
+            .find(|(_, u)| u.owner == owner && u.kind == c6_core::UnitKind::Warrior)
             .unwrap()
             .0
     };
@@ -2864,7 +2861,7 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     w.move_unit(archer, start);
     w.move_unit(target, goal);
     w.edit_unit(archer, |u| {
-        u.kind = ids.archer;
+        u.kind = c6_core::UnitKind::Archer;
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
         u.standing_order = c6_sim::state::StandingOrder::MoveTo {
@@ -2922,7 +2919,7 @@ fn delete_command_removes_the_unit_before_the_result() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap();
     let c = sim.state().board().geometry().coord(warrior.plot);
     let before = json!({
@@ -2952,7 +2949,7 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap();
     let c = sim.state().board().geometry().coord(warrior.plot);
     let destination = PlotId::new(3);
@@ -3189,7 +3186,6 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
     use serde_json::json;
     let mut sim = Simulator::new_stock(Default::default());
     let actor = sim.state().active_player();
-    let ids = sim.stock_ids();
     let find = |kind| {
         sim.state()
             .units()
@@ -3198,8 +3194,8 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
             .unwrap()
             .0
     };
-    let settler = find(ids.settler);
-    let builder = find(ids.warrior);
+    let settler = find(c6_core::UnitKind::Settler);
+    let builder = find(c6_core::UnitKind::Warrior);
     let site = sim.state().units().get(settler).unwrap().plot;
     sim.execute(
         actor,
@@ -3214,7 +3210,7 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
     let mut w = state.world_mut(&mut context);
     w.move_unit(builder, site);
     w.edit_unit(builder, |u| {
-        u.kind = ids.builder;
+        u.kind = c6_core::UnitKind::Builder;
         u.charges = 3;
     });
     let c = state.board().geometry().coord(site);
@@ -3246,22 +3242,21 @@ fn unavailable_fortify_keeps_fresh_units_awake() {
     use c6_core::MovementPoints;
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
-    let ids = sim.stock_ids();
     for (kind, key, moves, damage) in [
-        (ids.great_general, "UNIT_GREAT_GENERAL", 4, 0),
-        (ids.galley, "UNIT_GALLEY", 3, 86),
+        (c6_core::UnitKind::GreatGeneral, "UNIT_GREAT_GENERAL", 4, 0),
+        (c6_core::UnitKind::Galley, "UNIT_GALLEY", 3, 86),
     ] {
         let mut state = sim.snapshot();
         let (id, u) = state
             .units()
             .iter()
-            .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+            .find(|(_, u)| u.owner == seat(0) && u.kind == c6_core::UnitKind::Warrior)
             .unwrap();
         let site = u.plot;
         let c = state.board().geometry().coord(site);
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        if kind == ids.galley {
+        if kind == c6_core::UnitKind::Galley {
             w.set_terrain(site, c6_rules::Terrain::Coast, false);
         }
         w.edit_unit(id, |u| {
@@ -3462,7 +3457,6 @@ fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
 fn city_strike_selects_the_defender_at_the_requested_plot() {
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
-    let ids = sim.stock_ids();
     let mut state = sim.snapshot();
     let (actor, enemy) = (seat(0), seat(1));
     let find = |owner, kind| {
@@ -3473,8 +3467,8 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
             .unwrap()
             .0
     };
-    let settler = find(actor, ids.settler);
-    let defender = find(enemy, ids.warrior);
+    let settler = find(actor, c6_core::UnitKind::Settler);
+    let defender = find(enemy, c6_core::UnitKind::Warrior);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // Plot indices agree across map sizes on the first row.
@@ -3509,7 +3503,7 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
         sim.runtime(),
         city,
         ProductionItem::District {
-            kind: ids.encampment,
+            kind: c6_core::DistrictKind::Encampment,
             plot: fort,
         },
     );
@@ -3554,7 +3548,7 @@ fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().settler)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Settler)
         .map(|(id, u)| (id, u.plot))
         .unwrap();
     sim.execute(
@@ -3634,12 +3628,11 @@ fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
 fn foreign_fort_request_preserves_the_legions_charge_and_movement() {
     use serde_json::json;
     let mut sim = Simulator::new_stock(Default::default());
-    let ids = sim.stock_ids();
     let settler = sim
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.settler)
+        .find(|(_, u)| u.owner == seat(0) && u.kind == c6_core::UnitKind::Settler)
         .unwrap()
         .0;
     sim.execute(
@@ -3662,7 +3655,7 @@ fn foreign_fort_request_preserves_the_legions_charge_and_movement() {
     let id = state
         .units()
         .iter()
-        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Warrior)
         .unwrap()
         .0;
     let city = state.cities().iter().next().unwrap().1;

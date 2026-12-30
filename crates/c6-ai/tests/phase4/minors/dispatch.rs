@@ -1,17 +1,17 @@
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::ActivationPhase};
+use c6_core::UnitKind;
 
 #[test]
 fn phase_cursor_and_rng_survive_every_city_state_order() {
-    let ids = stock_rules().1;
     let (mut sim, _) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
         found(w, C, 10);
-        spawn(w, C, ids.archer, 10);
-        spawn(w, C, ids.warrior, 11);
+        spawn(w, C, UnitKind::Archer, 10);
+        spawn(w, C, UnitKind::Warrior, 11);
     });
     let mut driver = NpcDriver::new();
     let mut seen = Vec::new();
@@ -53,7 +53,7 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
         found(w, B, 21);
         let city = found(w, C, 11);
         w.set_active_player(C);
-        spawn(w, C, stock_rules().1.archer, 11);
+        spawn(w, C, UnitKind::Archer, 11);
         city
     });
     let mut driver = NpcDriver::new();
@@ -106,7 +106,6 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
 
 #[test]
 fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
-    let ids = stock_rules().1;
     let d = PlayerId::new(3);
     let (sim, (attacker, guard)) = scenario(&[Major, Major, CityState, CityState], |w| {
         found(w, A, 1);
@@ -114,15 +113,15 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
         found(w, C, 8);
         found(w, d, 16);
         w.set_war(C, A, true);
-        let enemy = spawn(w, A, ids.warrior, 6);
+        let enemy = spawn(w, A, UnitKind::Warrior, 6);
         w.edit_unit(enemy, |u| u.hp = 1);
         w.set_active_player(C);
         // A garrison joins a volley only if a field unit also has a shot.
         // The healthy guard fires first and finishes the wounded target.
-        let attacker = spawn(w, C, ids.archer, 8);
-        let support = spawn(w, C, ids.archer, 7);
+        let attacker = spawn(w, C, UnitKind::Archer, 8);
+        let support = spawn(w, C, UnitKind::Archer, 7);
         w.edit_unit(support, |u| u.hp = 95);
-        (attacker, spawn(w, d, ids.archer, 16))
+        (attacker, spawn(w, d, UnitKind::Archer, 16))
     });
     let mut other = sim.snapshot();
     other

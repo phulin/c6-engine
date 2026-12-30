@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ProjectKind, ResourceKind, UnitKind};
 use c6_rules::{Device, GameSpeed, WeaponProject};
 fn laser() -> ProductionItem {
-    Project(stock_rules().1.lagrange_laser)
+    Project(ProjectKind::LagrangeLaser)
 }
 fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId, CityId)) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario_at_speed(&[kind, PlayerKind::Major, PlayerKind::Major], speed, |w| {
         let a = found(w, A, 2);
         let b = found(w, A, 8);
@@ -15,15 +16,15 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
                 w,
                 city,
                 District {
-                    kind: i.spaceport,
+                    kind: DistrictKind::Spaceport,
                     plot: plot(x),
                 },
             );
         }
         let mut p = w.player_mut(A).unwrap();
         p.space_mut().space_stage = 4;
-        p.strategic_stock_mut()[i.aluminum.index()] = stock;
-        for k in [i.lagrange_laser, i.terrestrial_laser] {
+        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = stock;
+        for k in [ProjectKind::LagrangeLaser, ProjectKind::TerrestrialLaser] {
             p.insert_tech(r.project(k).prereq_tech.unwrap());
         }
         (a, b)
@@ -31,7 +32,7 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
 }
 fn check(sim: &Simulator, total: i32, free: i32) {
     let p = PlayerView::from_simulator(sim, A).unwrap();
-    let k = stock_rules().1.aluminum;
+    let k = ResourceKind::Aluminum;
     assert_eq!(
         (
             p.player().strategic_amount(k),
@@ -54,14 +55,13 @@ fn cancel(sim: &mut Simulator, city: CityId) {
 
 #[test]
 fn resumed_project_reserves_each_time_but_spends_only_on_first_progress() {
-    let i = stock_rules().1;
     let (mut sim, (a, b)) = orbit(PlayerKind::Major, 90, GameSpeed::Standard);
     let item = laser();
     set(&mut sim, a, item);
     check(&sim, 90, 60);
     assert_eq!(credit(&mut sim, a, 200), None);
     check(&sim, 60, 60);
-    set(&mut sim, a, Building(i.monument));
+    set(&mut sim, a, Building(BuildingKind::Monument));
     queue(&mut sim, a, item);
     check(&sim, 60, 60);
     sim.execute(
@@ -119,17 +119,16 @@ fn completion_resets_progress_before_removing_from_the_shared_reserve() {
 
 #[test]
 fn short_promoted_project_is_popped_without_spending_or_advancing_the_next_order() {
-    let i = stock_rules().1;
     let (mut sim, (a, b)) = orbit(PlayerKind::Major, 30, GameSpeed::Standard);
-    set(&mut sim, a, Train(i.warrior));
+    set(&mut sim, a, Train(UnitKind::Warrior));
     queue(&mut sim, a, laser());
-    queue(&mut sim, a, Building(i.monument));
+    queue(&mut sim, a, Building(BuildingKind::Monument));
     check(&sim, 30, 30);
     set(&mut sim, b, laser());
     check(&sim, 30, 0);
     cancel(&mut sim, a);
     let next = sim.state().cities().get(a).unwrap().active_order().unwrap();
-    assert_eq!(next.item, Building(i.monument));
+    assert_eq!(next.item, Building(BuildingKind::Monument));
     assert_eq!(next.progress, 0);
     // The insufficient-stock project path calls JustPopFront, unlike
     // OnNewFrontUnit's raw pop, so it also decrements the global hold.
@@ -138,10 +137,9 @@ fn short_promoted_project_is_popped_without_spending_or_advancing_the_next_order
 
 #[test]
 fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
-    let i = stock_rules().1;
     let (mut sim, (a, _)) = orbit(PlayerKind::Major, 30, GameSpeed::Standard);
     set(&mut sim, a, laser());
-    queue(&mut sim, a, Building(i.monument));
+    queue(&mut sim, a, Building(BuildingKind::Monument));
     let mut s = sim.snapshot();
     let spaceport = s.board().district(plot(3)).unwrap();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -158,13 +156,12 @@ fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
             .active_order()
             .unwrap()
             .item,
-        Building(i.monument)
+        Building(BuildingKind::Monument)
     );
 }
 
 #[test]
 fn minor_projects_release_on_first_progress_but_not_cancel_or_completion() {
-    let i = stock_rules().1;
     let (mut sim, (a, b)) = orbit(PlayerKind::CityState, 120, GameSpeed::Standard);
     set(&mut sim, a, laser());
     cancel(&mut sim, a);
@@ -173,7 +170,7 @@ fn minor_projects_release_on_first_progress_but_not_cancel_or_completion() {
     check(&sim, 120, 60);
     credit(&mut sim, b, 200);
     check(&sim, 90, 60);
-    set(&mut sim, b, Project(i.terrestrial_laser));
+    set(&mut sim, b, Project(ProjectKind::TerrestrialLaser));
     set(&mut sim, b, laser());
     check(&sim, 90, 30);
     assert_eq!(credit(&mut sim, b, 1_000_000), Some(laser()));
@@ -182,7 +179,7 @@ fn minor_projects_release_on_first_progress_but_not_cancel_or_completion() {
 
 #[test]
 fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (speed, amounts) in GameSpeed::ALL.into_iter().zip([
         [5, 10, 15],
         [6, 13, 20],
@@ -202,7 +199,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
             let def = r
                 .projects
                 .iter()
-                .find(|p| p.weapon == Some(WeaponProject::Produce(device, i.uranium)))
+                .find(|p| p.weapon == Some(WeaponProject::Produce(device, ResourceKind::Uranium)))
                 .unwrap();
             let item = Project(def.kind);
             let mut state = sim.snapshot();
@@ -213,13 +210,13 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
             if let Some(t) = def.prereq_tech {
                 p.insert_tech(t);
             }
-            p.strategic_stock_mut()[i.uranium.index()] = amount;
+            p.strategic_stock_mut()[ResourceKind::Uranium.index()] = amount;
             let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
             set(&mut game, city, item);
             assert_eq!(
                 PlayerView::from_simulator(&game, A)
                     .unwrap()
-                    .available_strategic_resource(i.uranium),
+                    .available_strategic_resource(ResourceKind::Uranium),
                 0
             );
             assert_eq!(credit(&mut game, city, 100), None);
@@ -228,7 +225,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
                     .players()
                     .get(A)
                     .unwrap()
-                    .strategic_amount(i.uranium),
+                    .strategic_amount(ResourceKind::Uranium),
                 0
             );
         }
@@ -237,7 +234,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
 
 #[test]
 fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, warrior)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
@@ -246,18 +243,18 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
             w,
             city,
             District {
-                kind: i.spaceport,
+                kind: DistrictKind::Spaceport,
                 plot: plot(9),
             },
         );
         let mut p = w.player_mut(B).unwrap();
         p.space_mut().space_stage = 4;
-        p.insert_tech(r.project(i.lagrange_laser).prereq_tech.unwrap());
-        p.strategic_stock_mut()[i.aluminum.index()] = 30;
+        p.insert_tech(r.project(ProjectKind::LagrangeLaser).prereq_tech.unwrap());
+        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
         w.set_active_player(B);
-        (city, spawn(w, A, i.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     sim.execute(
         B,
@@ -270,7 +267,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .available_strategic_resource(i.aluminum),
+            .available_strategic_resource(ResourceKind::Aluminum),
         0
     );
     let mut state = sim.snapshot();
@@ -283,7 +280,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .available_strategic_resource(i.aluminum),
+            .available_strategic_resource(ResourceKind::Aluminum),
         30
     );
     check(&sim, 0, 0);
@@ -292,7 +289,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
 #[test]
 fn canceling_an_unstarted_major_project_releases_stock_on_swap_and_replacement() {
     let (mut sim, (a, _)) = orbit(PlayerKind::Major, 30, GameSpeed::Standard);
-    let fallback = Building(stock_rules().1.monument);
+    let fallback = Building(BuildingKind::Monument);
     set(&mut sim, a, laser());
     queue(&mut sim, a, fallback);
     check(&sim, 30, 0);

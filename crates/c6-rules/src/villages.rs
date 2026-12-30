@@ -1,6 +1,6 @@
 //! Ancient starts, base game plus the XP2 overrides.
 //! Category and subtype order are significant for seeded weighted draws.
-use crate::{StockIds, UnitClass};
+use crate::UnitClass;
 use c6_core::{CivicKind, ResourceKind, UnitKind};
 use serde::{Deserialize, Serialize};
 
@@ -90,7 +90,7 @@ pub struct Villages {
 }
 
 impl Villages {
-    pub(crate) fn stock(ids: StockIds) -> Self {
+    pub(crate) fn stock() -> Self {
         use Reward::*;
         let choice = |weight, turn, needs_city, reward| Choice {
             weight,
@@ -141,11 +141,11 @@ impl Villages {
                         0,
                         true,
                         Population {
-                            inspiration: ids.c_early_empire,
+                            inspiration: CivicKind::EarlyEmpire,
                         },
                     ),
-                    choice(35, 0, true, Unit(ids.builder)),
-                    choice(25, 15, true, Trader(ids.trader)),
+                    choice(35, 0, true, Unit(UnitKind::Builder)),
+                    choice(25, 15, true, Trader(UnitKind::Trader)),
                 ],
                 vec![
                     choice(15, 30, false, GovernorTitle),
@@ -154,13 +154,13 @@ impl Villages {
                 ],
             ],
             strategics: [
-                ids.aluminum,
-                ids.coal,
-                ids.horses,
-                ids.iron,
-                ids.niter,
-                ids.oil,
-                ids.uranium,
+                ResourceKind::Aluminum,
+                ResourceKind::Coal,
+                ResourceKind::Horses,
+                ResourceKind::Iron,
+                ResourceKind::Niter,
+                ResourceKind::Oil,
+                ResourceKind::Uranium,
             ],
             recon_experience: 5,
         }

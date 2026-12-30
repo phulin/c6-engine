@@ -75,7 +75,7 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
         let starts: Vec<_> = state
             .units()
             .iter()
-            .filter(|(_, u)| u.kind == stock_rules().1.settler)
+            .filter(|(_, u)| u.kind == c6_core::UnitKind::Settler)
             .map(|(_, u)| u.plot)
             .collect();
         assert_eq!(starts.len(), count as usize * 2);
@@ -353,11 +353,10 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     use c6_sim::{MapOptions, Rainfall};
     // Compare streams at map completion. Starting the first activation
     // also samples gameplay events whose eligibility depends on terrain.
-    let (rules, ids) = c6_rules::stock_rules();
+    let rules = c6_rules::stock_rules();
     let make = |rainfall| {
         c6_sim::world::generate_with_options(
             rules,
-            ids,
             MatchConfig::default(),
             &[],
             Default::default(),

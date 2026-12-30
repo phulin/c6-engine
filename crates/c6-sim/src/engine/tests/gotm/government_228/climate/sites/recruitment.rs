@@ -9,7 +9,6 @@ use c6_rules::{Era::*, GreatPersonClass};
 fn gotm_228_recruitment_moments() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (_, i) = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -35,7 +34,6 @@ fn gotm_228_recruitment_moments() {
             w.set_turn(founded);
             let plot = PlotId::new(num(&city["plot"]));
             let id = crate::lifecycle::apply_found_city(
-                i,
                 &mut w,
                 A,
                 UnitId::NONE,

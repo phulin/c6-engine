@@ -2,6 +2,7 @@
 //! Both seats play through travel, mission and negotiation by command.
 use super::*;
 use c6_core::StockRng;
+use c6_core::{DistrictKind, UnitKind};
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::state::{
     UnitInstance,
@@ -10,9 +11,8 @@ use c6_sim::state::{
 };
 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (_, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    economy::complete_item(w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(w, home, ProductionItem::Unit(UnitKind::Spy));
 }
 
 fn slot(sim: &Simulator, owner: PlayerId, index: u16) -> usize {
@@ -83,7 +83,7 @@ fn activation(s: &Simulator, owner: PlayerId, outcome: Outcome) -> Simulator {
 
 #[test]
 fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -132,7 +132,7 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
         &mut sim,
         Command::Espionage(Order::Escape {
             spy: 0,
-            route: ids.city_center,
+            route: DistrictKind::CityCenter,
         }),
     );
     assert_eq!(
@@ -207,7 +207,7 @@ fn imprison(w: &mut WorldMut<'_>, owner: PlayerId, i: usize, jailer: PlayerId) {
 
 #[test]
 fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -233,7 +233,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
     w.transfer_city(city, B);
     w.edit_spies(A, |agents| agents[1] = None);
     let home = capital(w.state(), A);
-    assert!(economy::can_produce(r, w.state(), home, ProductionItem::Unit(ids.spy)).is_err());
+    assert!(economy::can_produce(r, w.state(), home, ProductionItem::Unit(UnitKind::Spy)).is_err());
     assert_eq!(
         w.state()
             .players()
@@ -244,7 +244,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
         1
     );
     assert!(w.state().players().get(B).unwrap().espionage.spies[0].is_none());
-    espionage::settle(ids, &mut w, A, &mut vec![]);
+    espionage::settle(&mut w, A, &mut vec![]);
     assert_eq!(
         w.state()
             .players()
@@ -305,14 +305,14 @@ fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() 
         &mut sim,
         Command::Espionage(Order::Escape {
             spy: 1,
-            route: stock_rules().1.city_center,
+            route: DistrictKind::CityCenter,
         }),
     );
     assert_eq!(sim.obligations(A)[0], Obligation::EscapeSpy(0));
 }
 
 fn second_roman_city() -> GameState {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -331,7 +331,7 @@ fn second_roman_city() -> GameState {
                 && !b.has_goody(p)
         })
         .unwrap();
-    let settler = spawn_at(&mut w, A, ids.settler, site);
+    let settler = spawn_at(&mut w, A, UnitKind::Settler, site);
     lifecycle::can_found_city(r, w.state(), A, settler).unwrap();
     let mut sim = restore(&state);
     command(
@@ -404,7 +404,6 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
         let spy = v[0].as_mut().unwrap();
         spy.rank = 2;
         for promotion in stock_rules()
-            .0
             .promotions
             .iter()
             .filter(|p| p.spy.is_some())

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::BeliefId;
 use c6_core::ReligionId;
 use c6_rules::{Alliance, GovernorKind, GovernorPromotion, Leader};
 use c6_sim::progression::religion::settle_passive_pressure as spread;
@@ -13,13 +14,12 @@ fn religion(
     holy_city: CityId,
     enhancer: Option<&str>,
 ) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: enhancer.map(belief),
     })
@@ -93,7 +93,6 @@ fn itinerant_preachers_extends_even_foreign_sources_to_thirteen_hexes() {
 #[test]
 fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
     scenario(&[PlayerKind::Major; 2], |w| {
-        let ids = stock_rules().1;
         let home = found(w, A, 1);
         let via = found(w, A, 7);
         let target = found(w, B, 16);
@@ -101,7 +100,9 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
-        w.player_mut(A).unwrap().insert_tech(ids.printing);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Printing);
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320 + 384);
         moksha(w, A, via);
@@ -112,7 +113,6 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
 
 #[test]
 fn foreign_holy_site_spreads_two_and_receives_no_founder_scripture_bonus() {
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 1);
         let via = found(w, B, 8);
@@ -122,7 +122,7 @@ fn foreign_holy_site_spreads_two_and_receives_no_founder_scripture_bonus() {
             w,
             via,
             ProductionItem::District {
-                kind: ids.holy_site,
+                kind: c6_core::DistrictKind::HolySite,
                 plot: plot(9),
             },
         );
@@ -229,7 +229,7 @@ fn passive_majority_change_never_counts_as_a_foreign_conversion_for_war_or_promi
 
 #[test]
 fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
-    let pantheon = stock_rules().1.belief_fertility_rites;
+    let pantheon = BeliefId::FertilityRites;
     for ((speed, price), local) in c6_rules::GameSpeed::ALL
         .into_iter()
         .zip([1200, 1600, 2500, 3700, 7500])

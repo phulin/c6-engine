@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{
-    CompiledRules, Domain, FormationClass, StockIds,
+    CompiledRules, Domain, FormationClass,
     barbarians::{RecruitTag, TribeKind, TribeName},
 };
 
@@ -209,10 +209,10 @@ impl Activation<'_, '_> {
         self.spawn(id, tag, 0, false)
     }
 
-    fn initialize(&mut self, plot: PlotId, ids: StockIds) {
+    fn initialize(&mut self, plot: PlotId) {
         let w = &mut *self.world;
         let name = if w.state().clan_claim_counter().is_some() {
-            let Some(name) = super::clans::live::choose_name(ids, w, plot) else {
+            let Some(name) = super::clans::live::choose_name(w, plot) else {
                 w.remove_camp(plot);
                 return;
             };
@@ -302,12 +302,7 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>)
     }
 }
 
-pub(crate) fn activate(
-    ids: StockIds,
-    world: &mut WorldMut,
-    owner: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId, events: &mut Vec<GameEvent>) {
     let mut turn = Activation {
         rules: world.rules(),
         world,
@@ -317,7 +312,7 @@ pub(crate) fn activate(
     while i < turn.world.state().camps().len() {
         let camp = turn.world.state().camps()[i];
         if camp.tribe.is_none() {
-            turn.initialize(camp.plot, ids);
+            turn.initialize(camp.plot);
             if !turn.world.state().board().has_camp(camp.plot) {
                 continue;
             }
@@ -342,7 +337,7 @@ pub(crate) fn activate(
             continue;
         }
         w.place_camp(plot, w.state().turn());
-        turn.initialize(plot, ids);
+        turn.initialize(plot);
         if !turn.world.state().board().has_camp(plot) {
             continue;
         }
@@ -356,7 +351,7 @@ pub(crate) fn activate(
         }
     }
     if !turn.world.state().clan_seats().is_empty() {
-        super::clans::convert(ids, turn.world, owner);
+        super::clans::convert(turn.world, owner);
     }
     super::clans::live::claims(turn.world, owner);
 }

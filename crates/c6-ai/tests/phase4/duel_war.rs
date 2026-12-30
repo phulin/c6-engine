@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_rules::{Era, Leader};
 use c6_sim::state::PlayerKind::{CityState, Major};
 use c6_sim::state::diplomacy::WarCause::{Protectorate, Reconquest, Surprise, Suzerain};
@@ -22,19 +23,18 @@ fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
 fn decay(sim: &Simulator) -> GameState {
     let mut s = sim.snapshot();
     diplomacy::decay_grievances(
-        &mut s.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
+        &mut s.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
     );
     s
 }
 
 #[test]
 fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
-    let ids = stock_rules().1;
     let (mut sim, city) = scenario(&[Major, Major], |w| {
         duel(w);
         w.player_mut(B)
             .unwrap()
-            .insert_civic(ids.c_defensive_tactics);
+            .insert_civic(CivicKind::DefensiveTactics);
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         city
@@ -45,11 +45,11 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     let unit = spawn(
         &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         A,
-        ids.warrior,
+        UnitKind::Warrior,
         7,
     );
     c6_sim::visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, unit, 8);
@@ -128,7 +128,6 @@ fn only_met_major_balances_decay_and_possession_is_distinct_from_a_gift() {
 
 #[test]
 fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = scenario(&[Major, Major, CityState, CityState], |w| {
         duel(w);
         found(w, C, 8);
@@ -141,7 +140,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.player_mut(A).unwrap().set_envoys_available(1);
         w.player_mut(B)
             .unwrap()
-            .insert_civic(ids.c_defensive_tactics);
+            .insert_civic(CivicKind::DefensiveTactics);
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: C }))
         .unwrap();
@@ -152,7 +151,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let visitor = spawn(&mut w, A, ids.warrior, 7);
+    let visitor = spawn(&mut w, A, UnitKind::Warrior, 7);
     w.edit_unit(visitor, |u| u.standing_order = StandingOrder::Sleep);
     w.set_active_player(B);
     w.set_turn(3);
@@ -187,7 +186,6 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
 
 #[test]
 fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = scenario(&[Major, Major, CityState, CityState], |w| {
         duel(w);
         found(w, C, 8);
@@ -205,7 +203,7 @@ fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.change_weariness(A, C, 2050);
-    let visitor = spawn(&mut w, A, ids.warrior, 7);
+    let visitor = spawn(&mut w, A, UnitKind::Warrior, 7);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let send = Command::Diplomacy(SendEnvoy { city_state: C });
     sim.execute(A, send.clone()).unwrap();

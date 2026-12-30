@@ -1,36 +1,40 @@
 use super::*;
 use c6_core::BuildingKind;
+use c6_core::UnitKind;
 use c6_rules::{PlantProject, disasters::accident_weight};
 use c6_sim::state::ProductionItem::RepairBuilding;
 
 fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     economy::complete_item(
         w,
         city,
         District {
-            kind: ids.industrial_zone,
+            kind: c6_core::DistrictKind::IndustrialZone,
             plot: plot(x),
         },
     );
-    w.add_city_building(city, ids.factory);
+    w.add_city_building(city, BuildingKind::Factory);
     economy::complete_item(w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
     let mut player = w.player_mut(owner).unwrap();
-    for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+    for k in [
+        BuildingKind::CoalPowerPlant,
+        BuildingKind::OilPowerPlant,
+        BuildingKind::NuclearPowerPlant,
+    ] {
         player.insert_tech(r.building(k).prereq_tech.unwrap());
     }
 }
 
 fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {
-    plant(w, city, stock_rules().1.nuclear_plant, 3);
+    plant(w, city, BuildingKind::NuclearPowerPlant, 3);
     w.edit_climate(|c| c.disasters.reactors[0].age = age);
 }
 
 fn project(create: Option<BuildingKind>) -> ProductionItem {
     Project(
         stock_rules()
-            .0
             .projects
             .iter()
             .find(|def| match def.plant {
@@ -89,13 +93,13 @@ fn risk_uses_age_before_increment_and_fills_the_interval_between_storms_and_drou
 #[test]
 fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_for_recommissioning()
  {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, unit, worker)) = prepared(|w, city| {
         reactor(w, city, 31);
         (
             city,
-            spawn(w, A, ids.warrior, 3),
-            spawn(w, A, ids.builder, 3),
+            spawn(w, A, UnitKind::Warrior, 3),
+            spawn(w, A, UnitKind::Builder, 3),
         )
     });
     // Storms 20, minor 21, major 11, catastrophic 1. The district's
@@ -125,8 +129,8 @@ fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_
     assert!(sim.state().units().get(worker).is_none());
     assert!((51..=60).contains(&sim.state().units().get(unit).unwrap().hp));
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(ids.nuclear_plant));
-    assert!(!c.has_operating_building(ids.nuclear_plant));
+    assert!(c.has_building(BuildingKind::NuclearPowerPlant));
+    assert!(!c.has_operating_building(BuildingKind::NuclearPowerPlant));
     let district = sim.state().board().district(plot(3)).unwrap();
     assert!(sim.state().districts().get(district).unwrap().pillaged);
     assert!(
@@ -149,7 +153,7 @@ fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_
             .cities()
             .get(city)
             .unwrap()
-            .has_operating_building(ids.nuclear_plant)
+            .has_operating_building(BuildingKind::NuclearPowerPlant)
     );
     assert!(sim.state().districts().get(district).unwrap().pillaged);
     assert_eq!(sim.state().fallout(plot(3)), 19);
@@ -173,16 +177,16 @@ fn major_accident_cannot_shorten_existing_fallout() {
 
 #[test]
 fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 28);
         city
     });
-    let mut old = ids.nuclear_plant;
+    let mut old = BuildingKind::NuclearPowerPlant;
     for (new, cost) in [
-        (ids.coal_plant, 20000),
-        (ids.oil_plant, 30000),
-        (ids.nuclear_plant, 40000),
+        (BuildingKind::CoalPowerPlant, 20000),
+        (BuildingKind::OilPowerPlant, 30000),
+        (BuildingKind::NuclearPowerPlant, 40000),
     ] {
         let order = project(Some(new));
         assert!(economy::can_produce(r, sim.state(), city, project(Some(old))).is_err());
@@ -198,7 +202,7 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
             view.reactor(city).map(|r| r.age),
-            (new == ids.nuclear_plant).then_some(0)
+            (new == BuildingKind::NuclearPowerPlant).then_some(0)
         );
         old = new;
     }
@@ -206,14 +210,14 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
 
 #[test]
 fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 27);
         w.edit_climate(|c| c.disasters.reactors[0].last_accident_turn = Some(1));
-        w.pillage_building(city, ids.nuclear_plant);
+        w.pillage_building(city, BuildingKind::NuclearPowerPlant);
         city
     });
-    let repair = RepairBuilding(ids.nuclear_plant);
+    let repair = RepairBuilding(BuildingKind::NuclearPowerPlant);
     let cost = economy::production_cost_hundredths(r, sim.state(), A, repair);
     set(&mut sim, city, repair);
     assert_eq!(credit(&mut sim, city, cost), Some(repair));
@@ -242,7 +246,6 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
 
 #[test]
 fn accident_candidates_group_by_severity_then_registration_not_city_order() {
-    let (_, ids) = stock_rules();
     for (ticket, expected, severity) in [
         (20, 16, Severity::Minor),
         (31, 3, Severity::Minor),
@@ -251,8 +254,8 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
     ] {
         let (mut sim, _) = prepared(|w, city| {
             let other = w.state().players().get(B).unwrap().cities[0];
-            plant(w, other, ids.nuclear_plant, 16);
-            plant(w, city, ids.nuclear_plant, 3);
+            plant(w, other, BuildingKind::NuclearPowerPlant, 16);
+            plant(w, city, BuildingKind::NuclearPowerPlant, 3);
             w.edit_climate(|c| {
                 for site in &mut c.disasters.reactors {
                     site.age = 21;
@@ -277,7 +280,7 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
 fn climate_accords_require_membership_and_consume_the_correct_plant_at_completion() {
     use c6_rules::CompetitionKind::ClimateAccords;
     use c6_sim::state::congress::{Competition, Entrant, Stage};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let order = |k| {
         Project(
             r.projects
@@ -287,7 +290,11 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
                 .kind,
         )
     };
-    for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+    for k in [
+        BuildingKind::CoalPowerPlant,
+        BuildingKind::OilPowerPlant,
+        BuildingKind::NuclearPowerPlant,
+    ] {
         let item = order(k);
         let (mut sim, city) = prepared(|w, city| {
             plant(w, city, k, 3);
@@ -317,7 +324,11 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         let available = PlayerView::from_simulator(&sim, A)
             .unwrap()
             .producible_items(city);
-        for target in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+        for target in [
+            BuildingKind::CoalPowerPlant,
+            BuildingKind::OilPowerPlant,
+            BuildingKind::NuclearPowerPlant,
+        ] {
             assert_eq!(available.contains(&order(target)), target == k);
         }
         set(&mut sim, city, item);

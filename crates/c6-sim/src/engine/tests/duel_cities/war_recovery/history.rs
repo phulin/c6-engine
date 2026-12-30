@@ -2,6 +2,7 @@
 use super::*;
 use crate::{UnitOrder, combat::history};
 use c6_core::PlotId;
+use c6_core::UnitKind;
 use c6_rules::MilitaryFormation;
 
 fn replay(sim: &mut Simulator, order: Command) {
@@ -35,7 +36,6 @@ fn ring(s: &GameState, city: CityId) -> Vec<PlotId> {
 
 #[test]
 fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
-    let (_, i) = stock_rules();
     let (campaign, _) = declare();
     let mut s = campaign.snapshot();
     let rome = capital(&s, ROME);
@@ -43,16 +43,16 @@ fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
     let plots = ring(&s, rome);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let guard = spawn_unit(&mut w, ROME, i.warrior, plots[0], None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, plots[0], None);
     w.edit_unit(guard, |u| {
         u.level = 2;
         u.hp = 1;
     });
-    let builder = spawn_unit(&mut w, ROME, i.builder, plots[0], None);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plots[0], None);
     w.link_escort(guard, builder);
-    let attacker = spawn_unit(&mut w, CHINA, i.warrior, home, None);
-    let pillager = spawn_unit(&mut w, CHINA, i.warrior, plots[1], None);
-    w.set_improvement(plots[1], i.mine);
+    let attacker = spawn_unit(&mut w, CHINA, UnitKind::Warrior, home, None);
+    let pillager = spawn_unit(&mut w, CHINA, UnitKind::Warrior, plots[1], None);
+    w.set_improvement(plots[1], c6_core::ImprovementKind::Mine);
     let mut sim = resume(&s, CHINA, 1);
     replay(
         &mut sim,
@@ -74,7 +74,7 @@ fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
 
 #[test]
 fn melee_hit_and_lethal_bombard_use_observed_yields_but_transfer_removes_the_old_id() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (mode, hp, rate) in [
         (AttackMode::Melee, 200, 5),
         (AttackMode::Ranged, 1, 76),
@@ -87,9 +87,9 @@ fn melee_hit_and_lethal_bombard_use_observed_yields_but_transfer_removes_the_old
         let plot = w.state().cities().get(city).unwrap().plot;
         let from = ring(w.state(), city)[0];
         let kind = if mode == AttackMode::Melee {
-            i.warrior
+            UnitKind::Warrior
         } else {
-            i.archer
+            UnitKind::Archer
         };
         let attacker = spawn_unit(&mut w, CHINA, kind, from, None);
         w.edit_city(city, |c| c.hp = hp);
@@ -150,17 +150,23 @@ fn losses_decay_on_each_peace_activation_and_redeclaration_resets_both() {
 
 #[test]
 fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for_activation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let plots = ring(&s, city);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let veteran =
-        economy::construction::grant_formation(&mut w, city, i.slinger, MilitaryFormation::Army)
-            .unwrap();
+    let veteran = economy::construction::grant_formation(
+        &mut w,
+        city,
+        UnitKind::Slinger,
+        MilitaryFormation::Army,
+    )
+    .unwrap();
     w.move_unit(veteran, plots[0]);
-    w.player_mut(ROME).unwrap().insert_tech(i.archery);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Archery);
     w.player_mut(ROME).unwrap().set_gold(100000);
     assert_eq!(
         w.state()
@@ -185,11 +191,11 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     let archer = *p
         .units
         .iter()
-        .find(|&&id| s.units().get(id).unwrap().kind == i.archer)
+        .find(|&&id| s.units().get(id).unwrap().kind == UnitKind::Archer)
         .unwrap();
     let mut w = s.world_mut(&mut context);
     w.edit_unit(archer, |u| u.hp = 51);
-    let other = spawn_unit(&mut w, ROME, i.archer, plots[1], None);
+    let other = spawn_unit(&mut w, ROME, UnitKind::Archer, plots[1], None);
     // Place an already activated resting unit beside the fresh upgrade.
     // Only the resting unit heals on the wrap before Stats reads its HP.
     w.edit_unit(other, |u| {
@@ -200,7 +206,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
         .map(|i| PlotId::new(i as u32))
         .find(|&p| w.state().board().is_navigable_water(p))
         .unwrap();
-    spawn_unit(&mut w, ROME, i.galley, water, None);
+    spawn_unit(&mut w, ROME, UnitKind::Galley, water, None);
     let previous = w
         .state()
         .players()
@@ -258,16 +264,19 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
 
 #[test]
 fn dead_attacker_takes_precedence_over_city_damage_and_battery_credits_its_owner() {
-    let (_, i) = stock_rules();
     let (campaign, city) = declare();
     let mut s = campaign.snapshot();
     let plots = ring(&s, city);
     let plot = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let attacker = spawn_unit(&mut w, CHINA, i.warrior, plots[0], None);
+    let attacker = spawn_unit(&mut w, CHINA, UnitKind::Warrior, plots[0], None);
     w.edit_unit(attacker, |u| u.hp = 1);
-    economy::complete_item(&mut w, city, ProductionItem::Building(i.ancient_walls));
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::Building(c6_core::BuildingKind::AncientWalls),
+    );
     w.edit_city(city, |c| c.strikes_remaining = 1);
     let mut sim = resume(&s, CHINA, 1);
     replay(
@@ -308,7 +317,6 @@ fn only_initialized_opponents_decay_and_the_last_fraction_stops_at_zero() {
 
 #[test]
 fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
-    let (_, i) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -323,7 +331,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
         .get(ROME)
         .unwrap()
         .land_military_strength;
-    let corps = spawn_unit(&mut w, ROME, i.infantry, plots[0], None);
+    let corps = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[0], None);
     w.edit_unit(corps, |u| {
         u.formation = MilitaryFormation::Corps;
         u.hp = 51;
@@ -335,7 +343,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
         .neighborhood(plots[0], 12)
         .find(|&p| w.state().board().is_navigable_water(p))
         .unwrap();
-    let ship = spawn_unit(&mut w, ROME, i.infantry, water, None);
+    let ship = spawn_unit(&mut w, ROME, UnitKind::Infantry, water, None);
     w.edit_unit(ship, |u| u.embarked = true);
     history::snapshot(&mut w, ROME);
     let before = w

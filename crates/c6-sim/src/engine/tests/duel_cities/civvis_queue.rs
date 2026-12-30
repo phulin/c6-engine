@@ -1,6 +1,7 @@
 //! Isolate queue accounting in the stock Duel. Online prices and production
 //! come from CIVVIS. No Online map, leader bonuses or AI decisions are modeled.
 use super::*;
+use c6_core::UnitKind;
 use serde::Deserialize;
 
 #[derive(Deserialize, Debug, PartialEq, Eq, Clone, Copy)]
@@ -14,12 +15,11 @@ enum Build {
 
 impl Build {
     fn item(self) -> ProductionItem {
-        let (_, ids) = stock_rules();
         match self {
-            Self::UnitSettler => ProductionItem::Unit(ids.settler),
-            Self::UnitSlinger => ProductionItem::Unit(ids.slinger),
-            Self::UnitWarrior => ProductionItem::Unit(ids.warrior),
-            Self::BuildingMonument => ProductionItem::Building(ids.monument),
+            Self::UnitSettler => ProductionItem::Unit(UnitKind::Settler),
+            Self::UnitSlinger => ProductionItem::Unit(UnitKind::Slinger),
+            Self::UnitWarrior => ProductionItem::Unit(UnitKind::Warrior),
+            Self::BuildingMonument => ProductionItem::Building(c6_core::BuildingKind::Monument),
         }
     }
 }

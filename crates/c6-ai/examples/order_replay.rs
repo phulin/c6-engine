@@ -299,7 +299,7 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
 
 fn major_counts(sim: &Simulator) -> (usize, usize) {
     let state = sim.state();
-    let spy = Some(sim.stock_ids().spy);
+    let spy = Some(UnitKind::Spy);
     state
         .players()
         .iter()
@@ -498,10 +498,9 @@ mod tests {
     fn capital_founders_count_until_the_round_sweep_but_cannot_act() {
         let mut sim = duel();
         let mut npc = NpcDriver::new();
-        let ids = sim.stock_ids();
         let opening = [
-            (ids.pottery, ids.scout, (37, 16)),
-            (ids.animal_husbandry, ids.warrior, (9, 10)),
+            (TechKind::Pottery, UnitKind::Scout, (37, 16)),
+            (TechKind::AnimalHusbandry, UnitKind::Warrior, (9, 10)),
         ];
         assert_eq!(major_counts(&sim), (4, 0));
         for (i, (tech, production, (x, y))) in opening.into_iter().enumerate() {
@@ -593,7 +592,6 @@ mod tests {
     #[test]
     fn chiefdom_orders_use_native_slot_indices_and_preserve_validation() {
         let mut sim = duel();
-        let ids = sim.stock_ids();
         let units = Roster::default();
         let mut o = Order {
             half: 0,
@@ -610,7 +608,7 @@ mod tests {
         assert_eq!(
             command(&sim, &units, &o),
             Ok(Command::Progression(ProgressionOrder::SetGovernment {
-                government: ids.chiefdom
+                government: GovernmentKind::Chiefdom
             }))
         );
         o.kind = "policy".into();
@@ -619,9 +617,14 @@ mod tests {
                 0,
                 "POLICY_DISCIPLINE",
                 PolicySlotKind::Military,
-                ids.discipline,
+                PolicyKind::Discipline,
             ),
-            (1, "POLICY_GOD_KING", PolicySlotKind::Economic, ids.god_king),
+            (
+                1,
+                "POLICY_GOD_KING",
+                PolicySlotKind::Economic,
+                PolicyKind::GodKing,
+            ),
         ] {
             o.actor = actor;
             o.name = name.into();

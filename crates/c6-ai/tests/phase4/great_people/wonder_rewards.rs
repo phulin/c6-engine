@@ -1,6 +1,7 @@
 //! Directed completion and ownership changes with the stock Trajan/Qin traits.
 use super::*;
 use c6_core::WonderKind;
+use c6_core::{CivicKind, ProjectKind, TechKind, UnitKind};
 use c6_rules::DistrictRole;
 use c6_sim::state::{ProductionOrder, WonderSite, income::TICK};
 
@@ -36,7 +37,6 @@ fn moment(points: u32, total: u32) -> GameEvent {
 
 fn wonder(name: &str) -> WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == name)
@@ -64,7 +64,7 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, x: u32) {
 }
 
 fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
-    let def = stock_rules().0.wonder(kind);
+    let def = stock_rules().wonder(kind);
     let cost = def.cost * 100;
     // Even a reserved site must be unlocked when Eiffel contributes.
     if let Some(civic) = def.prereq_civic {
@@ -94,21 +94,21 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
 
 #[test]
 fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order() {
-    let (r, i) = stock_rules();
-    let civic = i.c_games_and_recreation;
+    let r = stock_rules();
+    let civic = CivicKind::GamesAndRecreation;
     let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("oxford_university"));
         let mut p = w.player_mut(A).unwrap();
         for d in &r.techs {
-            if ![i.construction, i.writing].contains(&d.kind) {
+            if ![TechKind::Construction, TechKind::Writing].contains(&d.kind) {
                 p.insert_tech(d.kind);
             }
         }
-        p.insert_civic(i.c_drama_and_poetry);
-        p.set_current_tech(Some(i.construction));
+        p.insert_civic(CivicKind::DramaAndPoetry);
+        p.set_current_tech(Some(TechKind::Construction));
         p.set_current_civic(Some(civic));
-        p.set_tech_progress_precise(i.construction.index(), TICK);
+        p.set_tech_progress_precise(TechKind::Construction.index(), TICK);
         p.set_civic_progress_precise(civic.index(), 132 * POINT - TICK);
         p.set_science_overflow_precise(3 * TICK);
         p.set_culture_overflow_precise(5 * TICK);
@@ -118,7 +118,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     // Two free border plots are selected before the technology rewards.
     rng.draw_index(1);
     rng.draw_index(1);
-    let mut pool = [i.writing, i.construction];
+    let mut pool = [TechKind::Writing, TechKind::Construction];
     pool.sort_by_key(|&t| r.tech(t).collection_index);
     if rng.draw_index(2) == 1 {
         pool.swap(0, 1);
@@ -134,7 +134,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     ];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
-        if tech == i.construction {
+        if tech == TechKind::Construction {
             expected.push(GameEvent::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Inspiration(civic),
@@ -156,21 +156,21 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         (p.science_overflow_precise(), p.culture_overflow_precise()),
         (3 * TICK, 5 * TICK)
     );
-    assert_eq!(p.tech_progress_precise(i.construction.index()), 0);
+    assert_eq!(p.tech_progress_precise(TechKind::Construction.index()), 0);
     assert_eq!((p.current_tech, p.current_civic), (None, None));
 }
 
 #[test]
 fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let boosts = r.boosts.as_ref().unwrap();
     let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(i.c_drama_and_poetry);
-        p.set_current_civic(Some(i.c_code_of_laws));
-        p.set_civic_progress_precise(i.c_code_of_laws.index(), TICK);
+        p.insert_civic(CivicKind::DramaAndPoetry);
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        p.set_civic_progress_precise(CivicKind::CodeOfLaws.index(), TICK);
         p.set_culture_overflow_precise(7 * TICK);
         p.set_lifetime_culture_precise(3 * TICK);
     });
@@ -193,7 +193,7 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
             acquired(city, 123),
             GameEvent::CivicCompleted {
                 player: A,
-                civic: i.c_code_of_laws
+                civic: CivicKind::CodeOfLaws
             },
             GameEvent::ResearchBoosted {
                 player: A,
@@ -215,25 +215,24 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
 
 #[test]
 fn colossus_and_marco_polo_both_create_traders_in_the_occupied_city() {
-    let (_, i) = stock_rules();
     let (mut sim, city, unit) = actions::setup(
         "marco_polo",
         Some(DistrictRole::CommercialHub),
         |w, city| {
             leaders(w);
-            spawn(w, A, i.trader, 2);
+            spawn(w, A, UnitKind::Trader, 2);
             finish(w, city, wonder("colossus"), 1);
         },
     );
     actions::activate(&mut sim, unit);
     let p = sim.state().players().get(A).unwrap();
-    assert_eq!(p.unit_built_count(i.trader), 2);
+    assert_eq!(p.unit_built_count(UnitKind::Trader), 2);
     let center = sim.state().cities().get(city).unwrap().plot;
     assert_eq!(
         sim.state()
             .units()
             .iter()
-            .filter(|(_, u)| u.kind == i.trader && u.plot == center)
+            .filter(|(_, u)| u.kind == UnitKind::Trader && u.plot == center)
             .count(),
         3
     );
@@ -241,7 +240,6 @@ fn colossus_and_marco_polo_both_create_traders_in_the_occupied_city() {
 
 #[test]
 fn big_ben_and_oracle_leave_exact_change_after_patronage_and_no_grants_on_reacquisition() {
-    let (_, i) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         let city = found(w, A, 2);
@@ -251,7 +249,7 @@ fn big_ben_and_oracle_leave_exact_change_after_patronage_and_no_grants_on_reacqu
         p.set_gold_precise(2000 * POINT + 3 * TICK);
         p.set_faith_precise(2000 * POINT + 7 * TICK);
         finish(w, city, wonder("big_ben"), 3);
-        finish(w, city, i.oracle, 1);
+        finish(w, city, WonderKind::Oracle, 1);
         city
     });
     let mut sim = restore(&sim, A);
@@ -310,23 +308,23 @@ fn instant_great_person_grants_saturate_at_the_last_q8_tick() {
 
 #[test]
 fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_excess() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) =
         actions::setup("sergei_korolev", Some(DistrictRole::Spaceport), |w, _| {
             leaders(w);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(r.project(i.moon_landing).prereq_tech.unwrap());
+            p.insert_tech(r.project(ProjectKind::MoonLanding).prereq_tech.unwrap());
             p.space_mut().space_stage = 1;
-            p.set_current_civic(Some(i.c_code_of_laws));
-            p.set_civic_progress_precise(i.c_code_of_laws.index(), 20 * POINT - TICK);
+            p.set_current_civic(Some(CivicKind::CodeOfLaws));
+            p.set_civic_progress_precise(CivicKind::CodeOfLaws.index(), 20 * POINT - TICK);
             p.set_lifetime_culture_precise(7 * TICK);
             p.set_culture_overflow_precise(3 * TICK);
         });
-    let item = ProductionItem::Project(i.moon_landing);
+    let item = ProductionItem::Project(ProjectKind::MoonLanding);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let rate =
-        economy::treasury::income_with_production(r, i, sim.state(), A, |_, _, _, _| {}).science;
+        economy::treasury::income_with_production(r, sim.state(), A, |_, _, _, _| {}).science;
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
@@ -337,7 +335,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
             GameEvent::ProductionCompleted { city, item },
             GameEvent::CivicCompleted {
                 player: A,
-                civic: i.c_code_of_laws
+                civic: CivicKind::CodeOfLaws
             },
             moment(4, 5)
         ]
@@ -352,7 +350,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
 
 #[test]
 fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draws() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("great_library"));
@@ -396,12 +394,10 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
             reward: c6_rules::boosts::Reward::Eureka(d.kind),
             progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
         });
-        if d.kind == stock_rules().1.construction {
+        if d.kind == TechKind::Construction {
             expected.push(GameEvent::ResearchBoosted {
                 player: A,
-                reward: c6_rules::boosts::Reward::Inspiration(
-                    stock_rules().1.c_games_and_recreation,
-                ),
+                reward: c6_rules::boosts::Reward::Inspiration(CivicKind::GamesAndRecreation),
                 progress_before: 0,
             });
         }
@@ -435,7 +431,6 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
 
 #[test]
 fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
-    let (_, i) = stock_rules();
     let (mut sim, _, unit) = actions::setup("galileo_galilei", None, |w, _| {
         leaders(w);
         w.set_terrain(plot(4), Terrain::Mountain, false);
@@ -445,8 +440,8 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
             false,
         );
         let mut p = w.player_mut(A).unwrap();
-        p.set_current_tech(Some(i.mining));
-        p.set_tech_progress_precise(i.mining.index(), 25 * POINT - TICK);
+        p.set_current_tech(Some(TechKind::Mining));
+        p.set_tech_progress_precise(TechKind::Mining.index(), 25 * POINT - TICK);
         p.set_science_overflow_precise(19 * TICK);
     });
     let report = sim
@@ -458,11 +453,11 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
             activation(unit, "galileo_galilei"),
             GameEvent::TechCompleted {
                 player: A,
-                tech: i.mining
+                tech: TechKind::Mining
             }
         ]
     );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.science_overflow_precise(), 500 * POINT - TICK);
-    assert_eq!(p.tech_progress_precise(i.mining.index()), 0);
+    assert_eq!(p.tech_progress_precise(TechKind::Mining.index()), 0);
 }

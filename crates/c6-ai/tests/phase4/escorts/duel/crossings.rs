@@ -1,5 +1,6 @@
 use super::*;
 use MovementOrder::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, order: MovementOrder) {
@@ -18,17 +19,16 @@ fn replay(sim: &mut Simulator, order: MovementOrder) {
 
 #[test]
 fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placement() {
-    let (_, i) = stock_rules();
     for linked in [false, true] {
         let (mut sim, p, (guard, worker)) = duel(|w, p| {
-            let settler = spawn_at(w, A, i.settler, p.beach);
-            lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
-            spawn_at(w, A, i.warrior, p.beach);
+            let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
+            lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());
+            spawn_at(w, A, UnitKind::Warrior, p.beach);
             for plot in [p.inland, p.beach] {
                 w.set_route(plot, c6_core::RouteTier::Railroad);
             }
-            let guard = spawn_at(w, A, i.warrior, p.sea);
-            let worker = linked.then(|| spawn_at(w, A, i.builder, p.sea));
+            let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
+            let worker = linked.then(|| spawn_at(w, A, UnitKind::Builder, p.sea));
             for unit in std::iter::once(guard).chain(worker) {
                 w.edit_unit(unit, |u| {
                     u.embarked = true;
@@ -68,12 +68,16 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
 
 #[test]
 fn embarkation_prices_the_departure_domain_and_locks_in_the_arrival_domain() {
-    let (_, i) = stock_rules();
     for landing in [false, true] {
         let (mut sim, p, unit) = duel(|w, p| {
-            let settler = spawn_at(w, A, i.settler, p.beach);
-            lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
-            let unit = spawn_at(w, A, i.builder, if landing { p.sea } else { p.beach });
+            let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
+            lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());
+            let unit = spawn_at(
+                w,
+                A,
+                UnitKind::Builder,
+                if landing { p.sea } else { p.beach },
+            );
             w.edit_unit(unit, |u| u.embarked = landing);
             let guard = if landing {
                 p.bay
@@ -88,7 +92,7 @@ fn embarkation_prices_the_departure_domain_and_locks_in_the_arrival_domain() {
                 w.set_feature(guard, Feature::None);
                 guard
             };
-            spawn_at(w, B, i.galley, guard);
+            spawn_at(w, B, UnitKind::Galley, guard);
             unit
         });
         let to = if landing { p.beach } else { p.sea };

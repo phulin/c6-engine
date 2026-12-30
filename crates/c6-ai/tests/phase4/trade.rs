@@ -1,10 +1,11 @@
 use super::*;
 use c6_core::RouteTier;
+use c6_core::{DistrictKind, ImprovementKind, TechKind, UnitKind};
 use c6_sim::state::{ProductionItem, ProductionOrder};
 use c6_sim::{DiplomacyOrder, MovementOrder, UnitOrder};
 
 pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let start = found(w, A, 2);
     let dest = found(w, B, end);
     w.set_met(A, B);
@@ -16,7 +17,7 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
         });
         w.edit_city(city, |c| {
             c.queue.push(ProductionOrder {
-                item: ProductionItem::Unit(ids.warrior),
+                item: ProductionItem::Unit(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
@@ -24,10 +25,10 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
         });
         let mut p = w.player_mut(owner).unwrap();
         p.set_trade_capacity(2);
-        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }
-    (start, dest, spawn(w, A, ids.trader, 2))
+    (start, dest, spawn(w, A, UnitKind::Trader, 2))
 }
 
 pub(super) fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
@@ -147,7 +148,7 @@ fn war_recalls_the_trader_without_establishing_posts() {
 }
 
 pub(super) fn allowed(sim: &Simulator, trader: UnitId, destination: CityId) -> bool {
-    let v = PlayerView::new(sim.world(), sim.stock_ids(), A).unwrap();
+    let v = PlayerView::new(sim.world(), A).unwrap();
     let shown = v.legal_trade_destinations(trader).contains(&destination);
     assert_eq!(
         shown,
@@ -196,8 +197,8 @@ fn sea_legs_require_trader_embark_and_never_build_water_roads() {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
             if unlocked {
-                let (rules, ids) = stock_rules();
-                let tech = rules.unit(ids.trader).early_embark.unwrap();
+                let rules = stock_rules();
+                let tech = rules.unit(UnitKind::Trader).early_embark.unwrap();
                 assert_eq!(rules.tech(tech).key, "celestial_navigation");
                 w.player_mut(A).unwrap().insert_tech(tech);
             }
@@ -217,7 +218,7 @@ fn duplicate_outgoing_route_is_blocked_and_rail_is_preserved() {
     let (mut sim, ((_, dest, trader), second)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         w.set_route(plot(3), RouteTier::Railroad);
-        (t, spawn(w, A, stock_rules().1.trader, 2))
+        (t, spawn(w, A, UnitKind::Trader, 2))
     });
     assert!(allowed(&sim, second, dest));
     send(&mut sim, trader, dest);
@@ -253,7 +254,7 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
 
 #[test]
 fn sea_and_portal_bonuses_are_capped_at_district_gold() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for water in [false, true] {
         let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let t = setup(w, 12);
@@ -267,10 +268,10 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
             if water {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_tech(rules.unit(ids.trader).early_embark.unwrap());
+                    .insert_tech(rules.unit(UnitKind::Trader).early_embark.unwrap());
             } else {
                 for x in [3, 11] {
-                    w.set_improvement(plot(x), ids.mountain_tunnel);
+                    w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
                 }
             }
             t
@@ -294,7 +295,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
             w.insert_district(c6_sim::state::District {
                 id: c6_core::DistrictId::NONE,
                 city: t.1,
-                kind: stock_rules().1.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(9),
                 completed: complete,
                 pillaged: true,
@@ -416,8 +417,8 @@ fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_f
                 .set_leader(Some(c6_rules::Leader::Poundmaker));
         }
         let t = setup(w, 12);
-        w.set_improvement(plot(11), stock_rules().1.camp);
-        w.set_improvement(plot(13), stock_rules().1.pasture);
+        w.set_improvement(plot(11), ImprovementKind::Camp);
+        w.set_improvement(plot(13), ImprovementKind::Pasture);
         w.claim_plot_for_city(t.1, plot(4));
         t
     });
@@ -436,17 +437,19 @@ fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_f
 
 #[test]
 fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for capital_first in [true, false] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             w.player_mut(A)
                 .unwrap()
                 .set_leader(Some(c6_rules::Leader::Poundmaker));
             let first = capital_first.then(|| found(w, A, 2));
-            w.player_mut(A).unwrap().set_current_tech(Some(ids.pottery));
+            w.player_mut(A)
+                .unwrap()
+                .set_current_tech(Some(TechKind::Pottery));
             assert_eq!(
                 c6_sim::progression::credit_science(w, A, 10000),
-                Some(ids.pottery)
+                Some(TechKind::Pottery)
             );
             assert_eq!(
                 economy::trade::trade_capacity(rules, w.state(), A),
@@ -463,7 +466,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
             .state()
             .units()
             .iter()
-            .filter(|(_, u)| u.owner == A && u.kind == ids.trader)
+            .filter(|(_, u)| u.owner == A && u.kind == UnitKind::Trader)
             .map(|(_, u)| u.plot)
             .collect();
         assert_eq!(plots, [plot(2)]);
@@ -472,7 +475,6 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
 
 #[test]
 fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
-    let ids = stock_rules().1;
     let (mut sim, (targets, traders)) = scenario(&[PlayerKind::Major; 3], |w| {
         let (_, foreign, first) = setup(w, 6);
         // The wartime detour around the enemy city exceeds the initial land range.
@@ -492,7 +494,7 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
             if i == 0 {
                 first
             } else {
-                spawn(w, A, ids.trader, 2)
+                spawn(w, A, UnitKind::Trader, 2)
             }
         });
         (targets, traders)
@@ -500,9 +502,10 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
     for (i, (trader, dest)) in traders.into_iter().zip(targets).enumerate() {
         send(&mut sim, trader, dest);
         let p = sim.state().players().get(A).unwrap();
-        assert!(p.tech_boosts.contains(ids.currency.index()));
+        assert!(p.tech_boosts.contains(TechKind::Currency.index()));
         assert_eq!(
-            p.civic_boosts.contains(ids.c_medieval_faires.index()),
+            p.civic_boosts
+                .contains(c6_core::CivicKind::MedievalFaires.index()),
             i == 4
         );
         if i == 0 {
@@ -520,7 +523,7 @@ mod policies;
 
 #[test]
 fn reform_the_coinage_separates_route_completion_from_golden_income_and_protection() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         w.edit_age(A, |p| {
@@ -531,7 +534,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
             w,
             t.1,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(9),
             },
         );
@@ -560,7 +563,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
 
 #[test]
 fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_blocked() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (name, row, x, expected) in [
         ("Bermuda Triangle", 3, 4, true),
         ("Bermuda Triangle", 4, 6, true),
@@ -572,7 +575,7 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
             let result = setup(w, 6);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.unit(ids.trader).early_embark.unwrap());
+                .insert_tech(r.unit(UnitKind::Trader).early_embark.unwrap());
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if p != plot(2) && p != plot(6) {
@@ -604,7 +607,7 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
 
 #[test]
 fn passable_rough_wonder_terrain_affects_the_trade_itinerary_before_road_construction() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for name in ["Pantanal", "Gobustan", "Chocolate Hills", "Ubsunur Hollow"] {
         let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let result = setup(w, 6);
@@ -678,8 +681,11 @@ mod trade_lifecycle;
 fn restored_trader_moves_cannot_be_spent_on_a_detour() {
     let (mut sim, ((_, dest, trader), idle, spy)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        let ids = stock_rules().1;
-        (t, spawn(w, A, ids.trader, 2), spawn(w, A, ids.spy, 2))
+        (
+            t,
+            spawn(w, A, UnitKind::Trader, 2),
+            spawn(w, A, UnitKind::Spy, 2),
+        )
     });
     send(&mut sim, trader, dest);
     for seat in [A, B] {

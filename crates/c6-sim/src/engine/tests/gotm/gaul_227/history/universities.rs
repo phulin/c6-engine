@@ -3,11 +3,12 @@
 //! the first size ten moment. The reports constrain but do not establish
 //! the production orders, envoy counts or dedication.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 mod credits;
 mod petra;
 
 pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let [capital, second, third, fourth, fifth]: [CityId; 5] = cities.try_into().unwrap();
     let records = &pair["cities"];
     let history = cities
@@ -30,7 +31,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         let plot = PlotId::new(site);
         w.transfer_territory(city, plot);
         w.set_feature(plot, Feature::None);
-        w.set_improvement(plot, i.mine);
+        w.set_improvement(plot, c6_core::ImprovementKind::Mine);
     };
     let complete = |w: &mut WorldMut<'_>, n: usize, k, site| {
         districts::complete(w, cities[n], &records[n], k, site);
@@ -66,7 +67,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                     pair["graphs"]["TOTALDISTRICTSBUILT"][6],
                     serde_json::json!([97, 1.0])
                 );
-                complete(w, 3, i.campus, 3262);
+                complete(w, 3, DistrictKind::Campus, 3262);
                 staff(
                     w,
                     capital,
@@ -83,7 +84,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 &[3342, 3426, 3596, 3425, 3260, 3261, 3509, 3175, 3597],
             ),
             101 => {
-                w.add_city_building(capital, i.university);
+                w.add_city_building(capital, BuildingKind::University);
                 mine(w, fourth, 3012);
             }
             102 => staff(w, fifth, &[3286, 3203]),
@@ -94,7 +95,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 staff(w, fourth, &[3179, 3012, 2926, 2927, 3011, 3177]);
             }
             104 => {
-                w.add_city_building(fourth, i.library);
+                w.add_city_building(fourth, BuildingKind::Library);
                 mine(w, capital, 3509);
                 staff(
                     w,
@@ -108,11 +109,11 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 mine(w, fifth, 3203);
             }
             105 => {
-                w.add_city_building(second, i.university);
+                w.add_city_building(second, BuildingKind::University);
                 mine(w, second, 3421);
                 staff(w, second, &[3504, 3337, 3085, 3507, 3253, 3420, 3506, 3421]);
                 mine(w, third, 3091);
-                w.add_city_building(fifth, i.monument);
+                w.add_city_building(fifth, BuildingKind::Monument);
             }
             106 => {
                 staff(w, third, &[3008, 2840, 3007, 2923, 2757, 3091, 2758]);
@@ -120,7 +121,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
             }
             107 => staff(w, fourth, &[3179, 3012, 2926, 2927, 2928]),
             108 => {
-                w.add_city_building(capital, i.workshop);
+                w.add_city_building(capital, BuildingKind::Workshop);
                 staff(w, fourth, &[3179, 3012, 2926, 2927, 2928, 2843]);
             }
             109 => {
@@ -158,14 +159,16 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 );
                 staff(w, fifth, &[3286, 3202, 3203]);
             }
-            110 => w.add_city_building(second, i.workshop),
-            111 => w.add_city_building(fifth, i.granary),
+            110 => w.add_city_building(second, BuildingKind::Workshop),
+            111 => w.add_city_building(fifth, BuildingKind::Granary),
             112 => {
                 assert!(is_moment(
                     112,
                     "MOMENT_GOVERNMENT_ENACTED_TIER_2_FIRST_IN_WORLD"
                 ));
-                w.player_mut(A).unwrap().set_government(i.merchant_republic);
+                w.player_mut(A)
+                    .unwrap()
+                    .set_government(c6_core::GovernmentKind::MerchantRepublic);
             }
             113 => {
                 mine(w, third, 2758);
@@ -176,10 +179,10 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                     pair["graphs"]["TOTALDISTRICTSBUILT"][7],
                     serde_json::json!([114, 2.0])
                 );
-                w.add_city_building(third, i.university);
+                w.add_city_building(third, BuildingKind::University);
                 w.transfer_territory(capital, PlotId::new(3430));
-                complete(w, 0, i.harbor, 3513);
-                complete(w, 4, i.campus, 3290);
+                complete(w, 0, DistrictKind::Harbor, 3513);
+                complete(w, 4, DistrictKind::Campus, 3290);
                 staff(
                     w,
                     capital,
@@ -188,7 +191,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 staff(w, fifth, &[3286, 3202, 3203]);
             }
             115 => {
-                w.add_city_building(fourth, i.university);
+                w.add_city_building(fourth, BuildingKind::University);
                 staff(w, fourth, &[3179, 3012, 2926, 2927, 2928, 2843, 3177]);
             }
             116 => staff(
@@ -228,7 +231,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 order(w, third, project);
             }
             119 => {
-                w.add_city_building(capital, i.lighthouse);
+                w.add_city_building(capital, BuildingKind::Lighthouse);
                 staff(
                     w,
                     capital,
@@ -247,7 +250,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                     serde_json::json!([120, 1.0])
                 );
 
-                complete(w, 3, i.harbor, 3013);
+                complete(w, 3, DistrictKind::Harbor, 3013);
                 mine(w, fourth, 2845);
                 // Replace one Mine with a non-Mine. Jade also supplies Culture.
                 staff(w, fourth, &[3179, 3012, 2926, 2927, 2928, 2843, 3177, 2845]);
@@ -303,7 +306,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
 }
 
 fn sample(pair: &Value, w: &WorldMut<'_>, cities: &[CityId], sample: usize) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut total = economy::IncomeQ8::default();
     for (n, &city) in cities.iter().enumerate() {
         let c = w.state().cities().get(city).unwrap();

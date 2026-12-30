@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(test)]
+use c6_core::UnitKind;
 use c6_rules::AbilityTags as Tags;
 
 /// Health damage penalty: up to `-10` CS linearly with missing HP.
@@ -851,7 +853,7 @@ pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 
     if city.outer_hp <= 0 {
         return 0;
     }
-    city_strike_strength(c6_rules::stock_rules().0, state, city_id)
+    city_strike_strength(c6_rules::stock_rules(), state, city_id)
 }
 
 /// GetAttackStrength(true) ignores wall damage when delivering a missile.
@@ -928,7 +930,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
             .units
             .iter()
             .copied()
-            .find(|&id| s.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+            .find(|&id| s.units().get(id).unwrap().kind == UnitKind::Warrior)
             .unwrap()
     };
     let unit = warrior(0);
@@ -973,7 +975,7 @@ fn hojo_uses_the_tile_under_attack_for_the_coastal_bonus() {
             .unwrap()
             .units
             .iter()
-            .find(|&&id| s.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+            .find(|&&id| s.units().get(id).unwrap().kind == UnitKind::Warrior)
             .unwrap()
     };
     let b = s.board();

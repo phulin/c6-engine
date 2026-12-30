@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::CombatOrder;
 use c6_sim::state::diplomacy::{Deal, Terms};
 use combat::{AttackPlan, CombatTarget};
 fn kind_for(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -32,15 +32,14 @@ fn execute(sim: &mut Simulator, plan: AttackPlan) {
 
 #[test]
 fn independent_patrol_and_battery_exchange_in_rng_order() {
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, fighter, aa, infantry)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let enemy = found(w, B, 10);
-        let plane = train(w, home, ids.bomber);
+        let plane = train(w, home, UnitKind::Bomber);
         let fighter = train(w, enemy, kind_for("biplane"));
         w.patrol(fighter, Some(plot(6)));
-        let aa = spawn(w, B, ids.antiair_gun, 7);
-        let infantry = spawn(w, B, ids.infantry, 6);
+        let aa = spawn(w, B, UnitKind::AntiairGun, 7);
+        let infantry = spawn(w, B, UnitKind::Infantry, 6);
         w.set_war(A, B, true);
         (plane, fighter, aa, infantry)
     });
@@ -89,22 +88,21 @@ fn independent_patrol_and_battery_exchange_in_rng_order() {
 
 #[test]
 fn third_parties_and_allies_supply_defense_but_attackers_own_units_do_not() {
-    let (_, ids) = stock_rules();
     for ally in [None, Some(A), Some(B)] {
         let (sim, (plane, aa, patrol)) = scenario(&[PlayerKind::Major; 3], |w| {
             let home = found(w, A, 3);
             found(w, B, 17);
             let other = found(w, C, 10);
-            let plane = train(w, home, ids.bomber);
+            let plane = train(w, home, UnitKind::Bomber);
             let patrol = train(w, other, kind_for("biplane"));
             w.patrol(patrol, Some(plot(7)));
-            let aa = spawn(w, C, ids.antiair_gun, 7);
+            let aa = spawn(w, C, UnitKind::AntiairGun, 7);
             spawn(w, A, kind_for("mobile_sam"), 5);
-            let carrier = spawn(w, A, ids.aircraft_carrier, 4);
+            let carrier = spawn(w, A, UnitKind::AircraftCarrier, 4);
             let own = spawn(w, A, kind_for("jet_fighter"), 4);
             w.base_aircraft(own, Base::Carrier(carrier));
             w.patrol(own, Some(plot(5)));
-            spawn(w, B, ids.infantry, 6);
+            spawn(w, B, UnitKind::Infantry, 6);
             w.set_war(A, B, true);
             if let Some(from) = ally {
                 w.add_deal(Deal {
@@ -128,19 +126,18 @@ fn third_parties_and_allies_supply_defense_but_attackers_own_units_do_not() {
 
 #[test]
 fn on_tile_priority_adjacent_support_and_lethal_interceptor_counterfire() {
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, interceptor, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let enemy = found(w, B, 10);
         let far = found(w, B, 15);
-        let plane = train(w, home, ids.bomber);
+        let plane = train(w, home, UnitKind::Bomber);
         let interceptor = train(w, enemy, kind_for("biplane"));
         let strong = train(w, far, kind_for("jet_fighter"));
         w.edit_unit(interceptor, |u| u.hp = 1);
         w.patrol(interceptor, Some(plot(6)));
         w.patrol(strong, Some(plot(7)));
-        spawn(w, B, ids.infantry, 6);
-        let aa = spawn(w, B, ids.antiair_gun, 6);
+        spawn(w, B, UnitKind::Infantry, 6);
+        let aa = spawn(w, B, UnitKind::AntiairGun, 6);
         let sam = spawn(w, B, kind_for("mobile_sam"), 7);
         w.edit_unit(sam, |u| u.hp = 50);
         w.set_war(A, B, true);
@@ -159,10 +156,9 @@ fn on_tile_priority_adjacent_support_and_lethal_interceptor_counterfire() {
 
 #[test]
 fn fighter_targets_patrol_but_bomber_resolves_location_and_neither_targets_civilians() {
-    let (_, ids) = stock_rules();
     for (kind, mode) in [
         (kind_for("biplane"), AttackMode::Ranged),
-        (ids.bomber, AttackMode::Bombard),
+        (UnitKind::Bomber, AttackMode::Bombard),
     ] {
         let (sim, (plane, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
@@ -170,7 +166,7 @@ fn fighter_targets_patrol_but_bomber_resolves_location_and_neither_targets_civil
             let plane = train(w, home, kind);
             let enemy = train(w, base, kind_for("biplane"));
             w.patrol(enemy, Some(plot(6)));
-            spawn(w, B, ids.builder, 5);
+            spawn(w, B, UnitKind::Builder, 5);
             w.set_war(A, B, true);
             (plane, enemy)
         });
@@ -205,12 +201,11 @@ fn fighter_targets_patrol_but_bomber_resolves_location_and_neither_targets_civil
 
 #[test]
 fn primary_aa_returns_fire_after_support_and_does_not_intercept_twice() {
-    let (_, ids) = stock_rules();
     let (sim, (plane, aa, sam)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 13);
-        let plane = train(w, home, ids.bomber);
-        let aa = spawn(w, B, ids.antiair_gun, 6);
+        let plane = train(w, home, UnitKind::Bomber);
+        let aa = spawn(w, B, UnitKind::AntiairGun, 6);
         w.edit_unit(aa, |u| u.fortified_turns = 2);
         let sam = spawn(w, B, kind_for("mobile_sam"), 7);
         w.set_war(A, B, true);
@@ -226,12 +221,11 @@ fn primary_aa_returns_fire_after_support_and_does_not_intercept_twice() {
 
 #[test]
 fn embarked_batteries_require_combat_at_sea_and_robot_uses_aa_rating() {
-    let (_, ids) = stock_rules();
     let (sim, (plane, robot)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 13);
-        let plane = train(w, home, ids.bomber);
-        spawn(w, B, ids.infantry, 6);
+        let plane = train(w, home, UnitKind::Bomber);
+        spawn(w, B, UnitKind::Infantry, 6);
         let robot = spawn(w, B, kind_for("giant_death_robot"), 7);
         let sam = spawn(w, B, kind_for("mobile_sam"), 5);
         for id in [robot, sam] {
@@ -248,13 +242,12 @@ fn embarked_batteries_require_combat_at_sea_and_robot_uses_aa_rating() {
 
 #[test]
 fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
-    let (_, ids) = stock_rules();
     let (mut sim, plane) = scenario(&[PlayerKind::Major; 2], |w| {
         let base = found(w, A, 1);
         found(w, B, 15);
-        let plane = train(w, base, ids.fighter);
+        let plane = train(w, base, UnitKind::Fighter);
         w.patrol(plane, Some(plot(7)));
-        spawn(w, B, ids.infantry, 9);
+        spawn(w, B, UnitKind::Infantry, 9);
         w.set_war(A, B, true);
         plane
     });
@@ -287,13 +280,12 @@ fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
 
 #[test]
 fn deployment_requires_sight_free_air_slot_and_reach_from_base() {
-    let (_, ids) = stock_rules();
     let (sim, plane) = scenario(&[PlayerKind::Major; 2], |w| {
         let base = found(w, A, 1);
-        let plane = train(w, base, ids.fighter);
+        let plane = train(w, base, UnitKind::Fighter);
         found(w, B, 17);
-        spawn(w, A, ids.scout, 8);
-        spawn(w, B, ids.infantry, 7);
+        spawn(w, A, UnitKind::Scout, 8);
+        spawn(w, B, UnitKind::Infantry, 7);
         w.set_war(A, B, true);
         plane
     });
@@ -312,11 +304,10 @@ fn deployment_requires_sight_free_air_slot_and_reach_from_base() {
 #[test]
 fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
     use c6_rules::{GovernorKind::Victor, GovernorPromotion::AirDefenseInitiative};
-    let (_, ids) = stock_rules();
     let (mut sim, (plane, city)) = scenario(&[PlayerKind::Major; 2], |w| {
         let base = found(w, A, 2);
         let city = found(w, B, 6);
-        let plane = train(w, base, ids.bomber);
+        let plane = train(w, base, UnitKind::Bomber);
         w.edit_unit(plane, |u| u.hp = 80);
         w.edit_city(city, |c| {
             c.outer_hp = 100;
@@ -327,7 +318,7 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
             gov.earned[Victor as usize] = AirDefenseInitiative.bit();
             gov.sites.push((Victor, city, Victor.turns_to_establish()));
         });
-        spawn(w, B, ids.antiair_gun, 7);
+        spawn(w, B, UnitKind::AntiairGun, 7);
         w.set_war(A, B, true);
         (plane, city)
     });
@@ -349,15 +340,15 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
 
 #[test]
 fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let promo = |key: &str| r.promotions.iter().position(|p| p.key == key).unwrap();
     let (sim, (plane, ace, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         let base = found(w, A, 3);
         let east = found(w, B, 11);
         let west = found(w, B, 1);
-        let plane = train(w, base, ids.bomber);
-        let green = train(w, east, ids.fighter);
-        let ace = train(w, west, ids.fighter);
+        let plane = train(w, base, UnitKind::Bomber);
+        let green = train(w, east, UnitKind::Fighter);
+        let ace = train(w, west, UnitKind::Fighter);
         w.patrol(green, Some(plot(7)));
         w.patrol(ace, Some(plot(5)));
         w.edit_unit(ace, |u| {
@@ -370,7 +361,7 @@ fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
         w.set_terrain(plot(7), Terrain::Coast, false);
         let ship = spawn(w, B, kind_for("battleship"), 7);
         w.edit_unit(ship, |u| u.formation = c6_rules::MilitaryFormation::Army);
-        spawn(w, B, ids.infantry, 6);
+        spawn(w, B, UnitKind::Infantry, 6);
         w.set_war(A, B, true);
         (plane, ace, ship)
     });
@@ -387,16 +378,15 @@ fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
 
 #[test]
 fn incoming_projection_uses_only_observed_aircraft_and_keeps_interceptor_xp_cap() {
-    let (_, i) = stock_rules();
     let (mut sim, (bomber, ace, primary, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
-        let bomber = train(w, home, i.bomber);
-        let ace = train(w, base, i.fighter);
+        let bomber = train(w, home, UnitKind::Bomber);
+        let ace = train(w, base, UnitKind::Fighter);
         w.edit_unit(ace, |u| u.xp = u.xp_for_next_level() - 1);
         w.patrol(ace, Some(plot(6)));
-        let primary = spawn(w, B, i.infantry, 6);
-        let aa = spawn(w, B, i.antiair_gun, 6);
+        let primary = spawn(w, B, UnitKind::Infantry, 6);
+        let aa = spawn(w, B, UnitKind::AntiairGun, 6);
         w.set_war(A, B, true);
         (bomber, ace, primary, aa)
     });
@@ -422,18 +412,17 @@ fn incoming_projection_uses_only_observed_aircraft_and_keeps_interceptor_xp_cap(
 
 #[test]
 fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_kill() {
-    let (_, i) = stock_rules();
     let (mut sim, (plane, ace, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
         w.player_mut(B)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Tomyris));
-        let plane = train(w, home, i.fighter);
+        let plane = train(w, home, UnitKind::Fighter);
         w.edit_unit(plane, |u| u.hp = 1);
-        let ace = train(w, base, i.fighter);
+        let ace = train(w, base, UnitKind::Fighter);
         w.patrol(ace, Some(plot(7)));
-        let defender = spawn(w, B, i.infantry, 6);
+        let defender = spawn(w, B, UnitKind::Infantry, 6);
         w.edit_unit(defender, |u| u.hp = 70);
         w.set_war(A, B, true);
         (plane, ace, defender)
@@ -468,15 +457,14 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
 }
 #[test]
 fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
-    let (_, i) = stock_rules();
     let (mut sim, (bomber, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Gorgo));
-        let bomber = train(w, home, i.bomber);
-        let ace = train(w, base, i.fighter);
+        let bomber = train(w, home, UnitKind::Bomber);
+        let ace = train(w, base, UnitKind::Fighter);
         w.edit_unit(ace, |u| u.hp = 1);
         w.patrol(ace, Some(plot(6)));
         w.set_war(A, B, true);
@@ -495,15 +483,14 @@ fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
 
 #[test]
 fn air_reward_defense_forecast_excludes_a_hidden_launcher_and_unexplored_destinations() {
-    let (_, i) = stock_rules();
     let (sim, (bomber, infantry, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let remote = found(w, A, 18);
         found(w, B, 10);
-        let bomber = train(w, home, i.bomber);
-        let hidden = train(w, remote, i.bomber);
-        let infantry = spawn(w, B, i.infantry, 6);
-        spawn(w, B, i.scout, 4);
+        let bomber = train(w, home, UnitKind::Bomber);
+        let hidden = train(w, remote, UnitKind::Bomber);
+        let infantry = spawn(w, B, UnitKind::Infantry, 6);
+        spawn(w, B, UnitKind::Scout, 4);
         w.set_war(A, B, true);
         (bomber, infantry, hidden)
     });
@@ -519,12 +506,11 @@ fn air_reward_defense_forecast_excludes_a_hidden_launcher_and_unexplored_destina
 
 #[test]
 fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
-    let (_, i) = stock_rules();
     let (mut sim, (city, ship, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 10);
-        let ship = spawn(w, A, i.aircraft_carrier, 3);
-        let ace = spawn(w, A, i.fighter, 3);
+        let ship = spawn(w, A, UnitKind::AircraftCarrier, 3);
+        let ace = spawn(w, A, UnitKind::Fighter, 3);
         w.base_aircraft(ace, Base::Carrier(ship));
         w.patrol(ace, Some(plot(4)));
         (city, ship, ace)

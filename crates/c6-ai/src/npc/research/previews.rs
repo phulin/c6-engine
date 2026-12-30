@@ -168,7 +168,7 @@ mod tests {
     }
 
     fn npc_fixture(kind: PlayerKind, island: bool, test: impl FnOnce(&PlayerView<'_>)) {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = GameState::new(
             7,
             7,
@@ -190,7 +190,7 @@ mod tests {
             if kind == PlayerKind::FreeCities {
                 GovernmentKind::NONE
             } else {
-                ids.chiefdom
+                GovernmentKind::Chiefdom
             },
         ));
         let center = PlotId::new(78);
@@ -199,10 +199,10 @@ mod tests {
                 w.set_terrain(p, Terrain::Coast, false);
             }
         }
-        lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, center, "Minor".into());
+        lifecycle::apply_found_city(&mut w, me, UnitId::NONE, center, "Minor".into());
         let runtime = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &runtime), ids, me).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &runtime), me).unwrap();
         test(&view);
     }
     #[test]
@@ -210,15 +210,14 @@ mod tests {
         let mut bids = Vec::new();
         for kind in [PlayerKind::FreeCities, PlayerKind::CityState] {
             npc_fixture(kind, false, |v| {
-                let ids = v.stock_ids();
-                assert!(v.available_civics().contains(&ids.c_code_of_laws));
-                assert!(v.available_techs().contains(&ids.mining));
+                assert!(v.available_civics().contains(&CivicKind::CodeOfLaws));
+                assert!(v.available_techs().contains(&c6_core::TechKind::Mining));
                 let (research, cities) = Research::forecasts(v);
                 let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
                 let bid =
                     |goal| scores.solo(v, goal, 1, &Previews::default(), &Preferences::default());
-                assert!(bid(Goal::Tech(ids.mining)) > 0);
-                bids.push(bid(Goal::Civic(ids.c_mysticism)));
+                assert!(bid(Goal::Tech(c6_core::TechKind::Mining)) > 0);
+                bids.push(bid(Goal::Civic(CivicKind::Mysticism)));
             });
         }
         // Mysticism grants one envoy. Chiefdom supplies a 100-point
@@ -233,9 +232,8 @@ mod tests {
         fixture(true, |v| {
             assert_eq!(v.settled_island_status(), Some(true));
             let mut prefs = Preferences::default();
-            let ids = v.stock_ids();
             prefs.activate(v);
-            assert!(!prefs.favors(v, ids.sailing));
+            assert!(!prefs.favors(c6_core::TechKind::Sailing));
             let mut cold: Preferences =
                 bincode::deserialize(&bincode::serialize(&prefs).unwrap()).unwrap();
             cold.activate(v);
@@ -243,15 +241,15 @@ mod tests {
                 .rules()
                 .techs
                 .iter()
-                .filter(|t| cold.favors(v, t.kind))
+                .filter(|t| cold.favors(t.kind))
                 .map(|t| t.kind)
                 .collect::<Vec<_>>();
             preferred.sort();
             let mut expected = [
-                ids.sailing,
-                ids.celestial_navigation,
-                ids.shipbuilding,
-                ids.cartography,
+                c6_core::TechKind::Sailing,
+                c6_core::TechKind::CelestialNavigation,
+                c6_core::TechKind::Shipbuilding,
+                c6_core::TechKind::Cartography,
             ];
             expected.sort();
             assert_eq!(preferred, expected);
@@ -260,11 +258,15 @@ mod tests {
             let bid = |tech, prefs: &Preferences| {
                 scores.solo(v, Goal::Tech(tech), 1, &Previews::default(), prefs)
             };
-            assert_eq!(bid(ids.sailing, &cold), bid(ids.sailing, &prefs));
+            assert_eq!(
+                bid(c6_core::TechKind::Sailing, &cold),
+                bid(c6_core::TechKind::Sailing, &prefs)
+            );
             let stream =
                 |base| value::income(base * ONE, 512, 100) - value::income(base * ONE, 512, 1);
             assert_eq!(
-                bid(ids.shipbuilding, &cold) - bid(ids.shipbuilding, &prefs),
+                bid(c6_core::TechKind::Shipbuilding, &cold)
+                    - bid(c6_core::TechKind::Shipbuilding, &prefs),
                 stream(15) - stream(10)
             );
         });
@@ -274,11 +276,13 @@ mod tests {
         fixture(false, |v| {
             let contracts = crate::npc::Contracts::default();
             let effects = Effects::new(v, &[], &contracts, &v.research_and_production().1);
-            let ids = v.stock_ids();
             let r = v.rules();
             let mut cache = Previews::default();
-            let law = ids.c_code_of_laws;
-            let early = r.government(ids.autocracy).prereq_civic.unwrap();
+            let law = CivicKind::CodeOfLaws;
+            let early = r
+                .government(GovernmentKind::Autocracy)
+                .prereq_civic
+                .unwrap();
             assert_eq!(cache.policies(v, law), 20 * ONE);
             assert_eq!(cache.governments(v, early), 0);
             let run = |cache: &mut Previews| {
@@ -297,27 +301,27 @@ mod tests {
             };
             run(&mut cache);
             assert!(cache.governments(v, early) > 0);
-            assert_eq!(cache.policy(ids.agoge), UNRATED);
+            assert_eq!(cache.policy(PolicyKind::Agoge), UNRATED);
             assert_eq!(
-                cache.policy(ids.urban_planning),
+                cache.policy(PolicyKind::UrbanPlanning),
                 (value::income(ONE, 512, 50) - ONE) & !255
             );
             assert!(cache.policies(v, law) > 20 * ONE);
-            assert_eq!(cache.government(ids.chiefdom), 0);
+            assert_eq!(cache.government(GovernmentKind::Chiefdom), 0);
             let mut saved: Previews =
                 bincode::deserialize(&bincode::serialize(&cache).unwrap()).unwrap();
-            let expected = slot_value(r.government(ids.chiefdom), cache.best);
+            let expected = slot_value(r.government(GovernmentKind::Chiefdom), cache.best);
             run(&mut saved);
             assert!(expected > 0);
-            assert_eq!(saved.government(ids.chiefdom), expected);
+            assert_eq!(saved.government(GovernmentKind::Chiefdom), expected);
             run(&mut cache);
             assert_eq!(saved, cache);
         })
     }
     #[test]
     fn wildcard_slot_weight_plateaus_and_government_uplift_has_floor() {
-        let (r, ids) = stock_rules();
-        let mut g = r.government(ids.chiefdom).clone();
+        let r = stock_rules();
+        let mut g = r.government(GovernmentKind::Chiefdom).clone();
         g.wildcard_slots = 5;
         g.economic_slots = 3;
         assert_eq!(

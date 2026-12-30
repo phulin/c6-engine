@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_core::{DistrictKind, ReligionId, RouteTier, WonderKind};
 use c6_rules::Feature;
 use c6_sim::CityOrder;
@@ -7,7 +8,6 @@ use c6_sim::state::ProductionItem::{self, District, Wonder};
 
 fn kind(key: &str) -> WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == key)
@@ -16,7 +16,6 @@ fn kind(key: &str) -> WonderKind {
 }
 fn district(key: &str) -> DistrictKind {
     stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.key == key)
@@ -24,7 +23,7 @@ fn district(key: &str) -> DistrictKind {
         .kind
 }
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: WonderKind) {
-    let d = stock_rules().0.wonder(kind);
+    let d = stock_rules().wonder(kind);
     let mut p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
         p.insert_tech(t);
@@ -40,7 +39,7 @@ fn site(kind: WonderKind, x: u32) -> ProductionItem {
     }
 }
 fn legal(s: &GameState, city: CityId, kind: WonderKind, x: u32) -> bool {
-    economy::can_produce(stock_rules().0, s, city, site(kind, x)).is_ok()
+    economy::can_produce(stock_rules(), s, city, site(kind, x)).is_ok()
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -64,7 +63,7 @@ fn credit(sim: &Simulator, city: CityId, gain: i32) -> GameState {
 
 #[test]
 fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let k = kind("hanging_gardens");
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -75,16 +74,16 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
             w.set_river(plot(x), c6_core::Direction::East);
         }
         w.set_feature(plot(3), Feature::Woods);
-        w.set_resource(plot(3), ids.wheat);
+        w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w.state(), city, k, 3));
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.mining);
-        p.insert_tech(rules.resource(ids.wheat).harvest.unwrap().tech);
-        p.insert_tech(ids.writing);
+        p.insert_tech(TechKind::Mining);
+        p.insert_tech(rules.resource(ResourceKind::Wheat).harvest.unwrap().tech);
+        p.insert_tech(TechKind::Writing);
         (city, other)
     });
     let item = site(k, 3);
-    set(&mut sim, city, ProductionItem::Unit(ids.scout));
+    set(&mut sim, city, ProductionItem::Unit(UnitKind::Scout));
     sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
     assert!(sim.state().board().district(plot(3)).is_none());
@@ -122,7 +121,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         .find(|n| neighbors(3).contains(n))
         .unwrap();
     assert_eq!(
-        economy::district_adjacency_yields(rules, s, ids.campus, campus).science,
+        economy::district_adjacency_yields(rules, s, DistrictKind::Campus, campus).science,
         0
     );
     assert!(b.resource(plot(3)).is_none());
@@ -143,7 +142,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
             s,
             city,
             District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(3)
             }
         )
@@ -193,7 +192,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         set(&mut sim, city, site(k, 3));
         let mut sim =
             Simulator::from_snapshot(credit(&sim, city, 1199)).with_runtime_verification(true);
-        let scout = ProductionItem::Unit(stock_rules().1.scout);
+        let scout = ProductionItem::Unit(UnitKind::Scout);
         if suspended {
             set(&mut sim, city, scout);
         } else {
@@ -307,12 +306,11 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_terrain(plot(6), Terrain::Grassland, true);
         assert!(!legal(w.state(), home, k, 5));
         w.set_terrain(plot(6), Terrain::Grassland, false);
-        w.set_resource(plot(6), stock_rules().1.wheat);
+        w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
         w.player_mut(A).unwrap().insert_tech(
             stock_rules()
-                .0
-                .resource(stock_rules().1.wheat)
+                .resource(ResourceKind::Wheat)
                 .harvest
                 .unwrap()
                 .tech,
@@ -382,7 +380,7 @@ fn an_ordinary_canal_site_does_not_qualify_for_panama() {
         assert!(!legal(w.state(), home, k, 3));
         assert!(
             economy::can_produce(
-                stock_rules().0,
+                stock_rules(),
                 w.state(),
                 home,
                 District {
@@ -398,19 +396,19 @@ fn an_ordinary_canal_site_does_not_qualify_for_panama() {
 #[test]
 fn one_unpillaged_prerequisite_suffices_and_replacement_must_belong_to_host_city() {
     let k = kind("terracotta_army");
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 6);
         found(w, B, 17);
         unlock(w, A, k);
         w.claim_plot_for_city(other, plot(4));
-        w.add_city_building(city, ids.barracks);
+        w.add_city_building(city, BuildingKind::Barracks);
         build(
             w,
             other,
             District {
-                kind: ids.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(4),
             },
         );
@@ -426,7 +424,7 @@ fn one_unpillaged_prerequisite_suffices_and_replacement_must_belong_to_host_city
             },
         );
         assert!(legal(w.state(), city, k, 3));
-        w.pillage_building(city, ids.barracks);
+        w.pillage_building(city, BuildingKind::Barracks);
         assert!(!legal(w.state(), city, k, 3));
         w.add_city_building(
             city,
@@ -444,7 +442,7 @@ fn one_unpillaged_prerequisite_suffices_and_replacement_must_belong_to_host_city
 #[test]
 fn temple_requires_a_founded_religion_and_keeps_required_woods() {
     let k = kind("mahabodhi_temple");
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -454,7 +452,7 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
             w,
             city,
             District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: n,
             },
         );
@@ -468,7 +466,7 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
                 .kind,
         );
         w.set_feature(plot(3), Feature::Woods);
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
         assert!(!legal(w.state(), city, k, 3));
         w.player_mut(A)
             .unwrap()
@@ -486,12 +484,11 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
 #[test]
 fn neighboring_camp_must_be_owned_unpillaged_and_free_of_enemy_combat_units() {
     let k = kind("temple_artemis");
-    let ids = stock_rules().1;
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
         unlock(w, A, k);
-        w.set_improvement(plot(4), ids.camp);
+        w.set_improvement(plot(4), ImprovementKind::Camp);
         assert!(!legal(w.state(), city, k, 3));
         w.claim_plot_for_city(city, plot(4));
         assert!(legal(w.state(), city, k, 3));
@@ -499,9 +496,9 @@ fn neighboring_camp_must_be_owned_unpillaged_and_free_of_enemy_combat_units() {
         assert!(!legal(w.state(), city, k, 3));
         w.set_improvement_pillaged(plot(4), false);
         w.set_war(A, B, true);
-        spawn(w, B, ids.builder, 4);
+        spawn(w, B, UnitKind::Builder, 4);
         assert!(legal(w.state(), city, k, 3));
-        spawn(w, B, ids.warrior, 4);
+        spawn(w, B, UnitKind::Warrior, 4);
         assert!(!legal(w.state(), city, k, 3));
     });
 }
@@ -520,7 +517,7 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
         }
         (home, rival)
     });
-    set(&mut sim, home, ProductionItem::Unit(stock_rules().1.scout));
+    set(&mut sim, home, ProductionItem::Unit(UnitKind::Scout));
     sim.execute(
         A,
         Command::City(CityOrder::QueueProduction {
@@ -596,7 +593,7 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
     let other = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(other.iter_wonder_plots(city, k).next().is_none());
     set(&mut sim, city, site(k, 1));
-    set(&mut sim, city, ProductionItem::Unit(stock_rules().1.scout));
+    set(&mut sim, city, ProductionItem::Unit(UnitKind::Scout));
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -607,7 +604,6 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
 
 #[test]
 fn required_district_must_operate_for_placement_but_site_itself_controls_resumption() {
-    let ids = stock_rules().1;
     let k = kind("terracotta_army");
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -618,11 +614,11 @@ fn required_district_must_operate_for_placement_but_site_itself_controls_resumpt
             w,
             city,
             District {
-                kind: ids.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(4),
             },
         );
-        w.add_city_building(city, ids.barracks);
+        w.add_city_building(city, BuildingKind::Barracks);
         let d = w.state().board().district(plot(4)).unwrap();
         assert!(legal(w.state(), city, k, 3));
         w.edit_district(d, |d| d.pillaged = true);
@@ -632,9 +628,9 @@ fn required_district_must_operate_for_placement_but_site_itself_controls_resumpt
         assert!(!legal(w.state(), city, k, 3));
         w.set_fallout(plot(4), 0);
         w.set_war(A, B, true);
-        spawn(w, B, ids.builder, 4);
+        spawn(w, B, UnitKind::Builder, 4);
         assert!(legal(w.state(), city, k, 3));
-        spawn(w, B, ids.warrior, 4);
+        spawn(w, B, UnitKind::Warrior, 4);
         assert!(!legal(w.state(), city, k, 3));
         w.set_war(A, B, false);
         assert!(legal(w.state(), city, k, 3));
@@ -650,7 +646,7 @@ fn required_district_must_operate_for_placement_but_site_itself_controls_resumpt
     w.set_fallout(plot(3), 2);
     assert!(!legal(w.state(), city, k, 3));
     w.set_fallout(plot(3), 0);
-    spawn(&mut w, B, ids.warrior, 3);
+    spawn(&mut w, B, UnitKind::Warrior, 3);
     assert!(!legal(w.state(), city, k, 3));
 }
 
@@ -702,7 +698,7 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         assert_eq!(state.board().route(plot(3)), RouteTier::Railroad);
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let unit = spawn(&mut w, B, stock_rules().1.warrior, 3);
+        let unit = spawn(&mut w, B, UnitKind::Warrior, 3);
         w.set_active_player(B);
         let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert!(
@@ -720,7 +716,7 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
 
 #[test]
 fn artemis_district_samples_rationalism_before_clearing_rainforest() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let artemis = kind("temple_artemis");
     let card = r
         .policies
@@ -732,11 +728,13 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         let city = found(w, A, 4);
         found(w, B, 17);
         unlock(w, A, artemis);
-        w.player_mut(A).unwrap().insert_tech(i.bronze_working);
-        w.player_mut(A).unwrap().insert_tech(i.writing);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
         w.claim_plot_for_city(city, plot(6));
         w.claim_plot_for_city(city, plot(7));
-        w.set_improvement(plot(7), i.camp);
+        w.set_improvement(plot(7), ImprovementKind::Camp);
         w.set_terrain(plot(6), Terrain::Plains, false);
         w.set_feature(plot(6), Feature::Rainforest);
         let ring = w.state().board().geometry().neighbors_raw(plot(5));
@@ -751,16 +749,17 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
             w,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(5),
             },
         );
-        w.add_city_building(city, i.library);
+        w.add_city_building(city, BuildingKind::Library);
         w.player_mut(A).unwrap().active_policies_mut().push(card);
         city
     });
-    let science =
-        |s: &GameState| economy::district_adjacency_yields(r, s, i.campus, plot(5)).science;
+    let science = |s: &GameState| {
+        economy::district_adjacency_yields(r, s, DistrictKind::Campus, plot(5)).science
+    };
     assert_eq!(science(sim.state()), 400);
     set(&mut sim, city, site(artemis, 6));
     let s = sim.state();
@@ -771,7 +770,7 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         Some(4)
     );
     assert_eq!(
-        economy::building_output(r, s, city, i.library)
+        economy::building_output(r, s, city, BuildingKind::Library)
             .unwrap()
             .science,
         300

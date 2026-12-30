@@ -1,6 +1,7 @@
 use super::*;
 use MovementPoints as Mp;
 use c6_core::{Direction, EntityId, RouteTier};
+use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::MovementOrder;
 use c6_sim::movement::{self, NavView, route, tactical_reach};
@@ -15,13 +16,13 @@ fn corridor(w: &mut WorldMut<'_>) {
 
 #[test]
 fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         w.set_terrain(plot(5), Terrain::Grassland, true);
         w.set_feature(plot(5), Feature::Woods);
-        spawn(w, A, ids.warrior, 6);
-        spawn(w, A, ids.warrior, 3)
+        spawn(w, A, UnitKind::Warrior, 6);
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
     let path = route(r, sim.state(), &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
@@ -36,7 +37,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.set_war(A, B, true);
-    let enemy = spawn(&mut w, B, ids.warrior, 8);
+    let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
     w.edit_unit(u, |u| {
         u.movement = Mp::ONE;
         u.has_moved = true;
@@ -58,12 +59,12 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
 
 #[test]
 fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         w.set_war(A, B, true);
         w.set_river(plot(4), Direction::East);
-        spawn(w, A, ids.warrior, 3)
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     let mut s = sim.snapshot();
     let mut log = c6_sim::SimRuntime::setup();
@@ -77,7 +78,7 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
         p.visible.insert(plot(3).index());
     });
     w.set_terrain(plot(6), Terrain::Mountain, false);
-    spawn(&mut w, B, ids.warrior, 5);
+    spawn(&mut w, B, UnitKind::Warrior, 5);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let mut rt = SimRuntime::rebuild(&s);
     for _ in 0..2 {
@@ -93,9 +94,12 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
 
 #[test]
 fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (u, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
-        (spawn(w, A, ids.warrior, 3), spawn(w, B, ids.warrior, 5))
+        (
+            spawn(w, A, UnitKind::Warrior, 3),
+            spawn(w, B, UnitKind::Warrior, 5),
+        )
     });
     let mut s = sim.snapshot();
     let mut log = SimRuntime::live(&s, r);
@@ -186,7 +190,7 @@ fn enumerate(sim: &Simulator, id: UnitId, turns: usize) -> Vec<Option<(u32, Mp)>
 
 #[test]
 fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for seed in 0..6 {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
@@ -215,9 +219,9 @@ fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
                     }
                 }
             }
-            spawn(w, B, ids.warrior, 10);
-            spawn(w, A, ids.warrior, 6);
-            spawn(w, A, ids.warrior, 4)
+            spawn(w, B, UnitKind::Warrior, 10);
+            spawn(w, A, UnitKind::Warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 4)
         });
         let mut rt = SimRuntime::rebuild(sim.state());
         let best = enumerate(&sim, id, 7);
@@ -264,13 +268,12 @@ fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
 
 #[test]
 fn queued_moves_cross_stacks_and_resume_a_saved_route() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 19);
-        spawn(w, A, ids.warrior, 4);
-        spawn(w, A, ids.warrior, 3)
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 19);
+        spawn(w, A, UnitKind::Warrior, 4);
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     sim.execute(
         A,
@@ -306,7 +309,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
         let mut s: GameState = serde_json::from_value(saved.clone()).unwrap();
         let mut log = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
-        let other = spawn(&mut w, B, ids.warrior, 6);
+        let other = spawn(&mut w, B, UnitKind::Warrior, 6);
         w.set_met(A, B);
         w.set_war(A, B, hostile);
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -320,7 +323,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
 
 #[test]
 fn tunnel_path_is_executable_and_disappears_after_pillaging() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         found(w, A, 2);
@@ -329,13 +332,13 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
             w.set_terrain(plot(x), Terrain::Mountain, false);
         }
         for x in [3, 6] {
-            w.set_improvement(plot(x), ids.mountain_tunnel);
+            w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
         }
         for x in 2..=7 {
             let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(x));
             w.remember_plot(A, plot(x), m);
         }
-        spawn(w, A, ids.warrior, 2)
+        spawn(w, A, UnitKind::Warrior, 2)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
     let path = route(r, sim.state(), &mut rt, unit, plot(7), NavView::Actual, 100).unwrap();
@@ -365,13 +368,12 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
 
 #[test]
 fn observed_queries_intersect_reach_and_count_each_visible_attacker_once() {
-    let ids = stock_rules().1;
     let (sim, (unit, enemy, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
         (
-            spawn(w, A, ids.archer, 4),
-            spawn(w, B, ids.archer, 6),
-            spawn(w, B, ids.archer, 7),
+            spawn(w, A, UnitKind::Archer, 4),
+            spawn(w, B, UnitKind::Archer, 6),
+            spawn(w, B, UnitKind::Archer, 7),
         )
     });
     let before = sim.snapshot();
@@ -412,16 +414,18 @@ fn observed_queries_intersect_reach_and_count_each_visible_attacker_once() {
 
 #[test]
 fn river_movement_capability_and_zoc_are_independent() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         w.set_river(plot(3), Direction::East);
         w.set_route(plot(3), RouteTier::Ancient);
         w.set_route(plot(4), RouteTier::Ancient);
-        spawn(w, A, ids.warrior, 3)
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     let mut custom = (**r).clone();
-    custom.rules.units[ids.warrior.index()].flags.ignores_rivers = true;
+    custom.rules.units[UnitKind::Warrior.index()]
+        .flags
+        .ignores_rivers = true;
     let mut rt = SimRuntime::rebuild(sim.state());
     for (rules, cost) in [(r.as_ref(), 3), (&custom, 1)] {
         let step = movement::prepare_step(
@@ -448,18 +452,17 @@ fn river_movement_capability_and_zoc_are_independent() {
 
 #[test]
 fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
-    let ids = stock_rules().1;
     let travel = |barrier| {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 20);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 20);
             w.set_terrain(plot(6), Terrain::Mountain, false);
             if barrier {
                 for y in 0..8 {
                     w.set_terrain(PlotId::new(y * 24 + 12), Terrain::Mountain, false);
                 }
             }
-            spawn(w, A, ids.horseman, 3)
+            spawn(w, A, UnitKind::Horseman, 3)
         });
         sim.execute(
             A,
@@ -483,18 +486,17 @@ fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
 
 #[test]
 fn move_to_stops_at_new_enemy_and_clears_the_route() {
-    let ids = stock_rules().1;
     for stacked in [false, true] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w);
             found(w, A, 1);
             found(w, B, 20);
             w.set_war(A, B, true);
-            spawn(w, B, ids.warrior, if stacked { 8 } else { 6 });
+            spawn(w, B, UnitKind::Warrior, if stacked { 8 } else { 6 });
             if stacked {
-                spawn(w, A, ids.warrior, 5);
+                spawn(w, A, UnitKind::Warrior, 5);
             }
-            spawn(w, A, ids.horseman, 3)
+            spawn(w, A, UnitKind::Horseman, 3)
         });
         // Only the newly revealed enemy interrupts. A unit seen by a
         // stationary ally before this order does not.
@@ -521,7 +523,7 @@ fn move_to_stops_at_new_enemy_and_clears_the_route() {
 
 #[test]
 fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let spyglass = r
         .promotions
         .iter()
@@ -531,11 +533,11 @@ fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 18);
-        let observer = spawn(w, B, ids.scout, 8);
+        let observer = spawn(w, B, UnitKind::Scout, 8);
         w.edit_unit(observer, |u| {
             u.promotions.insert(spyglass.index());
         });
-        spawn(w, A, ids.scout, 3)
+        spawn(w, A, UnitKind::Scout, 3)
     });
     sim.execute(
         A,
@@ -559,7 +561,7 @@ fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
 
 #[test]
 fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         for y in 0..8 {
             w.set_terrain(PlotId::new(y * 24 + 9), Terrain::Mountain, false);
@@ -567,12 +569,12 @@ fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
         for x in 3..=6 {
             w.set_terrain(plot(x), Terrain::Mountain, false);
             if x == 3 || x == 6 {
-                w.set_improvement(plot(x), ids.mountain_tunnel);
+                w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
             }
         }
-        spawn(w, A, ids.warrior, 2);
-        spawn(w, A, ids.warrior, 7);
-        spawn(w, A, ids.warrior, 11)
+        spawn(w, A, UnitKind::Warrior, 2);
+        spawn(w, A, UnitKind::Warrior, 7);
+        spawn(w, A, UnitKind::Warrior, 11)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
     let path = route(r, sim.state(), &mut rt, unit, plot(21), NavView::Actual, 16).unwrap();
@@ -594,16 +596,15 @@ fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
 
 #[test]
 fn escort_transit_is_atomic_when_only_the_lead_can_pay_the_second_edge() {
-    let ids = stock_rules().1;
     for hill in [false, true] {
         let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w);
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 19);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 19);
             w.set_terrain(plot(5), Terrain::Grassland, hill);
-            spawn(w, A, ids.warrior, 4);
-            let guard = spawn(w, A, ids.horseman, 3);
-            let charge = spawn(w, A, ids.builder, 3);
+            spawn(w, A, UnitKind::Warrior, 4);
+            let guard = spawn(w, A, UnitKind::Horseman, 3);
+            let charge = spawn(w, A, UnitKind::Builder, 3);
             w.link_escort(guard, charge);
             // Simulate an asymmetric remaining allowance after a restore.
             w.edit_unit(guard, |u| {
@@ -631,15 +632,14 @@ fn escort_transit_is_atomic_when_only_the_lead_can_pay_the_second_edge() {
 
 #[test]
 fn already_visible_enemy_does_not_interrupt_a_new_order() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         found(w, A, 1);
         found(w, B, 19);
         w.set_war(A, B, true);
-        spawn(w, B, ids.warrior, 8);
-        spawn(w, A, ids.builder, 7);
-        spawn(w, A, ids.horseman, 3)
+        spawn(w, B, UnitKind::Warrior, 8);
+        spawn(w, A, UnitKind::Builder, 7);
+        spawn(w, A, UnitKind::Horseman, 3)
     });
     sim.execute(
         A,
@@ -654,11 +654,10 @@ fn already_visible_enemy_does_not_interrupt_a_new_order() {
 
 #[test]
 fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
-    let ids = stock_rules().1;
     for blocked in [false, true] {
         let (mut sim, (unit, via)) = scenario(&[PlayerKind::Major; 2], |w| {
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 19);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 19);
             let via = w
                 .state()
                 .board()
@@ -668,10 +667,10 @@ fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
             if blocked {
                 w.set_terrain(via, Terrain::Mountain, false);
             } else {
-                let friend = spawn(w, A, ids.warrior, 8);
+                let friend = spawn(w, A, UnitKind::Warrior, 8);
                 w.move_unit(friend, via);
             }
-            (spawn(w, A, ids.warrior, 3), via)
+            (spawn(w, A, UnitKind::Warrior, 3), via)
         });
         let order = |p| {
             Command::Movement(MovementOrder::MoveVia {
@@ -708,7 +707,6 @@ fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
 
 #[test]
 fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
-    let ids = stock_rules().1;
     let mut scratch = movement::SpatialScratch::default();
     for mountain in [true, false, true] {
         let (sim, units) = scenario(&[PlayerKind::Major; 3], |w| {
@@ -718,16 +716,16 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
                 w.set_terrain(plot(7), Terrain::Mountain, false);
             }
             let units = [
-                spawn(w, A, ids.archer, 4),
-                spawn(w, B, ids.warrior, 6),
-                spawn(w, C, ids.archer, 2),
+                spawn(w, A, UnitKind::Archer, 4),
+                spawn(w, B, UnitKind::Warrior, 6),
+                spawn(w, C, UnitKind::Archer, 2),
             ];
-            spawn(w, B, ids.warrior, 3);
+            spawn(w, B, UnitKind::Warrior, 3);
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if i % 24 < 10 {
                     let m = c6_sim::visibility::snapshot_plot_for_player(
-                        stock_rules().0,
+                        stock_rules(),
                         w.state(),
                         A,
                         p,
@@ -764,11 +762,10 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
 
 #[test]
 fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
-    let ids = stock_rules().1;
     let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
-        let a = spawn(w, A, ids.warrior, 1);
+        let a = spawn(w, A, UnitKind::Warrior, 1);
         w.move_unit(a, PlotId::new(0));
-        let b = spawn(w, B, ids.warrior, 3);
+        let b = spawn(w, B, UnitKind::Warrior, 3);
         w.set_terrain(PlotId::new(1), Terrain::Mountain, false);
         (a, b)
     });
@@ -786,7 +783,7 @@ fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
 
 #[test]
 fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_transit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for hostile in [false, true] {
         let (sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
             for x in [3, 4, 6] {
@@ -796,9 +793,9 @@ fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_trans
             found(w, if hostile { B } else { A }, 5);
             w.set_war(A, B, true);
             if !hostile {
-                spawn(w, A, ids.galley, 5);
+                spawn(w, A, UnitKind::Galley, 5);
             }
-            spawn(w, A, ids.galley, 3)
+            spawn(w, A, UnitKind::Galley, 3)
         });
         let mut rt = SimRuntime::rebuild(sim.state());
         let path = route(r, sim.state(), &mut rt, ship, plot(6), NavView::Actual, 100);
@@ -814,7 +811,7 @@ fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_trans
 
 #[test]
 fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_routes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for tier in [
         RouteTier::Industrial,
         RouteTier::Modern,
@@ -823,10 +820,10 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
         for (first, last) in [(19, 23), (2, 11), (6, 14), (2, 14)] {
             let (sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
                 w.set_war(A, B, true);
-                let scout = spawn(w, A, ids.scout, 2);
-                spawn(w, B, ids.archer, 14);
+                let scout = spawn(w, A, UnitKind::Scout, 2);
+                spawn(w, B, UnitKind::Archer, 14);
                 // A stationary observer gives current sight of the threat.
-                spawn(w, A, ids.warrior, 15);
+                spawn(w, A, UnitKind::Warrior, 15);
                 for x in first..=last {
                     w.set_route(plot(x), tier);
                 }
@@ -859,10 +856,10 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
 
 #[test]
 fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (seen, blocked) in [(12, false), (12, true), (8, false)] {
         let (sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
-            let scout = spawn(w, A, ids.scout, 2);
+            let scout = spawn(w, A, UnitKind::Scout, 2);
             if blocked {
                 w.set_terrain(plot(6), Terrain::Mountain, false);
             }
@@ -918,16 +915,16 @@ fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
 
 #[test]
 fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut scratch = movement::SpatialScratch::default();
     for blocked in [true, false] {
         let (sim, (scout, other)) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w);
             w.set_war(A, B, true);
-            let scout = spawn(w, A, ids.scout, 3);
-            let other = spawn(w, A, ids.scout, 10);
+            let scout = spawn(w, A, UnitKind::Scout, 3);
+            let other = spawn(w, A, UnitKind::Scout, 10);
             if blocked {
-                spawn(w, B, ids.warrior, 5);
+                spawn(w, B, UnitKind::Warrior, 5);
             }
             for i in 0..192 {
                 let p = PlotId::new(i);

@@ -1,45 +1,48 @@
 use super::*;
 use c6_core::BuildingKind;
+use c6_core::{ResourceKind, UnitKind};
 use c6_rules::GovernorPromotion;
 
 fn station(w: &mut WorldMut<'_>, city: CityId, x: u32, kind: BuildingKind) {
-    let (_, ids) = stock_rules();
     economy::complete_item(
         w,
         city,
         District {
-            kind: ids.industrial_zone,
+            kind: c6_core::DistrictKind::IndustrialZone,
             plot: plot(x),
         },
     );
-    w.add_city_building(city, ids.factory);
+    w.add_city_building(city, BuildingKind::Factory);
     economy::complete_item(w, city, Building(kind));
 }
 
 #[test]
 fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_collection_order() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (coal, oil, extract, reserve, expected) in [
-        (1, 1, false, false, ids.oil),
-        (2, 1, false, false, ids.coal),
-        (1, 2, true, false, ids.oil),
-        (2, 2, true, false, ids.coal),
-        (2, 2, true, true, ids.coal),
-        (2, 2, false, true, ids.coal),
+        (1, 1, false, false, ResourceKind::Oil),
+        (2, 1, false, false, ResourceKind::Coal),
+        (1, 2, true, false, ResourceKind::Oil),
+        (2, 2, true, false, ResourceKind::Coal),
+        (2, 2, true, true, ResourceKind::Coal),
+        (2, 2, false, true, ResourceKind::Coal),
     ] {
         let (sim, _) = setup(|w, city| {
             let other = found(w, A, 8);
-            station(w, city, 3, ids.coal_plant);
-            station(w, other, 7, ids.oil_plant);
+            station(w, city, 3, BuildingKind::CoalPowerPlant);
+            station(w, other, 7, BuildingKind::OilPowerPlant);
             if extract {
-                w.set_resource(plot(2), ids.coal);
+                w.set_resource(plot(2), ResourceKind::Coal);
             }
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(r.resource(ids.coal).reveal_tech.unwrap());
-            p.strategic_stock_mut()[ids.coal.index()] = coal;
-            p.strategic_stock_mut()[ids.oil.index()] = oil;
+            p.insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+            p.strategic_stock_mut()[ResourceKind::Coal.index()] = coal;
+            p.strategic_stock_mut()[ResourceKind::Oil.index()] = oil;
             if reserve {
-                p.change_reserved_resource(ids.oil, i32::from(r.unit(ids.infantry).resource_cost));
+                p.change_reserved_resource(
+                    ResourceKind::Oil,
+                    i32::from(r.unit(UnitKind::Infantry).resource_cost),
+                );
             }
             economy::power::settle(w, A);
         });
@@ -59,22 +62,22 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
 
 #[test]
 fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, _) = setup(|w, city| {
         let other = found(w, A, 8);
-        station(w, city, 3, ids.coal_plant);
-        station(w, other, 7, ids.nuclear_plant);
+        station(w, city, 3, BuildingKind::CoalPowerPlant);
+        station(w, other, 7, BuildingKind::NuclearPowerPlant);
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ids.coal.index()] = 40;
-        p.strategic_stock_mut()[ids.uranium.index()] = 1;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 40;
+        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 1;
         w.set_active_player(B);
         let mut p = w.player_mut(B).unwrap();
-        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let capital = p.capital;
         w.edit_city(capital, |c| {
             c.queue.push(c6_sim::state::ProductionOrder {
-                item: Train(ids.warrior),
+                item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
@@ -93,8 +96,8 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
                 .any(|e| matches!(e, c6_sim::GameEvent::ResourceConsumed { player: A, .. }))
         );
         let p = game.state().players().get(A).unwrap();
-        assert_eq!(p.power_fuel, [(ids.uranium, 1)]);
-        assert_eq!(p.strategic_amount(ids.coal), 40);
+        assert_eq!(p.power_fuel, [(ResourceKind::Uranium, 1)]);
+        assert_eq!(p.strategic_amount(ResourceKind::Coal), 40);
         assert_eq!(game.state().climate().power_emissions, 768);
         assert!(
             p.cities
@@ -107,16 +110,15 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
 
 #[test]
 fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cities() {
-    let (_, ids) = stock_rules();
     let (sim, (first, host, far)) = scenario(&[PlayerKind::Major; 2], |w| {
         let first = found(w, A, 2);
         let host = found(w, A, 9);
         let far = found(w, A, 15);
         found(w, B, 21);
-        station(w, host, 8, ids.oil_plant);
-        w.add_city_building(first, ids.research_lab);
-        w.add_city_building(far, ids.factory);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 1;
+        station(w, host, 8, BuildingKind::OilPowerPlant);
+        w.add_city_building(first, BuildingKind::ResearchLab);
+        w.add_city_building(far, BuildingKind::Factory);
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
         economy::power::settle(w, A);
         (first, host, far)
     });
@@ -125,7 +127,7 @@ fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cit
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 2;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
     economy::power::settle(&mut w, A);
     assert_eq!(w.state().cities().get(first).unwrap().power_supplied, 3);
     assert_eq!(w.state().cities().get(far).unwrap().power_supplied, 0);
@@ -133,7 +135,6 @@ fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cit
 
 #[test]
 fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
-    let (_, ids) = stock_rules();
     for (host_bonus, established, expected) in
         [(false, true, 5), (true, true, 4), (false, false, 4)]
     {
@@ -141,11 +142,11 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
             let host = found(w, A, 2);
             let remote = found(w, A, 8);
             found(w, B, 17);
-            station(w, host, 3, ids.coal_plant);
+            station(w, host, 3, BuildingKind::CoalPowerPlant);
             // Only the remote city needs power.
-            w.pillage_building(host, ids.factory);
-            w.add_city_building(remote, ids.factory);
-            w.add_city_building(remote, ids.research_lab);
+            w.pillage_building(host, BuildingKind::Factory);
+            w.add_city_building(remote, BuildingKind::Factory);
+            w.add_city_building(remote, BuildingKind::ResearchLab);
             let city = if host_bonus { host } else { remote };
             let promotion = GovernorPromotion::Industrialist;
             let g = promotion.governor();
@@ -157,7 +158,7 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
                     .push((g, city, g.turns_to_establish() - u8::from(!established)));
             });
             let mut p = w.player_mut(A).unwrap();
-            p.strategic_stock_mut()[ids.coal.index()] = 1;
+            p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
             economy::power::settle(w, A);
             (host, remote)
         });
@@ -171,14 +172,13 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
 
 #[test]
 fn same_fuel_plants_dispatch_in_city_order_even_when_the_newer_plant_has_a_lower_plot_index() {
-    let (_, ids) = stock_rules();
     let (sim, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         let first = found(w, A, 13);
         let second = found(w, A, 2);
         found(w, B, 21);
-        station(w, first, 12, ids.coal_plant);
-        station(w, second, 3, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 1;
+        station(w, first, 12, BuildingKind::CoalPowerPlant);
+        station(w, second, 3, BuildingKind::CoalPowerPlant);
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
         economy::power::settle(w, A);
         (first, second)
     });
@@ -188,16 +188,15 @@ fn same_fuel_plants_dispatch_in_city_order_even_when_the_newer_plant_has_a_lower
 
 #[test]
 fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
-    let (_, ids) = stock_rules();
     let (sim, (first, host, last)) = scenario(&[PlayerKind::Major; 2], |w| {
         let first = found(w, A, 2);
         let host = found(w, A, 7);
         let last = found(w, A, 12);
         found(w, B, 20);
-        station(w, host, 8, ids.coal_plant);
-        w.add_city_building(first, ids.research_lab);
-        w.add_city_building(last, ids.factory);
-        w.add_city_building(last, ids.research_lab);
+        station(w, host, 8, BuildingKind::CoalPowerPlant);
+        w.add_city_building(first, BuildingKind::ResearchLab);
+        w.add_city_building(last, BuildingKind::Factory);
+        w.add_city_building(last, BuildingKind::ResearchLab);
         let promotion = GovernorPromotion::Industrialist;
         let g = promotion.governor();
         w.edit_governors(A, |gov, assignments| {
@@ -206,7 +205,7 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
             gov.sites.push((g, first, g.turns_to_establish()));
         });
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ids.coal.index()] = 2;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
         economy::power::settle(w, A);
         (first, host, last)
     });
@@ -216,25 +215,24 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
     assert_eq!((supplied(first), supplied(host), supplied(last)), (3, 2, 4));
     assert_eq!(
         sim.state().players().get(A).unwrap().power_fuel,
-        [(ids.coal, 2)]
+        [(ResourceKind::Coal, 2)]
     );
     assert_eq!(sim.state().climate().power_emissions, 6560);
 }
 
 #[test]
 fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for (owner, x, award) in [(A, 2, 3), (B, 16, 2)] {
             let a = found(w, owner, x);
             let b = found(w, owner, x + 5);
-            station(w, a, x + 1, ids.coal_plant);
-            station(w, b, x + 4, ids.oil_plant);
+            station(w, a, x + 1, BuildingKind::CoalPowerPlant);
+            station(w, b, x + 4, BuildingKind::OilPowerPlant);
             let score = |w: &WorldMut<'_>| w.state().players().get(owner).unwrap().ages.era_score;
             let before = score(w);
             economy::power::settle(w, owner);
             assert_eq!(score(w), before);
-            for fuel in [ids.coal, ids.oil] {
+            for fuel in [ResourceKind::Coal, ResourceKind::Oil] {
                 w.player_mut(owner).unwrap().strategic_stock_mut()[fuel.index()] = 1;
                 economy::power::settle(w, owner);
                 assert_eq!(
@@ -253,11 +251,10 @@ mod operations;
 #[test]
 fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
     use c6_sim::state::intelligence::{Contact, Gossip, Source};
-    let (_, ids) = stock_rules();
     let (sim, capital) = setup(|w, capital| {
         let second = found(w, A, 8);
-        station(w, capital, 3, ids.coal_plant);
-        station(w, second, 7, ids.oil_plant);
+        station(w, capital, 3, BuildingKind::CoalPowerPlant);
+        station(w, second, 7, BuildingKind::OilPowerPlant);
         w.set_met(B, A);
         w.edit_intelligence(|intel| {
             intel.record(
@@ -272,12 +269,12 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
             )
         });
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ids.coal.index()] = 1;
-        p.strategic_stock_mut()[ids.oil.index()] = 2;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
         economy::power::settle(w, A);
         assert_eq!(
             w.state().players().get(A).unwrap().power_fuel,
-            [(ids.oil, 1)]
+            [(ResourceKind::Oil, 1)]
         );
         economy::power::settle(w, A);
         // Each activation has two recipients but only one conversion.
@@ -290,7 +287,7 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        assert_eq!(payments, [(ids.oil, 1); 2]);
+        assert_eq!(payments, [(ResourceKind::Oil, 1); 2]);
     });
     let s = sim.state();
     let second = s.players().get(A).unwrap().cities[1];

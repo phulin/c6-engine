@@ -1,14 +1,18 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
 use c6_sim::state::ProductionItem::Unit as Train;
 
 fn mali(w: &mut WorldMut<'_>) -> CityId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let leader = Some(Leader::MansaMusa);
-    let kind = r.leader(leader).unwrap().district(i.commercial_hub);
+    let kind = r
+        .leader(leader)
+        .unwrap()
+        .district(DistrictKind::CommercialHub);
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(leader);
     p.unique_districts_mut().insert(kind.index());
-    p.insert_tech(i.currency);
+    p.insert_tech(TechKind::Currency);
     p.set_faith(19_000);
     let city = found(w, A, 2);
     found(w, B, 18);
@@ -27,15 +31,29 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
 // Sugubas. Isolate the pre-Market quote without assuming a payment method.
 #[test]
 fn market_needs_no_religion_and_discounts_both_currencies() {
-    let i = stock_rules().1;
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| (mali(w), found(w, A, 9)));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.gold_purchase_cost(city, Building(i.market)), Some(38_000));
-    assert_eq!(v.faith_building_cost(city, i.market), Some(19_000));
-    assert_eq!(v.faith_building_cost(city, i.monument), None);
-    assert_eq!(v.gold_purchase_cost(city, Train(i.warrior)), Some(12_500));
-    assert_eq!(v.gold_purchase_cost(city, Train(i.builder)), Some(16_000));
-    assert_eq!(v.gold_purchase_cost(other, Train(i.builder)), Some(20_000));
+    assert_eq!(
+        v.gold_purchase_cost(city, Building(BuildingKind::Market)),
+        Some(38_000)
+    );
+    assert_eq!(
+        v.faith_building_cost(city, BuildingKind::Market),
+        Some(19_000)
+    );
+    assert_eq!(v.faith_building_cost(city, BuildingKind::Monument), None);
+    assert_eq!(
+        v.gold_purchase_cost(city, Train(UnitKind::Warrior)),
+        Some(12_500)
+    );
+    assert_eq!(
+        v.gold_purchase_cost(city, Train(UnitKind::Builder)),
+        Some(16_000)
+    );
+    assert_eq!(
+        v.gold_purchase_cost(other, Train(UnitKind::Builder)),
+        Some(20_000)
+    );
     let mut snapshot = sim.snapshot();
     let district = snapshot.board().district(plot(3)).unwrap();
     snapshot
@@ -43,12 +61,15 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
         .edit_district(district, |d| d.pillaged = true);
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();
-    assert_eq!(v.gold_purchase_cost(city, Train(i.builder)), Some(20_000));
+    assert_eq!(
+        v.gold_purchase_cost(city, Train(UnitKind::Builder)),
+        Some(20_000)
+    );
     sim.execute(
         A,
         Command::City(CityOrder::PurchaseBuildingFaith {
             city,
-            building: i.market,
+            building: BuildingKind::Market,
         }),
     )
     .unwrap();
@@ -58,13 +79,13 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
             .cities()
             .get(city)
             .unwrap()
-            .has_operating_building(i.market)
+            .has_operating_building(BuildingKind::Market)
     );
 }
 
 #[test]
 fn district_discount_adds_to_government_before_rounding() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (promotion, government, multiplier) in [
         (Title::DivineArchitect, "theocracy", 2),
         (Title::Contractor, "democracy", 4),
@@ -72,20 +93,20 @@ fn district_discount_adds_to_government_before_rounding() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = mali(w);
             w.edit_city(city, |c| c.population = 4);
-            w.player_mut(A).unwrap().insert_tech(i.writing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
             set_gov(w, government);
             title(w, city, promotion, 5);
             city
         });
         let item = District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: plot(1),
         };
         let base = economy::production_cost_hundredths(r, sim.state(), A, item) / 100;
         let expected = i64::from(base) * multiplier * 65 / 100 / 5 * 500;
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let cost = if promotion == Title::DivineArchitect {
-            v.faith_district_cost(city, i.campus, plot(1))
+            v.faith_district_cost(city, DistrictKind::Campus, plot(1))
         } else {
             v.gold_purchase_cost(city, item)
         };

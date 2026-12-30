@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{Direction, DistrictKind};
+use c6_core::{ResourceKind, TechKind, UnitKind};
 use c6_rules::{Feature, Leader};
 use c6_sim::state::ProductionItem;
 use c6_sim::{CityOrder, CombatOrder};
@@ -7,16 +8,15 @@ use c6_sim::{CityOrder, CombatOrder};
 #[test]
 fn district_reservation_requires_completion_before_pillage_and_repair() {
     use c6_sim::state::ProductionItem::*;
-    let ids = stock_rules().1;
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
         w.set_war(A, B, true);
-        (city, spawn(w, B, ids.warrior, 3))
+        (city, spawn(w, B, UnitKind::Warrior, 3))
     });
     let item = District {
-        kind: ids.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -35,7 +35,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
         A,
         Command::City(CityOrder::QueueProduction {
             city,
-            item: Unit(ids.scout),
+            item: Unit(UnitKind::Scout),
         }),
     )
     .unwrap();
@@ -139,7 +139,6 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
 
 fn district(key: &str) -> DistrictKind {
     stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.key == key)
@@ -148,7 +147,7 @@ fn district(key: &str) -> DistrictKind {
 }
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
-    let d = stock_rules().0.district(kind);
+    let d = stock_rules().district(kind);
     let mut p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
         p.insert_tech(t);
@@ -169,7 +168,7 @@ fn site(kind: DistrictKind, x: u32) -> ProductionItem {
 }
 
 fn legal(w: &WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) -> bool {
-    economy::can_produce(stock_rules().0, w.state(), city, site(kind, x)).is_ok()
+    economy::can_produce(stock_rules(), w.state(), city, site(kind, x)).is_ok()
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
@@ -307,7 +306,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
         }),
     )
     .unwrap();
-    let backup = ProductionItem::Unit(stock_rules().1.warrior);
+    let backup = ProductionItem::Unit(UnitKind::Warrior);
     sim.execute(
         A,
         Command::City(CityOrder::QueueProduction {
@@ -362,27 +361,27 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
 
 #[test]
 fn reservation_clears_only_harvestable_resources_and_removable_features() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        unlock(w, A, ids.campus);
+        unlock(w, A, DistrictKind::Campus);
         w.set_feature(plot(3), Feature::Woods);
-        assert!(!legal(w, city, ids.campus, 3));
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
-        assert!(legal(w, city, ids.campus, 3));
-        w.set_resource(plot(3), ids.wheat);
-        assert!(!legal(w, city, ids.campus, 3));
-        let tech = rules.resource(ids.wheat).harvest.unwrap().tech;
+        assert!(!legal(w, city, DistrictKind::Campus, 3));
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        assert!(legal(w, city, DistrictKind::Campus, 3));
+        w.set_resource(plot(3), ResourceKind::Wheat);
+        assert!(!legal(w, city, DistrictKind::Campus, 3));
+        let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
         w.player_mut(A).unwrap().insert_tech(tech);
-        assert!(legal(w, city, ids.campus, 3));
+        assert!(legal(w, city, DistrictKind::Campus, 3));
         city
     });
     sim.execute(
         A,
         Command::City(CityOrder::SetProduction {
             city,
-            item: site(ids.campus, 3),
+            item: site(DistrictKind::Campus, 3),
         }),
     )
     .unwrap();
@@ -396,14 +395,14 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
 
 #[test]
 fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, (one, two)) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 2);
         let two = found(w, A, 9);
         found(w, B, 18);
-        unlock(w, A, ids.campus);
+        unlock(w, A, DistrictKind::Campus);
         for x in [3, 10] {
-            w.set_resource(plot(x), ids.iron);
+            w.set_resource(plot(x), ResourceKind::Iron);
         }
         (one, two)
     });
@@ -411,37 +410,40 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
         A,
         Command::City(CityOrder::SetProduction {
             city: one,
-            item: site(ids.campus, 3),
+            item: site(DistrictKind::Campus, 3),
         }),
     )
     .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    assert!(legal(&w, two, ids.campus, 10));
-    let reveal = rules.resource(ids.iron).reveal_tech.unwrap();
+    assert!(legal(&w, two, DistrictKind::Campus, 10));
+    let reveal = rules.resource(ResourceKind::Iron).reveal_tech.unwrap();
     w.player_mut(A).unwrap().insert_tech(reveal);
-    assert_eq!(w.state().board().resource(plot(3)), Some(ids.iron));
-    assert!(legal(&w, one, ids.campus, 3));
-    assert!(!legal(&w, two, ids.campus, 10));
+    assert_eq!(
+        w.state().board().resource(plot(3)),
+        Some(ResourceKind::Iron)
+    );
+    assert!(legal(&w, one, DistrictKind::Campus, 3));
+    assert!(!legal(&w, two, DistrictKind::Campus, 10));
 }
 
 #[test]
 fn maori_harvest_restriction_applies_to_districts_and_builders() {
     use economy::actions::{BuilderAction::HarvestResource, prepare_builder_action};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        unlock(w, A, ids.campus);
-        w.set_resource(plot(3), ids.wheat);
-        let tech = rules.resource(ids.wheat).harvest.unwrap().tech;
+        unlock(w, A, DistrictKind::Campus);
+        w.set_resource(plot(3), ResourceKind::Wheat);
+        let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
         w.player_mut(A).unwrap().insert_tech(tech);
-        let builder = spawn(w, A, ids.builder, 3);
-        assert!(legal(w, city, ids.campus, 3));
+        let builder = spawn(w, A, UnitKind::Builder, 3);
+        assert!(legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
         w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
-        assert!(!legal(w, city, ids.campus, 3));
+        assert!(!legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_err());
     });
 }
@@ -530,7 +532,7 @@ fn district_elevation_and_coastal_land_access_are_mandatory() {
 #[test]
 fn another_neighborhood_in_the_same_city_uses_the_first_price() {
     let kind = district("neighborhood");
-    let (rules, _) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let second = found(w, A, 9);
@@ -541,7 +543,7 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         for i in 0..rules.techs.len() {
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::new(i as u16));
+                .insert_tech(TechKind::new(i as u16));
         }
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));

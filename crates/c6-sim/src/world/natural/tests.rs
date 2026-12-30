@@ -85,7 +85,7 @@ fn native_and_custom_rotations_validate_each_tile() {
 
 #[test]
 fn generated_footprints_match_sight_and_navigation_across_restart() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for profile in [MapProfile::DuelPangaea, MapProfile::StandardContinents] {
         for map_seed in [1, 17] {
             let mut state = Simulator::new_stock(MatchConfig {
@@ -265,7 +265,7 @@ fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
         CityStatePool, CityStateSelection, MapOptions, StartPosition, generate_with_options,
     };
     use c6_rules::Leader;
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut rules = (**rules).clone();
     // Base + XP2 arena uses the twelve base and seven expansion wonders
     // and the first 44 distributions (through turtles).
@@ -277,7 +277,6 @@ fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
     rules.rules.distribution.truncate(44);
     let state = generate_with_options(
         &rules,
-        ids,
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
         CityStateSelection {
@@ -295,7 +294,10 @@ fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
     assert!(b.landmark(reef).unwrap().barrier_reef);
     assert_eq!(b.feature(reef), Feature::None);
     assert!(b.natural_wonder(PlotId::new(488)).is_none());
-    assert_eq!(b.resource(PlotId::new(54)), Some(ids.fish));
+    assert_eq!(
+        b.resource(PlotId::new(54)),
+        Some(c6_core::ResourceKind::Fish)
+    );
     assert!(b.has_village(PlotId::new(98)));
     let starts: Vec<_> = state
         .players()

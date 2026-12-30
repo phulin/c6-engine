@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn plot_sources_match_full_scan_for_city_border_and_changed_ownership() {
-        let (rules, ids) = stock_rules();
+        let rules = stock_rules();
         let mut game = GameState::new(
             1,
             1,
@@ -138,10 +138,9 @@ mod tests {
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let city = crate::lifecycle::apply_found_city(
-            ids,
             &mut w,
             actor,
             UnitId::NONE,
@@ -152,16 +151,17 @@ mod tests {
         let grain = PlotId::new(79);
         let border = PlotId::new(2);
         for plot in [grain, border] {
-            w.set_resource(plot, ids.wheat);
+            w.set_resource(plot, c6_core::ResourceKind::Wheat);
             w.set_terrain(plot, Terrain::Tundra, false);
         }
-        w.add_city_building(city, ids.water_mill);
+        w.add_city_building(city, c6_core::BuildingKind::WaterMill);
         w.edit_city(city, |c| c.worked_plots = vec![grain]);
         let before = city_yields(rules, w.state(), city);
         for pillaged in [false, true] {
             if pillaged {
                 w.edit_city(city, |c| {
-                    c.pillaged_buildings.insert(ids.water_mill.index());
+                    c.pillaged_buildings
+                        .insert(c6_core::BuildingKind::WaterMill.index());
                 });
             }
             let state = w.state();
@@ -188,7 +188,7 @@ mod tests {
         // Pillaging removes the mill’s own food as well as the worked grain bonus.
         assert_eq!(
             before.food - city_yields(rules, w.state(), city).food,
-            100 + rules.building(ids.water_mill).yields.food
+            100 + rules.building(c6_core::BuildingKind::WaterMill).yields.food
         );
     }
 }

@@ -1,34 +1,35 @@
 //! The Intelligence Agency can precede Diplomatic Service under Monarchy.
 use super::*;
 use crate::state::ProductionItem::{Building, District, RepairBuilding, Unit};
+use c6_core::{CivicKind, TechKind, UnitKind};
 
 fn slots(s: &GameState, actor: PlayerId) -> (usize, usize) {
     let p = s.players().get(actor).unwrap();
     (
         p.espionage.occupied_slots(),
-        spies::capacity(stock_rules().0, s, p),
+        spies::capacity(stock_rules(), s, p),
     )
 }
 
 fn train(city: CityId) -> Command {
     Command::City(CityOrder::SetProduction {
         city,
-        item: Unit(stock_rules().1.spy),
+        item: Unit(UnitKind::Spy),
     })
 }
 
 fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let agency = building("gov_spies");
     let mut p = w.player_mut(ROME).unwrap();
-    p.insert_civic(ids.c_state_workforce);
-    p.set_government(ids.monarchy);
+    p.insert_civic(CivicKind::StateWorkforce);
+    p.set_government(c6_core::GovernmentKind::Monarchy);
     let s = w.state();
     let p = s.players().get(ROME).unwrap();
-    assert!(!p.has_civic(ids.c_diplomatic_service));
+    assert!(!p.has_civic(CivicKind::DiplomaticService));
     let plaza = economy::district_sites(r, s, s.cities().get(city).unwrap(), p)
-        .find(|item| matches!(item, District {kind, ..} if *kind == ids.government_plaza))
+        .find(|item| matches!(item, District {kind, ..} if *kind == c6_core::DistrictKind::Government))
         .unwrap();
     for item in [plaza, Building(building("gov_tall")), Building(agency)] {
         economy::can_produce(r, w.state(), city, item).unwrap();
@@ -36,7 +37,10 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
     }
     assert_eq!(slots(w.state(), ROME), (1, 1));
     assert_eq!(agent(w.state(), ROME, 0).station.unwrap().city, city);
-    assert_eq!(economy::current_unit_cost(r, w.state(), ROME, ids.spy), 300);
+    assert_eq!(
+        economy::current_unit_cost(r, w.state(), ROME, UnitKind::Spy),
+        300
+    );
     assert_eq!(
         economy::gold_purchase_cost_hundredths(r, w.state(), city, Building(agency)),
         None
@@ -47,7 +51,7 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
 
 #[test]
 fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -55,7 +59,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     let target = contact(&mut w, CHINA);
     assert_eq!(slots(w.state(), ROME), (0, 0));
     assert_eq!(
-        economy::can_produce(r, w.state(), home, Unit(ids.spy)),
+        economy::can_produce(r, w.state(), home, Unit(UnitKind::Spy)),
         Err("no available spy slot")
     );
     agency(&mut w, home);
@@ -83,7 +87,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     assert!(jailer.validate(CHINA, &release).is_err());
     assert_eq!(agent(jailer.state(), ROME, 0).station.unwrap().city, home);
     assert_eq!(slots(jailer.state(), ROME), (1, 1));
-    assert!(economy::can_produce(r, jailer.state(), home, Unit(ids.spy)).is_err());
+    assert!(economy::can_produce(r, jailer.state(), home, Unit(UnitKind::Spy)).is_err());
 
     let (mut lost, events) = resolve(sim.state(), turn, 0);
     assert!(events.iter().any(|e| matches!(
@@ -96,7 +100,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     assert_eq!(slots(lost.state(), ROME), (0, 1));
     assert!(lost.validate(ROME, &dispatch(0, target)).is_err());
     assert_eq!(
-        economy::gold_purchase_cost_hundredths(r, lost.state(), home, Unit(ids.spy)),
+        economy::gold_purchase_cost_hundredths(r, lost.state(), home, Unit(UnitKind::Spy)),
         None
     );
     lost.execute(ROME, train(home)).unwrap();
@@ -108,7 +112,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     });
     assert_eq!(
         economy::settle_city_activation(&mut w, home),
-        Some(Unit(ids.spy))
+        Some(Unit(UnitKind::Spy))
     );
     let replaced = loaded(w.state());
     assert_eq!(slots(replaced.state(), ROME), (1, 1));
@@ -117,21 +121,20 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
 }
 
 fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     let other = sovereignty::found(&mut w, ROME);
     let agency = agency(&mut w, other);
-    w.player_mut(ROME).unwrap().insert_tech(ids.computers);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Computers);
     assert_eq!(slots(w.state(), ROME), (1, 2));
     let mut sim = loaded(w.state());
     sim.execute(
         ROME,
         Command::City(CityOrder::SetProduction {
             city: other,
-            item: Unit(ids.warrior),
+            item: Unit(UnitKind::Warrior),
         }),
     )
     .unwrap();
@@ -139,7 +142,7 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
         ROME,
         Command::City(CityOrder::QueueProduction {
             city: other,
-            item: Unit(ids.spy),
+            item: Unit(UnitKind::Spy),
         }),
     )
     .unwrap();
@@ -151,7 +154,7 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
 
 #[test]
 fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacity() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, home, other, agency) = competing_orders();
     let mut context = crate::SimRuntime::setup();
     let mut state = sim.snapshot();
@@ -170,7 +173,7 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
     );
     economy::complete_item(&mut w, other, RepairBuilding(agency));
     assert_eq!(slots(w.state(), ROME), (1, 2));
-    economy::can_produce(r, w.state(), home, Unit(ids.spy)).unwrap();
+    economy::can_produce(r, w.state(), home, Unit(UnitKind::Spy)).unwrap();
     lifecycle::ownership::transfer(&mut w, other, CHINA, 100);
     let sim = loaded(w.state());
     assert!(
@@ -188,13 +191,15 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
 
 #[test]
 fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slots() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let minor = PlayerId::new(3);
     for owner in [CHINA, minor] {
-        w.player_mut(owner).unwrap().insert_tech(ids.computers);
+        w.player_mut(owner)
+            .unwrap()
+            .insert_tech(TechKind::Computers);
         assert_eq!(slots(w.state(), owner), (0, usize::from(owner == CHINA)));
         for key in ["diplomatic_service", "nationalism", "ideology", "cold_war"] {
             let civic = r.civics.iter().find(|c| c.key == key).unwrap();
@@ -208,7 +213,7 @@ fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slo
 
 #[test]
 fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, home, other, _) = competing_orders();
     let mut context = crate::SimRuntime::setup();
     let mut state = loaded(sim.state()).snapshot();
@@ -216,7 +221,7 @@ fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment
     w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
     assert_eq!(
         economy::settle_city_activation(&mut w, other),
-        Some(Unit(ids.warrior))
+        Some(Unit(UnitKind::Warrior))
     );
     assert!(
         w.state()
@@ -227,9 +232,9 @@ fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment
             .is_none()
     );
     assert_eq!(slots(w.state(), ROME), (1, 2));
-    economy::can_produce(r, w.state(), home, Unit(ids.spy)).unwrap();
+    economy::can_produce(r, w.state(), home, Unit(UnitKind::Spy)).unwrap();
     assert_eq!(
-        economy::can_produce(r, w.state(), other, Unit(ids.spy)),
+        economy::can_produce(r, w.state(), other, Unit(UnitKind::Spy)),
         Err("no available spy slot")
     );
 }

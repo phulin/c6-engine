@@ -318,7 +318,7 @@ mod appeal_tests {
     }
 
     fn resort_values(bridge: bool) {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let resort = r
             .available_improvements()
             .find(|d| d.seaside_resort)
@@ -352,17 +352,11 @@ mod appeal_tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
             let center = PlotId::new(55);
-            let city = lifecycle::apply_found_city(
-                ids,
-                &mut w,
-                actor,
-                UnitId::NONE,
-                center,
-                String::new(),
-            );
+            let city =
+                lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
             if bridge {
                 let wonder = r.wonders.iter().find(|w| w.bridge).unwrap();
                 w.complete_wonder(wonder.kind, city, PlotId::new(45));
@@ -376,7 +370,7 @@ mod appeal_tests {
             }
             let rt = SimRuntime::rebuild(w.state());
             visibility::refresh_all(&mut w);
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
+            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
             // An undiscounted two-turn horizon minus the turn-zero principal.
             let value = |k| improvement(&v, site, k, 0, 0, 2, 0).unwrap();
             let appeal = if bridge { 9 } else { 5 };
@@ -399,7 +393,7 @@ mod appeal_tests {
             let mut w = s.world_mut(&mut context);
             w.set_improvement(site, head.kind);
             let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
+            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
             let base = 3 * ONE + normalize(head.yields);
             assert_eq!(
                 improvement(&v, site, head.kind, 0, 0, 2, 0),
@@ -408,17 +402,20 @@ mod appeal_tests {
             let mut w = s.world_mut(&mut context);
             w.set_improvement_pillaged(site, true);
             let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
+            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
             assert_eq!(improvement(&v, site, head.kind, 0, 0, 2, 0), Some(base));
             let mut w = s.world_mut(&mut context);
             w.set_improvement(site, science.kind);
             let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), ids, actor).unwrap();
+            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
             assert_eq!(
-                v.worker_improvement_tourism(site, ids.plantation),
+                v.worker_improvement_tourism(site, c6_core::ImprovementKind::Plantation),
                 Some(2 * factor)
             );
-            assert_eq!(v.worker_improvement_tourism(site, ids.mine), Some(0));
+            assert_eq!(
+                v.worker_improvement_tourism(site, c6_core::ImprovementKind::Mine),
+                Some(0)
+            );
         }
     }
 }

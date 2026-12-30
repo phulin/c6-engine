@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::npc::TacticalOrder;
+use c6_core::UnitKind;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn target(city: CityId) -> ScoutReport {
@@ -13,18 +14,17 @@ fn target(city: CityId) -> ScoutReport {
 
 #[test]
 fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twice() {
-    let ids = stock_rules().1;
     let (mut sim, (tribe, guard, ally)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
-        let guard = spawn(w, C, ids.warrior, 8);
-        let ally = spawn(w, C, ids.archer, 7);
+        let guard = spawn(w, C, UnitKind::Warrior, 8);
+        let ally = spawn(w, C, UnitKind::Archer, 7);
         for id in [guard, ally] {
             w.edit_unit(id, |u| u.tribe = Some(tribe));
         }
-        spawn(w, A, ids.builder, 9);
+        spawn(w, A, UnitKind::Builder, 9);
         w.edit_tribe(tribe, |t| {
             t.expedition = Some(Expedition {
                 target: target(city),
@@ -36,12 +36,8 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
             t.boldness = 40;
         });
         for x in 8..=12 {
-            let m = c6_sim::visibility::snapshot_plot_for_player(
-                stock_rules().0,
-                w.state(),
-                C,
-                plot(x),
-            );
+            let m =
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
             w.remember_plot(C, plot(x), m);
         }
         (tribe, guard, ally)
@@ -171,7 +167,7 @@ fn assault_recruitment_precedes_a_report_and_the_messenger_exits_formation_first
         found(w, B, 22);
         let (id, scout) = camp(w, 10, 11);
         w.edit_tribe(id, |t| t.report = Some(target(city)));
-        let worker = spawn(w, C, stock_rules().1.builder, 11);
+        let worker = spawn(w, C, UnitKind::Builder, 11);
         w.link_escort(scout, worker);
         let (assault, _) = camp(w, 16, 17);
         w.edit_tribe(assault, |t| {
@@ -228,7 +224,6 @@ fn a_reporting_member_cannot_verify_a_raid_arrival_or_return() {
 
 #[test]
 fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threatened() {
-    let ids = stock_rules().1;
     let (mut sim, [raider, attacker]) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -237,9 +232,9 @@ fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threaten
             let x = if assault { 17 } else { 9 };
             let (id, scout) = camp(w, x + 2, x + 3);
             w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-            let archer = spawn(w, C, ids.archer, x);
+            let archer = spawn(w, C, UnitKind::Archer, x);
             w.edit_unit(archer, |u| u.tribe = Some(id));
-            spawn(w, A, ids.warrior, x + 1);
+            spawn(w, A, UnitKind::Warrior, x + 1);
             w.edit_tribe(id, |t| {
                 t.expedition = Some(Expedition {
                     target: target(city),
@@ -272,14 +267,13 @@ fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threaten
 
 #[test]
 fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         found(w, A, 3);
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
-        let guard = spawn(w, C, ids.warrior, 11);
-        let charge = spawn(w, C, ids.builder, 12);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
+        let charge = spawn(w, C, UnitKind::Builder, 12);
         for id in [guard, charge] {
             w.edit_unit(id, |u| u.tribe = Some(tribe));
         }
@@ -306,7 +300,7 @@ fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart(
 // archer leave one light cavalry and one mobile ranged slot outstanding.
 #[test]
 fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let horse = kind("barbarian_horseman");
     let bow = kind("barbarian_horse_archer");
@@ -317,7 +311,7 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
             found(w, B, 22);
             let (tribe, _) = camp(w, 12, 13);
             let guard = spawn(w, C, horse, 9);
-            let civilian = spawn(w, C, ids.builder, 9);
+            let civilian = spawn(w, C, UnitKind::Builder, 9);
             let mut recruits = vec![guard, spawn(w, C, horse, 10)];
             if complete {
                 recruits.push(spawn(w, C, horse, 11));
@@ -378,7 +372,7 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
 // through the march even after the completed raid takes control.
 #[test]
 fn raid_counts_an_escort_without_assigning_the_guard_twice() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let horse = kind("barbarian_horseman");
     let bow = kind("barbarian_horse_archer");
@@ -388,7 +382,7 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
         let guard = spawn(w, C, horse, 9);
-        let civilian = spawn(w, C, ids.builder, 9);
+        let civilian = spawn(w, C, UnitKind::Builder, 9);
         let horseman = spawn(w, C, horse, 10);
         let archer = spawn(w, C, bow, 14);
         for uid in [guard, horseman, archer] {
@@ -457,19 +451,18 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
 // outpost is assembling an assault. The camp orders a replacement.
 #[test]
 fn an_assault_cannot_recapture_a_newly_assigned_guard() {
-    let ids = stock_rules().1;
     let (mut sim, (tribe, guard, available)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
-        let guard = spawn(w, C, ids.archer, 9);
-        let civilian = spawn(w, C, ids.builder, 9);
+        let guard = spawn(w, C, UnitKind::Archer, 9);
+        let civilian = spawn(w, C, UnitKind::Builder, 9);
         let available = vec![
-            spawn(w, C, ids.warrior, 10),
-            spawn(w, C, ids.warrior, 11),
-            spawn(w, C, ids.warrior, 14),
-            spawn(w, C, ids.archer, 15),
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, C, UnitKind::Warrior, 11),
+            spawn(w, C, UnitKind::Warrior, 14),
+            spawn(w, C, UnitKind::Archer, 15),
         ];
         for &uid in available.iter().chain([&guard]) {
             w.edit_unit(uid, |u| u.tribe = Some(tribe));

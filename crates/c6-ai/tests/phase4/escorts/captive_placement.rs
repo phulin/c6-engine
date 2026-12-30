@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn reload(sim: &Simulator) -> Simulator {
     Simulator::from_snapshot(
@@ -21,7 +22,7 @@ fn enter(unit: UnitId, attack: bool) -> Command {
 
 #[test]
 fn failed_attack_into_awards_war_department_healing_but_movement_and_capture_do_not() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let department = r
         .buildings
         .iter()
@@ -29,21 +30,21 @@ fn failed_attack_into_awards_war_department_healing_but_movement_and_capture_do_
         .unwrap()
         .kind;
     for (attack, kind, linked, expected) in [
-        (true, i.battering_ram, false, 75),
-        (false, i.battering_ram, false, 55),
-        (true, i.builder, false, 55),
-        (true, i.builder, true, 75),
-        (false, i.builder, true, 55),
+        (true, UnitKind::BatteringRam, false, 75),
+        (false, UnitKind::BatteringRam, false, 55),
+        (true, UnitKind::Builder, false, 55),
+        (true, UnitKind::Builder, true, 75),
+        (false, UnitKind::Builder, true, 55),
     ] {
         let (mut sim, (guard, old)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
             found(w, B, 15);
             w.add_city_building(home, department);
             w.set_war(A, B, true);
-            let guard = spawn(w, A, i.warrior, 7);
+            let guard = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(guard, |u| u.hp = 55);
             if linked {
-                let ram = spawn(w, A, i.battering_ram, 7);
+                let ram = spawn(w, A, UnitKind::BatteringRam, 7);
                 w.link_escort(guard, ram);
             }
             (guard, spawn(w, B, kind, 8))
@@ -51,7 +52,7 @@ fn failed_attack_into_awards_war_department_healing_but_movement_and_capture_do_
         let mut rng = sim.state().rng().gameplay;
         // GenerateMeleeUnitVsUnitCombatResults still rolls a support
         // target's retaliation even though AttackInto skips the exchange.
-        if attack && kind == i.battering_ram {
+        if attack && kind == UnitKind::BatteringRam {
             rng.below(12);
         }
         sim.execute(A, enter(guard, attack)).unwrap();
@@ -64,14 +65,14 @@ fn failed_attack_into_awards_war_department_healing_but_movement_and_capture_do_
             s.units()
                 .iter()
                 .any(|(id, _)| s.captured_from(id) == Some(B)),
-            kind == i.builder && !(linked && attack)
+            kind == UnitKind::Builder && !(linked && attack)
         );
     }
 }
 
 #[test]
 fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_permission() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for pillaged in [true, false] {
         let (mut sim, (guard, old)) = scenario(&[PlayerKind::Major; 3], |w| {
             found(w, A, 2);
@@ -80,21 +81,25 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
             w.set_met(A, B);
             w.set_war(A, B, true);
             w.player_mut(B).unwrap().insert_tech(r.embark_tech.unwrap());
-            w.set_improvement(plot(8), i.fort);
+            w.set_improvement(plot(8), c6_core::ImprovementKind::Fort);
             if pillaged {
                 w.damage_improvement(plot(8));
             }
-            let old = spawn(w, B, i.builder, 8);
+            let old = spawn(w, B, UnitKind::Builder, 8);
             w.edit_unit(old, |u| {
                 u.hp = 31;
                 u.charges = 1;
             });
-            (spawn(w, A, i.warrior, 7), old)
+            (spawn(w, A, UnitKind::Warrior, 7), old)
         });
         sim.execute(A, enter(guard, false)).unwrap();
         let sim = reload(&sim);
         let s = sim.state();
-        let (id, u) = s.units().iter().find(|(_, u)| u.kind == i.builder).unwrap();
+        let (id, u) = s
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == UnitKind::Builder)
+            .unwrap();
         assert_ne!(id, old);
         assert_eq!(
             (u.hp, u.charges, u.fortified_turns),
@@ -113,7 +118,6 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
 
 #[test]
 fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout() {
-    let i = stock_rules().1;
     for attack in [true, false] {
         let (mut sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -123,8 +127,8 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
                 .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
             w.set_war(A, B, true);
             w.place_village(plot(8));
-            spawn(w, B, i.builder, 8);
-            spawn(w, A, i.scout, 7)
+            spawn(w, B, UnitKind::Builder, 8);
+            spawn(w, A, UnitKind::Scout, 7)
         });
         let mut copy = reload(&sim);
         let report = sim.execute(A, enter(scout, attack)).unwrap();
@@ -142,7 +146,7 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
         let builder = s
             .units()
             .iter()
-            .find(|(_, u)| u.kind == i.builder && u.plot == plot(8))
+            .find(|(_, u)| u.kind == UnitKind::Builder && u.plot == plot(8))
             .unwrap()
             .0;
         assert_eq!(s.arrival_order(builder) < s.arrival_order(scout), attack);
@@ -152,7 +156,7 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
 
 #[test]
 fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_visitors() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let general = r
         .units
         .iter()
@@ -172,16 +176,16 @@ fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_v
             });
             w.set_met(A, B);
             w.set_war(A, B, true);
-            let escort = spawn(w, B, i.warrior, 8);
+            let escort = spawn(w, B, UnitKind::Warrior, 8);
             let officer = spawn(w, B, general, 8);
             w.link_escort(escort, officer);
-            spawn(w, B, i.builder, 15);
+            spawn(w, B, UnitKind::Builder, 15);
             (
                 city,
-                spawn(w, A, i.warrior, 7),
+                spawn(w, A, UnitKind::Warrior, 7),
                 officer,
-                spawn(w, B, i.trader, 8),
-                spawn(w, B, i.builder, 8),
+                spawn(w, B, UnitKind::Trader, 8),
+                spawn(w, B, UnitKind::Builder, 8),
             )
         });
     attack(&mut sim, guard, 8);
@@ -217,7 +221,7 @@ fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_v
 
 #[test]
 fn coastal_raid_retreat_moves_only_the_first_victim_and_preserves_the_formation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = |key| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let (mut sim, (ship, support, officer)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -226,9 +230,9 @@ fn coastal_raid_retreat_moves_only_the_first_victim_and_preserves_the_formation(
         w.set_terrain(plot(7), Terrain::Coast, false);
         let ship = spawn(w, A, kind("privateer"), 7);
         // A support and a civilian remain linked after their guard dies.
-        let guard = spawn(w, B, i.warrior, 8);
+        let guard = spawn(w, B, UnitKind::Warrior, 8);
         let officer = spawn(w, B, kind("great_general"), 8);
-        let support = spawn(w, B, i.battering_ram, 8);
+        let support = spawn(w, B, UnitKind::BatteringRam, 8);
         w.link_escort(guard, support);
         w.link_escort(guard, officer);
         w.delay_unit_death(guard);

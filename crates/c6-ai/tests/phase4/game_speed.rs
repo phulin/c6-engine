@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, CivicKind, PolicyKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Era, GameSpeed};
 use c6_sim::MatchConfig;
 
@@ -114,8 +115,8 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
     ] {
         for (duration, advanced) in [(earliest, true), (latest, false)] {
             let (mut sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
-                spawn(w, A, stock_rules().1.settler, 2);
-                spawn(w, B, stock_rules().1.settler, 19);
+                spawn(w, A, UnitKind::Settler, 2);
+                spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
                     w.player_mut(A).unwrap().set_era(Era::Classical);
                 }
@@ -139,16 +140,15 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
 
 #[test]
 fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
-    let i = stock_rules().1;
     for (speed, expected) in GameSpeed::ALL.into_iter().zip([40, 60, 85, 130, 260]) {
         let (mut sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             found(w, A, 3);
             found(w, B, 19);
             w.set_turn(4);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_civic(i.c_code_of_laws);
+            p.insert_civic(CivicKind::CodeOfLaws);
             p.set_last_policy_change(Some(1));
-            *p.active_policies_mut() = vec![i.discipline, i.urban_planning];
+            *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
             p.set_gold(expected * 100 - 1);
         });
         let cost = |sim: &Simulator| {
@@ -158,7 +158,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         };
         assert_eq!(cost(&sim), expected * 100);
         let change = Command::Progression(ProgressionOrder::SetPolicies {
-            policies: vec![i.discipline],
+            policies: vec![PolicyKind::Discipline],
         });
         let mut state = sim.snapshot();
         assert!(sim.execute(A, change.clone()).is_err());
@@ -177,7 +177,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         sim.execute(
             A,
             Command::Progression(ProgressionOrder::SetPolicies {
-                policies: vec![i.discipline, i.urban_planning],
+                policies: vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning],
             }),
         )
         .unwrap();
@@ -188,7 +188,6 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
 #[test]
 fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
     use c6_sim::progression;
-    let (_, i) = stock_rules();
     for (speed, food, culture, tech, boost, civic) in [
         (GameSpeed::Online, 16, 10, 72, 27, 10),
         (GameSpeed::Quick, 22, 13, 96, 37, 13),
@@ -207,22 +206,28 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
                 economy::border_culture_cost_at_speed(1, speed),
                 culture * 100
             );
-            assert!(progression::boost_tech(w, A, i.iron_working));
+            assert!(progression::boost_tech(w, A, TechKind::IronWorking));
             let mut p = w.player_mut(A).unwrap();
-            assert_eq!(p.tech_progress[i.iron_working.index()], boost * 100);
-            p.set_current_tech(Some(i.iron_working));
-            p.set_current_civic(Some(i.c_code_of_laws));
+            assert_eq!(p.tech_progress[TechKind::IronWorking.index()], boost * 100);
+            p.set_current_tech(Some(TechKind::IronWorking));
+            p.set_current_civic(Some(CivicKind::CodeOfLaws));
             assert_eq!(
                 progression::credit_science(w, A, (tech - boost) * 100 - 1),
                 None
             );
-            assert_eq!(progression::credit_science(w, A, 1), Some(i.iron_working));
+            assert_eq!(
+                progression::credit_science(w, A, 1),
+                Some(TechKind::IronWorking)
+            );
             assert_eq!(progression::credit_culture(w, A, civic * 100 - 1), None);
-            assert_eq!(progression::credit_culture(w, A, 1), Some(i.c_code_of_laws));
+            assert_eq!(
+                progression::credit_culture(w, A, 1),
+                Some(CivicKind::CodeOfLaws)
+            );
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.technology_cost(i.iron_working), Some(tech * 100));
-        assert_eq!(v.civic_cost(i.c_code_of_laws), Some(civic * 100));
+        assert_eq!(v.technology_cost(TechKind::IronWorking), Some(tech * 100));
+        assert_eq!(v.civic_cost(CivicKind::CodeOfLaws), Some(civic * 100));
     }
     // 33 * 120% * 150% gives 59, whereas dropping the fraction early gives 58.
     assert_eq!(
@@ -234,7 +239,7 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
 #[test]
 fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units() {
     use c6_sim::state::ProductionItem::{Building, Project, Unit as Train};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (speed, build, gold, faith, train, unit_gold, project) in [
         (GameSpeed::Online, 32, 130, 65, 20, 80, 450),
         (GameSpeed::Quick, 43, 170, 85, 26, 100, 603),
@@ -255,31 +260,37 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(i.pottery);
+                p.insert_tech(TechKind::Pottery);
                 p.set_gold(unit_gold * 100);
                 p.set_faith(faith * 100);
                 city
             },
         );
         let price = |item| economy::production_cost_hundredths(r, sim.state(), A, item);
-        assert_eq!(price(Building(i.granary)), build * 100);
-        assert_eq!(price(Train(i.warrior)), train * 100);
-        assert_eq!(price(Project(i.earth_satellite)), project * 100);
+        assert_eq!(price(Building(BuildingKind::Granary)), build * 100);
+        assert_eq!(price(Train(UnitKind::Warrior)), train * 100);
+        assert_eq!(
+            price(Project(c6_core::ProjectKind::EarthSatellite)),
+            project * 100
+        );
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.gold_purchase_cost(city, Building(i.granary)),
+            view.gold_purchase_cost(city, Building(BuildingKind::Granary)),
             Some(gold * 100)
         );
         assert_eq!(
-            view.gold_purchase_cost(city, Train(i.warrior)),
+            view.gold_purchase_cost(city, Train(UnitKind::Warrior)),
             Some(unit_gold * 100)
         );
-        assert_eq!(view.faith_building_cost(city, i.granary), Some(faith * 100));
+        assert_eq!(
+            view.faith_building_cost(city, BuildingKind::Granary),
+            Some(faith * 100)
+        );
         sim.execute(
             A,
             Command::City(CityOrder::PurchaseBuildingFaith {
                 city,
-                building: i.granary,
+                building: BuildingKind::Granary,
             }),
         )
         .unwrap();
@@ -287,7 +298,7 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
             A,
             Command::City(CityOrder::PurchaseGold {
                 city,
-                item: Train(i.warrior),
+                item: Train(UnitKind::Warrior),
             }),
         )
         .unwrap();
@@ -298,26 +309,26 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
 
 #[test]
 fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separately() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, unit)) =
         scenario_at_speed(&[PlayerKind::Major; 2], GameSpeed::Quick, |w| {
             let city = found(w, A, 2);
             found(w, B, 17);
-            let unit = spawn(w, A, i.warrior, 3);
-            w.add_city_building(city, i.barracks);
+            let unit = spawn(w, A, UnitKind::Warrior, 3);
+            w.add_city_building(city, BuildingKind::Barracks);
             let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
             w.add_city_building(city, armory);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.iron_working);
-            p.strategic_stock_mut()[i.iron.index()] = 26;
+            p.insert_tech(TechKind::IronWorking);
+            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 26;
             p.set_gold(7000);
             (city, unit)
         });
-    let item = c6_sim::state::ProductionItem::Unit(i.swordsman);
+    let item = c6_sim::state::ProductionItem::Unit(UnitKind::Swordsman);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.available_strategic_resource(i.iron), 13);
+    assert_eq!(v.available_strategic_resource(ResourceKind::Iron), 13);
     assert_eq!(v.stockpile_capacity(), 33 + 6 + 6);
     assert_eq!(
         sim.state()
@@ -331,12 +342,12 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
     );
     let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
     assert_eq!(plan.gold_cost_hundredths, 7000);
-    assert_eq!(plan.resource, Some((i.iron, 13)));
+    assert_eq!(plan.resource, Some((ResourceKind::Iron, 13)));
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.player().gold, 0);
-    assert_eq!(view.available_strategic_resource(i.iron), 0);
+    assert_eq!(view.available_strategic_resource(ResourceKind::Iron), 0);
 }
 
 #[test]

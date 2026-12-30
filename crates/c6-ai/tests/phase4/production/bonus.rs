@@ -1,25 +1,26 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_sim::BuilderAction::HarvestResource;
 use c6_sim::UnitOrder;
 use economy::actions::prepare_builder_action;
 
 #[test]
 fn production_bonuses_unlock_improvement_and_harvest() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (kind, tech, improvement, terrain, hills, amount) in [
         (
-            ids.deer,
-            ids.animal_husbandry,
-            ids.camp,
+            ResourceKind::Deer,
+            TechKind::AnimalHusbandry,
+            ImprovementKind::Camp,
             Terrain::Tundra,
             false,
             Yields::whole(0, 21, 0, 0, 0, 0),
         ),
         (
-            ids.copper,
-            ids.mining,
-            ids.mine,
+            ResourceKind::Copper,
+            TechKind::Mining,
+            ImprovementKind::Mine,
             Terrain::Plains,
             true,
             Yields::whole(0, 0, 43, 0, 0, 0),
@@ -28,7 +29,7 @@ fn production_bonuses_unlock_improvement_and_harvest() {
         let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 17);
-            let builder = spawn(w, A, ids.builder, 3);
+            let builder = spawn(w, A, UnitKind::Builder, 3);
             w.set_terrain(plot(3), terrain, hills);
             w.set_resource(plot(3), kind);
             assert!(economy::can_build_improvement(r, w.state(), A, builder, improvement).is_err());
@@ -61,22 +62,27 @@ fn production_bonuses_unlock_improvement_and_harvest() {
 
 #[test]
 fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        let builder = spawn(w, A, ids.builder, 3);
+        let builder = spawn(w, A, UnitKind::Builder, 3);
         w.set_terrain(plot(3), Terrain::Tundra, false);
-        w.player_mut(A).unwrap().insert_tech(ids.animal_husbandry);
-        assert!(economy::can_build_improvement(r, w.state(), A, builder, ids.camp).is_err());
-        w.set_resource(plot(3), ids.deer);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::AnimalHusbandry);
+        assert!(
+            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Camp)
+                .is_err()
+        );
+        w.set_resource(plot(3), ResourceKind::Deer);
         builder
     });
     sim.execute(
         A,
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: ids.camp,
+            improvement: ImprovementKind::Camp,
         }),
     )
     .unwrap();
@@ -107,17 +113,18 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
 
 #[test]
 fn hidden_niter_cannot_reveal_itself_through_flatland_mine_eligibility() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        let builder = spawn(w, A, ids.builder, 3);
-        w.set_resource(plot(3), ids.niter);
-        w.player_mut(A).unwrap().insert_tech(ids.mining);
-        let mine =
-            |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, builder, ids.mine);
+        let builder = spawn(w, A, UnitKind::Builder, 3);
+        w.set_resource(plot(3), ResourceKind::Niter);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        let mine = |w: &WorldMut<'_>| {
+            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Mine)
+        };
         assert!(mine(w).is_err());
-        let reveal = r.resource(ids.niter).reveal_tech.unwrap();
+        let reveal = r.resource(ResourceKind::Niter).reveal_tech.unwrap();
         w.player_mut(A).unwrap().insert_tech(reveal);
         assert_eq!(mine(w), Ok(plot(3)));
     });
@@ -125,7 +132,6 @@ fn hidden_niter_cannot_reveal_itself_through_flatland_mine_eligibility() {
 
 fn resource(key: &str) -> c6_core::ResourceKind {
     stock_rules()
-        .0
         .resources
         .iter()
         .find(|d| d.key == key)
@@ -135,7 +141,7 @@ fn resource(key: &str) -> c6_core::ResourceKind {
 
 #[test]
 fn natural_catalog_uses_stock_order_while_preserving_existing_ids() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut counts = [0; 4];
     assert_eq!(r.distribution.len(), 46);
     let mut seen = std::collections::HashSet::new();
@@ -150,16 +156,16 @@ fn natural_catalog_uses_stock_order_while_preserving_existing_ids() {
         assert_eq!(res.sea_resource, d.sea_frequency > 0);
     }
     assert_eq!(counts, [11, 28, 7, 0]);
-    assert_eq!(r.distribution[2].kind, ids.copper);
-    assert_eq!(r.distribution[4].kind, ids.deer);
+    assert_eq!(r.distribution[2].kind, ResourceKind::Copper);
+    assert_eq!(r.distribution[4].kind, ResourceKind::Deer);
     let lux: Vec<_> = r.congress_luxuries().collect();
     assert_eq!(lux.len(), 28);
     assert_eq!(lux[0], resource("citrus"));
     assert_eq!(lux.last(), Some(&resource("honey")));
-    assert!(!lux.contains(&ids.jeans));
+    assert!(!lux.contains(&ResourceKind::Jeans));
     assert_eq!(
         r.resource(resource("maize")).harvest.unwrap().tech,
-        ids.pottery
+        TechKind::Pottery
     );
 }
 
@@ -167,25 +173,25 @@ fn natural_catalog_uses_stock_order_while_preserving_existing_ids() {
 fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions() {
     use c6_rules::Feature::*;
     use c6_sim::world::can_place_resource;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let distribution = |k| *r.distribution.iter().find(|d| d.kind == k).unwrap();
     let p = plot(3);
     scenario(&[PlayerKind::Major; 2], |w| {
         let can = |w: &WorldMut<'_>, k| can_place_resource(w.state(), p, distribution(k));
         w.set_terrain(p, Terrain::Grassland, true);
-        assert!(can(w, ids.copper));
+        assert!(can(w, ResourceKind::Copper));
         w.set_feature(p, Woods);
-        assert!(!can(w, ids.copper));
-        assert!(can(w, ids.deer));
+        assert!(!can(w, ResourceKind::Copper));
+        assert!(can(w, ResourceKind::Deer));
         w.set_feature(p, Floodplains);
-        assert!(!can(w, ids.wheat));
+        assert!(!can(w, ResourceKind::Wheat));
         assert!(can(w, resource("rice")));
         w.set_terrain(p, Terrain::Plains, false);
-        assert!(can(w, ids.wheat));
+        assert!(can(w, ResourceKind::Wheat));
         assert!(!can(w, resource("rice")));
         w.set_terrain(p, Terrain::Coast, false);
         w.set_feature(p, Lake);
-        assert!(can(w, ids.fish));
+        assert!(can(w, ResourceKind::Fish));
         assert!(!can(w, resource("whales")));
         w.set_feature(p, None);
         assert!(can(w, resource("whales")));
@@ -196,14 +202,14 @@ fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions
         assert!(!can(w, resource("amber")));
         w.set_feature(p, Reef);
         assert!(can(w, resource("turtles")));
-        assert!(can(w, ids.fish));
+        assert!(can(w, ResourceKind::Fish));
         assert!(!can(w, resource("crabs")));
         w.player_mut(A).unwrap().set_start_plot(Some(p));
-        assert!(!can(w, ids.fish));
+        assert!(!can(w, ResourceKind::Fish));
         w.player_mut(A).unwrap().set_start_plot(Option::None);
-        w.set_resource(p, ids.fish);
+        w.set_resource(p, ResourceKind::Fish);
         assert!(!can(w, resource("turtles")));
-        w.set_resource(p, c6_core::ResourceKind::NONE);
+        w.set_resource(p, ResourceKind::NONE);
         w.set_natural_wonder(
             plot(4),
             c6_core::NaturalWonderKind::new(
@@ -213,15 +219,15 @@ fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions
                     .unwrap() as u16,
             ),
         );
-        assert!(!can(w, ids.fish));
+        assert!(!can(w, ResourceKind::Fish));
     });
 }
 
 #[test]
 fn amber_and_oil_use_water_improvements_only_at_sea() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let amber = resource("amber");
-    let rig = r.resource(ids.oil).improvement_on(Terrain::Coast);
+    let rig = r.resource(ResourceKind::Oil).improvement_on(Terrain::Coast);
     let owned = |s: &GameState| {
         economy::luxuries::supply(r, s, s.players().get(A).unwrap(), amber)
             .unwrap()
@@ -233,25 +239,25 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
         let p = plot(3);
         w.set_resource(p, amber);
         w.set_feature(p, c6_rules::Feature::Woods);
-        w.set_improvement(p, ids.mine);
+        w.set_improvement(p, ImprovementKind::Mine);
         assert_eq!(owned(w.state()), 1);
         w.set_feature(p, c6_rules::Feature::None);
         w.set_terrain(p, Terrain::Coast, false);
         assert_eq!(owned(w.state()), 0);
-        w.set_improvement(p, ids.fishing_boats);
+        w.set_improvement(p, ImprovementKind::FishingBoats);
         assert_eq!(owned(w.state()), 1);
         w.set_improvement_pillaged(p, true);
         assert_eq!(owned(w.state()), 0);
         let q = plot(1);
         w.set_terrain(q, Terrain::Coast, false);
-        w.set_resource(q, ids.oil);
-        let builder = spawn(w, A, ids.builder, 1);
+        w.set_resource(q, ResourceKind::Oil);
+        let builder = spawn(w, A, UnitKind::Builder, 1);
         w.edit_unit(builder, |u| u.embarked = true);
         let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.resource(ids.oil).reveal_tech.unwrap());
-        assert!(can(w, ids.oil_well).is_err());
+            .insert_tech(r.resource(ResourceKind::Oil).reveal_tech.unwrap());
+        assert!(can(w, ImprovementKind::OilWell).is_err());
         assert!(can(w, rig).is_err());
         w.player_mut(A)
             .unwrap()
@@ -264,7 +270,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
                 .players()
                 .get(A)
                 .unwrap()
-                .strategic_amount(ids.oil),
+                .strategic_amount(ResourceKind::Oil),
             3
         );
         w.set_improvement_pillaged(q, true);
@@ -274,7 +280,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
                 .players()
                 .get(A)
                 .unwrap()
-                .strategic_amount(ids.oil),
+                .strategic_amount(ResourceKind::Oil),
             3
         );
     });

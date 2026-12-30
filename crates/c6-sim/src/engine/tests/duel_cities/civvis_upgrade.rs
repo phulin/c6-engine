@@ -65,7 +65,7 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
     )
     .unwrap()
     .snapshot();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let owner = CHINA;
@@ -73,15 +73,15 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
     let settler = *p
         .units
         .iter()
-        .find(|&&id| w.state().units().get(id).unwrap().kind == ids.settler)
+        .find(|&&id| w.state().units().get(id).unwrap().kind == c6_core::UnitKind::Settler)
         .unwrap();
     let site = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-    lifecycle::apply_found_city(ids, &mut w, owner, settler, site, String::new());
+    lifecycle::apply_found_city(&mut w, owner, settler, site, String::new());
     s
 }
 
 fn replay(mut s: GameState, case: Case) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let Case {
         key,
         src,

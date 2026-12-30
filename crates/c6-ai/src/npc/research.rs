@@ -216,7 +216,7 @@ impl MinorSeat {
             aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
             if science {
                 for row in &mut rows {
-                    if row.turns > 0 && self.preferences.favors(v, r.techs[row.id].kind) {
+                    if row.turns > 0 && self.preferences.favors(r.techs[row.id].kind) {
                         row.full = (row.full * 3) >> 1;
                     }
                 }

@@ -85,8 +85,8 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
     let mut rng = StockRng::from_seed(1);
     assert_eq!(minors.resolve(2, &mut rng).unwrap(), [pool[42], pool[18]]);
     assert_eq!(at(rng), (96, 2077067425));
-    let (r, ids) = stock_rules();
-    let neutral = generate_game(r, ids, MatchConfig::default());
+    let r = stock_rules();
+    let neutral = generate_game(r, MatchConfig::default());
     assert!(
         neutral
             .players()
@@ -153,8 +153,8 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
 
 #[test]
 fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
-    let (r, ids) = stock_rules();
-    let mut state = generate_with_leaders(r, ids, MatchConfig::default(), &LEADERS);
+    let r = stock_rules();
+    let mut state = generate_with_leaders(r, MatchConfig::default(), &LEADERS);
     assert_eq!(
         state
             .players()

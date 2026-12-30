@@ -6,12 +6,12 @@ use crate::{
     modifiers::{self, EvalContext},
     progression::{culture, government, parks, works},
 };
+use c6_core::{ResourceKind, UnitKind};
 use c6_core::{UnitId, WonderKind, Yields};
 use c6_rules::{Channel, GreatPersonClass, RuleFlag, TargetKind, WorkKind};
 
 fn kind(key: &str) -> WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == key)
@@ -31,13 +31,13 @@ fn ring(s: &GameState, id: CityId) -> Vec<PlotId> {
 fn scientist(s: &GameState, owner: PlayerId) -> bool {
     let mut ctx = EvalContext::for_player(owner);
     ctx.great_person = Some(GreatPersonClass::Scientist);
-    modifiers::has_flag(stock_rules().0, s, RuleFlag::ForeignRecruitmentEureka, &ctx)
+    modifiers::has_flag(stock_rules(), s, RuleFlag::ForeignRecruitmentEureka, &ctx)
 }
 
 fn rate(s: &GameState, city: CityId) -> Yields {
     let c = s.cities().get(city).unwrap();
     modifiers::sum_yields(
-        stock_rules().0,
+        stock_rules(),
         s,
         TargetKind::City,
         Channel::LocalYieldPercent,
@@ -47,7 +47,7 @@ fn rate(s: &GameState, city: CityId) -> Yields {
 
 #[test]
 fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let center = s.cities().get(id).unwrap().plot;
@@ -121,7 +121,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
     let civic = r.wonder(library).prereq_civic.unwrap();
     w.player_mut(CHINA).unwrap().insert_civic(civic);
     assert!(economy::can_produce(r, w.state(), id, repair).is_err());
-    w.add_city_building(id, i.library);
+    w.add_city_building(id, c6_core::BuildingKind::Library);
     assert_eq!(price(w.state(), id, repair), 10000);
     queue(&mut w, id, repair, false);
     let rng = w.state().rng().gameplay;
@@ -145,7 +145,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
 
 #[test]
 fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let plot = ring(&s, id)[0];
@@ -155,7 +155,9 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     let item = Wonder { kind: k, plot };
     let bologna = PlayerId::new(3);
     w.add_envoys(ROME, bologna, 3);
-    w.player_mut(ROME).unwrap().insert_tech(i.machinery);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Machinery);
     let science = |s: &GameState| {
         economy::envoys::Schedule::new(r, s, ROME)
             .yields(r, s.cities().get(id).unwrap(), None)
@@ -215,7 +217,7 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
 
 #[test]
 fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
     let center = s.cities().get(id).unwrap().plot;
@@ -228,7 +230,7 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
     {
         w.complete_wonder(kind(key), id, plots[n]);
     }
-    w.set_improvement(plots[3], i.mine);
+    w.set_improvement(plots[3], c6_core::ImprovementKind::Mine);
     let check = |s: &GameState, owner: PlayerId, on: bool| {
         let n = i32::from(on);
         assert_eq!(rate(s, id).production, 20 + 20 * n);
@@ -260,7 +262,7 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
 
 #[test]
 fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -268,16 +270,16 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     let plot = ring(w.state(), id)[0];
     w.set_terrain(plot, c6_rules::Terrain::Desert, false);
     w.set_feature(plot, c6_rules::Feature::None);
-    w.set_resource(plot, c6_core::ResourceKind::NONE);
+    w.set_resource(plot, ResourceKind::NONE);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(r.wonder(i.pyramids).prereq_tech.unwrap());
+        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
     let item = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot,
     };
     queue(&mut w, id, item, false);
-    w.set_resource(plot, i.iron);
+    w.set_resource(plot, ResourceKind::Iron);
     assert_eq!(invest(&mut w, id, 1250), None);
     assert_eq!(
         economy::plot_yields(r, w.state(), plot, Some(ROME)),
@@ -285,8 +287,8 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     );
     strike(&mut w, plot);
     assert_eq!(w.state().board().wonder_site(plot).unwrap().city, id);
-    assert!(!w.state().board().wonder_pillaged(i.pyramids));
-    assert_eq!(w.state().wonder_city(i.pyramids), None);
+    assert!(!w.state().board().wonder_pillaged(WonderKind::Pyramids));
+    assert_eq!(w.state().wonder_city(WonderKind::Pyramids), None);
     assert_eq!(
         w.state()
             .cities()
@@ -301,16 +303,19 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     );
     assert!(economy::can_produce(r, w.state(), id, item).is_err());
     w.set_fallout(plot, 0);
-    w.set_resource(plot, c6_core::ResourceKind::NONE);
+    w.set_resource(plot, ResourceKind::NONE);
     queue(&mut w, id, item, false);
     assert_eq!(invest(&mut w, id, 20750), Some(item));
-    assert_eq!(w.state().operating_wonder_city(i.pyramids), Some(id));
+    assert_eq!(
+        w.state().operating_wonder_city(WonderKind::Pyramids),
+        Some(id)
+    );
 }
 
 #[test]
 fn blast_disables_the_bridge_in_live_and_remembered_navigation_but_not_panama() {
     use crate::movement::infrastructure;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let plots = ring(&s, id);
@@ -340,7 +345,7 @@ fn blast_disables_the_bridge_in_live_and_remembered_navigation_but_not_panama() 
 
 #[test]
 fn powered_biosphere_and_regional_colosseum_drop_and_reactivate_without_losing_their_sites() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
     let plots = ring(&s, id);
@@ -371,7 +376,7 @@ fn powered_biosphere_and_regional_colosseum_drop_and_reactivate_without_losing_t
 
 #[test]
 fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repair() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let plots = ring(&s, city);
@@ -387,10 +392,10 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
         .unwrap();
     let training = archaeologist.wonder_training.unwrap().1;
     w.complete_wonder(k, city, plots[0]);
-    w.complete_wonder(i.pyramids, city, plots[1]);
-    let old = spawn_unit(&mut w, ROME, i.builder, plots[2], None);
+    w.complete_wonder(WonderKind::Pyramids, city, plots[1]);
+    let old = spawn_unit(&mut w, ROME, UnitKind::Builder, plots[2], None);
     w.edit_unit(old, |u| u.charges = 3);
-    let new = spawn_unit(&mut w, CHINA, i.builder, units[0], None);
+    let new = spawn_unit(&mut w, CHINA, UnitKind::Builder, units[0], None);
     w.edit_unit(new, |u| u.charges = 3);
     let first = spawn_unit(&mut w, CHINA, archaeologist.kind, units[1], None);
     for &p in &plots[..2] {
@@ -405,12 +410,12 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
     assert!(!w.state().unit_grants(later).training.has(training));
     assert_eq!(w.state().units().get(new).unwrap().charges, 3);
     let repair = Wonder {
-        kind: i.pyramids,
+        kind: WonderKind::Pyramids,
         plot: plots[1],
     };
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.wonder(i.pyramids).prereq_tech.unwrap());
+        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
     queue(&mut w, city, repair, false);
     assert_eq!(price(w.state(), city, repair), 5500);
     let roster = w.state().players().get(CHINA).unwrap().units.clone();
@@ -434,7 +439,7 @@ fn inherited_marsh_bonus_waits_for_building_restoration() {
     let sites = ring(w.state(), city);
     for &q in &sites {
         w.set_terrain(q, c6_rules::Terrain::Grassland, false);
-        w.set_resource(q, c6_core::ResourceKind::NONE);
+        w.set_resource(q, ResourceKind::NONE);
         w.set_feature(q, c6_rules::Feature::None);
     }
     let [hill, marsh, wonder] = [sites[0], sites[1], sites[2]];

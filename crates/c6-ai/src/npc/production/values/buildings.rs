@@ -159,13 +159,17 @@ mod tests {
 
     #[test]
     fn center_values_flow_to_the_host_and_then_dependents_strengthen_their_prerequisite() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         with_city(
             |w, p, city| {
                 let mut player = w.player_mut(p).unwrap();
                 player.set_city_state(Some(CityState::Geneva));
-                player.insert_tech(i.writing);
-                player.insert_tech(r.building(i.university).prereq_tech.unwrap());
+                player.insert_tech(c6_core::TechKind::Writing);
+                player.insert_tech(
+                    r.building(c6_core::BuildingKind::University)
+                        .prereq_tech
+                        .unwrap(),
+                );
                 drop(player);
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plots = w.state().board().geometry().neighbors_raw(center);
@@ -182,40 +186,56 @@ mod tests {
                 });
             },
             |eval| {
-                let base = eval.forecast.unplaced_district_turns(i.campus).unwrap();
-                let library = ProductionItem::Building(i.library);
-                let university = ProductionItem::Building(i.university);
+                let base = eval
+                    .forecast
+                    .unplaced_district_turns(c6_core::DistrictKind::Campus)
+                    .unwrap();
+                let library = ProductionItem::Building(c6_core::BuildingKind::Library);
+                let university = ProductionItem::Building(c6_core::BuildingKind::University);
                 assert!(eval.v.production_cost(eval.c.id, library).is_none());
-                assert_eq!(eval.forecast.prospective_building(i.library), Some(library));
+                assert_eq!(
+                    eval.forecast
+                        .prospective_building(c6_core::BuildingKind::Library),
+                    Some(library)
+                );
                 let start = base + 10 + eval.forecast.turns(library).unwrap();
                 assert_eq!(
-                    eval.building_delay(r.building(i.library), library),
+                    eval.building_delay(r.building(c6_core::BuildingKind::Library), library),
                     Some(start)
                 );
                 let next = start + eval.forecast.turns(university).unwrap();
                 assert_eq!(
-                    eval.building_delay(r.building(i.university), university),
+                    eval.building_delay(r.building(c6_core::BuildingKind::University), university),
                     Some(next)
                 );
                 let bids = BuildingBids::new(eval);
-                let direct = eval.building_at(i.library, start, false);
-                let dependent = eval.building_at(i.university, next, false);
+                let direct = eval.building_at(c6_core::BuildingKind::Library, start, false);
+                let dependent = eval.building_at(c6_core::BuildingKind::University, next, false);
                 assert!(direct > 0 && dependent > 0);
-                assert_eq!(bids.score(i.library), Some(direct + dependent));
-                assert_eq!(bids.districts[i.campus.index()], direct + dependent);
-                assert!(!eval.building_requestable(r.building(i.library)));
-                assert_eq!(eval.forecast.prospective_building(i.medieval_walls), None);
+                assert_eq!(
+                    bids.score(c6_core::BuildingKind::Library),
+                    Some(direct + dependent)
+                );
+                assert_eq!(
+                    bids.districts[c6_core::DistrictKind::Campus.index()],
+                    direct + dependent
+                );
+                assert!(!eval.building_requestable(r.building(c6_core::BuildingKind::Library)));
+                assert_eq!(
+                    eval.forecast
+                        .prospective_building(c6_core::BuildingKind::MedievalWalls),
+                    None
+                );
             },
         );
     }
 
     #[test]
     fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
-        let (_, i) = stock_rules();
         with_city(
             |w, p, city| {
                 let mut player = w.player_mut(p).unwrap();
-                player.insert_tech(i.writing);
+                player.insert_tech(c6_core::TechKind::Writing);
                 player.set_city_state(Some(CityState::Geneva));
                 drop(player);
                 let center = w.state().cities().get(city).unwrap().plot;
@@ -238,7 +258,7 @@ mod tests {
                             .production_cost(
                                 c.id,
                                 ProductionItem::District {
-                                    kind: i.campus,
+                                    kind: c6_core::DistrictKind::Campus,
                                     plot: p,
                                 },
                             )
@@ -246,17 +266,20 @@ mod tests {
                     })
                     .unwrap();
                 let item = ProductionItem::District {
-                    kind: i.campus,
+                    kind: c6_core::DistrictKind::Campus,
                     plot,
                 };
                 let bids = BuildingBids::new(eval);
                 let mut scoring = DistrictScoring::new(eval.forecast, eval.v, &bids);
-                let score = |s| eval.district(i.campus, plot, item, s).unwrap();
+                let score = |s| {
+                    eval.district(c6_core::DistrictKind::Campus, plot, item, s)
+                        .unwrap()
+                };
                 assert!(scoring.open_slot);
                 let preferred = score(scoring);
                 scoring.favored = None;
                 let open = score(scoring);
-                let bonus = bids.districts[i.campus.index()];
+                let bonus = bids.districts[c6_core::DistrictKind::Campus.index()];
                 assert_eq!(preferred, (open - bonus) * 3 / 2 + bonus);
                 scoring.open_slot = false;
                 let full = score(scoring);

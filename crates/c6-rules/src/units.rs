@@ -512,10 +512,10 @@ mod tests {
 
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         assert_eq!(r.units.len(), 142);
-        assert!(r.unit(ids.siege_tower).flags.siege_tower);
-        assert!(r.unit(ids.battering_ram).flags.ram);
+        assert!(r.unit(c6_core::UnitKind::SiegeTower).flags.siege_tower);
+        assert!(r.unit(c6_core::UnitKind::BatteringRam).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {
             assert_eq!(i, unit.kind.index());
             assert!(

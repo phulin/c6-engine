@@ -1,4 +1,5 @@
 use super::super::*;
+use c6_core::{DistrictKind, ImprovementKind, TechKind};
 use c6_rules::Leader;
 use c6_sim::state::ProductionItem;
 use c6_sim::{
@@ -7,10 +8,13 @@ use c6_sim::{
 };
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(Leader::Ambiorix));
-    let kind = r.leader(p.leader).unwrap().district(i.industrial_zone);
+    let kind = r
+        .leader(p.leader)
+        .unwrap()
+        .district(DistrictKind::IndustrialZone);
     p.unique_districts_mut().insert(kind.index());
     let city = found(w, A, 3);
     found(w, B, 16);
@@ -20,20 +24,20 @@ fn gaul(w: &mut WorldMut<'_>) -> CityId {
 
 #[test]
 fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     let site = plot(5);
     let item = ProductionItem::District { kind, plot: site };
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         assert!(can_produce(r, w.state(), city, item).is_err());
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.iron_working);
-        p.insert_tech(i.writing);
-        for district in [kind, i.campus] {
+        p.insert_tech(TechKind::IronWorking);
+        p.insert_tech(TechKind::Writing);
+        for district in [kind, DistrictKind::Campus] {
             assert_eq!(
                 can_produce(
                     r,
@@ -59,7 +63,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
             .players()
             .get(A)
             .unwrap()
-            .has_tech(i.apprenticeship)
+            .has_tech(TechKind::Apprenticeship)
     );
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -71,7 +75,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
             .players()
             .get(A)
             .unwrap()
-            .has_tech(i.apprenticeship)
+            .has_tech(TechKind::Apprenticeship)
     );
     assert_eq!(
         can_produce(
@@ -79,7 +83,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
             w.state(),
             city,
             ProductionItem::District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot: plot(4)
             }
         ),
@@ -93,11 +97,11 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
 
 #[test]
 fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         let site = plot(5);
@@ -110,20 +114,22 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
             .neighbor(site, c6_core::Direction::NorthEast)
             .unwrap();
         w.claim_plot_for_city(city, quarry);
-        w.set_improvement(quarry, i.quarry);
-        w.set_improvement(plot(4), i.mine);
-        w.set_resource(plot(4), i.iron);
+        w.set_improvement(quarry, ImprovementKind::Quarry);
+        w.set_improvement(plot(4), ImprovementKind::Mine);
+        w.set_resource(plot(4), c6_core::ResourceKind::Iron);
         assert_eq!(adjacent(w.state()), 200);
-        w.player_mut(A).unwrap().insert_tech(i.bronze_working);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
         assert_eq!(adjacent(w.state()), 400);
         assert_eq!(
             economy::yields::plot_yields(r, w.state(), plot(4), Some(A)).culture,
             100
         );
-        w.set_improvement(plot(6), i.mine);
+        w.set_improvement(plot(6), ImprovementKind::Mine);
         assert_eq!(adjacent(w.state()), 500);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), i.campus, site).science,
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, site).science,
             100
         );
         w.set_improvement_pillaged(plot(4), true);

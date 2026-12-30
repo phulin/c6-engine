@@ -1,9 +1,10 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind};
 use c6_sim::progression::{self, culture::*};
 
 fn settle(s: &mut GameState, who: PlayerId) {
     settle_tourism(
-        &mut s.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
+        &mut s.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
         who,
     );
 }
@@ -99,7 +100,7 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
 
 #[test]
 fn fractional_tourism_survives_reload_and_applies_government_and_border_modifiers() {
-    let rules = stock_rules().0;
+    let rules = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
@@ -137,13 +138,13 @@ fn fractional_tourism_survives_reload_and_applies_government_and_border_modifier
 #[test]
 fn only_applied_civic_progress_counts_for_domestic_tourists() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |_| {});
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     progression::credit_culture(&mut w, A, 100_000);
     assert_eq!(domestic_tourists(w.state(), A), 0);
-    let civic = ids.c_military_tradition;
+    let civic = c6_core::CivicKind::MilitaryTradition;
     assert!(progression::boost_civic(&mut w, A, civic));
     let p = w.state().players().get(A).unwrap();
     assert!(p.lifetime_culture > 0);
@@ -161,13 +162,13 @@ fn only_applied_civic_progress_counts_for_domestic_tourists() {
 
 #[test]
 fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, b) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 7);
         w.edit_city(a, |c| c.population = 2);
-        w.add_city_building(a, ids.ancient_walls);
-        w.add_city_building(a, ids.medieval_walls);
+        w.add_city_building(a, BuildingKind::AncientWalls);
+        w.add_city_building(a, BuildingKind::MedievalWalls);
         w.set_met(A, B);
         w.player_mut(B).unwrap().set_lifetime_culture(10_000);
         w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
@@ -200,20 +201,17 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
 
 #[test]
 fn religious_tourism_checks_the_destination_majority_and_enlightenment_separately() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 16);
         w.set_met(A, B);
-        for (owner, city, belief) in [
-            (A, a, ids.belief_work_ethic),
-            (B, b, ids.belief_choral_music),
-        ] {
+        for (owner, city, belief) in [(A, a, BeliefId::WorkEthic), (B, b, BeliefId::ChoralMusic)] {
             w.insert_religion(c6_sim::state::Religion {
                 id: c6_core::ReligionId::NONE,
                 founder: owner,
                 holy_city: city,
-                founder_belief: ids.belief_tithe,
+                founder_belief: BeliefId::Tithe,
                 follower_belief: belief,
                 worship: None,
                 enhancer: None,

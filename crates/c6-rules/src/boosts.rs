@@ -1,6 +1,6 @@
 //! Gathering Storm trigger parameters. Resolve catalog keys once, keeping
 //! dispatch typed and independent of the order of entity IDs.
-use crate::{Ruleset, StockIds};
+use crate::Ruleset;
 use c6_core::{
     BuildingKind, CivicKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind,
 };
@@ -73,7 +73,7 @@ pub struct Boosts {
     pub park: TechKind,
 }
 
-pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(crate) fn install(r: &mut Ruleset) {
     use DistrictTrigger as D;
     use ImprovementTrigger as I;
     use KillTrigger as K;
@@ -101,7 +101,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
     let c = |k| Inspiration(civic(k));
     r.boosts = Some(Boosts {
         technology: vec![
-            (tech("construction"), ids.c_games_and_recreation),
+            (tech("construction"), CivicKind::GamesAndRecreation),
             (tech("astronomy"), civic("colonialism")),
             (tech("radio"), civic("mass_media")),
             (tech("nuclear_fission"), civic("cold_war")),
@@ -117,8 +117,8 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         inspiration_override: (civic("near_future_governance"), 90),
         government: [t("castles"), t("computers"), c("near_future_governance")],
         building: vec![
-            (ids.water_mill, 1, t("construction")),
-            (ids.ancient_walls, 1, t("engineering")),
+            (BuildingKind::WaterMill, 1, t("construction")),
+            (BuildingKind::AncientWalls, 1, t("engineering")),
             (b("armory"), 1, t("gunpowder")),
             (b("market"), 2, c("guilds")),
             (b("temple"), 2, c("divine_right")),
@@ -137,7 +137,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             (b("oil_power_plant"), 1, t("advanced_ballistics")),
             (b("broadcast_center"), 2, t("satellites")),
             (b("nuclear_power_plant"), 1, t("nuclear_fusion")),
-            (ids.coal_plant, 1, t("refining")),
+            (BuildingKind::CoalPowerPlant, 1, t("refining")),
         ],
         astronomy: (b("university"), tech("astronomy")),
         // XP2 rebuilds Boosts in file order (Expansion1_Civics,
@@ -145,49 +145,73 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         // Subscribers to the same signal run in this order.
         district: vec![
             (D::SpecialtyTypes(1), c("state_workforce")),
-            (D::Copies(ids.encampment, 1), c("military_training")),
-            (D::Copies(ids.campus, 2), c("recorded_history")),
+            (
+                D::Copies(DistrictKind::Encampment, 1),
+                c("military_training"),
+            ),
+            (D::Copies(DistrictKind::Campus, 2), c("recorded_history")),
             (D::SpecialtyTypes(7), c("civil_engineering")),
             (D::Appeal(d("neighborhood"), 4), c("conservation")),
             (
-                D::Copies(ids.entertainment_complex, 2),
+                D::Copies(DistrictKind::EntertainmentComplex, 2),
                 c("professional_sports"),
             ),
             (D::ForeignAirbase, c("rapid_deployment")),
-            (D::Copies(ids.spaceport, 1), c("space_race")),
+            (D::Copies(DistrictKind::Spaceport, 1), c("space_race")),
             (D::SpecialtyTypes(3), t("mathematics")),
-            (D::Copies(ids.aqueduct, 1), t("military_engineering")),
-            (D::Copies(ids.harbor, 2), t("cartography")),
+            (
+                D::Copies(DistrictKind::Aqueduct, 1),
+                t("military_engineering"),
+            ),
+            (D::Copies(DistrictKind::Harbor, 2), t("cartography")),
             (D::Copies(d("neighborhood"), 2), t("sanitation")),
             (D::Copies(d("aerodrome"), 2), t("synthetic_materials")),
         ],
-        wonder: ids.c_drama_and_poetry,
+        wonder: CivicKind::DramaAndPoetry,
         classical_wonder: tech("buttress"),
         industrial_wonder: tech("flight"),
         improvement: vec![
-            (I::ImprovedTiles(3), Inspiration(ids.c_craftsmanship)),
-            (I::Copies(ids.farm, 6, false), c("feudalism")),
-            (I::Copies(ids.farm, 1, true), t("irrigation")),
-            (I::Copies(ids.quarry, 1, true), t("masonry")),
-            (I::Copies(ids.mine, 1, true), t("wheel")),
+            (I::ImprovedTiles(3), Inspiration(CivicKind::Craftsmanship)),
+            (I::Copies(ImprovementKind::Farm, 6, false), c("feudalism")),
+            (I::Copies(ImprovementKind::Farm, 1, true), t("irrigation")),
+            (I::Copies(ImprovementKind::Quarry, 1, true), t("masonry")),
+            (I::Copies(ImprovementKind::Mine, 1, true), t("wheel")),
             (
-                I::Copies(ids.fishing_boats, 2, true),
+                I::Copies(ImprovementKind::FishingBoats, 2, true),
                 t("celestial_navigation"),
             ),
-            (I::Copies(ids.pasture, 1, true), t("horseback_riding")),
-            (I::Resource(ids.iron, ids.mine), t("iron_working")),
-            (I::Copies(ids.mine, 3, false), t("apprenticeship")),
-            (I::Copies(ids.lumber_mill, 1, false), t("mass_production")),
-            (I::Copies(ids.fort, 2, false), t("ballistics")),
-            (I::Resource(ids.niter, ids.mine), t("rifling")),
-            (I::Resource(resource("oil"), ids.oil_well), t("plastics")),
             (
-                I::Resource(resource("aluminum"), ids.mine),
+                I::Copies(ImprovementKind::Pasture, 1, true),
+                t("horseback_riding"),
+            ),
+            (
+                I::Resource(ResourceKind::Iron, ImprovementKind::Mine),
+                t("iron_working"),
+            ),
+            (
+                I::Copies(ImprovementKind::Mine, 3, false),
+                t("apprenticeship"),
+            ),
+            (
+                I::Copies(ImprovementKind::LumberMill, 1, false),
+                t("mass_production"),
+            ),
+            (I::Copies(ImprovementKind::Fort, 2, false), t("ballistics")),
+            (
+                I::Resource(ResourceKind::Niter, ImprovementKind::Mine),
+                t("rifling"),
+            ),
+            (
+                I::Resource(resource("oil"), ImprovementKind::OilWell),
+                t("plastics"),
+            ),
+            (
+                I::Resource(resource("aluminum"), ImprovementKind::Mine),
                 t("nanotechnology"),
             ),
             (I::Copies(i("solar_farm"), 2, false), c("environmentalism")),
             (
-                I::Resource(resource("uranium"), ids.mine),
+                I::Resource(resource("uranium"), ImprovementKind::Mine),
                 c("corporate_libertarianism"),
             ),
         ],
@@ -197,15 +221,19 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             (U::Copies(u("great_artist"), 1), c("humanism")),
             (U::Copies(u("great_merchant"), 1), c("mercantilism")),
             (U::Copies(u("field_cannon"), 2), c("scorched_earth")),
-            (U::Corps(3), Inspiration(ids.c_mobilization)),
-            (U::Copies(ids.galley, 2), t("shipbuilding")),
+            (U::Corps(3), Inspiration(CivicKind::Mobilization)),
+            (U::Copies(UnitKind::Galley, 2), t("shipbuilding")),
             (U::Copies(u("archer"), 3), t("machinery")),
             (U::Copies(u("great_scientist"), 1), t("education")),
             (U::Copies(u("crossbowman"), 2), t("metal_casting")),
             (U::Copies(u("trebuchet"), 2), t("siege_tactics")),
             (U::Copies(u("line_infantry"), 3), t("replaceable_parts")),
             (
-                U::UnitAndImprovement(ids.ironclad, ids.coal, ids.mine),
+                U::UnitAndImprovement(
+                    UnitKind::Ironclad,
+                    ResourceKind::Coal,
+                    ImprovementKind::Mine,
+                ),
                 t("steel"),
             ),
             (U::Copies(u("privateer"), 2), t("electricity")),
@@ -218,22 +246,22 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         kill: vec![
             (K::With(u("quadrireme")), c("naval_tradition")),
             (K::With(u("slinger")), t("archery")),
-            (K::Barbarians(3), Eureka(ids.bronze_working)),
+            (K::Barbarians(3), Eureka(TechKind::BronzeWorking)),
             (K::With(u("spearman")), t("military_tactics")),
             (K::With(u("musketman")), t("square_rigging")),
             (K::With(u("knight")), t("military_science")),
             (K::Against(u("fighter")), t("guidance_systems")),
         ],
         recruitment: civic("the_enlightenment"),
-        population: [(10, ids.c_civil_service), (15, civic("urbanization"))],
-        empire: ids.c_early_empire,
-        natural_wonder: ids.astrology,
-        continent: ids.c_foreign_trade,
-        writing: ids.writing,
-        city_states: ids.c_political_philosophy,
-        receive_war: ids.c_defensive_tactics,
-        casus_belli: ids.c_nationalism,
-        pantheon: ids.c_mysticism,
+        population: [(10, CivicKind::CivilService), (15, civic("urbanization"))],
+        empire: CivicKind::EarlyEmpire,
+        natural_wonder: TechKind::Astrology,
+        continent: CivicKind::ForeignTrade,
+        writing: TechKind::Writing,
+        city_states: CivicKind::PoliticalPhilosophy,
+        receive_war: CivicKind::DefensiveTactics,
+        casus_belli: CivicKind::Nationalism,
+        pantheon: CivicKind::Mysticism,
         religion: civic("theology"),
         conversion: civic("reformed_church"),
         park: tech("radio"),
@@ -254,18 +282,18 @@ impl Boosts {
 #[test]
 fn stock_boost_coverage_has_one_row_per_target() {
     use Reward::*;
-    let (r, ids) = crate::stock_rules();
+    let r = crate::stock_rules();
     let b = r.boosts.as_ref().unwrap();
     let mut targets = vec![
-        Eureka(ids.sailing),
-        Eureka(ids.currency),
-        Eureka(ids.chemistry),
+        Eureka(TechKind::Sailing),
+        Eureka(TechKind::Currency),
+        Eureka(TechKind::Chemistry),
         Eureka(r.archaeology.unwrap().combustion),
-        Inspiration(ids.c_medieval_faires),
-        Inspiration(ids.c_military_tradition),
+        Inspiration(CivicKind::MedievalFaires),
+        Inspiration(CivicKind::MilitaryTradition),
         Inspiration(b.casus_belli),
         Inspiration(b.receive_war),
-        Inspiration(ids.c_diplomatic_service),
+        Inspiration(CivicKind::DiplomaticService),
         Inspiration(r.archaeology.unwrap().heritage),
         Eureka(b.astronomy.1),
         Eureka(b.classical_wonder),

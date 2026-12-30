@@ -2,10 +2,11 @@ use super::*;
 use crate::state::{Board, Player, PlayerKind};
 use crate::{economy::plot_yields, lifecycle::apply_found_city};
 use c6_core::NaturalWonderKind;
+use c6_core::UnitKind;
 use c6_rules::{Leader, stock_rules};
 
 fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut game = GameState::new(
         1,
         1,
@@ -24,7 +25,7 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(player)
         .unwrap()
@@ -33,20 +34,11 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
 }
 
 fn two_cities() -> (GameState, PlayerId, CityId, CityId) {
-    let (_, ids) = stock_rules();
     let (mut game, player) = america(16, 12, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
-    let [home, other] = [84, 91].map(|i| {
-        apply_found_city(
-            ids,
-            &mut w,
-            player,
-            UnitId::NONE,
-            PlotId::new(i),
-            String::new(),
-        )
-    });
+    let [home, other] = [84, 91]
+        .map(|i| apply_found_city(&mut w, player, UnitId::NONE, PlotId::new(i), String::new()));
     (game, player, home, other)
 }
 
@@ -54,7 +46,7 @@ fn two_cities() -> (GameState, PlayerId, CityId, CityId) {
 // All 39 mountains in host cities have Appeal 7, the other 29 have 6.
 #[test]
 fn park_appeal_is_city_wide_and_does_not_stack() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut game, player, home, other) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -95,7 +87,7 @@ fn park_appeal_is_city_wide_and_does_not_stack() {
 
 #[test]
 fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut game, player, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -144,7 +136,7 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
 
 #[test]
 fn candidates_need_passage_and_ignore_fallout() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut game, actor, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -153,7 +145,7 @@ fn candidates_need_passage_and_ignore_fallout() {
         w.transfer_territory(home, q);
         w.set_terrain(q, Terrain::Mountain, false);
     }
-    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, north, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, north, None);
     assert!(prepare(r, w.state(), actor, unit, north).is_none());
     w.set_terrain(north, Terrain::Plains, false);
     w.set_fallout(north, 5);
@@ -162,7 +154,7 @@ fn candidates_need_passage_and_ignore_fallout() {
 
 #[test]
 fn rejected_overlap_cannot_block_a_third_park() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut game, actor, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -184,7 +176,7 @@ fn rejected_overlap_cannot_block_a_third_park() {
             .sum::<i32>()
     };
     assert!(score(a) > score(b) && score(b) > score(c));
-    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, b, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, b, None);
     assert!(prepare(r, w.state(), actor, unit, b).is_none());
     w.move_unit(unit, c);
     assert!(prepare(r, w.state(), actor, unit, c).is_some());
@@ -192,19 +184,12 @@ fn rejected_overlap_cannot_block_a_third_park() {
 
 #[test]
 fn park_ties_include_candidates_from_other_cities() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut game, actor) = america(40, 12, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
     let [home, other] = [364, 380].map(|i| {
-        let id = apply_found_city(
-            ids,
-            &mut w,
-            actor,
-            UnitId::NONE,
-            PlotId::new(i),
-            String::new(),
-        );
+        let id = apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(i), String::new());
         w.edit_city(id, |c| c.engineers.appeal = 2);
         id
     });
@@ -217,7 +202,7 @@ fn park_ties_include_candidates_from_other_cities() {
         }
     }
     let shared = site(w.state(), west).unwrap()[2];
-    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, shared, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, shared, None);
     let wins =
         |s: &GameState| [west, east].map(|north| prepare(r, s, actor, unit, north).is_some());
     assert_eq!(wins(w.state()), [false, true]);
@@ -231,7 +216,6 @@ fn park_ties_include_candidates_from_other_cities() {
 
 #[test]
 fn park_amenities_reorder_large_equidistant_city_lists() {
-    let (_, ids) = stock_rules();
     let (mut game, actor) = america(65, 65, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -244,7 +228,6 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
         .take(29)
         .collect();
     let host = apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,
@@ -261,7 +244,7 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
         plots,
     });
     for (i, q) in sites.into_iter().enumerate() {
-        apply_found_city(ids, &mut w, actor, UnitId::NONE, q, String::new());
+        apply_found_city(&mut w, actor, UnitId::NONE, q, String::new());
         if i >= 27 {
             let grants = awards(w.state(), actor);
             assert_eq!(grants[0], (host, 2));
@@ -284,7 +267,7 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
 
 #[test]
 fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_moves() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mountie = r
         .units
         .iter()
@@ -292,9 +275,9 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
         .unwrap()
         .kind;
     for (kind, companion, logistics, moved) in [
-        (ids.naturalist, ids.warrior, false, false),
-        (ids.naturalist, ids.warrior, true, true),
-        (mountie, ids.builder, false, true),
+        (UnitKind::Naturalist, UnitKind::Warrior, false, false),
+        (UnitKind::Naturalist, UnitKind::Warrior, true, true),
+        (mountie, UnitKind::Builder, false, true),
     ] {
         let (mut game, actor, home, _) = two_cities();
         let mut context = crate::SimRuntime::setup();

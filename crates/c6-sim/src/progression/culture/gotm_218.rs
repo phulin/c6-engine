@@ -2,6 +2,7 @@
 //! and international influence. Earlier bilateral modifiers are unknown.
 use super::*;
 use crate::lifecycle;
+use c6_core::GovernmentKind;
 use c6_core::{PlotId, UnitId};
 
 pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
@@ -19,33 +20,25 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
     {
         let plot = PlotId::new(row["plot"].as_u64().unwrap() as u32);
         let city = w.state().board().city_owner(plot).unwrap_or_else(|| {
-            lifecycle::apply_found_city(
-                c6_rules::stock_rules().1,
-                &mut w,
-                actor,
-                UnitId::NONE,
-                plot,
-                String::new(),
-            )
+            lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, plot, String::new())
         });
         let secular = row["Tourism"]["147"].as_i64().unwrap() as i32;
         cities.push((city, secular));
     }
     assert_eq!(cities.len(), 27);
     assert_eq!(cities.iter().map(|(_, n)| n).sum::<i32>(), 305);
-    let ids = c6_rules::stock_rules().1;
     // Active major edges and one-way grants verified by faith_218.py.
     // Only endpoints matter here. Ignore inactive edges and do not infer
     // the paths that were available when each Trader was dispatched.
     for (i, government) in [
-        ids.merchant_republic,
-        ids.monarchy,
-        ids.oligarchy,
-        ids.autocracy,
-        ids.monarchy,
-        ids.autocracy,
-        ids.oligarchy,
-        ids.autocracy,
+        GovernmentKind::MerchantRepublic,
+        GovernmentKind::Monarchy,
+        GovernmentKind::Oligarchy,
+        GovernmentKind::Autocracy,
+        GovernmentKind::Monarchy,
+        GovernmentKind::Autocracy,
+        GovernmentKind::Oligarchy,
+        GovernmentKind::Autocracy,
     ]
     .into_iter()
     .enumerate()
@@ -67,7 +60,6 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         assert_eq!(pair["end"]["plots"][to as usize]["saved_owner"], partner);
         let origin = w.state().city_at_plot(PlotId::new(from)).unwrap().0;
         let destination = lifecycle::apply_found_city(
-            ids,
             &mut w,
             id(partner),
             UnitId::NONE,
@@ -94,7 +86,7 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         100
     );
     payments(r, w.state().clone(), pair);
-    let computers = ids.computers;
+    let computers = c6_core::TechKind::Computers;
     w.player_mut(actor).unwrap().insert_tech(computers);
     let sampled = |s: &GameState| {
         let p = s.players().get(actor).unwrap();
@@ -187,7 +179,6 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     use crate::state::diplomacy::{Deal, Terms};
     use crate::state::income::TICK;
     use crate::{economy::treasury, engine};
-    let ids = c6_rules::stock_rules().1;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
@@ -203,7 +194,7 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     // balances exactly. The full inventory at tax time is unknown.
     assert_eq!(opening + 153877, 670073);
     w.set_treasury_precise(actor, opening * TICK, 0);
-    let quote = |s: &GameState| treasury::budget(r, ids, s, actor, |_, _| {});
+    let quote = |s: &GameState| treasury::budget(r, s, actor, |_, _| {});
     let before = quote(w.state());
     for (turn, payer, gold) in [
         (120, 3, 4),
@@ -227,16 +218,12 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     }
     let payer = PlayerId::new(7);
     w.set_treasury(payer, 0, 1);
-    assert_eq!(
-        treasury::gold_budget(r, ids, w.state(), payer).outgoing,
-        6300
-    );
+    assert_eq!(treasury::gold_budget(r, w.state(), payer).outgoing, 6300);
     let after = quote(w.state());
     assert_eq!(after.gold.incoming, 9300);
     assert_eq!(after.sample().excluding_trade, before.total.gold * TICK);
     assert_eq!(after.sample().net - before.sample().net, 93 * 256 * TICK);
     engine::opening_income(
-        ids,
         &mut w,
         actor,
         &mut vec![],

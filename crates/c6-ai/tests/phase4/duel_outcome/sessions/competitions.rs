@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{MatchRunner, MatchSnapshot};
+use c6_core::ProjectKind;
 use c6_sim::state::congress::{Competition, Entrant, Standing, standings};
 
 fn resume(sim: Simulator) -> Simulator {
@@ -216,12 +217,13 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
 }
 
 fn eliminate(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (_, ids) = stock_rules();
     let settler = w
         .state()
         .units()
         .iter()
-        .find_map(|(id, u)| (u.owner == actor && u.kind == ids.settler).then_some(id))
+        .find_map(|(id, u)| {
+            (u.owner == actor && u.kind == c6_core::UnitKind::Settler).then_some(id)
+        })
         .unwrap();
     w.remove_unit(settler);
     assert_eq!(lifecycle::reconcile_defeats(w), [actor]);
@@ -316,7 +318,7 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
 
 #[test]
 fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = opening();
     let city = capital(&s, A);
     let plot = nearby(&s, city, 1, 1);
@@ -328,7 +330,9 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         c.next_session = 421;
         c.agenda = vec![Issue::PublicWorks];
     });
-    w.player_mut(A).unwrap().insert_tech(ids.rocketry);
+    w.player_mut(A)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Rocketry);
     let gov = r
         .governments
         .iter()
@@ -340,7 +344,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.spaceport,
+            kind: c6_core::DistrictKind::Spaceport,
             plot,
         },
     );
@@ -348,10 +352,13 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     for (support, scale) in [(true, 256 + 76 + 256), (false, 256 + 76 - 128)] {
         let mut sim = restore(&s);
         for actor in [A, B] {
-            sim.execute(actor, ballot(Target::Project(ids.earth_satellite), support))
-                .unwrap();
+            sim.execute(
+                actor,
+                ballot(Target::Project(ProjectKind::EarthSatellite), support),
+            )
+            .unwrap();
         }
-        let item = ProductionItem::Project(ids.earth_satellite);
+        let item = ProductionItem::Project(ProjectKind::EarthSatellite);
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         let mut state = sim.snapshot();

@@ -1,11 +1,12 @@
 use super::*;
+use c6_core::{DistrictKind, GovernmentKind, ResourceKind, TechKind};
 
 // The two Maize deposits in the opening are occupied by the Holy Site
 // and Colosseum in the final map. Supply controlled improvements and
 // demand to isolate the removal events inside PreCreate, before cleanup.
 #[test]
 fn gotm_222_maize_placement_redistributes_luxuries() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let maize = r.resources.iter().find(|d| d.key == "maize").unwrap().kind;
     let colosseum = r
         .wonders
@@ -32,16 +33,15 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let mut p = w.player_mut(actor).unwrap();
     p.set_leader(Some(Leader::Shaka));
-    p.insert_tech(i.astrology);
-    p.insert_tech(i.pottery);
-    p.insert_civic(i.c_games_and_recreation);
+    p.insert_tech(TechKind::Astrology);
+    p.insert_tech(TechKind::Pottery);
+    p.insert_civic(c6_core::CivicKind::GamesAndRecreation);
     let [capital, _, _, _, host] = [1578, 1510, 1798, 2026, 1084].map(|n| {
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             actor,
             UnitId::NONE,
@@ -59,7 +59,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
         &mut w,
         host,
         ProductionItem::District {
-            kind: i.entertainment_complex,
+            kind: DistrictKind::EntertainmentComplex,
             plot: venue,
         },
     );
@@ -67,14 +67,14 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
     w.player_mut(actor)
         .unwrap()
         .free_luxuries_mut()
-        .push((i.silk, 1));
+        .push((ResourceKind::Silk, 1));
     let grants =
         |s: &GameState| [capital, host].map(|id| s.cities().get(id).unwrap().luxury_amenities);
     for (plot, item) in [
         (
             PlotId::new(936),
             ProductionItem::District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: PlotId::new(936),
             },
         ),
@@ -93,7 +93,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
             w.set_terrain(plot, Terrain::Plains, false);
             w.set_resource(plot, maize);
             if let Some(pillaged) = farm {
-                w.set_improvement(plot, i.farm);
+                w.set_improvement(plot, c6_core::ImprovementKind::Farm);
                 w.set_improvement_pillaged(plot, pillaged);
             }
             w.edit_city(host, |c| c.population = 1);
@@ -138,7 +138,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
 // with two losses without attributing either sequence to the player.
 #[test]
 fn gotm_222_capital_worker_locks_after_population_loss() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -157,12 +157,11 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
     let center = PlotId::new(1578);
-    let id =
-        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
+    let id = crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     let sites: Vec<_> = w
         .state()
         .board()
@@ -220,7 +219,7 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
 // site on the capital's floodplain and isolate the reassignment timing.
 #[test]
 fn gotm_222_losing_wonder_keeps_workers_until_activation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -253,13 +252,12 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
-        w.player_mut(owner).unwrap().insert_tech(i.writing);
+        w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
         w.set_terrain(plot, Terrain::Grassland, false);
         w.set_feature(plot, feature);
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -300,8 +298,12 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
     assert_eq!(c.production_salvage, 8050);
     assert_eq!(c.worked_plots, [job]);
     w.set_active_player(a);
-    w.player_mut(a).unwrap().insert_tech(i.pottery);
-    order(&mut w, capital, ProductionItem::Building(i.granary));
+    w.player_mut(a).unwrap().insert_tech(TechKind::Pottery);
+    order(
+        &mut w,
+        capital,
+        ProductionItem::Building(c6_core::BuildingKind::Granary),
+    );
     economy::settle_city_activation(&mut w, capital);
     let c = w.state().cities().get(capital).unwrap();
     assert_eq!(c.production_salvage, 0);
@@ -311,7 +313,7 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
 
 #[test]
 fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -330,17 +332,17 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
     let found = |w: &mut crate::WorldMut<'_>, n| {
-        crate::lifecycle::apply_found_city(i, w, actor, UnitId::NONE, PlotId::new(n), String::new())
+        crate::lifecycle::apply_found_city(w, actor, UnitId::NONE, PlotId::new(n), String::new())
     };
     found(&mut w, 1578);
     found(&mut w, 1510);
     w.player_mut(actor).unwrap().free_luxuries_mut().extend([
-        (i.wine, 1),
-        (i.silk, 1),
+        (ResourceKind::Wine, 1),
+        (ResourceKind::Silk, 1),
         (
             r.resources.iter().find(|d| d.key == "marble").unwrap().kind,
             1,
@@ -367,7 +369,7 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
 fn gotm_222_neighborhood_over_antiquity() {
     use crate::state::archaeology::{Record, Source};
     use c6_rules::Era;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let a = r.archaeology.unwrap();
     let plot = PlotId::new(58 + 21 * 74);
     let d = r
@@ -395,7 +397,7 @@ fn gotm_222_neighborhood_over_antiquity() {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                GovernmentKind::Chiefdom,
             ))
         });
         w.player_mut(zulu).unwrap().set_leader(Some(Leader::Shaka));
@@ -415,7 +417,7 @@ fn gotm_222_neighborhood_over_antiquity() {
         let center = PlotId::new(1762);
         w.set_resource(center, a.antiquity);
         let city =
-            crate::lifecycle::apply_found_city(i, &mut w, old, UnitId::NONE, center, String::new());
+            crate::lifecycle::apply_found_city(&mut w, old, UnitId::NONE, center, String::new());
         w.claim_plot_for_city(city, plot);
         assert_eq!(w.state().board().resource(center), Some(a.antiquity));
         let item = ProductionItem::District { kind: d.kind, plot };

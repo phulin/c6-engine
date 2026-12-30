@@ -2,6 +2,9 @@
 use super::*;
 use crate::WorldMut;
 use crate::lifecycle::ownership::{self, CaptureDisposition};
+use c6_core::{
+    BuildingKind, DistrictKind, GovernmentKind, ImprovementKind, ResourceKind, UnitKind, WonderKind,
+};
 use c6_rules::{Age, Feature};
 
 #[test]
@@ -65,7 +68,7 @@ fn gotm_218_harbor_repair_before_starvation() {
 }
 
 fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, i32) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -73,7 +76,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     let p = PlotId::new;
     let resource = |key| r.resources.iter().find(|k| k.key == key).unwrap().kind;
     let found = |w: &mut WorldMut<'_>, owner, center| {
-        lifecycle::apply_found_city(ids, w, owner, UnitId::NONE, p(center), String::new())
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, p(center), String::new())
     };
     w.player_mut(a)
         .unwrap()
@@ -90,7 +93,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     for (owner, center, population) in [
         (b, 2543, 14),
@@ -122,8 +125,8 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         .kind;
     if repair {
         let mut player = w.player_mut(a).unwrap();
-        player.set_government(ids.merchant_republic);
-        player.complete_tech(r.district(ids.harbor).prereq_tech.unwrap());
+        player.set_government(GovernmentKind::MerchantRepublic);
+        player.complete_tech(r.district(DistrictKind::Harbor).prereq_tech.unwrap());
     }
     w.player_mut(a).unwrap().active_policies_mut().push(legacy);
     if gardens {
@@ -156,7 +159,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     w.edit_city(city, |c| {
         c.population = if sea { 3 } else { 4 };
         c.food_stored = 800;
-        c.previous_production = Some(crate::state::PreviousProduction::Unit(ids.warrior));
+        c.previous_production = Some(crate::state::PreviousProduction::Unit(UnitKind::Warrior));
         // Prior owner cooldowns are controls. Neither should survive capture.
         c.growth_notices.starvation = Some(146);
         c.growth_notices.housing = Some(146);
@@ -168,12 +171,12 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         w.claim_plot_for_city(city, p(2216));
         w.set_terrain(p(2216), Terrain::Coast, false);
         w.set_resource(p(2216), resource("crabs"));
-        w.set_resource(p(2297), ids.fish);
+        w.set_resource(p(2297), ResourceKind::Fish);
         for i in [2216, 2297] {
-            w.set_improvement(p(i), ids.fishing_boats);
+            w.set_improvement(p(i), ImprovementKind::FishingBoats);
         }
         let mut player = w.player_mut(a).unwrap();
-        player.complete_tech(ids.cartography);
+        player.complete_tech(c6_core::TechKind::Cartography);
         player.complete_civic(
             r.civics
                 .iter()
@@ -181,7 +184,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
                 .unwrap()
                 .kind,
         );
-        w.add_city_building(city, ids.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
     } else {
         for i in [2882, 2877, 3048] {
             w.claim_plot_for_city(city, p(i));
@@ -190,17 +193,19 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         w.set_terrain(p(2877), Terrain::Desert, false);
         w.set_terrain(p(3048), Terrain::Desert, false);
         w.set_resource(p(2882), resource("maize"));
-        w.set_improvement(p(2882), ids.farm);
-        w.set_resource(p(2877), ids.oil);
+        w.set_improvement(p(2882), ImprovementKind::Farm);
+        w.set_resource(p(2877), ResourceKind::Oil);
         // The save has free Oil visibility, not the Refining technology.
-        w.player_mut(a).unwrap().insert_revealed_resource(ids.oil);
-        w.add_city_building(city, ids.monument);
-        w.complete_wonder(ids.pyramids, city, p(3048));
+        w.player_mut(a)
+            .unwrap()
+            .insert_revealed_resource(ResourceKind::Oil);
+        w.add_city_building(city, BuildingKind::Monument);
+        w.complete_wonder(WonderKind::Pyramids, city, p(3048));
     }
     let (kind, site) = if sea {
-        (ids.theater_square, p(2130))
+        (DistrictKind::TheaterSquare, p(2130))
     } else {
-        (ids.harbor, p(2796))
+        (DistrictKind::Harbor, p(2796))
     };
     economy::complete_item(
         &mut w,
@@ -215,7 +220,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         w.edit_district(district, |d| d.pillaged = true);
     }
     w.set_war(a, b, true);
-    let attacker = world::spawn_unit(&mut w, a, ids.caravel, p(plot + 1), None);
+    let attacker = world::spawn_unit(&mut w, a, UnitKind::Caravel, p(plot + 1), None);
     assert_eq!(super::super::take_city(&mut w, attacker, city), Some(city));
     ownership::resolve(&mut w, city, CaptureDisposition::Keep);
     w.move_unit(attacker, p(plot));
@@ -333,7 +338,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
 #[test]
 fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
     use crate::state::{ProductionItem, ProductionOrder};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for train in [false, true] {
         let mut s = world_for_pair();
         let mut context = crate::SimRuntime::setup();
@@ -341,7 +346,6 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
         let [a, b] = [PlayerId::new(0), PlayerId::new(1)];
         let mut found = |owner, center| {
             lifecycle::apply_found_city(
-                ids,
                 &mut w,
                 owner,
                 UnitId::NONE,
@@ -361,9 +365,9 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
             c.occupied = true;
             c.set_loyalty_q8(20 * 256);
         });
-        let item = ProductionItem::Unit(ids.warrior);
+        let item = ProductionItem::Unit(UnitKind::Warrior);
         if train {
-            let cost = r.unit(ids.warrior).cost * 100;
+            let cost = r.unit(UnitKind::Warrior).cost * 100;
             economy::queue::place_order(
                 &mut w,
                 city,
@@ -396,7 +400,7 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
 fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_district_signal() {
     use crate::state::{PolicyPlacement, PolicyPosition, ProductionItem};
     use c6_rules::PolicySlotKind;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let legacy = r
         .policies
         .iter()
@@ -416,15 +420,15 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
     for (owner, plot) in [(a, 3733), (b, 2543)] {
-        lifecycle::apply_found_city(i, &mut w, owner, UnitId::NONE, p(plot), String::new());
+        lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, p(plot), String::new());
     }
     w.set_terrain(p(2796), Terrain::Coast, false);
-    let city = lifecycle::apply_found_city(i, &mut w, b, UnitId::NONE, p(2880), String::new());
+    let city = lifecycle::apply_found_city(&mut w, b, UnitId::NONE, p(2880), String::new());
     economy::complete_item(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.harbor,
+            kind: DistrictKind::Harbor,
             plot: p(2796),
         },
     );
@@ -465,14 +469,14 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     w.player_mut(a).unwrap().remove_policy(0);
     w.player_mut(a)
         .unwrap()
-        .set_government(i.classical_republic);
+        .set_government(GovernmentKind::ClassicalRepublic);
     ownership::transfer(&mut w, city, a, 50);
     assert_eq!(rates(&w), attached);
     w.edit_district(harbor, |d| d.construction_cost += 1);
     assert_eq!(rates(&w), attached);
     // Internal wonder placement is also a construction signal.
     w.claim_plot_for_city(city, p(3048));
-    w.complete_wonder(i.pyramids, city, p(3048));
+    w.complete_wonder(WonderKind::Pyramids, city, p(3048));
     assert_eq!(rates(&w), absent);
     ownership::transfer(&mut w, city, b, 50);
     ownership::transfer(&mut w, city, a, 50);
@@ -487,20 +491,13 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
 fn gotm_218_revival_and_gift_record_pressure_even_at_full_loyalty() {
     use crate::diplomacy::loyalty::{LoyaltyTrend, identity_pressure_q8, settle_city_loyalty};
     use c6_rules::GovernorKind::{Magnus, Reyna};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [indonesia, revived] = [PlayerId::new(0), PlayerId::new(1)];
     let found = |w: &mut WorldMut<'_>, owner, center| {
-        lifecycle::apply_found_city(
-            ids,
-            w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(center),
-            String::new(),
-        )
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(center), String::new())
     };
     found(&mut w, indonesia, 3733);
     let capital = found(&mut w, revived, 1882);

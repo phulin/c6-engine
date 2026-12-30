@@ -40,13 +40,12 @@ fn gotm_227_excavation_reports_and_museum() {
                 "TECH_COMBUSTION"
             ]))
     );
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
@@ -172,7 +171,7 @@ fn gotm_227_excavation_reports_and_museum() {
 
 #[test]
 fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let mut s = GameState::new(
         1,
@@ -193,21 +192,14 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     actions::contact(&mut w, 3);
     let minor = PlayerId::new(1);
-    let city = crate::lifecycle::apply_found_city(
-        i,
-        &mut w,
-        A,
-        UnitId::NONE,
-        PlotId::new(22),
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(22), String::new());
     let other = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         minor,
         UnitId::NONE,
@@ -216,7 +208,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     );
     w.add_city_building(city, d.museum);
     w.add_city_building(other, d.museum);
-    let reserved = spawn_unit(&mut w, A, i.scout, PlotId::new(29), None);
+    let reserved = spawn_unit(&mut w, A, c6_core::UnitKind::Scout, PlotId::new(29), None);
     let older = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(23), None);
     w.remove_unit(reserved);
     let newer = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(24), None);
@@ -326,7 +318,7 @@ pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::C
         great_people::individuals,
         works::{Artwork, Object, WorkId},
     };
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (city, capital) = cities[0];
     assert_eq!(capital["plot"], 3427);
     let art = r

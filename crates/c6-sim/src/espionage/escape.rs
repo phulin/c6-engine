@@ -8,7 +8,7 @@ use crate::state::{
 };
 use crate::{GameEvent, progression};
 use c6_core::{DistrictKind, PlayerId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 
 pub(super) fn pending(
     rules: &CompiledRules,
@@ -88,7 +88,6 @@ fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: District
 }
 
 pub(super) fn resolve(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     index: u16,
@@ -154,7 +153,7 @@ pub(super) fn resolve(
         };
         if promote {
             super::spy_report(world, actor, station, mission, true);
-            offer_promotion(world, actor, ids, &mut agent);
+            offer_promotion(world, actor, &mut agent);
         }
         let time = rules.district(route).spy_travel_turns.unwrap_or_default();
         agent.station = Some(Station {

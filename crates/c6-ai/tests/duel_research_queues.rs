@@ -1,4 +1,5 @@
 //! Player operations and replay on the default Trajan/Qin opening.
+use c6_core::UnitKind;
 use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::{
@@ -31,13 +32,12 @@ fn view(s: &Simulator) -> PlayerView<'_> {
 #[test]
 fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     let mut sim = duel();
-    let i = sim.stock_ids();
     let settler = view(&sim)
         .player()
         .units
         .iter()
         .copied()
-        .find(|&id| sim.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     sim.execute(
         A,
@@ -53,11 +53,11 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         tech(
             Exclusive,
             Path(vec![
-                i.pottery,
-                i.writing,
-                i.mining,
-                i.animal_husbandry,
-                i.archery,
+                TechKind::Pottery,
+                TechKind::Writing,
+                TechKind::Mining,
+                TechKind::AnimalHusbandry,
+                TechKind::Archery,
             ]),
         ),
     )
@@ -66,24 +66,38 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         A,
         civic(
             Append,
-            Path(vec![i.c_code_of_laws, i.c_foreign_trade, i.c_early_empire]),
+            Path(vec![
+                CivicKind::CodeOfLaws,
+                CivicKind::ForeignTrade,
+                CivicKind::EarlyEmpire,
+            ]),
         ),
     )
     .unwrap();
-    assert!(!view(&sim).available_techs().contains(&i.writing));
-    assert!(!view(&sim).available_civics().contains(&i.c_early_empire));
+    assert!(!view(&sim).available_techs().contains(&TechKind::Writing));
+    assert!(
+        !view(&sim)
+            .available_civics()
+            .contains(&CivicKind::EarlyEmpire)
+    );
     let mut replay = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
     )
     .with_runtime_verification(true);
     let orders = [
-        tech(Prepend, Single(i.mining)),
-        tech(Append, Path(vec![i.pottery, i.irrigation])),
-        civic(Append, Single(i.c_craftsmanship)),
-        civic(Prepend, Path(vec![i.c_code_of_laws, i.c_craftsmanship])),
+        tech(Prepend, Single(TechKind::Mining)),
+        tech(Append, Path(vec![TechKind::Pottery, TechKind::Irrigation])),
+        civic(Append, Single(CivicKind::Craftsmanship)),
+        civic(
+            Prepend,
+            Path(vec![CivicKind::CodeOfLaws, CivicKind::Craftsmanship]),
+        ),
         civic(
             Append,
-            Path(vec![i.c_state_workforce, i.c_political_philosophy]),
+            Path(vec![
+                CivicKind::StateWorkforce,
+                CivicKind::PoliticalPhilosophy,
+            ]),
         ),
     ];
     let decoded: Vec<Command> =
@@ -95,20 +109,20 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     }
     let v = view(&sim);
     assert!(v.tech_queue().eq([
-        i.mining,
-        i.pottery,
-        i.writing,
-        i.animal_husbandry,
-        i.archery,
-        i.irrigation
+        TechKind::Mining,
+        TechKind::Pottery,
+        TechKind::Writing,
+        TechKind::AnimalHusbandry,
+        TechKind::Archery,
+        TechKind::Irrigation
     ]));
     assert!(v.civic_queue().eq([
-        i.c_code_of_laws,
-        i.c_craftsmanship,
-        i.c_foreign_trade,
-        i.c_early_empire,
-        i.c_state_workforce,
-        i.c_political_philosophy
+        CivicKind::CodeOfLaws,
+        CivicKind::Craftsmanship,
+        CivicKind::ForeignTrade,
+        CivicKind::EarlyEmpire,
+        CivicKind::StateWorkforce,
+        CivicKind::PoliticalPhilosophy
     ]));
     assert!(!v.obligations().contains(&Obligation::ChooseTech));
     assert!(!v.obligations().contains(&Obligation::ChooseCivic));
@@ -125,39 +139,45 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
 #[test]
 fn scalar_and_path_notifications_and_partial_progress() {
     let mut s = duel();
-    let (_, i) = stock_rules();
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().set_current_tech(Some(i.pottery));
+    w.player_mut(A)
+        .unwrap()
+        .set_current_tech(Some(TechKind::Pottery));
     progression::credit_science(&mut w, A, 137);
     progression::credit_culture(&mut w, A, 149);
     s = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut run = |cmd| s.execute(A, cmd).unwrap().events;
-    assert!(run(tech(Append, Single(i.pottery))).is_empty());
+    assert!(run(tech(Append, Single(TechKind::Pottery))).is_empty());
     assert_eq!(
-        run(tech(Append, Path(vec![i.pottery, i.writing]))),
+        run(tech(
+            Append,
+            Path(vec![TechKind::Pottery, TechKind::Writing])
+        )),
         [TechQueueChanged { player: A }]
     );
     assert_eq!(
-        run(civic(Append, Path(vec![i.c_craftsmanship]))),
+        run(civic(Append, Path(vec![CivicKind::Craftsmanship]))),
         [
             CivicSelected {
                 player: A,
-                civic: Some(i.c_code_of_laws)
+                civic: Some(CivicKind::CodeOfLaws)
             },
             CivicQueueChanged { player: A }
         ]
     );
-    assert!(run(civic(Append, Single(i.c_craftsmanship))).is_empty());
+    assert!(run(civic(Append, Single(CivicKind::Craftsmanship))).is_empty());
     assert_eq!(
         run(Command::Progression(ChooseCivic {
-            civic: i.c_code_of_laws
+            civic: CivicKind::CodeOfLaws
         })),
         [CivicQueueChanged { player: A }]
     );
     assert_eq!(
-        run(Command::Progression(ChooseTech { tech: i.pottery })),
+        run(Command::Progression(ChooseTech {
+            tech: TechKind::Pottery
+        })),
         [TechQueueChanged { player: A }]
     );
     assert_eq!(
@@ -183,8 +203,8 @@ fn scalar_and_path_notifications_and_partial_progress() {
     let p = s.state().players().get(A).unwrap();
     assert_eq!(
         (
-            p.tech_progress[i.pottery.index()],
-            p.civic_progress[i.c_code_of_laws.index()]
+            p.tech_progress[TechKind::Pottery.index()],
+            p.civic_progress[CivicKind::CodeOfLaws.index()]
         ),
         (137, 149)
     );
@@ -193,19 +213,21 @@ fn scalar_and_path_notifications_and_partial_progress() {
 #[test]
 fn invalid_reorders_and_missing_prerequisites_are_atomic() {
     let mut s = duel();
-    let i = s.stock_ids();
-    s.execute(A, tech(Exclusive, Path(vec![i.pottery, i.writing])))
-        .unwrap();
-    s.execute(A, civic(Append, Single(i.c_foreign_trade)))
+    s.execute(
+        A,
+        tech(Exclusive, Path(vec![TechKind::Pottery, TechKind::Writing])),
+    )
+    .unwrap();
+    s.execute(A, civic(Append, Single(CivicKind::ForeignTrade)))
         .unwrap();
     let before = s.snapshot();
     for cmd in [
-        tech(Prepend, Single(i.writing)),
-        civic(Prepend, Single(i.c_foreign_trade)),
-        tech(Append, Path(vec![i.mining, i.archery])),
+        tech(Prepend, Single(TechKind::Writing)),
+        civic(Prepend, Single(CivicKind::ForeignTrade)),
+        tech(Append, Path(vec![TechKind::Mining, TechKind::Archery])),
         civic(
             Append,
-            Path(vec![i.c_early_empire, i.c_political_philosophy]),
+            Path(vec![CivicKind::EarlyEmpire, CivicKind::PoliticalPhilosophy]),
         ),
         tech(Exclusive, Single(TechKind::new(u16::MAX))),
         civic(Append, Single(CivicKind::new(u16::MAX))),
@@ -218,7 +240,7 @@ fn invalid_reorders_and_missing_prerequisites_are_atomic() {
 
 #[test]
 fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let t = r.techs.iter().find(|t| t.repeatable).unwrap();
     let c = r.civics.iter().find(|c| c.repeatable).unwrap();
     let mut s = duel();
@@ -252,34 +274,45 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
 #[test]
 fn scalar_prepend_moves_one_duplicate_and_path_prepend_moves_all() {
     let mut s = duel();
-    let i = s.stock_ids();
     s.execute(
         A,
-        tech(Exclusive, Path(vec![i.mining, i.pottery, i.pottery])),
+        tech(
+            Exclusive,
+            Path(vec![TechKind::Mining, TechKind::Pottery, TechKind::Pottery]),
+        ),
     )
     .unwrap();
-    s.execute(A, tech(Prepend, Single(i.pottery))).unwrap();
-    assert!(view(&s).tech_queue().eq([i.pottery, i.mining, i.pottery]));
+    s.execute(A, tech(Prepend, Single(TechKind::Pottery)))
+        .unwrap();
     assert!(
-        s.execute(A, tech(Prepend, Single(i.pottery)))
+        view(&s)
+            .tech_queue()
+            .eq([TechKind::Pottery, TechKind::Mining, TechKind::Pottery])
+    );
+    assert!(
+        s.execute(A, tech(Prepend, Single(TechKind::Pottery)))
             .unwrap()
             .events
             .is_empty()
     );
-    s.execute(A, tech(Prepend, Path(vec![i.pottery]))).unwrap();
-    assert!(view(&s).tech_queue().eq([i.pottery, i.mining]));
+    s.execute(A, tech(Prepend, Path(vec![TechKind::Pottery])))
+        .unwrap();
+    assert!(
+        view(&s)
+            .tech_queue()
+            .eq([TechKind::Pottery, TechKind::Mining])
+    );
 }
 
 #[test]
 fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let mut sim = duel();
-    let i = sim.stock_ids();
     let settler = view(&sim)
         .player()
         .units
         .iter()
         .copied()
-        .find(|&id| sim.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     sim.execute(
         A,
@@ -289,9 +322,12 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         }),
     )
     .unwrap();
-    sim.execute(A, tech(Exclusive, Path(vec![i.mining, i.pottery])))
-        .unwrap();
-    sim.execute(A, civic(Append, Single(i.c_foreign_trade)))
+    sim.execute(
+        A,
+        tech(Exclusive, Path(vec![TechKind::Mining, TechKind::Pottery])),
+    )
+    .unwrap();
+    sim.execute(A, civic(Append, Single(CivicKind::ForeignTrade)))
         .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -324,7 +360,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
             .filter(|e| **e
                 == TechCompleted {
                     player: A,
-                    tech: i.mining
+                    tech: TechKind::Mining
                 })
             .count(),
         1
@@ -335,14 +371,14 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
             .filter(|e| **e
                 == CivicCompleted {
                     player: A,
-                    civic: i.c_code_of_laws
+                    civic: CivicKind::CodeOfLaws
                 })
             .count(),
         1
     );
     let v = view(&live);
-    assert!(v.tech_queue().eq([i.pottery]));
-    assert!(v.civic_queue().eq([i.c_foreign_trade]));
+    assert!(v.tech_queue().eq([TechKind::Pottery]));
+    assert!(v.civic_queue().eq([CivicKind::ForeignTrade]));
     assert!(!v.obligations().contains(&Obligation::ChooseTech));
     assert!(!v.obligations().contains(&Obligation::ChooseCivic));
     assert!(v.player().science_overflow > 0 && v.player().culture_overflow > 0);

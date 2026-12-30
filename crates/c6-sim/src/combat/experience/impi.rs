@@ -5,10 +5,11 @@ use crate::SimRuntime;
 use crate::state::{Board, Player};
 use crate::{traits, world};
 use c6_core::Direction;
+use c6_core::{GovernmentKind, UnitKind};
 use c6_rules::{Leader, MilitaryFormation::*, Terrain, stock_rules};
 
 fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = r.units.iter().find(|d| d.key == key).unwrap().kind;
     let board = Board::new(10, 8, false, Terrain::Grassland);
     let target = PlotId::new(44);
@@ -30,7 +31,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ))
     };
     let owner = player();
@@ -38,8 +39,8 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
     w.set_war(owner, rival, true);
     let unit = world::spawn_unit(&mut w, owner, kind, from, None);
-    let enemy = world::spawn_unit(&mut w, rival, ids.warrior, target, None);
-    world::spawn_unit(&mut w, owner, ids.warrior, adjacent, None);
+    let enemy = world::spawn_unit(&mut w, rival, UnitKind::Warrior, target, None);
+    world::spawn_unit(&mut w, owner, UnitKind::Warrior, adjacent, None);
     let rt = SimRuntime::rebuild(w.state());
     let strength = |s: &GameState, attacking| {
         let (a, b) = if attacking {
@@ -98,11 +99,11 @@ fn impi_flanking_and_experience_stack_with_shaka_formations() {
 #[test]
 fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bombard() {
     use crate::{economy::construction::grant_formation, lifecycle};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let artillery = r.units.iter().find(|u| u.key == "artillery").unwrap().kind;
     for (kind, rank, melee, ranged, bombard) in [
-        (i.crossbowman, Corps, 45, 55, 0),
-        (i.crossbowman, Army, 52, 62, 0),
+        (UnitKind::Crossbowman, Corps, 45, 55, 0),
+        (UnitKind::Crossbowman, Army, 52, 62, 0),
         (artillery, Corps, 75, 0, 90),
         (artillery, Army, 82, 0, 97),
     ] {
@@ -125,16 +126,15 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                GovernmentKind::Chiefdom,
             ))
         });
         traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
         let center = PlotId::new(42);
         let target_plot = PlotId::new(47);
-        let city =
-            lifecycle::apply_found_city(i, &mut w, owner, UnitId::NONE, center, String::new());
+        let city = lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, center, String::new());
         let target =
-            lifecycle::apply_found_city(i, &mut w, rival, UnitId::NONE, target_plot, String::new());
+            lifecycle::apply_found_city(&mut w, rival, UnitId::NONE, target_plot, String::new());
         let unit = grant_formation(&mut w, city, kind, rank).unwrap();
         history::snapshot(&mut w, owner);
         let p = w.state().players().get(owner).unwrap();
@@ -169,7 +169,8 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         if rank == Corps && ranged > 0 {
             // A Musketman's 55 melee matches the Corps' ranged weapon.
             // A 50-strength weapon would earn an extra point of XP.
-            let guard = world::spawn_unit(&mut w, rival, i.musketman, PlotId::new(48), None);
+            let guard =
+                world::spawn_unit(&mut w, rival, UnitKind::Musketman, PlotId::new(48), None);
             let s = w.state();
             assert_eq!(
                 versus_unit(

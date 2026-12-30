@@ -1,4 +1,5 @@
 //! Actual seed-one capital sites, with full reconnaissance before dispatch.
+use c6_core::UnitKind;
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, UnitId, Yields};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::WorldMut;
@@ -22,7 +23,7 @@ fn reveal(w: &mut WorldMut<'_>, actor: PlayerId) {
     let memories: Vec<_> = (0..w.state().board().plot_count())
         .map(|i| {
             visibility::snapshot_plot_for_player(
-                stock_rules().0,
+                stock_rules(),
                 w.state(),
                 actor,
                 PlotId::new(i as u32),
@@ -44,7 +45,7 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let ends = [a, b].map(|actor| {
@@ -52,13 +53,13 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
         let settler = *p
             .units
             .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == ids.settler)
+            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let mut trader = *w.state().units().get(settler).unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        let city = lifecycle::apply_found_city(ids, &mut w, actor, settler, plot, String::new());
+        let city = lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
         w.player_mut(actor).unwrap().set_trade_capacity(1);
-        trader.kind = ids.trader;
+        trader.kind = UnitKind::Trader;
         trader.plot = plot;
         (city, w.spawn_unit(trader), plot)
     });
@@ -91,7 +92,7 @@ fn faster_rails(w: &mut WorldMut<'_>, old: &[PlotId]) {
 
 #[test]
 fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     for (a, b) in [
         (ROME, AYUTTHAYA),
         (AYUTTHAYA, ROME),
@@ -173,7 +174,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
 
 #[test]
 fn hidden_reverse_edge_does_not_change_any_observed_terms() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -213,7 +214,7 @@ fn hidden_reverse_edge_does_not_change_any_observed_terms() {
 
 #[test]
 fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let (mut s, [(home, trader, _), (dest, _, center)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

@@ -1,11 +1,12 @@
 use super::*;
+use c6_core::{BuildingKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::PlunderKind;
 use c6_sim::CombatOrder;
 use c6_sim::economy::actions::prepare_pillage;
 
 #[test]
 fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let depredation = r
         .promotions
         .iter()
@@ -19,19 +20,19 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
         .unwrap()
         .kind;
     for (kind, promoted, q8, remainder) in [
-        (ids.warrior, false, 512, Some(0)),
-        (ids.warrior, false, 511, None),
-        (ids.horseman, false, 767, None),
-        (ids.horseman, false, 768, Some(0)),
-        (ids.horseman, false, 1024, Some(256)),
-        (ids.horseman, true, 255, None),
-        (ids.horseman, true, 256, Some(0)),
-        (ids.horseman, true, 511, Some(255)),
+        (UnitKind::Warrior, false, 512, Some(0)),
+        (UnitKind::Warrior, false, 511, None),
+        (UnitKind::Horseman, false, 767, None),
+        (UnitKind::Horseman, false, 768, Some(0)),
+        (UnitKind::Horseman, false, 1024, Some(256)),
+        (UnitKind::Horseman, true, 255, None),
+        (UnitKind::Horseman, true, 256, Some(0)),
+        (UnitKind::Horseman, true, 511, Some(255)),
         (malon, false, 1024, Some(768)),
     ] {
         let (mut sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 20);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, kind, 7);
             w.edit_unit(id, |u| {
                 u.movement = MovementPoints::from_q8(q8);
@@ -39,7 +40,7 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
                     u.promotions.insert(depredation.index());
                 }
             });
-            w.set_improvement(plot(7), ids.mine);
+            w.set_improvement(plot(7), ImprovementKind::Mine);
             id
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -56,24 +57,24 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
 
 #[test]
 fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for card in ["raid", "total_war"] {
         let policy = r.policies.iter().find(|p| p.key == card).unwrap().kind;
         for (kind, plunder, expected) in [
-            (ids.mine, PlunderKind::Gold, 81),
-            (ids.camp, PlunderKind::Faith, 40),
-            (ids.farm, PlunderKind::Heal, 75),
-            (ids.fort, PlunderKind::None, 0),
-            (ids.missile_silo, PlunderKind::None, 0),
+            (ImprovementKind::Mine, PlunderKind::Gold, 81),
+            (ImprovementKind::Camp, PlunderKind::Faith, 40),
+            (ImprovementKind::Farm, PlunderKind::Heal, 75),
+            (ImprovementKind::Fort, PlunderKind::None, 0),
+            (ImprovementKind::MissileSilo, PlunderKind::None, 0),
         ] {
             let (mut sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
-                spawn(w, A, ids.settler, 1);
-                spawn(w, B, ids.settler, 20);
-                let id = spawn(w, A, ids.warrior, 7);
+                spawn(w, A, UnitKind::Settler, 1);
+                spawn(w, B, UnitKind::Settler, 20);
+                let id = spawn(w, A, UnitKind::Warrior, 7);
                 w.edit_unit(id, |u| u.hp = 10);
                 w.set_improvement(plot(7), kind);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(ids.mining);
+                p.insert_tech(TechKind::Mining);
                 p.active_policies_mut().push(policy);
                 id
             });
@@ -111,19 +112,19 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
 
 #[test]
 fn embarked_pillaging_requires_the_unit_ability() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let robot = r
         .units
         .iter()
         .find(|u| u.key == "giant_death_robot")
         .unwrap()
         .kind;
-    for (kind, allowed) in [(ids.warrior, false), (robot, true)] {
+    for (kind, allowed) in [(UnitKind::Warrior, false), (robot, true)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             let id = spawn(w, A, kind, 7);
             w.edit_unit(id, |u| u.embarked = true);
             w.set_terrain(plot(7), Terrain::Coast, false);
-            w.set_improvement(plot(7), ids.fishing_boats);
+            w.set_improvement(plot(7), ImprovementKind::FishingBoats);
             id
         });
         assert_eq!(prepare_pillage(r, sim.state(), A, id).is_ok(), allowed);
@@ -132,7 +133,7 @@ fn embarked_pillaging_requires_the_unit_ability() {
 
 #[test]
 fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let raid = r.policies.iter().find(|p| p.key == "raid").unwrap().kind;
     let (mut sim, (unit, city, district)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -140,7 +141,7 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         let district = w.insert_district(c6_sim::state::District {
             id: c6_core::DistrictId::NONE,
             city,
-            kind: ids.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: plot(9),
             completed: true,
             pillaged: false,
@@ -158,17 +159,19 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
             strikes_remaining: 0,
             last_damage_turn: None,
         });
-        w.add_city_building(city, ids.library);
-        w.add_city_building(city, ids.university);
+        w.add_city_building(city, BuildingKind::Library);
+        w.add_city_building(city, BuildingKind::University);
         w.edit_city(city, |c| {
-            c.building_plots
-                .extend([(ids.library, plot(9)), (ids.university, plot(9))])
+            c.building_plots.extend([
+                (BuildingKind::Library, plot(9)),
+                (BuildingKind::University, plot(9)),
+            ])
         });
         w.set_war(A, B, true);
-        let unit = spawn(w, A, ids.warrior, 9);
+        let unit = spawn(w, A, UnitKind::Warrior, 9);
         let mut p = w.player_mut(A).unwrap();
         p.active_policies_mut().push(raid);
-        p.set_current_tech(Some(ids.writing));
+        p.set_current_tech(Some(TechKind::Writing));
         (unit, city, district)
     });
     let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
@@ -176,32 +179,35 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
     sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
         .unwrap();
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.pillaged_buildings.contains(ids.university.index()));
-    assert!(!c.pillaged_buildings.contains(ids.library.index()));
+    assert!(
+        c.pillaged_buildings
+            .contains(BuildingKind::University.index())
+    );
+    assert!(!c.pillaged_buildings.contains(BuildingKind::Library.index()));
     assert!(!sim.state().districts().get(district).unwrap().pillaged);
     let p = sim.state().players().get(A).unwrap();
-    assert_eq!(p.tech_progress[ids.writing.index()], 3700);
+    assert_eq!(p.tech_progress[TechKind::Writing.index()], 3700);
     assert_eq!(p.science_overflow, 0);
 }
 
 #[test]
 fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let policy = r.policies.iter().find(|p| p.key == "raid").unwrap().kind;
     for (speed, gold) in c6_rules::GameSpeed::ALL
         .into_iter()
         .zip([40, 54, 81, 121, 243])
     {
         let (mut sim, (raider, guard)) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
-            spawn(w, A, i.settler, 1);
-            spawn(w, B, i.settler, 20);
-            let raider = spawn(w, A, i.warrior, 7);
-            let guard = spawn(w, A, i.warrior, 12);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 20);
+            let raider = spawn(w, A, UnitKind::Warrior, 7);
+            let guard = spawn(w, A, UnitKind::Warrior, 12);
             w.edit_unit(guard, |u| u.hp = 10);
-            w.set_improvement(plot(7), i.mine);
-            w.set_improvement(plot(12), i.farm);
+            w.set_improvement(plot(7), ImprovementKind::Mine);
+            w.set_improvement(plot(12), ImprovementKind::Farm);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.mining);
+            p.insert_tech(TechKind::Mining);
             p.active_policies_mut().push(policy);
             (raider, guard)
         });

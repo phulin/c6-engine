@@ -1,6 +1,6 @@
 //! AssignStartingPlots applies these adjustments between the major bias
 //! lottery and registering major starts, in original region choice order.
-use super::{PlotId, StockIds, WorldMut, around, fertility};
+use super::{PlotId, WorldMut, around, fertility};
 use crate::world::can_place_resource;
 use c6_core::ResourceKind;
 use c6_rules::{ResourceClass, resources::Distribution};
@@ -38,19 +38,19 @@ fn place(w: &mut WorldMut<'_>, p: PlotId, d: Distribution, range: i32) -> bool {
     }
 }
 
-fn strategic(ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
+fn strategic(w: &mut WorldMut<'_>, p: PlotId) {
     // The Lua balance pass uses the Resources.RevealedEra column, not
     // the tech/civic calculation used for regional fertility. Its search
     // compares hashes to indices, so existing copies do not veto attempts.
     let start = w.state().start_era() as u8 + 1;
     for (kind, era) in [
-        (ids.aluminum, 6),
-        (ids.coal, 5),
-        (ids.horses, 1),
-        (ids.iron, 2),
-        (ids.niter, 3),
-        (ids.oil, 6),
-        (ids.uranium, 7),
+        (ResourceKind::Aluminum, 6),
+        (ResourceKind::Coal, 5),
+        (ResourceKind::Horses, 1),
+        (ResourceKind::Iron, 2),
+        (ResourceKind::Niter, 3),
+        (ResourceKind::Oil, 6),
+        (ResourceKind::Uranium, 7),
     ] {
         if start.abs_diff(era) > 1 {
             continue;
@@ -99,7 +99,7 @@ fn bonus(w: &mut WorldMut<'_>, p: PlotId) -> bool {
     order.into_iter().any(|d| place(w, p, d, 2))
 }
 
-pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, plots: &[PlotId], mode: StartPosition) {
+pub(super) fn apply(w: &mut WorldMut<'_>, plots: &[PlotId], mode: StartPosition) {
     let r = w.rules();
     if mode == StartPosition::Standard {
         return;
@@ -107,13 +107,13 @@ pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, plots: &[PlotId], mode:
     if mode == StartPosition::Balanced {
         for &p in plots {
             remove(w, p);
-            strategic(ids, w, p);
+            strategic(w, p);
         }
     }
     let (mut remaining, mut luxuries) = (5i32, 3i32);
     for &p in plots {
         if mode == StartPosition::Legendary {
-            strategic(ids, w, p);
+            strategic(w, p);
         }
         let b = w.state().board();
         let divide = around(b, p, 4, 4).any(|q| b.continent(q) != b.continent(p));

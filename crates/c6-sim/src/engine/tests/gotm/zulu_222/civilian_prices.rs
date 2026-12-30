@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with civilian costs"]
@@ -8,13 +9,12 @@ fn gotm_222_civilian_prices() {
     };
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,
@@ -23,7 +23,7 @@ fn gotm_222_civilian_prices() {
     );
     w.edit_city(city, |c| c.population = 7);
     let capital = report(&pair, &pair["cities"][0]);
-    let settler = ProductionItem::Unit(i.settler);
+    let settler = ProductionItem::Unit(UnitKind::Settler);
     for t in 1..=98 {
         w.set_turn(t);
         if t == 87 || t == 91 {
@@ -36,21 +36,22 @@ fn gotm_222_civilian_prices() {
             assert_eq!(stats["TechsAcquired"], p.techs.count());
             assert_eq!(stats["CivicsAcquired"], p.civics.count());
             assert_eq!(
-                economy::current_unit_cost(r, w.state(), actor, i.trader),
+                economy::current_unit_cost(r, w.state(), actor, UnitKind::Trader),
                 65
             );
             assert_eq!(stats["Faith"], 0);
             // Supply ordinary construction at the preceding creation dates.
             let price = if t == 87 { 140 } else { 170 };
             assert_eq!(
-                economy::current_unit_cost(r, w.state(), actor, i.settler),
+                economy::current_unit_cost(r, w.state(), actor, UnitKind::Settler),
                 price
             );
             let gold = economy::gold_purchase_cost_hundredths(r, w.state(), city, settler).unwrap();
             assert_eq!(gold, i64::from(price) * 400);
             assert!(gold > stats["Gold"].as_i64().unwrap() * 100);
             assert!(
-                economy::faith_purchase_cost_hundredths(r, w.state(), city, i.settler).is_err()
+                economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler)
+                    .is_err()
             );
             if t == 91 {
                 w.edit_age(actor, |a| {
@@ -62,13 +63,15 @@ fn gotm_222_civilian_prices() {
                     Some(47500)
                 );
                 assert_eq!(
-                    economy::faith_purchase_cost_hundredths(r, w.state(), city, i.settler),
+                    economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler),
                     Ok(23500)
                 );
             }
         }
         if [25, 52, 87].contains(&t) {
-            w.player_mut(actor).unwrap().record_training(i.settler);
+            w.player_mut(actor)
+                .unwrap()
+                .record_training(UnitKind::Settler);
         }
         policies::discoveries(&mut w, actor, t);
     }
@@ -106,9 +109,9 @@ fn gotm_222_civilian_prices() {
     assert_eq!(p.techs.count(), 52);
     assert_eq!(p.civics.count(), 39);
     for (key, kind, count, price) in [
-        ("settler", i.settler, 5, 230),
-        ("builder", i.builder, 31, 174),
-        ("trader", i.trader, 17, 120),
+        ("settler", UnitKind::Settler, 5, 230),
+        ("builder", UnitKind::Builder, 31, 174),
+        ("trader", UnitKind::Trader, 17, 120),
     ] {
         assert_eq!(
             ratings["civilian_costs"][key],

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{
     GovernorKind::Victor,
     GovernorPromotion::{Embrasure, GarrisonCommander},
@@ -18,23 +19,22 @@ fn victor(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
-    let (_, i) = stock_rules();
     let (mut sim, (city, fort, target)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, B, 15);
         w.set_war(A, B, true);
         victor(w, city);
-        economy::complete_item(w, city, Building(i.ancient_walls));
+        economy::complete_item(w, city, Building(BuildingKind::AncientWalls));
         economy::complete_item(
             w,
             city,
             District {
-                kind: i.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(6),
             },
         );
         let fort = w.state().board().district(plot(6)).unwrap();
-        (city, fort, spawn(w, B, i.infantry, 7))
+        (city, fort, spawn(w, B, UnitKind::Infantry, 7))
     });
     let city_shot = Command::Combat(CombatOrder::CityStrike { city, target });
     let fort_shot = Command::Combat(CombatOrder::DistrictStrike {
@@ -61,7 +61,7 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    economy::complete_item(&mut w, city, Building(i.medieval_walls));
+    economy::complete_item(&mut w, city, Building(BuildingKind::MedievalWalls));
     assert_eq!(w.state().cities().get(city).unwrap().strikes_remaining, 0);
     economy::settle_city_activation(&mut w, city);
     assert_eq!(s.cities().get(city).unwrap().strikes_remaining, 2);
@@ -70,7 +70,7 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
 
 #[test]
 fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (city, fort, target)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, B, 15);
@@ -79,13 +79,13 @@ fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
             w,
             city,
             District {
-                kind: i.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(6),
             },
         );
-        economy::complete_item(w, city, Building(i.ancient_walls));
+        economy::complete_item(w, city, Building(BuildingKind::AncientWalls));
         let fort = w.state().board().district(plot(6)).unwrap();
-        (city, fort, spawn(w, B, i.warrior, 7))
+        (city, fort, spawn(w, B, UnitKind::Warrior, 7))
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.forecast_strike(Site::City(city), target).is_some());
@@ -100,18 +100,17 @@ fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
 
 #[test]
 fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort() {
-    let (_, i) = stock_rules();
     for protected in [false, true] {
         let (mut sim, (city, fort, weak, strong, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 5);
             let enemy = found(w, B, 9);
             w.set_war(A, B, true);
-            economy::complete_item(w, city, Building(i.ancient_walls));
+            economy::complete_item(w, city, Building(BuildingKind::AncientWalls));
             economy::complete_item(
                 w,
                 city,
                 District {
-                    kind: i.encampment,
+                    kind: DistrictKind::Encampment,
                     plot: plot(6),
                 },
             );
@@ -121,16 +120,22 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
                     w,
                     enemy,
                     District {
-                        kind: i.encampment,
+                        kind: DistrictKind::Encampment,
                         plot: plot(7),
                     },
                 );
             }
             let fort = w.state().board().district(plot(6)).unwrap();
-            let weak = spawn(w, B, i.scout, 7);
-            let strong = spawn(w, B, i.warrior, 7);
+            let weak = spawn(w, B, UnitKind::Scout, 7);
+            let strong = spawn(w, B, UnitKind::Warrior, 7);
             w.edit_unit(strong, |u| u.hp = 5);
-            (city, fort, weak, strong, spawn(w, B, i.battering_ram, 7))
+            (
+                city,
+                fort,
+                weak,
+                strong,
+                spawn(w, B, UnitKind::BatteringRam, 7),
+            )
         });
         for target in [weak, ram, strong] {
             let valid = target == strong && !protected;
@@ -152,15 +157,14 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
 
 #[test]
 fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
-    let (_, i) = stock_rules();
     let (sim, (city, a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, B, 15);
         w.set_war(A, B, true);
         victor(w, city);
-        economy::complete_item(w, city, Train(i.warrior));
+        economy::complete_item(w, city, Train(UnitKind::Warrior));
         let a = w.state().players().get(A).unwrap().units[0];
-        (city, a, spawn(w, B, i.warrior, 6))
+        (city, a, spawn(w, B, UnitKind::Warrior, 6))
     });
     let unit = sim.state().units().get(a).unwrap();
     assert!(unit.can_promote());
@@ -184,7 +188,6 @@ fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
 
 #[test]
 fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured() {
-    let (_, i) = stock_rules();
     let (mut sim, (site, unit, ram)) = scenario(&[PlayerKind::Major; 3], |w| {
         found(w, A, 2);
         let city = found(w, B, 7);
@@ -195,8 +198,8 @@ fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured(
         w.edit_district(site, |d| d.hp = 1);
         (
             site,
-            spawn(w, A, i.infantry, 5),
-            spawn(w, C, i.battering_ram, 6),
+            spawn(w, A, UnitKind::Infantry, 5),
+            spawn(w, C, UnitKind::BatteringRam, 6),
         )
     });
     sim.execute(
@@ -217,7 +220,6 @@ fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured(
 fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
     use c6_sim::state::diplomacy::{Deal, Terms};
     for friendly in [false, true] {
-        let (_, i) = stock_rules();
         let (mut sim, (city, fort, guard, ram)) = scenario(&[PlayerKind::Major; 3], |w| {
             let city = found(w, A, 5);
             let home = found(w, C, 10);
@@ -243,20 +245,20 @@ fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
                 gov.sites.push((Victor, home, Victor.turns_to_establish()));
             });
             w.claim_plot_for_city(home, plot(7));
-            economy::complete_item(w, city, Building(i.ancient_walls));
+            economy::complete_item(w, city, Building(BuildingKind::AncientWalls));
             economy::complete_item(
                 w,
                 city,
                 District {
-                    kind: i.encampment,
+                    kind: DistrictKind::Encampment,
                     plot: plot(6),
                 },
             );
             let fort = w.state().board().district(plot(6)).unwrap();
             w.player_mut(A).unwrap().set_highest_ranged_strength(35);
-            let guard = spawn(w, B, i.warrior, 8);
-            let ram = spawn(w, B, i.battering_ram, 8);
-            spawn(w, B, i.scout, 4);
+            let guard = spawn(w, B, UnitKind::Warrior, 8);
+            let ram = spawn(w, B, UnitKind::BatteringRam, 8);
+            spawn(w, B, UnitKind::Scout, 4);
             w.link_escort(guard, ram);
             w.set_active_player(B);
             (city, fort, guard, ram)

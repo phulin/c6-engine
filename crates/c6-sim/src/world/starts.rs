@@ -10,7 +10,7 @@ use super::{MapScript, MapSettings, MapSize, landscape::neighbors};
 use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{EntityId, PlotId};
-use c6_rules::{CityState, CompiledRules, Feature, Leader, StockIds, Terrain, starts::Start};
+use c6_rules::{CityState, CompiledRules, Feature, Leader, Terrain, starts::Start};
 use region::{Region, Regions};
 
 /// Script GetPlotXY walks rectangular axial deltas, with DX outermost.
@@ -130,7 +130,6 @@ fn assign(
 }
 
 pub(super) fn place(
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     stock: (MapSize, MapScript),
     majors: usize,
@@ -179,7 +178,7 @@ pub(super) fn place(
             mode,
         ) {
             if p.accepted {
-                placement::boost(ids, w, p.plot);
+                placement::boost(w, p.plot);
                 // Resources can change fertility in a neighboring region.
                 for n in neighbors(w.state().board(), p.plot) {
                     values[n.index()] = fertility::base(r, w.state(), n);
@@ -195,7 +194,7 @@ pub(super) fn place(
     for (&i, &p) in land.iter().zip(&assigned) {
         starts[i] = p;
     }
-    balance::apply(ids, w, &plots, mode);
+    balance::apply(w, &plots, mode);
     if !roster.is_empty() {
         if mode != StartPosition::Standard {
             values = scores(w);

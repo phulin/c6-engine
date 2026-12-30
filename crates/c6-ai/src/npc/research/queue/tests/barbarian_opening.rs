@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::TechKind;
 use c6_rules::Leader;
 use c6_sim::{MatchConfig, MovementOrder};
 
@@ -20,15 +21,14 @@ fn opening() -> (Simulator, PlayerId) {
 #[test]
 fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     let (mut s, actor) = opening();
-    let ids = s.stock_ids();
     let p = s.state().players().get(actor).unwrap();
     assert_eq!(p.research_reports.len(), 3);
     let mut known = BitMask128::EMPTY;
-    for (report, tech) in
-        p.research_reports
-            .iter()
-            .zip([ids.sailing, ids.bronze_working, ids.shipbuilding])
-    {
+    for (report, tech) in p.research_reports.iter().zip([
+        TechKind::Sailing,
+        TechKind::BronzeWorking,
+        TechKind::Shipbuilding,
+    ]) {
         known.insert(tech.index());
         assert_eq!(report.known, known);
     }
@@ -56,7 +56,7 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     assert_eq!(s.state().rng().gameplay.call_count(), 925);
     assert_eq!(s.state().camps().len(), 1);
     let p = s.state().players().get(actor).unwrap();
-    assert_eq!(p.current_tech, Some(ids.animal_husbandry));
+    assert_eq!(p.current_tech, Some(TechKind::AnimalHusbandry));
     assert!(p.research_reports.is_empty());
     assert!(s.execute_decision(actor, decision).is_err());
 }

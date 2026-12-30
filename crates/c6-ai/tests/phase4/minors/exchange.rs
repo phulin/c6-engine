@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn resume(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
@@ -6,13 +7,12 @@ fn resume(ai: &NpcDriver) -> NpcDriver {
 
 #[test]
 fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() {
-    let ids = stock_rules().1;
-    for kind in [ids.trader, ids.missionary] {
+    for kind in [UnitKind::Trader, UnitKind::Missionary] {
         let (mut sim, (unit, target)) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
             let away = found(w, B, 21);
             let target = spawn(w, A, kind, 9);
-            if kind == ids.trader {
+            if kind == UnitKind::Trader {
                 w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
@@ -27,7 +27,7 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
                 w.edit_unit(target, |u| u.religion = Some(faith));
             }
             w.set_active_player(C);
-            (spawn(w, C, ids.warrior, 10), target)
+            (spawn(w, C, UnitKind::Warrior, 10), target)
         });
         let mut ai = NpcDriver::new();
         let cmd = npc_order(&sim, &mut ai);
@@ -50,7 +50,7 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
         assert_eq!(cmd, npc_order(&sim, &mut ai));
         assert_eq!(
             cmd,
-            Command::Combat(if kind == ids.trader {
+            Command::Combat(if kind == UnitKind::Trader {
                 CombatOrder::PlunderTradeRoute { unit }
             } else {
                 CombatOrder::CondemnHeretic { unit }
@@ -64,12 +64,11 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
 
 #[test]
 fn plunder_follows_civilian_capture_and_requires_an_active_route() {
-    let ids = stock_rules().1;
     for active in [false, true] {
         let (mut sim, (unit, target)) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
             let away = found(w, B, 21);
-            let trader = spawn(w, A, ids.trader, 9);
+            let trader = spawn(w, A, UnitKind::Trader, 9);
             if active {
                 w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
@@ -82,13 +81,13 @@ fn plunder_follows_civilian_capture_and_requires_an_active_route() {
                 });
             }
             w.set_active_player(C);
-            let target = spawn(w, A, ids.builder, 11);
-            (spawn(w, C, ids.warrior, 10), target)
+            let target = spawn(w, A, UnitKind::Builder, 11);
+            (spawn(w, C, UnitKind::Warrior, 10), target)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let trader = v
             .iter_visible_foreign_units()
-            .find(|u| u.kind == ids.trader)
+            .find(|u| u.kind == UnitKind::Trader)
             .unwrap();
         assert_eq!(v.visible_occupation_target(trader.id).is_some(), active);
         let cmd = npc_order(&sim, &mut NpcDriver::new());
@@ -103,7 +102,7 @@ fn plunder_follows_civilian_capture_and_requires_an_active_route() {
 
 #[test]
 fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let immortal = r
         .units
         .iter()
@@ -115,7 +114,7 @@ fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
             found(w, A, 2);
             found(w, B, 21);
             w.place_camp(plot(10), 1);
-            spawn(w, A, ids.warrior, x);
+            spawn(w, A, UnitKind::Warrior, x);
             w.set_active_player(C);
             spawn(w, C, immortal, 10)
         });
@@ -137,16 +136,15 @@ fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
 
 #[test]
 fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, opponent)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        let opponent = spawn(w, A, ids.warrior, 8);
+        let opponent = spawn(w, A, UnitKind::Warrior, 8);
         w.set_terrain(plot(9), Terrain::Grassland, true);
         // The hill blocks sight from the firing unit. Observe the opponent independently.
-        spawn(w, C, ids.builder, 7);
+        spawn(w, C, UnitKind::Builder, 7);
         w.set_active_player(C);
-        (spawn(w, C, ids.warrior, 10), opponent)
+        (spawn(w, C, UnitKind::Warrior, 10), opponent)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let plain = v.forecast_return(unit, opponent).unwrap();
@@ -176,7 +174,6 @@ fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog()
 
 #[test]
 fn district_reply_uses_the_projected_battery_position() {
-    let ids = stock_rules().1;
     let (sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 8);
         found(w, B, 21);
@@ -187,9 +184,9 @@ fn district_reply_uses_the_projected_battery_position() {
         w.player_mut(A).unwrap().set_highest_ranged_strength(35);
         w.set_terrain(plot(9), Terrain::Grassland, true);
         // The hill blocks sight from the firing unit. Observe the opponent independently.
-        spawn(w, C, ids.builder, 7);
+        spawn(w, C, UnitKind::Builder, 7);
         w.set_active_player(C);
-        spawn(w, C, ids.catapult, 10)
+        spawn(w, C, UnitKind::Catapult, 10)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let plain = v.projected_site_return(unit, plot(8)).unwrap();
@@ -204,22 +201,21 @@ fn district_reply_uses_the_projected_battery_position() {
 
 #[test]
 fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
-    let ids = stock_rules().1;
     for owner in [None, Some(B), Some(C)] {
         let (mut sim, unit) = scenario(MINOR, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
             found(w, C, 13);
-            spawn(w, C, ids.archer, 13);
+            spawn(w, C, UnitKind::Archer, 13);
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
-            let target = spawn(w, A, ids.missionary, 9);
+            let target = spawn(w, A, UnitKind::Missionary, 9);
             w.edit_unit(target, |u| u.religion = Some(faith));
             if let Some(player) = owner {
-                spawn(w, player, ids.trader, 9);
+                spawn(w, player, UnitKind::Trader, 9);
             }
             w.set_active_player(C);
-            spawn(w, C, ids.warrior, 9)
+            spawn(w, C, UnitKind::Warrior, 9)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.can_condemn_heretic(unit));
@@ -235,7 +231,6 @@ fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
 #[test]
 fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
     use c6_rules::barbarians::{TribeKind, TribeName};
-    let ids = stock_rules().1;
     for partner in [false, true] {
         let (mut sim, (guard, field)) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
@@ -253,16 +248,16 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
                 .unwrap();
             // The camp is occupied, so its designated guard cannot return
             // during Defend Camps. It remains eligible for this later pass.
-            let blocker = spawn(w, C, ids.warrior, 11);
+            let blocker = spawn(w, C, UnitKind::Warrior, 11);
             w.edit_unit(blocker, |u| u.movement = MovementPoints::ZERO);
-            let guard = spawn(w, C, ids.warrior, 10);
+            let guard = spawn(w, C, UnitKind::Warrior, 10);
             w.edit_unit(guard, |u| u.tribe = Some(tribe));
             w.edit_tribe(tribe, |t| t.defender = guard);
             for x in [9, 13] {
-                let missionary = spawn(w, A, ids.missionary, x);
+                let missionary = spawn(w, A, UnitKind::Missionary, x);
                 w.edit_unit(missionary, |u| u.religion = Some(faith));
             }
-            let field = partner.then(|| spawn(w, C, ids.archer, 12));
+            let field = partner.then(|| spawn(w, C, UnitKind::Archer, 12));
             w.set_active_player(C);
             (guard, field)
         });
@@ -314,17 +309,16 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
 
 #[test]
 fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
-    let ids = stock_rules().1;
     for movable in [true, false] {
         let (mut sim, (unit, friend, target)) = scenario(BARBS, |w| {
             let city = found(w, A, 2);
             found(w, B, 21);
             let faith = crate::layers::religion(w, A, city);
-            let target = spawn(w, A, ids.missionary, 8);
+            let target = spawn(w, A, UnitKind::Missionary, 8);
             w.edit_unit(target, |u| u.religion = Some(faith));
             w.set_active_player(C);
-            let unit = spawn(w, C, ids.horseman, 10);
-            let friend = spawn(w, C, ids.archer, 9);
+            let unit = spawn(w, C, UnitKind::Horseman, 10);
+            let friend = spawn(w, C, UnitKind::Archer, 9);
             w.edit_unit(friend, |u| {
                 u.has_moved = true;
                 if !movable {
@@ -395,22 +389,26 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
 
 #[test]
 fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
-    let ids = stock_rules().1;
     for religious_first in [true, false] {
         let (mut sim, (unit, ram, missionary)) = scenario(BARBS, |w| {
             let city = found(w, A, 2);
             found(w, B, 21);
             let faith = crate::layers::religion(w, A, city);
-            let missionary = spawn(w, A, ids.missionary, if religious_first { 9 } else { 11 });
+            let missionary = spawn(
+                w,
+                A,
+                UnitKind::Missionary,
+                if religious_first { 9 } else { 11 },
+            );
             w.edit_unit(missionary, |u| u.religion = Some(faith));
             let ram = spawn(
                 w,
                 A,
-                ids.battering_ram,
+                UnitKind::BatteringRam,
                 if religious_first { 11 } else { 9 },
             );
             w.set_active_player(C);
-            (spawn(w, C, ids.warrior, 10), ram, missionary)
+            (spawn(w, C, UnitKind::Warrior, 10), ram, missionary)
         });
         let mut ai = NpcDriver::new();
         let cmd = npc_order(&sim, &mut ai);
@@ -431,15 +429,14 @@ fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
 
 #[test]
 fn a_lone_support_unit_threatening_a_camp_preempts_civilian_entry() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, ram, worker)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(12), 1);
-        let ram = spawn(w, A, ids.battering_ram, 11);
-        let worker = spawn(w, A, ids.builder, 9);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 11);
+        let worker = spawn(w, A, UnitKind::Builder, 9);
         w.set_active_player(C);
-        (spawn(w, C, ids.warrior, 10), ram, worker)
+        (spawn(w, C, UnitKind::Warrior, 10), ram, worker)
     });
     let cmd = npc_order(&sim, &mut NpcDriver::new());
     assert_eq!(
@@ -453,16 +450,15 @@ fn a_lone_support_unit_threatening_a_camp_preempts_civilian_entry() {
 
 #[test]
 fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, other, ram)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        spawn(w, A, ids.warrior, 7);
-        let ram = spawn(w, A, ids.battering_ram, 12);
+        spawn(w, A, UnitKind::Warrior, 7);
+        let ram = spawn(w, A, UnitKind::BatteringRam, 12);
         w.set_active_player(C);
         (
-            spawn(w, C, ids.horseman, 6),
-            spawn(w, C, ids.warrior, 14),
+            spawn(w, C, UnitKind::Horseman, 6),
+            spawn(w, C, UnitKind::Warrior, 14),
             ram,
         )
     });
@@ -504,20 +500,19 @@ fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
 
 #[test]
 fn support_uses_ordinary_assignment_and_rejects_stacked_primary_targets() {
-    let ids = stock_rules().1;
     for second in [false, true] {
         let (mut sim, (unit, first)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
             // Spawn order opposes plot order. Equal one-turn profits use
             // the first plot unless more than one primary unit occupies it.
-            spawn(w, A, ids.battering_ram, 11);
-            let first = spawn(w, A, ids.battering_ram, 9);
+            spawn(w, A, UnitKind::BatteringRam, 11);
+            let first = spawn(w, A, UnitKind::BatteringRam, 9);
             if second {
-                spawn(w, A, ids.builder, 9);
+                spawn(w, A, UnitKind::Builder, 9);
             }
             w.set_active_player(C);
-            (spawn(w, C, ids.warrior, 10), first)
+            (spawn(w, C, UnitKind::Warrior, 10), first)
         });
         let cmd = npc_order(&sim, &mut NpcDriver::new());
         assert_eq!(
@@ -534,22 +529,21 @@ fn support_uses_ordinary_assignment_and_rejects_stacked_primary_targets() {
 
 #[test]
 fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_target() {
-    let ids = stock_rules().1;
     for neutral in [false, true] {
         let (mut sim, unit) = scenario(MINOR, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
             found(w, C, 13);
-            spawn(w, C, ids.archer, 13);
+            spawn(w, C, UnitKind::Archer, 13);
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
-            let target = spawn(w, A, ids.missionary, 9);
+            let target = spawn(w, A, UnitKind::Missionary, 9);
             w.edit_unit(target, |u| u.religion = Some(faith));
             if neutral {
-                spawn(w, B, ids.builder, 9);
+                spawn(w, B, UnitKind::Builder, 9);
             }
             w.set_active_player(C);
-            spawn(w, C, ids.warrior, 9)
+            spawn(w, C, UnitKind::Warrior, 9)
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(view.can_condemn_heretic(unit));
@@ -564,13 +558,12 @@ fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_targe
 
 #[test]
 fn flanking_responders_keep_roster_order_and_live_target_identity() {
-    let ids = stock_rules().1;
-    for kind in [ids.missionary, ids.trader] {
+    for kind in [UnitKind::Missionary, UnitKind::Trader] {
         let (mut sim, (first, second, target)) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
             let away = found(w, B, 21);
             let target = spawn(w, A, kind, 10);
-            if kind == ids.trader {
+            if kind == UnitKind::Trader {
                 w.add_trade_route(c6_sim::state::TradeRoute {
                     owner: A,
                     origin: home,
@@ -586,10 +579,10 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
             }
             // A melee pair can reserve distinct parents for condemnation.
             // Ranged responders contend for the target itself.
-            let responder = if kind == ids.trader {
-                ids.warrior
+            let responder = if kind == UnitKind::Trader {
+                UnitKind::Warrior
             } else {
-                ids.archer
+                UnitKind::Archer
             };
             w.set_active_player(C);
             (
@@ -604,7 +597,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let mut q = v.spatial_queries();
         for unit in [first, second] {
-            q.reach(unit, if kind == ids.trader { 1 } else { 2 });
+            q.reach(unit, if kind == UnitKind::Trader { 1 } else { 2 });
             assert!(q.arrival(plot(10)).is_some());
         }
         let cmd = npc_order(&sim, &mut ai);
@@ -616,7 +609,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
             })
         );
         sim.execute(C, cmd).unwrap();
-        let expected = Command::Combat(if kind == ids.trader {
+        let expected = Command::Combat(if kind == UnitKind::Trader {
             CombatOrder::PlunderTradeRoute { unit: first }
         } else {
             CombatOrder::CondemnHeretic { unit: first }
@@ -636,16 +629,15 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
 
 #[test]
 fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_restore() {
-    let ids = stock_rules().1;
-    for kind in [ids.missionary, ids.battering_ram] {
+    for kind in [UnitKind::Missionary, UnitKind::BatteringRam] {
         let (mut sim, (captor, unit, target)) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
-            spawn(w, A, ids.builder, 6);
-            let captor = spawn(w, C, ids.warrior, 7);
-            let unit = spawn(w, C, ids.warrior, 14);
+            spawn(w, A, UnitKind::Builder, 6);
+            let captor = spawn(w, C, UnitKind::Warrior, 7);
+            let unit = spawn(w, C, UnitKind::Warrior, 14);
             let target = spawn(w, A, kind, 13);
-            if kind == ids.missionary {
+            if kind == UnitKind::Missionary {
                 let faith = crate::layers::religion(w, A, home);
                 w.edit_unit(target, |u| u.religion = Some(faith));
             }

@@ -1,5 +1,6 @@
 //! Command continuations from late-game saves on the stock Duel map.
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::Device;
 use c6_sim::combat::weapons::{Launcher, Strike};
 
@@ -26,7 +27,7 @@ pub(super) fn pass_to(game: &mut Simulator, next: PlayerId) {
 
 #[test]
 fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut game, (ship, fighter, sector, runway, raider, next)) = duel(|w, rome, _| {
         let s = w.state();
         let b = s.board();
@@ -52,11 +53,11 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
             })
             .unwrap();
         let runway = strip_site(s, sector, 3, 4);
-        w.set_improvement_by(sector, i.fort, Some(A));
-        let ship = spawn_at(w, A, i.aircraft_carrier, deck);
-        let fighter = plane(w, A, i.fighter, Base::Carrier(ship));
+        w.set_improvement_by(sector, ImprovementKind::Fort, Some(A));
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         let base = strip(w, B, runway);
-        let raider = plane(w, B, i.bomber, base);
+        let raider = plane(w, B, UnitKind::Bomber, base);
         (ship, fighter, sector, runway, raider, next)
     });
     issue(
@@ -66,7 +67,7 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
             plot: sector,
         }),
     );
-    let grant = r.improvement(i.fort).grant_fortification;
+    let grant = r.improvement(ImprovementKind::Fort).grant_fortification;
     assert!(grant > 0);
     assert_eq!(
         view(&game).own_unit(fighter).unwrap().fortified_turns,
@@ -115,18 +116,17 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
 
 #[test]
 fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
-    let (_, i) = stock_rules();
     let (mut game, (base, builder, old, wing, rescue)) = duel(|w, _, qin| {
         let home = Base::Center(qin).plot(w.state()).unwrap();
         let site = strip_site(w.state(), home, 3, 6);
         let base = strip(w, B, site);
-        let old = plane(w, B, i.fighter, base);
+        let old = plane(w, B, UnitKind::Fighter, base);
         w.patrol(old, Some(home));
-        w.set_improvement(site, c6_core::ImprovementKind::NONE);
-        let engineer = spawn_at(w, A, i.military_engineer, site);
+        w.set_improvement(site, ImprovementKind::NONE);
+        let engineer = spawn_at(w, A, UnitKind::MilitaryEngineer, site);
         let staging = strip_site(w.state(), site, 3, 8);
         let rear = strip(w, A, staging);
-        let wing = std::array::from_fn::<_, 3, _>(|_| plane(w, A, i.bomber, rear));
+        let wing = std::array::from_fn::<_, 3, _>(|_| plane(w, A, UnitKind::Bomber, rear));
         // Hostile aircraft occupy the departure site and preclude a
         // district evacuation. The old patrol needs a friendly carrier.
         let b = w.state().board();
@@ -136,14 +136,14 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
             .find(|&(p, _)| b.is_navigable_water(p) && b.owner(p).is_none())
             .unwrap()
             .0;
-        let rescue = Base::Carrier(spawn_at(w, B, i.aircraft_carrier, port));
+        let rescue = Base::Carrier(spawn_at(w, B, UnitKind::AircraftCarrier, port));
         (base, engineer, old, wing, rescue)
     });
     issue(
         &mut game,
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: i.airstrip,
+            improvement: ImprovementKind::Airstrip,
         }),
     );
     for unit in wing {
@@ -160,12 +160,11 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
 
 #[test]
 fn patrol_entry_collects_a_village_once_and_keeps_the_reserved_slot() {
-    let i = stock_rules().1;
     let (mut game, (fighter, site, base)) = duel(|w, rome, _| {
         let base = Base::Center(rome);
         let site = strip_site(w.state(), base.plot(w.state()).unwrap(), 2, 4);
         w.place_village(site);
-        (plane(w, A, i.fighter, base), site, base)
+        (plane(w, A, UnitKind::Fighter, base), site, base)
     });
     let events = issue(
         &mut game,
@@ -196,13 +195,12 @@ fn patrol_entry_collects_a_village_once_and_keeps_the_reserved_slot() {
 
 #[test]
 fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
-    let i = stock_rules().1;
     let (mut game, (bomber, patrol, target)) = duel(|w, _, qin| {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 7, 10);
-        let bomber = spawn_at(w, A, i.bomber, from);
+        let bomber = spawn_at(w, A, UnitKind::Bomber, from);
         w.edit_unit(bomber, |u| u.hp = 50);
-        let patrol = plane(w, B, i.fighter, Base::Center(qin));
+        let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
         w.edit_arsenal(A, |a| a.weapons = [1, 0]);
         w.update_player_sight(A, |p, _, _| {
@@ -238,17 +236,17 @@ fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
 
 #[test]
 fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut game, (bomber, jet, target, hidden, battery)) = duel(|w, rome, _| {
         let (deck, target, hidden) = fleet::offshore(w.state(), rome);
-        let carrier = spawn_at(w, A, i.aircraft_carrier, deck);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(carrier));
+        let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(carrier));
         w.edit_unit(bomber, |u| u.hp = 42);
         let battleship = r.units.iter().find(|d| d.key == "battleship").unwrap().kind;
         let battery = spawn_at(w, B, battleship, hidden);
         let site = strip_site(w.state(), target, 3, 8);
         let base = strip(w, B, site);
-        let jet = plane(w, B, i.fighter, base);
+        let jet = plane(w, B, UnitKind::Fighter, base);
         w.patrol(jet, Some(target));
         (bomber, jet, target, hidden, battery)
     });
@@ -290,17 +288,16 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
 
 #[test]
 fn destroying_the_screen_changes_the_next_bombers_target_and_forces_a_landing() {
-    let i = stock_rules().1;
     let (mut game, (first, second, screen, parked, target, qin)) = duel(|w, _, qin| {
         let center = Base::Center(qin).plot(w.state()).unwrap();
         let target = strip_site(w.state(), center, 3, 5);
         let base = strip(w, B, target);
-        let parked = plane(w, B, i.fighter, base);
-        let screen = spawn_at(w, B, i.infantry, target);
+        let parked = plane(w, B, UnitKind::Fighter, base);
+        let screen = spawn_at(w, B, UnitKind::Infantry, target);
         w.edit_unit(screen, |u| u.hp = 1);
         let staging = strip_site(w.state(), target, 3, 4);
         let rear = strip(w, A, staging);
-        let [first, second] = std::array::from_fn(|_| plane(w, A, i.bomber, rear));
+        let [first, second] = std::array::from_fn(|_| plane(w, A, UnitKind::Bomber, rear));
         (first, second, screen, parked, target, qin)
     });
     assert_eq!(
@@ -324,19 +321,18 @@ fn destroying_the_screen_changes_the_next_bombers_target_and_forces_a_landing() 
 
 #[test]
 fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
-    let i = stock_rules().1;
     let (mut game, (base, engineer, old, reserve)) = duel(|w, rome, _| {
         let home = Base::Center(rome).plot(w.state()).unwrap();
         let site = strip_site(w.state(), home, 3, 6);
         let base = strip(w, A, site);
-        let old = plane(w, A, i.fighter, base);
+        let old = plane(w, A, UnitKind::Fighter, base);
         w.patrol(old, Some(home));
         for _ in 0..2 {
-            plane(w, A, i.bomber, base);
+            plane(w, A, UnitKind::Bomber, base);
         }
-        w.set_improvement(site, c6_core::ImprovementKind::NONE);
-        let engineer = spawn_at(w, A, i.military_engineer, site);
-        let reserve = plane(w, A, i.bomber, Base::Center(rome));
+        w.set_improvement(site, ImprovementKind::NONE);
+        let engineer = spawn_at(w, A, UnitKind::MilitaryEngineer, site);
+        let reserve = plane(w, A, UnitKind::Bomber, Base::Center(rome));
         (base, engineer, old, reserve)
     });
     let order = Order::Return { unit: old };
@@ -345,7 +341,7 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
         &mut game,
         Command::Unit(UnitOrder::ImproveTile {
             builder: engineer,
-            improvement: i.airstrip,
+            improvement: ImprovementKind::Airstrip,
         }),
     );
     assert!(!view(&game).can_order_aircraft(Order::Rebase {
@@ -366,11 +362,11 @@ mod sustainment;
 
 #[test]
 fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut game, (fighter, sector)) = duel(|w, rome, _| {
         let (deck, sector, _) = fleet::offshore(w.state(), rome);
-        let carrier = spawn_at(w, A, i.aircraft_carrier, deck);
-        let fighter = plane(w, A, i.fighter, Base::Carrier(carrier));
+        let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(carrier));
         promote(w, fighter, "interceptor");
         w.edit_unit(fighter, |u| {
             u.hp = 10;
@@ -413,7 +409,7 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
 #[test]
 fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
     use c6_rules::training::Training;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (old, home, plot)) = duel(|w, rome, _| {
         let home = Base::Center(rome);
         let plot = home.plot(w.state()).unwrap();
@@ -443,7 +439,10 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         Command::Unit(UnitOrder::UpgradeUnit { unit: old }),
     );
     let v = view(&sim);
-    let (unit, u) = v.owned_units().find(|(_, u)| u.kind == i.fighter).unwrap();
+    let (unit, u) = v
+        .owned_units()
+        .find(|(_, u)| u.kind == UnitKind::Fighter)
+        .unwrap();
     assert_eq!((u.xp, u.level, u.hp), (150, 3, 37));
     assert!(u.can_promote() && v.legal_promotions(unit).is_empty());
     let grants = sim.state().unit_grants(unit);
@@ -477,10 +476,9 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
 
 #[test]
 fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
-    let (_, i) = stock_rules();
     let (mut sim, (unit, target)) = duel(|w, rome, _| {
         let home = Base::Center(rome);
-        let unit = plane(w, A, i.bomber, home);
+        let unit = plane(w, A, UnitKind::Bomber, home);
         let target = strip_site(w.state(), home.plot(w.state()).unwrap(), 2, 3);
         strip(w, B, target);
         for key in [
@@ -512,12 +510,11 @@ fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
 
 #[test]
 fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
-    let i = stock_rules().1;
     let (mut game, (bomber, target)) = duel(|w, _, qin| {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 4, 6);
         let base = strip(w, A, from);
-        let bomber = plane(w, A, i.bomber, base);
+        let bomber = plane(w, A, UnitKind::Bomber, base);
         w.edit_unit(bomber, |u| u.movement = MovementPoints::ZERO);
         let scout = w
             .state()
@@ -526,7 +523,7 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
             .neighborhood(target, 1)
             .find(|&p| p != target && w.state().board().is_passable_land(p))
             .unwrap();
-        spawn_at(w, A, i.scout, scout);
+        spawn_at(w, A, UnitKind::Scout, scout);
         (bomber, target)
     });
     assert!(view(&game).can_queue_air_attack(bomber, target));
@@ -561,13 +558,12 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
 
 #[test]
 fn held_strike_drops_if_another_launcher_has_spent_the_only_device() {
-    let i = stock_rules().1;
     let (mut game, (unit, second, target)) = duel(|w, _, qin| {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 4, 6);
         let base = strip(w, A, from);
-        let unit = plane(w, A, i.bomber, base);
-        let second = plane(w, A, i.bomber, base);
+        let unit = plane(w, A, UnitKind::Bomber, base);
+        let second = plane(w, A, UnitKind::Bomber, base);
         w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         nuclear::arm(w, target);
         w.edit_arsenal(A, |a| a.weapons = [1, 0]);

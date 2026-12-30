@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, ImprovementKind, PolicyKind, UnitKind};
 use c6_core::{Direction, ReligionId, Yields};
 use c6_rules::{GreatPersonClass, Leader, WorkKind};
 use c6_sim::state::{
@@ -9,7 +10,6 @@ use c6_sim::state::{
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -17,33 +17,31 @@ fn kind(key: &str) -> UnitKind {
         .kind
 }
 fn poland(w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let l = r.leader(Some(Leader::Jadwiga)).unwrap();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(l.leader));
     p.unique_units_mut()
         .insert(l.unit(kind("cuirassier")).index());
     p.unique_buildings_mut()
-        .insert(l.building(ids.market).index());
+        .insert(l.building(BuildingKind::Market).index());
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
 }
 fn found_faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     })
 }
 #[test]
 fn chiefdom_exchanges_one_military_slot_for_a_wildcard() {
-    let ids = stock_rules().1;
     for enabled in [false, true] {
         let (mut sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
             if enabled {
@@ -51,10 +49,12 @@ fn chiefdom_exchanges_one_military_slot_for_a_wildcard() {
             }
             found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_civic(ids.c_code_of_laws);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(c6_core::CivicKind::CodeOfLaws);
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
-            policies: vec![ids.urban_planning, ids.god_king],
+            policies: vec![PolicyKind::UrbanPlanning, PolicyKind::GodKing],
         });
         assert_eq!(sim.validate(A, &cmd).is_ok(), enabled);
         if enabled {
@@ -65,11 +65,11 @@ fn chiefdom_exchanges_one_military_slot_for_a_wildcard() {
 
 #[test]
 fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = r
         .leader(Some(Leader::Jadwiga))
         .unwrap()
-        .building(ids.market);
+        .building(BuildingKind::Market);
     let b = r.building(k);
     assert_eq!(b.person_points, [(GreatPersonClass::Merchant, 1)]);
     assert_eq!(b.yields, Yields::whole(0, 0, 2, 0, 0, 0));
@@ -78,12 +78,14 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
         let home = found(w, A, 3);
         let other = found(w, A, 10);
         let abroad = found(w, B, 16);
-        w.player_mut(A).unwrap().insert_tech(ids.currency);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Currency);
         complete(
             w,
             home,
             District {
-                kind: ids.commercial_hub,
+                kind: DistrictKind::CommercialHub,
                 plot: plot(4),
             },
         );
@@ -92,7 +94,7 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .producible_items(home);
-    assert!(items.contains(&Building(k)) && !items.contains(&Building(ids.market)));
+    assert!(items.contains(&Building(k)) && !items.contains(&Building(BuildingKind::Market)));
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -108,19 +110,19 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     assert_eq!(diff(domestic, home), Yields::ZERO);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.building(ids.bank).prereq_tech.unwrap());
+        .insert_tech(r.building(BuildingKind::Bank).prereq_tech.unwrap());
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
             .producible_items(home)
-            .contains(&Building(ids.bank))
+            .contains(&Building(BuildingKind::Bank))
     );
 }
 
 #[test]
 fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         let city = found(w, A, 3);
@@ -129,7 +131,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
             w,
             city,
             District {
-                kind: ids.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(4),
             },
         );
@@ -137,7 +139,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
             v.push(Work {
                 slot: Slot {
                     city,
-                    venue: Venue::Building(ids.palace),
+                    venue: Venue::Building(BuildingKind::Palace),
                     index: 0,
                 },
                 authorship: None,
@@ -152,7 +154,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
     });
     let s = sim.state();
     assert_eq!(
-        economy::district_adjacency_yields(r, s, ids.holy_site, plot(4)).faith,
+        economy::district_adjacency_yields(r, s, DistrictKind::HolySite, plot(4)).faith,
         100
     );
     let c = s.cities().get(city).unwrap();
@@ -166,7 +168,6 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
 
 #[test]
 fn encampment_exports_the_current_majority_instead_of_the_founded_religion() {
-    let ids = stock_rules().1;
     for founder in [false, true] {
         let (sim, (home, loss, majority)) = scenario(&[PlayerKind::Major; 3], |w| {
             poland(w);
@@ -188,7 +189,7 @@ fn encampment_exports_the_current_majority_instead_of_the_founded_religion() {
                 w,
                 home,
                 District {
-                    kind: ids.encampment,
+                    kind: DistrictKind::Encampment,
                     plot: plot(5),
                 },
             );
@@ -204,8 +205,8 @@ fn encampment_exports_the_current_majority_instead_of_the_founded_religion() {
 
 #[test]
 fn engineer_fort_at_siege_tactics_claims_land_converts_and_fortifies_the_stack() {
-    let (r, ids) = stock_rules();
-    let tech = r.improvement(ids.fort).prereq_tech.unwrap();
+    let r = stock_rules();
+    let tech = r.improvement(ImprovementKind::Fort).prereq_tech.unwrap();
     assert_eq!(r.tech(tech).key, "siege_tactics");
     let (mut sim, (home, loss, faith, engineer, guard, builder)) =
         scenario(&[PlayerKind::Major; 2], |w| {
@@ -219,15 +220,15 @@ fn engineer_fort_at_siege_tactics_claims_land_converts_and_fortifies_the_stack()
                 home,
                 loss,
                 faith,
-                spawn(w, A, ids.military_engineer, 4),
-                spawn(w, A, ids.warrior, 4),
-                spawn(w, A, ids.builder, 4),
+                spawn(w, A, UnitKind::MilitaryEngineer, 4),
+                spawn(w, A, UnitKind::Warrior, 4),
+                spawn(w, A, UnitKind::Builder, 4),
             )
         });
     let cmd = |builder| {
         Command::Unit(UnitOrder::ImproveTile {
             builder,
-            improvement: ids.fort,
+            improvement: ImprovementKind::Fort,
         })
     };
     assert!(sim.validate(A, &cmd(builder)).is_err());
@@ -244,7 +245,7 @@ fn engineer_fort_at_siege_tactics_claims_land_converts_and_fortifies_the_stack()
 
 #[test]
 fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = kind("polish_hussar");
     let (sim, (city, knight)) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
@@ -253,8 +254,8 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(100000);
         p.insert_civic(r.unit(k).prereq_civic.unwrap());
-        p.strategic_stock_mut()[ids.iron.index()] = 10;
-        (city, spawn(w, A, ids.knight, 3))
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 10;
+        (city, spawn(w, A, UnitKind::Knight, 3))
     });
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -272,7 +273,6 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
 
 #[test]
 fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
-    let ids = stock_rules().1;
     let (mut sim, (attackers, defenders)) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         found(w, A, 2);
@@ -281,8 +281,8 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
         let mut group = |owner, kind, x| {
             let units = [
                 spawn(w, owner, kind, x),
-                spawn(w, owner, ids.builder, x),
-                spawn(w, owner, ids.military_engineer, x),
+                spawn(w, owner, UnitKind::Builder, x),
+                spawn(w, owner, UnitKind::MilitaryEngineer, x),
             ];
             w.link_escort(units[0], units[1]);
             w.link_escort(units[0], units[2]);
@@ -296,7 +296,10 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
             }
             units
         };
-        (group(A, kind("polish_hussar"), 7), group(B, ids.knight, 8))
+        (
+            group(A, kind("polish_hussar"), 7),
+            group(B, UnitKind::Knight, 8),
+        )
     });
     attack(&mut sim, attackers[0], 8);
     let s = sim.state();
@@ -318,7 +321,7 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
 
 #[test]
 fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for blocked in 0..=3 {
         let (mut sim, (a, d, plots)) = scenario(&[PlayerKind::Major; 2], |w| {
             poland(w);
@@ -333,7 +336,7 @@ fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
             }
             (
                 spawn(w, A, kind("polish_hussar"), 7),
-                spawn(w, B, ids.knight, 8),
+                spawn(w, B, UnitKind::Knight, 8),
                 plots,
             )
         });
@@ -375,17 +378,16 @@ fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
 
 #[test]
 fn retreat_captures_a_separate_civilian_but_never_takes_the_linked_support() {
-    let ids = stock_rules().1;
     let (mut sim, (a, d, engineer, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
         let a = spawn(w, A, kind("polish_hussar"), 7);
-        let d = spawn(w, B, ids.knight, 8);
-        let e = spawn(w, B, ids.military_engineer, 8);
+        let d = spawn(w, B, UnitKind::Knight, 8);
+        let e = spawn(w, B, UnitKind::MilitaryEngineer, 8);
         w.link_escort(d, e);
-        (a, d, e, spawn(w, B, ids.builder, 8))
+        (a, d, e, spawn(w, B, UnitKind::Builder, 8))
     });
     attack(&mut sim, a, 8);
     let s = sim.state();
@@ -396,14 +398,13 @@ fn retreat_captures_a_separate_civilian_but_never_takes_the_linked_support() {
     assert!(
         s.units()
             .iter()
-            .any(|(_, u)| u.kind == ids.builder && u.owner == A && u.plot == plot(8))
+            .any(|(_, u)| u.kind == UnitKind::Builder && u.owner == A && u.plot == plot(8))
     );
 }
 
 #[test]
 fn edge_of_map_and_lost_damage_comparison_neither_push_nor_reroll() {
-    let ids = stock_rules().1;
-    for (x, unit) in [(23, ids.knight), (8, kind("tank"))] {
+    for (x, unit) in [(23, UnitKind::Knight), (8, kind("tank"))] {
         let (mut sim, (a, d)) = scenario(&[PlayerKind::Major; 2], |w| {
             poland(w);
             found(w, A, 2);
@@ -427,14 +428,13 @@ fn edge_of_map_and_lost_damage_comparison_neither_push_nor_reroll() {
 
 #[test]
 fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
-    let ids = stock_rules().1;
     let (mut sim, (a, d)) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
         let a = spawn(w, A, kind("polish_hussar"), 7);
-        let d = spawn(w, B, ids.knight, 8);
+        let d = spawn(w, B, UnitKind::Knight, 8);
         w.edit_unit(d, |u| {
             u.hp = 72;
             u.level = 2;
@@ -466,24 +466,24 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
 
 #[test]
 fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (engineer, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         found(w, A, 3);
         found(w, B, 18);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.improvement(ids.fort).prereq_tech.unwrap());
+            .insert_tech(r.improvement(ImprovementKind::Fort).prereq_tech.unwrap());
         (
-            spawn(w, A, ids.military_engineer, 6),
-            spawn(w, A, ids.warrior, 5),
+            spawn(w, A, UnitKind::MilitaryEngineer, 6),
+            spawn(w, A, UnitKind::Warrior, 5),
         )
     });
     sim.execute(
         A,
         Command::Unit(UnitOrder::ImproveTile {
             builder: engineer,
-            improvement: ids.fort,
+            improvement: ImprovementKind::Fort,
         }),
     )
     .unwrap();

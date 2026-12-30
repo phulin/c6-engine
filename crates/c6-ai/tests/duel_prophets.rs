@@ -2,6 +2,7 @@
 //! his capital. Rome races Stonehenge with Divine Spark and Holy Site Prayers.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BeliefId, PlayerId, Rng};
+use c6_core::{BuildingKind, CivicKind, DistrictKind, PolicyKind, TechKind, UnitKind, WonderKind};
 use c6_rules::{
     CityState::{self, Bologna, Zanzibar},
     Feature,
@@ -39,7 +40,6 @@ fn qin_neighbor(v: &PlayerView<'_>) -> Option<PlayerId> {
 }
 
 fn china(v: &PlayerView<'_>) -> Option<Command> {
-    let i = v.stock_ids();
     let city = v.player().capital;
     let home = v.own_city(city)?;
     if let Some(minor) = qin_neighbor(v) {
@@ -64,20 +64,20 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
                 city,
             }));
         }
-    } else if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
+    } else if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == UnitKind::Warrior)
         && let Some(to) = v
             .iter_legal_step_moves(unit)
             .find(|q| q.index() == u.plot.index() + 1)
     {
         return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
     }
-    if v.player().has_tech(i.astrology)
+    if v.player().has_tech(TechKind::Astrology)
         && !v.owns_wonder_in(city)
         && !matches!(home.active_order().map(|o| o.item), Some(Wonder { .. }))
     {
-        if let Some(plot) = v.iter_wonder_plots(city, i.stonehenge).next() {
+        if let Some(plot) = v.iter_wonder_plots(city, WonderKind::Stonehenge).next() {
             let item = Wonder {
-                kind: i.stonehenge,
+                kind: WonderKind::Stonehenge,
                 plot,
             };
             assert_eq!(v.production_cost(city, item), Some(18_000));
@@ -97,12 +97,11 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
 }
 
 fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-    let i = v.stock_ids();
     let city = v.player().capital;
     let rome = v.actor() == ROME;
     if let Some((settler, _)) = v
         .owned_units()
-        .find(|(id, u)| u.kind == i.settler && v.can_found_city(*id))
+        .find(|(id, u)| u.kind == UnitKind::Settler && v.can_found_city(*id))
     {
         return Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -113,7 +112,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         let chosen = if rome {
             belief(v, "divine_spark")
         } else {
-            i.belief_fertility_rites
+            BeliefId::FertilityRites
         };
         assert!(v.available_pantheons().contains(&chosen));
         return Command::Religion(ReligionOrder::FoundPantheon { belief: chosen });
@@ -123,8 +122,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         .districts
         .iter()
         .filter_map(|&id| v.own_district(id))
-        .find(|d| d.kind == i.holy_site);
-    if let Some((prophet, u)) = v.owned_units().find(|(_, u)| u.kind == i.great_prophet) {
+        .find(|d| d.kind == DistrictKind::HolySite);
+    if let Some((prophet, u)) = v
+        .owned_units()
+        .find(|(_, u)| u.kind == UnitKind::GreatProphet)
+    {
         let destination = if rome {
             site.unwrap().plot
         } else {
@@ -133,7 +135,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 .copied()
                 .find(|&p| {
                     v.remembered_plot(p)
-                        .is_some_and(|p| p.wonder == i.stonehenge)
+                        .is_some_and(|p| p.wonder == WonderKind::Stonehenge)
                 })
                 .unwrap()
         };
@@ -156,14 +158,14 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         }
         if u.plot == destination && !u.movement.is_zero() && v.player().pantheon.is_some() {
             let (founder_belief, follower_belief) = if rome {
-                (i.belief_tithe, i.belief_work_ethic)
+                (BeliefId::Tithe, BeliefId::WorkEthic)
             } else {
-                (belief(v, "scripture"), i.belief_choral_music)
+                (belief(v, "scripture"), BeliefId::ChoralMusic)
             };
             let choices = v.founding_beliefs(prophet).collect::<Vec<_>>();
             assert!(choices.contains(&founder_belief) && choices.contains(&follower_belief));
             if rome {
-                assert!(!choices.contains(&i.belief_choral_music));
+                assert!(!choices.contains(&BeliefId::ChoralMusic));
             }
             return Command::Religion(ReligionOrder::FoundReligion {
                 prophet,
@@ -186,7 +188,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     if let Some(plot) = guard
         && let Some((unit, u)) = v
             .owned_units()
-            .filter(|(_, u)| u.kind == i.warrior)
+            .filter(|(_, u)| u.kind == UnitKind::Warrior)
             .min_by_key(|(_, u)| v.distance(u.plot, plot))
         && let Some(to) = v
             .iter_legal_step_moves(unit)
@@ -211,10 +213,10 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     // Once clear, the menu offers the reserved plot and its saved progress.
     if (rome || v.owns_wonder_in(city))
         && site.is_none_or(|d| !d.completed)
-        && !matches!(home.active_order().map(|o| o.item), Some(District { kind, .. }) if kind == i.holy_site)
+        && !matches!(home.active_order().map(|o| o.item), Some(District { kind, .. }) if kind == DistrictKind::HolySite)
         && let Some(item) = v
             .iter_district_sites(city)
-            .filter(|x| matches!(x,District{kind,..} if *kind==i.holy_site))
+            .filter(|x| matches!(x,District{kind,..} if *kind==DistrictKind::HolySite))
             .max_by_key(|&x| match x {
                 District { kind, plot } => v.district_site_yields(kind, plot).unwrap().faith,
                 _ => unreachable!(),
@@ -224,31 +226,43 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     }
     if let Some(ob) = v.iter_obligations().next() {
         match ob {
-            Obligation::ChooseTech if v.available_techs().contains(&i.astrology) => {
-                return Command::Progression(PolicyOrder::ChooseTech { tech: i.astrology });
+            Obligation::ChooseTech if v.available_techs().contains(&TechKind::Astrology) => {
+                return Command::Progression(PolicyOrder::ChooseTech {
+                    tech: TechKind::Astrology,
+                });
             }
             Obligation::ChooseCivic => {
-                if let Some(civic) = [i.c_foreign_trade, i.c_mysticism, i.c_early_empire]
-                    .into_iter()
-                    .find(|c| v.available_civics().contains(c))
+                if let Some(civic) = [
+                    CivicKind::ForeignTrade,
+                    CivicKind::Mysticism,
+                    CivicKind::EarlyEmpire,
+                ]
+                .into_iter()
+                .find(|c| v.available_civics().contains(c))
                 {
                     return Command::Progression(PolicyOrder::ChooseCivic { civic });
                 }
             }
             Obligation::ChoosePolicies
-                if [i.discipline, i.god_king]
+                if [PolicyKind::Discipline, PolicyKind::GodKing]
                     .iter()
                     .all(|k| v.available_policies().contains(k)) =>
             {
                 return Command::Progression(PolicyOrder::SetPolicies {
-                    policies: vec![i.discipline, i.god_king],
+                    policies: vec![PolicyKind::Discipline, PolicyKind::GodKing],
                 });
             }
             Obligation::ChooseProduction(city) => {
-                let item = if !rome && v.production_cost(city, Building(i.monument)).is_some() {
-                    Building(i.monument)
-                } else if !rome && v.production_cost(city, Building(i.shrine)).is_some() {
-                    Building(i.shrine)
+                let item = if !rome
+                    && v.production_cost(city, Building(BuildingKind::Monument))
+                        .is_some()
+                {
+                    Building(BuildingKind::Monument)
+                } else if !rome
+                    && v.production_cost(city, Building(BuildingKind::Shrine))
+                        .is_some()
+                {
+                    Building(BuildingKind::Shrine)
                 } else if rome && let Some(prayers) = v.iter_city_projects(city).find(
                     |x| matches!(x,Project(p) if v.rules().project(*p).key=="holy_site_prayers"),
                 ) {
@@ -258,7 +272,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                     );
                     prayers
                 } else {
-                    Unit(i.warrior)
+                    Unit(UnitKind::Warrior)
                 };
                 return Command::City(CityOrder::SetProduction { city, item });
             }
@@ -332,7 +346,6 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             sim.execute_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
-        let i = v.stock_ids();
         let p = v.player();
         let id = actor.index();
         if visited[id] != v.turn() {
@@ -344,7 +357,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                 assert_eq!(p.faith_precise(), expected);
                 converted = true;
             }
-            if p.has_civic(i.c_mysticism) {
+            if p.has_civic(CivicKind::Mysticism) {
                 let card = v
                     .rules()
                     .policies
@@ -377,7 +390,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                         .districts
                         .iter()
                         .filter_map(|&k| v.own_district(k))
-                        .find(|d| d.kind == i.holy_site)
+                        .find(|d| d.kind == DistrictKind::HolySite)
                         .unwrap();
                     let output = v.own_district_yields(d.id).unwrap();
                     assert_eq!(output.faith, 100);
@@ -394,7 +407,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                             ticks * 38 / 256
                         );
                     }
-                } else if city.has_operating_building(i.shrine) {
+                } else if city.has_operating_building(BuildingKind::Shrine) {
                     let minor = qin_neighbor(&v).unwrap();
                     assert_eq!(v.city_state(minor), Some(neighbor));
                     // Income precedes governor arrivals and city production.
@@ -498,7 +511,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                     .religion_beliefs(faith)
                     .eq([follower, founder_belief])
             );
-            for b in [i.shrine, i.temple] {
+            for b in [BuildingKind::Shrine, BuildingKind::Temple] {
                 let y = branch_view.building_output(p.capital, b).unwrap();
                 assert_eq!((y.food, y.culture), (300, 0));
             }
@@ -533,7 +546,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             reload(&mut sim, &mut npc, &mut rng);
             let v = PlayerView::from_simulator(&sim, actor).unwrap();
             let p = v.player();
-            assert!(p.active_policies.contains(&i.god_king));
+            assert!(p.active_policies.contains(&PolicyKind::GodKing));
             assert!(
                 sim.validate(actor, &Command::Religion(order.clone()))
                     .is_err()
@@ -543,7 +556,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                     assert_eq!(p.pantheon, Some(belief));
                     assert_eq!(p.faith_precise(), balance - 2500 * CENT);
                     if actor == QIN {
-                        assert_eq!(p.unit_built_count(i.builder), 1);
+                        assert_eq!(p.unit_built_count(UnitKind::Builder), 1);
                     }
                 }
                 ReligionOrder::FoundReligion { prophet, .. } => {
@@ -558,8 +571,11 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                     if actor == ROME {
                         roman_religion = true;
                     } else {
-                        assert_eq!(sim.state().wonder_city(i.stonehenge), Some(city.id));
-                        assert!(!city.has_building(i.shrine));
+                        assert_eq!(
+                            sim.state().wonder_city(WonderKind::Stonehenge),
+                            Some(city.id)
+                        );
+                        assert!(!city.has_building(BuildingKind::Shrine));
                         // Choral Music adds the building's base Faith as
                         // Culture. Each preview rounds its own Q8 amount
                         // after amenities and the Prince computer seat's
@@ -567,7 +583,9 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                         assert_eq!(p.computer_difficulty(), Some(c6_rules::Difficulty::Prince));
                         let net = v.city_net_amenities(city.id).unwrap();
                         let percent = 8 + c6_sim::economy::amenity_modifiers(net).1;
-                        for (building, base) in [(i.shrine, 2), (i.temple, 4)] {
+                        for (building, base) in
+                            [(BuildingKind::Shrine, 2), (BuildingKind::Temple, 4)]
+                        {
                             let y = v.building_output(city.id, building).unwrap();
                             let ticks = base * 256;
                             let expected = (ticks + ticks * percent / 100) * 100 / 256;
@@ -581,7 +599,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
         if work_ethic && converted && suzerain && actor == ROME && end {
             assert!(projects >= 2);
             let q = PlayerView::from_simulator(&sim, QIN).unwrap();
-            assert_eq!(q.player().unit_built_count(i.builder), 1);
+            assert_eq!(q.player().unit_built_count(UnitKind::Builder), 1);
             assert!(q.player().religion.is_some());
             return;
         }
@@ -597,15 +615,15 @@ fn mission(
     tried: &mut Vec<c6_core::PlotId>,
 ) -> Option<Command> {
     let p = v.player();
-    let kind = v.stock_ids().missionary;
+    let kind = UnitKind::Missionary;
     // Reinforce the Holy Site and clear raiders before sending out missionaries.
-    let warrior = v.stock_ids().warrior;
+    let warrior = UnitKind::Warrior;
     let site = v
         .own_city(p.capital)?
         .districts
         .iter()
         .filter_map(|&id| v.own_district(id))
-        .find(|d| d.kind == v.stock_ids().holy_site)?
+        .find(|d| d.kind == DistrictKind::HolySite)?
         .plot;
     let mut guards = 0;
     for (attacker, u) in v
@@ -654,7 +672,7 @@ fn mission(
             destination,
         }));
     }
-    let shrine = RepairBuilding(v.stock_ids().shrine);
+    let shrine = RepairBuilding(BuildingKind::Shrine);
     if v.production_cost(p.capital, shrine).is_some()
         && !v
             .own_city(p.capital)?
@@ -782,10 +800,10 @@ fn qin_converts_rome() {
         // raiders block the land route.
         let cmd = if actor == QIN
             && matches!(v.iter_obligations().next(), Some(Obligation::ChooseTech))
-            && v.available_techs().contains(&v.stock_ids().shipbuilding)
+            && v.available_techs().contains(&TechKind::Shipbuilding)
         {
             Some(Command::Progression(PolicyOrder::ChooseTech {
-                tech: v.stock_ids().shipbuilding,
+                tech: TechKind::Shipbuilding,
             }))
         } else if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
             mission(&v, s.cities().get(rome.capital).unwrap(), &mut tried)
@@ -806,7 +824,7 @@ fn qin_converts_rome() {
                     .districts
                     .iter()
                     .filter_map(|&id| v.own_district(id))
-                    .find(|d| d.kind == v.stock_ids().holy_site)
+                    .find(|d| d.kind == DistrictKind::HolySite)
                     .unwrap()
                     .plot;
                 sim.execute(QIN, cmd).unwrap();

@@ -2,6 +2,7 @@ use super::{field::tactical, npc_order};
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::NpcOperation, npc::TacticalOrder};
+use c6_core::{ImprovementKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{CityState as Identity, Leader};
 use c6_sim::{BuilderAction, DiplomacyOrder};
 
@@ -69,17 +70,16 @@ fn duel_opening_replays_both_city_states_after_founding() {
 
 #[test]
 fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
-    let i = stock_rules().1;
     let (mut sim, (guard, builder)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_mut(C).unwrap().insert_tech(i.irrigation);
-        w.set_resource(plot(11), i.silk);
-        let guard = spawn(w, C, i.warrior, 10);
+        w.player_mut(C).unwrap().insert_tech(TechKind::Irrigation);
+        w.set_resource(plot(11), ResourceKind::Silk);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);
-        let builder = spawn(w, C, i.builder, 10);
+        let builder = spawn(w, C, UnitKind::Builder, 10);
         w.link_escort(guard, builder);
         (guard, builder)
     });
@@ -106,7 +106,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
             }),
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
-                improvement: i.plantation
+                improvement: ImprovementKind::Plantation
             })
         ]
     );
@@ -115,7 +115,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.set_improvement(plot(11), i.plantation);
+    w.set_improvement(plot(11), ImprovementKind::Plantation);
     w.set_improvement_pillaged(plot(11), true);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
@@ -131,7 +131,6 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
 
 #[test]
 fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
-    let i = stock_rules().1;
     let (mut sim, old) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -140,7 +139,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
         w.set_met(B, C);
         w.add_envoys(A, C, 3);
         w.player_mut(A).unwrap().set_gold(20000);
-        spawn(w, C, i.archer, 11)
+        spawn(w, C, UnitKind::Archer, 11)
     });
     sim.execute(
         A,
@@ -181,17 +180,17 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
 
 #[test]
 fn skirmisher_threatens_city_but_explorer_does_not() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let skirmisher = r.units.iter().find(|u| u.key == "skirmisher").unwrap().kind;
-    for kind in [skirmisher, i.scout] {
+    for kind in [skirmisher, UnitKind::Scout] {
         let (sim, ()) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
             found(w, B, 21);
             found(w, C, 10);
             w.set_active_player(C);
             w.set_war(A, C, true);
-            spawn(w, C, i.warrior, 10);
-            spawn(w, C, i.warrior, 14);
+            spawn(w, C, UnitKind::Warrior, 10);
+            spawn(w, C, UnitKind::Warrior, 14);
             spawn(w, A, kind, 9);
             spawn(w, A, kind, 11);
         });
@@ -209,17 +208,16 @@ fn skirmisher_threatens_city_but_explorer_does_not() {
 
 #[test]
 fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
-    let i = stock_rules().1;
     let (mut sim, builder) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.player_mut(C).unwrap().insert_tech(i.irrigation);
-        w.set_resource(plot(11), i.silk);
-        let guard = spawn(w, C, i.warrior, 10);
+        w.player_mut(C).unwrap().insert_tech(TechKind::Irrigation);
+        w.set_resource(plot(11), ResourceKind::Silk);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);
-        let builder = spawn(w, C, i.builder, 10);
+        let builder = spawn(w, C, UnitKind::Builder, 10);
         w.link_escort(guard, builder);
         builder
     });
@@ -236,7 +234,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.remove_unit(builder);
-    let replacement = spawn(&mut w, C, i.builder, 10);
+    let replacement = spawn(&mut w, C, UnitKind::Builder, 10);
     assert_ne!(replacement, builder);
     let mut sim = Simulator::from_snapshot(state);
     assert!(replay(&mut sim, &mut ai, C).is_empty());
@@ -249,7 +247,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
     assert!(
         issued.contains(&Command::Unit(UnitOrder::ImproveTile {
             builder: replacement,
-            improvement: i.plantation
+            improvement: ImprovementKind::Plantation
         })),
         "{issued:?}"
     );
@@ -257,7 +255,6 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
 
 #[test]
 fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() {
-    let i = stock_rules().1;
     let (mut sim, ()) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -273,9 +270,9 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
         {
             w.claim_plot_for_city(city, p);
         }
-        w.set_improvement(plot(9), i.farm);
+        w.set_improvement(plot(9), ImprovementKind::Farm);
         w.set_improvement_pillaged(plot(9), true);
-        spawn(w, A, i.warrior, 8);
+        spawn(w, A, UnitKind::Warrior, 8);
     });
     let mut ai = NpcDriver::new();
     let command = npc_order(&sim, &mut ai);
@@ -284,7 +281,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let unit = spawn(&mut w, C, i.builder, 9);
+    let unit = spawn(&mut w, C, UnitKind::Builder, 9);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
@@ -321,7 +318,6 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
 
 #[test]
 fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -333,9 +329,9 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
         w.set_terrain(plot(9), Terrain::Mountain, false);
         found(w, C, 10);
         w.set_active_player(C);
-        let guard = spawn(w, C, i.warrior, 10);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
-        spawn(w, C, i.warrior, 11)
+        spawn(w, C, UnitKind::Warrior, 11)
     });
     let mut ai = NpcDriver::new();
     let command = npc_order(&sim, &mut ai);
@@ -377,13 +373,15 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
 
 #[test]
 fn patrol_does_not_admit_a_replacement_mid_draw() {
-    let i = stock_rules().1;
     let (mut sim, (first, later)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        (spawn(w, C, i.warrior, 9), spawn(w, C, i.archer, 13))
+        (
+            spawn(w, C, UnitKind::Warrior, 9),
+            spawn(w, C, UnitKind::Archer, 13),
+        )
     });
     let mut ai = NpcDriver::new();
     let decision = super::field::tactical_decision(&mut sim, &mut ai);
@@ -397,7 +395,7 @@ fn patrol_does_not_admit_a_replacement_mid_draw() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.remove_unit(later);
-    let replacement = spawn(&mut w, C, i.archer, 13);
+    let replacement = spawn(&mut w, C, UnitKind::Archer, 13);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(

@@ -2,6 +2,7 @@
 //! first Oil moment, closing unit records and counters are observations.
 use super::*;
 use crate::combat::formations;
+use c6_core::ResourceKind;
 use c6_rules::{MilitaryFormation::*, villages::Category};
 
 fn sweep(w: &mut WorldMut<'_>) {
@@ -11,7 +12,7 @@ fn sweep(w: &mut WorldMut<'_>) {
 }
 
 fn merge(w: &mut WorldMut<'_>, primary: UnitId, other: UnitId) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let plan = formations::prepare(r, w.state(), A, primary, other).unwrap();
     assert_eq!(formations::begin_merge(w, plan), Default::default());
     formations::finish_merge(w, plan);
@@ -33,7 +34,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
         pair["meteor_grant"],
         serde_json::json!([7308, 7311, 4587549, 824, 7077925])
     );
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let tank = kind("tank");
     let composites = r.unit(kind("modern_armor")).prereq_tech.unwrap();
@@ -56,8 +57,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     w.set_turn(145);
     w.place_meteor(site);
     w.set_turn(165);
-    let city =
-        crate::lifecycle::apply_found_city(i, &mut w, A, UnitId::NONE, center, String::new());
+    let city = crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, center, String::new());
     let mut p = w.player_mut(A).unwrap();
     p.set_gold(500_000);
     for d in &r.civics {
@@ -67,7 +67,9 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     }
     let mut knights = [UnitId::NONE; 2];
     for (n, slot) in knights.iter_mut().enumerate() {
-        *slot = economy::construction::grant_formation(&mut w, city, i.knight, Single).unwrap();
+        *slot =
+            economy::construction::grant_formation(&mut w, city, c6_core::UnitKind::Knight, Single)
+                .unwrap();
         w.move_unit(*slot, PlotId::new([823, 825][n]));
     }
     w.set_turn(182);
@@ -82,7 +84,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(oil["score"], p.ages.era_score - before);
     assert_eq!(p.village_history.count(Category::Meteor), 1);
-    assert_eq!(p.strategic_amount(i.oil), 0);
+    assert_eq!(p.strategic_amount(ResourceKind::Oil), 0);
     let (gift, u) = w
         .state()
         .units()
@@ -94,10 +96,13 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
 
     // With both Knights upgraded in one turn, the first can already
     // have reinforced the gift when the second creation fires.
-    w.player_mut(A).unwrap().strategic_stock_mut()[i.oil.index()] = 2;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
     let upgrade = |w: &mut WorldMut<'_>, id| {
         let plan = economy::actions::prepare_upgrade(r, w.state(), A, id).unwrap();
-        assert_eq!((plan.next_kind, plan.resource), (tank, Some((i.oil, 1))));
+        assert_eq!(
+            (plan.next_kind, plan.resource),
+            (tank, Some((ResourceKind::Oil, 1)))
+        );
         economy::actions::apply_upgrade(w, A, plan)
     };
     let first = upgrade(&mut w, knights[0]);
@@ -146,7 +151,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
             .players()
             .get(A)
             .unwrap()
-            .resource_rate(i.oil)
+            .resource_rate(ResourceKind::Oil)
             .units,
         1
     );

@@ -3,7 +3,6 @@ use crate::world::spawn_unit;
 
 fn rink() -> c6_core::ImprovementKind {
     stock_rules()
-        .0
         .improvements
         .iter()
         .find(|d| d.key == "ice_hockey_rink")
@@ -15,7 +14,7 @@ fn rink() -> c6_core::ImprovementKind {
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_canadian_rinks() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(
         pair["rinks"],
         serde_json::json!([[751, 834], [754, 838], [764, 933]])
@@ -38,7 +37,6 @@ fn gotm_227_canadian_rinks() {
     for row in pair["rinks"].as_array().unwrap() {
         let plot = PlotId::new(num(&row[0]));
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             canada,
             UnitId::NONE,
@@ -46,9 +44,9 @@ fn gotm_227_canadian_rinks() {
             String::new(),
         );
         w.claim_plot_for_city(city, plot);
-        let builder = spawn_unit(&mut w, canada, i.builder, plot, None);
+        let builder = spawn_unit(&mut w, canada, c6_core::UnitKind::Builder, plot, None);
         economy::can_build_improvement(r, w.state(), canada, builder, rink()).unwrap();
-        economy::apply_build_improvement(i, &mut w, builder, plot, rink());
+        economy::apply_build_improvement(&mut w, builder, plot, rink());
         assert_eq!(economy::city_amenities(r, w.state(), city).improvements, 1);
         let expected = if row[0] == 764 { 400 } else { 600 };
         assert_eq!(
@@ -69,7 +67,9 @@ fn gotm_227_canadian_rinks() {
     for t in 205..=221 {
         w.set_turn(t);
         if t == 206 {
-            w.player_mut(canada).unwrap().insert_tech(i.flight);
+            w.player_mut(canada)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Flight);
         }
         for &(city, report) in &reports {
             assert_eq!(
@@ -92,7 +92,7 @@ fn gotm_227_canadian_rinks() {
 
 #[test]
 fn rink_limits_damage_and_stadium_adjacency() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -111,17 +111,10 @@ fn rink_limits_damage_and_stadium_adjacency() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let mut found = |p| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            id,
-            UnitId::NONE,
-            PlotId::new(p),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, id, UnitId::NONE, PlotId::new(p), String::new())
     };
     let first = found(38);
     let second = found(42);

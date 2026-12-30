@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::{DistrictRole, training::Training};
 use combat::CombatTarget;
 
 fn spec_ops() -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.flags.paradrop)
@@ -13,7 +13,7 @@ fn spec_ops() -> UnitKind {
 }
 
 fn airport(w: &mut WorldMut<'_>, x: u32, pillaged: bool) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let city = found(w, A, x);
     let kind = r
         .districts
@@ -43,13 +43,12 @@ fn airport(w: &mut WorldMut<'_>, x: u32, pillaged: bool) {
 
 #[test]
 fn explicit_airport_center_and_picker_differ_and_every_passenger_finishes() {
-    let ids = stock_rules().1;
     let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         airport(w, 3, false);
         airport(w, 14, false);
         found(w, B, 21);
-        let guard = spawn(w, A, ids.horseman, 2);
-        let builder = spawn(w, A, ids.builder, 2);
+        let guard = spawn(w, A, UnitKind::Horseman, 2);
+        let builder = spawn(w, A, UnitKind::Builder, 2);
         w.link_escort(guard, builder);
         w.edit_unit(builder, |u| {
             u.movement = MovementPoints::from_whole(1);
@@ -85,21 +84,20 @@ fn explicit_airport_center_and_picker_differ_and_every_passenger_finishes() {
 
 #[test]
 fn airlift_blocks_non_airports_pillaged_airports_and_occupied_formation_slots() {
-    let ids = stock_rules().1;
     for case in 0..5 {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             airport(w, 3, case == 0);
             airport(w, 14, case == 1);
             found(w, B, 21);
-            let unit = spawn(w, A, ids.warrior, if case == 2 { 8 } else { 4 });
-            w.set_improvement_by(plot(8), ids.airstrip, Some(A));
+            let unit = spawn(w, A, UnitKind::Warrior, if case == 2 { 8 } else { 4 });
+            w.set_improvement_by(plot(8), ImprovementKind::Airstrip, Some(A));
             if case == 3 {
-                let partner = spawn(w, A, ids.builder, 4);
+                let partner = spawn(w, A, UnitKind::Builder, 4);
                 w.link_escort(unit, partner);
-                spawn(w, A, ids.builder, 15);
+                spawn(w, A, UnitKind::Builder, 15);
             }
             if case == 4 {
-                spawn(w, B, ids.builder, 15);
+                spawn(w, B, UnitKind::Builder, 15);
             }
             unit
         });
@@ -117,29 +115,28 @@ fn airlift_blocks_non_airports_pillaged_airports_and_occupied_formation_slots() 
 
 #[test]
 fn paradrop_rechecks_full_movement_control_visibility_and_friendly_range() {
-    let ids = stock_rules().1;
     for case in 0..6 {
         let (mut sim, (unit, partner)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 21);
             let unit = spawn(w, A, spec_ops(), 3);
-            let partner = spawn(w, A, ids.builder, 3);
+            let partner = spawn(w, A, UnitKind::Builder, 3);
             w.link_escort(unit, partner);
             if case != 1 {
-                spawn(w, A, ids.warrior, 12);
+                spawn(w, A, UnitKind::Warrior, 12);
             }
             if case == 2 {
                 w.edit_unit(unit, |u| u.movement = MovementPoints::from_whole(2));
             }
             if case == 3 {
                 w.set_war(A, B, true);
-                spawn(w, B, ids.warrior, 4);
+                spawn(w, B, UnitKind::Warrior, 4);
             }
             if case == 4 {
                 w.set_terrain(plot(10), Terrain::Coast, false);
             }
             if case == 5 {
-                spawn(w, A, ids.archer, 10);
+                spawn(w, A, UnitKind::Archer, 10);
             }
             (unit, partner)
         });
@@ -165,16 +162,15 @@ fn paradrop_rechecks_full_movement_control_visibility_and_friendly_range() {
 
 #[test]
 fn neutral_airstrip_extends_drop_to_twelve_only_for_its_owner_while_operational() {
-    let ids = stock_rules().1;
     for (owner, pillaged, ok) in [(A, false, true), (A, true, false), (B, false, false)] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 22);
-            w.set_improvement_by(plot(5), ids.airstrip, Some(owner));
+            w.set_improvement_by(plot(5), ImprovementKind::Airstrip, Some(owner));
             if pillaged {
                 w.set_improvement_pillaged(plot(5), true);
             }
-            spawn(w, A, ids.warrior, 17);
+            spawn(w, A, UnitKind::Warrior, 17);
             spawn(w, A, spec_ops(), 6)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -185,7 +181,6 @@ fn neutral_airstrip_extends_drop_to_twelve_only_for_its_owner_while_operational(
 
 #[test]
 fn bypass_hits_support_not_the_escort_without_a_damage_draw_and_ends_movement() {
-    let ids = stock_rules().1;
     for hp in [100, 40] {
         let (mut sim, (attacker, guard, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -193,8 +188,8 @@ fn bypass_hits_support_not_the_escort_without_a_damage_draw_and_ends_movement() 
             w.set_war(A, B, true);
             let attacker = spawn(w, A, spec_ops(), 6);
             w.edit_unit(attacker, |u| u.attacks_remaining = 2);
-            let guard = spawn(w, B, ids.warrior, 8);
-            let ram = spawn(w, B, ids.battering_ram, 8);
+            let guard = spawn(w, B, UnitKind::Warrior, 8);
+            let ram = spawn(w, B, UnitKind::BatteringRam, 8);
             w.edit_unit(ram, |u| u.hp = hp);
             w.link_escort(guard, ram);
             (attacker, guard, ram)
@@ -229,7 +224,6 @@ fn bypass_hits_support_not_the_escort_without_a_damage_draw_and_ends_movement() 
 
 #[test]
 fn no_priority_attack_on_regular_civilian_combat_unit_district_or_unseen_site() {
-    let ids = stock_rules().1;
     for case in 0..6 {
         let (sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -239,16 +233,20 @@ fn no_priority_attack_on_regular_civilian_combat_unit_district_or_unseen_site() 
                 w,
                 B,
                 match case {
-                    0 => ids.builder,
-                    1 => ids.warrior,
-                    _ => ids.battering_ram,
+                    0 => UnitKind::Builder,
+                    1 => UnitKind::Warrior,
+                    _ => UnitKind::BatteringRam,
                 },
                 8,
             );
             let id = spawn(
                 w,
                 A,
-                if case == 3 { ids.archer } else { spec_ops() },
+                if case == 3 {
+                    UnitKind::Archer
+                } else {
+                    spec_ops()
+                },
                 if case == 4 { 4 } else { 6 },
             );
             if case == 5 {
@@ -276,18 +274,18 @@ fn no_priority_attack_on_regular_civilian_combat_unit_district_or_unseen_site() 
 
 #[test]
 fn aircraft_priority_command_uses_direct_weapon_instead_of_an_air_mission() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (kind, mode) in [
-        (ids.fighter, AttackMode::Ranged),
-        (ids.bomber, AttackMode::Bombard),
+        (UnitKind::Fighter, AttackMode::Ranged),
+        (UnitKind::Bomber, AttackMode::Bombard),
     ] {
         let (mut sim, (attacker, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 21);
             w.set_war(A, B, true);
             let plane = train(w, city, kind);
-            spawn(w, B, ids.warrior, 5);
-            let ram = spawn(w, B, ids.battering_ram, 5);
+            spawn(w, B, UnitKind::Warrior, 5);
+            let ram = spawn(w, B, UnitKind::BatteringRam, 5);
             spawn(
                 w,
                 B,
@@ -316,16 +314,15 @@ fn aircraft_priority_command_uses_direct_weapon_instead_of_an_air_mission() {
 
 #[test]
 fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
-    let i = stock_rules().1;
     let (mut game, (guard, builder, recon)) = scenario(&[PlayerKind::Major; 2], |w| {
         airport(w, 3, false);
         airport(w, 14, false);
         found(w, B, 21);
-        let guard = spawn(w, A, i.warrior, 2);
-        let builder = spawn(w, A, i.builder, 2);
+        let guard = spawn(w, A, UnitKind::Warrior, 2);
+        let builder = spawn(w, A, UnitKind::Builder, 2);
         w.link_escort(guard, builder);
         let recon = spawn(w, A, spec_ops(), 3);
-        spawn(w, A, i.scout, 7);
+        spawn(w, A, UnitKind::Scout, 7);
         for id in [guard, builder, recon] {
             w.edit_unit(id, |u| {
                 u.hp = 55;

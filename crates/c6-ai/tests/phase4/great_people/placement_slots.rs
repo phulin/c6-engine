@@ -1,12 +1,12 @@
 use super::*;
+use c6_core::{DistrictKind, UnitKind};
 use c6_sim::state::ProductionOrder;
 
 fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityId {
-    let (_, i) = stock_rules();
     w.set_terrain(plot(x + 1), Terrain::Coast, false);
     let city = found(w, owner, x);
     if districts {
-        for (kind, site) in [(i.harbor, x + 1), (i.campus, x - 1)] {
+        for (kind, site) in [(DistrictKind::Harbor, x + 1), (DistrictKind::Campus, x - 1)] {
             economy::complete_item(
                 w,
                 city,
@@ -31,7 +31,6 @@ fn leaders(w: &mut WorldMut<'_>) {
 
 #[test]
 fn conquest_recycles_city_and_district_slots_before_patronage() {
-    let (_, i) = stock_rules();
     let (sim, (target, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         found(w, A, 5);
@@ -42,8 +41,8 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
         w.transfer_city(lost, B);
         w.edit_city(target, |c| c.hp = 1);
         w.set_war(A, B, true);
-        settle_great_people(i, w, A);
-        (target, spawn(w, A, i.warrior, 13))
+        settle_great_people(w, A);
+        (target, spawn(w, A, UnitKind::Warrior, 13))
     });
     let mut replay = restore(&sim, A);
     let mut live = sim;
@@ -80,7 +79,6 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
 
 #[test]
 fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
-    let (_, i) = stock_rules();
     let (sim, admiral) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         found(w, A, 5);
@@ -90,8 +88,8 @@ fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
         found(w, B, 21);
         w.transfer_city(lost, B);
         port(w, A, 18, false);
-        settle_great_people(i, w, A);
-        spawn(w, A, i.great_admiral, 8)
+        settle_great_people(w, A);
+        spawn(w, A, UnitKind::GreatAdmiral, 8)
     });
     let mut sim = restore(&sim, A);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -115,7 +113,6 @@ fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
 
 #[test]
 fn conquered_capital_relocates_and_retreats_to_first_tied_slot_even_if_occupied_by_a_builder() {
-    let i = stock_rules().1;
     let (sim, (attacker, person, first)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         found(w, A, 21);
@@ -126,10 +123,10 @@ fn conquered_capital_relocates_and_retreats_to_first_tied_slot_even_if_occupied_
         let first = found(w, B, 15);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        spawn(w, B, i.builder, 15);
+        spawn(w, B, UnitKind::Builder, 15);
         (
-            spawn(w, A, i.warrior, 8),
-            spawn(w, B, i.great_general, 9),
+            spawn(w, A, UnitKind::Warrior, 8),
+            spawn(w, B, UnitKind::GreatGeneral, 9),
             first,
         )
     });
@@ -141,7 +138,7 @@ fn conquered_capital_relocates_and_retreats_to_first_tied_slot_even_if_occupied_
 
 #[test]
 fn activation_and_income_keep_reused_city_order_after_reload() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, (home, first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         let home = found(w, A, 5);
@@ -153,7 +150,7 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
         for city in [second, first] {
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
-                    item: ProductionItem::Unit(i.warrior),
+                    item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 4000,
                     progress: 3999,
                     fraction: 0,
@@ -164,7 +161,7 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
     });
     let mut sim = restore(&sim, B);
     let mut order = vec![];
-    economy::treasury::research_with_cities(r, i, sim.state(), A, |city, _, _| order.push(city));
+    economy::treasury::research_with_cities(r, sim.state(), A, |city, _, _| order.push(city));
     assert_eq!(order, [home, first, second]);
     finish_recovery_round(&mut sim);
     let s = sim.state();
@@ -184,7 +181,6 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
 fn transferred_traders_return_in_recycled_unit_order_to_the_first_tied_city() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     use c6_sim::state::diplomacy::{Payment, Terms};
-    let i = stock_rules().1;
     let (mut sim, (gift, first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         w.set_met(A, B);
@@ -195,10 +191,10 @@ fn transferred_traders_return_in_recycled_unit_order_to_the_first_tied_city() {
         let gift = found(w, A, 10);
         w.transfer_city(lost, B);
         found(w, A, 14);
-        let removed = spawn(w, A, i.warrior, 1);
-        let second = spawn(w, A, i.trader, 10);
+        let removed = spawn(w, A, UnitKind::Warrior, 1);
+        let second = spawn(w, A, UnitKind::Trader, 10);
         w.remove_unit(removed);
-        let first = spawn(w, A, i.trader, 10);
+        let first = spawn(w, A, UnitKind::Trader, 10);
         (gift, first, second)
     });
     sim.execute(

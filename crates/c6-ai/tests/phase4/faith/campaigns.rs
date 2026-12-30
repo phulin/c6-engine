@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::{Alliance, Channel, TargetKind};
 use c6_sim::state::{
     Religion,
@@ -10,7 +11,6 @@ use c6_sim::{
 };
 
 fn found_at(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
-    let i = stock_rules().1;
     w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder,
@@ -21,9 +21,9 @@ fn found_at(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> Relig
             "cross_cultural_dialogue"
         }),
         follower_belief: if founder == A {
-            i.belief_work_ethic
+            BeliefId::WorkEthic
         } else {
-            i.belief_choral_music
+            BeliefId::ChoralMusic
         },
         enhancer: None,
         worship: None,
@@ -39,7 +39,7 @@ fn check_counts(s: &GameState) {
             .map(|(_, c)| i32::from(c.followers(faith)))
             .sum::<i32>();
         let income = sum_yields(
-            stock_rules().0,
+            stock_rules(),
             s,
             TargetKind::Player,
             Channel::YieldFlat,
@@ -59,7 +59,6 @@ fn check_counts(s: &GameState) {
 #[test]
 fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let (sim, _, frontier, china) = start();
-    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -71,11 +70,11 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     for actor in [A, B] {
         w.player_mut(actor).unwrap().set_trade_capacity(1);
     }
-    let out = spawn_at(&mut w, A, i.trader, PlotId::new(498));
-    let back = spawn_at(&mut w, B, i.trader, PlotId::new(494));
-    let unit = spawn_at(&mut w, A, i.missionary, PlotId::new(495));
+    let out = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
+    let back = spawn_at(&mut w, B, UnitKind::Trader, PlotId::new(494));
+    let unit = spawn_at(&mut w, A, UnitKind::Missionary, PlotId::new(495));
     w.edit_unit(unit, |u| u.religion = Some(roman));
-    let other = spawn_at(&mut w, B, i.missionary, PlotId::new(496));
+    let other = spawn_at(&mut w, B, UnitKind::Missionary, PlotId::new(496));
     w.edit_unit(other, |u| u.religion = Some(qin));
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -176,7 +175,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
 #[test]
 fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
     let (sim, rome, frontier, china) = start();
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -214,7 +213,7 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
 #[test]
 fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     let (sim, _, frontier, china) = start();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -240,7 +239,7 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     );
     let mut s = reload(&Simulator::from_snapshot(s)).snapshot();
     let mut w = s.world_mut(&mut context);
-    let settler = spawn_at(&mut w, A, i.settler, lost.plot);
+    let settler = spawn_at(&mut w, A, UnitKind::Settler, lost.plot);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(

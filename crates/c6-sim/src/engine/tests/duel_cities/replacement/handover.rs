@@ -4,6 +4,7 @@ use super::*;
 use crate::state::MomentKey;
 use crate::{BuilderAction, diplomacy::loyalty::Rebellion, lifecycle::ownership};
 use c6_core::{ImprovementKind, ResourceKind};
+use c6_core::{TechKind, UnitKind};
 use c6_rules::Feature;
 
 fn clear(w: &mut WorldMut<'_>, plot: PlotId) {
@@ -24,13 +25,14 @@ fn worker(builder: UnitId, action: BuilderAction) -> Command {
 }
 
 fn iron(s: &GameState, actor: PlayerId) -> i32 {
-    let (r, i) = stock_rules();
-    economy::stockpile::accumulation(r, s, s.players().get(actor).unwrap())[i.iron.index()]
+    let r = stock_rules();
+    economy::stockpile::accumulation(r, s, s.players().get(actor).unwrap())
+        [ResourceKind::Iron.index()]
 }
 
 #[test]
 fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, mut ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -40,10 +42,17 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
         .find(|d| d.build_in_line)
         .unwrap()
         .kind;
-    for t in [i.masonry, i.castles, i.flight, i.bronze_working] {
+    for t in [
+        TechKind::Masonry,
+        TechKind::Castles,
+        TechKind::Flight,
+        TechKind::BronzeWorking,
+    ] {
         w.player_mut(CHINA).unwrap().insert_tech(t);
     }
-    w.player_mut(ROME).unwrap().insert_tech(i.bronze_working);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::BronzeWorking);
     for &p in &ring {
         clear(&mut w, p);
     }
@@ -54,7 +63,7 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     ring.swap(1, adjacent);
     let [one, two] = [ring[0], ring[1]];
     assert!(w.state().board().geometry().is_adjacent(one, two));
-    let builders = [one, two].map(|p| spawn_unit(&mut w, CHINA, i.builder, p, None));
+    let builders = [one, two].map(|p| spawn_unit(&mut w, CHINA, UnitKind::Builder, p, None));
     let mut sim = ready(s);
     let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     let initial = tourism(sim.state());
@@ -82,9 +91,9 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     let ore = *ring[2..5].iter().min().unwrap();
     for &p in &ring[2..5] {
         w.set_terrain(p, Terrain::Plains, true);
-        w.set_improvement(p, i.mine);
+        w.set_improvement(p, ImprovementKind::Mine);
     }
-    w.set_resource(ore, i.iron);
+    w.set_resource(ore, ResourceKind::Iron);
     w.set_improvement_pillaged(ore, true);
     w.set_war(ROME, CHINA, true);
     let mut sim = assault(s, city, ring[5], ROME);
@@ -96,10 +105,17 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     assert_eq!(combat::terrain_defense_bonus(r, s, one), 0);
     assert_eq!(tourism(s), 0);
     let rome = s.players().get(ROME).unwrap();
-    for tech in [i.wheel, i.iron_working, i.apprenticeship] {
+    for tech in [
+        TechKind::Wheel,
+        TechKind::IronWorking,
+        TechKind::Apprenticeship,
+    ] {
         assert!(rome.tech_boosts.contains(tech.index()), "{tech:?}");
     }
-    assert!(rome.civic_boosts.contains(i.c_craftsmanship.index()));
+    assert!(
+        rome.civic_boosts
+            .contains(c6_core::CivicKind::Craftsmanship.index())
+    );
     assert_eq!(s.board().improvement_owner(ore), Some(ROME));
     assert!(s.board().is_improvement_pillaged(ore));
     assert_eq!(iron(s, ROME), 0);
@@ -112,10 +128,13 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    let builder = spawn_unit(&mut w, ROME, i.builder, ore, None);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, ore, None);
     let mut sim = ready(s);
     replay(&mut sim, worker(builder, BuilderAction::RepairImprovement));
-    assert_eq!(iron(sim.state(), ROME), r.resource(i.iron).extraction);
+    assert_eq!(
+        iron(sim.state(), ROME),
+        r.resource(ResourceKind::Iron).extraction
+    );
     assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -131,14 +150,16 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     w.remove_unit(garrison);
     let sim = assault(s, city, ring[5], CHINA);
     assert_eq!(iron(sim.state(), ROME), 0);
-    assert_eq!(iron(sim.state(), CHINA), r.resource(i.iron).extraction);
+    assert_eq!(
+        iron(sim.state(), CHINA),
+        r.resource(ResourceKind::Iron).extraction
+    );
     assert_eq!(sim.state().board().improvement_owner(ore), Some(CHINA));
     assert_eq!(sim.state().board().improvement(one), None);
 }
 
 #[test]
 fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links() {
-    let (_, i) = stock_rules();
     let (mut s, city, mut ring) = settlement();
     ring.sort_unstable();
     let mut context = crate::SimRuntime::setup();
@@ -148,14 +169,14 @@ fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links(
     }
     for &p in &ring[3..] {
         w.set_terrain(p, Terrain::Plains, true);
-        w.set_improvement(p, i.mine);
+        w.set_improvement(p, ImprovementKind::Mine);
     }
     w.set_improvement_pillaged(ring[5], true);
     let low = ring[0];
     let high = ring[1];
     for p in [low, high] {
         w.set_terrain(p, Terrain::Mountain, false);
-        w.set_improvement(p, i.mountain_tunnel);
+        w.set_improvement(p, ImprovementKind::MountainTunnel);
     }
     ownership::transfer(&mut w, city, ROME, 100);
     let s = w.state();
@@ -164,7 +185,7 @@ fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links(
             .get(ROME)
             .unwrap()
             .tech_boosts
-            .contains(i.apprenticeship.index())
+            .contains(TechKind::Apprenticeship.index())
     );
     assert!(!s.history().contains(&(ROME, MomentKey::MountainTunnel)));
     assert_eq!(
@@ -195,7 +216,7 @@ fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links(
 
 #[test]
 fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -234,7 +255,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
     w.remove_unit(legion);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    let guard = spawn_unit(&mut w, CHINA, i.warrior, plot, None);
+    let guard = spawn_unit(&mut w, CHINA, UnitKind::Warrior, plot, None);
     let mut sim = ready(s);
     for _ in 0..sim.state().players().len() {
         assert_eq!(sim.state().board().improvement_owner(plot), Some(ROME));
@@ -267,7 +288,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
     let mut w = s.world_mut(&mut context);
     w.remove_unit(guard);
     w.set_active_player(CHINA);
-    let builder = spawn_unit(&mut w, CHINA, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, CHINA, UnitKind::Builder, plot, None);
     let mut sim = ready(s);
     replay(&mut sim, worker(builder, BuilderAction::RemoveImprovement));
     assert_eq!(sim.state().board().improvement_owner(plot), None);
@@ -276,7 +297,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
 
 #[test]
 fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer_it() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(3);
     let city = capital(&s, minor);
@@ -289,20 +310,25 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for player in [minor, ROME, CHINA] {
-        w.player_mut(player).unwrap().insert_tech(i.bronze_working);
+        w.player_mut(player)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
         if player != minor {
             w.set_met(player, minor);
         }
     }
     w.add_envoys(ROME, minor, 3);
-    w.player_mut(ROME).unwrap().insert_tech(i.mining);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
     clear(&mut w, p);
     w.set_terrain(p, Terrain::Plains, true);
-    w.set_resource(p, i.iron);
-    let builder = spawn_unit(&mut w, ROME, i.builder, p, None);
+    w.set_resource(p, ResourceKind::Iron);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, p, None);
     let mut sim = ready(s);
-    replay(&mut sim, build(builder, i.mine));
-    assert_eq!(iron(sim.state(), minor), r.resource(i.iron).extraction);
+    replay(&mut sim, build(builder, ImprovementKind::Mine));
+    assert_eq!(
+        iron(sim.state(), minor),
+        r.resource(ResourceKind::Iron).extraction
+    );
     assert_eq!(sim.state().board().improvement_owner(p), Some(ROME));
     assert!(sim.state().board().outside_improvements().contains(&p));
     let mut s = sim.snapshot();
@@ -311,7 +337,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     w.add_envoys(CHINA, minor, 5);
     assert_eq!(w.state().suzerain(minor), Some(CHINA));
     w.remove_unit(builder);
-    let former = spawn_unit(&mut w, ROME, i.builder, p, None);
+    let former = spawn_unit(&mut w, ROME, UnitKind::Builder, p, None);
     assert!(
         economy::actions::prepare_builder_action(
             r,
@@ -334,14 +360,17 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     );
     w.remove_unit(former);
     w.set_active_player(CHINA);
-    let worker_id = spawn_unit(&mut w, CHINA, i.builder, p, None);
+    let worker_id = spawn_unit(&mut w, CHINA, UnitKind::Builder, p, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
         worker(worker_id, BuilderAction::RepairImprovement),
     );
     assert_eq!(sim.state().board().improvement_owner(p), Some(ROME));
-    assert_eq!(iron(sim.state(), minor), r.resource(i.iron).extraction);
+    assert_eq!(
+        iron(sim.state(), minor),
+        r.resource(ResourceKind::Iron).extraction
+    );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.remove_unit(worker_id);
@@ -356,7 +385,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
 #[test]
 fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     use crate::state::congress::{Resolution, Target};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -382,10 +411,12 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
         clear(&mut w, p);
     }
     w.set_improvement(segment, wall);
-    w.set_resource(ore, i.iron);
-    w.set_improvement(ore, i.mine);
+    w.set_resource(ore, ResourceKind::Iron);
+    w.set_improvement(ore, ImprovementKind::Mine);
     w.set_improvement_pillaged(ore, true);
-    w.player_mut(ROME).unwrap().insert_tech(i.bronze_working);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::BronzeWorking);
     w.edit_congress(|c| {
         c.resolutions.push(Resolution {
             target: Target::Borders(ROME),
@@ -396,7 +427,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: site,
         },
     );
@@ -410,7 +441,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
             .get(ROME)
             .unwrap()
             .tech_boosts
-            .contains(i.iron_working.index())
+            .contains(TechKind::IronWorking.index())
     );
     // An ordinary same-player transfer never reconstructs the mine.
     w.transfer_territory(rome, ore);
@@ -420,7 +451,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
 #[test]
 fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment() {
     use crate::state::intelligence::{Contact, Gossip};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(3);
     let city = capital(&s, minor);
@@ -490,7 +521,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
 
 #[test]
 fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repair() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, ring) = settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -500,10 +531,12 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
         w.set_terrain(p, Terrain::Desert, false);
     }
     for owner in [ROME, CHINA] {
-        w.player_mut(owner).unwrap().insert_tech(i.masonry);
-        w.player_mut(owner).unwrap().insert_tech(i.bronze_working);
+        w.player_mut(owner).unwrap().insert_tech(TechKind::Masonry);
+        w.player_mut(owner)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
     }
-    let kind = i.pyramids;
+    let kind = c6_core::WonderKind::Pyramids;
     w.complete_wonder(kind, city, a);
     economy::wonders::set_damage(&mut w, a, true);
     let mut sim = ready(s);
@@ -520,14 +553,17 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     let mut w = s.world_mut(&mut context);
     economy::credit_production(&mut w, city, 410);
     for p in [a, b] {
-        w.set_resource(p, i.iron);
+        w.set_resource(p, ResourceKind::Iron);
         w.set_fallout(p, 4);
     }
     w.set_war(ROME, CHINA, true);
     let mut sim = assault(s, city, ring[5], ROME);
     assert_eq!(sim.state().fallout(a), 0);
     assert_eq!(sim.state().fallout(b), 4);
-    assert_eq!(iron(sim.state(), ROME), r.resource(i.iron).extraction);
+    assert_eq!(
+        iron(sim.state(), ROME),
+        r.resource(ResourceKind::Iron).extraction
+    );
     assert!(sim.state().board().wonder_site(b).is_none());
     let mut razed = ready(sim.snapshot());
     replay(&mut razed, decide(city, CaptureDisposition::Raze));
@@ -561,7 +597,10 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     let front = sim.state().cities().get(city).unwrap().queue[0];
     assert_eq!((front.cost, front.progress), (5500, 0));
     assert_eq!(iron(sim.state(), ROME), 0);
-    assert_eq!(iron(sim.state(), CHINA), r.resource(i.iron).extraction);
+    assert_eq!(
+        iron(sim.state(), CHINA),
+        r.resource(ResourceKind::Iron).extraction
+    );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(

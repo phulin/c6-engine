@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ResourceKind, UnitKind};
 // Use the submitted sites to test event order. Acquiring the Oil tile
 // before Young activates makes the discovery visible in the event stream.
 #[test]
@@ -23,7 +24,7 @@ fn gotm_218_opening_person_actions() {
             "GREATPERSON_CHING_SHIH_ACTIVE_PLUNDER_BONUS"
         ])
     );
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -32,15 +33,14 @@ fn gotm_218_opening_person_actions() {
     w.set_active_player(a);
     w.set_turn(147);
     let capital =
-        crate::lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, p(3733), String::new());
-    let host =
-        crate::lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, p(2880), String::new());
+        crate::lifecycle::apply_found_city(&mut w, a, UnitId::NONE, p(3733), String::new());
+    let host = crate::lifecycle::apply_found_city(&mut w, a, UnitId::NONE, p(2880), String::new());
     assert_eq!(pair["end"]["plots"][2877]["r"], "RESOURCE_OIL");
     assert_eq!(
         pair["end"]["plots"][2877]["oc"],
         pair["end"]["plots"][2880]["oc"]
     );
-    w.set_resource(p(2877), i.oil);
+    w.set_resource(p(2877), ResourceKind::Oil);
     w.claim_plot_for_city(host, p(2877));
     w.update_player_sight(a, |s, _, _| {
         s.discovered.insert(2877);
@@ -49,11 +49,11 @@ fn gotm_218_opening_person_actions() {
         &mut w,
         capital,
         ProductionItem::District {
-            kind: i.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: p(3649),
         },
     );
-    let ship = world::spawn_unit(&mut w, a, i.caravel, p(2880), None);
+    let ship = world::spawn_unit(&mut w, a, UnitKind::Caravel, p(2880), None);
     let bonus = |s: &GameState, id| {
         crate::modifiers::unit_bonus(
             r,
@@ -83,7 +83,6 @@ fn gotm_218_opening_person_actions() {
         });
         let rt = SimRuntime::rebuild(w.state());
         let plan = progression::great_people::actions::prepare(
-            i,
             crate::World::from_parts(r, w.state(), &rt),
             a,
             unit,
@@ -93,7 +92,7 @@ fn gotm_218_opening_person_actions() {
         let mut events = Vec::new();
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         events.clear();
-        plan.apply(i, &mut w, a, &mut events);
+        plan.apply(&mut w, a, &mut events);
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
@@ -117,11 +116,11 @@ fn gotm_218_opening_person_actions() {
                 Some(&GameEvent::ResourceDiscovered {
                     player: a,
                     plot: p(2877),
-                    resource: i.oil
+                    resource: ResourceKind::Oil
                 })
             );
-            assert!(player.sees_resource(r.resource(i.oil)));
-            assert!(!player.has_tech(r.resource(i.oil).reveal_tech.unwrap()));
+            assert!(player.sees_resource(r.resource(ResourceKind::Oil)));
+            assert!(!player.has_tech(r.resource(ResourceKind::Oil).reveal_tech.unwrap()));
         } else {
             assert_eq!(
                 d.action().unwrap().effects,
@@ -129,7 +128,7 @@ fn gotm_218_opening_person_actions() {
             );
             assert_eq!(player.gold_precise() - before, 500 * 6400);
             assert_eq!(bonus(w.state(), ship), 60);
-            let admiral = world::spawn_unit(&mut w, a, i.great_admiral, p(2796), None);
+            let admiral = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(2796), None);
             assert_eq!(bonus(w.state(), admiral), 0);
         }
     }
@@ -169,7 +168,7 @@ fn gotm_218_opening_admiral_retirements() {
         &[Retire(IroncladCoal), Spawn(Ironclad, true)]
     );
 
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -178,7 +177,7 @@ fn gotm_218_opening_admiral_retirements() {
     w.set_turn(147);
     w.set_active_player(a);
     let (person, d) = admiral("gaius_duilius");
-    let unit = world::spawn_unit(&mut w, a, i.great_admiral, p(2045), None);
+    let unit = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(2045), None);
     w.edit_unit(unit, |u| u.charges = d.action_charges);
     w.edit_great_people(|g| {
         g.past.push(Past {
@@ -196,13 +195,12 @@ fn gotm_218_opening_admiral_retirements() {
         .kind;
     let fleet = world::spawn_unit(&mut w, a, jong, p(2045), None);
     w.edit_unit(fleet, |u| u.formation = Corps);
-    let archer = world::spawn_unit(&mut w, a, i.archer, p(2629), None);
+    let archer = world::spawn_unit(&mut w, a, UnitKind::Archer, p(2629), None);
     w.edit_unit(archer, |u| u.embarked = true);
     let other = world::spawn_unit(&mut w, a, jong, p(2629), None);
     w.edit_unit(other, |u| u.formation = Corps);
     let plan = |s: &GameState| {
         progression::great_people::actions::prepare(
-            i,
             crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
             a,
             unit,
@@ -217,9 +215,7 @@ fn gotm_218_opening_admiral_retirements() {
     assert!(plan(w.state()).is_none());
     w.move_unit(other, p(2629));
     let before = w.state().players().get(a).unwrap().ages.era_score;
-    plan(w.state())
-        .unwrap()
-        .apply(i, &mut w, a, &mut Vec::new());
+    plan(w.state()).unwrap().apply(&mut w, a, &mut Vec::new());
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().units().get(other).unwrap().formation, Corps);
     assert_eq!(w.state().units().get(archer).unwrap().formation, Single);

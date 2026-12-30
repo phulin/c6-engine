@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{Direction, MovementPoints as Mp, RouteTier};
+use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
@@ -17,7 +18,6 @@ fn replay(sim: &mut Simulator, order: MovementOrder) {
 
 #[test]
 fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
-    let i = stock_rules().1;
     let (mut sim, [first, worker, second, charge]) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 4);
         found(w, B, 18);
@@ -25,10 +25,10 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         for x in [4, 5] {
             w.set_route(plot(x), RouteTier::Railroad);
         }
-        let first = spawn(w, A, i.warrior, 4);
-        let second = spawn(w, A, i.warrior, 5);
-        let worker = spawn(w, A, i.builder, 4);
-        let charge = spawn(w, A, i.builder, 5);
+        let first = spawn(w, A, UnitKind::Warrior, 4);
+        let second = spawn(w, A, UnitKind::Warrior, 5);
+        let worker = spawn(w, A, UnitKind::Builder, 4);
+        let charge = spawn(w, A, UnitKind::Builder, 5);
         for (unit, partner) in [(first, worker), (second, charge)] {
             w.link_escort(unit, partner);
             w.edit_unit(partner, |u| {
@@ -72,27 +72,26 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
 
 #[test]
 fn rail_tunnel_transit_wakes_the_stack_and_clears_the_escort_order() {
-    let i = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 18);
         for x in 5..=7 {
             w.set_terrain(plot(x), Terrain::Mountain, false);
-            w.set_improvement(plot(x), i.mountain_tunnel);
+            w.set_improvement(plot(x), c6_core::ImprovementKind::MountainTunnel);
         }
         for x in [4, 8, 9] {
             w.set_route(plot(x), RouteTier::Railroad);
         }
-        let guard = spawn(w, A, i.warrior, 4);
-        let charge = spawn(w, A, i.builder, 4);
+        let guard = spawn(w, A, UnitKind::Warrior, 4);
+        let charge = spawn(w, A, UnitKind::Builder, 4);
         w.link_escort(guard, charge);
-        spawn(w, A, i.builder, 8);
+        spawn(w, A, UnitKind::Builder, 8);
         for x in 4..=9 {
             let p = plot(x);
             w.remember_plot(
                 A,
                 p,
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), A, p),
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), A, p),
             );
         }
         (guard, charge)
@@ -121,7 +120,6 @@ fn rail_tunnel_transit_wakes_the_stack_and_clears_the_escort_order() {
 
 #[test]
 fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() {
-    let i = stock_rules().1;
     for (city, tier, cost) in [
         (false, RouteTier::Ancient, 5),
         (true, RouteTier::Ancient, 1),
@@ -136,7 +134,7 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
             for x in [4, 5] {
                 w.set_route(plot(x), tier);
             }
-            spawn(w, A, i.horseman, 4)
+            spawn(w, A, UnitKind::Horseman, 4)
         });
         let plan = c6_sim::movement::prepare_step(sim.world(), A, unit, plot(5)).unwrap();
         assert_eq!(plan.cost, Mp::from_whole(cost));
@@ -158,14 +156,13 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
 
 #[test]
 fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
-    let (_, i) = stock_rules();
     for landing in [true, false] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
             w.set_terrain(plot(5), Terrain::Coast, false);
-            for (x, kind) in [(4, i.campus), (5, i.harbor)] {
+            for (x, kind) in [(4, DistrictKind::Campus), (5, DistrictKind::Harbor)] {
                 w.claim_plot_for_city(city, plot(x));
                 economy::complete_item(
                     w,
@@ -176,7 +173,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
                     },
                 );
             }
-            let unit = spawn(w, A, i.warrior, if landing { 5 } else { 4 });
+            let unit = spawn(w, A, UnitKind::Warrior, if landing { 5 } else { 4 });
             w.edit_unit(unit, |u| u.embarked = landing);
             unit
         });
@@ -197,13 +194,12 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
 
 #[test]
 fn city_landing_caps_the_warrior_before_both_live_steps() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
         found(w, B, 18);
-        w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         w.set_terrain(plot(4), Terrain::Coast, false);
-        let unit = spawn(w, A, i.warrior, 4);
+        let unit = spawn(w, A, UnitKind::Warrior, 4);
         w.edit_unit(unit, |u| {
             u.embarked = true;
             u.movement = Mp::from_whole(4);

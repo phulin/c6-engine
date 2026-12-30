@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Channel, Era, GameSpeed, MilitaryFormation, TargetKind, UnitClass};
 use c6_sim::modifiers::{self, EvalContext};
 use c6_sim::state::ProductionItem::{self, Unit as Train};
@@ -8,7 +9,7 @@ fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
     ctx.unit.target = item.unit();
     ctx.city.production = Some(item);
     modifiers::sum_i32(
-        stock_rules().0,
+        stock_rules(),
         w.state(),
         TargetKind::City,
         Channel::UnitProductionPercent,
@@ -18,7 +19,6 @@ fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
 
 fn equip(w: &mut WorldMut<'_>, key: &str) {
     let kind = stock_rules()
-        .0
         .policies
         .iter()
         .find(|p| p.key == key)
@@ -36,7 +36,7 @@ fn training_policy_rows_cover_only_the_stock_class_and_era_pairs() {
     let infantry = &[Melee, AntiCavalry, Ranged][..];
     let cavalry = &[LightCavalry, HeavyCavalry][..];
     let fleet = &[NavalMelee, NavalRaider, NavalRanged][..];
-    let r = stock_rules().0;
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         for (card, classes, eras, amount) in [
@@ -85,7 +85,7 @@ fn training_policy_rows_cover_only_the_stock_class_and_era_pairs() {
 
 #[test]
 fn direct_type_bonuses_do_not_follow_the_broad_combat_role() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let train = |key: &str| Train(r.units.iter().find(|d| d.key == key).unwrap().kind);
@@ -104,7 +104,7 @@ fn direct_type_bonuses_do_not_follow_the_broad_combat_role() {
                 w,
                 city,
                 ProductionItem::Formation {
-                    kind: i.warrior,
+                    kind: UnitKind::Warrior,
                     rank: MilitaryFormation::Corps
                 }
             ),
@@ -112,10 +112,10 @@ fn direct_type_bonuses_do_not_follow_the_broad_combat_role() {
         );
         equip(w, "future_victory_domination");
         assert_eq!(bonus(w, city, train("giant_death_robot")), 50);
-        assert_eq!(bonus(w, city, Train(i.warrior)), 0);
+        assert_eq!(bonus(w, city, Train(UnitKind::Warrior)), 0);
         equip(w, "machiavellianism");
-        assert_eq!(bonus(w, city, Train(i.spy)), 50);
-        assert_eq!(bonus(w, city, Train(i.builder)), 0);
+        assert_eq!(bonus(w, city, Train(UnitKind::Spy)), 50);
+        assert_eq!(bonus(w, city, Train(UnitKind::Builder)), 0);
         equip(w, "international_waters");
         assert_eq!(bonus(w, city, carrier), 0);
         equip(w, "strategic_air_force");
@@ -136,7 +136,7 @@ fn direct_type_bonuses_do_not_follow_the_broad_combat_role() {
 
 #[test]
 fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let forge = r
         .beliefs
         .iter()
@@ -169,22 +169,22 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let city = found(&mut w, A, 4);
         for (card, n) in [("agoge", agoge), ("feudal_contract", contract)] {
             equip(&mut w, card);
-            assert_eq!(bonus(&w, city, Train(i.slinger)), n);
-            assert_eq!(bonus(&w, city, Train(i.archer)), 50);
+            assert_eq!(bonus(&w, city, Train(UnitKind::Slinger)), n);
+            assert_eq!(bonus(&w, city, Train(UnitKind::Archer)), 50);
         }
         let mut p = w.player_mut(A).unwrap();
         p.active_policies_mut().clear();
         p.set_pantheon(Some(forge));
         for (kind, n) in [
-            (i.slinger, 25),
-            (i.battering_ram, 25),
-            (i.builder, 0),
-            (i.military_engineer, 0),
+            (UnitKind::Slinger, 25),
+            (UnitKind::BatteringRam, 25),
+            (UnitKind::Builder, 0),
+            (UnitKind::MilitaryEngineer, 0),
         ] {
             assert_eq!(bonus(&w, city, Train(kind)), n);
         }

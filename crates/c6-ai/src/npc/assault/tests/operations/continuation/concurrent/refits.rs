@@ -1,5 +1,6 @@
 use super::*;
 use crate::npc::{Activation, production::EconomicActivation, tactics::Progress};
+use c6_core::{TechKind, UnitKind};
 
 fn open(npc: &mut NpcDriver, sim: &Simulator) {
     let actor = sim.state().active_player();
@@ -43,17 +44,17 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         let home = v.own_city(v.player().capital).unwrap().plot;
         let (unit, _) = v
             .owned_units()
-            .filter(|(_, u)| u.kind == peace.stock_ids().warrior)
+            .filter(|(_, u)| u.kind == UnitKind::Warrior)
             .max_by_key(|(_, u)| v.distance(u.plot, home))
             .unwrap();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(peace.stock_ids().archery);
+            p.insert_tech(TechKind::Archery);
             p.set_gold(0);
             drop(p);
             w.edit_unit(unit, |u| {
-                u.kind = peace.stock_ids().slinger;
+                u.kind = UnitKind::Slinger;
                 u.hp = 90;
                 u.movement = MovementPoints::from_whole(2);
             });
@@ -73,7 +74,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             w.set_turn(sim.state().turn() + 1);
             w.player_mut(actor)
                 .unwrap()
-                .insert_civic(sim.stock_ids().c_craftsmanship);
+                .insert_civic(c6_core::CivicKind::Craftsmanship);
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
@@ -119,19 +120,18 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
         open(&mut npc, &peace);
         let v = PlayerView::from_simulator(&peace, actor).unwrap();
         let home = v.own_city(v.player().capital).unwrap().plot;
-        let ids = peace.stock_ids();
         let mut pair = Vec::new();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(ids.archery);
-            p.insert_tech(ids.machinery);
+            p.insert_tech(TechKind::Archery);
+            p.insert_tech(TechKind::Machinery);
             p.set_gold(0);
             drop(p);
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
             }
-            for kind in [ids.slinger, ids.battering_ram] {
+            for kind in [UnitKind::Slinger, UnitKind::BatteringRam] {
                 let mut u = *v.owned_units().next().unwrap().1;
                 u.kind = kind;
                 u.hp = 100;
@@ -173,7 +173,7 @@ fn refit_loans_follow_the_free_pool_and_require_a_positive_whole_bid() {
         seat.controllers.refits.push(slot);
         let unit = v
             .units_in_slot_order()
-            .find(|(_, u)| u.kind == sim.stock_ids().warrior)
+            .find(|(_, u)| u.kind == UnitKind::Warrior)
             .unwrap()
             .0;
         seat.controllers.refitting.push((slot, unit));
@@ -214,7 +214,7 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 2);
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(peace.stock_ids().archery);
+            p.insert_tech(TechKind::Archery);
             p.set_gold(50000);
             drop(p);
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
@@ -222,7 +222,7 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             }
             let mut u = *v.owned_units().next().unwrap().1;
             u.plot = home;
-            u.kind = peace.stock_ids().slinger;
+            u.kind = UnitKind::Slinger;
             u.movement = MovementPoints::from_whole(2);
             old = w.spawn_unit(u);
             c6_sim::visibility::refresh_all(w);
@@ -243,7 +243,7 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.owner == actor && u.plot == home && u.kind == sim.stock_ids().archer)
+            .find(|(_, u)| u.owner == actor && u.plot == home && u.kind == UnitKind::Archer)
             .unwrap()
             .0;
         let mut copy = resume(&npc);

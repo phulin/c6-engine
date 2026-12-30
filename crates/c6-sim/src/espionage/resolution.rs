@@ -1,7 +1,7 @@
 //! Weighted mission results and counterspy interventions.
 use super::{
     Channel, CompiledRules, Effect, GameState, Mission, Outcome, Player, PlayerId, Spy, Station,
-    StockIds, WorldMut, bonus, effects, offer_promotion,
+    WorldMut, bonus, effects, offer_promotion,
 };
 
 fn home_bonus(rules: &CompiledRules, player: &Player, offensive: bool) -> i32 {
@@ -32,7 +32,6 @@ pub(super) fn roll(world: &mut WorldMut<'_>) -> i32 {
 }
 
 pub(super) fn result(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     spy: Spy,
@@ -100,7 +99,7 @@ pub(super) fn result(
             );
             at.assignment = None;
         }
-        offer_promotion(world, s.owner, ids, &mut guard);
+        offer_promotion(world, s.owner, &mut guard);
         world.edit_spies(s.owner, |agents| agents[index] = Some(guard));
     }
     outcome

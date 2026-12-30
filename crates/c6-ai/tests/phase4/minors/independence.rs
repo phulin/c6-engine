@@ -1,6 +1,7 @@
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{HeuristicPolicy, MatchRunner, NpcDriver, Policy};
+use c6_core::{BuildingKind, CivicKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::Leader;
 use c6_sim::{
     BuilderAction, MatchConfig,
@@ -16,7 +17,6 @@ fn restore(sim: &Simulator) -> Simulator {
 
 #[test]
 fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_walls() {
-    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[CityState, Major, Major], |w| {
         found(w, A, 21);
         let city = found(w, B, 10);
@@ -26,13 +26,13 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         w.edit_city(rival, |c| c.population = 18);
         w.set_met(B, C);
         let mut p = w.player_mut(B).unwrap();
-        p.set_current_tech(Some(ids.mining));
-        p.set_current_civic(Some(ids.c_code_of_laws));
-        p.insert_tech(ids.iron_working);
-        p.insert_tech(ids.masonry);
-        p.insert_tech(ids.castles);
-        assert_eq!(credit_science(w, B, 2500), Some(ids.mining));
-        assert_eq!(credit_culture(w, B, 2000), Some(ids.c_code_of_laws));
+        p.set_current_tech(Some(TechKind::Mining));
+        p.set_current_civic(Some(CivicKind::CodeOfLaws));
+        p.insert_tech(TechKind::IronWorking);
+        p.insert_tech(TechKind::Masonry);
+        p.insert_tech(TechKind::Castles);
+        assert_eq!(credit_science(w, B, 2500), Some(TechKind::Mining));
+        assert_eq!(credit_culture(w, B, 2000), Some(CivicKind::CodeOfLaws));
         w.set_world_era(c6_rules::Era::Classical);
         city
     });
@@ -43,35 +43,34 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
     let c = s.cities().get(city).unwrap();
     let p = s.players().get(c.owner).unwrap();
     assert_eq!(p.kind, FreeCities);
-    assert_eq!(p.tech_progress[ids.mining.index()], 2400);
-    assert_eq!(p.civic_progress[ids.c_code_of_laws.index()], 1900);
+    assert_eq!(p.tech_progress[TechKind::Mining.index()], 2400);
+    assert_eq!(p.civic_progress[CivicKind::CodeOfLaws.index()], 1900);
     assert_eq!(p.lifetime_culture, 1900);
     let f = c.identity.independent.as_ref().unwrap();
-    assert_eq!(f.recruits[0], Some(ids.swordsman));
+    assert_eq!(f.recruits[0], Some(UnitKind::Swordsman));
     assert_eq!(f.walls.len(), 2);
-    assert!(f.walls.contains(&ids.ancient_walls));
+    assert!(f.walls.contains(&BuildingKind::AncientWalls));
     assert!(
         f.roster
             .iter()
-            .all(|&id| s.units().get(id).unwrap().kind == ids.swordsman)
+            .all(|&id| s.units().get(id).unwrap().kind == UnitKind::Swordsman)
     );
 }
 
 #[test]
 fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new_farm() {
-    let ids = stock_rules().1;
     let (mut sim, (city, builder)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 2);
         found(w, B, 21);
         let city = found(w, C, 10);
-        let builder = spawn(w, C, ids.builder, 10);
+        let builder = spawn(w, C, UnitKind::Builder, 10);
         w.edit_city(city, |c| {
             c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![builder],
                 ..Default::default()
             }))
         });
-        w.set_improvement(plot(11), ids.farm);
+        w.set_improvement(plot(11), ImprovementKind::Farm);
         w.set_improvement_pillaged(plot(11), true);
         w.set_active_player(C);
         (city, builder)
@@ -118,7 +117,6 @@ fn policies() -> Vec<Box<dyn Policy>> {
 
 #[test]
 fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
-    let (_, ids) = stock_rules();
     let sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -147,10 +145,10 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
                     .all(|(_, c)| b.geometry().distance(c.plot, p) >= 4)
         })
         .unwrap();
-    let settler = spawn_at(&mut w, A, ids.settler, site);
-    let city = lifecycle::apply_found_city(ids, &mut w, A, settler, site, "Frontier".into());
+    let settler = spawn_at(&mut w, A, UnitKind::Settler, site);
+    let city = lifecycle::apply_found_city(&mut w, A, settler, site, "Frontier".into());
     w.set_met(A, B);
-    w.player_mut(A).unwrap().insert_tech(ids.iron_working);
+    w.player_mut(A).unwrap().insert_tech(TechKind::IronWorking);
     w.edit_city(city, |c| c.loyalty = 1);
     w.edit_city(cap, |c| c.population = 30);
     c6_sim::visibility::refresh_all(&mut w);
@@ -188,7 +186,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     );
     let f = c.identity.independent.as_ref().unwrap();
     assert_eq!(f.turns_since_unit, 0);
-    assert_eq!(f.recruits[0], Some(ids.swordsman));
+    assert_eq!(f.recruits[0], Some(UnitKind::Swordsman));
     assert!(c.identity.accumulated.iter().any(|&(p, n)| p == B && n > 0));
     let guards = f.roster.clone();
     let saved = bincode::serialize(&run.snapshot()).unwrap();
@@ -212,24 +210,26 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
 
 #[test]
 fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() {
-    let ids = stock_rules().1;
     let (mut sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
         let target = found(w, A, 3);
         found(w, B, 21);
         let home = found(w, C, 8);
         // Keep sight of the Free City without offering its marching
         // swordsmen a nearby capture before the city attack node.
-        spawn(w, A, ids.builder, 9);
+        spawn(w, A, UnitKind::Builder, 9);
         let force = c6_sim::state::entities::FreeCity {
-            roster: vec![spawn(w, C, ids.swordsman, 4), spawn(w, C, ids.swordsman, 5)],
-            walls: vec![ids.ancient_walls],
+            roster: vec![
+                spawn(w, C, UnitKind::Swordsman, 4),
+                spawn(w, C, UnitKind::Swordsman, 5),
+            ],
+            walls: vec![BuildingKind::AncientWalls],
             ..Default::default()
         };
         w.edit_city(home, |c| {
             c.identity.independent = Some(Box::new(force));
             c.identity.accumulated = vec![(A, 100), (B, 200)];
         });
-        w.player_mut(C).unwrap().insert_tech(ids.masonry);
+        w.player_mut(C).unwrap().insert_tech(TechKind::Masonry);
         w.record_aggressor(plot(8), A);
         w.set_active_player(C);
         (home, target)
@@ -257,7 +257,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
                 cmd,
                 Command::City(CityOrder::SetProduction {
                     city: home,
-                    item: c6_sim::state::ProductionItem::Building(ids.ancient_walls)
+                    item: c6_sim::state::ProductionItem::Building(BuildingKind::AncientWalls)
                 })
             ),
             1 => assert!(matches!(
@@ -280,7 +280,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         ) {
             mobilized = true;
         }
-        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_sim::state::ProductionItem::Building(k),..}) if k==ids.ancient_walls)
+        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_sim::state::ProductionItem::Building(k),..}) if k==BuildingKind::AncientWalls)
         {
             walls = true;
         }
@@ -301,7 +301,6 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
 
 #[test]
 fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
-    let ids = stock_rules().1;
     let (mut sim, (home, guard, other)) = scenario(&[CityState, FreeCities, Major, Major], |w| {
         let rival = PlayerId::new(3);
         found(w, A, 22);
@@ -312,8 +311,8 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
         found(w, rival, 14);
         w.set_met(B, C);
         w.set_met(B, rival);
-        let guard = spawn(w, B, ids.warrior, 10);
-        let other = spawn(w, B, ids.warrior, 18);
+        let guard = spawn(w, B, UnitKind::Warrior, 10);
+        let other = spawn(w, B, UnitKind::Warrior, 18);
         for (city, unit) in [(home, guard), (neighbor, other)] {
             w.edit_city(city, |c| {
                 c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
@@ -360,22 +359,21 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
 
 #[test]
 fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_response() {
-    let (_, ids) = stock_rules();
     for primary in [false, true] {
         let (sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
             found(w, B, 20);
             let home = found(w, C, 10);
             w.edit_city(home, |c| c.identity.independent = Some(Box::default()));
-            w.set_improvement(plot(9), ids.farm);
+            w.set_improvement(plot(9), ImprovementKind::Farm);
             if primary {
                 // A arrives last on layer zero despite having the lowest ID.
-                let unit = spawn(w, A, ids.warrior, 8);
-                spawn(w, B, ids.builder, 9);
+                let unit = spawn(w, A, UnitKind::Warrior, 8);
+                spawn(w, B, UnitKind::Builder, 9);
                 w.move_unit(unit, plot(9));
             }
-            spawn(w, B, ids.trader, 9);
-            spawn(w, B, ids.missionary, 9);
+            spawn(w, B, UnitKind::Trader, 9);
+            spawn(w, B, UnitKind::Missionary, 9);
             (home, target)
         });
         let mut saved = restore(&sim).snapshot();
@@ -425,12 +423,11 @@ fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_respon
 
 #[test]
 fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant() {
-    let ids = stock_rules().1;
     let (mut sim, (home, unit)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 2);
         found(w, B, 21);
         let home = found(w, C, 10);
-        let unit = spawn(w, C, ids.warrior, 10);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_city(home, |c| {
             c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![unit],
@@ -486,7 +483,6 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
 
 #[test]
 fn free_city_research_orders_survive_the_last_transfer_and_restore() {
-    let ids = stock_rules().1;
     for transfer in [false, true] {
         let (mut sim, home) = scenario(&[CityState, FreeCities, Major, Major], |w| {
             found(w, A, 21);
@@ -500,8 +496,8 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
             w.set_met(B, C);
             w.edit_city(home, |c| c.loyalty = 1);
             let mut p = w.player_mut(B).unwrap();
-            p.set_current_tech(Some(ids.mining));
-            p.set_civic_queue(&[ids.c_code_of_laws, ids.c_code_of_laws]);
+            p.set_current_tech(Some(TechKind::Mining));
+            p.set_civic_queue(&[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
             p.set_science_overflow(2500);
             p.set_culture_overflow(2000);
             Some(home)
@@ -515,7 +511,7 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         assert!(p.current_civic.is_none() && p.current_tech.is_none());
         if let Some(city) = home {
             assert_eq!(s.cities().get(city).unwrap().owner, C);
-            assert!(p.has_tech(ids.mining) && p.has_civic(ids.c_code_of_laws));
+            assert!(p.has_tech(TechKind::Mining) && p.has_civic(CivicKind::CodeOfLaws));
         }
         let banks = (p.science_overflow_precise(), p.culture_overflow_precise());
         let mut npc = NpcDriver::new();
@@ -556,7 +552,6 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
 #[test]
 fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_research() {
     use c6_sim::state::{ProductionItem::Building, entities::FreeCity};
-    let ids = stock_rules().1;
     let (mut sim, (old, new)) = scenario(&[Major, Major, FreeCities], |w| {
         found(w, A, 1);
         found(w, B, 22);
@@ -567,14 +562,16 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         // production resolution. Newly created Free Cities start
         // without a trained unit, which changes the competing unit bid.
         let mut player = w.player_mut(C).unwrap();
-        player.insert_tech(ids.castles);
+        player.insert_tech(TechKind::Castles);
         player.set_era(c6_rules::Era::Modern);
         player.set_highest_melee_strength(30);
         player.set_highest_ranged_strength(40);
         drop(player);
         w.edit_congress(|c| {
             c.resolutions.push(c6_sim::state::congress::Resolution {
-                target: c6_sim::state::congress::Target::District(ids.city_center),
+                target: c6_sim::state::congress::Target::District(
+                    c6_core::DistrictKind::CityCenter,
+                ),
                 support: true,
             })
         });
@@ -586,13 +583,13 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             for p in w.state().cities().get(id).unwrap().territory.clone() {
                 w.set_terrain(p, Terrain::Plains, true);
             }
-            w.add_city_building(id, ids.ancient_walls);
-            w.add_city_building(id, ids.granary);
+            w.add_city_building(id, BuildingKind::AncientWalls);
+            w.add_city_building(id, BuildingKind::Granary);
             w.edit_city(id, |c| {
                 c.population = 4;
                 c.identity.independent = Some(Box::new(FreeCity {
                     walls: if id == old {
-                        vec![ids.medieval_walls]
+                        vec![BuildingKind::MedievalWalls]
                     } else {
                         vec![]
                     },
@@ -629,8 +626,8 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
     assert_eq!(
         builds,
         [
-            (old, Building(ids.medieval_walls), false),
-            (new, Building(ids.medieval_walls), true)
+            (old, Building(BuildingKind::MedievalWalls), false),
+            (new, Building(BuildingKind::MedievalWalls), true)
         ]
     );
 }

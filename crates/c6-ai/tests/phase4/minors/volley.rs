@@ -1,22 +1,22 @@
 use super::*;
+use c6_core::UnitKind;
 
 fn resume(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
 }
 
 fn volley() -> (Simulator, (UnitId, UnitId, UnitId)) {
-    let ids = stock_rules().1;
     scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        spawn(w, C, ids.builder, 10);
-        let target = spawn(w, A, ids.warrior, 8);
+        spawn(w, C, UnitKind::Builder, 10);
+        let target = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(target, |u| u.hp = 1);
         w.set_active_player(C);
         (
-            spawn(w, C, ids.archer, 5),
-            spawn(w, C, ids.archer, 11),
+            spawn(w, C, UnitKind::Archer, 5),
+            spawn(w, C, UnitKind::Archer, 11),
             target,
         )
     })
@@ -63,7 +63,7 @@ fn blocked_destination_is_not_a_firing_origin_even_if_friendly_transit_is_legal(
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let block = spawn(&mut w, C, stock_rules().1.warrior, 10);
+    let block = spawn(&mut w, C, UnitKind::Warrior, 10);
     w.edit_unit(block, |u| u.movement = MovementPoints::ZERO);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -107,17 +107,16 @@ fn unseen_target_is_not_a_projection_and_a_lost_spotter_cancels_queued_approach(
 
 #[test]
 fn contested_firing_position_goes_to_the_greater_expected_damage() {
-    let ids = stock_rules().1;
     let (mut sim, (weak, strong)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(10), 1);
-        spawn(w, C, ids.builder, 10);
-        spawn(w, A, ids.warrior, 8);
+        spawn(w, C, UnitKind::Builder, 10);
+        spawn(w, A, UnitKind::Warrior, 8);
         w.set_active_player(C);
-        let weak = spawn(w, C, ids.archer, 11);
+        let weak = spawn(w, C, UnitKind::Archer, 11);
         w.edit_unit(weak, |u| u.hp = 50);
-        let strong = spawn(w, C, ids.archer, 14);
+        let strong = spawn(w, C, UnitKind::Archer, 14);
         let north = w
             .state()
             .board()
@@ -172,14 +171,13 @@ fn contested_firing_position_goes_to_the_greater_expected_damage() {
 
 #[test]
 fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        spawn(w, A, ids.warrior, 9);
+        spawn(w, A, UnitKind::Warrior, 9);
         w.set_active_player(C);
         // A horseman retains its attack when it enters the warrior’s zone of control.
-        spawn(w, C, ids.horseman, 11)
+        spawn(w, C, UnitKind::Horseman, 11)
     });
     let mut ai = NpcDriver::new();
     let cmd = npc_order(&sim, &mut ai);
@@ -206,15 +204,14 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
 
 #[test]
 fn next_turn_bombardment_repositions_without_firing_or_reassigning_on_resume() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        spawn(w, A, ids.warrior, 8);
+        spawn(w, A, UnitKind::Warrior, 8);
         w.place_camp(plot(10), 1);
-        spawn(w, C, ids.builder, 10);
+        spawn(w, C, UnitKind::Builder, 10);
         w.set_active_player(C);
-        spawn(w, C, ids.catapult, 11)
+        spawn(w, C, UnitKind::Catapult, 11)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let mut q = v.spatial_queries();
@@ -244,16 +241,15 @@ fn next_turn_bombardment_repositions_without_firing_or_reassigning_on_resume() {
 
 #[test]
 fn swap_into_occupied_firing_position_then_recheck_after_resume() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, friend)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(7), 1);
-        spawn(w, A, ids.warrior, 8);
+        spawn(w, A, UnitKind::Warrior, 8);
         w.set_active_player(C);
-        let friend = spawn(w, C, ids.warrior, 10);
+        let friend = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(friend, |u| u.attacks_remaining = 0);
-        (spawn(w, C, ids.archer, 11), friend)
+        (spawn(w, C, UnitKind::Archer, 11), friend)
     });
     // A warrior that has attacked cannot vacate the firing position just
     // because it still has movement. Elite Guard permits post-attack moves.
@@ -263,7 +259,6 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
             .can_swap_units(unit, friend)
     );
     let elite = stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == "elite_guard")
@@ -313,7 +308,6 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
 #[test]
 fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps() {
     use c6_rules::barbarians::{TribeKind, TribeName};
-    let ids = stock_rules().1;
     for partner in [false, true] {
         let (mut sim, (guard, field)) = scenario(BARBS, |w| {
             found(w, A, 2);
@@ -328,13 +322,13 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
                     },
                 )
                 .unwrap();
-            let guard = spawn(w, C, ids.archer, 10);
+            let guard = spawn(w, C, UnitKind::Archer, 10);
             w.edit_tribe(tribe, |t| t.defender = guard);
             w.edit_unit(guard, |u| u.tribe = Some(tribe));
-            spawn(w, A, ids.swordsman, 8);
+            spawn(w, A, UnitKind::Swordsman, 8);
             w.set_active_player(C);
             let field = partner.then(|| {
-                let unit = spawn(w, C, ids.warrior, 9);
+                let unit = spawn(w, C, UnitKind::Warrior, 9);
                 w.edit_unit(unit, |u| u.hp = 5);
                 unit
             });
@@ -378,17 +372,16 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
 
 #[test]
 fn field_recruitment_requires_the_exact_weapon_ring_even_for_a_legal_adjacent_shot() {
-    let ids = stock_rules().1;
     for (kind, mode) in [
-        (ids.archer, AttackMode::Ranged),
-        (ids.catapult, AttackMode::Bombard),
+        (UnitKind::Archer, AttackMode::Ranged),
+        (UnitKind::Catapult, AttackMode::Bombard),
     ] {
         for approach in [None, Some(false), Some(true)] {
             let (mut sim, unit) = scenario(BARBS, |w| {
                 found(w, A, 2);
                 found(w, B, 21);
                 w.place_camp(plot(8), 1);
-                spawn(w, A, ids.warrior, 9);
+                spawn(w, A, UnitKind::Warrior, 9);
                 for p in w.state().board().geometry().neighbors_raw(plot(10)) {
                     if p != plot(9) {
                         w.set_terrain(p, Terrain::Mountain, false);
@@ -423,15 +416,14 @@ fn field_recruitment_requires_the_exact_weapon_ring_even_for_a_legal_adjacent_sh
 
 #[test]
 fn admission_against_a_second_unit_preserves_a_closer_group_target() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.place_camp(plot(8), 1);
-        let weak = spawn(w, A, ids.warrior, 9);
+        let weak = spawn(w, A, UnitKind::Warrior, 9);
         w.edit_unit(weak, |u| u.hp = 1);
-        spawn(w, A, ids.warrior, 12);
-        let idle = spawn(w, C, ids.warrior, 11);
+        spawn(w, A, UnitKind::Warrior, 12);
+        let idle = spawn(w, C, UnitKind::Warrior, 11);
         w.edit_unit(idle, |u| u.movement = MovementPoints::ZERO);
         for p in w.state().board().geometry().neighbors_raw(plot(10)) {
             if p != plot(9) && p != plot(11) {
@@ -439,7 +431,7 @@ fn admission_against_a_second_unit_preserves_a_closer_group_target() {
             }
         }
         w.set_active_player(C);
-        spawn(w, C, ids.archer, 10)
+        spawn(w, C, UnitKind::Archer, 10)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     for target in [plot(9), plot(12)] {

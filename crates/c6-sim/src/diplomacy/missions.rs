@@ -6,14 +6,9 @@ use crate::state::{
     diplomacy::{DiplomaticMission as Mission, Representation},
 };
 use c6_core::{EntityId, PlayerId};
-use c6_rules::{CompiledRules, DistrictRole, StockIds};
+use c6_rules::{CompiledRules, DistrictRole};
 
-pub fn available(
-    ids: StockIds,
-    s: &GameState,
-    sender: PlayerId,
-    host: PlayerId,
-) -> Option<Mission> {
+pub fn available(s: &GameState, sender: PlayerId, host: PlayerId) -> Option<Mission> {
     if !super::statements::partners(s, sender, host) || super::sessions::busy(s, sender, host) {
         return None;
     }
@@ -29,7 +24,7 @@ pub fn available(
         return None;
     }
     let p = s.players().get(sender)?;
-    let mission = if p.has_civic(ids.c_diplomatic_service) {
+    let mission = if p.has_civic(c6_core::CivicKind::DiplomaticService) {
         Mission::Embassy
     } else {
         Mission::Delegation

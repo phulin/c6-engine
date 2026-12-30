@@ -3,6 +3,7 @@
 use super::*;
 use crate::state::{Board, Player};
 use crate::{movement::placement, world::spawn_unit};
+use c6_core::UnitKind;
 use c6_core::{CityId, ImprovementKind, PlotId, TribeId};
 use c6_rules::{
     Terrain,
@@ -28,7 +29,7 @@ struct Frontier {
 }
 
 fn frontier() -> Frontier {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -49,21 +50,20 @@ fn frontier() -> Frontier {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ))
         });
     let at = PlotId::new(108);
     let farm = PlotId::new(105);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         payer,
         UnitId::NONE,
         PlotId::new(104),
         String::new(),
     );
-    w.set_improvement(farm, i.farm);
-    spawn_unit(&mut w, trader, i.trader, farm, None);
+    w.set_improvement(farm, ImprovementKind::Farm);
+    spawn_unit(&mut w, trader, UnitKind::Trader, farm, None);
     w.set_clan_claim_counter(0);
     let [one, two] = [112, 117].map(|n| {
         let camp = PlotId::new(n);
@@ -77,8 +77,8 @@ fn frontier() -> Frontier {
         )
         .unwrap()
     });
-    let builder = spawn_unit(&mut w, barb, i.builder, at, Some(two));
-    let scout = spawn_unit(&mut w, barb, i.scout, PlotId::new(109), Some(one));
+    let builder = spawn_unit(&mut w, barb, UnitKind::Builder, at, Some(two));
+    let scout = spawn_unit(&mut w, barb, UnitKind::Scout, PlotId::new(109), Some(one));
     let spyglass = r
         .promotions
         .iter()
@@ -110,7 +110,6 @@ fn frontier() -> Frontier {
 
 #[test]
 fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
-    let (_, i) = stock_rules();
     let Frontier {
         state: s,
         payer,
@@ -130,7 +129,6 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     let mut transferred = s.clone();
     let mut w = transferred.world_mut(&mut context);
     let other_city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         trader,
         UnitId::NONE,
@@ -173,7 +171,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         let allowed = sim.state().turn() + 9;
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
         let mut w = sim.world_mut();
-        let replacement = spawn_unit(&mut w, barb, i.scout, PlotId::new(108), Some(two));
+        let replacement = spawn_unit(&mut w, barb, UnitKind::Scout, PlotId::new(108), Some(two));
         w.edit_tribe(two, |t| t.scout = replacement);
         w.move_unit(replacement, PlotId::new(107));
         verify_index(&mut sim);
@@ -191,7 +189,6 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
 
 #[test]
 fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
-    let (_, i) = stock_rules();
     let Frontier {
         state,
         payer,
@@ -209,7 +206,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             let mut w = sim.world_mut();
             w.set_improvement(farm, ImprovementKind::NONE);
             if built {
-                w.set_improvement(farm, i.farm);
+                w.set_improvement(farm, ImprovementKind::Farm);
                 w.set_improvement_pillaged(farm, true);
             }
             w.move_unit(scout, at);
@@ -219,7 +216,14 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             let mut w = sim.world_mut();
             // Lose sight before the site changes again.
             w.move_unit(scout, PlotId::new(109));
-            w.set_improvement(farm, if built { ImprovementKind::NONE } else { i.farm });
+            w.set_improvement(
+                farm,
+                if built {
+                    ImprovementKind::NONE
+                } else {
+                    ImprovementKind::Farm
+                },
+            );
             verify_index(&mut sim);
             let s = sim.state();
             let report = s.tribes()[one.index()].report;
@@ -233,7 +237,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             let memory = p.remembered[farm.index()];
             // A later construction also reaches the explored tile, without
             // triggering another scout report or revealing subsequent damage.
-            assert_eq!(memory.improvement, i.farm);
+            assert_eq!(memory.improvement, ImprovementKind::Farm);
             assert_eq!(memory.improvement_pillaged, built);
         }
     }
@@ -241,7 +245,6 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
 
 #[test]
 fn building_under_continuous_observation_changes_memory_without_another_reveal() {
-    let (_, i) = stock_rules();
     let Frontier {
         state,
         payer,
@@ -256,7 +259,7 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
     let mut w = sim.world_mut();
     w.set_improvement(farm, ImprovementKind::NONE);
     w.move_unit(scout, at);
-    w.set_improvement(farm, i.farm);
+    w.set_improvement(farm, ImprovementKind::Farm);
     w.move_unit(scout, PlotId::new(109));
     w.set_improvement_pillaged(farm, true);
     verify_index(&mut sim);
@@ -264,18 +267,17 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
     assert!(s.tribes()[one.index()].report.is_none());
     assert_eq!(s.raid_allowed_turn(payer), 0);
     let memory = s.players().get(barb).unwrap().remembered[farm.index()];
-    assert_eq!(memory.improvement, i.farm);
+    assert_eq!(memory.improvement, ImprovementKind::Farm);
     assert!(!memory.improvement_pillaged);
 }
 
 #[test]
 fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
-    let (_, i) = stock_rules();
     let Frontier { state, trader, .. } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut w = sim.world_mut();
     let site = PlotId::new(170);
-    let unit = spawn_unit(&mut w, trader, i.trader, PlotId::new(169), None);
+    let unit = spawn_unit(&mut w, trader, UnitKind::Trader, PlotId::new(169), None);
     w.place_camp(site, 1);
     w.move_unit(unit, PlotId::new(171));
     let id = w
@@ -300,7 +302,7 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
 
 #[test]
 fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for assigned in [false, true] {
         let Frontier {
             state,
@@ -321,8 +323,14 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
                 .contains(farm.index())
         );
         let mut w = sim.world_mut();
-        let unit =
-            crate::world::fresh_unit(r, w.state(), barb, ids.scout, PlotId::new(107), Some(two));
+        let unit = crate::world::fresh_unit(
+            r,
+            w.state(),
+            barb,
+            UnitKind::Scout,
+            PlotId::new(107),
+            Some(two),
+        );
         let scout = w.spawn_recruit(unit, assigned);
         w.edit_unit(scout, |u| {
             u.acted_this_turn = true;

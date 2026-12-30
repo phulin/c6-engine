@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::NaturalWonderKind;
+use c6_core::UnitKind;
 use c6_sim::espionage::Order;
 use c6_sim::state::{
     diplomacy::{Deal, Terms},
@@ -8,13 +9,12 @@ use c6_sim::state::{
 
 #[test]
 fn only_the_revealing_recon_unit_gets_wonder_xp_once_even_with_shared_sight() {
-    let (_, i) = stock_rules();
     let wonder = NaturalWonderKind::new(0);
     for (kind, initial, expected) in [
-        (i.scout, 0, 12),
-        (i.scout, 14, 15),
-        (i.scout, 15, 15),
-        (i.warrior, 0, 0),
+        (UnitKind::Scout, 0, 12),
+        (UnitKind::Scout, 14, 15),
+        (UnitKind::Scout, 15, 15),
+        (UnitKind::Warrior, 0, 0),
     ] {
         let (mut sim, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -36,7 +36,7 @@ fn only_the_revealing_recon_unit_gets_wonder_xp_once_even_with_shared_sight() {
             let unit = spawn(w, A, kind, 6);
             w.edit_unit(unit, |u| u.xp = initial);
             w.edit_unit_grants(unit, |g| g.experience_percent = 25);
-            (unit, spawn(w, B, i.scout, 16))
+            (unit, spawn(w, B, UnitKind::Scout, 16))
         });
         let step = |x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
         assert_eq!(sim.state().units().get(unit).unwrap().xp, initial);
@@ -63,11 +63,14 @@ fn only_the_revealing_recon_unit_gets_wonder_xp_once_even_with_shared_sight() {
 
 #[test]
 fn full_sight_discovery_has_one_source_and_promotion_sight_precedes_xp_unlock() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let wonder = NaturalWonderKind::new(0);
     let (sim, (first, later)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_natural_wonder(plot(8), wonder);
-        (spawn(w, A, i.scout, 6), spawn(w, A, i.scout, 10))
+        (
+            spawn(w, A, UnitKind::Scout, 6),
+            spawn(w, A, UnitKind::Scout, 10),
+        )
     });
     assert_eq!(sim.state().units().get(first).unwrap().xp, 10);
     assert_eq!(sim.state().units().get(later).unwrap().xp, 0);
@@ -76,7 +79,7 @@ fn full_sight_discovery_has_one_source_and_promotion_sight_precedes_xp_unlock() 
         found(w, A, 2);
         found(w, B, 20);
         w.set_natural_wonder(plot(9), wonder);
-        let unit = spawn(w, A, i.scout, 6);
+        let unit = spawn(w, A, UnitKind::Scout, 6);
         w.edit_unit(unit, |u| {
             u.xp = 15;
             u.promotions.insert(spyglass.parents[0].index());
@@ -106,17 +109,16 @@ fn full_sight_discovery_has_one_source_and_promotion_sight_precedes_xp_unlock() 
 
 #[test]
 fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_rounding() {
-    let (_, i) = stock_rules();
     let (mut sim, warrior) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.iron_working);
-        p.strategic_stock_mut()[i.iron.index()] = 40;
+        p.insert_tech(c6_core::TechKind::IronWorking);
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 40;
         p.set_gold(100_000);
-        spawn(w, B, i.warrior, 4);
-        spawn(w, A, i.warrior, 3)
+        spawn(w, B, UnitKind::Warrior, 4);
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: warrior }))
         .unwrap();
@@ -145,7 +147,7 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
 
 #[test]
 fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let promo = r
         .promotions
         .iter()

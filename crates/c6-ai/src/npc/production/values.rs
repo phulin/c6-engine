@@ -623,7 +623,6 @@ impl<'a> Evaluation<'a> {
 #[cfg(test)]
 mod assaults {
     use super::*;
-    use c6_rules::stock_rules;
 
     #[test]
     fn duel_minors_do_not_plan_an_aerodrome_or_an_armory_district() {
@@ -652,19 +651,20 @@ mod assaults {
 
     #[test]
     fn requested_support_checks_unlock_and_single_unit_training_time_before_competing() {
-        let ids = stock_rules().1;
         for (masonry, overflow, valid) in
             [(false, 6400, false), (true, 0, false), (true, 6400, true)]
         {
             with_city(
                 |w, actor, city| {
                     if masonry {
-                        w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+                        w.player_mut(actor)
+                            .unwrap()
+                            .insert_tech(c6_core::TechKind::Masonry);
                     }
                     w.edit_city(city, |c| c.production_overflow = overflow);
                 },
                 |eval| {
-                    let ram = ids.battering_ram;
+                    let ram = c6_core::UnitKind::BatteringRam;
                     assert_eq!(eval.assault_bid(ram, 8000), valid.then_some(8000));
                     let mut military = eval.military.clone();
                     military.defensive = true;
@@ -684,27 +684,34 @@ mod assaults {
 
     #[test]
     fn retained_reinforcement_must_still_be_available_and_match_the_request() {
-        let ids = stock_rules().1;
         with_city(
             |w, actor, _| {
-                w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+                w.player_mut(actor)
+                    .unwrap()
+                    .insert_tech(c6_core::TechKind::Masonry);
             },
             |eval| {
                 let request = |previous| {
                     eval.military
                         .reinforcement(eval.v, c6_core::PlayerId::new(1), previous, |k| {
-                            if k == ids.warrior {
+                            if k == c6_core::UnitKind::Warrior {
                                 Some(false)
-                            } else if k == ids.battering_ram {
+                            } else if k == c6_core::UnitKind::BatteringRam {
                                 Some(true)
                             } else {
                                 None
                             }
                         })
                 };
-                assert_eq!(request(None), Some(ids.battering_ram));
-                assert_eq!(request(Some(ids.warrior)), Some(ids.warrior));
-                assert_eq!(request(Some(ids.slinger)), Some(ids.battering_ram));
+                assert_eq!(request(None), Some(c6_core::UnitKind::BatteringRam));
+                assert_eq!(
+                    request(Some(c6_core::UnitKind::Warrior)),
+                    Some(c6_core::UnitKind::Warrior)
+                );
+                assert_eq!(
+                    request(Some(c6_core::UnitKind::Slinger)),
+                    Some(c6_core::UnitKind::BatteringRam)
+                );
             },
         );
     }

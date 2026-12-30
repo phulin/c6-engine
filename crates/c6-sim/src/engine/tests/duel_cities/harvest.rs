@@ -4,6 +4,7 @@ use crate::{
     BuilderAction::{self, *},
     CityOrder, Command, GameEvent, UnitOrder,
 };
+use c6_core::{ImprovementKind, PolicyKind, TechKind, UnitKind, WonderKind};
 use c6_core::{PlotId, ResourceKind, UnitId};
 use c6_rules::{Feature, GovernorKind, Terrain};
 
@@ -47,7 +48,6 @@ fn magnus(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
-    let (_, i) = stock_rules();
     for action in [RemoveFeature, HarvestResource] {
         let mut state = duel();
         let city = capital(&state, CHINA);
@@ -61,16 +61,20 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         w.set_resource(plot, ResourceKind::NONE);
         w.set_terrain(site, Terrain::Tundra, false);
         w.set_feature(site, Feature::Woods);
-        w.set_resource(site, i.deer);
-        let builder = spawn_unit(&mut w, CHINA, i.builder, site, None);
+        w.set_resource(site, ResourceKind::Deer);
+        let builder = spawn_unit(&mut w, CHINA, UnitKind::Builder, site, None);
         assert_eq!(w.state().units().get(builder).unwrap().charges, 4);
         w.edit_unit(builder, |u| u.charges = 1);
-        for tech in [i.mining, i.animal_husbandry, i.masonry] {
+        for tech in [
+            TechKind::Mining,
+            TechKind::AnimalHusbandry,
+            TechKind::Masonry,
+        ] {
             w.player_mut(CHINA).unwrap().insert_tech(tech);
         }
         let mut sim = load(w.state());
         let item = ProductionItem::Wonder {
-            kind: i.pyramids,
+            kind: WonderKind::Pyramids,
             plot,
         };
         sim.execute(
@@ -82,7 +86,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
             CHINA,
             Command::City(CityOrder::QueueProduction {
                 city,
-                item: ProductionItem::Unit(i.scout),
+                item: ProductionItem::Unit(UnitKind::Scout),
             }),
         )
         .unwrap();
@@ -135,21 +139,21 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
             ]
         );
         let s = sim.state();
-        assert_eq!(s.wonder_city(i.pyramids), Some(city));
+        assert_eq!(s.wonder_city(WonderKind::Pyramids), Some(city));
         let old = s.units().get(builder).unwrap();
         assert_eq!(old.charges, 1);
         assert!(old.movement.is_zero() && old.acted_this_turn);
         assert!(
             s.units()
                 .iter()
-                .any(|(_, u)| u.owner == CHINA && u.kind == i.builder && u.charges == 5)
+                .any(|(_, u)| u.owner == CHINA && u.kind == UnitKind::Builder && u.charges == 5)
         );
         assert_eq!(
             s.board().feature(site) == Feature::Woods,
             action == HarvestResource
         );
         assert_eq!(
-            s.board().resource(site) == Some(i.deer),
+            s.board().resource(site) == Some(ResourceKind::Deer),
             action == RemoveFeature
         );
         let c = s.cities().get(city).unwrap();
@@ -162,33 +166,37 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
 
 #[test]
 fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let site = ring(&state, city)[0];
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(i.swordsman);
+    let legion = r
+        .leader(Some(Leader::Trajan))
+        .unwrap()
+        .unit(UnitKind::Swordsman);
     let unit = spawn_unit(&mut w, ROME, legion, site, None);
     w.set_terrain(site, Terrain::Tundra, false);
     w.set_feature(site, Feature::Woods);
-    w.set_resource(site, i.deer);
+    w.set_resource(site, ResourceKind::Deer);
     magnus(&mut w, city);
     let mut p = w.player_mut(ROME).unwrap();
-    p.insert_tech(i.mining);
-    p.insert_tech(i.animal_husbandry);
-    p.insert_civic(i.c_craftsmanship);
-    p.active_policies_mut().extend([i.agoge, i.god_king]);
-    p.set_current_tech(Some(i.pottery));
+    p.insert_tech(TechKind::Mining);
+    p.insert_tech(TechKind::AnimalHusbandry);
+    p.insert_civic(c6_core::CivicKind::Craftsmanship);
+    p.active_policies_mut()
+        .extend([PolicyKind::Agoge, PolicyKind::GodKing]);
+    p.set_current_tech(Some(TechKind::Pottery));
     let mut sim = load(&state);
-    let item = ProductionItem::Unit(i.warrior);
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     sim.execute(
         ROME,
         Command::City(CityOrder::QueueProduction {
             city,
-            item: ProductionItem::Unit(i.scout),
+            item: ProductionItem::Unit(UnitKind::Scout),
         }),
     )
     .unwrap();
@@ -212,7 +220,7 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.charges, 0);
     assert!(u.movement.is_zero());
-    assert_eq!(sim.state().board().resource(site), Some(i.deer));
+    assert_eq!(sim.state().board().resource(site), Some(ResourceKind::Deer));
     let mut resumed = load(sim.state());
     assert_eq!(
         sim.execute(ROME, Command::EndTurn).unwrap().events,
@@ -224,7 +232,7 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
 
 #[test]
 fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let first = capital(&state, ROME);
     let home = state.cities().get(first).unwrap().plot;
@@ -256,15 +264,17 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let settler = spawn_unit(&mut w, ROME, i.settler, outpost, None);
+    let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, outpost, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-    let city = lifecycle::apply_found_city(i, &mut w, ROME, settler, outpost, String::new());
+    let city = lifecycle::apply_found_city(&mut w, ROME, settler, outpost, String::new());
     w.claim_plot_for_city(first, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::Rainforest);
     w.set_resource(plot, ResourceKind::NONE);
-    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
-    w.player_mut(ROME).unwrap().insert_tech(i.bronze_working);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::BronzeWorking);
     magnus(&mut w, city);
     let mut sim = load(w.state());
     let preview = |s: &GameState| {
@@ -310,23 +320,25 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
 
 #[test]
 fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let sites = ring(&state, city);
     let (plot, poor) = (sites[0], sites[1]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().insert_tech(i.animal_husbandry);
-    w.player_mut(ROME).unwrap().insert_tech(i.mining);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::AnimalHusbandry);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
     w.set_terrain(poor, Terrain::Tundra, false);
     w.set_feature(poor, Feature::None);
     w.set_resource(poor, ResourceKind::NONE);
     w.set_terrain(plot, Terrain::Grassland, true);
-    w.set_resource(plot, i.deer);
+    w.set_resource(plot, ResourceKind::Deer);
     w.set_feature(plot, Feature::Woods);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
-    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let mut sim = load(w.state());
     let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
     let result = sim
@@ -334,7 +346,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
             ROME,
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
-                improvement: i.camp,
+                improvement: ImprovementKind::Camp,
             }),
         )
         .unwrap();
@@ -352,7 +364,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         .position(|e| {
             *e == event(BuilderChange::Improved {
                 plot,
-                improvement: i.camp,
+                improvement: ImprovementKind::Camp,
             })
         })
         .unwrap();
@@ -374,7 +386,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     assert_eq!(sim.state().cities().get(city).unwrap().worked_plots, [plot]);
     assert_eq!(
         economy::plot_yields(r, sim.state(), plot, Some(ROME)),
-        before + r.improvement(i.camp).yields
+        before + r.improvement(ImprovementKind::Camp).yields
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -402,10 +414,10 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         assert!(unit.movement.is_zero());
         let b = sim.state().board();
         assert_eq!(b.feature(plot), Feature::Woods);
-        assert_eq!(b.resource(plot), Some(i.deer));
+        assert_eq!(b.resource(plot), Some(ResourceKind::Deer));
         assert_eq!(
             b.improvement(plot),
-            (action == RepairImprovement).then_some(i.camp)
+            (action == RepairImprovement).then_some(ImprovementKind::Camp)
         );
         assert!(!b.is_improvement_pillaged(plot));
         assert_eq!(sim.state().cities().get(city).unwrap().worked_plots, [poor]);
@@ -414,7 +426,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
 
 #[test]
 fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_nothing() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let sites = ring(&s, city);
@@ -429,13 +441,13 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         w.set_resource(p, ResourceKind::NONE);
         w.set_feature(p, Feature::None);
     }
-    let unit = spawn_unit(&mut w, ROME, i.builder, plot, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 2);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
     w.player_mut(ROME)
         .unwrap()
         .insert_civic(r.forest_planting.unwrap());
-    w.player_mut(ROME).unwrap().insert_tech(i.mining);
+    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
     let mut sim = load(w.state());
     for owner in [ROME, CHINA] {
         let city = capital(sim.state(), owner);
@@ -443,13 +455,15 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
             owner,
             Command::City(CityOrder::SetProduction {
                 city,
-                item: ProductionItem::Unit(i.scout),
+                item: ProductionItem::Unit(UnitKind::Scout),
             }),
         )
         .unwrap();
         sim.execute(
             owner,
-            Command::Progression(crate::ProgressionOrder::ChooseTech { tech: i.pottery }),
+            Command::Progression(crate::ProgressionOrder::ChooseTech {
+                tech: TechKind::Pottery,
+            }),
         )
         .unwrap();
         if owner == ROME {

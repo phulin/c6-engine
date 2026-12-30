@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 fn assault(sim: &mut Simulator, city: CityId, units: Vec<UnitId>) -> NpcDriver {
     attach_expedition(sim, city, plot(8), units, true);
     NpcDriver::new()
@@ -19,7 +20,6 @@ fn walled(w: &mut WorldMut<'_>) -> CityId {
 
 #[test]
 fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sites() {
-    let ids = stock_rules().1;
     for (range, armed) in [(3, true), (4, true), (3, false)] {
         let site = plot(8 + range);
         let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
@@ -30,14 +30,14 @@ fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sit
             w.insert_district(District {
                 city,
                 plot: site,
-                kind: ids.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 hp: 100,
                 max_hp: 100,
                 outer_max_hp: 100,
                 outer_hp: if armed { 100 } else { 0 },
                 ..template
             });
-            (city, spawn(w, C, ids.catapult, 10 + range))
+            (city, spawn(w, C, UnitKind::Catapult, 10 + range))
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.assault_site(site).is_some(), armed);
@@ -57,15 +57,14 @@ fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sit
 
 #[test]
 fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_siege_volley() {
-    let ids = stock_rules().1;
     for closed in [false, true] {
         let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
             if closed {
-                spawn(w, C, ids.warrior, 7);
-                spawn(w, C, ids.warrior, 9);
+                spawn(w, C, UnitKind::Warrior, 7);
+                spawn(w, C, UnitKind::Warrior, 9);
             }
-            let attacker = spawn(w, C, ids.catapult, 10);
+            let attacker = spawn(w, C, UnitKind::Catapult, 10);
             w.edit_unit(attacker, |u| u.hp = 1);
             (city, attacker)
         });
@@ -96,21 +95,20 @@ fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_si
 
 #[test]
 fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
-    let ids = stock_rules().1;
     for urban in [false, true] {
         let (mut sim, (city, ram, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
-            spawn(w, C, ids.warrior, 7);
-            spawn(w, C, ids.warrior, 9);
+            spawn(w, C, UnitKind::Warrior, 7);
+            spawn(w, C, UnitKind::Warrior, 9);
             if urban {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_tech(stock_rules().0.urban_defenses.unwrap().0);
+                    .insert_tech(stock_rules().urban_defenses.unwrap().0);
             }
             (
                 city,
-                spawn(w, C, ids.battering_ram, 10),
-                spawn(w, C, ids.catapult, 10),
+                spawn(w, C, UnitKind::BatteringRam, 10),
+                spawn(w, C, UnitKind::Catapult, 10),
             )
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -134,13 +132,12 @@ fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
 
 #[test]
 fn two_mounted_approaches_reserve_distinct_sides_and_resume_the_remaining_orders() {
-    let ids = stock_rules().1;
     let (mut sim, (city, left, right)) = scenario(BARBS, |w| {
         let city = walled(w);
         (
             city,
-            spawn(w, C, ids.horseman, 6),
-            spawn(w, C, ids.horseman, 10),
+            spawn(w, C, UnitKind::Horseman, 6),
+            spawn(w, C, UnitKind::Horseman, 10),
         )
     });
     let mut ai = assault(&mut sim, city, vec![left, right]);
@@ -168,12 +165,11 @@ fn two_mounted_approaches_reserve_distinct_sides_and_resume_the_remaining_orders
 #[test]
 fn river_or_water_breaks_exposed_flank_coverage() {
     use c6_core::Direction;
-    let ids = stock_rules().1;
     for water in [false, true] {
         let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
-            spawn(w, C, ids.warrior, 7);
-            spawn(w, C, ids.warrior, 9);
+            spawn(w, C, UnitKind::Warrior, 7);
+            spawn(w, C, UnitKind::Warrior, 9);
             if water {
                 let side = w
                     .state()
@@ -185,7 +181,7 @@ fn river_or_water_breaks_exposed_flank_coverage() {
             } else {
                 w.set_river(plot(9), Direction::NorthWest);
             }
-            let attacker = spawn(w, C, ids.catapult, 10);
+            let attacker = spawn(w, C, UnitKind::Catapult, 10);
             w.edit_unit(attacker, |u| u.hp = 1);
             (city, attacker)
         });
@@ -200,27 +196,26 @@ fn river_or_water_breaks_exposed_flank_coverage() {
 
 #[test]
 fn medieval_walls_admit_the_tower_but_skip_the_ram_before_the_siege_volley() {
-    let ids = stock_rules().1;
-    for support in [ids.battering_ram, ids.siege_tower] {
+    for support in [UnitKind::BatteringRam, UnitKind::SiegeTower] {
         let (mut sim, (city, unit, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
-            w.add_city_building(city, ids.ancient_walls);
-            w.add_city_building(city, ids.medieval_walls);
+            w.add_city_building(city, BuildingKind::AncientWalls);
+            w.add_city_building(city, BuildingKind::MedievalWalls);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 200;
                 c.outer_hp = 200;
             });
-            spawn(w, C, ids.warrior, 7);
-            spawn(w, C, ids.warrior, 9);
+            spawn(w, C, UnitKind::Warrior, 7);
+            spawn(w, C, UnitKind::Warrior, 9);
             (
                 city,
                 spawn(w, C, support, 10),
-                spawn(w, C, ids.catapult, 10),
+                spawn(w, C, UnitKind::Catapult, 10),
             )
         });
         let mut ai = assault(&mut sim, city, vec![attacker, unit]);
         let cmd = npc_order(&sim, &mut ai);
-        if support == ids.siege_tower {
+        if support == UnitKind::SiegeTower {
             assert!(
                 matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
                 "{cmd:?}"

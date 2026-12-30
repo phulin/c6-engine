@@ -8,6 +8,7 @@ use crate::{
     diplomacy::congress,
     espionage::{self as spies, Order},
 };
+use c6_core::BuildingKind;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -16,7 +17,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -26,14 +27,19 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     let city = shows::found(&mut w, mali, 3059);
     for (n, kind, name) in [
         (2974, republic::hub(), "DISTRICT_SUGUBA"),
-        (3056, i.industrial_zone, "DISTRICT_INDUSTRIAL_ZONE"),
+        (
+            3056,
+            c6_core::DistrictKind::IndustrialZone,
+            "DISTRICT_INDUSTRIAL_ZONE",
+        ),
     ] {
         w.transfer_territory(city, PlotId::new(n as u32));
         republic::district(&pair, &mut w, city, n, kind, name);
     }
-    w.add_city_building(city, i.workshop);
+    w.add_city_building(city, BuildingKind::Workshop);
     w.edit_city(city, |c| {
-        c.building_plots.push((i.workshop, PlotId::new(3056)))
+        c.building_plots
+            .push((BuildingKind::Workshop, PlotId::new(3056)))
     });
     let rookie = Spy {
         station: Some(Station {
@@ -97,7 +103,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
         }
         let order = Order::Operate { spy, mission };
         spies::validate(r, w.state(), actor, order).unwrap();
-        spies::apply(i, &mut w, actor, order, &mut events);
+        spies::apply(&mut w, actor, order, &mut events);
     }
     // Import the final policy and peak. Neither the enactment nor the
     // highest intervening city yield is dated by the spy records.
@@ -123,7 +129,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
             .unwrap()
             .siphon = 9656
     });
-    spies::settle(i, &mut w, babylon, &mut events);
+    spies::settle(&mut w, babylon, &mut events);
     for (actor, index, plot, deadline, peak) in [
         (babylon, 1, 2974, 246, 9656),
         (babylon, 0, 3056, 247, 0),
@@ -140,7 +146,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     // Compare new-order previews after a controlled cancellation. No
     // completed mission, route or random outcome is inferred here.
     for (actor, spy, expected) in [(babylon, 1, 6), (other, 0, 8)] {
-        spies::apply(i, &mut w, actor, Order::Recall { spy }, &mut events);
+        spies::apply(&mut w, actor, Order::Recall { spy }, &mut events);
         for mission in [SiphonFunds, ListeningPost, FomentUnrest] {
             assert_eq!(
                 spies::mission_briefing(r, w.state(), actor, spy, mission)

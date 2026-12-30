@@ -1,9 +1,10 @@
 use super::*;
+use c6_core::{BeliefId, BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{GreatPersonClass, Leader};
 use c6_sim::state::ProductionItem::{Project, RepairDistrict};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     *w.player_mut(A).unwrap().active_policies_mut() = keys
         .iter()
         .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
@@ -12,7 +13,7 @@ fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
 
 #[test]
 fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A).unwrap().set_leader(Some(Leader::Trajan));
         let city = found(w, A, 4);
@@ -33,11 +34,11 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
     let check = |sim: &Simulator, amount| {
         let v = PlayerView::from_simulator(sim, A).unwrap();
         let raw = |kind| v.district_site_yields(kind, plot(5)).unwrap();
-        assert_eq!(raw(i.industrial_zone).production, amount);
-        assert_eq!(raw(i.commercial_hub).gold, amount);
-        assert_eq!(raw(i.theater_square).culture, amount);
-        assert_eq!(raw(i.campus).science, 100);
-        assert_eq!(raw(i.campus).production, 0);
+        assert_eq!(raw(DistrictKind::IndustrialZone).production, amount);
+        assert_eq!(raw(DistrictKind::CommercialHub).gold, amount);
+        assert_eq!(raw(DistrictKind::TheaterSquare).culture, amount);
+        assert_eq!(raw(DistrictKind::Campus).science, 100);
+        assert_eq!(raw(DistrictKind::Campus).production, 0);
     };
     check(&sim, 100);
     let mut s = sim.snapshot();
@@ -55,7 +56,7 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
         &mut w,
         city,
         District {
-            kind: i.industrial_zone,
+            kind: DistrictKind::IndustrialZone,
             plot: plot(5),
         },
     );
@@ -74,7 +75,7 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
 
 #[test]
 fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 4);
         found(w, B, 18);
@@ -82,7 +83,7 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
             w,
             city,
             District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot: plot(5),
             },
         );
@@ -90,21 +91,21 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
             w,
             city,
             District {
-                kind: i.holy_site,
+                kind: DistrictKind::HolySite,
                 plot: plot(3),
             },
         );
-        w.set_improvement(plot(6), i.quarry);
+        w.set_improvement(plot(6), c6_core::ImprovementKind::Quarry);
         w.set_terrain(plot(2), Terrain::Mountain, false);
         w.edit_age(A, |p| p.age = c6_rules::Age::Dark);
-        let prophet = spawn(w, A, i.great_prophet, 3);
+        let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(
             w,
             A,
             prophet,
             city,
-            i.belief_tithe,
-            i.belief_work_ethic,
+            BeliefId::Tithe,
+            BeliefId::WorkEthic,
         );
         let iz = w.state().board().district(plot(5)).unwrap();
         let holy = w.state().board().district(plot(3)).unwrap();
@@ -125,28 +126,32 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
             assert_eq!((mirror.faith, mirror.production), (faith, faith));
             let before = city_prod(w);
             assert_eq!(
-                economy::building_output(r, w.state(), city, i.coal_plant)
+                economy::building_output(r, w.state(), city, BuildingKind::CoalPowerPlant)
                     .unwrap()
                     .production,
                 production
             );
-            w.add_city_building(city, i.coal_plant);
+            w.add_city_building(city, BuildingKind::CoalPowerPlant);
             assert_eq!(city_prod(w) - before, production);
-            w.pillage_building(city, i.coal_plant);
+            w.pillage_building(city, BuildingKind::CoalPowerPlant);
             assert_eq!(city_prod(w), before);
             w.edit_district(iz, |d| d.pillaged = true);
             assert_eq!(city_prod(w), before - production);
             complete(w, city, RepairDistrict(iz));
-            complete(w, city, ProductionItem::RepairBuilding(i.coal_plant));
+            complete(
+                w,
+                city,
+                ProductionItem::RepairBuilding(BuildingKind::CoalPowerPlant),
+            );
             assert_eq!(city_prod(w), before + production);
-            w.remove_city_building(city, i.coal_plant);
+            w.remove_city_building(city, BuildingKind::CoalPowerPlant);
         }
     });
 }
 
 #[test]
 fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_specialists() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let grants = Project(
         r.projects
             .iter()
@@ -175,11 +180,15 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             w,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(5),
             },
         );
-        for k in [i.library, i.university, i.research_lab] {
+        for k in [
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::ResearchLab,
+        ] {
             complete(w, city, Building(k));
         }
         w.edit_city(city, |c| {
@@ -187,9 +196,9 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             c.worked_plots = vec![plot(5); 2];
             c.locked_plots = c.worked_plots.clone();
         });
-        w.pillage_building(city, i.research_lab);
+        w.pillage_building(city, BuildingKind::ResearchLab);
         economy::reassign_citizens(w, city);
-        (city, spawn(w, A, i.builder, 5))
+        (city, spawn(w, A, UnitKind::Builder, 5))
     });
     sim.execute(
         A,

@@ -1,6 +1,7 @@
 //! Operation timing on the stock Duel board. Replay each command from a save.
 use super::*;
 use c6_core::EntityId;
+use c6_core::UnitKind;
 use c6_rules::Device;
 use combat::weapons::{Launcher, Strike};
 use missions::{issue, pass_to};
@@ -16,7 +17,6 @@ struct Sortie {
 }
 
 fn sortie(bomber_hp: i16) -> (Simulator, Sortie) {
-    let i = stock_rules().1;
     duel(|w, rome, _| {
         let b = w.state().board();
         let g = b.geometry();
@@ -41,10 +41,10 @@ fn sortie(bomber_hp: i16) -> (Simulator, Sortie) {
             .unwrap();
         let site = strip_site(w.state(), origin, 3, 12);
         let field = strip(w, A, site);
-        let fighter = plane(w, A, i.fighter, field);
-        let deck = spawn_at(w, A, i.aircraft_carrier, origin);
-        let foreign = spawn_at(w, B, i.aircraft_carrier, enemy);
-        let bomber = plane(w, B, i.bomber, Base::Carrier(foreign));
+        let fighter = plane(w, A, UnitKind::Fighter, field);
+        let deck = spawn_at(w, A, UnitKind::AircraftCarrier, origin);
+        let foreign = spawn_at(w, B, UnitKind::AircraftCarrier, enemy);
+        let bomber = plane(w, B, UnitKind::Bomber, Base::Carrier(foreign));
         w.edit_unit(bomber, |u| u.hp = bomber_hp);
         w.edit_arsenal(B, |a| a.weapons = [1, 0]);
         Sortie {
@@ -243,7 +243,7 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
 fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibility() {
     let (mut game, (fighter, plot)) = duel(|w, rome, _| {
         let base = Base::Center(rome);
-        let unit = plane(w, A, stock_rules().1.fighter, base);
+        let unit = plane(w, A, UnitKind::Fighter, base);
         w.edit_unit(unit, |u| u.hp = 40);
         (unit, base.plot(w.state()).unwrap())
     });
@@ -265,15 +265,14 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
 
 #[test]
 fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_check() {
-    let i = stock_rules().1;
     let (mut game, (city, center, first, second, guard, infantry)) = duel(|w, _, city| {
         let center = Base::Center(city).plot(w.state()).unwrap();
         let runway = strip_site(w.state(), center, 3, 7);
         let base = strip(w, A, runway);
-        let first = plane(w, A, i.bomber, base);
-        let second = plane(w, A, i.bomber, base);
-        let guard = spawn_at(w, B, i.warrior, center);
-        w.add_city_building(city, i.ancient_walls);
+        let first = plane(w, A, UnitKind::Bomber, base);
+        let second = plane(w, A, UnitKind::Bomber, base);
+        let guard = spawn_at(w, B, UnitKind::Warrior, center);
+        w.add_city_building(city, c6_core::BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.hp = 2;
             c.outer_hp = 100;
@@ -290,12 +289,12 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
         {
             if w.state().board().is_passable_land(p) {
                 if infantry.is_none() {
-                    infantry = Some(spawn_at(w, A, i.infantry, p));
+                    infantry = Some(spawn_at(w, A, UnitKind::Infantry, p));
                 } else {
-                    spawn_at(w, A, i.archer, p);
+                    spawn_at(w, A, UnitKind::Archer, p);
                 }
             } else if w.state().board().is_navigable_water(p) {
-                spawn_at(w, A, i.aircraft_carrier, p);
+                spawn_at(w, A, UnitKind::AircraftCarrier, p);
             }
         }
         (city, center, first, second, guard, infantry.unwrap())

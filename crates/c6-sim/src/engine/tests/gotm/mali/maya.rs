@@ -8,6 +8,7 @@ use crate::{
     modifiers::{self, EvalContext},
     progression::concerts,
 };
+use c6_core::{BuildingKind, ImprovementKind, TechKind};
 use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
 
@@ -16,11 +17,11 @@ mod labs;
 mod neighbors;
 
 fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .leader(Some(Leader::LadySixSky))
         .unwrap()
-        .district(i.campus);
+        .district(DistrictKind::Campus);
     let mut player = w.player_mut(owner).unwrap();
     player.set_leader(Some(Leader::LadySixSky));
     player.unique_districts_mut().insert(kind.index());
@@ -29,7 +30,7 @@ fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
 
 #[test]
 fn gotm_226_maya_capital_radius_and_local_growth() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     for (site, percent) in [(2, 10), (1, -15)] {
         let (mut s, capital) = synthetic_capital();
@@ -41,7 +42,7 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
             .state()
             .units()
             .iter()
-            .filter(|(_, u)| u.kind == i.builder)
+            .filter(|(_, u)| u.kind == c6_core::UnitKind::Builder)
             .count();
         assert_eq!(builders, usize::from(site == 2));
         for (city, pct) in [(capital, 0), (new, percent)] {
@@ -66,10 +67,10 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
         assert_eq!(economy::city_amenities(r, w.state(), new).luxuries, 2);
         let gold = |s: &GameState| economy::plot_yields(r, s, farm, Some(owner)).gold;
         let base = gold(w.state());
-        w.set_improvement(farm, i.farm);
+        w.set_improvement(farm, ImprovementKind::Farm);
         assert_eq!(gold(w.state()), base + 100);
         assert_eq!(economy::city_housing(r, w.state(), new), 3);
-        w.set_improvement(PlotId::new(site - 1), i.farm);
+        w.set_improvement(PlotId::new(site - 1), ImprovementKind::Farm);
         assert_eq!(economy::city_housing(r, w.state(), new), 5);
         w.set_improvement_pillaged(farm, true);
         assert_eq!(economy::city_housing(r, w.state(), new), 3);
@@ -88,7 +89,7 @@ fn gotm_226_maya_observatories() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -102,7 +103,7 @@ fn gotm_226_maya_observatories() {
             def.cost,
             def.maintenance
         ),
-        (30, Some(i.campus), 27, 1)
+        (30, Some(DistrictKind::Campus), 27, 1)
     );
     let grants = ProductionItem::Project(
         r.projects
@@ -127,10 +128,10 @@ fn gotm_226_maya_observatories() {
         let mut p = w.player_mut(owner).unwrap();
         p.set_computer_difficulty(Some(Difficulty::Deity));
         for tech in [
-            i.writing,
-            i.mining,
-            r.building(i.university).prereq_tech.unwrap(),
-            i.chemistry,
+            TechKind::Writing,
+            TechKind::Mining,
+            r.building(BuildingKind::University).prereq_tech.unwrap(),
+            TechKind::Chemistry,
         ] {
             p.insert_tech(tech);
         }
@@ -141,7 +142,7 @@ fn gotm_226_maya_observatories() {
             w.state(),
             second,
             ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot
             }
         )
@@ -163,7 +164,7 @@ fn gotm_226_maya_observatories() {
     for n in [3366, 3449] {
         let q = PlotId::new(n);
         w.transfer_territory(second, q);
-        w.set_improvement(q, i.farm);
+        w.set_improvement(q, ImprovementKind::Farm);
     }
     economy::can_produce(r, w.state(), second, district).unwrap();
     assert_eq!(
@@ -194,10 +195,10 @@ fn gotm_226_maya_observatories() {
     // Only districts that affect the pair counts. 2528 is an internal
     // Wonder district and Spaceport 2698 is unfinished.
     for (city, n, k) in [
-        (sixth, 2444, i.theater_square),
-        (third, 2612, i.entertainment_complex),
-        (third, 2863, i.encampment),
-        (third, 2864, i.industrial_zone),
+        (sixth, 2444, DistrictKind::TheaterSquare),
+        (third, 2612, DistrictKind::EntertainmentComplex),
+        (third, 2863, DistrictKind::Encampment),
+        (third, 2864, DistrictKind::IndustrialZone),
     ] {
         let plot = PlotId::new(n);
         w.transfer_territory(city, plot);
@@ -224,8 +225,8 @@ fn gotm_226_maya_observatories() {
         {
             let entry = &pair["end"]["plots"][q.index()];
             let imp = match entry["im"].as_str() {
-                Some("IMPROVEMENT_FARM") => i.farm,
-                Some("IMPROVEMENT_PLANTATION") => i.plantation,
+                Some("IMPROVEMENT_FARM") => ImprovementKind::Farm,
+                Some("IMPROVEMENT_PLANTATION") => ImprovementKind::Plantation,
                 _ => continue,
             };
             assert_eq!(entry["p"], false);
@@ -250,7 +251,11 @@ fn gotm_226_maya_observatories() {
         assert!(concerts::prepare(r, w.state(), mali, unit).is_none());
         if n != 2536 {
             economy::can_produce(r, w.state(), city, grants).unwrap();
-            for k in [i.library, i.university, i.research_lab] {
+            for k in [
+                BuildingKind::Library,
+                BuildingKind::University,
+                BuildingKind::ResearchLab,
+            ] {
                 let item = ProductionItem::Building(k);
                 economy::can_produce(r, w.state(), city, item).unwrap();
                 complete(&mut w, city, item);
@@ -268,8 +273,13 @@ fn gotm_226_maya_observatories() {
         } else {
             assert!(economy::can_produce(r, w.state(), city, grants).is_err());
             assert!(
-                economy::can_produce(r, w.state(), city, ProductionItem::Building(i.library))
-                    .is_err()
+                economy::can_produce(
+                    r,
+                    w.state(),
+                    city,
+                    ProductionItem::Building(BuildingKind::Library)
+                )
+                .is_err()
             );
         }
         w.edit_unit(unit, |u| {
@@ -361,7 +371,7 @@ fn gotm_226_maya_observatories() {
             &mut w,
             city,
             ProductionItem::District {
-                kind: i.commercial_hub,
+                kind: DistrictKind::CommercialHub,
                 plot,
             },
         );
@@ -374,14 +384,15 @@ fn gotm_226_maya_observatories() {
     assert_eq!(tier(w.state()), 50);
     let farm = PlotId::new(2613);
     assert_eq!(
-        economy::improvement_adjacency(r, w.state(), farm, r.improvement(i.farm)).production,
+        economy::improvement_adjacency(r, w.state(), farm, r.improvement(ImprovementKind::Farm))
+            .production,
         200
     );
 }
 
 #[test]
 fn local_luxury_amenities_do_not_change_distribution_priority() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     for adjacent in [true, false] {
         let (mut s, capital) = synthetic_capital();
@@ -395,8 +406,8 @@ fn local_luxury_amenities_do_not_change_distribution_priority() {
         // breaks the tie only for happiness, never for allocation.
         w.edit_city(capital, |c| c.population = 6);
         let site = PlotId::new(56);
-        w.set_resource(site, i.silk);
-        w.set_improvement(site, i.plantation);
+        w.set_resource(site, c6_core::ResourceKind::Silk);
+        w.set_improvement(site, ImprovementKind::Plantation);
         if !adjacent {
             let bazaar = r
                 .buildings
@@ -433,7 +444,7 @@ fn gotm_226_maya_luxury_distribution() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -671,7 +682,7 @@ fn gotm_226_maya_luxury_distribution() {
         let mut halves = 0;
         for &q in sites.get(n).copied().unwrap_or_default() {
             let plot = PlotId::new(q);
-            if w.state().board().improvement(plot) == Some(i.farm) {
+            if w.state().board().improvement(plot) == Some(ImprovementKind::Farm) {
                 w.set_improvement_pillaged(plot, true);
             } else if w
                 .state()
@@ -695,7 +706,7 @@ fn gotm_226_maya_luxury_distribution() {
 }
 
 fn policy_cities() -> (GameState, CityId, PlayerId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let board = Board::new(10, 10, false, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
     let mut context = crate::SimRuntime::setup();
@@ -710,7 +721,7 @@ fn policy_cities() -> (GameState, CityId, PlayerId) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         w.player_mut(id).unwrap().set_leader(Some(leader));
         id
@@ -725,7 +736,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
     use crate::state::{PolicyPlacement, PolicyPosition};
     use crate::{Command, ProgressionOrder, Simulator};
     use c6_rules::PolicySlotKind::{Economic, Wildcard};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city, _) = policy_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -735,10 +746,10 @@ fn rationalism_reattaches_only_on_changed_slot() {
     let plot = PlotId::new(56);
     w.transfer_territory(city, plot);
     complete(&mut w, city, ProductionItem::District { kind, plot });
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     for n in [57, 46] {
         w.transfer_territory(city, PlotId::new(n));
-        w.set_improvement(PlotId::new(n), i.plantation);
+        w.set_improvement(PlotId::new(n), ImprovementKind::Plantation);
     }
     let card = r.policies.iter().find(|p| p.key == "rationalism").unwrap();
     let mut p = w.player_mut(owner).unwrap();
@@ -771,7 +782,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
         sim.snapshot()
     };
     let library = |s: &GameState| {
-        economy::building_output(r, s, city, i.library)
+        economy::building_output(r, s, city, BuildingKind::Library)
             .unwrap()
             .science
     };
@@ -789,7 +800,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
 
 #[test]
 fn rationalism_transfer_tests_the_replacement_before_final_damage() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for wonder_last in [false, true] {
         let (mut s, city, buyer) = policy_cities();
         let mut context = crate::SimRuntime::setup();
@@ -825,7 +836,7 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
         if wonder_last {
             let p = PlotId::new(54);
             w.transfer_territory(city, p);
-            w.complete_wonder(i.oracle, city, p);
+            w.complete_wonder(c6_core::WonderKind::Oracle, city, p);
         }
         crate::lifecycle::ownership::transfer(&mut w, city, buyer, 100);
         assert_eq!(
@@ -847,7 +858,7 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
         // CopyBuildings erases the pre-damage grant. Restoring population
         // afterward can still add the independent population tier.
         let preview = |s: &GameState| {
-            economy::building_output(r, s, city, i.library)
+            economy::building_output(r, s, city, BuildingKind::Library)
                 .unwrap()
                 .science
         };

@@ -1,8 +1,9 @@
 //! Late Duel stages where the parent order, child order and unit IDs disagree.
 use super::*;
+use c6_core::UnitKind;
 
 pub(super) fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let c = w.state().cities().get(city).unwrap();
     let plot = c
         .territory
@@ -28,7 +29,7 @@ pub(super) fn deck(w: &mut WorldMut<'_>, near: PlotId) -> Base {
         .find(|&(p, _)| b.is_navigable_water(p) && b.owner(p).is_none())
         .unwrap()
         .0;
-    Base::Carrier(spawn_at(w, B, stock_rules().1.aircraft_carrier, p))
+    Base::Carrier(spawn_at(w, B, UnitKind::AircraftCarrier, p))
 }
 
 fn activate(sim: &mut Simulator) {
@@ -42,7 +43,6 @@ fn activate(sim: &mut Simulator) {
 
 #[test]
 fn aircraft_arriving_at_an_occupied_district_join_its_next_evacuation() {
-    let (_, i) = stock_rules();
     for resident in [false, true] {
         let (mut game, (first, second, ship, target)) = duel(|w, _, qin| {
             let center = Base::Center(qin);
@@ -51,11 +51,11 @@ fn aircraft_arriving_at_an_occupied_district_join_its_next_evacuation() {
             let base = field(w, qin);
             let target = base.plot(w.state()).unwrap();
             let ship = deck(w, home);
-            plane(w, B, i.bomber, ship);
-            let first = plane(w, B, i.fighter, center);
-            let second = resident.then(|| plane(w, B, i.bomber, base));
+            plane(w, B, UnitKind::Bomber, ship);
+            let first = plane(w, B, UnitKind::Fighter, center);
+            let second = resident.then(|| plane(w, B, UnitKind::Bomber, base));
             w.edit_district(id, |d| d.pillaged = true);
-            spawn_at(w, A, i.infantry, target);
+            spawn_at(w, A, UnitKind::Infantry, target);
             (first, second, ship, target)
         });
         activate(&mut game);
@@ -77,7 +77,6 @@ fn aircraft_arriving_at_an_occupied_district_join_its_next_evacuation() {
 
 #[test]
 fn district_then_ordered_strip_children_compete_for_the_last_deck_slots() {
-    let (_, i) = stock_rules();
     let (mut game, (ship, center, resident, later, other)) = duel(|w, _, qin| {
         let home = Base::Center(qin).plot(w.state()).unwrap();
         let p = strip_site(w.state(), home, 3, 5);
@@ -86,12 +85,12 @@ fn district_then_ordered_strip_children_compete_for_the_last_deck_slots() {
         let early = strip(w, B, a);
         let late = strip(w, B, b);
         let ship = deck(w, home);
-        let other = plane(w, B, i.fighter, late);
-        let later = plane(w, B, i.fighter, late);
-        let resident = plane(w, B, i.fighter, early);
+        let other = plane(w, B, UnitKind::Fighter, late);
+        let later = plane(w, B, UnitKind::Fighter, late);
+        let resident = plane(w, B, UnitKind::Fighter, early);
         w.move_unit(later, a);
         w.base_aircraft(later, early);
-        let center = plane(w, B, i.fighter, Base::Center(qin));
+        let center = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         let id = w.state().board().district(home).unwrap();
         w.edit_district(id, |d| d.pillaged = true);
         w.damage_improvement(a);
@@ -124,7 +123,6 @@ fn district_then_ordered_strip_children_compete_for_the_last_deck_slots() {
 
 #[test]
 fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() {
-    let (_, i) = stock_rules();
     for full_deck in [false, true] {
         let (mut sim, (unit, target, expected)) = duel(|w, rome, _| {
             let b = w.state().board();
@@ -146,18 +144,22 @@ fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() 
                 })
                 .unwrap()
                 .0;
-            let settler = spawn_at(w, A, i.settler, p);
-            let city = lifecycle::apply_found_city(i, w, A, settler, p, "Port".into());
+            let settler = spawn_at(w, A, UnitKind::Settler, p);
+            let city = lifecycle::apply_found_city(w, A, settler, p, "Port".into());
             let port = Base::Center(city);
-            let deck = Base::Carrier(spawn_at(w, A, i.aircraft_carrier, p));
+            let deck = Base::Carrier(spawn_at(w, A, UnitKind::AircraftCarrier, p));
             let (target, expected) = if full_deck {
-                plane(w, A, i.bomber, deck);
+                plane(w, A, UnitKind::Bomber, deck);
                 (deck, port)
             } else {
                 (port, deck)
             };
-            plane(w, A, i.bomber, target);
-            (plane(w, A, i.fighter, Base::Center(rome)), target, expected)
+            plane(w, A, UnitKind::Bomber, target);
+            (
+                plane(w, A, UnitKind::Fighter, Base::Center(rome)),
+                target,
+                expected,
+            )
         });
         let mut resumed = checkpoint(&sim);
         for g in [&mut sim, &mut resumed] {

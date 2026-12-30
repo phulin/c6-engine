@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::congress::{Resolution, Target};
+use c6_core::UnitKind;
 use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
 
 fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
@@ -14,7 +15,7 @@ fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
 
 #[test]
 fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -34,7 +35,7 @@ fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
 
 #[test]
 fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transfer() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -44,7 +45,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let origin = capital(w.state(), ROME);
     w.set_met(ROME, minor);
     w.player_mut(ROME).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(&mut w, ROME, ids.trader, row(37), None);
+    let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     visibility::survey_world(&mut w, ROME);
     w.update_player_sight(ROME, |p, _, _| {
         p.visible.insert(plot.index());
@@ -94,7 +95,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
 
 #[test]
 fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -113,7 +114,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
         .unwrap()
         .kind;
     w.complete_wonder(k, destination, row(36));
-    let trader = spawn_unit(&mut w, ROME, ids.trader, row(32), None);
+    let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(32), None);
     w.player_mut(ROME).unwrap().set_trade_capacity(1);
     policy(&mut w, ROME, "letters_of_marque");
     visibility::refresh_all(&mut w);

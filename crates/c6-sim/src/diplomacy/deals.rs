@@ -1,11 +1,12 @@
 //! Bilateral consent and settlement. A proposal never reserves assets.
+use c6_core::CivicKind;
 mod resources;
 use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::diplomacy::{Deal, Payment, Terms};
 use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 
@@ -93,14 +94,14 @@ pub fn can_demand(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
 
 /// NoCurrentOpenBorders includes alliance, team and emergency grants.
 /// XP2 has no open-border action in the war or denounced states.
-pub fn can_trade_borders(ids: StockIds, state: &GameState, from: PlayerId, to: PlayerId) -> bool {
+pub fn can_trade_borders(state: &GameState, from: PlayerId, to: PlayerId) -> bool {
     let relations = state.diplomacy();
     super::statements::partners(state, from, to)
         && state
             .players()
             .get(from)
             .unwrap()
-            .has_civic(ids.c_early_empire)
+            .has_civic(CivicKind::EarlyEmpire)
         && !relations.has_open_borders(from, to)
         && relations.get(from, to).history.denounced_on.is_none()
         && relations.get(to, from).history.denounced_on.is_none()
@@ -118,7 +119,6 @@ pub fn tradable_favor(player: &crate::state::Player) -> u16 {
 
 fn check_payment(
     rules: &CompiledRules,
-    ids: StockIds,
     state: &GameState,
     from: PlayerId,
     to: PlayerId,
@@ -128,7 +128,7 @@ fn check_payment(
 ) -> Result<(), &'static str> {
     let payer = state.players().get(from).ok_or("unknown player")?;
     let payee = state.players().get(to).ok_or("unknown player")?;
-    if payment.open_borders && !can_trade_borders(ids, state, from, to) {
+    if payment.open_borders && !can_trade_borders(state, from, to) {
         return Err("border treaty unavailable");
     }
     // SendWorkingDeal and EnactWorkingDeal validate every item on both
@@ -138,7 +138,7 @@ fn check_payment(
     }
     if payment.gold_per_turn > 0
         && u32::from(payment.gold_per_turn)
-            > crate::economy::treasury::tradable_income(rules, ids, state, from)
+            > crate::economy::treasury::tradable_income(rules, state, from)
     {
         return Err("insufficient recurring gold income");
     }
@@ -148,33 +148,25 @@ fn check_payment(
 
 /// Full turn and item checks for the observing player, including replies
 /// to a proposal whose participants' balances may have changed.
-pub fn can_order(
-    rules: &CompiledRules,
-    ids: StockIds,
-    s: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> bool {
-    checked_order(rules, ids, s, actor, order).is_some()
+pub fn can_order(rules: &CompiledRules, s: &GameState, actor: PlayerId, order: Order) -> bool {
+    checked_order(rules, s, actor, order).is_some()
 }
 
 /// Preview the exact working deal including its locked items. Replies
 /// that close or enact the proposal have no new working deal.
 pub fn proposal(
     rules: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     actor: PlayerId,
     order: Order,
 ) -> Option<Deal> {
-    checked_order(rules, ids, s, actor, order)
+    checked_order(rules, s, actor, order)
         .filter(|plan| matches!(plan.status, Status::Proposed | Status::Countered))
         .map(|plan| plan.deal)
 }
 
 fn checked_order(
     rules: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     actor: PlayerId,
     order: Order,
@@ -184,13 +176,12 @@ fn checked_order(
         && s.players().get(actor).is_some_and(|p| p.alive)
         && s.pending_capture().is_none()
         && s.congress().pending(actor).next().is_none())
-    .then(|| prepare(rules, ids, s, actor, order).ok())
+    .then(|| prepare(rules, s, actor, order).ok())
     .flatten()
 }
 
 pub fn can_offer_treaty(
     rules: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     actor: PlayerId,
     to: PlayerId,
@@ -201,12 +192,11 @@ pub fn can_offer_treaty(
         alliance,
         ..Default::default()
     };
-    prepare(rules, ids, s, actor, Order::Offer { to, terms }).is_ok()
+    prepare(rules, s, actor, Order::Offer { to, terms }).is_ok()
 }
 
 pub(crate) fn prepare(
     rules: &CompiledRules,
-    ids: StockIds,
     state: &GameState,
     actor: PlayerId,
     order: Order,
@@ -412,7 +402,7 @@ pub(crate) fn prepare(
                 .players()
                 .get(id)
                 .unwrap()
-                .has_civic(ids.c_civil_service)
+                .has_civic(CivicKind::CivilService)
                 || state.living_allies(id).any(|(_, k)| kind == k)
             {
                 return Err("alliance requires Civil Service and an unused alliance type");
@@ -425,7 +415,6 @@ pub(crate) fn prepare(
     let terms = &plan.deal.terms;
     check_payment(
         rules,
-        ids,
         state,
         from,
         to,
@@ -435,7 +424,6 @@ pub(crate) fn prepare(
     )?;
     check_payment(
         rules,
-        ids,
         state,
         to,
         from,
@@ -443,18 +431,13 @@ pub(crate) fn prepare(
         &terms.request,
         plan.status == Status::Accepted,
     )?;
-    super::agreements::validate(rules, ids, state, &plan.deal)?;
+    super::agreements::validate(rules, state, &plan.deal)?;
     plan.assets =
         super::assets::Plan::prepare(rules, state, &plan.deal, plan.status == Status::Accepted)?;
     Ok(plan)
 }
 
-pub(crate) fn apply(
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    plan: Plan,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan, events: &mut Vec<GameEvent>) {
     let mut d = plan.deal;
     let (from, to) = (d.from, d.to);
     if let Some(index) = plan.index {
@@ -478,8 +461,8 @@ pub(crate) fn apply(
             if d.terms.peace.is_some() {
                 super::war::peace(world, from, to, events);
             }
-            plan.assets.apply(ids, world, &d, events);
-            super::agreements::apply(ids, world, &d, events);
+            plan.assets.apply(world, &d, events);
+            super::agreements::apply(world, &d, events);
             // OnDealEnacted follows the last item's PostEnact.
             super::congress::emergency::gift(world, &d);
             notify(world, Gossip::Deal, from, Some(to));
@@ -506,13 +489,12 @@ pub(crate) fn apply(
 /// Advance dates without activating a player. Gold is collected only by the
 /// treasury. The engine separates the boundary from the first post-tax sweep.
 pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    let (_, ids) = c6_rules::stock_rules();
-    start_round(ids, world, events);
+    start_round(world, events);
     after_tax(world, events);
 }
 
-pub(crate) fn start_round(ids: StockIds, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    super::alliances::advance(ids, world, events);
+pub(crate) fn start_round(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    super::alliances::advance(world, events);
     expire(world, events, Sweep::Round);
 }
 

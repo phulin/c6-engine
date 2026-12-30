@@ -2,6 +2,7 @@ use super::duel_promotions::{duel, kind, veteran};
 use super::*;
 use AttackMode::{Bombard, Ranged};
 use c6_core::RouteTier;
+use c6_core::UnitKind;
 use c6_rules::great_people::individuals;
 
 fn fire(attacker: UnitId, mode: AttackMode, plot: PlotId) -> Command {
@@ -45,7 +46,7 @@ fn ready(sim: &Simulator, gun: UnitId, mode: AttackMode, target: PlotId, expecte
 
 #[test]
 fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (tier, full, expected) in [
         (RouteTier::None, true, true),
         (RouteTier::Railroad, true, true),
@@ -64,14 +65,14 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
                     .unwrap()
                     .kind,
             ];
-            let gun = spawn(w, A, i.catapult, 4);
+            let gun = spawn(w, A, UnitKind::Catapult, 4);
             if full {
                 w.edit_unit(gun, |u| {
                     u.movement = MovementPoints::from_whole(3);
                     u.movement_start = u.movement;
                 });
             }
-            spawn(w, A, i.scout, 8);
+            spawn(w, A, UnitKind::Scout, 8);
             gun
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -159,13 +160,12 @@ fn duel_expert_marksman_cannot_move_between_shots_by_changing_escorts() {
 
 #[test]
 fn expert_marksman_can_switch_from_encampment_to_city_with_one_point() {
-    let i = stock_rules().1;
     let (mut sim, a) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 7);
         ground::fort(w, city);
         w.set_war(A, B, true);
-        let a = spawn(w, A, i.archer, 5);
+        let a = spawn(w, A, UnitKind::Archer, 5);
         w.edit_unit(a, |u| u.movement = MovementPoints::ONE);
         veteran(
             w,
@@ -205,14 +205,13 @@ fn general(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> UnitId {
 
 #[test]
 fn hidden_generals_do_not_expand_projected_counters_or_next_turn_danger() {
-    let i = stock_rules().1;
     for visible in [false, true] {
         let (sim, (gun, target)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 17);
             w.set_war(A, B, true);
-            let target = spawn(w, A, i.archer, 5);
-            let gun = spawn(w, B, i.catapult, 7);
+            let target = spawn(w, A, UnitKind::Archer, 5);
+            let gun = spawn(w, B, UnitKind::Catapult, 7);
             general(w, B, if visible { 7 } else { 8 });
             (gun, target)
         });
@@ -234,12 +233,11 @@ fn hidden_generals_do_not_expand_projected_counters_or_next_turn_danger() {
 
 #[test]
 fn entering_command_range_enables_the_projected_shot_and_its_danger() {
-    let i = stock_rules().1;
     let (mut sim, gun) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 15);
         w.set_war(A, B, true);
-        let gun = spawn(w, A, i.catapult, 4);
+        let gun = spawn(w, A, UnitKind::Catapult, 4);
         let p = w
             .state()
             .board()
@@ -248,8 +246,8 @@ fn entering_command_range_enables_the_projected_shot_and_its_danger() {
             .unwrap();
         let g = general(w, A, 7);
         w.move_formation(g, p);
-        spawn(w, B, i.archer, 6);
-        spawn(w, B, i.warrior, 7);
+        spawn(w, B, UnitKind::Archer, 6);
+        spawn(w, B, UnitKind::Warrior, 7);
         gun
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -307,7 +305,6 @@ fn duel_indirect_fire_bypasses_the_ridge_only_with_current_target_visibility() {
 
 #[test]
 fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
-    let i = stock_rules().1;
     for (moves, expert, city) in [
         (4, false, false),
         (5, false, false),
@@ -321,9 +318,11 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             found(w, A, if city { 5 } else { 1 });
             found(w, B, 16);
             w.set_war(A, B, true);
-            w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Shipbuilding);
             w.set_terrain(plot(4), Terrain::Coast, false);
-            let gun = spawn(w, A, i.catapult, 4);
+            let gun = spawn(w, A, UnitKind::Catapult, 4);
             w.edit_unit(gun, |u| {
                 u.embarked = true;
                 u.movement = MovementPoints::from_whole(moves);
@@ -332,7 +331,7 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             if expert {
                 veteran(w, gun, &["crew_weapons", "shells", "expert_crew"]);
             }
-            spawn(w, B, i.archer, 6);
+            spawn(w, B, UnitKind::Archer, 6);
             gun
         });
         ready(&sim, gun, Bombard, plot(6), false);
@@ -358,16 +357,15 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
 
 #[test]
 fn partial_placement_does_not_grant_a_distant_linked_generals_bonus_until_the_group_moves() {
-    let i = stock_rules().1;
     let (mut sim, (gun, g)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 16);
         w.set_war(A, B, true);
-        let gun = spawn(w, A, i.catapult, 1);
+        let gun = spawn(w, A, UnitKind::Catapult, 1);
         let g = general(w, A, 1);
         w.link_escort(gun, g);
         w.place_formation_prefix(gun, plot(5), 1);
-        spawn(w, B, i.archer, 7);
+        spawn(w, B, UnitKind::Archer, 7);
         (gun, g)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();

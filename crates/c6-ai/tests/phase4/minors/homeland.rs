@@ -2,19 +2,19 @@ use super::npc_order;
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::NpcOperation::*};
+use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_sim::progression::{credit_culture, credit_science};
 
 #[test]
 fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_checkpoint() {
-    let ids = stock_rules().1;
     let (mut sim, (settler, guard, archer)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
         (
-            spawn(w, C, ids.settler, 10),
-            spawn(w, C, ids.warrior, 10),
-            spawn(w, C, ids.archer, 11),
+            spawn(w, C, UnitKind::Settler, 10),
+            spawn(w, C, UnitKind::Warrior, 10),
+            spawn(w, C, UnitKind::Archer, 11),
         )
     });
     let mut ai = NpcDriver::new();
@@ -54,7 +54,7 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
     let mut w = next.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.set_war(A, C, true);
-    spawn(&mut w, A, ids.catapult, 8);
+    spawn(&mut w, A, UnitKind::Catapult, 8);
     for unit in [guard, archer] {
         w.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
     }
@@ -82,7 +82,6 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
 
 #[test]
 fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
-    let ids = stock_rules().1;
     for (same, scout, expected) in [
         (false, false, false),
         (true, true, false),
@@ -95,15 +94,19 @@ fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
             w.set_active_player(C);
             w.set_war(A, C, true);
             w.set_war(B, C, true);
-            spawn(w, C, ids.warrior, 10);
-            spawn(w, A, ids.warrior, 8);
+            spawn(w, C, UnitKind::Warrior, 10);
+            spawn(w, A, UnitKind::Warrior, 8);
             spawn(
                 w,
                 if same { A } else { B },
-                if scout { ids.scout } else { ids.warrior },
+                if scout {
+                    UnitKind::Scout
+                } else {
+                    UnitKind::Warrior
+                },
                 12,
             );
-            spawn(w, C, ids.warrior, 14)
+            spawn(w, C, UnitKind::Warrior, 14)
         });
         let mut ai = NpcDriver::new();
         npc_order(&sim, &mut ai);
@@ -134,16 +137,18 @@ fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
 
 #[test]
 fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
-    let ids = stock_rules().1;
     let (sim, (scout, enemy)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(A, C, true);
-        spawn(w, C, ids.warrior, 10);
-        spawn(w, C, ids.warrior, 15);
-        (spawn(w, C, ids.scout, 7), spawn(w, A, ids.catapult, 5))
+        spawn(w, C, UnitKind::Warrior, 10);
+        spawn(w, C, UnitKind::Warrior, 15);
+        (
+            spawn(w, C, UnitKind::Scout, 7),
+            spawn(w, A, UnitKind::Catapult, 5),
+        )
     });
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
@@ -193,7 +198,6 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
 
 #[test]
 fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
-    let ids = stock_rules().1;
     for (n, attacked, expected) in [(1, true, 1), (2, false, 0), (2, true, 2), (7, true, 2)] {
         let (mut sim, target) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
@@ -205,7 +209,7 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
                 free.roster.push(spawn(
                     w,
                     C,
-                    ids.warrior,
+                    UnitKind::Warrior,
                     if i == 0 && !attacked { 4 } else { 8 + i },
                 ));
             }
@@ -267,7 +271,6 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
 
 #[test]
 fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_restore() {
-    let ids = stock_rules().1;
     // Seven warriors can be selected at once. MaxNumber is checked
     // against the roster before RecruitmentToStrength, not after each pick.
     for (visible, expected) in [(false, 2), (true, 7)] {
@@ -278,10 +281,10 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             w.set_active_player(C);
             w.player_mut(A).unwrap().set_highest_melee_strength(75);
             let mut free = c6_sim::state::entities::FreeCity::default();
-            let scout = spawn(w, C, ids.scout, 9);
+            let scout = spawn(w, C, UnitKind::Scout, 9);
             free.roster.push(scout);
             for x in [7, 8, 10, 11, 12, 15, if visible { 5 } else { 14 }] {
-                free.roster.push(spawn(w, C, ids.warrior, x));
+                free.roster.push(spawn(w, C, UnitKind::Warrior, x));
             }
             w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
             w.record_aggressor(plot(9), A);
@@ -327,9 +330,9 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
 
 #[test]
 fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boosting() {
-    let (r, ids) = stock_rules();
-    let t = ids.mining;
-    let k = ids.c_code_of_laws;
+    let r = stock_rules();
+    let t = TechKind::Mining;
+    let k = c6_core::CivicKind::CodeOfLaws;
     let dead = PlayerId::new(3);
     let minor = PlayerId::new(4);
     let free = PlayerId::new(5);
@@ -388,7 +391,6 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
 
 #[test]
 fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
-    let ids = stock_rules().1;
     for pillage in [false, true] {
         let (mut sim, (home, target, attacker)) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
@@ -396,8 +398,17 @@ fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
             found(w, B, 21);
             let home = found(w, C, 13);
             w.edit_city(home, |c| c.identity.independent = Some(Box::default()));
-            w.set_improvement(plot(12), ids.farm);
-            let attacker = spawn(w, A, if pillage { ids.warrior } else { ids.archer }, 12);
+            w.set_improvement(plot(12), ImprovementKind::Farm);
+            let attacker = spawn(
+                w,
+                A,
+                if pillage {
+                    UnitKind::Warrior
+                } else {
+                    UnitKind::Archer
+                },
+                12,
+            );
             (home, target, attacker)
         });
         let order = if pillage {
@@ -430,7 +441,6 @@ fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
 
 #[test]
 fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
-    let ids = stock_rules().1;
     let (mut sim, home) = scenario(&[CityState, Major, Major, Major], |w| {
         found(w, A, 21);
         let id = found(w, B, 6);
@@ -439,7 +449,7 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
         w.edit_city(rival, |c| c.population = 30);
         w.set_met(B, C);
         found(w, PlayerId::new(3), 2);
-        w.player_mut(B).unwrap().insert_tech(ids.masonry);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Masonry);
         w.edit_city(id, |c| c.loyalty = 1);
         id
     });
@@ -448,13 +458,13 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
     let c = s.cities().get(home).unwrap();
     let f = c.identity.independent.as_ref().unwrap();
     assert_eq!(f.roster.len(), 2);
-    assert!(f.walls.contains(&ids.ancient_walls));
+    assert!(f.walls.contains(&c6_core::BuildingKind::AncientWalls));
     assert_eq!(f.turns_since_unit, 0);
-    assert_eq!(f.recruits[0], Some(ids.warrior));
-    assert_eq!(f.recruits[3], Some(ids.builder));
+    assert_eq!(f.recruits[0], Some(UnitKind::Warrior));
+    assert_eq!(f.recruits[3], Some(UnitKind::Builder));
     for &uid in &f.roster {
         let u = s.units().get(uid).unwrap();
-        assert_eq!((u.owner, u.kind), (c.owner, ids.warrior));
+        assert_eq!((u.owner, u.kind), (c.owner, UnitKind::Warrior));
         assert!(s.board().geometry().distance(u.plot, c.plot) <= 3);
         assert_eq!(s.board().district(u.plot), None);
     }
@@ -464,27 +474,28 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
 
 #[test]
 fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_idle_cap() {
-    let ids = stock_rules().1;
     for (elapsed, idle, expected) in [(3, 2, 2), (4, 2, 3), (4, 6, 6)] {
         let (mut sim, city) = scenario(&[CityState, FreeCities, Major, Major], |w| {
             found(w, A, 2);
             let city = found(w, B, 10);
             found(w, C, 18);
             found(w, PlayerId::new(3), 22);
-            let roster = (0..idle).map(|i| spawn(w, B, ids.warrior, 6 + i)).collect();
+            let roster = (0..idle)
+                .map(|i| spawn(w, B, UnitKind::Warrior, 6 + i))
+                .collect();
             let f = c6_sim::state::entities::FreeCity {
                 roster,
                 turns_since_unit: elapsed,
                 recruits: [
-                    Some(ids.warrior),
-                    Some(ids.slinger),
+                    Some(UnitKind::Warrior),
+                    Some(UnitKind::Slinger),
                     None,
-                    Some(ids.builder),
+                    Some(UnitKind::Builder),
                 ],
                 ..Default::default()
             };
             w.edit_city(city, |c| c.identity.independent = Some(Box::new(f)));
-            w.set_improvement(plot(11), ids.farm);
+            w.set_improvement(plot(11), ImprovementKind::Farm);
             w.set_improvement_pillaged(plot(11), true);
             city
         });
@@ -509,7 +520,7 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
         if expected == 3 {
             assert_eq!(
                 s.units().get(*f.roster.last().unwrap()).unwrap().kind,
-                ids.builder
+                UnitKind::Builder
             );
             assert_eq!(f.turns_since_unit, 0);
         } else {
@@ -521,7 +532,7 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
 
 #[test]
 fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -538,7 +549,7 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
         w.set_terrain(plot(14), Terrain::Mountain, false);
         let seen = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), C, plot(13));
         w.remember_plot(C, plot(13), seen);
-        spawn(w, C, ids.settler, 10)
+        spawn(w, C, UnitKind::Settler, 10)
     });
     let mut ai = NpcDriver::new();
     let mut expected = sim.state().rng().gameplay;
@@ -563,13 +574,12 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
 
 #[test]
 fn minor_uses_home_instead_of_founding_another_city() {
-    let (_, ids) = stock_rules();
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        spawn(w, C, ids.settler, 14)
+        spawn(w, C, UnitKind::Settler, 14)
     });
     let mut ai = NpcDriver::new();
     for _ in 0..15 {
@@ -592,7 +602,7 @@ fn minor_uses_home_instead_of_founding_another_city() {
 
 #[test]
 fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for island in [false, true] {
         let (sim, unit) = scenario(&[Major, Major], |w| {
             found(w, A, 4);
@@ -602,7 +612,7 @@ fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
                     w.set_terrain(PlotId::new(y * 24 + 6), Terrain::Coast, false);
                 }
             }
-            spawn(w, A, ids.settler, 7)
+            spawn(w, A, UnitKind::Settler, 7)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.can_found_city(unit), island);
@@ -611,7 +621,7 @@ fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
     let (mut sim, (old, id)) = scenario(&[Major, Major], |w| {
         let old = found(w, A, 4);
         w.claim_plot_for_city(old, plot(8));
-        (old, spawn(w, A, ids.settler, 8))
+        (old, spawn(w, A, UnitKind::Settler, 8))
     });
     assert_eq!(
         lifecycle::can_found_city(r, sim.state(), A, id),
@@ -640,14 +650,13 @@ fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
 
 #[test]
 fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
-    let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[Major, Major, CityState], |w| {
         w.set_active_player(C);
         for n in w.state().board().geometry().neighbors_raw(plot(10)) {
             w.set_terrain(n, Terrain::Mountain, false);
         }
         w.set_feature(plot(10), c6_rules::Feature::Oasis);
-        spawn(w, C, ids.settler, 10);
+        spawn(w, C, UnitKind::Settler, 10);
     });
     let mut ai = NpcDriver::new();
     let decision = ai.decide(&sim);
@@ -661,7 +670,6 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
 #[test]
 fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget() {
     use c6_rules::Difficulty::{Deity, Prince};
-    let ids = stock_rules().1;
     for difficulty in [Prince, Deity] {
         let (mut sim, (settler, guards)) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 2);
@@ -670,7 +678,7 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
             w.player_mut(C)
                 .unwrap()
                 .set_computer_difficulty(Some(difficulty));
-            let settler = spawn(w, C, ids.settler, 10);
+            let settler = spawn(w, C, UnitKind::Settler, 10);
             let guards = w
                 .state()
                 .board()
@@ -679,7 +687,7 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
                 .into_iter()
                 .take(difficulty.ancient_minor().0 as usize)
                 .map(|p| {
-                    let id = spawn(w, C, ids.warrior, 10);
+                    let id = spawn(w, C, UnitKind::Warrior, 10);
                     w.move_unit(id, p);
                     id
                 })
@@ -724,18 +732,17 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
 
 #[test]
 fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activation() {
-    let ids = stock_rules().1;
     let (mut sim, (scout, builder)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
-        spawn(w, C, ids.settler, 10);
-        w.set_resource(plot(11), ids.silk);
-        w.player_mut(C).unwrap().insert_tech(ids.irrigation);
-        let guard = spawn(w, C, ids.warrior, 10);
+        spawn(w, C, UnitKind::Settler, 10);
+        w.set_resource(plot(11), c6_core::ResourceKind::Silk);
+        w.player_mut(C).unwrap().insert_tech(TechKind::Irrigation);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
-        let builder = spawn(w, C, ids.builder, 11);
-        let scout = spawn(w, C, ids.scout, 9);
+        let builder = spawn(w, C, UnitKind::Builder, 11);
+        let scout = spawn(w, C, UnitKind::Scout, 9);
         w.edit_unit(scout, |u| u.xp = 15);
         (scout, builder)
     });
@@ -784,13 +791,12 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
 #[test]
 fn competing_free_cities_share_available_fighters_and_end_a_transferred_objective() {
     use c6_sim::state::entities::FreeCity;
-    let i = stock_rules().1;
     let (mut sim, (a, first, second, units)) = scenario(&[Major, Major, FreeCities], |w| {
         let a = found(w, A, 1);
         found(w, B, 22);
         let first = found(w, C, 8);
         let second = found(w, C, 16);
-        let units = [8, 9, 15, 16].map(|x| spawn(w, C, i.warrior, x));
+        let units = [8, 9, 15, 16].map(|x| spawn(w, C, UnitKind::Warrior, x));
         w.set_active_player(C);
         for (city, roster) in [(first, vec![units[0]]), (second, units[1..].to_vec())] {
             w.edit_city(city, |c| {

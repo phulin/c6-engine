@@ -1,10 +1,11 @@
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_sim::movement;
 use c6_sim::state::diplomacy::{Deal, Terms};
 
 #[test]
 fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (rank, expected) in [
         (MilitaryFormation::Single, MilitaryFormation::Corps),
         (MilitaryFormation::Corps, MilitaryFormation::Army),
@@ -12,16 +13,20 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         let (mut sim, (primary, reinforcement, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 19);
-            w.player_mut(A).unwrap().insert_civic(i.c_nationalism);
-            w.player_mut(A).unwrap().insert_civic(i.c_mobilization);
-            let primary = spawn(w, A, i.scout, 6);
-            let reinforcement = spawn(w, A, i.scout, 5);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(CivicKind::Nationalism);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(CivicKind::Mobilization);
+            let primary = spawn(w, A, UnitKind::Scout, 6);
+            let reinforcement = spawn(w, A, UnitKind::Scout, 5);
             w.edit_unit(primary, |u| u.formation = rank);
             veteran(w, reinforcement, &["ranger", "sentry", "spyglass"]);
             w.edit_unit_grants(primary, |g| g.training.insert(Training::Timur));
             w.edit_unit_grants(reinforcement, |g| g.training.insert(Training::JohnMonash));
             w.set_natural_wonder(plot(9), c6_core::NaturalWonderKind::new(0));
-            let charge = spawn(w, A, i.builder, 6);
+            let charge = spawn(w, A, UnitKind::Builder, 6);
             w.link_escort(primary, charge);
             (primary, reinforcement, charge)
         });
@@ -128,7 +133,7 @@ fn breakthrough_uses_clear_start_for_reach_and_both_attacks_after_activation() {
 
 #[test]
 fn clear_start_checks_intrinsic_plot_cost_and_current_unit_ability() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     for (name, extra) in [
         ("heavy_chariot", 1),
         ("tank", 1),
@@ -164,7 +169,7 @@ fn clear_start_checks_intrinsic_plot_cost_and_current_unit_ability() {
 
 #[test]
 fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for allied in [false, true] {
         for (policy, friendly) in [("logistics", true), ("future_victory_domination", false)] {
             let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -185,7 +190,7 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
                 }
                 *w.player_mut(A).unwrap().active_policies_mut() =
                     vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind];
-                let id = spawn(w, A, i.catapult, 8);
+                let id = spawn(w, A, UnitKind::Catapult, 8);
                 w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
                 id
             });
@@ -211,14 +216,13 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
 
 #[test]
 fn alpine_training_uses_the_combat_plot_alongside_choke_points() {
-    let (_, i) = stock_rules();
     for hills in [false, true] {
         let (sim, (unit, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
             w.set_terrain(plot(4), Terrain::Grassland, !hills);
             w.set_terrain(plot(5), Terrain::Grassland, hills);
-            let unit = spawn(w, A, i.spearman, 5);
-            let enemy = spawn(w, B, i.warrior, 4);
+            let unit = spawn(w, A, UnitKind::Spearman, 5);
+            let enemy = spawn(w, B, UnitKind::Warrior, 4);
             veteran(w, unit, &["thrust", "schiltron", "choke_points"]);
             w.edit_unit_grants(enemy, |g| g.training.insert(Training::Alpine));
             (unit, enemy)
@@ -243,15 +247,14 @@ fn alpine_training_uses_the_combat_plot_alongside_choke_points() {
 #[test]
 fn hold_the_line_and_anti_cavalry_use_tags_but_echelon_checks_promotion_class() {
     use super::super::land_promotions::strength;
-    let i = stock_rules().1;
     for (name, tag, class) in [
         ("heavy_chariot", 10, 5),
         ("barbarian_horse_archer", 10, 0),
         ("sumerian_war_cart", 0, 5),
     ] {
         scenario(&[PlayerKind::Major; 2], |w| {
-            let recipient = spawn(w, A, i.warrior, 4);
-            let source = spawn(w, A, i.spearman, 3);
+            let recipient = spawn(w, A, UnitKind::Warrior, 4);
+            let source = spawn(w, A, UnitKind::Spearman, 3);
             let foe = spawn(w, B, kind(name), 5);
             veteran(
                 w,
@@ -274,11 +277,11 @@ fn hold_the_line_and_anti_cavalry_use_tags_but_echelon_checks_promotion_class() 
 
 #[test]
 fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
-        let id = spawn(w, A, i.heavy_chariot, 3);
+        let id = spawn(w, A, UnitKind::HeavyChariot, 3);
         veteran(
             w,
             id,
@@ -287,8 +290,8 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         w.edit_unit(id, |u| u.formation = MilitaryFormation::Corps);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(200_000);
-        p.insert_tech(r.unit(i.knight).prereq_tech.unwrap());
-        p.strategic_stock_mut()[i.iron.index()] = 60;
+        p.insert_tech(r.unit(UnitKind::Knight).prereq_tech.unwrap());
+        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 60;
         id
     });
     assert_eq!(
@@ -302,7 +305,7 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.knight)
+        .find(|(_, u)| u.kind == UnitKind::Knight)
         .unwrap();
     assert_eq!(
         (u.formation, u.level, u.xp),

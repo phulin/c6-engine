@@ -6,12 +6,12 @@ use crate::{
     CityOrder, Command, CultureOrder, GameEvent, MovementOrder, UnitOrder,
     progression::{concerts::*, culture::*, parks},
 };
+use c6_core::{BeliefId, BuildingKind, DistrictKind};
 use c6_core::{PlotId, PromotionKind, StockRng, UnitId, UnitKind};
 use c6_rules::UnitClass;
 
 fn band() -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.promotion_class == UnitClass::RockBand)
@@ -23,7 +23,6 @@ fn promote(unit: UnitId, promotion: PromotionKind) -> Command {
 }
 fn promotion(key: &str) -> PromotionKind {
     stock_rules()
-        .0
         .promotions
         .iter()
         .find(|p| p.key == key)
@@ -32,7 +31,6 @@ fn promotion(key: &str) -> PromotionKind {
 }
 fn card(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
     let policy = stock_rules()
-        .0
         .policies
         .iter()
         .find(|p| p.key == key)
@@ -86,7 +84,7 @@ fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
 
 #[test]
 fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
     let host = capital(&s, CHINA);
@@ -181,13 +179,13 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
             .cities()
             .get(host)
             .unwrap()
-            .has_building(ids.amphitheater)
+            .has_building(BuildingKind::Amphitheater)
     );
 }
 
 #[test]
 fn all_six_rows_credit_the_band_owner_including_final_shows() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -201,7 +199,7 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         u.xp = 45;
     });
     w.set_open_borders(CHINA, ROME, true);
-    let guard = spawn_unit(&mut w, ROME, ids.warrior, plot, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     assert!(crate::movement::can_escort(r, w.state(), ROME, guard, unit));
     crate::movement::change_escort(&mut w, guard, Some(unit));
     let allowance = w.state().units().get(guard).unwrap().movement;
@@ -269,7 +267,12 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         } else {
             assert!(s.units().get(unit).is_none());
         }
-        assert!(s.cities().get(host).unwrap().has_building(ids.amphitheater));
+        assert!(
+            s.cities()
+                .get(host)
+                .unwrap()
+                .has_building(BuildingKind::Amphitheater)
+        );
     }
 }
 
@@ -277,15 +280,15 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
 fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     use crate::state::works::Venue;
     use crate::{CombatOrder, progression::works::relic_slot};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
-    let settler = spawn_unit(&mut w, CHINA, ids.settler, p(498), None);
-    let second = lifecycle::apply_found_city(ids, &mut w, CHINA, settler, p(498), String::new());
+    let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, p(498), None);
+    let second = lifecycle::apply_found_city(&mut w, CHINA, settler, p(498), String::new());
     let basil = r
         .wonders
         .iter()
@@ -297,13 +300,13 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
         &mut w,
         second,
         ProductionItem::District {
-            kind: ids.holy_site,
+            kind: DistrictKind::HolySite,
             plot: p(497),
         },
     );
-    economy::create_building(&mut w, second, ids.shrine);
-    economy::create_building(&mut w, second, ids.temple);
-    let temple = Venue::Building(ids.temple);
+    economy::create_building(&mut w, second, BuildingKind::Shrine);
+    economy::create_building(&mut w, second, BuildingKind::Temple);
+    let temple = Venue::Building(BuildingKind::Temple);
     assert_eq!(
         relic_slot(r, w.state(), CHINA, p(495)).unwrap().venue,
         Venue::Wonder(basil)
@@ -324,10 +327,10 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
             enhancer: None,
         })
     };
-    let roman = faith(ROME, home, ids.belief_tithe, ids.belief_work_ethic);
+    let roman = faith(ROME, home, BeliefId::Tithe, BeliefId::WorkEthic);
     let chinese = faith(CHINA, host, belief("pilgrimage"), belief("reliquaries"));
-    let attacker = spawn_unit(&mut w, ROME, ids.apostle, p(495), None);
-    let defender = spawn_unit(&mut w, CHINA, ids.apostle, p(496), None);
+    let attacker = spawn_unit(&mut w, ROME, UnitKind::Apostle, p(495), None);
+    let defender = spawn_unit(&mut w, CHINA, UnitKind::Apostle, p(496), None);
     w.edit_unit(attacker, |u| {
         u.religion = Some(roman);
         u.attacks_remaining = 1;
@@ -370,7 +373,7 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
 
 #[test]
 fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -404,7 +407,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
         if blocked {
             card(&mut w, CHINA, "music_censorship");
         } else {
-            w.pillage_building(host, ids.amphitheater);
+            w.pillage_building(host, BuildingKind::Amphitheater);
         }
         let mut branch = ready(s);
         assert!(
@@ -421,7 +424,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
 #[test]
 fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
     use crate::state::works::Park;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -430,7 +433,7 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
     let plots = parks::site(&s, north).unwrap();
     let unit = concert_at(&mut s, north);
     let mut w = s.world_mut(&mut context);
-    w.complete_wonder(ids.pyramids, host, wonder);
+    w.complete_wonder(c6_core::WonderKind::Pyramids, host, wonder);
     for plot in plots {
         if w.state().board().city_owner(plot) != Some(host) {
             w.transfer_territory(host, plot);
@@ -517,7 +520,7 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
 
 #[test]
 fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
     let host = capital(&s, CHINA);
@@ -529,8 +532,8 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
         id: c6_core::ReligionId::NONE,
         founder: ROME,
         holy_city: home,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
@@ -538,7 +541,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
         &mut w,
         host,
         ProductionItem::District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot,
         },
     );
@@ -559,7 +562,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
     assert_eq!((q.base_tourism, q.effective_level, q.sales), (500, 2, 125));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    economy::create_building(&mut w, host, ids.university);
+    economy::create_building(&mut w, host, BuildingKind::University);
     let mut sim = ready(s);
     let q = prepare(r, sim.state(), ROME, unit).unwrap();
     assert_eq!(q.tourism_by_result()[5], 2000);
@@ -577,7 +580,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
 fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
     use crate::progression::works::{city_slots, relic_slot};
     use crate::state::works::Venue;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -598,7 +601,7 @@ fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
 
 #[test]
 fn concert_checks_actual_building_sites_for_eligibility_and_value() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -622,7 +625,8 @@ fn concert_checks_actual_building_sites_for_eligibility_and_value() {
     w.pillage_building(host, broadcast);
     assert_eq!(value(w.state()), Some(1000));
     w.edit_city(host, |c| {
-        c.building_plots.retain(|&(k, _)| k != ids.amphitheater)
+        c.building_plots
+            .retain(|&(k, _)| k != BuildingKind::Amphitheater)
     });
     assert_eq!(value(w.state()), None);
     w.add_city_building(host, broadcast);
@@ -631,7 +635,7 @@ fn concert_checks_actual_building_sites_for_eligibility_and_value() {
 
 #[test]
 fn concert_caps_are_independent_of_locked_promotion_experience() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let host = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();

@@ -114,7 +114,7 @@ pub(super) fn rows() -> [Site; 9] {
     ]
 }
 
-pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
+pub(in crate::catalog) fn install(r: &mut Ruleset) {
     use ImprovementNeighbor::{
         Coastal, District, Improvement, OwnedDistrict, Resource, VolcanicSoilNearby,
     };
@@ -174,7 +174,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             Some(RapaNui) => {
                 d.culture_tourism_tech = flight;
                 d.excludes_adjacent_woods_and_rainforest = true;
-                let fairs = Some(Civic(ids.c_medieval_faires));
+                let fairs = Some(Civic(c6_core::CivicKind::MedievalFaires));
                 d.adjacency
                     .push(row(Improvement(d.kind), 2, culture, None, fairs));
                 d.adjacency
@@ -188,7 +188,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 let exploration = Some(Civic(civic("exploration")));
                 for source in [
                     Resource(ResourceClass::Bonus),
-                    District(ids.entertainment_complex),
+                    District(c6_core::DistrictKind::EntertainmentComplex),
                 ] {
                     d.adjacency.push(row(source, 1, culture, None, exploration));
                     d.adjacency

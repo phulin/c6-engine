@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::ResourceKind;
 use c6_sim::diplomacy::deals::{
     self,
     Order::{AcceptOffer, Counter},
@@ -72,7 +73,7 @@ fn counter_preserves_insertion_order_and_stale_consent_cannot_settle_a_revision(
     );
     assert_eq!(
         branch.state().cities().get(b).unwrap().works[0].slot.venue,
-        Venue::Building(stock_rules().1.palace)
+        Venue::Building(c6_core::BuildingKind::Palace)
     );
     let mut terms = first.terms.clone();
     terms.exchange_order = vec![GiveWork, RequestWork];
@@ -106,20 +107,20 @@ fn counter_preserves_insertion_order_and_stale_consent_cannot_settle_a_revision(
 
 #[test]
 fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
-    let (r, i) = stock_rules();
-    let rate = r.resource(i.iron).extraction;
+    let r = stock_rules();
+    let rate = r.resource(ResourceKind::Iron).extraction;
     let (mut sim, (city, art)) = setup(|w, _, _, _| {
         let city = found(w, A, 9);
         let museum = venue(w, city, 10, "museum_art");
         let art = authored(w, slot(city, museum, 0), "donatello", 0);
-        w.set_resource(plot(9), i.iron);
+        w.set_resource(plot(9), ResourceKind::Iron);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.bronze_working);
-        p.strategic_stock_mut()[i.iron.index()] = rate + 1;
+        p.insert_tech(c6_core::TechKind::BronzeWorking);
+        p.strategic_stock_mut()[ResourceKind::Iron.index()] = rate + 1;
         (city, art)
     });
     let item = |amount| Payment {
-        resources: vec![(i.iron, amount)],
+        resources: vec![(ResourceKind::Iron, amount)],
         gold_per_turn: 1,
         ..city_payment(city)
     };
@@ -128,7 +129,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
     let proposal = incoming(&sim, B);
     assert!(proposal.terms.attachments.contains(&Attachment::Resource {
         city,
-        kind: i.iron,
+        kind: ResourceKind::Iron,
         amount: rate
     }));
     assert!(
@@ -141,7 +142,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
-    w.set_resource(plot(9), i.wine);
+    w.set_resource(plot(9), ResourceKind::Wine);
     let mut stale = state.clone();
     stale
         .world_mut(&mut context)
@@ -154,7 +155,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
             .players()
             .get(A)
             .unwrap()
-            .strategic_amount(i.iron),
+            .strategic_amount(ResourceKind::Iron),
         0
     );
     assert_eq!(
@@ -162,7 +163,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
             .players()
             .get(B)
             .unwrap()
-            .strategic_amount(i.iron),
+            .strategic_amount(ResourceKind::Iron),
         rate + 1
     );
     assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
@@ -173,15 +174,16 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
 
 #[test]
 fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() {
-    let i = stock_rules().1;
     let (mut sim, ()) = setup(|w, _, _, _| {
         for id in [A, B] {
-            w.player_mut(id).unwrap().insert_civic(i.c_early_empire);
+            w.player_mut(id)
+                .unwrap()
+                .insert_civic(c6_core::CivicKind::EarlyEmpire);
         }
         w.player_mut(A)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.silk, 1));
+            .push((ResourceKind::Silk, 1));
     });
     let border = Payment {
         open_borders: true,
@@ -193,7 +195,7 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
         propose(
             B,
             Payment {
-                resources: vec![(i.silk, 1)],
+                resources: vec![(ResourceKind::Silk, 1)],
                 gold_per_turn: 1,
                 ..border.clone()
             },
@@ -215,9 +217,14 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
         assert_eq!(s.diplomacy().deals().len(), expected);
         assert_eq!(s.diplomacy().has_open_borders(A, B), expected == 1);
         assert_eq!(
-            economy::luxuries::supply(stock_rules().0, s, s.players().get(B).unwrap(), i.silk)
-                .unwrap()
-                .imported,
+            economy::luxuries::supply(
+                stock_rules(),
+                s,
+                s.players().get(B).unwrap(),
+                ResourceKind::Silk
+            )
+            .unwrap()
+            .imported,
             expected as i32
         );
     }
@@ -225,14 +232,13 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
 
 #[test]
 fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
-    let i = stock_rules().1;
     let (mut sim, city) = setup(|w, _, _, _| {
         let city = found(w, A, 9);
-        w.set_resource(plot(9), i.wine);
+        w.set_resource(plot(9), ResourceKind::Wine);
         w.player_mut(A)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.wine, 1));
+            .push((ResourceKind::Wine, 1));
         city
     });
     replay(
@@ -241,7 +247,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
         propose(
             B,
             Payment {
-                resources: vec![(i.wine, 1)],
+                resources: vec![(ResourceKind::Wine, 1)],
                 ..city_payment(city)
             },
         ),
@@ -250,7 +256,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
-    w.set_resource(plot(9), i.silk);
+    w.set_resource(plot(9), ResourceKind::Silk);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     reject(&mut sim, B, accept(A));
     let proposal = incoming(&sim, B);
@@ -261,7 +267,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
             proposal,
             terms: Terms {
                 request: Payment {
-                    resources: vec![(i.wine, 1)],
+                    resources: vec![(ResourceKind::Wine, 1)],
                     ..city_payment(city)
                 },
                 ..Default::default()
@@ -271,8 +277,8 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
     let mut sim = reload(&sim, A, 2);
     replay(&mut sim, A, accept(B));
     let v = PlayerView::from_simulator(&sim, B).unwrap();
-    assert_eq!(v.luxury_supply(i.silk).unwrap().domestic, 1);
-    assert_eq!(v.luxury_supply(i.wine).unwrap().imported, 1);
+    assert_eq!(v.luxury_supply(ResourceKind::Silk).unwrap().domestic, 1);
+    assert_eq!(v.luxury_supply(ResourceKind::Wine).unwrap().imported, 1);
 }
 
 #[test]

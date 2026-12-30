@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_sim::MovementOrder;
 use c6_sim::movement::{NavView, route};
 
 fn naval(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.key == key)
@@ -14,7 +14,7 @@ fn naval(key: &str) -> UnitKind {
 
 #[test]
 fn a_visible_sea_plot_can_hold_an_undetected_raider() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for key in [
         "privateer",
         "submarine",
@@ -28,8 +28,8 @@ fn a_visible_sea_plot_can_hold_an_undetected_raider() {
             }
             (
                 spawn(w, B, naval(key), 6),
-                spawn(w, A, ids.archer, 4),
-                spawn(w, A, ids.galley, 3),
+                spawn(w, A, UnitKind::Archer, 4),
+                spawn(w, A, UnitKind::Galley, 3),
             )
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -53,7 +53,6 @@ fn a_visible_sea_plot_can_hold_an_undetected_raider() {
 
 #[test]
 fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
-    let ids = stock_rules().1;
     let (mut sim, (ship, archer, sub)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -61,7 +60,7 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         w.set_war(A, B, true);
-        let archer = spawn(w, A, ids.archer, 3);
+        let archer = spawn(w, A, UnitKind::Archer, 3);
         let position = w
             .state()
             .board()
@@ -131,7 +130,7 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
 
 #[test]
 fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let camo = r
         .promotions
         .iter()
@@ -142,11 +141,11 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
         found(w, A, 1);
         found(w, B, 18);
         w.set_war(A, B, true);
-        let scout = spawn(w, B, ids.scout, 6);
+        let scout = spawn(w, B, UnitKind::Scout, 6);
         w.edit_unit(scout, |u| {
             u.promotions.insert(camo.index());
         });
-        (spawn(w, A, ids.horseman, 4), scout)
+        (spawn(w, A, UnitKind::Horseman, 4), scout)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.is_visible(plot(6)));
@@ -169,7 +168,6 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
 
 #[test]
 fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
-    let ids = stock_rules().1;
     let (sim, _) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -177,7 +175,7 @@ fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
             found(w, B, 22);
             found(w, C, 13);
             w.add_envoys(A, C, 3);
-            spawn(w, C, ids.warrior, 10);
+            spawn(w, C, UnitKind::Warrior, 10);
         },
     );
     assert!(
@@ -197,18 +195,17 @@ fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
 
 #[test]
 fn a_spotter_does_not_enable_fire_through_a_mountain() {
-    let ids = stock_rules().1;
     for mountain in [false, true] {
         let (sim, archer) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
             if mountain {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
             }
-            let archer = spawn(w, B, ids.archer, 4);
+            let archer = spawn(w, B, UnitKind::Archer, 4);
             w.edit_unit(archer, |u| u.movement = MovementPoints::from_whole(1));
-            spawn(w, B, ids.builder, 7);
-            spawn(w, A, ids.builder, 3);
-            spawn(w, A, ids.warrior, 6);
+            spawn(w, B, UnitKind::Builder, 7);
+            spawn(w, A, UnitKind::Builder, 3);
+            spawn(w, A, UnitKind::Warrior, 6);
             archer
         });
         let shooter = PlayerView::from_simulator(&sim, B).unwrap();
@@ -237,13 +234,12 @@ fn a_spotter_does_not_enable_fire_through_a_mountain() {
 
 #[test]
 fn melee_danger_respects_land_and_water_boundaries() {
-    let ids = stock_rules().1;
     let (sim, warrior) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
         w.set_terrain(plot(5), Terrain::Coast, false);
-        spawn(w, A, ids.galley, 5);
-        spawn(w, A, ids.builder, 3);
-        spawn(w, B, ids.warrior, 4)
+        spawn(w, A, UnitKind::Galley, 5);
+        spawn(w, A, UnitKind::Builder, 3);
+        spawn(w, B, UnitKind::Warrior, 4)
     });
     let shooter = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(
@@ -262,7 +258,6 @@ fn melee_danger_respects_land_and_water_boundaries() {
 #[test]
 fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
     use c6_sim::combat::strikes::{Site, prepare};
-    let (_, ids) = stock_rules();
     for blocked in [false, true] {
         let (sim, (city, target)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, B, 4);
@@ -287,7 +282,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
                 last_damage_turn: None,
                 id: c6_core::DistrictId::NONE,
                 city,
-                kind: ids.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: plot(8),
                 completed: true,
                 pillaged: false,
@@ -296,9 +291,9 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
                 outer_hp: 100,
                 outer_max_hp: 100,
             });
-            spawn(w, A, ids.builder, 3);
-            spawn(w, B, ids.builder, 7);
-            (city, spawn(w, A, ids.warrior, 6))
+            spawn(w, A, UnitKind::Builder, 3);
+            spawn(w, B, UnitKind::Builder, 7);
+            (city, spawn(w, A, UnitKind::Warrior, 6))
         });
         assert_eq!(
             prepare(sim.world(), B, Site::City(city), target).is_ok(),
@@ -316,7 +311,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
 
 #[test]
 fn sentry_ignores_woods_and_rainforest_but_not_hills() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let sentry = r
         .promotions
         .iter()
@@ -328,7 +323,7 @@ fn sentry_ignores_woods_and_rainforest_but_not_hills() {
             let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
                 w.set_terrain(plot(5), Terrain::Grassland, hill);
                 w.set_feature(plot(5), feature);
-                let scout = spawn(w, A, ids.scout, 4);
+                let scout = spawn(w, A, UnitKind::Scout, 4);
                 if promoted {
                     w.edit_unit(scout, |u| {
                         u.promotions.insert(sentry.index());
@@ -343,7 +338,7 @@ fn sentry_ignores_woods_and_rainforest_but_not_hills() {
 
 #[test]
 fn long_range_detection_is_limited_to_the_detectors_domain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let camo = r
         .promotions
         .iter()
@@ -369,14 +364,14 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
                     if sea_source {
                         naval("destroyer")
                     } else {
-                        ids.scout
+                        UnitKind::Scout
                     },
                     4,
                 );
                 let hidden = if sea_target {
                     spawn(w, B, naval("submarine"), 6)
                 } else {
-                    let id = spawn(w, B, ids.scout, 6);
+                    let id = spawn(w, B, UnitKind::Scout, 6);
                     w.edit_unit(id, |u| {
                         u.promotions.insert(camo.index());
                     });
@@ -415,25 +410,24 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
 #[test]
 fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
     use c6_sim::state::quests::{Assignment, Quest};
-    let (_, ids) = stock_rules();
     let (mut sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             found(w, A, 1);
             found(w, B, 14);
             found(w, C, 21);
-            spawn(w, C, ids.warrior, 19);
-            spawn(w, B, ids.warrior, 9);
+            spawn(w, C, UnitKind::Warrior, 19);
+            spawn(w, B, UnitKind::Warrior, 9);
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
             w.edit_quests(|q| {
                 q.assign(Assignment {
                     actor: A,
                     minor: C,
-                    objective: Quest::Eureka(ids.writing),
+                    objective: Quest::Eureka(TechKind::Writing),
                 })
             });
-            spawn(w, A, ids.warrior, 6)
+            spawn(w, A, UnitKind::Warrior, 6)
         },
     );
     assert!(!sim.state().diplomacy().has_met(A, B));
@@ -468,7 +462,7 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
         .collect();
     assert_eq!(
         boosts,
-        [(A, c6_rules::boosts::Reward::Eureka(ids.writing), 0)]
+        [(A, c6_rules::boosts::Reward::Eureka(TechKind::Writing), 0)]
     );
     assert!(
         sim.state()
@@ -476,7 +470,7 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
             .get(B)
             .unwrap()
             .tech_boosts
-            .contains(ids.writing.index())
+            .contains(TechKind::Writing.index())
     );
     assert_eq!(sim.state().suzerain(C), Some(A));
     let p = sim.state().players().get(A).unwrap();

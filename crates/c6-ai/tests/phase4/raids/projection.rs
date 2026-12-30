@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn corridor(w: &mut WorldMut<'_>) {
@@ -12,22 +13,21 @@ fn corridor(w: &mut WorldMut<'_>) {
 fn reveal(w: &mut WorldMut<'_>) {
     for x in 1..=18 {
         let p = plot(x);
-        let memory = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+        let memory = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
         w.remember_plot(C, p, memory);
     }
 }
 fn watcher(w: &mut WorldMut<'_>, x: u32) {
-    let observer = spawn(w, C, stock_rules().1.scout, x);
+    let observer = spawn(w, C, UnitKind::Scout, x);
     w.edit_unit(observer, |u| u.movement = MovementPoints::ZERO);
 }
 
 #[test]
 fn visible_defender_at_only_predecessor_allows_future_projection_but_no_ordinary_move() {
-    let ids = stock_rules().1;
     let (sim, u) = scenario(PLAYERS, |w| {
         corridor(w);
-        let u = spawn(w, C, ids.warrior, 9);
-        spawn(w, A, ids.warrior, 6);
+        let u = spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, A, UnitKind::Warrior, 6);
         watcher(w, 4);
         reveal(w);
         u
@@ -66,11 +66,10 @@ fn visible_defender_at_only_predecessor_allows_future_projection_but_no_ordinary
 
 #[test]
 fn immediate_enemies_noncombatants_and_real_terrain_barriers_stay_blocked() {
-    let ids = stock_rules().1;
     for (kind, x, barrier) in [
-        (ids.warrior, 8, false),
-        (ids.builder, 6, false),
-        (ids.warrior, 6, true),
+        (UnitKind::Warrior, 8, false),
+        (UnitKind::Builder, 6, false),
+        (UnitKind::Warrior, 6, true),
     ] {
         let (sim, u) = scenario(PLAYERS, |w| {
             corridor(w);
@@ -78,7 +77,7 @@ fn immediate_enemies_noncombatants_and_real_terrain_barriers_stay_blocked() {
             if barrier {
                 w.set_terrain(plot(x), Terrain::Mountain, false);
             } else {
-                spawn(w, A, ids.warrior, x);
+                spawn(w, A, UnitKind::Warrior, x);
             }
             watcher(w, 4);
             reveal(w);
@@ -94,12 +93,11 @@ fn immediate_enemies_noncombatants_and_real_terrain_barriers_stay_blocked() {
 
 #[test]
 fn ignored_future_stack_stays_illegal_on_the_current_turn() {
-    let ids = stock_rules().1;
     let (sim, u) = scenario(PLAYERS, |w| {
         corridor(w);
-        let u = spawn(w, C, ids.warrior, 9);
-        spawn(w, C, ids.warrior, 8);
-        spawn(w, C, ids.warrior, 5);
+        let u = spawn(w, C, UnitKind::Warrior, 9);
+        spawn(w, C, UnitKind::Warrior, 8);
+        spawn(w, C, UnitKind::Warrior, 5);
         reveal(w);
         u
     });
@@ -117,11 +115,10 @@ fn ignored_future_stack_stays_illegal_on_the_current_turn() {
 
 #[test]
 fn observed_city_gate_preserves_ranged_and_bombard_district_restrictions() {
-    let ids = stock_rules().1;
     for (kind, allowed) in [
-        (ids.warrior, true),
-        (ids.archer, false),
-        (ids.catapult, false),
+        (UnitKind::Warrior, true),
+        (UnitKind::Archer, false),
+        (UnitKind::Catapult, false),
     ] {
         let (sim, u) = scenario(PLAYERS, |w| {
             corridor(w);
@@ -141,13 +138,12 @@ fn observed_city_gate_preserves_ranged_and_bombard_district_restrictions() {
 
 #[test]
 fn hidden_units_do_not_change_projection() {
-    let ids = stock_rules().1;
     let run = |enemy: bool| {
         let (sim, u) = scenario(PLAYERS, |w| {
             corridor(w);
-            let u = spawn(w, C, ids.warrior, 9);
+            let u = spawn(w, C, UnitKind::Warrior, 9);
             if enemy {
-                spawn(w, A, ids.warrior, 5);
+                spawn(w, A, UnitKind::Warrior, 5);
             }
             reveal(w);
             u
@@ -167,16 +163,15 @@ fn hidden_units_do_not_change_projection() {
 #[test]
 fn expedition_issues_only_the_live_prefix_of_a_projected_route() {
     use c6_sim::state::{Expedition, ExpeditionProgress};
-    let ids = stock_rules().1;
     let (mut sim, u) = scenario(PLAYERS, |w| {
         corridor(w);
         let target = found(w, A, 3);
         found(w, B, 21);
         let (t, scout) = camp(w, 16, 17);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let u = spawn(w, C, ids.warrior, 9);
+        let u = spawn(w, C, UnitKind::Warrior, 9);
         w.edit_unit(u, |u| u.tribe = Some(t));
-        spawn(w, A, ids.warrior, 6);
+        spawn(w, A, UnitKind::Warrior, 6);
         watcher(w, 5);
         w.edit_tribe(t, |t| {
             t.expedition = Some(Expedition {
@@ -221,7 +216,6 @@ fn expedition_issues_only_the_live_prefix_of_a_projected_route() {
 
 #[test]
 fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
-    let ids = stock_rules().1;
     for ship in [false, true] {
         let (sim, u) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::FreeCities],
@@ -231,13 +225,24 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
                     w.set_terrain(plot(x), Terrain::Coast, false);
                 }
                 for owner in [A, C] {
-                    w.player_mut(owner).unwrap().insert_tech(ids.shipbuilding);
+                    w.player_mut(owner)
+                        .unwrap()
+                        .insert_tech(c6_core::TechKind::Shipbuilding);
                 }
-                let u = spawn(w, C, if ship { ids.galley } else { ids.warrior }, 11);
+                let u = spawn(
+                    w,
+                    C,
+                    if ship {
+                        UnitKind::Galley
+                    } else {
+                        UnitKind::Warrior
+                    },
+                    11,
+                );
                 w.edit_unit(u, |u| u.embarked = !ship);
-                let defender = spawn(w, A, ids.warrior, 6);
+                let defender = spawn(w, A, UnitKind::Warrior, 6);
                 w.edit_unit(defender, |u| u.embarked = true);
-                spawn(w, C, ids.galley, 4);
+                spawn(w, C, UnitKind::Galley, 4);
                 reveal(w);
                 u
             },
@@ -252,19 +257,18 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
 
 #[test]
 fn defender_on_expensive_first_edge_needs_a_real_refill_not_a_voluntary_wait() {
-    let ids = stock_rules().1;
     for partial in [false, true] {
         let (sim, u) = scenario(PLAYERS, |w| {
             corridor(w);
             w.set_terrain(plot(8), Terrain::Grassland, true);
-            let u = spawn(w, C, ids.warrior, 9);
+            let u = spawn(w, C, UnitKind::Warrior, 9);
             if partial {
                 w.edit_unit(u, |unit| {
                     unit.movement = MovementPoints::from_whole(1);
                     unit.has_moved = true;
                 });
             }
-            spawn(w, A, ids.warrior, 8);
+            spawn(w, A, UnitKind::Warrior, 8);
             reveal(w);
             u
         });

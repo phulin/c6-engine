@@ -3,6 +3,7 @@ use crate::{
     GameEvent,
     disasters::{resume_with_wind, start_weather_at, wind_options},
 };
+use c6_core::BuildingKind;
 
 fn read(key: &str) -> Value {
     serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
@@ -111,13 +112,12 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
     let record = report(&pair, c);
     assert_eq!(record["BuildingsConstructed"]["117"], 0);
     assert_eq!(record["BuildingsConstructed"]["118"], 2);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,
@@ -126,7 +126,6 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
     );
     w.set_turn(106);
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         actor,
         UnitId::NONE,
@@ -163,11 +162,11 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot,
         },
     );
-    let repair = ProductionItem::RepairBuilding(i.university);
+    let repair = ProductionItem::RepairBuilding(BuildingKind::University);
     for t in [
         115, 117, 118, 128, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
     ] {
@@ -175,7 +174,10 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         let key = t.to_string();
         match t {
             117 => {
-                for (b, price) in [(i.library, 36000), (i.university, 100000)] {
+                for (b, price) in [
+                    (BuildingKind::Library, 36000),
+                    (BuildingKind::University, 100000),
+                ] {
                     let item = ProductionItem::Building(b);
                     assert!(economy::can_produce(r, w.state(), city, item).is_ok());
                     assert_eq!(
@@ -204,7 +206,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
                     district,
                 )
                 .unwrap();
-                assert_eq!(kind, i.university);
+                assert_eq!(kind, BuildingKind::University);
                 crate::progression::government::pillage_building(&mut w, city, kind);
             }
             134 => {

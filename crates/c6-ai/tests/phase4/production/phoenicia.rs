@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
 use c6_rules::{Channel, GovernorKind as G, Leader, TargetKind, WorkKind};
 use c6_sim::state::works::{Slot, Venue, Work};
 use c6_sim::{
@@ -7,19 +8,23 @@ use c6_sim::{
 };
 
 fn dido(w: &mut WorldMut<'_>) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
     let mut p = w.player_mut(A).unwrap();
     p.set_leader(Some(Leader::Dido));
-    p.unique_units_mut().insert(leader.unit(i.galley).index());
+    p.unique_units_mut()
+        .insert(leader.unit(UnitKind::Galley).index());
     p.unique_districts_mut()
-        .insert(leader.district(i.harbor).index());
+        .insert(leader.district(DistrictKind::Harbor).index());
 }
 
 fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.set_terrain(plot(x), Terrain::Coast, false);
-    let kind = r.leader(Some(Leader::Dido)).unwrap().district(i.harbor);
+    let kind = r
+        .leader(Some(Leader::Dido))
+        .unwrap()
+        .district(DistrictKind::Harbor);
     economy::complete_item(
         w,
         city,
@@ -36,7 +41,7 @@ fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
 }
 
 fn relocation() -> ProductionItem {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let kind = r
         .leader(Some(Leader::Dido))
         .unwrap()
@@ -53,7 +58,7 @@ fn relocation() -> ProductionItem {
 #[test]
 fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreign_governors_from_old_capital()
  {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let item = relocation();
     let (mut sim, (old, new, third, minor)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -78,7 +83,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
                     creator: UnitId::new(80),
                     slot: Slot {
                         city: old,
-                        venue: Venue::Building(i.palace),
+                        venue: Venue::Building(BuildingKind::Palace),
                         index: 0,
                     },
                     movable_on: 11,
@@ -105,14 +110,18 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     );
     let from = s.cities().get(old).unwrap();
     let to = s.cities().get(new).unwrap();
-    assert!(!from.is_original_capital && !from.has_building(i.palace) && from.works.is_empty());
-    assert!(to.is_original_capital && to.has_operating_building(i.palace));
-    assert_eq!(to.building_plot(i.palace), Some(to.plot));
+    assert!(
+        !from.is_original_capital
+            && !from.has_building(BuildingKind::Palace)
+            && from.works.is_empty()
+    );
+    assert!(to.is_original_capital && to.has_operating_building(BuildingKind::Palace));
+    assert_eq!(to.building_plot(BuildingKind::Palace), Some(to.plot));
     assert_eq!(
         to.works[0].slot,
         Slot {
             city: new,
-            venue: Venue::Building(i.palace),
+            venue: Venue::Building(BuildingKind::Palace),
             index: 0
         }
     );
@@ -160,7 +169,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
 
 #[test]
 fn relocation_rejects_conquest_and_inactive_or_missing_cothon() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let item = relocation();
     let (sim, sites) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
@@ -181,17 +190,17 @@ fn relocation_rejects_conquest_and_inactive_or_missing_cothon() {
 
 #[test]
 fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
-    let (r, i) = stock_rules();
-    let bireme = r.leader(Some(Leader::Dido)).unwrap().unit(i.galley);
+    let r = stock_rules();
+    let bireme = r.leader(Some(Leader::Dido)).unwrap().unit(UnitKind::Galley);
     for (kind, pillaged, expected) in [
         (bireme, false, 1500),
-        (i.settler, false, 1500),
-        (i.warrior, false, 1000),
-        (i.settler, true, 1000),
+        (UnitKind::Settler, false, 1500),
+        (UnitKind::Warrior, false, 1000),
+        (UnitKind::Settler, true, 1000),
     ] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_mut(A).unwrap().insert_tech(i.sailing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
             w.edit_city(city, |c| c.population = 3);
             port(w, city, 3, pillaged);
         });
@@ -203,18 +212,17 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
 
 #[test]
 fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
-    let (_, i) = stock_rules();
     let (mut sim, ships) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
         found(w, B, 21);
         let mut player = w.player_mut(A).unwrap();
-        player.set_current_tech(Some(i.sailing));
-        player.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
+        player.set_current_tech(Some(TechKind::Sailing));
+        player.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
             w.edit_city(city, |c| {
                 c.queue.push(c6_sim::state::ProductionOrder {
-                    item: Train(i.warrior),
+                    item: Train(UnitKind::Warrior),
                     cost: 4000,
                     progress: 0,
                     fraction: 0,
@@ -224,7 +232,7 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
             if x != 15 {
                 port(w, city, x + 1, x == 9)
             }
-            let unit = spawn(w, A, i.galley, x - 1);
+            let unit = spawn(w, A, UnitKind::Galley, x - 1);
             w.edit_unit(unit, |u| u.hp = 10);
             unit
         })
@@ -239,17 +247,17 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
 
 #[test]
 fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_districts() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for pillaged in [false, true] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.player_mut(A).unwrap().insert_tech(i.writing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
             w.edit_city(city, |c| c.population = 5);
             economy::complete_item(
                 w,
                 city,
                 District {
-                    kind: i.government_plaza,
+                    kind: DistrictKind::Government,
                     plot: plot(3),
                 },
             );
@@ -272,7 +280,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
             &mut sim,
             city,
             District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(1),
             },
         );
@@ -283,14 +291,14 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
 
 #[test]
 fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
         dido(w);
-        w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         w.set_terrain(plot(7), Terrain::Coast, false);
-        spawn(w, A, i.settler, 6)
+        spawn(w, A, UnitKind::Settler, 6)
     });
     for x in [7, 8] {
         let plan = movement::prepare_step(sim.world(), A, unit, plot(x)).unwrap();
@@ -310,7 +318,7 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         assert_eq!(u.embarked, x == 7);
         assert_eq!(
             c6_sim::visibility::sight_range(r, sim.state(), u),
-            r.unit(i.settler).sight as u32 + if x == 7 { 2 } else { 0 }
+            r.unit(UnitKind::Settler).sight as u32 + if x == 7 { 2 } else { 0 }
         );
         assert_eq!(
             movement::max_movement(r, sim.state(), unit),

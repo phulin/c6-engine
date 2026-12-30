@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 #[test]
 fn alert_defends_after_moving_then_reaches_sentry_on_a_later_update() {
@@ -46,12 +47,14 @@ fn alert_at_exhaustion_waits_without_fortifying() {
 
 #[test]
 fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
-    let ids = stock_rules().1;
     let (mut game, (unit, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
-        spawn(w, A, ids.settler, 9);
-        spawn(w, B, ids.settler, 20);
-        (spawn(w, A, ids.warrior, 5), spawn(w, B, ids.warrior, 8))
+        spawn(w, A, UnitKind::Settler, 9);
+        spawn(w, B, UnitKind::Settler, 20);
+        (
+            spawn(w, A, UnitKind::Warrior, 5),
+            spawn(w, B, UnitKind::Warrior, 8),
+        )
     });
     assert!(view(&game).player().visible.contains(plot(8).index()));
     assert!(view(&game).can_alert(unit));
@@ -80,18 +83,17 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
 
 #[test]
 fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
-    let ids = stock_rules().1;
     let (mut game, (unit, land, settler)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, B, ids.settler, 20);
+        spawn(w, B, UnitKind::Settler, 20);
         for x in [5, 6] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let land = spawn(w, A, ids.warrior, 6);
+        let land = spawn(w, A, UnitKind::Warrior, 6);
         w.edit_unit(land, |u| u.embarked = true);
         (
-            spawn(w, A, ids.galley, 5),
+            spawn(w, A, UnitKind::Galley, 5),
             land,
-            spawn(w, A, ids.settler, 1),
+            spawn(w, A, UnitKind::Settler, 1),
         )
     });
     assert!(!view(&game).can_alert(land) && !view(&game).can_alert(settler));
@@ -104,7 +106,6 @@ fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
 
 #[test]
 fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() {
-    let ids = stock_rules().1;
     use StandingOrder as S;
     for (prior, expected) in [
         (S::Alert, S::None),
@@ -123,14 +124,14 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
         let (mut game, (unit, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
             w.set_active_player(B);
-            spawn(w, A, ids.settler, 1);
-            spawn(w, B, ids.settler, 20);
-            let id = spawn(w, A, ids.warrior, 5);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 20);
+            let id = spawn(w, A, UnitKind::Warrior, 5);
             w.edit_unit(id, |u| {
                 u.fortified_turns = 2;
                 u.standing_order = prior;
             });
-            (id, spawn(w, B, ids.archer, 7))
+            (id, spawn(w, B, UnitKind::Archer, 7))
         });
         game.execute(
             B,

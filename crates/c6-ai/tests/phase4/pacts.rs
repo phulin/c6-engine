@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::Alliance;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy;
@@ -98,7 +99,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
                 .get(id)
                 .unwrap()
                 .civic_boosts
-                .contains(sim.stock_ids().c_defensive_tactics.index())
+                .contains(c6_core::CivicKind::DefensiveTactics.index())
         );
     }
     for id in [A, C] {
@@ -107,7 +108,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
                 .get(id)
                 .unwrap()
                 .tech_boosts
-                .contains(sim.stock_ids().writing.index())
+                .contains(c6_core::TechKind::Writing.index())
         );
     }
     let mut early = reload(&sim, A, 10);
@@ -176,7 +177,7 @@ fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
     let (mut sim, trader) = scenario(&[MAJOR; 4], |w| {
         let [a, _, c, _] = four(w);
         agreement(w, B, C, Some(Alliance::Economic));
-        let trader = spawn(w, C, stock_rules().1.trader, 12);
+        let trader = spawn(w, C, UnitKind::Trader, 12);
         w.add_trade_route(TradeRoute {
             owner: C,
             origin: c,
@@ -270,8 +271,8 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
 fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR, MAJOR, MINOR], |w| {
         four(w);
-        spawn(w, E, stock_rules().1.settler, 17);
-        spawn(w, F, stock_rules().1.settler, 19);
+        spawn(w, E, UnitKind::Settler, 17);
+        spawn(w, F, UnitKind::Settler, 19);
         for minor in [D, F] {
             w.set_met(C, minor);
             w.set_met(A, minor);
@@ -315,7 +316,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
 fn only_the_aggressor_loses_envoy_access_until_peace() {
     let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR, MINOR], |w| {
         four(w);
-        spawn(w, E, stock_rules().1.settler, 17);
+        spawn(w, E, UnitKind::Settler, 17);
         for minor in [D, E] {
             w.set_met(A, minor);
             w.add_envoys(A, minor, 2);
@@ -365,13 +366,12 @@ fn attack_on_minor_removes_attackers_envoys_and_grieves_met_stakeholders() {
 
 #[test]
 fn defensive_pact_weariness_uses_zero_declaration_modifier_on_both_sides() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
         four(w);
         agreement(w, B, C, Some(Alliance::Military));
         w.set_world_era(c6_rules::Era::Medieval);
-        spawn(w, C, ids.warrior, 5);
-        spawn(w, A, ids.warrior, 4)
+        spawn(w, C, UnitKind::Warrior, 5);
+        spawn(w, A, UnitKind::Warrior, 4)
     });
     wars(&mut sim, B);
     let mut sim = reload(&sim, A, 2);

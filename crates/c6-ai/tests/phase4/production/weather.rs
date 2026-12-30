@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 use c6_rules::weather::{DROUGHTS, STORMS, winds};
 use c6_sim::economy::actions::{BuilderAction, prepare_builder_action};
 
@@ -38,11 +39,11 @@ fn isolate(w: &mut WorldMut<'_>, p: PlotId) {
 
 #[test]
 fn drought_prevents_farm_repairs_and_ends_before_turn_seven() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = prepared(|w, _| {
         isolate(w, plot(3));
-        w.set_improvement(plot(3), ids.farm);
-        spawn(w, A, ids.builder, 3)
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        spawn(w, A, UnitKind::Builder, 3)
     });
     let d = roll_round(&mut sim, |rng| (20..29).contains(&rng.below(2000))).unwrap();
     assert_eq!(
@@ -76,7 +77,7 @@ fn drought_prevents_farm_repairs_and_ends_before_turn_seven() {
 
 #[test]
 fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = prepared(|w, city| {
         isolate(w, plot(3));
         let kind = r
@@ -93,8 +94,8 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
                 plot: plot(1),
             },
         );
-        w.set_improvement(plot(3), ids.farm);
-        spawn(w, A, ids.builder, 3)
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        spawn(w, A, UnitKind::Builder, 3)
     });
     let d = roll_round(&mut sim, |rng| {
         if !(29..31).contains(&rng.below(2000)) {
@@ -111,7 +112,7 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
         200
     );
     assert_eq!(
-        economy::can_build_improvement(r, sim.state(), A, builder, ids.farm),
+        economy::can_build_improvement(r, sim.state(), A, builder, ImprovementKind::Farm),
         Err("improvement blocked by drought")
     );
 }
@@ -168,7 +169,6 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
 
 #[test]
 fn category_five_hurricane_spares_japanese_units() {
-    let (_, ids) = stock_rules();
     let (mut sim, unit) = prepared(|w, _| {
         use c6_sim::state::climate::Lowland;
         w.player_mut(A).unwrap().set_leader(Some(Leader::Hojo));
@@ -176,8 +176,8 @@ fn category_five_hurricane_spares_japanese_units() {
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }
         w.set_lowland(plot(3), Lowland::OneMeter);
-        w.set_improvement(plot(3), ids.farm);
-        spawn(w, A, ids.warrior, 3)
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        spawn(w, A, UnitKind::Warrior, 3)
     });
     let d = roll_round(&mut sim, |rng| rng.below(2000) == 19).unwrap();
     assert_eq!(
@@ -213,14 +213,13 @@ fn late_drought_removes_guaranteed_whole_yields_and_rolls_the_fraction() {
 
 #[test]
 fn category_four_overrides_lowland_pillage_probability() {
-    let (_, ids) = stock_rules();
     for lowland in [false, true] {
         let (mut sim, _) = prepared(|w, _| {
             w.set_terrain(plot(4), Terrain::Ocean, false);
             if lowland {
                 w.set_lowland(plot(3), c6_sim::state::climate::Lowland::OneMeter);
             }
-            w.set_improvement(plot(3), ids.farm);
+            w.set_improvement(plot(3), ImprovementKind::Farm);
         });
         let d = roll_round(&mut sim, |rng| {
             if !(13..19).contains(&rng.below(2000)) {
@@ -237,7 +236,10 @@ fn category_four_overrides_lowland_pillage_probability() {
         })
         .unwrap();
         assert_eq!((d.source, d.severity), (Source::Hurricane, Severity::Major));
-        assert_eq!(sim.state().board().improvement(plot(3)), Some(ids.farm));
+        assert_eq!(
+            sim.state().board().improvement(plot(3)),
+            Some(ImprovementKind::Farm)
+        );
         assert_eq!(
             sim.state().board().is_improvement_pillaged(plot(3)),
             lowland
@@ -247,11 +249,11 @@ fn category_four_overrides_lowland_pillage_probability() {
 
 #[test]
 fn overlapping_droughts_keep_repairs_blocked_until_the_last_expiry() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, builder) = prepared(|w, _| {
         isolate(w, plot(3));
-        w.set_improvement(plot(3), ids.farm);
-        spawn(w, A, ids.builder, 3)
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        spawn(w, A, UnitKind::Builder, 3)
     });
     for turn in [2, 3] {
         let d = roll_round(&mut sim, |rng| (20..29).contains(&rng.below(2000))).unwrap();
@@ -276,7 +278,7 @@ fn overlapping_droughts_keep_repairs_blocked_until_the_last_expiry() {
         PlayerView::from_simulator(&sim, A)
             .unwrap()
             .repairable_improvement(plot(3)),
-        Some(ids.farm)
+        Some(ImprovementKind::Farm)
     );
     sim.execute(
         A,

@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{BuildingKind, ImprovementKind, PromotionKind, TechKind, UnitKind};
 use c6_rules::{Era, Feature, Leader};
 use c6_sim::state::{ProductionItem as Item, climate::Lowland};
 
@@ -21,7 +22,7 @@ fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
 
 #[test]
 fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let kind = r.districts.iter().find(|d| d.key == "canal").unwrap().kind;
     let item = Item::District {
         kind,
@@ -34,7 +35,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         let legal = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         qin(w);
         assert!(!legal(w));
-        w.player_mut(A).unwrap().insert_tech(i.masonry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Masonry);
         assert!(legal(w));
         w.set_terrain(plot(4), Terrain::Ocean, false);
         assert!(!legal(w));
@@ -44,7 +45,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
     let ordinary = edit(&sim, |w| w.player_mut(A).unwrap().set_leader(None));
     assert!(economy::can_produce(r, ordinary.state(), city, item).is_err());
     let steam = edit(&ordinary, |w| {
-        w.player_mut(A).unwrap().insert_tech(i.steam_power);
+        w.player_mut(A).unwrap().insert_tech(TechKind::SteamPower);
     });
     assert!(economy::can_produce(r, steam.state(), city, item).is_ok());
     assert!(
@@ -59,7 +60,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
 
 #[test]
 fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let wall = r
         .improvements
         .iter()
@@ -71,12 +72,12 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
         found(w, B, 17);
         let target = plot(4);
         w.claim_plot_for_city(city, target);
-        let unit = spawn(w, A, i.builder, 4);
+        let unit = spawn(w, A, UnitKind::Builder, 4);
         let legal =
             |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, unit, wall).is_ok();
         qin(w);
         assert!(!legal(w));
-        w.player_mut(A).unwrap().insert_tech(i.masonry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Masonry);
         w.player_mut(A).unwrap().set_leader(None);
         assert!(!legal(w));
         qin(w);
@@ -90,7 +91,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
                 w.set_improvement(
                     p,
                     if mask & (1 << k) == 0 {
-                        c6_core::ImprovementKind::NONE
+                        ImprovementKind::NONE
                     } else {
                         wall
                     },
@@ -100,7 +101,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
             assert_eq!(legal(w), mask.count_ones() <= 2 && !triangle, "{mask:06b}");
         }
         for p in ring {
-            w.set_improvement(p, c6_core::ImprovementKind::NONE);
+            w.set_improvement(p, ImprovementKind::NONE);
         }
         w.set_improvement(plot(5), wall);
         w.set_improvement(plot(6), wall);
@@ -116,7 +117,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
         w.set_improvement(east, wall);
         w.set_improvement_pillaged(east, true);
         assert!(!legal(w));
-        w.set_improvement(east, c6_core::ImprovementKind::NONE);
+        w.set_improvement(east, ImprovementKind::NONE);
         assert!(legal(w));
         for p in ring {
             if w.state().board().owner(p) != Some(A) {
@@ -129,7 +130,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
 
 #[test]
 fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let wall = r
         .improvements
         .iter()
@@ -147,10 +148,13 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
         qin(w);
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(A).unwrap().insert_tech(i.masonry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Masonry);
         w.claim_plot_for_city(city, plot(4));
         w.set_improvement(plot(4), wall.kind);
-        (spawn(w, A, i.builder, 3), spawn(w, A, i.warrior, 3))
+        (
+            spawn(w, A, UnitKind::Builder, 3),
+            spawn(w, A, UnitKind::Warrior, 3),
+        )
     });
     let tile = |s: &GameState| economy::plot_yields(r, s, plot(3), Some(A));
     let base = tile(sim.state());
@@ -171,7 +175,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
     assert_eq!(tile(sim.state()) - base, Yields::whole(0, 0, 4, 0, 0, 0));
     let castles = edit(&sim, |w| {
-        w.player_mut(A).unwrap().insert_tech(i.castles);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Castles);
     });
     assert_eq!(
         tile(castles.state()) - base,
@@ -180,7 +184,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
     let tourism =
         |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(r, s.state(), A);
     let flight = edit(&castles, |w| {
-        w.player_mut(A).unwrap().insert_tech(i.flight);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
     });
     assert_eq!(tourism(&flight), tourism(&castles) + 4);
     let pillaged = edit(&flight, |w| w.set_improvement_pillaged(plot(4), true));
@@ -193,7 +197,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
 
 #[test]
 fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let barrier = r
         .buildings
         .iter()
@@ -203,17 +207,17 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     let (mut sim, (city, unit, builder, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(A).unwrap().insert_tech(i.computers);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Computers);
         w.set_lowland(plot(1), Lowland::OneMeter);
         (
             city,
-            spawn(w, A, i.military_engineer, 2),
-            spawn(w, A, i.builder, 2),
-            spawn(w, A, i.military_engineer, 3),
+            spawn(w, A, UnitKind::MilitaryEngineer, 2),
+            spawn(w, A, UnitKind::Builder, 2),
+            spawn(w, A, UnitKind::MilitaryEngineer, 3),
         )
     });
     let cmd = |unit| Command::Unit(UnitOrder::BuildingProduction { unit });
-    start(&mut sim, city, Item::Building(i.monument));
+    start(&mut sim, city, Item::Building(BuildingKind::Monument));
     assert!(sim.validate(A, &cmd(unit)).is_err());
     start(&mut sim, city, Item::Building(barrier));
     let mut sim = edit(&sim, |w| w.set_lowland(plot(3), Lowland::TwoMeters));
@@ -246,7 +250,7 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
 }
 
 fn wonder(key: &str, kind: UnitKind) -> (Simulator, CityId, UnitId, Item) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let d = r.wonders.iter().find(|d| d.key == key).unwrap();
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         qin(w);
@@ -277,12 +281,11 @@ fn wonder(key: &str, kind: UnitKind) -> (Simulator, CityId, UnitId, Item) {
 
 #[test]
 fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wonders() {
-    let (_, i) = stock_rules();
     for (key, kind, valid) in [
-        ("oracle", i.builder, true),
-        ("petra", i.military_engineer, true),
-        ("chichen_itza", i.builder, false),
-        ("petra", i.warrior, false),
+        ("oracle", UnitKind::Builder, true),
+        ("petra", UnitKind::MilitaryEngineer, true),
+        ("chichen_itza", UnitKind::Builder, false),
+        ("petra", UnitKind::Warrior, false),
     ] {
         let (mut sim, city, unit, item) = wonder(key, kind);
         let cmd = Command::Unit(UnitOrder::WonderProduction { unit });
@@ -305,7 +308,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
             false,
         );
         check(&edit(&sim, |w| w.edit_unit(unit, |u| u.charges = 0)), false);
-        start(&mut sim, city, Item::Building(i.monument));
+        start(&mut sim, city, Item::Building(BuildingKind::Monument));
         check(&sim, false);
         start(&mut sim, city, item);
         let before = sim.state().units().get(unit).unwrap().charges;
@@ -321,8 +324,8 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
 
 #[test]
 fn finishing_charge_draws_tech_then_civic_from_prerequisite_era_and_keeps_standard_triggers() {
-    let (r, i) = stock_rules();
-    let (sim, city, unit, item) = wonder("oracle", i.builder);
+    let r = stock_rules();
+    let (sim, city, unit, item) = wonder("oracle", UnitKind::Builder);
     let Item::Wonder { kind, .. } = item else {
         unreachable!()
     };
@@ -381,8 +384,8 @@ fn finishing_charge_draws_tech_then_civic_from_prerequisite_era_and_keeps_standa
 
 #[test]
 fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exhaustion() {
-    let (r, i) = stock_rules();
-    let (sim, city, unit, _) = wonder("pyramids", i.builder);
+    let r = stock_rules();
+    let (sim, city, unit, _) = wonder("pyramids", UnitKind::Builder);
     let mut sim = edit(&sim, |w| {
         let mut p = w.player_mut(A).unwrap();
         for d in &r.techs {
@@ -413,7 +416,7 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
     let free = s
         .units()
         .iter()
-        .find(|(id, u)| *id != unit && u.kind == i.builder)
+        .find(|(id, u)| *id != unit && u.kind == UnitKind::Builder)
         .unwrap()
         .1;
     assert_eq!(free.charges, 5);
@@ -421,7 +424,7 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
 
 #[test]
 fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let tiger = r
         .units
         .iter()
@@ -442,20 +445,22 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {
             let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(i.machinery);
+            p.insert_tech(TechKind::Machinery);
             p.set_gold(100000);
         }
-        let archer = spawn(w, A, i.archer, 1);
+        let archer = spawn(w, A, UnitKind::Archer, 1);
         let unit = spawn(w, A, tiger.kind, 3);
         w.edit_unit(unit, |u| {
             u.xp = u.xp_for_next_level();
             u.level = 1;
-            u.promotions.insert(i.volley.index());
+            u.promotions.insert(PromotionKind::Volley.index());
         });
         (home, rome, archer, unit)
     });
     for city in [home, rome] {
-        assert!(economy::can_produce(r, sim.state(), city, Item::Unit(i.crossbowman)).is_ok());
+        assert!(
+            economy::can_produce(r, sim.state(), city, Item::Unit(UnitKind::Crossbowman)).is_ok()
+        );
         assert_eq!(
             economy::can_produce(r, sim.state(), city, Item::Unit(tiger.kind)).is_ok(),
             city == home
@@ -465,7 +470,7 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         economy::actions::prepare_upgrade(r, sim.state(), A, archer)
             .unwrap()
             .next_kind,
-        i.crossbowman
+        UnitKind::Crossbowman
     );
     let mut sim = edit(&sim, |w| {
         w.player_mut(A)
@@ -482,5 +487,5 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         .unwrap()
         .1;
     assert_eq!(veteran.level, 1);
-    assert!(veteran.promotions.contains(i.volley.index()));
+    assert!(veteran.promotions.contains(PromotionKind::Volley.index()));
 }

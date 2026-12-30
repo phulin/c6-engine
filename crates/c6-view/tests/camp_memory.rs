@@ -6,7 +6,7 @@ use c6_view::PlayerView;
 
 #[test]
 fn camp_memory_is_separate_from_live_sight() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -26,12 +26,12 @@ fn camp_memory_is_separate_from_live_sight() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.place_camp(plot, 1);
     let check = |s: &GameState, known, visible| {
         let rt = SimRuntime::rebuild(s);
-        let view = PlayerView::new(c6_sim::World::from_parts(r, s, &rt), ids, major).unwrap();
+        let view = PlayerView::new(c6_sim::World::from_parts(r, s, &rt), major).unwrap();
         assert_eq!(view.is_known_camp(plot), known);
         assert_eq!(view.is_visible_camp(plot), visible);
     };

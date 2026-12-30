@@ -1,10 +1,10 @@
 use super::*;
+use c6_core::{DistrictKind, TechKind};
 use c6_sim::espionage::MissionDetail;
 use c6_sim::state::espionage::{NoticeKind, SpyNotice};
 
 fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
-    let (_, ids) = stock_rules();
-    let detached = PlayerView::new(sim.world(), ids, A).unwrap();
+    let detached = PlayerView::new(sim.world(), A).unwrap();
     let brief = view(sim, A).spy_mission_briefing(0, mission);
     assert_eq!(brief, detached.spy_mission_briefing(0, mission));
     brief?.detail
@@ -21,11 +21,10 @@ fn resolve(sim: &Simulator, roll: u32) -> Simulator {
 
 #[test]
 fn activity_shows_completed_sites_and_only_our_first_assignment_under_fog() {
-    let ids = stock_rules().1;
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    district(&mut w, ids.campus);
+    district(&mut w, DistrictKind::Campus);
     let city = capital(w.state(), B);
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
@@ -68,11 +67,10 @@ fn activity_shows_completed_sites_and_only_our_first_assignment_under_fog() {
 
 #[test]
 fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getaway() {
-    let ids = stock_rules().1;
     let mut state = setup();
     district(
         &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
-        ids.commercial_hub,
+        DistrictKind::CommercialHub,
     );
     let city = capital(&state, B);
     let mut sim = restore(&state);
@@ -127,7 +125,7 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
         A,
         Command::Espionage(Order::Escape {
             spy: 0,
-            route: ids.city_center,
+            route: DistrictKind::CityCenter,
         }),
     )
     .unwrap();
@@ -202,12 +200,11 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
 
 #[test]
 fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
-    let ids = stock_rules().1;
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    district(&mut w, ids.campus);
-    w.player_mut(B).unwrap().insert_tech(ids.writing);
+    district(&mut w, DistrictKind::Campus);
+    w.player_mut(B).unwrap().insert_tech(TechKind::Writing);
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let due = completion(&sim);
@@ -216,7 +213,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     assert_eq!(
         detail(&sim, mission),
         Some(MissionDetail::Technology {
-            first: ids.writing,
+            first: TechKind::Writing,
             count: 1
         })
     );
@@ -224,13 +221,13 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let success = resolve(&sim, 215);
     assert_eq!(
         view(&success, B).spy_notices()[0].kind,
-        NoticeKind::BoostStolen(ids.writing)
+        NoticeKind::BoostStolen(TechKind::Writing)
     );
     assert_eq!(
         view(&success, A).spy_notices()[0].kind,
         NoticeKind::BoostAcquired {
             citizen: agent(&sim, A).citizen,
-            tech: ids.writing
+            tech: TechKind::Writing
         }
     );
     let mut state = sim.snapshot();
@@ -238,7 +235,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
         .world_mut(&mut context)
         .player_mut(A)
         .unwrap()
-        .insert_tech(ids.writing);
+        .insert_tech(TechKind::Writing);
     let (after, _) = advance(state, due + 1);
     let after = restore(after.state());
     assert_eq!(
@@ -312,14 +309,13 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
 
 #[test]
 fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
-    let (_, ids) = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), A);
     let host = capital(w.state(), B);
     super::unit_activation::reserve_training_slot(&mut w, A);
-    economy::complete_item(&mut w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(&mut w, home, ProductionItem::Unit(c6_core::UnitKind::Spy));
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let (mut sim, _) = advance(sim.snapshot(), completion(&sim));

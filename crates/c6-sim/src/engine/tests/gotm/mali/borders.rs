@@ -2,6 +2,7 @@
 use super::*;
 use crate::diplomacy::congress;
 use crate::state::congress::{Issue, Resolution, Target, Vote};
+use c6_core::ImprovementKind;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -10,7 +11,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mali = PlayerId::new(0);
     let babylon = PlayerId::new(1);
     let camp = PlotId::new(2120);
@@ -48,7 +49,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
         w.set_feature(site, Feature::None);
         w.set_feature(camp, Feature::None);
         w.set_resource(camp, truffles);
-        w.set_improvement(camp, i.camp);
+        w.set_improvement(camp, ImprovementKind::Camp);
         if damaged {
             w.set_improvement_pillaged(camp, true);
         }
@@ -99,10 +100,17 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
             );
         }
         w.set_turn(240);
-        republic::district(&pair, &mut w, home, 2121, i.holy_site, "DISTRICT_HOLY_SITE");
+        republic::district(
+            &pair,
+            &mut w,
+            home,
+            2121,
+            c6_core::DistrictKind::HolySite,
+            "DISTRICT_HOLY_SITE",
+        );
         let b = w.state().board();
         assert_eq!(b.city_owner(camp), Some(if ballot { home } else { other }));
-        assert_eq!(b.improvement(camp), Some(i.camp));
+        assert_eq!(b.improvement(camp), Some(ImprovementKind::Camp));
         assert_eq!(b.is_improvement_pillaged(camp), damaged);
         assert_eq!(
             amenities(w.state()),
@@ -156,7 +164,7 @@ fn gotm_226_congress_reports_from_observed_balances() {
 
 #[test]
 fn congress_activation_counts_opening_civic_rewards_before_cities() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let player = PlayerId::new(1);
     let mut context = crate::SimRuntime::setup();
     for civic in r

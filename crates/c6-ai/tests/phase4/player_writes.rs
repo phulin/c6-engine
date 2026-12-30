@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{CivicKind, GovernmentKind, ResourceKind, TechKind};
 use c6_rules::{GovernorKind::Amani, GovernorPromotion::Puppeteer};
 
 #[test]
@@ -49,29 +50,29 @@ fn established_ambassador_move_invalidates_both_hosts_and_same_city_promotion_on
 
 #[test]
 fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_grants() {
-    let (_, ids) = stock_rules();
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.mining);
-        p.insert_civic(ids.c_craftsmanship);
-        p.insert_revealed_resource(ids.oil);
-        p.insert_government_legacy(ids.chiefdom);
-        p.active_policies_mut().push(ids.discipline);
+        p.insert_tech(TechKind::Mining);
+        p.insert_civic(CivicKind::Craftsmanship);
+        p.insert_revealed_resource(ResourceKind::Oil);
+        p.insert_government_legacy(GovernmentKind::Chiefdom);
+        p.active_policies_mut()
+            .push(c6_core::PolicyKind::Discipline);
         p.arsenal_mut().weapons[0] = 1;
         p.ages_mut().era_score = 7;
     }
     {
         let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
-        assert!(!p.insert_tech(ids.mining));
-        assert!(!p.insert_civic(ids.c_craftsmanship));
-        assert!(!p.insert_revealed_resource(ids.oil));
-        assert!(!p.insert_government_legacy(ids.chiefdom));
-        p.set_government(ids.chiefdom);
+        assert!(!p.insert_tech(TechKind::Mining));
+        assert!(!p.insert_civic(CivicKind::Craftsmanship));
+        assert!(!p.insert_revealed_resource(ResourceKind::Oil));
+        assert!(!p.insert_government_legacy(GovernmentKind::Chiefdom));
+        p.set_government(GovernmentKind::Chiefdom);
         p.set_gold(2500);
     }
     s.world_mut(&mut context)

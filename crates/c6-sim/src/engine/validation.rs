@@ -150,7 +150,7 @@ impl Dispatch<'_> {
             )));
         }
 
-        let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
+        let (r, s) = (sim.rules(), &sim.state);
         match command {
             Command::Movement(order) => self.movement(order),
             Command::Unit(order) => self.unit(order),
@@ -166,7 +166,7 @@ impl Dispatch<'_> {
                 self.edit(|w, _| progression::great_people::apply(w, actor, *order))
             }
             Command::Launch(strike) => {
-                combat::weapons::validate(sim.world(), ids, actor, *strike)?;
+                combat::weapons::validate(sim.world(), actor, *strike)?;
                 self.apply(|sim, events| sim.launch_or_hold(actor, *strike, events))
             }
             Command::Air(order) => {
@@ -175,7 +175,7 @@ impl Dispatch<'_> {
             }
             Command::Espionage(order) => {
                 crate::espionage::validate(r, s, actor, *order)?;
-                self.edit(|w, events| crate::espionage::apply(ids, w, actor, *order, events))
+                self.edit(|w, events| crate::espionage::apply(w, actor, *order, events))
             }
             Command::GreatWork(order) => {
                 progression::works::validate(r, s, actor, *order)?;
@@ -197,8 +197,8 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Deal(order) => {
-                let plan = diplomacy::deals::prepare(r, ids, s, actor, order.clone())?;
-                self.edit(|w, events| diplomacy::deals::apply(ids, w, plan, events))
+                let plan = diplomacy::deals::prepare(r, s, actor, order.clone())?;
+                self.edit(|w, events| diplomacy::deals::apply(w, plan, events))
             }
             Command::OneMoreTurn => Err("no victory to continue".into()),
             Command::ConsiderGovernors | Command::ConsiderEnvoys => {

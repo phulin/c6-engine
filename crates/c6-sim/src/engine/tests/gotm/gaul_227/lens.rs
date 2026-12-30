@@ -2,13 +2,14 @@
 use super::*;
 use crate::state::works::Venue;
 use c6_core::CityId;
+use c6_core::DistrictKind;
 
 pub(super) fn check(pair: &Value, w: &mut WorldMut<'_>, cities: &[(CityId, &Value)]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (n, key) in [(0, "BUILDING_MUSEUM_ART"), (2, "BUILDING_MUSEUM_ARTIFACT")] {
         let (city, record) = cities[n];
         let site = num(&record["live_buildings"][key]);
-        districts::complete(w, city, record, i.theater_square, site);
+        districts::complete(w, city, record, DistrictKind::TheaterSquare, site);
         w.edit_city(city, |c| {
             let Venue::Building(k) = c.works[0].slot.venue else {
                 panic!()
@@ -66,7 +67,7 @@ pub(super) fn check(pair: &Value, w: &mut WorldMut<'_>, cities: &[(CityId, &Valu
 }
 
 fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -74,7 +75,6 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     // Only the Tourism hosts and their attractions matter to this control.
     for &(id, c) in cities {
         let host = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -101,7 +101,7 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     assert_eq!(wonders.len(), 10);
     for (n, q) in [(0, 3173), (2, 3006)] {
         let (id, c) = cities[n];
-        districts::complete(&mut w, id, c, i.theater_square, q);
+        districts::complete(&mut w, id, c, DistrictKind::TheaterSquare, q);
         let Venue::Building(k) = closing.cities().get(id).unwrap().works[0].slot.venue else {
             panic!()
         };
@@ -163,7 +163,9 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     for t in 50..=221 {
         w.set_turn(t);
         if t == computers {
-            w.player_mut(A).unwrap().insert_tech(i.computers);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Computers);
         }
         if t == environment {
             let k = r

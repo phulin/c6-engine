@@ -33,7 +33,7 @@ use c6_core::{
     CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, PlayerId, PlotId, PolicyKind,
     PromotionKind, TechKind, UnitId, Yields,
 };
-use c6_rules::{AttackMode, CompiledRules, GovernorKind, StockIds};
+use c6_rules::{AttackMode, CompiledRules, GovernorKind};
 use c6_sim::state::{City, Player, PlayerKind, ProductionItem, RememberedPlot, Unit};
 use c6_sim::{
     Obligation, Simulator,
@@ -45,7 +45,6 @@ use c6_sim::{
 pub struct PlayerView<'a> {
     simulator: Option<&'a Simulator>,
     world: c6_sim::World<'a>,
-    stock_ids: StockIds,
     actor: PlayerId,
     player: &'a Player,
 }
@@ -91,17 +90,16 @@ impl<'a> PlayerView<'a> {
             .then(|| c6_sim::Decision::preview(self.world.state(), self.actor, choose))
     }
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
-        let mut view = Self::new(sim.world(), sim.stock_ids(), actor)?;
+        let mut view = Self::new(sim.world(), actor)?;
         view.simulator = Some(sim);
         Some(view)
     }
 
-    pub fn new(world: c6_sim::World<'a>, stock_ids: StockIds, actor: PlayerId) -> Option<Self> {
+    pub fn new(world: c6_sim::World<'a>, actor: PlayerId) -> Option<Self> {
         let player = world.state().players().get(actor)?;
         Some(Self {
             simulator: None,
             world,
-            stock_ids,
             actor,
             player,
         })
@@ -110,11 +108,6 @@ impl<'a> PlayerView<'a> {
     #[inline]
     pub fn rules(&self) -> &'a CompiledRules {
         self.world.rules()
-    }
-
-    #[inline]
-    pub fn stock_ids(&self) -> StockIds {
-        self.stock_ids
     }
 
     #[inline]
@@ -757,8 +750,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_activate_great_person(&self, unit: UnitId) -> bool {
-        progression::great_people::actions::prepare(self.stock_ids, self.world, self.actor, unit)
-            .is_some()
+        progression::great_people::actions::prepare(self.world, self.actor, unit).is_some()
     }
     pub fn can_choose_great_person(&self, order: progression::great_people::Order) -> bool {
         progression::great_people::validate(self.rules(), self.world.state(), self.actor, order)

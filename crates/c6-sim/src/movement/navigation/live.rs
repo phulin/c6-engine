@@ -201,7 +201,7 @@ mod tests {
     use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
 
     fn board() -> GameState {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = GameState::new_at_speed(
             1,
             1,
@@ -220,14 +220,14 @@ mod tests {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         s
     }
 
     #[test]
     fn synced_edits_match_a_rebuild_and_move_the_topology_only_when_reshaped() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s, r);
@@ -241,7 +241,7 @@ mod tests {
             (51, false, |w, p| w.set_feature(p, Feature::Woods)),
             (52, true, |w, p| w.set_terrain(p, Terrain::Mountain, false)),
             (52, true, |w, p| {
-                w.set_improvement(p, stock_rules().1.mountain_tunnel)
+                w.set_improvement(p, c6_core::ImprovementKind::MountainTunnel)
             }),
             (52, true, |w, p| w.set_improvement_pillaged(p, true)),
         ];
@@ -260,8 +260,8 @@ mod tests {
         let settler = {
             let mut w = s.world_with_rules(r, &mut rt);
             let actor = PlayerId::new(0);
-            let u = spawn_unit(&mut w, actor, ids.settler, p(30), None);
-            crate::lifecycle::apply_found_city(ids, &mut w, actor, u, p(30), String::new())
+            let u = spawn_unit(&mut w, actor, c6_core::UnitKind::Settler, p(30), None);
+            crate::lifecycle::apply_found_city(&mut w, actor, u, p(30), String::new())
         };
 
         rt.live_map(r, &s).verify(r, &s).unwrap();
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_fork_shares_the_map_until_either_side_changes_it() {
-        let (r, _) = stock_rules();
+        let r = stock_rules();
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s, r);

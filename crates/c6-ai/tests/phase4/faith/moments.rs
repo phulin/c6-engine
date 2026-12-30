@@ -1,25 +1,25 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::{Age, Dedication, Era};
 use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
 use c6_sim::state::Religion;
 
 fn establish(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder: owner,
         holy_city: city,
         founder_belief: if owner == A {
-            ids.belief_tithe
+            BeliefId::Tithe
         } else {
             belief("pilgrimage")
         },
         follower_belief: if owner == A {
-            ids.belief_work_ethic
+            BeliefId::WorkEthic
         } else {
-            ids.belief_choral_music
+            BeliefId::ChoralMusic
         },
         worship: None,
         enhancer: None,
@@ -39,13 +39,12 @@ fn score(w: &WorldMut<'_>, player: PlayerId) -> u32 {
 
 #[test]
 fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
-    let ids = stock_rules().1;
     let (mut sim, apostle) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 17);
         w.set_world_era(Era::Medieval);
-        religion::apply_found_pantheon(w, A, ids.belief_god_of_craftsmen);
-        religion::apply_found_pantheon(w, B, ids.belief_fertility_rites);
+        religion::apply_found_pantheon(w, A, BeliefId::GodOfCraftsmen);
+        religion::apply_found_pantheon(w, B, BeliefId::FertilityRites);
         assert_eq!([score(w, A), score(w, B)], [2, 1]);
         let first = establish(w, A, a);
         let other = establish(w, B, b);
@@ -55,7 +54,7 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
         });
         w.edit_religion(other, |r| r.enhancer = Some(belief("holy_order")));
         w.set_active_player(B);
-        let u = spawn(w, B, ids.apostle, 17);
+        let u = spawn(w, B, UnitKind::Apostle, 17);
         w.edit_unit(u, |u| u.religion = Some(other));
         u
     });
@@ -72,7 +71,6 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
 
 #[test]
 fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
-    let ids = stock_rules().1;
     let (sim, (target, faith, rival)) = scenario(&[PlayerKind::Major; 3], |w| {
         let home = found(w, A, 2);
         let target = found(w, B, 12);
@@ -84,7 +82,7 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
         // A foreign missionary spreads A's religion. The holy city changes
         // religion at peace, then returns to its original faith.
         w.edit_city(target, |c| c.add_religion_pressure(faith, 190));
-        let unit = spawn(w, C, ids.missionary, 11);
+        let unit = spawn(w, C, UnitKind::Missionary, 11);
         w.edit_unit(unit, |u| u.religion = Some(faith));
         religion::apply_spread_religion(w, unit, target, faith);
         assert_eq!([score(w, A), score(w, C)], [6, 0]);

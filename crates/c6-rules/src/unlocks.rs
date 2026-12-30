@@ -122,7 +122,7 @@ mod tests {
     }
     #[test]
     fn unlock_order_matches_every_catalog_scan() {
-        let (stock, _) = crate::stock_rules();
+        let stock = crate::stock_rules();
         let verify = |r: &crate::CompiledRules| {
             for t in &r.techs {
                 assert_eq!(*r.unlocks.tech(t.kind), scan(r, |k, _| k == Some(t.kind)));

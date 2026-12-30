@@ -7,7 +7,8 @@ use crate::{
     progression::ages::{self, Moment},
 };
 use c6_core::{BitSet, CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
-use c6_rules::{CompiledRules, Era, StockIds};
+use c6_core::{ResourceKind, TechKind};
+use c6_rules::{CompiledRules, Era};
 
 pub fn repair(r: &CompiledRules, s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
     let builder = super::actions::available_builder(r, s, actor, unit)?;
@@ -85,13 +86,13 @@ fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option
 // BuildImprovementAdjacent installs the best unit route for free.
 // No responsible player is attributed to this route change, so it
 // cannot fire a railroad connection moment.
-pub(super) fn tunnel(ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+pub(super) fn tunnel(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     let r = w.rules();
     let s = w.state();
     let Some(player) = s.players().get(actor) else {
         return;
     };
-    let tier = if player.has_tech(ids.steam_power) {
+    let tier = if player.has_tech(TechKind::SteamPower) {
         RouteTier::Railroad
     } else {
         best_road(r, s, player.era, plot).unwrap_or(RouteTier::None)
@@ -120,7 +121,6 @@ pub struct BuildRoute {
 
 pub fn prepare(
     r: &CompiledRules,
-    ids: StockIds,
     s: &GameState,
     actor: PlayerId,
     unit: UnitId,
@@ -132,8 +132,8 @@ pub fn prepare(
         return None;
     }
     let player = s.players().get(actor)?;
-    let tier = if player.has_tech(ids.steam_power) {
-        if [ids.iron, ids.coal]
+    let tier = if player.has_tech(TechKind::SteamPower) {
+        if [ResourceKind::Iron, ResourceKind::Coal]
             .into_iter()
             .any(|resource| super::stockpile::available(player, resource) < 1)
         {
@@ -149,7 +149,7 @@ pub fn prepare(
     (tier > b.route_tier(plot)).then_some(BuildRoute { unit, plot, tier })
 }
 impl BuildRoute {
-    pub(crate) fn apply(self, ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         // BuildRoute resolves in Start. With no movement the operation
         // is deleted immediately, leaving the issuer's HOLD activity.
         if w.state().units().get(self.unit).unwrap().movement.is_zero() {
@@ -162,7 +162,7 @@ impl BuildRoute {
             super::consume_builder_charge(w, self.unit);
             return;
         }
-        for resource in [ids.iron, ids.coal] {
+        for resource in [ResourceKind::Iron, ResourceKind::Coal] {
             w.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= 1;
             climate::consume(w, actor, resource, 1, Usage::Route);
         }

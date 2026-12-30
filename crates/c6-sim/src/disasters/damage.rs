@@ -3,6 +3,8 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, disasters::Occurrence};
+#[cfg(test)]
+use c6_core::UnitKind;
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     DistrictRole, Domain, FormationClass, GovernorPromotion,
@@ -426,8 +428,7 @@ pub(super) fn weather(
 #[test]
 fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target() {
     use crate::{Simulator, world::spawn_unit};
-    use c6_rules::stock_rules;
-    let (_, ids) = stock_rules();
+
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
@@ -438,8 +439,8 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let p = PlotId::new(429);
-    let support = spawn_unit(&mut w, b, ids.battering_ram, p, None);
-    let warrior = spawn_unit(&mut w, a, ids.warrior, p, None);
+    let support = spawn_unit(&mut w, b, UnitKind::BatteringRam, p, None);
+    let warrior = spawn_unit(&mut w, a, UnitKind::Warrior, p, None);
     w.edit_unit(warrior, |u| u.hp = 1);
     w.move_unit(support, PlotId::new(385));
     w.move_unit(support, p);
@@ -467,8 +468,7 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
 fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_the_deck() {
     use crate::state::air::Base;
     use crate::{Simulator, world::spawn_unit};
-    use c6_rules::{Leader, stock_rules, weather::STORMS};
-    let (_, i) = stock_rules();
+    use c6_rules::{Leader, weather::STORMS};
     let event = STORMS
         .into_iter()
         .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)
@@ -491,9 +491,9 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
     let a = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let ship = spawn_unit(&mut w, a, i.aircraft_carrier, port, None);
-    let deck = spawn_unit(&mut w, a, i.bomber, port, None);
-    let patrol = spawn_unit(&mut w, a, i.fighter, port, None);
+    let ship = spawn_unit(&mut w, a, UnitKind::AircraftCarrier, port, None);
+    let deck = spawn_unit(&mut w, a, UnitKind::Bomber, port, None);
+    let patrol = spawn_unit(&mut w, a, UnitKind::Fighter, port, None);
     for id in [deck, patrol] {
         w.base_aircraft(id, Base::Carrier(ship));
     }
@@ -533,7 +533,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         intelligence::{Contact, Occurrence as News},
     };
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = GameState::new(
         1,
         2,
@@ -554,7 +554,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                i.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ))
         });
     for id in [observer, minor] {

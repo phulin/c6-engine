@@ -7,7 +7,7 @@ use super::*;
 fn gotm_218_jong_promotion_notice() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -18,7 +18,6 @@ fn gotm_218_jong_promotion_notice() {
     w.set_turn(147);
     w.set_active_player(actor);
     crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         actor,
         UnitId::NONE,

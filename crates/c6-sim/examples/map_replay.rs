@@ -25,7 +25,7 @@ struct Setup {
 
 fn main() {
     let input: Setup = serde_json::from_reader(std::io::stdin()).expect("map replay setup");
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut rules = (**rules).clone();
     let [vikings, maya_gran_colombia, babylon] = input.pool;
     let mut pool = CityStatePool::default();
@@ -112,8 +112,7 @@ fn main() {
         pool,
         ..Default::default()
     };
-    let mut state =
-        generate_with_options(&rules, ids, cfg, &input.leaders, minors, options).unwrap();
+    let mut state = generate_with_options(&rules, cfg, &input.leaders, minors, options).unwrap();
     // Map generation places the units. Match initialization then publishes sight.
     c6_sim::visibility::refresh_all(
         &mut state.world_with_rules(&rules, &mut c6_sim::SimRuntime::setup()),

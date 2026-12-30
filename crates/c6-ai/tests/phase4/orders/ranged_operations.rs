@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn fire(attacker: UnitId) -> Command {
@@ -9,21 +10,19 @@ fn fire(attacker: UnitId) -> Command {
 }
 
 fn encounter(kind: UnitKind) -> (Simulator, (UnitId, UnitId)) {
-    let i = stock_rules().1;
     scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, i.settler, 1);
-        spawn(w, B, i.settler, 20);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
         w.set_war(A, B, true);
         let shooter = spawn(w, A, kind, 5);
         w.edit_unit(shooter, |u| u.movement = MovementPoints::ZERO);
-        (shooter, spawn(w, B, i.warrior, 7))
+        (shooter, spawn(w, B, UnitKind::Warrior, 7))
     })
 }
 
 #[test]
 fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
-    let i = stock_rules().1;
-    let (mut sim, (unit, target)) = encounter(i.archer);
+    let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
     let v = view(&sim);
     assert!(v.can_queue_range_attack(unit, plot(7)));
     assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
@@ -61,9 +60,8 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
 
 #[test]
 fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
-    let i = stock_rules().1;
     for replace in [false, true] {
-        let (mut sim, (unit, target)) = encounter(i.archer);
+        let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
         sim.execute(A, fire(unit)).unwrap();
         sim.execute(A, Command::EndTurn).unwrap();
         sim.execute(
@@ -79,7 +77,7 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
             spawn(
                 &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
                 B,
-                i.warrior,
+                UnitKind::Warrior,
                 7,
             )
         });
@@ -96,31 +94,33 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
 
 #[test]
 fn setup_and_visibility_gate_the_order_even_while_held() {
-    let i = stock_rules().1;
-    for kind in [i.catapult, i.warrior, i.battering_ram] {
+    for kind in [
+        UnitKind::Catapult,
+        UnitKind::Warrior,
+        UnitKind::BatteringRam,
+    ] {
         let (sim, (unit, _)) = encounter(kind);
         assert!(!view(&sim).can_queue_range_attack(unit, plot(7)));
         assert!(sim.validate(A, &fire(unit)).is_err());
     }
-    let (sim, (unit, _)) = encounter(i.archer);
+    let (sim, (unit, _)) = encounter(UnitKind::Archer);
     assert!(!view(&sim).can_queue_range_attack(unit, plot(16)));
     assert!(!view(&sim).can_queue_range_attack(unit, PlotId::NONE));
 }
 
 #[test]
 fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_support() {
-    let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         let city = found(w, B, 7);
         w.set_war(A, B, true);
-        w.add_city_building(city, i.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.outer_hp = 100;
             c.outer_max_hp = 100
         });
-        let unit = spawn(w, A, i.catapult, 5);
-        let support = spawn(w, A, i.battering_ram, 5);
+        let unit = spawn(w, A, UnitKind::Catapult, 5);
+        let support = spawn(w, A, UnitKind::BatteringRam, 5);
         w.link_escort(unit, support);
         w.edit_unit(support, |u| u.movement = MovementPoints::ZERO);
         unit
@@ -148,15 +148,14 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
 
 #[test]
 fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
-    let i = stock_rules().1;
     let mut observed = None;
     for terrain in [Terrain::Grassland, Terrain::Mountain] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
-            spawn(w, A, i.warrior, 12);
-            spawn(w, B, i.warrior, 11);
+            spawn(w, A, UnitKind::Warrior, 12);
+            spawn(w, B, UnitKind::Warrior, 11);
             w.set_terrain(plot(6), terrain, false);
-            spawn(w, A, i.horseman, 3)
+            spawn(w, A, UnitKind::Horseman, 3)
         });
         let v = view(&sim);
         assert!(!v.is_discovered(plot(6)) && v.is_visible(plot(11)));
@@ -195,19 +194,18 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
 
 #[test]
 fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustments() {
-    let (_, i) = stock_rules();
     for remaining in [0, 100] {
         let (sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_terrain(plot(7), Terrain::Grassland, true);
             let city = found(w, B, 7);
             w.set_war(A, B, true);
-            w.add_city_building(city, i.ancient_walls);
+            w.add_city_building(city, BuildingKind::AncientWalls);
             w.edit_city(city, |c| {
                 c.hp = c.max_hp / 2;
                 c.outer_max_hp = 100;
                 c.outer_hp = remaining
             });
-            (city, spawn(w, A, i.archer, 5))
+            (city, spawn(w, A, UnitKind::Archer, 5))
         });
         let v = view(&sim);
         let id = sim.state().board().district(plot(7)).unwrap();
@@ -235,11 +233,10 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
 
 #[test]
 fn garrison_contributes_to_excess_strength_but_not_the_threat_baseline() {
-    let i = stock_rules().1;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         w.player_mut(A).unwrap().set_highest_melee_strength(35);
-        let guard = spawn(w, A, i.swordsman, 5);
+        let guard = spawn(w, A, UnitKind::Swordsman, 5);
         w.edit_unit(guard, |u| u.hp = 50);
         city
     });

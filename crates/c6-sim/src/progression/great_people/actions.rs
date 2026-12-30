@@ -1,7 +1,8 @@
 //! Great Person action validation, execution and effects on nearby units.
-use super::{GameState, PlayerId, StockIds, Unit, UnitId, WorldMut};
+use super::{GameState, PlayerId, Unit, UnitId, WorldMut};
 use crate::state::ProductionItem;
 use crate::{GameEvent, economy, progression};
+use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
     DistrictRole, Feature, Terrain, WorkKind,
@@ -24,12 +25,7 @@ struct ChargedAction {
     target: Option<UnitId>,
 }
 
-pub fn prepare(
-    ids: StockIds,
-    world: crate::World<'_>,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Activation> {
+pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option<Activation> {
     let r = world.rules;
     let s = world.state;
     let u = s.units().get(unit)?;
@@ -180,13 +176,15 @@ pub fn prepare(
                 Site::District(role) => role,
                 Site::ForeignCampus => DistrictRole::Campus,
                 Site::NoCastle => {
-                    if city.has_building(ids.medieval_walls) {
+                    if city.has_building(BuildingKind::MedievalWalls) {
                         return None;
                     }
                     DistrictRole::Center
                 }
                 Site::Entertainment => {
-                    if r.district(d.kind).replaces.unwrap_or(d.kind) != ids.entertainment_complex {
+                    if r.district(d.kind).replaces.unwrap_or(d.kind)
+                        != c6_core::DistrictKind::EntertainmentComplex
+                    {
                         return None;
                     }
                     r.district(d.kind).role
@@ -257,30 +255,16 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 }
 
 impl Activation {
-    pub(crate) fn apply(
-        self,
-        ids: StockIds,
-        w: &mut WorldMut<'_>,
-
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
         match self.0 {
             Plan::Publish(work) => progression::works::publish(w, work, events),
-            Plan::SpendCharge(plan) => plan.apply(ids, w, actor, events),
+            Plan::SpendCharge(plan) => plan.apply(w, actor, events),
         }
     }
 }
 
 impl ChargedAction {
-    pub(crate) fn apply(
-        self,
-        ids: StockIds,
-        w: &mut WorldMut<'_>,
-
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
         let r = w.rules();
         use Effect::*;
         // An engineer who finishes a wonder with the last activation
@@ -315,13 +299,13 @@ impl ChargedAction {
                 }
                 Eureka(tech) | BoostOrGrant(tech) => {
                     let k = match tech {
-                        Technology::Chemistry => ids.chemistry,
-                        Technology::Printing => ids.printing,
-                        Technology::Rocketry => ids.rocketry,
-                        Technology::Mathematics => ids.mathematics,
-                        Technology::Computers => ids.computers,
-                        Technology::Engineering => ids.engineering,
-                        Technology::CelestialNavigation => ids.celestial_navigation,
+                        Technology::Chemistry => TechKind::Chemistry,
+                        Technology::Printing => TechKind::Printing,
+                        Technology::Rocketry => TechKind::Rocketry,
+                        Technology::Mathematics => TechKind::Mathematics,
+                        Technology::Computers => TechKind::Computers,
+                        Technology::Engineering => TechKind::Engineering,
+                        Technology::CelestialNavigation => TechKind::CelestialNavigation,
                     };
                     if matches!(effect, BoostOrGrant(_)) && p.tech_boosts.contains(k.index()) {
                         progression::grant_technology(w, actor, k);
@@ -379,21 +363,21 @@ impl ChargedAction {
                 NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
                 ReinforceDistricts => {
                     if let Some(id) = self.city {
-                        super::military::reinforce_districts(w, actor, id, ids.musketman);
+                        super::military::reinforce_districts(w, actor, id, UnitKind::Musketman);
                     }
                 }
                 Grant(building) => {
                     let base = match building {
-                        Building::Library => ids.library,
-                        Building::University => ids.university,
-                        Building::Market => ids.market,
-                        Building::Bank => ids.bank,
-                        Building::AncientWalls => ids.ancient_walls,
-                        Building::MedievalWalls => ids.medieval_walls,
-                        Building::Shipyard => ids.shipyard,
-                        Building::Lighthouse => ids.lighthouse,
-                        Building::Workshop => ids.workshop,
-                        Building::Factory => ids.factory,
+                        Building::Library => BuildingKind::Library,
+                        Building::University => BuildingKind::University,
+                        Building::Market => BuildingKind::Market,
+                        Building::Bank => BuildingKind::Bank,
+                        Building::AncientWalls => BuildingKind::AncientWalls,
+                        Building::MedievalWalls => BuildingKind::MedievalWalls,
+                        Building::Shipyard => BuildingKind::Shipyard,
+                        Building::Lighthouse => BuildingKind::Lighthouse,
+                        Building::Workshop => BuildingKind::Workshop,
+                        Building::Factory => BuildingKind::Factory,
                     };
                     let k = replacement(base);
                     economy::construction::grant_building(w, city(), k);
@@ -444,10 +428,10 @@ impl ChargedAction {
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
                 Trader => {
-                    economy::construction::grant_in_city(w, city(), ids.trader);
+                    economy::construction::grant_in_city(w, city(), UnitKind::Trader);
                 }
                 BankSlots => {
-                    let bank = replacement(ids.bank);
+                    let bank = replacement(BuildingKind::Bank);
                     w.edit_city(city(), |c| {
                         // ChangeExtraGreatWorkSlots stores the bonus even if
                         // the separate free building grant failed.
@@ -463,10 +447,10 @@ impl ChargedAction {
                     let (k, n) = match effect {
                         GrantLuxury(k, n) => (
                             match k {
-                                Luxury::Perfume => ids.perfume,
-                                Luxury::Cosmetics => ids.cosmetics,
-                                Luxury::Jeans => ids.jeans,
-                                Luxury::Toys => ids.toys,
+                                Luxury::Perfume => ResourceKind::Perfume,
+                                Luxury::Cosmetics => ResourceKind::Cosmetics,
+                                Luxury::Jeans => ResourceKind::Jeans,
+                                Luxury::Toys => ResourceKind::Toys,
                             },
                             n,
                         ),
@@ -528,9 +512,9 @@ impl ChargedAction {
                 RevealOil => {
                     if w.player_mut(actor)
                         .unwrap()
-                        .insert_revealed_resource(ids.oil)
+                        .insert_revealed_resource(ResourceKind::Oil)
                     {
-                        crate::visibility::reveal_resource(w, actor, r.resource(ids.oil));
+                        crate::visibility::reveal_resource(w, actor, r.resource(ResourceKind::Oil));
                     }
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {

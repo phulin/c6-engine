@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{
     Leader,
     MilitaryFormation::{self, Army, Corps, Single},
@@ -7,7 +8,6 @@ use c6_sim::state::ProductionItem::Formation;
 
 fn civic(w: &mut WorldMut<'_>, key: &str) {
     let k = stock_rules()
-        .0
         .civics
         .iter()
         .find(|c| c.key == key)
@@ -16,13 +16,13 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
     w.player_mut(A).unwrap().insert_civic(k);
 }
 fn military_city(w: &mut WorldMut<'_>, leader: Option<Leader>) -> CityId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.player_mut(A).unwrap().set_leader(leader);
     let city = found(w, A, 3);
     found(w, B, 18);
-    let site = r
-        .leader(leader)
-        .map_or(i.encampment, |l| l.district(i.encampment));
+    let site = r.leader(leader).map_or(DistrictKind::Encampment, |l| {
+        l.district(DistrictKind::Encampment)
+    });
     complete(
         w,
         city,
@@ -47,7 +47,6 @@ fn produce(city: CityId, item: ProductionItem) -> Command {
 
 #[test]
 fn academy_formation_orders_require_both_the_civic_and_an_operating_discount() {
-    let (_, i) = stock_rules();
     for (tech, damaged) in [(false, false), (true, true), (true, false)] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, None);
@@ -65,16 +64,16 @@ fn academy_formation_orders_require_both_the_civic_and_an_operating_discount() {
             &sim,
             city,
             Formation {
-                kind: i.warrior,
+                kind: UnitKind::Warrior,
                 rank: Corps,
             },
             tech && !damaged,
         );
         for (kind, rank) in [
-            (i.warrior, Army),
-            (i.warrior, Single),
-            (i.builder, Corps),
-            (i.galley, Corps),
+            (UnitKind::Warrior, Army),
+            (UnitKind::Warrior, Single),
+            (UnitKind::Builder, Corps),
+            (UnitKind::Galley, Corps),
         ] {
             eligible(&sim, city, Formation { kind, rank }, false);
         }
@@ -83,7 +82,6 @@ fn academy_formation_orders_require_both_the_civic_and_an_operating_discount() {
 
 #[test]
 fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
-    let (_, i) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, None);
         w.player_mut(A).unwrap().set_gold(100_000);
@@ -92,7 +90,7 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
         city
     });
     let item = Formation {
-        kind: i.slinger,
+        kind: UnitKind::Slinger,
         rank: Corps,
     };
     // 70 - floor(70 / 4) gives 53, or 212 gold rounded down to 210.
@@ -104,12 +102,12 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     );
     let purchase = Command::City(CityOrder::PurchaseGold { city, item });
     sim.execute(A, purchase.clone()).unwrap();
-    assert_eq!(deployed(sim.state(), i.slinger, Corps), plot(4));
+    assert_eq!(deployed(sim.state(), UnitKind::Slinger, Corps), plot(4));
     let corps = sim
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.slinger)
+        .find(|(_, u)| u.kind == UnitKind::Slinger)
         .unwrap()
         .1;
     assert!(corps.movement.is_zero() && !corps.movement_start.is_zero());
@@ -128,7 +126,7 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
         let (id, _) = s
             .units()
             .iter()
-            .find(|(_, u)| u.plot == p && u.kind == i.slinger && u.formation == Corps)
+            .find(|(_, u)| u.plot == p && u.kind == UnitKind::Slinger && u.formation == Corps)
             .unwrap();
         assert_eq!(s.unit_grants(id).training.xp_bonus(), 25);
     }
@@ -136,7 +134,7 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
 
 #[test]
 fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for academy in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, Some(Leader::Shaka));
@@ -150,7 +148,7 @@ fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
                     w.state(),
                     city,
                     Formation {
-                        kind: i.warrior,
+                        kind: UnitKind::Warrior,
                         rank,
                     },
                 )
@@ -162,7 +160,7 @@ fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
             city
         });
         let item = Formation {
-            kind: i.warrior,
+            kind: UnitKind::Warrior,
             rank: Army,
         };
         eligible(&sim, city, item, true);
@@ -176,7 +174,6 @@ fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
 
 #[test]
 fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps() {
-    let (_, i) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, Some(Leader::Philip));
         w.set_terrain(plot(2), Terrain::Coast, false);
@@ -184,19 +181,19 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
             w,
             city,
             District {
-                kind: i.harbor,
+                kind: DistrictKind::Harbor,
                 plot: plot(2),
             },
         );
         w.add_city_building(city, building("seaport"));
         w.add_city_building(city, building("military_academy"));
         civic(w, "mercantilism");
-        w.player_mut(A).unwrap().insert_tech(i.sailing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
         w.player_mut(A).unwrap().set_gold(100000);
         city
     });
     let item = Formation {
-        kind: i.galley,
+        kind: UnitKind::Galley,
         rank: Army,
     };
     eligible(&sim, city, item, true);
@@ -204,7 +201,7 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         &sim,
         city,
         Formation {
-            kind: i.galley,
+            kind: UnitKind::Galley,
             rank: Corps,
         },
         true,
@@ -213,19 +210,18 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         &sim,
         city,
         Formation {
-            kind: i.warrior,
+            kind: UnitKind::Warrior,
             rank: Corps,
         },
         false,
     );
     sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
         .unwrap();
-    assert_eq!(deployed(sim.state(), i.galley, Army), plot(2));
+    assert_eq!(deployed(sim.state(), UnitKind::Galley, Army), plot(2));
 }
 
 #[test]
 fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases() {
-    let (_, i) = stock_rules();
     for damaged in [true, false] {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, None);
@@ -242,18 +238,18 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
         });
         let cmd = Command::City(CityOrder::PurchaseFormationFaith {
             city,
-            unit: i.warrior,
+            unit: UnitKind::Warrior,
             rank: Army,
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.faith_formation_cost(city, i.warrior, Army),
+            view.faith_formation_cost(city, UnitKind::Warrior, Army),
             (!damaged).then_some(18000)
         );
         assert_eq!(sim.execute(A, cmd).is_ok(), !damaged);
         if !damaged {
             assert_eq!(sim.state().players().get(A).unwrap().faith, 2000);
-            assert_eq!(deployed(sim.state(), i.warrior, Army), plot(4));
+            assert_eq!(deployed(sim.state(), UnitKind::Warrior, Army), plot(4));
             let army = sim
                 .state()
                 .units()
@@ -268,25 +264,24 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
 
 #[test]
 fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
-    let (_, i) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, None);
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         civic(w, "mobilization");
-        w.player_mut(A).unwrap().insert_tech(i.iron_working);
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 45;
+        w.player_mut(A).unwrap().insert_tech(TechKind::IronWorking);
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 45;
         city
     });
     let army = Formation {
-        kind: i.swordsman,
+        kind: UnitKind::Swordsman,
         rank: Army,
     };
     sim.execute(A, produce(city, army)).unwrap();
     let mut state = sim.snapshot();
     let player = state.players().get(A).unwrap();
-    assert_eq!(player.strategic_amount(i.iron), 45);
-    assert_eq!(economy::stockpile::available(player, i.iron), 0);
+    assert_eq!(player.strategic_amount(ResourceKind::Iron), 45);
+    assert_eq!(economy::stockpile::available(player, ResourceKind::Iron), 0);
     assert_eq!(
         state
             .cities()
@@ -305,13 +300,20 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         ),
         None
     );
-    assert_eq!(state.players().get(A).unwrap().strategic_amount(i.iron), 0);
+    assert_eq!(
+        state
+            .players()
+            .get(A)
+            .unwrap()
+            .strategic_amount(ResourceKind::Iron),
+        0
+    );
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(),
     )
     .with_runtime_verification(true);
     let corps = Formation {
-        kind: i.swordsman,
+        kind: UnitKind::Swordsman,
         rank: Corps,
     };
     sim.execute(A, produce(city, corps)).unwrap();
@@ -332,13 +334,20 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         ),
         Some(corps)
     );
-    assert_eq!(state.players().get(A).unwrap().strategic_amount(i.iron), 0);
-    assert_eq!(deployed(&state, i.swordsman, Corps), plot(4));
+    assert_eq!(
+        state
+            .players()
+            .get(A)
+            .unwrap()
+            .strategic_amount(ResourceKind::Iron),
+        0
+    );
+    assert_eq!(deployed(&state, UnitKind::Swordsman, Corps), plot(4));
 }
 
 #[test]
 fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for iron in [44, 45] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, None);
@@ -346,15 +355,15 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             civic(w, "nationalism");
             civic(w, "mobilization");
             let mut player = w.player_mut(A).unwrap();
-            player.insert_tech(i.iron_working);
-            player.strategic_stock_mut()[i.iron.index()] = iron;
+            player.insert_tech(TechKind::IronWorking);
+            player.strategic_stock_mut()[ResourceKind::Iron.index()] = iron;
             city
         });
-        for kind in [i.warrior, i.swordsman] {
+        for kind in [UnitKind::Warrior, UnitKind::Swordsman] {
             let army = Formation { kind, rank: Army };
             assert_eq!(
                 economy::can_produce(r, sim.state(), city, army).is_ok(),
-                (iron == 45) == (kind == i.swordsman)
+                (iron == 45) == (kind == UnitKind::Swordsman)
             );
         }
     }

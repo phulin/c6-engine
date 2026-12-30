@@ -63,7 +63,6 @@ fn gotm_226_french_opinion_bounds() {
 
 #[test]
 fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
-    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -104,7 +103,7 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     w.player_mut(f)
         .unwrap()
         .set_pending_civic_agenda(Some(GreatWhiteFleet));
-    crate::progression::grant_civic(&mut w, f, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, f, c6_core::CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [-8, -10, -13]);
     w.edit_spies(m, |agents| agents[0].as_mut().unwrap().captured_by = None);
     w.player_mut(f).unwrap().set_naval_military_strength(0);

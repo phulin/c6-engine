@@ -7,7 +7,6 @@ use crate::{
     movement::{ownership, placement},
 };
 use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
-use c6_rules::StockIds;
 
 // XP2 refreshes all records on tribe creation, city founding and post-load.
 // Retirement alone does not stop a later payment contributing to conversion.
@@ -75,7 +74,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
 
 // ClansManager chooses once after every living tribe has activated, using
 // total conversion points as weights, including any overshoot.
-pub(super) fn convert(ids: StockIds, w: &mut WorldMut<'_>, barb: PlayerId) {
+pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     let r = w.rules();
     let threshold = w.state().game_speed().adjust(120);
     let mut total = 0;
@@ -153,7 +152,7 @@ pub(super) fn convert(ids: StockIds, w: &mut WorldMut<'_>, barb: PlayerId) {
         placement::expel_from_camp(w, unit);
     }
     w.remove_camp(plot);
-    lifecycle::create_city(ids, w, owner, None, plot, identity.name().to_owned());
+    lifecycle::create_city(w, owner, None, plot, identity.name().to_owned());
     for unit in members {
         ownership::change(w, unit, owner, ownership::Source::Clan);
     }
@@ -184,7 +183,6 @@ mod tests {
 
     #[test]
     fn progress_roll_boundary_invalid_sites_and_last_slot() {
-        let (_, i) = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -200,7 +198,7 @@ mod tests {
         w.edit_tribe(id, |t| {
             t.clan = Some(Clan {
                 conversion_points: 116,
-                best_units: [Some(i.warrior); 6],
+                best_units: [Some(c6_core::UnitKind::Warrior); 6],
                 ..Clan::default()
             })
         });
@@ -216,13 +214,13 @@ mod tests {
         };
         *w.gameplay_rng() = roll(50);
         advance(&mut w, BARB, id);
-        convert(i, &mut w, BARB);
+        convert(&mut w, BARB);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 116);
         *w.gameplay_rng() = roll(51);
         advance(&mut w, BARB, id);
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 120);
         w.set_terrain(CAMP, Terrain::Coast, false);
-        convert(i, &mut w, BARB);
+        convert(&mut w, BARB);
         assert_eq!(w.state().clan_seats().len(), 1);
         // The live placement check vetoes conversion, but the stored
         // balance changes only at the next refresh.
@@ -256,7 +254,7 @@ mod tests {
             w.edit_tribe(id, |t| {
                 t.clan = Some(Clan {
                     conversion_points: points,
-                    best_units: [Some(i.warrior); 6],
+                    best_units: [Some(c6_core::UnitKind::Warrior); 6],
                     ..Clan::default()
                 })
             });
@@ -264,20 +262,19 @@ mod tests {
         // The major knows this site, so meeting the new minor also
         // rolls for a quest. An exhausted slot list draws nothing.
         *w.gameplay_rng() = roll(40);
-        convert(i, &mut w, BARB);
+        convert(&mut w, BARB);
         assert_eq!(w.gameplay_rng().call_count(), 2);
         assert!(w.state().board().has_camp(CAMP));
         assert!(w.state().city_at_plot(plot).is_some());
         assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, -1);
         advance(&mut w, BARB, id);
-        convert(i, &mut w, BARB);
+        convert(&mut w, BARB);
         assert_eq!(w.gameplay_rng().call_count(), 2);
         assert_eq!(w.state().players().slot_count(), 3);
     }
 
     #[test]
     fn foreign_occupants_leave_before_conversion_and_cannot_claim_clearance() {
-        let (_, i) = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -294,13 +291,14 @@ mod tests {
         w.edit_tribe(id, |t| {
             t.clan = Some(Clan {
                 conversion_points: 120,
-                best_units: [Some(i.warrior); 6],
+                best_units: [Some(c6_core::UnitKind::Warrior); 6],
                 ..Clan::default()
             })
         });
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
-        let foreign = crate::world::spawn_unit(&mut w, major, i.warrior, CAMP, None);
-        convert(i, &mut w, BARB);
+        let foreign =
+            crate::world::spawn_unit(&mut w, major, c6_core::UnitKind::Warrior, CAMP, None);
+        convert(&mut w, BARB);
         let s = w.state();
         let u = s.units().get(foreign).unwrap();
         assert!(u.movement.is_zero());
@@ -308,13 +306,13 @@ mod tests {
         assert_eq!(s.players().get(major).unwrap().gold, 0);
         assert_eq!(s.tribes()[0].rampage_target, None);
         let (_, c) = s.city_at_plot(CAMP).unwrap();
-        assert!(!c.has_building(i.ancient_walls));
-        assert!(c.has_building(i.palace));
+        assert!(!c.has_building(c6_core::BuildingKind::AncientWalls));
+        assert!(c.has_building(c6_core::BuildingKind::Palace));
     }
 
     #[test]
     fn conversion_recomputes_personal_era_without_changing_standard_minor_starts() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -328,7 +326,7 @@ mod tests {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         );
         regular.era = c6_rules::Era::Industrial;
         let initial = w.add_player(regular);
@@ -344,18 +342,18 @@ mod tests {
         w.edit_tribe(id, |t| {
             t.clan = Some(Clan {
                 conversion_points: 120,
-                best_units: [Some(i.warrior); 6],
+                best_units: [Some(c6_core::UnitKind::Warrior); 6],
                 ..Clan::default()
             })
         });
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
-        convert(i, &mut w, BARB);
+        convert(&mut w, BARB);
         let owner = w.state().city_at_plot(CAMP).unwrap().1.owner;
         assert_eq!(
             w.state().players().get(owner).unwrap().clan_origin,
             Some(id)
         );
-        crate::progression::grant_technology(&mut w, owner, i.engineering);
+        crate::progression::grant_technology(&mut w, owner, c6_core::TechKind::Engineering);
         for player in [initial, owner] {
             crate::progression::activate_era(&mut w, player);
         }

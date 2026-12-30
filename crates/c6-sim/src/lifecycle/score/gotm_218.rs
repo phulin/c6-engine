@@ -27,7 +27,7 @@ fn gotm_218_observed_scores() {
     assert!(transient["pop"].is_null());
     assert_eq!(cities.iter().filter(|c| c["pop"].is_number()).count(), 27);
 
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let board = &d["start"];
     let width = number(&board["width"]).try_into().unwrap();
     let height = number(&board["height"]).try_into().unwrap();
@@ -54,7 +54,7 @@ fn gotm_218_observed_scores() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(owner)
         .unwrap()
@@ -92,7 +92,6 @@ fn gotm_218_observed_scores() {
                 Some(&(_, city)) => city,
                 None => {
                     let city = apply_found_city(
-                        ids,
                         &mut w,
                         owner,
                         UnitId::NONE,

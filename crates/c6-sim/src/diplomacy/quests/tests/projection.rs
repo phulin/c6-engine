@@ -1,6 +1,7 @@
 //! Fully observed city-state catchments, including same-pass relays.
 use super::*;
 use crate::{diplomacy, progression::religion};
+use c6_core::{ResourceKind, UnitKind};
 use c6_rules::CityState;
 
 fn observe(w: &mut WorldMut<'_>) {
@@ -13,7 +14,7 @@ fn observe(w: &mut WorldMut<'_>) {
 }
 
 fn unity(w: &mut WorldMut<'_>) -> ReligionId {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.player_mut(M)
         .unwrap()
         .set_city_state(Some(CityState::MohenjoDaro));
@@ -28,7 +29,7 @@ fn unity(w: &mut WorldMut<'_>) -> ReligionId {
             .find(|b| b.key == "religious_unity")
             .unwrap()
             .id,
-        follower_belief: ids.belief_work_ethic,
+        follower_belief: c6_core::BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     });
@@ -38,7 +39,7 @@ fn unity(w: &mut WorldMut<'_>) -> ReligionId {
 
 #[test]
 fn conversion_pays_unity_then_quest_and_relays_in_order() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(1);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -52,14 +53,14 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
     diplomacy::influence::grant(&mut w, B, M, 3);
     w.remove_envoys(B, M, 3);
     w.add_envoys(A, M, 1);
-    *w.player_mut(M).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
+    *w.player_mut(M).unwrap().free_luxuries_mut() =
+        vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     observe(&mut w);
     let mut projected = w.state().clone();
     let mut context = crate::SimRuntime::setup();
     religion::project_pressure(&mut projected.world_with_rules(r, &mut context), A).unwrap();
     let prediction = economy::power::forecast(
         crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
-        ids,
         A,
         None,
     )
@@ -89,7 +90,7 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
 
 #[test]
 fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visible() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(7);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -104,7 +105,6 @@ fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visib
         assert!(
             economy::power::forecast(
                 crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
-                ids,
                 A,
                 None
             )
@@ -115,7 +115,7 @@ fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visib
 
 #[test]
 fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(3);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -133,7 +133,6 @@ fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
         assert!(
             economy::power::forecast(
                 crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
-                ids,
                 A,
                 None
             )
@@ -144,7 +143,7 @@ fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
 
 #[test]
 fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(5);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -153,7 +152,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     w.set_met(A, B);
     w.add_envoys(A, M, 2);
     w.add_envoys(B, M, 3);
-    spawn_unit(&mut w, M, ids.warrior, CAPITAL, None);
+    spawn_unit(&mut w, M, UnitKind::Warrior, CAPITAL, None);
     let cost = diplomacy::levy::cost(r, w.state(), B, M).unwrap();
     diplomacy::levy::apply(&mut w, B, M, cost);
     w.set_war(A, B, true);
@@ -185,7 +184,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
 
 #[test]
 fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = setup(6);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -194,7 +193,7 @@ fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
     let src = home(&w, A);
     let dest = home(&w, M);
     let before = w.state().cities().get(src).unwrap().pressure_q8(faith);
-    let trader = spawn_unit(&mut w, A, ids.trader, HOME, None);
+    let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     w.add_trade_route(crate::state::TradeRoute {
         origin: src,
         destination: dest,

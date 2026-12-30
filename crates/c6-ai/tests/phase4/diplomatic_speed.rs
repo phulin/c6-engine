@@ -1,4 +1,5 @@
 use super::{pacts::reload, *};
+use c6_core::{CivicKind, ResourceKind, UnitKind};
 use c6_rules::{
     Alliance, Era,
     GameSpeed::{self, *},
@@ -25,7 +26,6 @@ fn partners(w: &mut WorldMut<'_>) {
 }
 #[test]
 fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
-    let ids = stock_rules().1;
     for (speed, end) in [
         (Online, 21),
         (Quick, 26),
@@ -36,12 +36,12 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_civic(ids.c_early_empire);
-            p.free_luxuries_mut().push((ids.jeans, 1));
+            p.insert_civic(CivicKind::EarlyEmpire);
+            p.free_luxuries_mut().push((ResourceKind::Jeans, 1));
         });
         let terms = Terms {
             give: Payment {
-                resources: vec![(ids.jeans, 1)],
+                resources: vec![(ResourceKind::Jeans, 1)],
                 open_borders: true,
                 gold_per_turn: 1,
                 ..Default::default()
@@ -66,10 +66,10 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             deals::settle(&mut w, &mut Vec::new());
             assert_eq!(s.diplomacy().has_open_borders(A, B), t < end);
             let supply = economy::luxuries::supply(
-                stock_rules().0,
+                stock_rules(),
                 &s,
                 s.players().get(B).unwrap(),
-                ids.jeans,
+                ResourceKind::Jeans,
             )
             .unwrap();
             assert_eq!(supply.imported, i32::from(t < 31));
@@ -133,7 +133,7 @@ fn mission_price_rounds_after_scaling_and_only_transfers_on_consent() {
                 if mission == Embassy {
                     w.player_mut(A)
                         .unwrap()
-                        .insert_civic(stock_rules().1.c_diplomatic_service);
+                        .insert_civic(CivicKind::DiplomaticService);
                 }
             });
             assert_eq!(view(&sim, A).available_mission(B), Some(mission));
@@ -167,7 +167,7 @@ fn military_alliance_threshold_is_scaled_in_raw_quarters_before_sight_changes() 
     ] {
         let (mut sim, ()) = scenario_at_speed(&[Major, Major, Major], speed, |w| {
             partners(w);
-            spawn(w, C, stock_rules().1.settler, 20);
+            spawn(w, C, UnitKind::Settler, 20);
             w.add_deal(Deal {
                 from: A,
                 to: B,
@@ -198,19 +198,19 @@ fn military_alliance_threshold_is_scaled_in_raw_quarters_before_sight_changes() 
 
 #[test]
 fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for (speed, duration) in [(Online, 15), (Quick, 20), (Epic, 45), (Marathon, 90)] {
         let (mut sim, ()) = scenario_at_speed(&[Major, Major, CityState, Major], speed, |w| {
             partners(w);
             found(w, C, 19);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            spawn(w, C, ids.warrior, 18);
+            spawn(w, C, UnitKind::Warrior, 18);
             let d = PlayerId::new(3);
-            spawn(w, d, ids.settler, 22);
+            spawn(w, d, UnitKind::Settler, 22);
             w.set_war(A, B, true);
             w.change_weariness(A, B, 450);
-            let gov = rules.government(ids.chiefdom);
+            let gov = rules.government(c6_core::GovernmentKind::Chiefdom);
             *w.player_mut(A).unwrap().influence_points_mut() =
                 (speed.adjust(i32::from(gov.influence_threshold)) - i32::from(gov.influence)) * 100;
         });
@@ -338,17 +338,16 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
 #[test]
 fn swedish_favor_on_great_person_creation_scales_once() {
     use c6_sim::progression::great_people::{Order, settle_great_people};
-    let (_, ids) = stock_rules();
     for speed in GameSpeed::ALL {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
             let city = w.state().players().get(A).unwrap().capital;
-            w.add_city_building(city, ids.amphitheater);
+            w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
             let mut p = w.player_mut(A).unwrap();
             p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
             p.set_leader(Some(Leader::Kristina));
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
-            settle_great_people(ids, w, A);
+            settle_great_people(w, A);
         });
         let before = view(&sim, A).player().diplomatic_favor;
         let writer = view(&sim, A)

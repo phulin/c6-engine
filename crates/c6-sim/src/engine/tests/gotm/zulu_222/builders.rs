@@ -2,6 +2,7 @@
 //! orders and one additional charge to test the two operation exits.
 use super::*;
 use crate::state::{PolicyPlacement, PolicyPosition, reports::BuilderChange};
+use c6_core::{ImprovementKind, TechKind, UnitKind};
 
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with the Builder balances"]
@@ -11,7 +12,7 @@ fn gotm_222_final_builder_operations() {
     };
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let rows = ratings["builders"].as_array().unwrap();
     assert_eq!(rows.len(), 8);
@@ -23,9 +24,9 @@ fn gotm_222_final_builder_operations() {
             .any(|card| card["key"] == "logistics")
     );
     for (slot, center, site, improvement, remaining) in [
-        (8, 2408, 2556, i.mine, 2),
-        (24, 2111, 2182, i.mine, 0),
-        (27, 2180, 2181, i.lumber_mill, 4),
+        (8, 2408, 2556, ImprovementKind::Mine, 2),
+        (24, 2111, 2182, ImprovementKind::Mine, 0),
+        (27, 2180, 2181, ImprovementKind::LumberMill, 4),
     ] {
         let saved = rows.iter().find(|v| v["slot"] == slot).unwrap();
         assert_eq!(saved["formation_plot"], site);
@@ -45,7 +46,6 @@ fn gotm_222_final_builder_operations() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             actor,
             UnitId::NONE,
@@ -57,10 +57,14 @@ fn gotm_222_final_builder_operations() {
         }
         if slot == 8 {
             assert_eq!(tile["r"], "RESOURCE_IRON");
-            w.set_resource(plot, i.iron);
+            w.set_resource(plot, c6_core::ResourceKind::Iron);
         }
         let mut p = w.player_mut(actor).unwrap();
-        for tech in [i.mining, i.bronze_working, i.construction] {
+        for tech in [
+            TechKind::Mining,
+            TechKind::BronzeWorking,
+            TechKind::Construction,
+        ] {
             p.insert_tech(tech);
         }
         p.set_policy_slots(&[PolicyPlacement {
@@ -75,7 +79,7 @@ fn gotm_222_final_builder_operations() {
                 index: 0,
             },
         }]);
-        let builder = crate::world::spawn_unit(&mut w, actor, i.builder, plot, None);
+        let builder = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, plot, None);
         let moves = crate::movement::max_movement(r, w.state(), builder);
         assert_eq!(moves, MovementPoints::from_whole(3));
         w.edit_unit(builder, |u| {
@@ -127,7 +131,10 @@ fn gotm_222_final_builder_operations() {
             assert_eq!(moves, MovementPoints::from_q8(num(&saved["moves_q8"])));
             assert!(s.units().get(builder).is_none());
             assert!(sim.runtime().units_at(plot).next().is_none());
-            assert_eq!(p.delayed_unit_types().collect::<Vec<_>>(), [i.builder]);
+            assert_eq!(
+                p.delayed_unit_types().collect::<Vec<_>>(),
+                [UnitKind::Builder]
+            );
             let mut pass = p.unit_turn_end();
             assert!(pass.next_instance(&s).is_none());
             s.world_mut(&mut context).finish_unit_turn(pass);
@@ -148,7 +155,7 @@ fn gotm_222_final_builder_captures() {
     };
     let pair = read("C6_GOTM_222");
     let ratings = read("C6_GOTM_222_RATINGS");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let rows = ratings["builders"].as_array().unwrap();
     assert_eq!(rows.iter().filter(|v| v["original"] != 0).count(), 3);
@@ -166,10 +173,12 @@ fn gotm_222_final_builder_captures() {
         let mut w = state.world_mut(&mut context);
         w.set_war(actor, previous, true);
         // Isolate the inherited grant by giving Sailing to the previous owner alone.
-        w.player_mut(previous).unwrap().insert_tech(i.sailing);
-        let old = spawn_unit(&mut w, previous, i.builder, plot, None);
+        w.player_mut(previous)
+            .unwrap()
+            .insert_tech(TechKind::Sailing);
+        let old = spawn_unit(&mut w, previous, UnitKind::Builder, plot, None);
         w.edit_unit(old, |u| u.charges = charges);
-        let guard = spawn_unit(&mut w, actor, i.warrior, plot, None);
+        let guard = spawn_unit(&mut w, actor, UnitKind::Warrior, plot, None);
         let id = movement::capture::replace(&mut w, guard, old).unwrap();
         let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let s = sim.state();

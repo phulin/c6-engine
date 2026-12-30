@@ -1,9 +1,10 @@
 use super::*;
 use crate::modifiers::{self, EvalContext};
+use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_core::{ResourceKind, Yields};
 use c6_rules::{Channel, CompiledRules, Content, Feature, GreatPersonClass, TargetKind};
 
-pub(super) fn enabled() -> (std::sync::Arc<CompiledRules>, c6_rules::StockIds) {
+pub(super) fn enabled() -> std::sync::Arc<CompiledRules> {
     c6_rules::catalog::build_stock_rules_with_content(Content {
         monopolies: true,
         ..Content::INSTALLED
@@ -19,7 +20,7 @@ fn resource(r: &CompiledRules, key: &str) -> ResourceKind {
 fn gotm_218_final_industries() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (rules, ids) = enabled();
+    let rules = enabled();
     let r = &*rules;
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
@@ -55,7 +56,6 @@ fn gotm_218_final_industries() {
                 .any(|c| c["plot"] == center && c["id"] == row["oc"])
         );
         let city = lifecycle::apply_found_city(
-            ids,
             &mut w,
             owner,
             UnitId::NONE,
@@ -138,7 +138,7 @@ fn gotm_218_final_industries() {
             assert_eq!(w.state().great_people().individual(unit), Some(person));
             assert!(!w.state().board().is_improvement_pillaged(p));
         }
-        ctx.unit.target = Some(ids.galley);
+        ctx.unit.target = Some(UnitKind::Galley);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
             match index {
@@ -147,13 +147,13 @@ fn gotm_218_final_industries() {
                 _ => 0,
             }
         );
-        ctx.unit.target = Some(ids.builder);
+        ctx.unit.target = Some(UnitKind::Builder);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
             0
         );
     }
-    crate::progression::great_people::settle_great_people(ids, &mut w, owner);
+    crate::progression::great_people::settle_great_people(&mut w, owner);
     assert_eq!(
         w.state().players().get(owner).unwrap().gp_earned[GreatPersonClass::Merchant as usize],
         500
@@ -162,9 +162,9 @@ fn gotm_218_final_industries() {
 
 #[test]
 fn gotm_218_industry_construction_and_transfer() {
-    let (plain, _) = stock_rules();
+    let plain = stock_rules();
     assert!(plain.industry.is_none());
-    let (rules, ids) = enabled();
+    let rules = enabled();
     let r = &*rules;
     let industry = r.industry.as_ref().unwrap();
     assert_eq!(plain.improvement(industry.kind).key, "industry");
@@ -175,14 +175,7 @@ fn gotm_218_industry_construction_and_transfer() {
     let mut w = s.world_with_rules(&r, &mut context);
     let (owner, recipient) = (PlayerId::new(1), PlayerId::new(0));
     let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
-        lifecycle::apply_found_city(
-            ids,
-            w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(plot),
-            String::new(),
-        )
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(plot), String::new())
     };
     found(&mut w, owner, 2482);
     found(&mut w, recipient, 3733);
@@ -192,7 +185,7 @@ fn gotm_218_industry_construction_and_transfer() {
     let k = resource(r, "cocoa");
     w.set_feature(p, Feature::Rainforest);
     w.set_resource(p, k);
-    w.set_improvement(p, ids.plantation);
+    w.set_improvement(p, ImprovementKind::Plantation);
     let site = |s: &GameState| economy::improvement_site(r, s, owner, p, industry.kind);
     let supply = |s: &GameState, player| {
         economy::luxuries::supply(r, s, s.players().get(player).unwrap(), k)
@@ -200,32 +193,34 @@ fn gotm_218_industry_construction_and_transfer() {
             .domestic
     };
     w.set_resource(other, k);
-    w.set_improvement(other, ids.plantation);
+    w.set_improvement(other, ImprovementKind::Plantation);
     assert!(site(w.state()).is_err());
     let forecast = |s: &GameState, clearing| {
         economy::projected_improvement_site(r, s, owner, p, industry.kind, clearing, true)
     };
     assert!(forecast(w.state(), None).is_err());
-    w.player_mut(owner).unwrap().complete_tech(ids.currency);
+    w.player_mut(owner)
+        .unwrap()
+        .complete_tech(TechKind::Currency);
     let remove = Some(crate::BuilderAction::RemoveImprovement);
     assert_eq!(forecast(w.state(), None), Ok(p));
     assert!(forecast(w.state(), remove).is_err());
     let third = PlotId::new(2483);
     w.set_resource(third, k);
-    w.set_improvement(third, ids.plantation);
+    w.set_improvement(third, ImprovementKind::Plantation);
     assert_eq!(forecast(w.state(), remove), Ok(p));
-    w.set_improvement(third, c6_core::ImprovementKind::NONE);
+    w.set_improvement(third, ImprovementKind::NONE);
     w.set_resource(third, ResourceKind::NONE);
     w.damage_improvement(other);
     assert!(site(w.state()).is_err());
     w.set_improvement_pillaged(other, false);
     assert_eq!(site(w.state()), Ok(p));
-    let unit = world::spawn_unit(&mut w, owner, ids.builder, p, None);
+    let unit = world::spawn_unit(&mut w, owner, UnitKind::Builder, p, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), owner, unit, industry.kind),
         Ok(p)
     );
-    economy::apply_build_improvement(ids, &mut w, unit, p, industry.kind);
+    economy::apply_build_improvement(&mut w, unit, p, industry.kind);
     assert_eq!(supply(w.state(), owner), 2);
     assert_eq!(w.state().board().feature(p), Feature::Rainforest);
     assert!(economy::improvement_site(r, w.state(), owner, other, industry.kind).is_err());
@@ -273,29 +268,31 @@ fn gotm_218_industry_construction_and_transfer() {
 
 #[test]
 fn industry_mode_and_water_site() {
-    let (base, _) = c6_rules::catalog::build_stock_rules_with_content(Content {
+    let base = c6_rules::catalog::build_stock_rules_with_content(Content {
         monopolies: true,
         ..Default::default()
     });
     assert!(base.industry.as_ref().unwrap().effects[resource(&base, "honey").index()].is_none());
-    let (r, ids) = enabled();
+    let r = enabled();
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(0);
     let found = |w: &mut crate::WorldMut<'_>, n| {
-        lifecycle::apply_found_city(ids, w, owner, UnitId::NONE, PlotId::new(n), String::new())
+        lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(n), String::new())
     };
     let city = found(&mut w, 3733);
     let target = found(&mut w, 3737);
     let p = PlotId::new(3735);
     w.claim_plot_for_city(city, p);
-    w.player_mut(owner).unwrap().complete_tech(ids.currency);
+    w.player_mut(owner)
+        .unwrap()
+        .complete_tech(TechKind::Currency);
     for site in [p, PlotId::new(3734)] {
         w.set_terrain(site, Terrain::Coast, false);
         w.set_resource(site, resource(&r, "pearls"));
-        w.set_improvement(site, ids.fishing_boats);
+        w.set_improvement(site, ImprovementKind::FishingBoats);
     }
     let swappable = |s: &GameState| economy::citizens::swap(&r, s, owner, target, p).is_some();
     assert!(swappable(w.state()));
@@ -320,7 +317,7 @@ fn industry_mode_and_water_site() {
 fn gotm_218_industry_foreign_sites() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = enabled();
+    let r = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
@@ -328,7 +325,6 @@ fn gotm_218_industry_foreign_sites() {
     // The map gives foreign seats but no purchased-city IDs. Use one
     // controlled city for the modifier check, one deposit at a time.
     let city = lifecycle::apply_found_city(
-        ids,
         &mut w,
         owner,
         UnitId::NONE,
@@ -337,7 +333,7 @@ fn gotm_218_industry_foreign_sites() {
     );
     let p = PlotId::new(2483);
     let mut ctx = EvalContext::for_city(owner, city);
-    ctx.unit.target = Some(ids.builder);
+    ctx.unit.target = Some(UnitKind::Builder);
     for (i, key, seat, pillaged) in [
         (567, "furs", 7, false),
         (1024, "tea", 4, true),
@@ -368,7 +364,7 @@ fn gotm_218_industry_foreign_sites() {
             .science,
             if i == 1153 { 15 } else { 0 }
         );
-        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+        w.set_improvement(p, ImprovementKind::NONE);
     }
 }
 
@@ -376,21 +372,20 @@ fn gotm_218_industry_foreign_sites() {
 fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
     use crate::BuilderAction::{CleanFallout, RemoveImprovement, RepairImprovement};
     use crate::economy::actions::{apply_builder_action, prepare_builder_action};
-    for (r, ids) in [enabled(), (stock_rules().0.clone(), stock_rules().1)] {
+    for r in [enabled(), stock_rules().clone()] {
         let mut s = world_for_pair();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_with_rules(&r, &mut context);
         let owner = PlayerId::new(0);
         let p = PlotId::new(3908);
         lifecycle::apply_found_city(
-            ids,
             &mut w,
             owner,
             UnitId::NONE,
             PlotId::new(3824),
             String::new(),
         );
-        w.set_improvement(p, ids.mine);
+        w.set_improvement(p, ImprovementKind::Mine);
         w.damage_improvement(p);
         let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
         let unit = world::spawn_unit(&mut w, owner, merchant, p, None);
@@ -423,7 +418,7 @@ mod monopolies;
 #[test]
 fn gotm_218_local_unit_production_after_site_loss() {
     use crate::state::{ProductionItem, ProductionOrder};
-    let (r, i) = enabled();
+    let r = enabled();
     let mode = r.industry.as_ref().unwrap();
     let mut state = world_for_pair();
     let mut context = crate::SimRuntime::setup();
@@ -435,7 +430,6 @@ fn gotm_218_local_unit_production_after_site_loss() {
     let [home, other] =
         [(3319, tobacco, "tobacco"), (568, furs, "furs")].map(|(center, site, key)| {
             let city = lifecycle::apply_found_city(
-                i,
                 &mut w,
                 a,
                 UnitId::NONE,
@@ -450,12 +444,12 @@ fn gotm_218_local_unit_production_after_site_loss() {
     let check = |s: &GameState, city, military, civilian| {
         let mut ctx = EvalContext::for_city(s.cities().get(city).unwrap().owner, city);
         for (kind, ticks) in [
-            (i.warrior, military),
-            (i.battering_ram, military),
-            (i.builder, civilian),
-            (i.settler, civilian),
-            (i.trader, civilian),
-            (i.missionary, 0),
+            (UnitKind::Warrior, military),
+            (UnitKind::BatteringRam, military),
+            (UnitKind::Builder, civilian),
+            (UnitKind::Settler, civilian),
+            (UnitKind::Trader, civilian),
+            (UnitKind::Missionary, 0),
         ] {
             ctx.unit.target = Some(kind);
             assert_eq!(
@@ -478,7 +472,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
     check(w.state(), other, 0, -1);
 
     // The Warrior costs 40. A base rate of 20 now needs three turns.
-    let item = ProductionItem::Unit(i.warrior);
+    let item = ProductionItem::Unit(UnitKind::Warrior);
     let c = w.state().cities().get(home).unwrap();
     let cost = economy::city_production_cost_hundredths(&r, w.state(), c, item);
     assert_eq!(cost, 4000);

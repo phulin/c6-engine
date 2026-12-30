@@ -2,6 +2,7 @@
 //! district, project, activation and turn after setup is a simulator command.
 use super::*;
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
+use c6_core::{DistrictKind, ProjectKind, ResourceKind, UnitKind};
 use c6_rules::{
     Era, GovernorPromotion, Leader,
     great_people::{actions::Legacy, individuals},
@@ -13,7 +14,7 @@ use c6_sim::{
 };
 
 fn setup() -> (Simulator, CityId, PlotId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -26,7 +27,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
         .units
         .iter()
         .copied()
-        .find(|&id| sim.state().units().get(id).unwrap().kind == i.settler)
+        .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     sim.execute(
         A,
@@ -59,7 +60,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     }
     p.set_current_civic(None);
     p.set_gold(3_000_000);
-    p.strategic_stock_mut()[i.aluminum.index()] = 30;
+    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
     w.edit_governors(A, |gov, posts| {
@@ -103,7 +104,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
                 w.state(),
                 city,
                 District {
-                    kind: i.spaceport,
+                    kind: DistrictKind::Spaceport,
                     plot,
                 },
             )
@@ -198,7 +199,7 @@ impl Flight {
     }
     fn builders(&mut self, k: c6_core::ProjectKind) {
         self.start(k);
-        let builder = stock_rules().1.builder;
+        let builder = UnitKind::Builder;
         for _ in 0..7 {
             self.send(Command::City(CityOrder::PurchaseGold {
                 city: self.city,
@@ -238,7 +239,6 @@ impl Flight {
 #[test]
 fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
     let (sim, city, site) = setup();
-    let (_, i) = stock_rules();
     let rng = sim.state().rng().policy;
     let mut f = Flight {
         sim,
@@ -249,7 +249,7 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
         orders: Vec::new(),
     };
     let port = District {
-        kind: i.spaceport,
+        kind: DistrictKind::Spaceport,
         plot: site,
     };
     let can = |s: &Simulator, k| {
@@ -262,12 +262,12 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
         )
         .is_ok()
     };
-    assert!(!can(&f.sim, i.earth_satellite));
+    assert!(!can(&f.sim, ProjectKind::EarthSatellite));
     let gold = f.sim.state().players().get(A).unwrap().gold;
     f.send(Command::City(CityOrder::PurchaseGold { city, item: port }));
     assert_eq!(gold - f.sim.state().players().get(A).unwrap().gold, 720000);
-    assert!(!can(&f.sim, i.moon_landing));
-    f.start(i.earth_satellite);
+    assert!(!can(&f.sim, ProjectKind::MoonLanding));
+    f.start(ProjectKind::EarthSatellite);
     f.rush("sergei_korolev");
     assert_eq!(
         f.sim
@@ -279,24 +279,24 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
             .count_ones() as usize,
         f.sim.state().board().plot_count()
     );
-    f.builders(i.moon_landing);
-    f.builders(i.mars_colony);
-    assert!(!can(&f.sim, i.lagrange_laser));
-    f.start(i.exoplanet);
+    f.builders(ProjectKind::MoonLanding);
+    f.builders(ProjectKind::MarsColony);
+    assert!(!can(&f.sim, ProjectKind::LagrangeLaser));
+    f.start(ProjectKind::Exoplanet);
     f.rush("carl_sagan");
     let p = f.sim.state().players().get(A).unwrap();
     assert_eq!((p.space.space_stage, p.space.expedition_distance), (4, 0));
-    f.builders(i.lagrange_laser);
+    f.builders(ProjectKind::LagrangeLaser);
     assert_eq!(
         f.sim
             .state()
             .players()
             .get(A)
             .unwrap()
-            .strategic_amount(i.aluminum),
+            .strategic_amount(ResourceKind::Aluminum),
         0
     );
-    assert!(!can(&f.sim, i.lagrange_laser));
+    assert!(!can(&f.sim, ProjectKind::LagrangeLaser));
     let snapshot = bincode::serialize(f.sim.state()).unwrap();
     f.orders.clear();
     let mut distance = f

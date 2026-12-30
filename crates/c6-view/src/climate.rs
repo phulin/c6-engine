@@ -96,7 +96,7 @@ impl PlayerView<'_> {
         &self,
         order: Option<(CityId, c6_sim::state::ProductionItem)>,
     ) -> Option<c6_sim::economy::power::PowerForecast> {
-        c6_sim::economy::power::forecast(self.world, self.stock_ids, self.actor, order)
+        c6_sim::economy::power::forecast(self.world, self.actor, order)
     }
 
     /// Production and purchase gates after the current queues, growth,
@@ -107,7 +107,7 @@ impl PlayerView<'_> {
         city: CityId,
         item: c6_sim::state::ProductionItem,
     ) -> Option<c6_sim::economy::power::OrderForecast> {
-        c6_sim::economy::power::forecast_order(self.world, self.stock_ids, self.actor, city, item)
+        c6_sim::economy::power::forecast_order(self.world, self.actor, city, item)
     }
 
     /// Turn of initial ignition. Unseen plots never expose burning or regrowth.

@@ -1,6 +1,7 @@
 //! Both starting delegations on the README Duel. Scripted moves bring the
 //! warriors together while both city centers are still outside live sight.
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_core::{BuildingKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, GovernorKind::Amani, GreatPersonClass::Scientist, Leader};
 use c6_sim::state::{
@@ -58,7 +59,7 @@ fn step(sim: &mut Simulator, to: u32) {
     let v = view(sim, sim.state().active_player());
     let unit = v
         .owned_units()
-        .find(|(_, u)| u.kind == v.stock_ids().warrior)
+        .find(|(_, u)| u.kind == UnitKind::Warrior)
         .unwrap()
         .0;
     issue(
@@ -102,7 +103,7 @@ fn settle_and_approach(sim: &mut Simulator, first_minor: PlayerId) {
         let v = view(sim, actor);
         let settler = v
             .owned_units()
-            .find(|(_, u)| u.kind == sim.stock_ids().settler)
+            .find(|(_, u)| u.kind == UnitKind::Settler)
             .unwrap()
             .0;
         let name = v.player().name.clone();
@@ -124,14 +125,13 @@ fn opening() -> Simulator {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .with_runtime_verification(true);
-    let i = sim.stock_ids();
     settle_and_approach(&mut sim, AYUTTHAYA);
     contact(
         &mut sim,
         ROME,
         AYUTTHAYA,
         606,
-        Quest::Eureka(i.bronze_working),
+        Quest::Eureka(TechKind::BronzeWorking),
     );
     let rng = sim.state().rng().gameplay;
     assert_eq!((rng.call_count(), rng.seed()), (927, 3344647880));
@@ -140,7 +140,13 @@ fn opening() -> Simulator {
     until(&mut sim, ZANZIBAR);
     step(&mut sim, 498);
     until(&mut sim, QIN);
-    contact(&mut sim, QIN, ZANZIBAR, 541, Quest::TrainUnit(i.galley));
+    contact(
+        &mut sim,
+        QIN,
+        ZANZIBAR,
+        541,
+        Quest::TrainUnit(UnitKind::Galley),
+    );
     assert_eq!(
         view(&sim, ROME).city_state(AYUTTHAYA),
         Some(CityState::Ayutthaya)
@@ -168,11 +174,11 @@ fn opening_quests_follow_the_actual_first_contacts() {
     assert_eq!((rng.call_count(), rng.seed()), (939, 155373836));
     assert_eq!(
         s.quest(ROME, AYUTTHAYA),
-        Some(Quest::Eureka(sim.stock_ids().bronze_working))
+        Some(Quest::Eureka(TechKind::BronzeWorking))
     );
     assert_eq!(
         s.quest(QIN, ZANZIBAR),
-        Some(Quest::TrainUnit(sim.stock_ids().galley))
+        Some(Quest::TrainUnit(UnitKind::Galley))
     );
     assert_eq!(s.quests().active().len(), 2);
 }
@@ -180,24 +186,26 @@ fn opening_quests_follow_the_actual_first_contacts() {
 #[test]
 fn first_contacts_quests_influence_and_city_bonuses() {
     let sim = opening();
-    let i = sim.stock_ids();
     let mut s = sim.snapshot();
-    let cost = view(&sim, ROME).technology_cost(i.wheel).unwrap();
+    let cost = view(&sim, ROME).technology_cost(TechKind::Wheel).unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     // This scenario tests expiration on research and fulfillment on
     // patronage. Only these two objectives change after the real meetings.
-    rounds::assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(i.wheel));
+    rounds::assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(TechKind::Wheel));
     rounds::assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
-    let prereqs = w.state().technology_node(sim.rules().tech(i.wheel)).prereqs;
+    let prereqs = w
+        .state()
+        .technology_node(sim.rules().tech(TechKind::Wheel))
+        .prereqs;
     let mut p = w.player_mut(ROME).unwrap();
     p.set_techs(prereqs);
-    p.set_current_tech(Some(i.wheel));
-    p.set_tech_progress_precise(i.wheel.index(), i64::from(cost) * CENT - TICK);
+    p.set_current_tech(Some(TechKind::Wheel));
+    p.set_tech_progress_precise(TechKind::Wheel.index(), i64::from(cost) * CENT - TICK);
     p.set_envoys_available(2);
     drop(p);
     let city = view(&sim, QIN).player().capital;
-    w.add_city_building(city, i.library);
+    w.add_city_building(city, BuildingKind::Library);
     let mut p = w.player_mut(QIN).unwrap();
     p.set_gold(300_000);
     *p.influence_points_mut() = 9_950;
@@ -212,7 +220,7 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     assert_eq!(view(&sim, QIN).effective_envoys(ZANZIBAR), Some(2));
     assert_eq!(view(&sim, QIN).player().envoys_available, 0);
     until(&mut sim, ROME);
-    assert!(view(&sim, ROME).player().has_tech(i.wheel));
+    assert!(view(&sim, ROME).player().has_tech(TechKind::Wheel));
     assert_eq!(view(&sim, ROME).city_state_quest(AYUTTHAYA), None);
     assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(1));
     send(&mut sim, AYUTTHAYA);
@@ -258,7 +266,7 @@ fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
     until(&mut sim, QIN);
     let settler = view(&sim, QIN)
         .owned_units()
-        .find(|(_, u)| u.kind == sim.stock_ids().settler)
+        .find(|(_, u)| u.kind == UnitKind::Settler)
         .unwrap()
         .0;
     issue(
@@ -271,7 +279,7 @@ fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.add_city_building(view(&sim, QIN).player().capital, sim.stock_ids().library);
+    w.add_city_building(view(&sim, QIN).player().capital, BuildingKind::Library);
     w.set_met(QIN, bologna);
     w.add_envoys(QIN, bologna, 2);
     w.player_mut(QIN).unwrap().set_envoys_available(1);
@@ -354,7 +362,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     let warrior = |id| {
         view(&sim, id)
             .owned_units()
-            .find(|(_, u)| u.kind == sim.stock_ids().warrior)
+            .find(|(_, u)| u.kind == UnitKind::Warrior)
             .unwrap()
             .0
     };
@@ -416,7 +424,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
         assert_eq!(
             view(sim, ZANZIBAR)
                 .owned_units()
-                .filter(|(_, u)| u.kind == sim.stock_ids().warrior)
+                .filter(|(_, u)| u.kind == UnitKind::Warrior)
                 .count(),
             2
         );
@@ -463,7 +471,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     for (a, to) in [(ZANZIBAR, 498), (QIN, 540)] {
         let unit = view(&sim, a)
             .owned_units()
-            .find(|(_, u)| u.kind == sim.stock_ids().warrior)
+            .find(|(_, u)| u.kind == UnitKind::Warrior)
             .unwrap()
             .0;
         w.move_unit(unit, PlotId::new(to));
@@ -480,7 +488,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     until(&mut sim, ZANZIBAR);
     let (settler, unit) = view(&sim, ZANZIBAR)
         .owned_units()
-        .find(|(_, u)| u.kind == sim.stock_ids().settler)
+        .find(|(_, u)| u.kind == UnitKind::Settler)
         .unwrap();
     let plot = unit.plot;
     issue(

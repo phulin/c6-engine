@@ -1,13 +1,13 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{CityState, CityState::*, CityStateCategory};
 use c6_sim::MovementOrder;
 use c6_sim::{CityStatePool, CityStateSelection, CityStateSelectionError as Error, MatchConfig};
 
 fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Error> {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     c6_sim::world::generate_with_roster(
         rules,
-        ids,
         MatchConfig {
             seed: 77,
             map_seed: 123,
@@ -20,7 +20,7 @@ fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Erro
 }
 
 fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) -> u32 {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut control = GameState::new(
         77,
         123,
@@ -135,12 +135,11 @@ fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
         if p.kind == PlayerKind::CityState {
             let start = p.start_plot.unwrap();
             assert_eq!(p.units.len(), 3);
-            let ids = stock_rules().1;
             let settler = explicit.units().get(p.units[0]).unwrap();
-            assert_eq!((settler.kind, settler.plot), (ids.settler, start));
+            assert_eq!((settler.kind, settler.plot), (UnitKind::Settler, start));
             for &id in &p.units[1..] {
                 let warrior = explicit.units().get(id).unwrap();
-                assert_eq!(warrior.kind, ids.warrior);
+                assert_eq!(warrior.kind, UnitKind::Warrior);
                 assert_eq!(explicit.board().geometry().distance(warrior.plot, start), 1);
             }
             assert_ne!(
@@ -232,15 +231,15 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
 
 #[test]
 fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_parity() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             found(w, A, 2);
             found(w, B, 14);
             found(w, C, 21);
-            spawn(w, C, ids.warrior, 9);
-            spawn(w, A, ids.warrior, 6)
+            spawn(w, C, UnitKind::Warrior, 9);
+            spawn(w, A, UnitKind::Warrior, 6)
         },
     );
     let view = PlayerView::from_simulator(&sim, A).unwrap();

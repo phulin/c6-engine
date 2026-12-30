@@ -7,7 +7,7 @@ use super::{production::CityTurn, queue, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
-use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
+use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
 pub use improvements::*;
 mod cost;
 use crate::WorldMut;
@@ -779,12 +779,11 @@ pub fn default_opening_order(
     rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
-    ids: StockIds,
 ) -> ProductionOrder {
     let owner = state.cities().get(city_id).unwrap().owner;
     let warrior = rules
         .leader(state.players().get(owner).and_then(|p| p.leader))
-        .map_or(ids.warrior, |d| d.unit(ids.warrior));
+        .map_or(UnitKind::Warrior, |d| d.unit(UnitKind::Warrior));
     let item = ProductionItem::Unit(warrior);
     let cost = production_cost_hundredths(rules, state, owner, item);
     ProductionOrder {

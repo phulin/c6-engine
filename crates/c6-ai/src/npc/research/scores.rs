@@ -7,6 +7,7 @@ use crate::npc::{
     tactics::workers,
     value,
 };
+use c6_core::TechKind;
 use c6_rules::{UnitDef, WeaponProject};
 
 #[derive(Clone, Copy)]
@@ -128,13 +129,13 @@ impl<'a> Scores<'a> {
             Goal::Tech(t) => {
                 let d = r.tech(t);
                 let mut base = 5;
-                if t == v.stock_ids().sailing || t == v.stock_ids().celestial_navigation {
+                if t == TechKind::Sailing || t == TechKind::CelestialNavigation {
                     base += 1
                 }
                 if d.allows_embark {
                     // ValueManager rewards favored EmbarkAll independently
                     // of the later multiplier on the full prerequisite chain.
-                    base += if preferences.favors(v, t) { 10 } else { 5 }
+                    base += if preferences.favors(t) { 10 } else { 5 }
                 }
                 base *= 1 + (era - d.era as i32).max(0);
                 self.stream(base * ONE, turns)

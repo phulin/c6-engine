@@ -1,6 +1,7 @@
 //! XP2 event data checked independently by observations_226.py --data.
 use super::*;
 use crate::state::MomentKey;
+use c6_core::{DistrictKind, UnitKind};
 use c6_rules::Era;
 
 fn score(s: &GameState) -> u32 {
@@ -9,13 +10,13 @@ fn score(s: &GameState) -> u32 {
 
 #[test]
 fn gotm_226_structure_moment_indices() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (id, expected) in [
         (hub(), 29),
-        (i.campus, 2),
-        (i.theater_square, 8),
-        (i.industrial_zone, 9),
-        (i.holy_site, 1),
+        (DistrictKind::Campus, 2),
+        (DistrictKind::TheaterSquare, 8),
+        (DistrictKind::IndustrialZone, 9),
+        (DistrictKind::HolySite, 1),
     ] {
         assert_eq!(r.district(id).collection_index, expected);
     }
@@ -52,7 +53,7 @@ fn gotm_226_structure_moment_indices() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_niani_memphis_expiry() {
     let (pair, mut state, cities) = controlled_growth(54);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let egypt = PlayerId::new(3);
@@ -61,7 +62,6 @@ fn gotm_226_niani_memphis_expiry() {
     w.set_world_era(Era::Classical);
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
     let memphis = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         egypt,
         UnitId::NONE,
@@ -115,7 +115,7 @@ fn gotm_226_niani_memphis_expiry() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_petra_tourism_and_theater() {
     let (pair, mut state, _) = through_t90();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(ACTOR).unwrap().capital;
@@ -146,11 +146,17 @@ fn gotm_226_petra_tourism_and_theater() {
                 &mut w,
                 home,
                 3142,
-                i.theater_square,
+                DistrictKind::TheaterSquare,
                 "DISTRICT_THEATER",
             );
             assert_eq!(
-                economy::district_adjacency_yields(r, w.state(), i.theater_square, theater).culture,
+                economy::district_adjacency_yields(
+                    r,
+                    w.state(),
+                    DistrictKind::TheaterSquare,
+                    theater
+                )
+                .culture,
                 400
             );
             assert_eq!(score(w.state()), before + 3);
@@ -170,7 +176,7 @@ fn gotm_226_niani_three_egyptian_routes() {
     )
     .unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let egypt = PlayerId::new(3);
@@ -178,7 +184,6 @@ fn gotm_226_niani_three_egyptian_routes() {
     w.set_world_era(Era::Classical);
     let mut found = |owner, n| {
         crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             owner,
             UnitId::NONE,
@@ -334,20 +339,13 @@ fn gotm_226_zanzibar_levy_and_ages() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut roster = 0;
     let center = |w: &mut WorldMut<'_>, owner, plot| {
-        crate::lifecycle::apply_found_city(
-            i,
-            w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(plot),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(w, owner, UnitId::NONE, PlotId::new(plot), String::new())
     };
     // Supply the trait evidenced in both T243 maps, without claiming
     // an era of assignment or a particular random draw.
@@ -383,7 +381,7 @@ fn gotm_226_zanzibar_levy_and_ages() {
                 let rival = PlayerId::new(6);
                 assert_eq!(pair["end"]["plots"][3450]["saved_owner"], 6);
                 center(&mut w, rival, 3450);
-                let key = MomentKey::StrategicUnit(i.horses);
+                let key = MomentKey::StrategicUnit(c6_core::ResourceKind::Horses);
                 w.remember_moment(rival, key);
                 w.player_mut(ACTOR).unwrap().set_gold(100000);
                 let start = num(&pair["turns"][127]["era"]);
@@ -392,14 +390,20 @@ fn gotm_226_zanzibar_levy_and_ages() {
                     ages::thresholds(w.state().players().get(ACTOR).unwrap()).1,
                     89
                 );
-                spawn_unit(&mut w, provider, i.horseman, PlotId::new(2050), None);
+                spawn_unit(
+                    &mut w,
+                    provider,
+                    UnitKind::Horseman,
+                    PlotId::new(2050),
+                    None,
+                );
                 let price = levy::prepare(r, w.state(), ACTOR, provider).unwrap();
                 levy::apply(&mut w, ACTOR, provider, price);
                 assert_eq!(score(w.state()), start + 1);
                 assert!(!w.state().history().contains(&(ACTOR, key)));
                 // No creation site or payment method is recorded.
-                assert_eq!(r.unit(i.horseman).collection_index, 34);
-                let horse = spawn_unit(&mut w, ACTOR, i.horseman, PlotId::new(3059), None);
+                assert_eq!(r.unit(UnitKind::Horseman).collection_index, 34);
+                let horse = spawn_unit(&mut w, ACTOR, UnitKind::Horseman, PlotId::new(3059), None);
                 crate::progression::unit_created(&mut w, horse);
                 assert_eq!(score(w.state()), start + 2);
                 assert!(w.state().history().contains(&(ACTOR, key)));
@@ -445,7 +449,7 @@ fn gotm_226_zanzibar_levy_and_ages() {
 
 #[test]
 fn gotm_226_unit_moment_indices() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (key, index) in [
         ("galley", 26),
         ("mali_mandekalu_cavalry", 126),
@@ -465,7 +469,7 @@ fn gotm_226_unit_moment_indices() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_tawdenni_expiry_and_cancellation() {
     let (pair, mut state, home) = through_t90();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Medieval);

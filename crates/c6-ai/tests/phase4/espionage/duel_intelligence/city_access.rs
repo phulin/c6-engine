@@ -1,11 +1,12 @@
 use super::*;
+use c6_core::{BuildingKind, TechKind, UnitKind};
 use c6_rules::{GovernorKind as G, MilitaryFormation};
 use c6_sim::state::espionage::Station;
 use c6_view::{GovernorIntelligence, ProductionType};
 
 fn survey(w: &mut WorldMut<'_>, city: CityId) {
     let plot = w.state().cities().get(city).unwrap().plot;
-    let memory = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), A, plot);
+    let memory = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), A, plot);
     w.remember_plot(A, plot, memory);
 }
 
@@ -16,8 +17,7 @@ fn cap_and_listener_expiry_revoke_live_city_access_before_gossip_changes() {
     let mut w = state.world_mut(&mut context);
     let host = capital(w.state(), B);
     let center = w.state().cities().get(host).unwrap().plot;
-    let ids = stock_rules().1;
-    w.player_mut(A).unwrap().insert_tech(ids.printing);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
     w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
     w.assign_governor(B, G::Victor, host);
     w.edit_spies(A, |spies| spies[0].as_mut().unwrap().rank = 2);
@@ -49,9 +49,9 @@ fn cap_and_listener_expiry_revoke_live_city_access_before_gossip_changes() {
         let data = v.city_intelligence(host).unwrap();
         assert_eq!(
             data.production.unwrap().kind,
-            ProductionType::Unit(ids.spy, MilitaryFormation::Single)
+            ProductionType::Unit(UnitKind::Spy, MilitaryFormation::Single)
         );
-        assert!(data.districts.contains(&ids.city_center));
+        assert!(data.districts.contains(&c6_core::DistrictKind::CityCenter));
         assert_eq!(v.gossip_contact(B).unwrap().level, 2);
         assert_eq!(view(s, B).city_intelligence(capital(s.state(), A)), None);
         until(s, 16, A);
@@ -68,18 +68,17 @@ fn cap_and_listener_expiry_revoke_live_city_access_before_gossip_changes() {
 
 #[test]
 fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
-    let ids = stock_rules().1;
     let (mut sim, (capital, second, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 1);
         let host = found(w, B, 9);
         let second = found(w, B, 15);
         let hidden = found(w, B, 21);
         w.set_met(A, B);
-        w.player_mut(A).unwrap().insert_tech(ids.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
         w.assign_governor(B, G::Magnus, host);
         w.advance_governors(B);
-        w.add_city_building(host, ids.monument);
+        w.add_city_building(host, BuildingKind::Monument);
         // The last dispatch used two local and one temporary Power.
         // A new source and new consumers are already visible in the banner.
         w.edit_city(second, |c| {
@@ -89,7 +88,6 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
             c.terrestrial_lasers = 1;
         });
         let hydro = stock_rules()
-            .0
             .buildings
             .iter()
             .find(|b| b.key == "hydroelectric_dam")
@@ -140,7 +138,7 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
         v.city_intelligence(capital)
             .unwrap()
             .buildings
-            .contains(&ids.monument)
+            .contains(&BuildingKind::Monument)
     );
     assert!(v.city_intelligence(second).is_none());
     let mut state = sim.snapshot();
@@ -160,11 +158,10 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
 
 #[test]
 fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
-    let ids = stock_rules().1;
     let (mut sim, (_, host, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let pair = crate::trade::setup(w, 12);
         w.assign_governor(B, G::Pingala, pair.1);
-        w.player_mut(A).unwrap().insert_tech(ids.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         survey(w, pair.1);
         pair
     });
@@ -191,7 +188,7 @@ fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
     assert!(v.visible_foreign_cities().is_empty());
     assert_eq!(
         v.city_intelligence(host).unwrap().production.unwrap().kind,
-        ProductionType::Unit(ids.warrior, MilitaryFormation::Single)
+        ProductionType::Unit(UnitKind::Warrior, MilitaryFormation::Single)
     );
     sim.execute(
         A,

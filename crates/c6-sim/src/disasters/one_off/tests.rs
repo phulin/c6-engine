@@ -9,14 +9,14 @@ fn board() -> GameState {
         2,
         200,
         Board::new(8, 8, false, Terrain::Grassland),
-        stock_rules().0.wonders.len(),
+        stock_rules().wonders.len(),
     )
 }
 
 #[test]
 fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     let mut s = board();
-    let (base, _) = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    let base = c6_rules::catalog::build_stock_rules_with_content(Default::default());
     assert!(candidates(&base, &s).iter().all(|x| x.1 == 0));
     assert_eq!(
         ONE_OFFS.map(|k| k.one_off_weight(Intensity::Moderate, 84 * 54, 1.0)),
@@ -112,7 +112,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
 
 #[test]
 fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut state = board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

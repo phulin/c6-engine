@@ -1,5 +1,6 @@
 use super::*;
 use crate::trade::setup;
+use c6_core::UnitKind;
 use c6_sim::state::air::Base;
 
 fn hurt(w: &mut WorldMut<'_>, kind: UnitKind, x: u32) -> UnitId {
@@ -10,11 +11,10 @@ fn hurt(w: &mut WorldMut<'_>, kind: UnitKind, x: u32) -> UnitId {
 
 #[test]
 fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_start() {
-    let ids = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 2);
-        spawn(w, B, ids.settler, 18);
-        hurt(w, ids.builder, 8)
+        spawn(w, A, UnitKind::Settler, 2);
+        spawn(w, B, UnitKind::Settler, 18);
+        hurt(w, UnitKind::Builder, 8)
     });
     assert!(view(&sim).can_rest_repair(unit));
     assert!(
@@ -50,12 +50,11 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
 
 #[test]
 fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 2);
-        spawn(w, B, ids.settler, 18);
-        let unit = hurt(w, ids.builder, 8);
-        let guard = hurt(w, ids.warrior, 8);
+        spawn(w, A, UnitKind::Settler, 2);
+        spawn(w, B, UnitKind::Settler, 18);
+        let unit = hurt(w, UnitKind::Builder, 8);
+        let guard = hurt(w, UnitKind::Warrior, 8);
         w.link_escort(guard, unit);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
@@ -77,7 +76,7 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
 
 #[test]
 fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         setup(w, 18);
         let monastery = r
@@ -87,18 +86,18 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
             .unwrap()
             .kind;
         w.set_improvement(plot(1), monastery);
-        let religious = hurt(w, ids.missionary, 1);
-        let outside = hurt(w, ids.missionary, 10);
+        let religious = hurt(w, UnitKind::Missionary, 1);
+        let outside = hurt(w, UnitKind::Missionary, 10);
         for x in [3, 5, 7, 8] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let home = hurt(w, ids.warrior, 3);
-        let away = hurt(w, ids.warrior, 5);
+        let home = hurt(w, UnitKind::Warrior, 3);
+        let away = hurt(w, UnitKind::Warrior, 5);
         for unit in [home, away] {
             w.edit_unit(unit, |u| u.embarked = true);
         }
-        let ship = hurt(w, ids.galley, 7);
-        let supplied = hurt(w, ids.galley, 8);
+        let ship = hurt(w, UnitKind::Galley, 7);
+        let supplied = hurt(w, UnitKind::Galley, 8);
         let promotion = r
             .promotions
             .iter()
@@ -136,14 +135,14 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
 
 #[test]
 fn aircraft_repair_requires_access_to_a_strategic_resource() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for access in [false, true] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let (city, _, _) = setup(w, 18);
-            let id = hurt(w, ids.fighter, 2);
+            let id = hurt(w, UnitKind::Fighter, 2);
             w.base_aircraft(id, Base::Center(city));
             if access {
-                let resource = r.unit(ids.fighter).prereq_resource.unwrap();
+                let resource = r.unit(UnitKind::Fighter).prereq_resource.unwrap();
                 w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 20;
             }
             id
@@ -163,11 +162,11 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
 
 #[test]
 fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_start() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 2);
-        spawn(w, B, ids.settler, 18);
-        hurt(w, ids.builder, 8)
+        spawn(w, A, UnitKind::Settler, 2);
+        spawn(w, B, UnitKind::Settler, 18);
+        hurt(w, UnitKind::Builder, 8)
     });
     issue(&mut sim, Sleep { unit });
     assert!(!view(&sim).can_rest_repair(unit));
@@ -180,8 +179,8 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         world.set_world_era(c6_rules::Era::Classical);
         let mut player = world.player_mut(A).unwrap();
         player.ages_mut().age = c6_rules::Age::Dark;
-        player.insert_civic(ids.c_political_philosophy);
-        player.set_government(ids.oligarchy);
+        player.insert_civic(c6_core::CivicKind::PoliticalPhilosophy);
+        player.set_government(c6_core::GovernmentKind::Oligarchy);
         let valor = r
             .policies
             .iter()

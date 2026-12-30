@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{NpcDriver, npc::NpcOperation};
+use c6_core::UnitKind;
 
 fn restore(npc: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap())
@@ -7,14 +8,13 @@ fn restore(npc: &NpcDriver) -> NpcDriver {
 
 #[test]
 fn occupied_ram_meeting_swaps_the_blocker_then_rechecks_both_orders() {
-    let ids = stock_rules().1;
     let (mut sim, (city, ram, guard, blocker)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        let ram = spawn(w, C, ids.battering_ram, 12);
-        let guard = spawn(w, C, ids.warrior, 13);
-        let blocker = spawn(w, C, ids.archer, 12);
+        let ram = spawn(w, C, UnitKind::BatteringRam, 12);
+        let guard = spawn(w, C, UnitKind::Warrior, 13);
+        let blocker = spawn(w, C, UnitKind::Archer, 12);
         (city, ram, guard, blocker)
     });
     attach_expedition(&mut sim, city, plot(2), vec![ram, guard, blocker], true);
@@ -51,7 +51,6 @@ fn occupied_ram_meeting_swaps_the_blocker_then_rechecks_both_orders() {
 
 #[test]
 fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_target() {
-    let ids = stock_rules().1;
     let (mut sim, (home, target)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::FreeCities],
         |w| {
@@ -61,7 +60,7 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
             w.set_active_player(C);
             let mut free = c6_sim::state::entities::FreeCity::default();
             for x in [12, 8] {
-                free.roster.push(spawn(w, C, ids.warrior, x));
+                free.roster.push(spawn(w, C, UnitKind::Warrior, x));
             }
             w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
             w.record_aggressor(plot(14), A);
@@ -115,24 +114,23 @@ fn checkpoint_order(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 
 #[test]
 fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
-    let ids = stock_rules().1;
     for ram_first in [false, true] {
         let (mut sim, (city, guard, ram, blocks)) = scenario(BARBS, |w| {
             let city = found(w, A, 2);
             found(w, B, 22);
             w.set_active_player(C);
             let (guard, ram) = if ram_first {
-                let ram = spawn(w, C, ids.battering_ram, 12);
-                (spawn(w, C, ids.warrior, 13), ram)
+                let ram = spawn(w, C, UnitKind::BatteringRam, 12);
+                (spawn(w, C, UnitKind::Warrior, 13), ram)
             } else {
                 (
-                    spawn(w, C, ids.warrior, 13),
-                    spawn(w, C, ids.battering_ram, 12),
+                    spawn(w, C, UnitKind::Warrior, 13),
+                    spawn(w, C, UnitKind::BatteringRam, 12),
                 )
             };
             let blocks = [
-                spawn(w, C, ids.archer, 12),
-                spawn(w, C, ids.battering_ram, 13),
+                spawn(w, C, UnitKind::Archer, 12),
+                spawn(w, C, UnitKind::BatteringRam, 13),
             ];
             for id in blocks {
                 w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
@@ -198,14 +196,13 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
 
 #[test]
 fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
-    let ids = stock_rules().1;
     let (mut sim, (city, ram, guard, other)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        let ram = spawn(w, C, ids.battering_ram, 12);
-        let guard = spawn(w, C, ids.warrior, 13);
-        let other = spawn(w, C, ids.warrior, 14);
+        let ram = spawn(w, C, UnitKind::BatteringRam, 12);
+        let guard = spawn(w, C, UnitKind::Warrior, 13);
+        let other = spawn(w, C, UnitKind::Warrior, 14);
         (city, ram, guard, other)
     });
     attach_expedition(&mut sim, city, plot(2), vec![ram, guard], true);
@@ -247,12 +244,13 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
 
 #[test]
 fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
-    let i = stock_rules().1;
     let (mut sim, (tribe, guard, ram)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        w.player_mut(C).unwrap().insert_tech(i.masonry);
+        w.player_mut(C)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Masonry);
         w.place_camp(plot(15), 1);
         let tribe = w
             .start_tribe(
@@ -272,8 +270,8 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
                 difficulty: c6_rules::Difficulty::Prince,
             });
         });
-        let guard = spawn(w, C, i.warrior, 14);
-        let ram = spawn(w, C, i.battering_ram, 14);
+        let guard = spawn(w, C, UnitKind::Warrior, 14);
+        let ram = spawn(w, C, UnitKind::BatteringRam, 14);
         w.link_escort(guard, ram);
         for id in [guard, ram] {
             w.edit_unit(id, |u| u.tribe = Some(tribe));
@@ -294,11 +292,11 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
     let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     for (kind, x) in [
-        (i.warrior, 13),
-        (i.warrior, 12),
-        (i.archer, 16),
-        (i.archer, 17),
-        (i.catapult, 18),
+        (UnitKind::Warrior, 13),
+        (UnitKind::Warrior, 12),
+        (UnitKind::Archer, 16),
+        (UnitKind::Archer, 17),
+        (UnitKind::Catapult, 18),
     ] {
         let id = spawn(&mut w, C, kind, x);
         w.edit_unit(id, |u| u.tribe = Some(tribe));
@@ -326,13 +324,12 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
 
 #[test]
 fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
-    let i = stock_rules().1;
     let (mut sim, (city, guard, scout)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        let guard = spawn(w, C, i.warrior, 10);
-        let scout = spawn(w, C, i.scout, 16);
+        let guard = spawn(w, C, UnitKind::Warrior, 10);
+        let scout = spawn(w, C, UnitKind::Scout, 16);
         for id in [guard, scout] {
             w.edit_unit(id, |u| {
                 u.standing_order = StandingOrder::HeldMoveTo {

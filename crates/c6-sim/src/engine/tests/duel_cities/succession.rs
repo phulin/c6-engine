@@ -8,6 +8,7 @@ use crate::{
     progression::{culture, religion},
 };
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
@@ -19,13 +20,12 @@ fn checkpoint(s: &GameState) -> Simulator {
 }
 
 fn faith(w: &mut WorldMut<'_>, founder: PlayerId) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(crate::state::Religion {
         id: ReligionId::NONE,
         founder,
         holy_city: capital(w.state(), founder),
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     })
@@ -40,7 +40,7 @@ fn visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId) {
 
 #[test]
 fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (take_capital, population, expected) in [
         (true, 4, Some((ROME, VictoryKind::Domination))),
         (false, 4, Some((CHINA, VictoryKind::Religion))),
@@ -81,7 +81,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
                     && !w.state().units().iter().any(|(_, u)| u.plot == p)
             })
             .unwrap();
-        let attacker = spawn_unit(&mut w, ROME, ids.warrior, from, None);
+        let attacker = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
         visibility::refresh_all(&mut w);
         let mut sim = checkpoint(w.state());
         sim.execute(
@@ -211,7 +211,7 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
             s.cities()
                 .get(city)
                 .unwrap()
-                .has_building(stock_rules().1.palace)
+                .has_building(c6_core::BuildingKind::Palace)
         );
         assert!(s.has_multiteam_requirements(lost));
         assert!(!s.has_multiteam_requirements(survivor));
@@ -277,7 +277,6 @@ fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
 
 #[test]
 fn free_city_reinforcement_exhausts_only_the_new_recruit() {
-    let (_, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -287,7 +286,7 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
     w.edit_city(city, |c| {
         let f = c.identity.independent.as_mut().unwrap();
         // Exercise the same arrival regardless of which military slot wins.
-        f.recruits[..3].fill(Some(ids.horseman));
+        f.recruits[..3].fill(Some(UnitKind::Horseman));
     });
     for _ in 0..5 {
         lifecycle::free_cities::activate(&mut w, free);
@@ -300,7 +299,7 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
         assert!(!units.get(guard).unwrap().movement.is_zero());
     }
     let recruit = units.get(roster[2]).unwrap();
-    assert_eq!(recruit.kind, ids.horseman);
+    assert_eq!(recruit.kind, UnitKind::Horseman);
     assert!(!recruit.movement_start.is_zero());
     assert!(recruit.movement.is_zero());
     assert!(recruit.has_moved);

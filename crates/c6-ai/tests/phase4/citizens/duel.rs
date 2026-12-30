@@ -1,6 +1,7 @@
 //! The default Trajan/Qin opening, with individual branches for timing boundaries.
 use super::*;
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind, TechKind, UnitKind};
 use c6_core::{ResourceKind, Rng};
 use c6_rules::{GovernorKind::Magnus, GovernorPromotion::Provision, Leader};
 use c6_sim::BuilderAction::{HarvestResource, RemoveFeature};
@@ -22,7 +23,7 @@ fn restore(s: &GameState) -> Simulator {
 }
 
 fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = start().snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -30,11 +31,11 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.owner == owner && u.kind == i.settler)
+        .find(|(_, u)| u.owner == owner && u.kind == UnitKind::Settler)
         .unwrap()
         .0;
     let center = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-    let city = lifecycle::apply_found_city(i, &mut w, owner, settler, center, String::new());
+    let city = lifecycle::apply_found_city(&mut w, owner, settler, center, String::new());
     let b = w.state().board();
     let ring: Vec<_> = b
         .geometry()
@@ -62,8 +63,7 @@ fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) -> Vec<GameEvent> 
 
 #[test]
 fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
-    let (_, i) = stock_rules();
-    let item = Unit(i.settler);
+    let item = Unit(UnitKind::Settler);
     for (turns, promoted, paid, credit) in [
         (4, true, true, 1000),
         (5, false, true, 1500),
@@ -81,8 +81,10 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         w.set_terrain(site, Terrain::Plains, false);
         w.set_feature(site, Feature::Rainforest);
         w.set_resource(site, ResourceKind::NONE);
-        let builder = spawn_at(&mut w, A, i.builder, site);
-        w.player_mut(A).unwrap().insert_tech(i.bronze_working);
+        let builder = spawn_at(&mut w, A, UnitKind::Builder, site);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::BronzeWorking);
         let mut sim = restore(&s);
         for &p in plots[..2].iter().rev() {
             sim.execute(A, manage(city, p)).unwrap();
@@ -126,13 +128,12 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
             c.locked_plots,
             if paid { &plots[1..2] } else { &plots[..2] }
         );
-        assert!(v.owned_units().any(|(_, u)| u.kind == i.settler));
+        assert!(v.owned_units().any(|(_, u)| u.kind == UnitKind::Settler));
     }
 }
 
 #[test]
 fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_minimum_size() {
-    let (_, i) = stock_rules();
     for (pop, turns) in [(1, 5), (2, 4), (2, 5)] {
         let (mut s, city, plots) = setup(A, pop);
         let mut context = c6_sim::SimRuntime::setup();
@@ -149,7 +150,7 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
         w.set_resource(poor, ResourceKind::NONE);
         w.edit_city(city, |c| c.worked_plots = vec![poor]);
         let mut sim = restore(&s);
-        let item = Unit(i.settler);
+        let item = Unit(UnitKind::Settler);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let cmd = Command::City(CityOrder::PurchaseGold { city, item });
         if pop == 1 {
@@ -181,16 +182,15 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
 
 #[test]
 fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
-    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 1);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = plots[0];
     w.set_terrain(p, Terrain::Desert, false);
-    w.set_resource(p, i.wheat);
+    w.set_resource(p, ResourceKind::Wheat);
     w.set_feature(p, Feature::None);
-    w.player_mut(A).unwrap().insert_tech(i.pottery);
-    let builder = spawn_at(&mut w, A, i.builder, p);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Pottery);
+    let builder = spawn_at(&mut w, A, UnitKind::Builder, p);
     let mut sim = restore(&s);
     sim.execute(A, manage(city, p)).unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -218,7 +218,6 @@ fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
 
 #[test]
 fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
-    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(B, 3);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -227,11 +226,15 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         &mut w,
         city,
         District {
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: p,
         },
     );
-    for k in [i.library, i.university, i.research_lab] {
+    for k in [
+        BuildingKind::Library,
+        BuildingKind::University,
+        BuildingKind::ResearchLab,
+    ] {
         w.add_city_building(city, k);
     }
     w.set_active_player(B);
@@ -304,7 +307,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
 
 #[test]
 fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for key in [
         "dam",
         "entertainment_complex",
@@ -317,9 +320,9 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         let net = |s: &GameState| economy::city_net_amenities(r, s, city);
         let h = housing(w.state());
         assert_eq!(net(w.state()), -1);
-        w.set_improvement(plots[0], i.farm);
+        w.set_improvement(plots[0], ImprovementKind::Farm);
         assert_eq!(housing(w.state()), h);
-        w.set_improvement(plots[1], i.pasture);
+        w.set_improvement(plots[1], ImprovementKind::Pasture);
         assert_eq!(housing(w.state()), h + 1);
         w.set_improvement_pillaged(plots[0], true);
         assert_eq!(housing(w.state()), h);
@@ -337,7 +340,6 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
 }
 
 fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-    let i = v.stock_ids();
     let city = v.player().capital;
     let Some(c) = v.own_city(city) else {
         let settler = v
@@ -360,19 +362,23 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         return manage(city, c.locked_plots[0]);
     }
     match v.iter_obligations().next() {
-        Some(Obligation::ChooseTech) if v.available_techs().contains(&i.pottery) => {
-            Command::Progression(ProgressionOrder::ChooseTech { tech: i.pottery })
+        Some(Obligation::ChooseTech) if v.available_techs().contains(&TechKind::Pottery) => {
+            Command::Progression(ProgressionOrder::ChooseTech {
+                tech: TechKind::Pottery,
+            })
         }
         Some(Obligation::ChooseProduction(city)) => {
-            let trained = v.owned_units().any(|(_, u)| u.kind == i.settler);
+            let trained = v.owned_units().any(|(_, u)| u.kind == UnitKind::Settler);
             let item = [
-                Building(i.granary),
-                Unit(i.settler),
-                Building(i.monument),
-                Unit(i.warrior),
+                Building(BuildingKind::Granary),
+                Unit(UnitKind::Settler),
+                Building(BuildingKind::Monument),
+                Unit(UnitKind::Warrior),
             ]
             .into_iter()
-            .find(|&x| !(trained && x == Unit(i.settler)) && v.production_cost(city, x).is_some())
+            .find(|&x| {
+                !(trained && x == Unit(UnitKind::Settler)) && v.production_cost(city, x).is_some()
+            })
             .unwrap();
             Command::City(CityOrder::SetProduction { city, item })
         }
@@ -394,7 +400,6 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
     let mut settler_completed = [false; 2];
     let mut checkpoint = 0;
     let mut previous: [Option<(u16, i64, i64, u16, Option<u32>)>; 2] = [None; 2];
-    let (_, i) = stock_rules();
     for _ in 0..5000 {
         let actor = sim.state().active_player();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -489,7 +494,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         let events = sim.execute_decision(actor, decision).unwrap().events;
         for event in events {
             if let GameEvent::ProductionCompleted { city, item } = event
-                && item == Unit(i.settler)
+                && item == Unit(UnitKind::Settler)
             {
                 let owner = sim.state().cities().get(city).unwrap().owner;
                 trained[owner.index()] += 1;
@@ -521,7 +526,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
             "{actor:?} population {} growths {} expansions {} stable forecasts {} settlers {}",
             c.population, growths[k], expansions[k], checks[k], trained[k]
         );
-        assert!(c.has_building(i.granary));
+        assert!(c.has_building(BuildingKind::Granary));
         assert!(checks[k] >= 35 && growths[k] >= 2 && expansions[k] >= 2 && trained[k] >= 1);
     }
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
@@ -529,7 +534,6 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
 
 #[test]
 fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
-    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(B, 2);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -555,8 +559,8 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
         w.set_resource(p, ResourceKind::NONE);
     }
     w.set_terrain(first, Terrain::Tundra, false);
-    w.set_resource(last, i.cattle);
-    w.set_resource(next, i.wheat);
+    w.set_resource(last, ResourceKind::Cattle);
+    w.set_resource(next, ResourceKind::Wheat);
     w.set_feature(next, Feature::Marsh);
     w.edit_city(city, |c| {
         c.food_stored = 1200;
@@ -565,7 +569,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     });
     w.set_active_player(B);
     let mut sim = restore(&s);
-    let item = Unit(i.settler);
+    let item = Unit(UnitKind::Settler);
     for cmd in [
         focus(city, Focus::Food),
         manage(city, last),
@@ -604,11 +608,10 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
 
 #[test]
 fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
-    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 2);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(A).unwrap().insert_tech(i.writing);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
     let (site, locked, rich) = (plots[0], plots[1], plots[2]);
     let c = w.state().cities().get(city).unwrap();
     let poor = c
@@ -627,7 +630,7 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
     w.set_terrain(poor, Terrain::Tundra, false);
     let mut sim = restore(&s);
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: site,
     };
     let build = |item| Command::City(CityOrder::SetProduction { city, item });
@@ -635,13 +638,13 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
         focus(city, Focus::Food),
         manage(city, locked),
         build(item),
-        build(Unit(i.scout)),
+        build(Unit(UnitKind::Scout)),
     ] {
         sim.execute(A, cmd).unwrap();
     }
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.set_resource(rich, i.cattle);
+    w.set_resource(rich, ResourceKind::Cattle);
     w.set_feature(rich, Feature::Marsh);
     w.edit_city(city, |c| c.worked_plots = vec![locked, poor]);
     let mut sim = restore(&s);
@@ -653,7 +656,6 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
 
 #[test]
 fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
-    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 2);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -668,9 +670,9 @@ fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
     for p in [lock, ore] {
         w.set_terrain(p, Terrain::Desert, true);
     }
-    w.set_improvement(ore, i.mine);
+    w.set_improvement(ore, ImprovementKind::Mine);
     w.set_terrain(food, Terrain::Grassland, false);
-    w.set_resource(food, i.cattle);
+    w.set_resource(food, ResourceKind::Cattle);
     let mut sim = restore(&s);
     sim.execute(A, manage(city, lock)).unwrap();
     for (priority, expected, delta) in [

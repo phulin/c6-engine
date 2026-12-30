@@ -1,4 +1,5 @@
 //! Imported world samples and local payments use different clocks.
+use c6_core::{GovernmentKind, ResourceKind};
 #[path = "climate/fertility.rs"]
 mod fertility;
 #[path = "climate/sites.rs"]
@@ -17,7 +18,7 @@ use c6_rules::disasters::{Severity, Source};
 const A: PlayerId = PlayerId::new(0);
 
 pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let saved = &d["climate"];
     let initial = d["start"]["plots"]
         .as_array()
@@ -42,7 +43,7 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.edit_climate(|c| {
         // Replace the earlier power-control dispatch with the imported
@@ -57,7 +58,11 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
             let actor = PlayerId::new(num(&row[0]));
             let account = c.account_mut(actor);
             account.current = num(&saved["previous"][actor.index()]) as i32;
-            let resource = if row[1] == "coal" { ids.coal } else { ids.oil };
+            let resource = if row[1] == "coal" {
+                ResourceKind::Coal
+            } else {
+                ResourceKind::Oil
+            };
             let prior = |n: usize| (num(&row[n]) - num(&row[n + 1])) as i32;
             account.fuels.push(Fuel {
                 resource,
@@ -94,7 +99,7 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
 }
 
 pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let stock = |s: &GameState, k| s.players().get(A).unwrap().strategic_amount(k);
     let footprint = |s: &GameState| {
         s.climate()
@@ -103,36 +108,42 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
             .co2(r, s.game_speed(), false)
     };
     assert_eq!(footprint(w.state()), 348);
-    let coal = stock(w.state(), ids.coal);
+    let coal = stock(w.state(), ResourceKind::Coal);
     // The surviving engineers with no moves are candidate sites. Restore
     // the same three rail payments without inferring a construction order.
-    w.player_mut(A).unwrap().strategic_stock_mut()[ids.iron.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
     for row in d["treasury"]["engineers"].as_array().unwrap() {
         let plot = PlotId::new(num(&row[0]));
         let (id, _) = w
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.kind == ids.military_engineer && u.plot == plot)
+            .find(|(_, u)| u.kind == c6_core::UnitKind::MilitaryEngineer && u.plot == plot)
             .unwrap();
         assert_eq!(w.state().board().route_tier(plot), RouteTier::Railroad);
-        assert!(economy::routes::prepare(r, ids, w.state(), A, id).is_none());
+        assert!(economy::routes::prepare(r, w.state(), A, id).is_none());
         if row[1] != 0 {
             continue;
         }
         w.set_route(plot, RouteTier::None);
-        let route = economy::routes::prepare(r, ids, w.state(), A, id).unwrap();
-        route.apply(ids, w, A);
+        let route = economy::routes::prepare(r, w.state(), A, id).unwrap();
+        route.apply(w, A);
         let unit = w.state().units().get(id).unwrap();
         assert!(unit.movement.is_zero());
         assert_eq!(unit.charges, row[2]);
         assert_eq!(w.state().board().route_tier(plot), RouteTier::Railroad);
     }
-    assert_eq!(stock(w.state(), ids.coal), coal - 3);
-    assert_eq!(stock(w.state(), ids.iron), 0);
+    assert_eq!(stock(w.state(), ResourceKind::Coal), coal - 3);
+    assert_eq!(stock(w.state(), ResourceKind::Iron), 0);
     let c = w.state().climate();
-    assert_eq!(c.power_emissions, 2 * r.resource(ids.coal).co2_per_resource);
-    assert_eq!(c.unit_emissions, r.resource(ids.oil).co2_per_resource / 2);
+    assert_eq!(
+        c.power_emissions,
+        2 * r.resource(ResourceKind::Coal).co2_per_resource
+    );
+    assert_eq!(
+        c.unit_emissions,
+        r.resource(ResourceKind::Oil).co2_per_resource / 2
+    );
     assert_eq!(c.route_emissions, d["climate"]["usage"][2]);
     let a = c.account(A).unwrap();
     for row in d["climate"]["fuels"]
@@ -141,7 +152,11 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
         .iter()
         .filter(|r| r[0] == 0)
     {
-        let k = if row[1] == "coal" { ids.coal } else { ids.oil };
+        let k = if row[1] == "coal" {
+            ResourceKind::Coal
+        } else {
+            ResourceKind::Oil
+        };
         let f = a.fuels.iter().find(|f| f.resource == k).unwrap();
         assert_eq!(f.total.weighted_q8, row[2]);
         assert_eq!(f.turn.weighted_q8, row[3]);
@@ -173,7 +188,7 @@ fn gotm_228_jungle_fire() {
     assert_eq!(d["start"]["plots"][q.index()]["f"], "FEATURE_JUNGLE");
     // The nearest city is a different player's city-state. The
     // submission places Taruga at 2237, three steps from the new fire.
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     assert_eq!(d["end"]["plots"][2237]["saved_owner"], 13);
     let minor = w.add_player(Player::new(
         PlayerId::NONE,
@@ -184,10 +199,9 @@ fn gotm_228_jungle_fire() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let taruga = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         minor,
         UnitId::NONE,
@@ -278,14 +292,13 @@ fn gotm_228_jungle_fire() {
 
 #[test]
 fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
-    let (_, ids) = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let plots = [40, 49, 39, 31, 30, 41, 48].map(PlotId::new);
     for &q in &plots[1..] {
         w.claim_plot_for_city(city, q);
-        w.set_improvement(q, ids.farm);
+        w.set_improvement(q, c6_core::ImprovementKind::Farm);
     }
     let mut rng = *w.gameplay_rng();
     let destroyed = plots.map(|_| {
@@ -350,7 +363,6 @@ fn gotm_228_drought_traversal_and_expiry() {
 fn gotm_228_first_jungle_fire_spread() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (_, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -359,7 +371,6 @@ fn gotm_228_first_jungle_fire_spread() {
     // A two-citizen control exercises the minimum loss condition. The
     // ending owner does not establish the population or owner on T180.
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         A,
         UnitId::NONE,
@@ -407,7 +418,7 @@ fn gotm_228_historical_drought_locations() {
     use crate::state::disasters::EventLocation;
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -434,7 +445,7 @@ fn gotm_228_historical_drought_locations() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     for (index, row) in d["climate"]["droughts"]
         .as_array()
@@ -446,7 +457,6 @@ fn gotm_228_historical_drought_locations() {
         w.set_turn(turn);
         while let Some((since, plot, key)) = centers.next_if(|c| c.0 <= turn) {
             crate::lifecycle::apply_found_city(
-                ids,
                 &mut w,
                 if since == 0 { minor } else { A },
                 UnitId::NONE,

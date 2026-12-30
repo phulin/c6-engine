@@ -12,7 +12,7 @@ use c6_sim::state::{
 };
 
 pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> BuildingKind {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let b = r.buildings.iter().find(|b| b.key == key).unwrap();
     w.insert_district(c6_sim::state::District {
         id: DistrictId::NONE,
@@ -41,7 +41,7 @@ pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> Bu
 
 pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let (id, d) = individuals().find(|(_, d)| d.key == name).unwrap();
-    let kind = stock_rules().0.great_people_units[d.class as usize].unwrap();
+    let kind = stock_rules().great_people_units[d.class as usize].unwrap();
     let unit = spawn(w, A, kind, x);
     w.edit_unit(unit, |u| u.charges = d.action_charges);
     let turn = w.state().turn();
@@ -310,7 +310,7 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
             .get(A)
             .unwrap()
             .civic_boosts
-            .contains(stock_rules().0.archaeology.unwrap().heritage.index())
+            .contains(stock_rules().archaeology.unwrap().heritage.index())
     );
     assert_eq!(
         s.state().cities().get(other).unwrap().works[0].authorship,
@@ -328,7 +328,7 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
         (
             city,
             creator(w, 3, "sun_tzu"),
-            spawn(w, A, stock_rules().1.builder, 3),
+            spawn(w, A, c6_core::UnitKind::Builder, 3),
         )
     });
     assert!(
@@ -424,7 +424,6 @@ fn bibliotheque_has_separate_writing_art_and_music_pairs() {
 
 fn wonder(key: &str) -> c6_core::WonderKind {
     stock_rules()
-        .0
         .wonders
         .iter()
         .find(|d| d.key == key)
@@ -609,7 +608,7 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
     sim = advance(&sim, turn + 3, |_| {});
     let c = sim.state().cities().get(city).unwrap();
     assert!(works::themed(
-        stock_rules().0,
+        stock_rules(),
         c,
         c6_sim::state::works::Venue::Building(museum)
     ));

@@ -3,6 +3,7 @@ use c6_core::RouteTier::{
     self, Ancient as AncientRoad, Classical as ClassicalRoad, Industrial as IndustrialRoad,
     Modern as ModernRoad, Railroad,
 };
+use c6_core::{ResourceKind, TechKind, UnitKind};
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
 use c6_sim::state::ProductionItem;
 
@@ -19,20 +20,20 @@ fn check(sim: &Simulator, unit: UnitId, tier: Option<RouteTier>) {
 
 #[test]
 fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (engineer, foreign, builder, water, home)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 17);
         w.set_terrain(plot(8), Terrain::Coast, false);
-        let water = spawn(w, A, ids.military_engineer, 8);
+        let water = spawn(w, A, UnitKind::MilitaryEngineer, 8);
         w.edit_unit(water, |u| u.embarked = true);
         w.set_route(plot(5), AncientRoad);
         w.set_route_pillaged(plot(5), true);
         w.player_mut(A).unwrap().set_era(Industrial);
         (
-            spawn(w, A, ids.military_engineer, 5),
-            spawn(w, B, ids.military_engineer, 17),
-            spawn(w, A, ids.builder, 4),
+            spawn(w, A, UnitKind::MilitaryEngineer, 5),
+            spawn(w, B, UnitKind::MilitaryEngineer, 17),
+            spawn(w, A, UnitKind::Builder, 4),
             water,
             home,
         )
@@ -68,10 +69,10 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.steam_power);
-        p.strategic_stock_mut()[ids.iron.index()] = iron;
-        p.strategic_stock_mut()[ids.coal.index()] = coal;
-        p.insert_tech(ids.iron_working);
+        p.insert_tech(TechKind::SteamPower);
+        p.strategic_stock_mut()[ResourceKind::Iron.index()] = iron;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = coal;
+        p.insert_tech(TechKind::IronWorking);
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
         if reserve {
             branch
@@ -79,7 +80,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
                     A,
                     Command::City(CityOrder::SetProduction {
                         city: home,
-                        item: ProductionItem::Unit(ids.swordsman),
+                        item: ProductionItem::Unit(UnitKind::Swordsman),
                     }),
                 )
                 .unwrap();
@@ -102,19 +103,22 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
             payments,
             [c6_sim::GameEvent::ResourceConsumed {
                 player: A,
-                resource: ids.coal,
+                resource: ResourceKind::Coal,
                 amount: 1
             }]
         );
         let state = branch.state();
         let p = state.players().get(A).unwrap();
         assert_eq!(state.board().route(plot(5)), Railroad);
-        assert_eq!(p.strategic_amount(ids.iron), iron - 1);
-        assert_eq!(p.strategic_amount(ids.coal), 0);
+        assert_eq!(p.strategic_amount(ResourceKind::Iron), iron - 1);
+        assert_eq!(p.strategic_amount(ResourceKind::Coal), 0);
         let u = state.units().get(engineer).unwrap();
         assert_eq!((u.charges, u.movement), (2, MovementPoints::ZERO));
         let c = state.climate();
-        assert_eq!(c.route_emissions, r.resource(ids.coal).co2_per_resource);
+        assert_eq!(
+            c.route_emissions,
+            r.resource(ResourceKind::Coal).co2_per_resource
+        );
         assert_eq!(c.unit_emissions, 0);
         assert_eq!(c.account(A).unwrap().fuels[0].total.weighted_q8, 256);
         assert_eq!(score(state, A), score(&before, A));
@@ -123,23 +127,22 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
 
 #[test]
 fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_owned_endpoints() {
-    let ids = stock_rules().1;
     let (sim, pairs) = scenario(&[PlayerKind::Major; 3], |w| {
         [(A, 1), (B, 13)].map(|(owner, x)| {
             found(w, owner, x);
             found(w, C, x + 4);
             found(w, owner, x + 8);
             let mut p = w.player_mut(owner).unwrap();
-            p.insert_tech(ids.steam_power);
-            p.strategic_stock_mut()[ids.iron.index()] = 3;
-            p.strategic_stock_mut()[ids.coal.index()] = 3;
+            p.insert_tech(TechKind::SteamPower);
+            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
+            p.strategic_stock_mut()[ResourceKind::Coal.index()] = 3;
             for dx in [1, 3, 5, 7] {
                 w.set_route(plot(x + dx), Railroad);
             }
             w.set_route_pillaged(plot(x + 3), true);
             (
                 owner,
-                [2, 6, 8].map(|dx| spawn(w, owner, ids.military_engineer, x + dx)),
+                [2, 6, 8].map(|dx| spawn(w, owner, UnitKind::MilitaryEngineer, x + dx)),
             )
         })
     });
@@ -179,7 +182,7 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
 
 #[test]
 fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
@@ -207,7 +210,7 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
             w,
             city,
             ProductionItem::District {
-                kind: ids.campus,
+                kind: c6_core::DistrictKind::Campus,
                 plot: plot(5),
             },
         );
@@ -219,7 +222,7 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
 
 #[test]
 fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut defs = r.rules.clone();
     let policy = defs.policies[0].kind;
     defs.policies[0].modifiers.push(ModifierDef {
@@ -233,10 +236,10 @@ fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
         found(w, A, 2);
         found(w, B, 18);
         w.player_mut(B).unwrap().active_policies_mut().push(policy);
-        let home = spawn(w, A, ids.military_engineer, 3);
-        let foreign = spawn(w, A, ids.military_engineer, 17);
+        let home = spawn(w, A, UnitKind::MilitaryEngineer, 3);
+        let foreign = spawn(w, A, UnitKind::MilitaryEngineer, 17);
         let tier = |w: &WorldMut<'_>, unit| {
-            economy::routes::prepare(&rules, ids, w.state(), A, unit)
+            economy::routes::prepare(&rules, w.state(), A, unit)
                 .unwrap()
                 .tier
         };

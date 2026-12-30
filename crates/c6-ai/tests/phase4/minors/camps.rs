@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::barbarians::{TribeKind, TribeName};
 
 fn guard(w: &mut WorldMut<'_>, camp: u32, x: u32, kind: UnitKind) -> UnitId {
@@ -33,15 +34,14 @@ fn replay(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 
 #[test]
 fn camp_order_survives_a_checkpoint_and_precedes_civilian_capture() {
-    let i = stock_rules().1;
     let (mut sim, (first, second, field)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        let second = guard(w, 14, 14, i.warrior);
-        let first = guard(w, 7, 7, i.warrior);
-        spawn(w, A, i.builder, 10);
+        let second = guard(w, 14, 14, UnitKind::Warrior);
+        let first = guard(w, 7, 7, UnitKind::Warrior);
+        spawn(w, A, UnitKind::Builder, 10);
         w.set_active_player(C);
-        (first, second, spawn(w, C, i.warrior, 11))
+        (first, second, spawn(w, C, UnitKind::Warrior, 11))
     });
     let mut ai = NpcDriver::new();
     for expected in [
@@ -67,12 +67,11 @@ fn camp_order_survives_a_checkpoint_and_precedes_civilian_capture() {
 
 #[test]
 fn first_reachable_designated_defender_returns_even_if_another_is_closer() {
-    let i = stock_rules().1;
     let (mut sim, (first, near)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
-        let first = guard(w, 13, 10, i.warrior);
-        let near = guard(w, 8, 7, i.warrior);
+        let first = guard(w, 13, 10, UnitKind::Warrior);
+        let near = guard(w, 8, 7, UnitKind::Warrior);
         w.set_active_player(C);
         (first, near)
     });
@@ -92,18 +91,17 @@ fn first_reachable_designated_defender_returns_even_if_another_is_closer() {
 
 #[test]
 fn ranged_guard_stays_against_multiple_threats_but_can_move_to_finish_the_last() {
-    let i = stock_rules().1;
     for extra in [true, false] {
         let (mut sim, (guard, victim)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
-            let g = guard(w, 10, 10, i.archer);
-            let enemy = spawn(w, A, i.warrior, 7);
+            let g = guard(w, 10, 10, UnitKind::Archer);
+            let enemy = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(enemy, |u| u.hp = 1);
-            spawn(w, C, i.builder, 8);
+            spawn(w, C, UnitKind::Builder, 8);
             if extra {
-                spawn(w, A, i.warrior, 13);
-                spawn(w, C, i.builder, 12);
+                spawn(w, A, UnitKind::Warrior, 13);
+                spawn(w, C, UnitKind::Builder, 12);
             }
             w.set_active_player(C);
             (g, enemy)
@@ -130,7 +128,7 @@ fn ranged_guard_stays_against_multiple_threats_but_can_move_to_finish_the_last()
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = moved.world_mut(&mut context);
         w.move_unit(victim, plot(19));
-        spawn(&mut w, A, i.warrior, 7);
+        spawn(&mut w, A, UnitKind::Warrior, 7);
         let mut stale = NpcDriver::from_state(ai.state().clone());
         let fire = Command::Combat(CombatOrder::Attack {
             attacker: guard,
@@ -147,15 +145,14 @@ fn ranged_guard_stays_against_multiple_threats_but_can_move_to_finish_the_last()
 
 #[test]
 fn camp_damage_order_uses_sight_then_plot_index_and_rejects_lethal_return_fire() {
-    let i = stock_rules().1;
     for hp in [100, 12] {
         let (mut sim, (g, first)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
-            let g = guard(w, 10, 10, i.archer);
+            let g = guard(w, 10, 10, UnitKind::Archer);
             w.edit_unit(g, |u| u.hp = hp);
-            spawn(w, A, i.warrior, 12);
-            let first = spawn(w, A, i.warrior, 8);
+            spawn(w, A, UnitKind::Warrior, 12);
+            let first = spawn(w, A, UnitKind::Warrior, 8);
             w.set_active_player(C);
             (g, first)
         });

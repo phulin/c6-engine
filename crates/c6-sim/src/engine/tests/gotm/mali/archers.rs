@@ -3,10 +3,11 @@ use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
 use crate::{progression, world::spawn_unit};
+use c6_core::{TechKind, UnitKind};
 
 fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::UnitKind {
-    let (r, i) = stock_rules();
-    let kind = r.leader(Some(leader)).unwrap().unit(i.archer);
+    let r = stock_rules();
+    let kind = r.leader(Some(leader)).unwrap().unit(UnitKind::Archer);
     let mut p = w.player_mut(owner).unwrap();
     p.set_leader(Some(leader));
     p.unique_units_mut().insert(kind.index());
@@ -20,7 +21,7 @@ fn gotm_226_unique_archer_moments() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -52,14 +53,17 @@ fn gotm_226_unique_archer_moments() {
                     .history()
                     .contains(&(owner, MomentKey::UniqueUnit(kind)))
             );
-            assert_eq!(p.tech_boosts.contains(i.machinery.index()), copy == 2);
+            assert_eq!(
+                p.tech_boosts.contains(TechKind::Machinery.index()),
+                copy == 2
+            );
         }
     }
 }
 
 #[test]
 fn gotm_226_archer_training_and_upgrades() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let owner = PlayerId::new(0);
     for (leader, cost, moves, melee, ranged, turns, price, xp) in [
         (Leader::Amanitore, 70, 3, 17, 30, 11, 8000, 384),
@@ -82,12 +86,15 @@ fn gotm_226_archer_training_and_upgrades() {
             (cost, melee, ranged, 2, 2, 1)
         );
         assert!(def.flags.can_attack_after_moving && !def.flags.exerts_zoc);
-        assert_eq!(def.obsolete_tech, r.unit(i.archer).obsolete_tech);
+        assert_eq!(def.obsolete_tech, r.unit(UnitKind::Archer).obsolete_tech);
         let item = ProductionItem::Unit(kind);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        w.player_mut(owner).unwrap().insert_tech(i.archery);
+        w.player_mut(owner).unwrap().insert_tech(TechKind::Archery);
         economy::can_produce(r, w.state(), city, item).unwrap();
-        assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(i.archer)).is_err());
+        assert!(
+            economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Archer))
+                .is_err()
+        );
         let capital = w.state().cities().get(city).unwrap();
         assert_eq!(
             economy::production_turns(r, w.state(), capital, item, 500),
@@ -107,7 +114,7 @@ fn gotm_226_archer_training_and_upgrades() {
         let old = spawn_unit(
             &mut w,
             owner,
-            i.slinger,
+            UnitKind::Slinger,
             PlotId::new(center.index() as u32 + 1),
             None,
         );
@@ -115,18 +122,20 @@ fn gotm_226_archer_training_and_upgrades() {
         assert_eq!((plan.next_kind, plan.gold_cost_hundredths), (kind, price));
         let new = economy::actions::apply_upgrade(&mut w, owner, plan);
         assert_eq!(w.state().units().get(new).unwrap().kind, kind);
-        w.player_mut(owner).unwrap().insert_tech(i.machinery);
+        w.player_mut(owner)
+            .unwrap()
+            .insert_tech(TechKind::Machinery);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         assert_eq!(
             economy::available_upgrade(r, w.state().players().get(owner).unwrap(), kind),
-            Some(i.crossbowman)
+            Some(UnitKind::Crossbowman)
         );
     }
 }
 
 #[test]
 fn gotm_226_hulche_attack_and_capital_range() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (site, distance, bonus) in [(2, 6, 5), (1, 7, 0)] {
         let (mut s, _) = synthetic_capital();
         let mut context = crate::SimRuntime::setup();
@@ -141,7 +150,7 @@ fn gotm_226_hulche_attack_and_capital_range() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         let kind = archer(&mut w, owner, Leader::LadySixSky);
         let from = PlotId::new(site);
@@ -151,7 +160,7 @@ fn gotm_226_hulche_attack_and_capital_range() {
             distance
         );
         let shooter = spawn_unit(&mut w, owner, kind, from, None);
-        let target = spawn_unit(&mut w, enemy, i.warrior, to, None);
+        let target = spawn_unit(&mut w, enemy, UnitKind::Warrior, to, None);
         for hp in [100, 99] {
             w.edit_unit(target, |u| u.hp = hp);
             let rt = SimRuntime::rebuild(w.state());

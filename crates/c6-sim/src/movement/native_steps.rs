@@ -7,6 +7,7 @@ use crate::movement::search::MovementPolicy as Policy;
 use crate::state::{Board, Player, PlayerKind};
 use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
 use c6_core::{Direction, MovementPoints as Mp, UnitKind};
+use c6_core::{DistrictKind, GovernmentKind, TechKind};
 use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
 use serde_json::Value;
 
@@ -15,7 +16,7 @@ type Tile = (Terrain, bool, Feature, u8);
 type Probe = (UnitKind, Hex, Hex, Tile, Tile, u32, u32);
 
 fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new_at_speed(
         1,
         1,
@@ -37,7 +38,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     w.set_turn(turn);
@@ -55,14 +56,16 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     let from = set(from, a);
     let to = set(to, b);
     if a.0.is_water() || b.0.is_water() {
-        w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+        w.player_mut(actor)
+            .unwrap()
+            .insert_tech(TechKind::Shipbuilding);
     }
     // The isolated run starts with a Settler and has its capital here
     // from turn two. In particular, probe four departs a city.
     let home = w.state().board().geometry().plot_at(52, 9).unwrap();
-    let settler = spawn_unit(&mut w, actor, ids.settler, home, None);
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, home, None);
     if (2..=10).contains(&turn) {
-        crate::lifecycle::apply_found_city(ids, &mut w, actor, settler, home, String::new());
+        crate::lifecycle::apply_found_city(&mut w, actor, settler, home, String::new());
     }
     let id = spawn_unit(&mut w, actor, kind, from, None);
     // Model the recorded +1 all-domain allowance as a direct movement
@@ -106,7 +109,6 @@ fn isolated_movement_20260910() {
     // transfer-3386-isolated-20260910, consecutive settled sequences 1..10.
     use Feature::{Floodplains, None, Woods};
     use Terrain::*;
-    let i = stock_rules().1;
     let g = (Grassland, false, None, 0);
     let gh = (Grassland, true, None, 0);
     let d = (Desert, false, None, 0);
@@ -114,11 +116,11 @@ fn isolated_movement_20260910() {
     let df = (Desert, false, Floodplains, 33);
     let pf = (Plains, false, Floodplains, 61);
     let probes = [
-        (i.warrior, (51, 9), (52, 10), g, gh, 2, 0),
-        (i.warrior, (52, 10), (52, 11), gh, dh, 2, 0),
-        (i.warrior, (52, 11), (53, 12), dh, d, 2, 1),
+        (UnitKind::Warrior, (51, 9), (52, 10), g, gh, 2, 0),
+        (UnitKind::Warrior, (52, 10), (52, 11), gh, dh, 2, 0),
+        (UnitKind::Warrior, (52, 11), (53, 12), dh, d, 2, 1),
         (
-            i.scout,
+            UnitKind::Scout,
             (52, 9),
             (53, 10),
             (Grassland, true, None, 2),
@@ -126,9 +128,9 @@ fn isolated_movement_20260910() {
             3,
             2,
         ),
-        (i.scout, (52, 11), (53, 12), dh, d, 3, 2),
+        (UnitKind::Scout, (52, 11), (53, 12), dh, d, 3, 2),
         (
-            i.scout,
+            UnitKind::Scout,
             (52, 13),
             (53, 14),
             dh,
@@ -136,11 +138,11 @@ fn isolated_movement_20260910() {
             3,
             1,
         ),
-        (i.scout, (52, 15), (53, 16), d, d, 3, 2),
-        (i.scout, (53, 16), (53, 17), d, df, 3, 2),
-        (i.scout, (53, 17), (54, 18), df, pf, 3, 0),
+        (UnitKind::Scout, (52, 15), (53, 16), d, d, 3, 2),
+        (UnitKind::Scout, (53, 16), (53, 17), d, df, 3, 2),
+        (UnitKind::Scout, (53, 17), (54, 18), df, pf, 3, 0),
         (
-            i.scout,
+            UnitKind::Scout,
             (54, 18),
             (54, 19),
             pf,
@@ -162,7 +164,6 @@ fn isolated_movement_20260910() {
 // As in CIVVIS live_divergence/action_replay, freeze the preceding tiles
 // at begin, then pair same-frame observations by the issued unit's ID.
 fn read_probes(text: &str) -> Vec<Probe> {
-    let ids = stock_rules().1;
     let xy = |v: &Value| {
         (
             v["x"].as_u64().unwrap() as u16,
@@ -239,8 +240,8 @@ fn read_probes(text: &str) -> Vec<Probe> {
                     )
                 };
                 let kind = match before["kind"].as_str().unwrap() {
-                    "UNIT_WARRIOR" => ids.warrior,
-                    "UNIT_SCOUT" => ids.scout,
+                    "UNIT_WARRIOR" => UnitKind::Warrior,
+                    "UNIT_SCOUT" => UnitKind::Scout,
                     k => panic!("unsupported unit {k}"),
                 };
                 let moves = |v: &Value| v["moves"].as_u64().unwrap() as u32;
@@ -266,19 +267,30 @@ fn scout_and_horseman_lose_excess_movement_before_paying_for_embarkation() {
     // CIVVIS/docs/eval/2026-10-26-released-queue-keeps-paid-work/native-events.jsonl.gz
     // civvis-20261026T021028Z, frames 0 -> 1, each with one host_move for
     // the subject. The archer already at sea pays one to enter a reef.
-    let i = stock_rules().1;
     let coast = (Terrain::Coast, false, Feature::None, 0);
     let reef = (Terrain::Coast, false, Feature::Reef, 0);
     let jungle = (Terrain::Plains, false, Feature::Rainforest, 0);
     let plain = (Terrain::Plains, false, Feature::None, 0);
-    replay(53, (i.scout, (28, 21), (29, 21), jungle, coast, 4, 0), 1); // 196608
-    replay(68, (i.archer, (9, 14), (8, 14), coast, reef, 3, 2), 1); // 1048585
-    replay(139, (i.horseman, (13, 16), (12, 16), plain, reef, 5, 0), 1); // 3080197
+    replay(
+        53,
+        (UnitKind::Scout, (28, 21), (29, 21), jungle, coast, 4, 0),
+        1,
+    ); // 196608
+    replay(
+        68,
+        (UnitKind::Archer, (9, 14), (8, 14), coast, reef, 3, 2),
+        1,
+    ); // 1048585
+    replay(
+        139,
+        (UnitKind::Horseman, (13, 16), (12, 16), plain, reef, 5, 0),
+        1,
+    ); // 3080197
 }
 
 #[test]
 fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -297,12 +309,12 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let reef = PlotId::new(18);
     w.set_feature(reef, Feature::Reef);
-    let first = spawn_unit(&mut w, actor, i.galley, reef, None);
-    let second = spawn_unit(&mut w, actor, i.galley, PlotId::new(19), None);
+    let first = spawn_unit(&mut w, actor, UnitKind::Galley, reef, None);
+    let second = spawn_unit(&mut w, actor, UnitKind::Galley, PlotId::new(19), None);
     w.edit_unit(second, |u| {
         u.movement = Mp::ONE;
         u.has_moved = true;
@@ -321,7 +333,7 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
 // before the requested tile and still reaches its destination.
 #[test]
 fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = GameState::new_at_speed(
         42,
         42,
@@ -346,30 +358,30 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let actor = PlayerId::new(0);
     let barb = PlayerId::new(1);
     let home = PlotId::new(48);
-    let settler = spawn_unit(&mut world, actor, ids.settler, home, None);
-    crate::lifecycle::apply_found_city(ids, &mut world, actor, settler, home, String::new());
+    let settler = spawn_unit(&mut world, actor, UnitKind::Settler, home, None);
+    crate::lifecycle::apply_found_city(&mut world, actor, settler, home, String::new());
     spawn_unit(
         &mut world,
         PlayerId::new(2),
-        ids.settler,
+        UnitKind::Settler,
         PlotId::new(11),
         None,
     );
     let start = PlotId::new(51);
     let destination = PlotId::new(53);
     let enemy = PlotId::new(54);
-    let unit = spawn_unit(&mut world, actor, ids.warrior, start, None);
+    let unit = spawn_unit(&mut world, actor, UnitKind::Warrior, start, None);
     world.edit_unit(unit, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
     });
-    spawn_unit(&mut world, barb, ids.warrior, enemy, None);
+    spawn_unit(&mut world, barb, UnitKind::Warrior, enemy, None);
     crate::visibility::refresh_all(&mut world);
     let mut sim = Simulator::from_snapshot(state);
     assert!(sim.state().is_at_war(actor, barb));
@@ -439,19 +451,25 @@ fn ai_attack_move_checks_an_unexplored_goal_on_execution() {
 }
 
 fn occupied_ai_goal(attack: bool) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(48), None);
-    spawn_unit(&mut w, PlayerId::new(2), ids.settler, PlotId::new(11), None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Settler,
+        PlotId::new(11),
+        None,
+    );
     let start = PlotId::new(50);
     let destination = PlotId::new(56);
     let (mover, blocker) = if attack {
-        (ids.warrior, ids.settler)
+        (UnitKind::Warrior, UnitKind::Settler)
     } else {
-        (ids.builder, ids.scout)
+        (UnitKind::Builder, UnitKind::Scout)
     };
     let unit = spawn_unit(&mut w, actor, mover, start, None);
     spawn_unit(&mut w, PlayerId::new(1), blocker, destination, None);
@@ -480,7 +498,7 @@ fn occupied_ai_goal(attack: bool) {
 }
 
 fn tactical_board() -> GameState {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = GameState::new_at_speed(
         42,
         42,
@@ -501,7 +519,7 @@ fn tactical_board() -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     state
@@ -511,7 +529,7 @@ fn tactical_board() -> GameState {
 // through a friendly stack on the second turn and then a defender.
 #[test]
 fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -525,9 +543,9 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
     let defender = PlotId::new(52);
     let goal = PlotId::new(53);
     w.set_terrain(stack, Terrain::Grassland, true);
-    let warrior = spawn_unit(&mut w, actor, ids.warrior, PlotId::new(49), None);
-    spawn_unit(&mut w, actor, ids.warrior, stack, None);
-    spawn_unit(&mut w, PlayerId::new(1), ids.warrior, defender, None);
+    let warrior = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(49), None);
+    spawn_unit(&mut w, actor, UnitKind::Warrior, stack, None);
+    spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, defender, None);
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -557,19 +575,19 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
 // makes a future stop costly for every kind of route.
 #[test]
 fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let occupied = PlotId::new(53);
     let goal = PlotId::new(55);
-    let warrior = spawn_unit(&mut w, actor, ids.warrior, PlotId::new(49), None);
+    let warrior = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(49), None);
     w.edit_unit(warrior, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
     });
-    spawn_unit(&mut w, PlayerId::new(2), ids.warrior, occupied, None);
+    spawn_unit(&mut w, PlayerId::new(2), UnitKind::Warrior, occupied, None);
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -606,7 +624,7 @@ fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
 // tile in fog. Open borders do not grant city entry.
 #[test]
 fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -619,11 +637,11 @@ fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
     }
     w.set_met(actor, host);
     w.set_open_borders(host, actor, true);
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(49), None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
     crate::visibility::survey_world(&mut w, actor);
     let city = PlotId::new(55);
-    let settler = spawn_unit(&mut w, host, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, host, settler, city, String::new());
+    let settler = spawn_unit(&mut w, host, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, host, settler, city, String::new());
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let player = w.state().players().get(actor).unwrap();
@@ -640,7 +658,7 @@ fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
 // A scout can plan to cross it, but must check again on seeing the city.
 #[test]
 fn exploration_can_plan_through_a_city_out_of_sight() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -652,10 +670,10 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
         }
     }
     let city = PlotId::new(55);
-    let settler = spawn_unit(&mut w, owner, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, city, String::new());
-    let builder = spawn_unit(&mut w, actor, ids.builder, PlotId::new(50), None);
-    let archer = spawn_unit(&mut w, actor, ids.archer, PlotId::new(50), None);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
+    let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(50), None);
+    let archer = spawn_unit(&mut w, actor, UnitKind::Archer, PlotId::new(50), None);
     w.link_escort(archer, builder);
     for id in [archer, builder] {
         w.edit_unit(id, |u| {
@@ -663,7 +681,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
             u.movement_start = u.movement;
         });
     }
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(49), None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -703,7 +721,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     // still has to go around the city. The scout may plan through it.
     let scout = w.state().units().get(scout).unwrap();
     assert!(search::move_to(r, w.state(), &mut rt, scout, goal).is_some());
-    let slinger = spawn_unit(&mut w, actor, ids.slinger, PlotId::new(51), None);
+    let slinger = spawn_unit(&mut w, actor, UnitKind::Slinger, PlotId::new(51), None);
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     assert!(
@@ -719,28 +737,33 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
 }
 
 fn projected_enemy_goal(visible: bool, known_only: bool) {
-    let (_, ids) = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(48), None);
-    spawn_unit(&mut w, PlayerId::new(2), ids.settler, PlotId::new(11), None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Settler,
+        PlotId::new(11),
+        None,
+    );
     let start = PlotId::new(51);
     let destination = PlotId::new(53);
     w.set_terrain(PlotId::new(52), Terrain::Grassland, true);
-    let unit = spawn_unit(&mut w, actor, ids.warrior, start, None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, start, None);
     w.edit_unit(unit, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
     });
     if visible {
-        spawn_unit(&mut w, actor, ids.scout, PlotId::new(54), None);
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     }
     let kind = if visible || !known_only {
-        ids.warrior
+        UnitKind::Warrior
     } else {
-        ids.builder
+        UnitKind::Builder
     };
     spawn_unit(&mut w, PlayerId::new(1), kind, destination, None);
     crate::visibility::refresh_all(&mut w);
@@ -776,7 +799,7 @@ fn projected_enemy_goal(visible: bool, known_only: bool) {
 // early to keep enough movement to pass through a friendly stack.
 #[test]
 fn exploration_can_wait_before_crossing_an_occupied_tile() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -786,8 +809,8 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
         }
     }
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(49), None);
-    spawn_unit(&mut w, actor, ids.scout, PlotId::new(52), None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
+    spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(52), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -809,7 +832,6 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
 // allowed to plan through unknown tiles (XP2 flags 0x100a).
 #[test]
 fn projected_builder_checks_capture_risk_without_known_only() {
-    let (_, ids) = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -821,14 +843,26 @@ fn projected_builder_checks_capture_risk_without_known_only() {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
         }
     }
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(48), None);
-    spawn_unit(&mut w, PlayerId::new(2), ids.settler, PlotId::new(59), None);
-    let unit = spawn_unit(&mut w, actor, ids.builder, start, None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Settler,
+        PlotId::new(59),
+        None,
+    );
+    let unit = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
     w.edit_unit(unit, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
     });
-    spawn_unit(&mut w, PlayerId::new(1), ids.warrior, PlotId::new(64), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Warrior,
+        PlotId::new(64),
+        None,
+    );
     crate::visibility::refresh_all(&mut w);
     for avoid_land_danger in [true, false] {
         let mut sim = Simulator::from_snapshot(state.clone());
@@ -858,7 +892,7 @@ fn projected_builder_checks_capture_risk_without_known_only() {
 // even when its next turn must begin by crossing the firing line.
 #[test]
 fn known_naval_move_can_approach_threatened_water() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -866,11 +900,23 @@ fn known_naval_move_can_approach_threatened_water() {
     for i in 49..=54 {
         w.set_terrain(PlotId::new(i), Terrain::Coast, false);
     }
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(48), None);
-    spawn_unit(&mut w, PlayerId::new(2), ids.settler, PlotId::new(59), None);
-    spawn_unit(&mut w, actor, ids.scout, PlotId::new(55), None);
-    spawn_unit(&mut w, PlayerId::new(1), ids.archer, PlotId::new(66), None);
-    let unit = spawn_unit(&mut w, actor, ids.galley, PlotId::new(49), None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Settler,
+        PlotId::new(59),
+        None,
+    );
+    spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(55), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Archer,
+        PlotId::new(66),
+        None,
+    );
+    let unit = spawn_unit(&mut w, actor, UnitKind::Galley, PlotId::new(49), None);
     w.edit_unit(unit, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -907,7 +953,7 @@ fn known_naval_move_can_approach_threatened_water() {
 // land-to-water frontier.
 #[test]
 fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -917,7 +963,7 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     w.player_mut(actor)
         .unwrap()
         .insert_tech(r.embark_tech.unwrap());
-    let unit = spawn_unit(&mut w, actor, ids.builder, PlotId::new(51), None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     w.update_player_sight(actor, |s, _, _| {
@@ -933,7 +979,7 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
 // node, but a known shore beyond it must admit a landing.
 #[test]
 fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let start = PlotId::new(51);
     let coast = PlotId::new(52);
@@ -961,7 +1007,7 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
         if cliff {
             w.set_cliff(coast, Direction::East);
         }
-        let unit = spawn_unit(&mut w, actor, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, start, None);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         w.update_player_sight(actor, |s, _, _| {
@@ -992,14 +1038,14 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
 // outside barbarian sight, and the scout's route used flat ground.
 #[test]
 fn exploration_prices_woods_cleared_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(1);
     let goal = PlotId::new(52);
     w.set_feature(goal, Feature::Woods);
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(51), None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -1021,7 +1067,7 @@ fn exploration_prices_woods_cleared_in_fog() {
 // tile costs two moves, but from another unseen tile costs just one.
 #[test]
 fn exploration_prices_roughness_only_on_the_first_unknown_step() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1030,7 +1076,7 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
     let goal = PlotId::new(53);
     w.set_feature(middle, Feature::Woods);
     w.set_terrain(goal, Terrain::Grassland, true);
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(51), None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -1062,7 +1108,7 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
 // into explored land still counted against the scout's balance.
 #[test]
 fn ordinary_order_prices_city_entry_and_known_river_on_return() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for city in [true, false] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1080,12 +1126,12 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
             w.set_terrain(middle, Terrain::Grassland, true);
             w.set_river(start, Direction::East);
             let owner = PlayerId::new(2);
-            let settler = spawn_unit(&mut w, owner, ids.settler, middle, None);
-            crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, middle, String::new());
+            let settler = spawn_unit(&mut w, owner, UnitKind::Settler, middle, None);
+            crate::lifecycle::apply_found_city(&mut w, owner, settler, middle, String::new());
         } else {
             w.set_river(middle, Direction::East);
         }
-        let scout = spawn_unit(&mut w, actor, ids.scout, start, None);
+        let scout = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
         w.edit_unit(scout, |u| {
             u.movement = Mp::from_whole(3);
             u.movement_start = u.movement;
@@ -1114,7 +1160,7 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
 // at (65,33) pays control to enter the known hill at (66,32).
 #[test]
 fn barbarian_exploration_prices_hidden_city_control() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1122,9 +1168,9 @@ fn barbarian_exploration_prices_hidden_city_control() {
     let owner = PlayerId::new(0);
     let city = PlotId::new(64);
     let goal = PlotId::new(52);
-    let settler = spawn_unit(&mut w, owner, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, city, String::new());
-    let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(51), None);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
@@ -1146,20 +1192,19 @@ fn barbarian_exploration_prices_hidden_city_control() {
 // encampment was built, and its route pays for control in fog.
 #[test]
 fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(1);
     let owner = PlayerId::new(0);
     let [center, post, goal, start] = [66, 64, 52, 51].map(PlotId::new);
-    let settler = spawn_unit(&mut w, owner, ids.settler, center, None);
-    let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, center, String::new());
-    let scout = spawn_unit(&mut w, actor, ids.scout, start, None);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, center, String::new());
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
     let escort_start = PlotId::new(63);
-    let guard = spawn_unit(&mut w, actor, ids.archer, escort_start, None);
-    let captive = spawn_unit(&mut w, actor, ids.settler, escort_start, None);
+    let guard = spawn_unit(&mut w, actor, UnitKind::Archer, escort_start, None);
+    let captive = spawn_unit(&mut w, actor, UnitKind::Settler, escort_start, None);
     w.link_escort(guard, captive);
     crate::visibility::refresh_all(&mut w);
     w.update_player_sight(actor, |s, _, _| {
@@ -1170,7 +1215,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
         &mut w,
         city,
         crate::state::ProductionItem::District {
-            kind: ids.encampment,
+            kind: DistrictKind::Encampment,
             plot: post,
         },
     );
@@ -1196,7 +1241,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
 // plot. Standard 43 event 29589 skips it between two unknown plots.
 #[test]
 fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (known_middle, known_goal) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1210,12 +1255,12 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
                 w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
             }
         }
-        let scout = spawn_unit(&mut w, actor, ids.scout, PlotId::new(51), None);
+        let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
         w.edit_unit(scout, |u| {
             u.movement = Mp::from_whole(3);
             u.movement_start = u.movement;
         });
-        spawn_unit(&mut w, PlayerId::new(1), ids.spearman, enemy, None);
+        spawn_unit(&mut w, PlayerId::new(1), UnitKind::Spearman, enemy, None);
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
@@ -1248,7 +1293,7 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
 // settler. A direct arrival today must not become a detour to tomorrow.
 #[test]
 fn projected_builder_cannot_detour_around_a_blocked_destination() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(51);
     for start in [49, 50] {
@@ -1257,8 +1302,8 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
         let mut w = state.world_mut(&mut context);
         w.set_terrain(goal, Terrain::Plains, false);
         w.set_feature(goal, Feature::Rainforest);
-        spawn_unit(&mut w, actor, ids.settler, goal, None);
-        let unit = spawn_unit(&mut w, actor, ids.builder, PlotId::new(start), None);
+        spawn_unit(&mut w, actor, UnitKind::Settler, goal, None);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(start), None);
         w.edit_unit(unit, |u| {
             u.movement = Mp::from_whole(2);
             u.movement_start = u.movement;
@@ -1281,7 +1326,7 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
 // approach to the visible defender. The blocker matters this turn only.
 #[test]
 fn projected_approach_checks_the_stack_on_the_arrival_turn() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for start in [49, 50] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1295,9 +1340,9 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
         let stack = PlotId::new(51);
         let defender = PlotId::new(52);
         w.set_terrain(stack, Terrain::Grassland, true);
-        spawn_unit(&mut w, actor, ids.warrior, stack, None);
-        spawn_unit(&mut w, PlayerId::new(1), ids.warrior, defender, None);
-        let unit = spawn_unit(&mut w, actor, ids.warrior, PlotId::new(start), None);
+        spawn_unit(&mut w, actor, UnitKind::Warrior, stack, None);
+        spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, defender, None);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(start), None);
         w.edit_unit(unit, |u| {
             u.movement = Mp::from_whole(2);
             u.movement_start = u.movement;
@@ -1329,19 +1374,25 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
 // their capital despite the threat to a builder on that city tile.
 #[test]
 fn city_center_protects_civilians_without_erasing_attack_danger() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let city = PlotId::new(52);
     let field = PlotId::new(53);
-    let settler = spawn_unit(&mut w, actor, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, actor, settler, city, String::new());
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, actor, settler, city, String::new());
     for plot in [city, field] {
-        spawn_unit(&mut w, actor, ids.builder, plot, None);
+        spawn_unit(&mut w, actor, UnitKind::Builder, plot, None);
     }
-    spawn_unit(&mut w, PlayerId::new(1), ids.warrior, PlotId::new(64), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Warrior,
+        PlotId::new(64),
+        None,
+    );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1355,16 +1406,22 @@ fn city_center_protects_civilians_without_erasing_attack_danger() {
 // warrior when the AI assessed danger, despite a nearby hostile scout.
 #[test]
 fn military_defender_protects_a_destination_from_capture_but_not_attack() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let guarded = PlotId::new(52);
     let exposed = PlotId::new(53);
-    let guard = spawn_unit(&mut w, actor, ids.warrior, guarded, None);
-    spawn_unit(&mut w, actor, ids.builder, exposed, None);
-    spawn_unit(&mut w, PlayerId::new(1), ids.scout, PlotId::new(64), None);
+    let guard = spawn_unit(&mut w, actor, UnitKind::Warrior, guarded, None);
+    spawn_unit(&mut w, actor, UnitKind::Builder, exposed, None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Scout,
+        PlotId::new(64),
+        None,
+    );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1394,7 +1451,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn closing_capture_risk_extends_beyond_a_vacated_guard() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let post = PlotId::new(52);
     let behind = PlotId::new(53);
@@ -1407,12 +1464,12 @@ fn closing_capture_risk_extends_beyond_a_vacated_guard() {
         }
     }
     let start = PlotId::new(48);
-    spawn_unit(&mut w, actor, ids.builder, start, None);
-    let guard = spawn_unit(&mut w, actor, ids.archer, post, None);
+    spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
+    let guard = spawn_unit(&mut w, actor, UnitKind::Archer, post, None);
     spawn_unit(
         &mut w,
         PlayerId::new(1),
-        ids.horseman,
+        UnitKind::Horseman,
         PlotId::new(49),
         None,
     );
@@ -1437,7 +1494,7 @@ fn closing_capture_risk_extends_beyond_a_vacated_guard() {
 // archer kills the adjacent threat before the builder chooses a route.
 #[test]
 fn a_vacated_post_protects_only_the_requested_destination() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1451,9 +1508,9 @@ fn a_vacated_post_protects_only_the_requested_destination() {
         }
     }
     w.set_terrain(post, Terrain::Grassland, true);
-    let builder = spawn_unit(&mut w, actor, ids.builder, start, None);
-    let guard = spawn_unit(&mut w, actor, ids.warrior, post, None);
-    let enemy = spawn_unit(&mut w, PlayerId::new(1), ids.warrior, attacker, None);
+    let builder = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
+    let guard = spawn_unit(&mut w, actor, UnitKind::Warrior, post, None);
+    let enemy = spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, attacker, None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1508,19 +1565,25 @@ fn a_vacated_post_protects_only_the_requested_destination() {
 // distant defender, but a ranged unit cannot claim a melee attack.
 #[test]
 fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for origin in [50, 51] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let actor = PlayerId::new(0);
         for (owner, plot) in [(actor, 48), (PlayerId::new(2), 11)] {
-            spawn_unit(&mut w, owner, ids.settler, PlotId::new(plot), None);
+            spawn_unit(&mut w, owner, UnitKind::Settler, PlotId::new(plot), None);
         }
         let [start, stop, destination] = [origin, 51, 52].map(PlotId::new);
         w.set_feature(stop, Feature::Marsh);
-        let unit = spawn_unit(&mut w, actor, ids.slinger, start, None);
-        let defender = spawn_unit(&mut w, PlayerId::new(1), ids.spearman, destination, None);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Slinger, start, None);
+        let defender = spawn_unit(
+            &mut w,
+            PlayerId::new(1),
+            UnitKind::Spearman,
+            destination,
+            None,
+        );
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         assert!(
@@ -1551,21 +1614,32 @@ fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
 // warrior, then repeats the order while adjacent before firing.
 #[test]
 fn ranged_attack_move_approaches_without_spending_the_shot() {
-    let (_, ids) = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let destination = PlotId::new(53);
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(48), None);
-    spawn_unit(&mut w, PlayerId::new(2), ids.settler, PlotId::new(11), None);
-    let unit = spawn_unit(&mut w, actor, ids.slinger, PlotId::new(51), None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Settler,
+        PlotId::new(11),
+        None,
+    );
+    let unit = spawn_unit(&mut w, actor, UnitKind::Slinger, PlotId::new(51), None);
     w.edit_unit(unit, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
         u.attacks_remaining = 1;
     });
-    let enemy = spawn_unit(&mut w, PlayerId::new(1), ids.warrior, destination, None);
+    let enemy = spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Warrior,
+        destination,
+        None,
+    );
     crate::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     for _ in 0..2 {
@@ -1587,7 +1661,7 @@ fn ranged_attack_move_approaches_without_spending_the_shot() {
 // same three movement points do not pay for woods on the last edge.
 #[test]
 fn civilian_capture_after_control_checks_the_final_edge_cost() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
     for (guard, feature) in [
@@ -1605,9 +1679,15 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
             }
         }
         w.set_feature(goal, feature);
-        spawn_unit(&mut w, actor, ids.builder, PlotId::new(49), None);
-        spawn_unit(&mut w, actor, ids.warrior, PlotId::new(guard), None);
-        spawn_unit(&mut w, PlayerId::new(1), ids.scout, PlotId::new(50), None);
+        spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(49), None);
+        spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(guard), None);
+        spawn_unit(
+            &mut w,
+            PlayerId::new(1),
+            UnitKind::Scout,
+            PlotId::new(50),
+            None,
+        );
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
@@ -1620,7 +1700,7 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
 // tile, but only has one movement point left to enter an empty tile.
 #[test]
 fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     for feature in [Feature::None, Feature::Woods] {
         let mut state = tactical_board();
@@ -1633,10 +1713,16 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
         }
         let post = PlotId::new(53);
         w.set_feature(post, feature);
-        let builder = spawn_unit(&mut w, actor, ids.builder, PlotId::new(64), None);
-        spawn_unit(&mut w, actor, ids.warrior, post, None);
-        spawn_unit(&mut w, actor, ids.scout, PlotId::new(49), None);
-        spawn_unit(&mut w, PlayerId::new(1), ids.scout, PlotId::new(50), None);
+        let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(64), None);
+        spawn_unit(&mut w, actor, UnitKind::Warrior, post, None);
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
+        spawn_unit(
+            &mut w,
+            PlayerId::new(1),
+            UnitKind::Scout,
+            PlotId::new(50),
+            None,
+        );
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
@@ -1663,7 +1749,7 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
 // escorting a settler can fire after entering a controlled flat tile.
 #[test]
 fn ranged_influence_in_control_checks_movement_before_the_lock() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
     for (feature, escort, influence) in [
@@ -1681,13 +1767,13 @@ fn ranged_influence_in_control_checks_movement_before_the_lock() {
             }
         }
         w.set_feature(PlotId::new(51), feature);
-        spawn_unit(&mut w, actor, ids.scout, PlotId::new(49), None);
-        spawn_unit(&mut w, actor, ids.warrior, PlotId::new(63), None);
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
+        spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(63), None);
         let enemy = PlayerId::new(1);
         let origin = PlotId::new(50);
-        let archer = spawn_unit(&mut w, enemy, ids.archer, origin, None);
+        let archer = spawn_unit(&mut w, enemy, UnitKind::Archer, origin, None);
         if escort {
-            let settler = spawn_unit(&mut w, enemy, ids.settler, origin, None);
+            let settler = spawn_unit(&mut w, enemy, UnitKind::Settler, origin, None);
             w.link_escort(archer, settler);
         }
         crate::visibility::survey_world(&mut w, actor);
@@ -1703,22 +1789,28 @@ fn ranged_influence_in_control_checks_movement_before_the_lock() {
 // trained slinger. It must find a legal attack position before striking.
 #[test]
 fn attack_move_leaves_a_crowded_origin_before_melee() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for stacked in [false, true] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let actor = PlayerId::new(0);
         for (owner, plot) in [(actor, 48), (PlayerId::new(2), 11)] {
-            spawn_unit(&mut w, owner, ids.settler, PlotId::new(plot), None);
+            spawn_unit(&mut w, owner, UnitKind::Settler, PlotId::new(plot), None);
         }
         let [start, destination, flank] = [51, 52, 63].map(PlotId::new);
         w.set_terrain(PlotId::new(39), Terrain::Mountain, false);
-        let unit = spawn_unit(&mut w, actor, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, start, None);
         if stacked {
-            spawn_unit(&mut w, actor, ids.slinger, start, None);
+            spawn_unit(&mut w, actor, UnitKind::Slinger, start, None);
         }
-        let enemy = spawn_unit(&mut w, PlayerId::new(1), ids.horseman, destination, None);
+        let enemy = spawn_unit(
+            &mut w,
+            PlayerId::new(1),
+            UnitKind::Horseman,
+            destination,
+            None,
+        );
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1739,16 +1831,15 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
 
 #[test]
 fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let enemy = PlayerId::new(1);
     let [center, start, post, woods, archer] = [50, 51, 52, 53, 54].map(PlotId::new);
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let settler = spawn_unit(&mut w, actor, ids.settler, center, None);
-    let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, actor, settler, center, String::new());
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());
     w.claim_plot_for_city(city, post);
     w.set_terrain(post, Terrain::Grassland, true);
     w.set_feature(woods, Feature::Woods);
@@ -1756,14 +1847,14 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
         &mut w,
         city,
         crate::state::ProductionItem::District {
-            kind: ids.encampment,
+            kind: DistrictKind::Encampment,
             plot: post,
         },
     );
     let district = w.state().board().district(post).unwrap();
-    let prophet = spawn_unit(&mut w, actor, ids.great_prophet, start, None);
-    spawn_unit(&mut w, enemy, ids.archer, archer, None);
-    spawn_unit(&mut w, actor, ids.scout, PlotId::new(55), None);
+    let prophet = spawn_unit(&mut w, actor, UnitKind::GreatProphet, start, None);
+    spawn_unit(&mut w, enemy, UnitKind::Archer, archer, None);
+    spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(55), None);
     for pillaged in [false, true] {
         w.edit_district(district, |d| d.pillaged = pillaged);
         let rt = SimRuntime::rebuild(w.state());
@@ -1787,7 +1878,7 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
 // rough terrain despite having no route onto it this turn.
 #[test]
 fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for guarded in [false, true] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1801,16 +1892,22 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         }
         w.set_terrain(hill, Terrain::Grassland, true);
         w.set_feature(PlotId::new(53), Feature::Woods);
-        let builder = spawn_unit(&mut w, actor, ids.builder, PlotId::new(51), None);
+        let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
         w.edit_unit(builder, |u| {
             u.movement = Mp::from_whole(2);
             u.movement_start = u.movement;
         });
         if guarded {
-            spawn_unit(&mut w, actor, ids.warrior, hill, None);
+            spawn_unit(&mut w, actor, UnitKind::Warrior, hill, None);
         }
-        spawn_unit(&mut w, PlayerId::new(1), ids.archer, PlotId::new(54), None);
-        spawn_unit(&mut w, actor, ids.scout, PlotId::new(55), None);
+        spawn_unit(
+            &mut w,
+            PlayerId::new(1),
+            UnitKind::Archer,
+            PlotId::new(54),
+            None,
+        );
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(55), None);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1843,14 +1940,20 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
 // treats a moving warrior at 42 HP as a threat.
 #[test]
 fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let stop = PlotId::new(52);
-    spawn_unit(&mut w, actor, ids.settler, PlotId::new(51), None);
-    let enemy = spawn_unit(&mut w, PlayerId::new(1), ids.warrior, PlotId::new(53), None);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(51), None);
+    let enemy = spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Warrior,
+        PlotId::new(53),
+        None,
+    );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let order = |allow_attack| crate::state::StandingOrder::MoveTo {
@@ -1878,15 +1981,21 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
 // still avoids the adjacent hill on its first step.
 #[test]
 fn wounded_explorer_on_the_move_still_threatens_a_builder() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let hill = PlotId::new(52);
     w.set_terrain(hill, Terrain::Grassland, true);
-    let builder = spawn_unit(&mut w, actor, ids.builder, PlotId::new(51), None);
-    let scout = spawn_unit(&mut w, PlayerId::new(1), ids.scout, PlotId::new(53), None);
+    let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
+    let scout = spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Scout,
+        PlotId::new(53),
+        None,
+    );
     w.edit_unit(scout, |u| {
         u.hp = 13;
         u.standing_order = crate::state::StandingOrder::MoveTo {
@@ -1894,7 +2003,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
             allow_attack: false,
         };
     });
-    spawn_unit(&mut w, actor, ids.scout, PlotId::new(54), None);
+    spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1916,7 +2025,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
 // for a barbarian scout. A peaceful city there would block the route.
 #[test]
 fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1931,15 +2040,15 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
     }
     w.set_river(start, Direction::East);
     w.set_river(city, Direction::East);
-    let scout = spawn_unit(&mut w, actor, ids.scout, start, None);
+    let scout = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
         u.movement_start = u.movement;
     });
     crate::visibility::survey_world(&mut w, actor);
     let owner = PlayerId::new(2);
-    let settler = spawn_unit(&mut w, owner, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, city, String::new());
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
     let rt = SimRuntime::rebuild(w.state());
     let player = w.state().players().get(actor).unwrap();
     assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
@@ -1953,7 +2062,7 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
 // plots. The warrior's route gets the road discount in fog.
 #[test]
 fn routes_price_roads_built_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1961,7 +2070,7 @@ fn routes_price_roads_built_in_fog() {
     let middle = PlotId::new(52);
     let goal = PlotId::new(53);
     w.set_feature(goal, Feature::Marsh);
-    let warrior = spawn_unit(&mut w, actor, ids.warrior, PlotId::new(51), None);
+    let warrior = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(51), None);
     w.edit_unit(warrior, |u| {
         u.movement = Mp::from_whole(2);
         u.movement_start = u.movement;
@@ -1993,7 +2102,7 @@ fn routes_price_roads_built_in_fog() {
 // chariot's clear-terrain bonus at projected turn boundaries.
 #[test]
 fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2003,7 +2112,7 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
         }
     }
-    let chariot = spawn_unit(&mut w, actor, ids.heavy_chariot, PlotId::new(49), None);
+    let chariot = spawn_unit(&mut w, actor, UnitKind::HeavyChariot, PlotId::new(49), None);
     let refreshed = individual_movement(r, w.state(), w.state().units().get(chariot).unwrap());
     assert_eq!(refreshed, Mp::from_whole(3));
     w.edit_unit(chariot, |u| {
@@ -2034,7 +2143,7 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
 // influence projected onto the rainforest behind it.
 #[test]
 fn ranged_influence_uses_occupied_positions_with_movement_left() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let horse_archer = r
         .units
         .iter()
@@ -2046,7 +2155,7 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
     for (kind, escort, influence) in [
         (horse_archer, false, 15),
         (horse_archer, true, 0),
-        (ids.slinger, false, 0),
+        (UnitKind::Slinger, false, 0),
     ] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -2058,15 +2167,15 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         }
         w.set_feature(goal, Feature::Rainforest);
         w.set_feature(marsh, Feature::Marsh);
-        let builder = spawn_unit(&mut w, actor, ids.builder, start, None);
+        let builder = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
         w.edit_unit(builder, |u| {
             u.movement = Mp::from_whole(2);
             u.movement_start = u.movement;
         });
-        spawn_unit(&mut w, actor, ids.scout, marsh, None);
+        spawn_unit(&mut w, actor, UnitKind::Scout, marsh, None);
         let archer = spawn_unit(&mut w, PlayerId::new(1), kind, enemy, None);
         if escort {
-            let civilian = spawn_unit(&mut w, PlayerId::new(1), ids.builder, enemy, None);
+            let civilian = spawn_unit(&mut w, PlayerId::new(1), UnitKind::Builder, enemy, None);
             w.link_escort(archer, civilian);
         }
         let rt = SimRuntime::rebuild(w.state());
@@ -2103,7 +2212,6 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
 // Standard 42, 358929 spends a full turn leaving unclaimed water for grass.
 #[test]
 fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
-    let (_, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let [home, start, coast, land] = [49, 51, 52, 53].map(PlotId::new);
     for claimed in [false, true] {
@@ -2118,14 +2226,13 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         }
         w.set_terrain(start, Terrain::Coast, false);
         w.set_terrain(coast, Terrain::Coast, false);
-        let settler = spawn_unit(&mut w, actor, ids.settler, home, None);
-        let city =
-            crate::lifecycle::apply_found_city(ids, &mut w, actor, settler, home, String::new());
+        let settler = spawn_unit(&mut w, actor, UnitKind::Settler, home, None);
+        let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, home, String::new());
         if claimed {
             w.claim_plot_for_city(city, coast);
         }
-        w.player_mut(actor).unwrap().insert_tech(ids.sailing);
-        let unit = spawn_unit(&mut w, actor, ids.builder, start, None);
+        w.player_mut(actor).unwrap().insert_tech(TechKind::Sailing);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
         w.edit_unit(unit, |u| u.embarked = true);
         crate::visibility::refresh_all(&mut w);
         let mut sim = Simulator::from_snapshot(state);
@@ -2154,7 +2261,7 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
 // settler beside a hostile city. No defender can enter the wooded hill.
 #[test]
 fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2168,10 +2275,10 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
     }
     w.set_terrain(hill, Terrain::Grassland, true);
     w.set_feature(hill, Feature::Woods);
-    let founder = spawn_unit(&mut w, owner, ids.settler, city, None);
-    crate::lifecycle::apply_found_city(ids, &mut w, owner, founder, city, String::new());
-    let settler = spawn_unit(&mut w, actor, ids.settler, start, None);
-    let archer = spawn_unit(&mut w, actor, ids.archer, start, None);
+    let founder = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, founder, city, String::new());
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, start, None);
+    let archer = spawn_unit(&mut w, actor, UnitKind::Archer, start, None);
     w.link_escort(archer, settler);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -2212,17 +2319,17 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
 // Enter Formation both guard slower civilian captives.
 #[test]
 fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let enemy = PlayerId::new(1);
     let [start, near, far] = [50, 52, 53].map(PlotId::new);
-    spawn_unit(&mut w, actor, ids.builder, PlotId::new(49), None);
-    spawn_unit(&mut w, actor, ids.builder, PlotId::new(54), None);
-    let guard = spawn_unit(&mut w, enemy, ids.horseman, start, None);
-    let captive = spawn_unit(&mut w, enemy, ids.builder, start, None);
+    spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(49), None);
+    spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(54), None);
+    let guard = spawn_unit(&mut w, enemy, UnitKind::Horseman, start, None);
+    let captive = spawn_unit(&mut w, enemy, UnitKind::Builder, start, None);
     crate::visibility::refresh_all(&mut w);
     let check = |s: &GameState, reaches_far| {
         let rt = SimRuntime::rebuild(s);
@@ -2240,23 +2347,22 @@ fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
 
 #[test]
 fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(1);
     let owner = PlayerId::new(0);
     let [start, goal, plot, center] = [50, 51, 52, 53].map(PlotId::new);
-    let founder = spawn_unit(&mut w, owner, ids.settler, center, None);
-    let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, owner, founder, center, String::new());
+    let founder = spawn_unit(&mut w, owner, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, founder, center, String::new());
     w.place_wonder_site(crate::state::WonderSite {
         plot,
         city,
-        kind: ids.oracle,
+        kind: c6_core::WonderKind::Oracle,
         connections: [None; 2],
     });
-    let builder = spawn_unit(&mut w, actor, ids.builder, start, None);
+    let builder = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     for visible in [true, false] {

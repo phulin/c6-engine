@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::StandingOrder;
 use crate::{Command, MovementOrder};
+use c6_core::{CivicKind, UnitKind};
 use c6_core::{MovementPoints, UnitId};
 
 fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
@@ -22,12 +23,11 @@ fn visible(sim: &Simulator, id: UnitId) -> bool {
 
 #[test]
 fn moving_target_contact_matches_one_publication_per_placement() {
-    let (_, ids) = stock_rules();
     for depart_first in [false, true] {
         let (mut sim, at) = field();
         let mut w = sim.world_mut();
-        let scout = spawn_unit(&mut w, ROME, ids.scout, shift(at, -3), None);
-        let rival = spawn_unit(&mut w, CHINA, ids.warrior, shift(at, 2), None);
+        let scout = spawn_unit(&mut w, ROME, UnitKind::Scout, shift(at, -3), None);
+        let rival = spawn_unit(&mut w, CHINA, UnitKind::Warrior, shift(at, 2), None);
         let mut cold = replay(&sim);
         let mut reference = replay(&sim);
         let steps = if depart_first {
@@ -50,12 +50,11 @@ fn moving_target_contact_matches_one_publication_per_placement() {
 
 #[test]
 fn first_envoy_survives_loss_of_the_moving_source() {
-    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
-    spawn_unit(&mut w, BOLOGNA, ids.warrior, at, None);
-    let first = spawn_unit(&mut w, CHINA, ids.scout, shift(at, 4), None);
-    let second = spawn_unit(&mut w, ROME, ids.warrior, shift(at, -4), None);
+    spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, at, None);
+    let first = spawn_unit(&mut w, CHINA, UnitKind::Scout, shift(at, 4), None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, shift(at, -4), None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
@@ -76,14 +75,13 @@ fn first_envoy_survives_loss_of_the_moving_source() {
 
 #[test]
 fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
-    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
     human(&mut w, CHINA);
-    spawn_unit(&mut w, CHINA, ids.warrior, shift(at, -3), None);
+    spawn_unit(&mut w, CHINA, UnitKind::Warrior, shift(at, -3), None);
     let mut w = sim.world_mut();
-    let first = spawn_unit(&mut w, ROME, ids.settler, at, None);
-    let second = spawn_unit(&mut w, ROME, ids.settler, shift(at, 1), None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Settler, at, None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Settler, shift(at, 1), None);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     visibility::reveal_capital(
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
@@ -102,7 +100,7 @@ fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
 
 #[test]
 fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let raider = r
         .units
         .iter()
@@ -132,7 +130,7 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
         for p in [at, target, start, stop, end, shift(at, 1)] {
             w.set_terrain(p, Terrain::Coast, false);
         }
-        spawn_unit(&mut w, ROME, ids.galley, at, None);
+        spawn_unit(&mut w, ROME, UnitKind::Galley, at, None);
         let rival = spawn_unit(&mut w, CHINA, raider, target, None);
         let unit = spawn_unit(&mut w, ROME, raider, start, None);
         w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
@@ -182,7 +180,6 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
 
 #[test]
 fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activation() {
-    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let tiles = sim
         .state
@@ -201,7 +198,7 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     }
     let wonder = c6_core::NaturalWonderKind::new(0);
     w.set_natural_wonder(shift(at, 3), wonder);
-    let unit = spawn_unit(&mut w, ROME, ids.scout, at, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, at, None);
     w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
     execute(
         &mut sim,
@@ -230,14 +227,13 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
 
 #[test]
 fn escort_witness_is_the_first_member_to_place_even_when_roster_order_differs() {
-    let (_, ids) = stock_rules();
     for guard_first in [true, false] {
         let (mut sim, at) = field();
         let mut w = sim.world_mut();
         let wonder = c6_core::NaturalWonderKind::new(0);
         w.set_natural_wonder(shift(at, 3), wonder);
-        let charge = spawn_unit(&mut w, ROME, ids.builder, at, None);
-        let guard = spawn_unit(&mut w, ROME, ids.scout, at, None);
+        let charge = spawn_unit(&mut w, ROME, UnitKind::Builder, at, None);
+        let guard = spawn_unit(&mut w, ROME, UnitKind::Scout, at, None);
         if guard_first {
             w.link_escort(guard, charge);
         } else {
@@ -263,7 +259,7 @@ fn escort_witness_is_the_first_member_to_place_even_when_roster_order_differs() 
 
 #[test]
 fn later_sentry_checks_the_detector_after_its_queued_move() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let raider = r
         .units
         .iter()
@@ -286,9 +282,9 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
         w.set_terrain(p, Terrain::Coast, false);
     }
     let enemy = spawn_unit(&mut w, CHINA, raider, target, None);
-    let first = spawn_unit(&mut w, ROME, ids.warrior, near, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, near, None);
     let detector = spawn_unit(&mut w, ROME, raider, start, None);
-    let last = spawn_unit(&mut w, ROME, ids.warrior, far, None);
+    let last = spawn_unit(&mut w, ROME, UnitKind::Warrior, far, None);
     w.edit_unit(detector, |u| u.movement = MovementPoints::ZERO);
     assert!(!visible(&sim, enemy));
     for unit in [first, last] {
@@ -327,12 +323,11 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
 // desert on the same move rolls the quest before choosing the name.
 #[test]
 fn city_state_contact_precedes_naming_the_revealed_tile() {
-    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
-    let mover = spawn_unit(&mut w, ROME, ids.warrior, shift(at, -1), None);
+    let mover = spawn_unit(&mut w, ROME, UnitKind::Warrior, shift(at, -1), None);
     let frontier = shift(at, 2);
-    spawn_unit(&mut w, BOLOGNA, ids.warrior, frontier, None);
+    spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, frontier, None);
     w.set_terrain(frontier, Terrain::Desert, false);
     let mut territories = vec![0; w.state().board().plot_count()];
     territories[frontier.index()] = 1;
@@ -370,12 +365,12 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
 
 #[test]
 fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
-    let mover = spawn_unit(&mut w, ROME, ids.warrior, shift(at, -1), None);
+    let mover = spawn_unit(&mut w, ROME, UnitKind::Warrior, shift(at, -1), None);
     let frontier = shift(at, 2);
-    spawn_unit(&mut w, BOLOGNA, ids.warrior, frontier, None);
+    spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, frontier, None);
     let home = w.state().board().continent(
         w.state()
             .cities()
@@ -398,7 +393,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
     // With six valid families seed 3 selects Inspiration. Foreign Trade
     // is the only remaining Ancient target, including on the cold path.
     for c in &r.civics {
-        if c.era == c6_rules::Era::Ancient && c.has_boost && c.kind != ids.c_foreign_trade {
+        if c.era == c6_rules::Era::Ancient && c.has_boost && c.kind != CivicKind::ForeignTrade {
             w.player_mut(ROME)
                 .unwrap()
                 .trigger_boost(c6_rules::boosts::Reward::Inspiration(c.kind));
@@ -410,7 +405,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
             .get(ROME)
             .unwrap()
             .civic_boosts
-            .contains(ids.c_foreign_trade.index())
+            .contains(CivicKind::ForeignTrade.index())
     );
     *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
     execute(
@@ -429,7 +424,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
             .get(ROME)
             .unwrap()
             .civic_boosts
-            .contains(ids.c_foreign_trade.index())
+            .contains(CivicKind::ForeignTrade.index())
     );
 }
 

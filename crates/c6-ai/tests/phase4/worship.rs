@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, DistrictKind, TechKind, UnitKind};
 use c6_core::{BuildingKind, ReligionId};
 use c6_rules::{Channel, Era, GovernorPromotion as Title, Leader, TargetKind};
 use c6_sim::modifiers::{self, EvalContext};
@@ -15,31 +16,26 @@ fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
 }
 
 fn temple(w: &mut WorldMut<'_>, city: CityId, x: u32) {
-    let (_, i) = stock_rules();
     economy::complete_item(
         w,
         city,
         District {
-            kind: i.holy_site,
+            kind: DistrictKind::HolySite,
             plot: plot(x),
         },
     );
-    w.add_city_building(city, i.shrine);
-    w.add_city_building(city, i.temple);
+    w.add_city_building(city, BuildingKind::Shrine);
+    w.add_city_building(city, BuildingKind::Temple);
 }
 fn worship(key: &str) -> BuildingKind {
-    stock_rules()
-        .0
-        .belief(belief(key))
-        .worship_building
-        .unwrap()
+    stock_rules().belief(belief(key)).worship_building.unwrap()
 }
 fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
     let city = found(w, A, 2);
     found(w, B, 18);
     temple(w, city, 3);
     w.player_mut(A).unwrap().set_faith(200_000);
-    let prophet = spawn(w, A, stock_rules().1.great_prophet, 2);
+    let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
     let id = c6_sim::progression::religion::apply_found_religion(
         w,
         A,
@@ -56,7 +52,6 @@ fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
 }
 fn set_gov(w: &mut WorldMut<'_>, key: &str) {
     let kind = stock_rules()
-        .0
         .governments
         .iter()
         .find(|g| g.key == key)
@@ -104,7 +99,7 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
 
 #[test]
 fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let guru = r.units.iter().find(|d| d.key == "guru").unwrap().kind;
     let (mut sim, (city, rel)) = scenario(&[PlayerKind::Major; 2], |w| {
         let result = establish(w, "mosque");
@@ -112,15 +107,15 @@ fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic(
         result
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(city, i.missionary), Some(8000));
-    assert_eq!(view.faith_unit_cost(city, i.apostle), Some(22000));
+    assert_eq!(view.faith_unit_cost(city, UnitKind::Missionary), Some(8000));
+    assert_eq!(view.faith_unit_cost(city, UnitKind::Apostle), Some(22000));
     assert_eq!(view.faith_unit_cost(city, guru), Some(20000));
     assert_eq!(
         view.faith_building_cost(city, worship("mosque")),
         Some(32000)
     );
     sim.execute(A, buy(city, "mosque")).unwrap();
-    for (unit, x) in [(i.missionary, 3), (i.apostle, 2)] {
+    for (unit, x) in [(UnitKind::Missionary, 3), (UnitKind::Apostle, 2)] {
         sim.execute(A, train(city, unit)).unwrap();
         let u = sim
             .state()
@@ -145,7 +140,7 @@ fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic(
 
 #[test]
 fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
         w.player_mut(A).unwrap().set_leader(Some(Leader::Saladin));
@@ -162,7 +157,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         assert_eq!(view.faith_building_cost(city, kind), Some(3500));
         assert_eq!(
-            view.faith_unit_cost(city, i.missionary),
+            view.faith_unit_cost(city, UnitKind::Missionary),
             Some(if actor == A { 10500 } else { 15000 })
         );
     }
@@ -194,7 +189,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
 
 #[test]
 fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, _)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_world_era(Era::Classical);
         establish(w, "dar_e_mehr")
@@ -221,7 +216,7 @@ fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
 
 #[test]
 fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, _)) = scenario(&[PlayerKind::Major; 2], |w| {
         let pair = establish(w, "mosque");
         let before = economy::city_yields(r, w.state(), pair.0).faith;
@@ -241,8 +236,12 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let before = w.state().players().get(A).unwrap().faith;
-    w.pillage_building(city, i.temple);
-    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.temple));
+    w.pillage_building(city, BuildingKind::Temple);
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::RepairBuilding(BuildingKind::Temple),
+    );
     let kind = r
         .wonders
         .iter()
@@ -262,7 +261,7 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
 
 #[test]
 fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
         let pair = establish(w, "mosque");
         title(w, pair.0, Title::PatronSaint, 5);
@@ -309,9 +308,9 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
 
 #[test]
 fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_site() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
     for (gold, title_kind, gov) in [
@@ -321,7 +320,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_tech(i.writing);
+            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
             w.player_mut(A).unwrap().set_gold(200000);
             w.player_mut(A).unwrap().set_faith(200000);
             set_gov(w, gov);
@@ -330,7 +329,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         });
         let faith = Command::City(CityOrder::PurchaseDistrictFaith {
             city,
-            kind: i.campus,
+            kind: DistrictKind::Campus,
             plot: plot(3),
         });
         let cash = Command::City(CityOrder::PurchaseGold { city, item });
@@ -355,7 +354,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
                 w.state(),
                 A,
                 District {
-                    kind: i.campus,
+                    kind: DistrictKind::Campus,
                     plot,
                 },
             )
@@ -378,17 +377,20 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
             .copied()
             .find(|&p| p != old && !w.state().board().has_structure(p))
             .unwrap();
-        w.set_improvement(better, i.farm);
+        w.set_improvement(better, c6_core::ImprovementKind::Farm);
         assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [old]);
         let price = if gold { 51000 } else { 25500 };
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.faith_district_cost(city, i.campus, plot(3)),
+            view.faith_district_cost(city, DistrictKind::Campus, plot(3)),
             (!gold).then_some(price)
         );
         assert_eq!(view.gold_purchase_cost(city, item), gold.then_some(price));
-        assert_eq!(view.faith_district_cost(city, i.campus, PlotId::NONE), None);
+        assert_eq!(
+            view.faith_district_cost(city, DistrictKind::Campus, PlotId::NONE),
+            None
+        );
         let cmd = if gold { cash } else { faith };
         sim.execute(A, cmd.clone()).unwrap();
         let p = sim.state().players().get(A).unwrap();
@@ -412,7 +414,6 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
 
 #[test]
 fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
-    let (_, ids) = stock_rules();
     let (mut sim, (near, attacker, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let near = found(w, B, 10);
@@ -421,8 +422,8 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
             id: c6_core::ReligionId::NONE,
             founder: A,
             holy_city: home,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
             worship: None,
             enhancer: None,
         });
@@ -431,12 +432,12 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
             founder: B,
             holy_city: near,
             founder_belief: belief("pilgrimage"),
-            follower_belief: ids.belief_choral_music,
+            follower_belief: BeliefId::ChoralMusic,
             worship: None,
             enhancer: None,
         });
-        let attacker = spawn(w, A, ids.apostle, 7);
-        let defender = spawn(w, B, ids.missionary, 8);
+        let attacker = spawn(w, A, UnitKind::Apostle, 7);
+        let defender = spawn(w, B, UnitKind::Missionary, 8);
 
         title(w, near, Title::CitadelOfGod, 5);
         w.edit_unit(attacker, |u| u.religion = Some(first));
@@ -462,14 +463,13 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
 
 #[test]
 fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
-    let (_, i) = stock_rules();
     let (mut sim, city) =
         scenario_at_speed(&[PlayerKind::Major; 2], c6_rules::GameSpeed::Quick, |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(i.pottery);
+            p.insert_tech(TechKind::Pottery);
             p.set_gold(20_000);
             p.set_faith(0);
             city
@@ -478,7 +478,7 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
         A,
         Command::City(CityOrder::PurchaseGold {
             city,
-            item: c6_sim::state::ProductionItem::Building(i.granary),
+            item: c6_sim::state::ProductionItem::Building(BuildingKind::Granary),
         }),
     )
     .unwrap();
@@ -487,20 +487,20 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
 
 #[test]
 fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
         title(w, city, Title::Contractor, 5);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(i.writing);
-        p.insert_tech(r.district(i.holy_site).prereq_tech.unwrap());
+        p.insert_tech(TechKind::Writing);
+        p.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         p.set_gold(200000);
         city
     });
     let item = District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: plot(3),
     };
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -511,7 +511,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     assert_eq!(economy::credit_production(&mut w, city, 1350), None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let other = District {
-        kind: i.holy_site,
+        kind: DistrictKind::HolySite,
         plot: plot(1),
     };
     sim.execute(

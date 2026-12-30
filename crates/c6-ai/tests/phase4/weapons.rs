@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, maintenance};
 use c6_sim::state::ProductionItem;
@@ -6,7 +7,7 @@ use c6_sim::{DiplomacyOrder, UnitOrder};
 
 #[test]
 fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for device in [Device::Nuclear, Device::Thermonuclear] {
         let project = |weapon| {
             rules
@@ -16,13 +17,13 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
                 .unwrap()
         };
         let unlock = project(WeaponProject::Unlock(device));
-        let build = project(WeaponProject::Produce(device, ids.uranium));
+        let build = project(WeaponProject::Produce(device, ResourceKind::Uranium));
         let (mut sim, (city, inside, outside, engineer)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
             let city = found(w, B, 10);
             w.set_war(A, B, true);
             let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(ids.rocketry);
+            p.insert_tech(c6_core::TechKind::Rocketry);
             p.insert_tech(unlock.prereq_tech.unwrap());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
@@ -35,21 +36,22 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             economy::complete_item(w, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
-            w.player_mut(A).unwrap().strategic_stock_mut()[ids.uranium.index()] = device.cost();
+            w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Uranium.index()] =
+                device.cost();
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
             economy::complete_item(w, home, item);
             let p = w.state().players().get(A).unwrap();
-            assert_eq!(p.strategic_amount(ids.uranium), 0);
+            assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
             assert_eq!(p.ages.era_score, 2);
             w.edit_city(city, |c| {
                 c.population = 10;
                 c.worked_plots = vec![plot(9), plot(11)];
             });
-            let engineer = spawn(w, A, ids.military_engineer, 4);
-            spawn(w, A, ids.scout, 8);
-            let inside = spawn(w, B, ids.warrior, 10 + device.radius());
-            let outside = spawn(w, B, ids.warrior, 11 + device.radius());
+            let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 4);
+            spawn(w, A, UnitKind::Scout, 8);
+            let inside = spawn(w, B, UnitKind::Warrior, 10 + device.radius());
+            let outside = spawn(w, B, UnitKind::Warrior, 11 + device.radius());
             (city, inside, outside, engineer)
         });
         let order = Command::Launch(Strike {
@@ -64,7 +66,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             A,
             Command::Unit(UnitOrder::ImproveTile {
                 builder: engineer,
-                improvement: ids.missile_silo,
+                improvement: ImprovementKind::MissileSilo,
             }),
         )
         .unwrap();
@@ -93,7 +95,6 @@ mod delivery;
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -111,7 +112,7 @@ fn arm(w: &mut WorldMut<'_>) {
 fn silo(w: &mut WorldMut<'_>) -> Strike {
     found(w, A, 3);
     arm(w);
-    w.set_improvement(plot(4), stock_rules().1.missile_silo);
+    w.set_improvement(plot(4), ImprovementKind::MissileSilo);
     Strike {
         device: Device::Nuclear,
         launcher: Launcher::Silo(plot(4)),
@@ -151,7 +152,7 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.can_declare_war_with_cause(B, WarCause::Formal));
     assert!(!v.can_declare_war_with_cause(B, WarCause::Surprise));
-    assert!(c6_sim::combat::weapons::forecast(sim.world(), sim.stock_ids(), A, strike).is_err());
+    assert!(c6_sim::combat::weapons::forecast(sim.world(), A, strike).is_err());
     assert!(sim.execute(A, Command::Launch(strike)).is_err());
     sim.execute(
         A,

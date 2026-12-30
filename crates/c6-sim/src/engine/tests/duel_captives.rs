@@ -7,6 +7,7 @@ use crate::state::{
 };
 use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
 use c6_core::PlotId;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::{Leader, Terrain};
 
 const ROME: PlayerId = PlayerId::new(0);
@@ -25,7 +26,7 @@ fn restore(s: &GameState) -> Simulator {
 }
 
 fn field() -> GameState {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -50,13 +51,13 @@ fn field() -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
         w.player_mut(owner).unwrap().set_leader(leader);
     }
     let plot = PlotId::new(13);
-    let settler = spawn_unit(&mut w, ROME, i.settler, plot, None);
-    lifecycle::apply_found_city(i, &mut w, ROME, settler, plot, String::new());
+    let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
+    lifecycle::apply_found_city(&mut w, ROME, settler, plot, String::new());
     s
 }
 
@@ -68,7 +69,7 @@ fn refresh(w: &mut WorldMut<'_>) -> SimRuntime {
 
 #[test]
 fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -77,7 +78,7 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
     let founder = |s: &GameState, owner| {
         s.units()
             .iter()
-            .find(|(_, u)| u.owner == owner && u.kind == i.settler)
+            .find(|(_, u)| u.owner == owner && u.kind == UnitKind::Settler)
             .unwrap()
             .0
     };
@@ -85,7 +86,7 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let site = lifecycle::can_found_city(r, w.state(), ROME, a).unwrap();
-    lifecycle::apply_found_city(i, &mut w, ROME, a, site, String::new());
+    lifecycle::apply_found_city(&mut w, ROME, a, site, String::new());
     w.set_active_player(QIN);
     refresh(&mut w);
     assert!(s.players().get(ROME).unwrap().alive);
@@ -112,15 +113,15 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
 
 #[test]
 fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edge() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for victim in [QIN, MINOR] {
         let mut s = field();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_war(ROME, victim, true);
-        let mover = spawn_unit(&mut w, ROME, i.warrior, FROM, None);
-        let founder = spawn_unit(&mut w, victim, i.settler, TO, None);
-        let guard = spawn_unit(&mut w, victim, i.warrior, NEXT, None);
+        let mover = spawn_unit(&mut w, ROME, UnitKind::Warrior, FROM, None);
+        let founder = spawn_unit(&mut w, victim, UnitKind::Settler, TO, None);
+        let guard = spawn_unit(&mut w, victim, UnitKind::Warrior, NEXT, None);
         let rt = refresh(&mut w);
         let mut sim = restore(w.state());
         let mut replay = restore(w.state());
@@ -179,18 +180,18 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
 
 #[test]
 fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_embarkation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for rescue in [ROME, MINOR] {
         let mut s = field();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let old = spawn_unit(&mut w, QIN, i.settler, TO, None);
-        spawn_unit(&mut w, QIN, i.settler, PlotId::new(82), None);
+        let old = spawn_unit(&mut w, QIN, UnitKind::Settler, TO, None);
+        spawn_unit(&mut w, QIN, UnitKind::Settler, PlotId::new(82), None);
         w.player_mut(QIN)
             .unwrap()
             .insert_tech(r.embark_tech.unwrap());
-        let raider = spawn_unit(&mut w, BARB, i.warrior, NEXT, None);
-        let unit = spawn_unit(&mut w, rescue, i.warrior, FROM, None);
+        let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
+        let unit = spawn_unit(&mut w, rescue, UnitKind::Warrior, FROM, None);
         let rt = refresh(&mut w);
         let plan = movement::prepare_step(
             crate::World::from_parts(r, w.state(), &rt),
@@ -242,7 +243,10 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let id = *s.players().get(rescue).unwrap().units.last().unwrap();
         assert_eq!(s.captured_from(id), Some(BARB));
         let new = s.units().get(id).unwrap();
-        assert_eq!((new.kind, new.plot, new.owner), (i.settler, TO, rescue));
+        assert_eq!(
+            (new.kind, new.plot, new.owner),
+            (UnitKind::Settler, TO, rescue)
+        );
         assert!(new.acted_this_turn && new.movement.is_zero() && new.escort.is_none());
         assert!(s.players().get(QIN).unwrap().alive && s.pending_capture().is_none());
         assert!(s.barbarian_captures().is_empty());
@@ -250,7 +254,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
             s.intelligence()
                 .pending
                 .iter()
-                .any(|x| x.kind == Gossip::Settler(i.settler) && x.subject == rescue),
+                .any(|x| x.kind == Gossip::Settler(UnitKind::Settler) && x.subject == rescue),
             rescue == ROME
         );
         let mut sim = restore(s);
@@ -282,7 +286,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
 
 #[test]
 fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -296,8 +300,8 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
         .unwrap()
         .kind;
     let unit = spawn_unit(&mut w, ROME, ship, FROM, None);
-    let old = spawn_unit(&mut w, BARB, i.builder, TO, None);
-    w.player_mut(QIN).unwrap().insert_tech(i.sailing);
+    let old = spawn_unit(&mut w, BARB, UnitKind::Builder, TO, None);
+    w.player_mut(QIN).unwrap().insert_tech(TechKind::Sailing);
     w.record_capture(old, QIN);
     w.edit_unit(old, |u| u.embarked = true);
     let rt = refresh(&mut w);
@@ -313,13 +317,13 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
 
 #[test]
 fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let original = spawn_unit(&mut w, MINOR, i.settler, TO, None);
-    let raider = spawn_unit(&mut w, BARB, i.warrior, NEXT, None);
-    let guard = spawn_unit(&mut w, ROME, i.warrior, FROM, None);
+    let original = spawn_unit(&mut w, MINOR, UnitKind::Settler, TO, None);
+    let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, FROM, None);
     let rt = refresh(&mut w);
     let plan = movement::prepare_step(
         crate::World::from_parts(r, w.state(), &rt),
@@ -370,19 +374,19 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
 #[test]
 fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
     use movement::ownership::{self, Source};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for capture in [false, true] {
         let mut s = field();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let guard = spawn_unit(&mut w, QIN, i.warrior, TO, None);
-        let builder = spawn_unit(&mut w, QIN, i.builder, TO, None);
+        let guard = spawn_unit(&mut w, QIN, UnitKind::Warrior, TO, None);
+        let builder = spawn_unit(&mut w, QIN, UnitKind::Builder, TO, None);
         w.link_escort(guard, builder);
         w.edit_unit(guard, |u| u.movement = MovementPoints::ONE);
         w.record_capture(builder, MINOR);
-        w.player_mut(MINOR).unwrap().insert_tech(i.sailing);
+        w.player_mut(MINOR).unwrap().insert_tech(TechKind::Sailing);
         let new = if capture {
-            let captor = spawn_unit(&mut w, ROME, i.warrior, TO, None);
+            let captor = spawn_unit(&mut w, ROME, UnitKind::Warrior, TO, None);
             movement::capture::replace(&mut w, captor, builder)
         } else {
             ownership::change(&mut w, builder, ROME, Source::GreatPerson)

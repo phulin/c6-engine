@@ -23,7 +23,7 @@ use crate::state::{GameState, PlayerKind};
 use crate::world::MatchConfig;
 use c6_core::PlayerId;
 use c6_rules::GameSpeed;
-use c6_rules::{CompiledRules, StockIds, stock_rules};
+use c6_rules::{CompiledRules, stock_rules};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +77,6 @@ impl OpeningPolicy {
 /// `GameState`, and non-serializable derived `SimRuntime`.
 pub struct Simulator {
     rules: Arc<CompiledRules>,
-    stock_ids: StockIds,
     state: GameState,
     runtime: SimRuntime,
     pub(crate) verify_runtime: bool,
@@ -171,11 +170,9 @@ impl Simulator {
         options: crate::MapOptions,
         speed: GameSpeed,
     ) -> Result<Self, crate::CityStateSelectionError> {
-        let (rules, stock_ids) = stock_rules();
-        let state = crate::world::generate_at_speed(
-            rules, stock_ids, cfg, leaders, minors, options, speed,
-        )?;
-        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
+        let rules = stock_rules();
+        let state = crate::world::generate_at_speed(rules, cfg, leaders, minors, options, speed)?;
+        let mut sim = Self::from_parts(Arc::clone(rules), state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -225,9 +222,9 @@ impl Simulator {
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
     ) -> Result<Self, TeamMatchError> {
-        let (rules, stock_ids) = stock_rules();
-        let mut state = crate::world::generate_seats(rules, stock_ids, cfg, setup)
-            .map_err(TeamMatchError::CityStates)?;
+        let rules = stock_rules();
+        let mut state =
+            crate::world::generate_seats(rules, cfg, setup).map_err(TeamMatchError::CityStates)?;
         if let Some(teams) = setup.teams {
             state
                 .world_mut(&mut crate::SimRuntime::setup())
@@ -237,7 +234,7 @@ impl Simulator {
         state
             .world_mut(&mut crate::SimRuntime::setup())
             .set_victory_options(setup.victories);
-        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
+        let mut sim = Self::from_parts(Arc::clone(rules), state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -246,15 +243,14 @@ impl Simulator {
     /// pre-activation opening can set the synchronized random stream.
     #[cfg(feature = "native-replay")]
     pub fn from_recorded_map(
-        catalog: (Arc<CompiledRules>, StockIds),
+        rules: Arc<CompiledRules>,
         mut state: GameState,
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
         starts: &[c6_core::PlotId],
         opening_rng: c6_core::StockRng,
     ) -> Result<Self, TeamMatchError> {
-        let (rules, ids) = catalog;
-        crate::world::populate_recording(&rules, ids, &mut state, cfg, setup, starts)
+        crate::world::populate_recording(&rules, &mut state, cfg, setup, starts)
             .map_err(TeamMatchError::CityStates)?;
         let mut context = crate::SimRuntime::setup();
         let mut world = state.world_with_rules(&rules, &mut context);
@@ -268,7 +264,7 @@ impl Simulator {
             progression::religion::select_pantheon_founder(&mut world);
         }
         *world.gameplay_rng() = opening_rng;
-        let mut sim = Self::from_parts(rules, ids, state);
+        let mut sim = Self::from_parts(rules, state);
         sim.external_ai = true;
         sim.initialize_match();
         Ok(sim)
@@ -346,11 +342,7 @@ impl Simulator {
         Ok(())
     }
 
-    pub fn from_parts(
-        rules: Arc<CompiledRules>,
-        stock_ids: StockIds,
-        mut state: GameState,
-    ) -> Self {
+    pub fn from_parts(rules: Arc<CompiledRules>, mut state: GameState) -> Self {
         let mut context = SimRuntime::setup();
         let mut w = state.world_with_rules(&rules, &mut context);
         if w.state().pantheon_founder().is_none() {
@@ -361,7 +353,6 @@ impl Simulator {
         let runtime = SimRuntime::live(&state, &rules);
         Self {
             rules,
-            stock_ids,
             state,
             runtime,
             verify_runtime: false,
@@ -382,12 +373,12 @@ impl Simulator {
     }
 
     pub fn from_snapshot(mut state: GameState) -> Self {
-        let (rules, stock_ids) = stock_rules();
+        let rules = stock_rules();
         let mut context = SimRuntime::setup();
         let mut w = state.world_with_rules(rules, &mut context);
         w.extend_catalog();
         crate::world::barbarians::refresh_conversion(&mut w);
-        Self::from_parts(Arc::clone(rules), stock_ids, state)
+        Self::from_parts(Arc::clone(rules), state)
     }
 
     pub fn with_runtime_verification(mut self, enabled: bool) -> Self {
@@ -398,11 +389,6 @@ impl Simulator {
     #[inline]
     pub fn rules(&self) -> &CompiledRules {
         &self.rules
-    }
-
-    #[inline]
-    pub fn stock_ids(&self) -> StockIds {
-        self.stock_ids
     }
 
     #[inline]

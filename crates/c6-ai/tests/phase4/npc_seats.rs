@@ -1,6 +1,7 @@
 use super::*;
 use c6_ai::{NpcDriver, npc::MinorSeat};
 use c6_core::Rng;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::CityStateCategory;
 
 const D: PlayerId = PlayerId::new(3);
@@ -27,15 +28,14 @@ fn for_seat(sim: &Simulator, actor: PlayerId, elapsed: u32) -> Simulator {
 #[test]
 fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
     use PlayerKind::*;
-    let i = stock_rules().1;
     let (mut sim, ()) = scenario(&[Major, Major, CityState, CityState], |w| {
         found(w, A, 1);
         found(w, B, 22);
         for (actor, x, treasury) in [(C, 7, 900), (D, 16, 600)] {
             let city = found(w, actor, x);
             w.edit_city(city, |c| c.queue.clear());
-            spawn(w, actor, i.builder, x);
-            spawn(w, A, i.warrior, x + 1);
+            spawn(w, actor, UnitKind::Builder, x);
+            spawn(w, A, UnitKind::Warrior, x + 1);
             let mut p = w.player_mut(actor).unwrap();
             p.set_city_state(
                 c6_rules::CityState::ALL
@@ -43,10 +43,10 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
                     .filter(|s| s.category() == CityStateCategory::Scientific)
                     .nth(usize::from(actor == D)),
             );
-            p.insert_tech(i.pottery);
-            p.set_current_tech(Some(i.writing));
-            p.tech_progress_mut()[i.writing.index()] = 4900;
-            p.set_current_civic(Some(i.c_foreign_trade));
+            p.insert_tech(TechKind::Pottery);
+            p.set_current_tech(Some(TechKind::Writing));
+            p.tech_progress_mut()[TechKind::Writing.index()] = 4900;
+            p.set_current_civic(Some(c6_core::CivicKind::ForeignTrade));
             p.set_gold(treasury);
         }
         w.set_active_player(C);
@@ -103,7 +103,7 @@ fn completed_turn_does_not_carry_over_spent_units() {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
-        spawn(w, C, stock_rules().1.warrior, 11)
+        spawn(w, C, UnitKind::Warrior, 11)
     });
     let mut ai = NpcDriver::new();
     let cmd = choose(&mut ai, &sim, C);

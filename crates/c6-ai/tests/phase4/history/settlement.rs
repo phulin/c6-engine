@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{Direction, DistrictKind, NaturalWonderKind, Yields};
+use c6_core::{ImprovementKind, ResourceKind, WonderKind};
 use c6_rules::{Feature, Leader};
 use c6_sim::UnitOrder;
 use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
@@ -10,7 +11,6 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 
 fn district(key: &str) -> DistrictKind {
     stock_rules()
-        .0
         .districts
         .iter()
         .find(|d| d.key == key)
@@ -105,14 +105,14 @@ fn growth_milestones_ignore_minors_and_survive_regrowth_and_restore() {
 
 #[test]
 fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (kind, threshold) in [
-        (ids.campus, 3),
-        (ids.holy_site, 3),
-        (ids.theater_square, 3),
-        (ids.commercial_hub, 4),
-        (ids.harbor, 4),
-        (ids.industrial_zone, 4),
+        (DistrictKind::Campus, 3),
+        (DistrictKind::HolySite, 3),
+        (DistrictKind::TheaterSquare, 3),
+        (DistrictKind::CommercialHub, 4),
+        (DistrictKind::Harbor, 4),
+        (DistrictKind::IndustrialZone, 4),
     ] {
         for high in [false, true] {
             scenario(&[PlayerKind::Major; 2], |w| {
@@ -129,7 +129,7 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                 for p in [x, y, z] {
                     w.claim_plot_for_city(city, p);
                 }
-                if kind == ids.campus || kind == ids.holy_site {
+                if kind == DistrictKind::Campus || kind == DistrictKind::HolySite {
                     for p in [x, y] {
                         w.set_terrain(p, Terrain::Mountain, false);
                     }
@@ -145,24 +145,24 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                         .unwrap()
                         .active_policies_mut()
                         .push(policy.kind);
-                } else if kind == ids.theater_square {
-                    w.complete_wonder(ids.pyramids, city, x);
+                } else if kind == DistrictKind::TheaterSquare {
+                    w.complete_wonder(WonderKind::Pyramids, city, x);
                     if high {
                         complete(
                             w,
                             city,
                             District {
-                                kind: ids.encampment,
+                                kind: DistrictKind::Encampment,
                                 plot: y,
                             },
                         );
                     }
-                } else if kind == ids.harbor {
+                } else if kind == DistrictKind::Harbor {
                     for p in [x, y].into_iter().take(if high { 2 } else { 1 }) {
                         w.set_terrain(p, Terrain::Ocean, false);
-                        w.set_resource(p, ids.fish);
+                        w.set_resource(p, ResourceKind::Fish);
                     }
-                } else if kind == ids.commercial_hub {
+                } else if kind == DistrictKind::CommercialHub {
                     if high {
                         w.set_river(n, Direction::East);
                     }
@@ -170,7 +170,11 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                         w,
                         city,
                         District {
-                            kind: if high { ids.encampment } else { ids.harbor },
+                            kind: if high {
+                                DistrictKind::Encampment
+                            } else {
+                                DistrictKind::Harbor
+                            },
                             plot: x,
                         },
                     );
@@ -189,12 +193,12 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                         w,
                         city,
                         District {
-                            kind: ids.aqueduct,
+                            kind: DistrictKind::Aqueduct,
                             plot: x,
                         },
                     );
                     if high {
-                        w.set_improvement(y, ids.quarry);
+                        w.set_improvement(y, ImprovementKind::Quarry);
                     }
                 }
                 let before = score(w.state(), A);
@@ -219,7 +223,7 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
 
 #[test]
 fn replacements_earn_unique_once_and_stack_only_the_dedication() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let kind = district("seowon");
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 3);
@@ -275,12 +279,12 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
             .history()
             .contains(&(A, MomentKey::HighAdjacency(kind)))
     );
-    assert_ne!(kind, ids.campus);
+    assert_ne!(kind, DistrictKind::Campus);
 }
 
 #[test]
 fn full_district_accepts_replacement_and_world_first_awards_are_personal_afterward() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let academy = r
         .buildings
         .iter()
@@ -323,7 +327,6 @@ fn full_district_accepts_replacement_and_world_first_awards_are_personal_afterwa
 
 #[test]
 fn wonders_use_world_era_instead_of_the_owners_research() {
-    let (_, ids) = stock_rules();
     for (era, score_for_wonder) in [(Ancient, 4), (Classical, 3)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -332,7 +335,7 @@ fn wonders_use_world_era_instead_of_the_owners_research() {
                 w,
                 city,
                 Wonder {
-                    kind: ids.pyramids,
+                    kind: WonderKind::Pyramids,
                     plot: plot(4),
                 },
             );
@@ -343,7 +346,7 @@ fn wonders_use_world_era_instead_of_the_owners_research() {
 
 #[test]
 fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let target = plot(4);
@@ -360,20 +363,23 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
         for p in [x, y, z] {
             w.claim_plot_for_city(city, p);
         }
-        w.set_improvement(x, ids.mine);
-        w.set_improvement(y, ids.lumber_mill);
-        w.set_resource(x, ids.iron);
+        w.set_improvement(x, ImprovementKind::Mine);
+        w.set_improvement(y, ImprovementKind::LumberMill);
+        w.set_resource(x, ResourceKind::Iron);
         let production = |w: &WorldMut<'_>| {
-            economy::district_adjacency_yields(r, w.state(), ids.industrial_zone, target).production
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::IndustrialZone, target)
+                .production
         };
         assert_eq!(production(w), 0);
-        w.player_mut(A).unwrap().insert_tech(ids.bronze_working);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::BronzeWorking);
         assert_eq!(production(w), 100);
-        w.set_improvement(z, ids.mine);
+        w.set_improvement(z, ImprovementKind::Mine);
         assert_eq!(production(w), 200);
         w.set_improvement_pillaged(x, true);
         assert_eq!(production(w), 100);
-        w.set_resource(z, ids.wheat);
+        w.set_resource(z, ResourceKind::Wheat);
         assert_eq!(
             economy::district_adjacency_yields(r, w.state(), district("hansa"), target).production,
             200
@@ -383,7 +389,7 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
 
 #[test]
 fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (leader, n) in [(None, 1), (Some(Leader::Pedro), 3), (Some(Leader::Hojo), 2)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -403,12 +409,13 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
                 w,
                 city,
                 District {
-                    kind: ids.campus,
+                    kind: DistrictKind::Campus,
                     plot: target,
                 },
             );
             assert_eq!(
-                economy::district_adjacency_yields(r, w.state(), ids.campus, target).science,
+                economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, target)
+                    .science,
                 n * 100
             );
             assert_eq!(score(w.state(), A), if n >= 3 { 3 } else { 0 });
@@ -418,7 +425,7 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
 
 #[test]
 fn disaster_fertility_and_first_renewable_energy_stack_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let solar = r
         .improvements
         .iter()
@@ -435,7 +442,7 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
         }
         [2, 4].map(|x| {
             w.add_fertility(plot(x), Yields::whole(1, 0, 0, 0, 0, 0));
-            spawn(w, A, ids.builder, x)
+            spawn(w, A, c6_core::UnitKind::Builder, x)
         })
     });
     let before = score(sim.state(), A);

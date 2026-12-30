@@ -1,5 +1,8 @@
 //! GOTM 222. Controlled inputs between observed city and empire samples.
 use super::*;
+use c6_core::{
+    BuildingKind, DistrictKind, ImprovementKind, PolicyKind, ResourceKind, TechKind, UnitKind,
+};
 mod artemis;
 mod barbarian_eras;
 mod builders;
@@ -40,7 +43,7 @@ fn check_opening(cards: Option<&Value>) {
     .unwrap();
     assert_eq!(pair["seat"]["leader"], "LEADER_SHAKA");
     assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
     let mut log = crate::SimRuntime::setup();
@@ -67,11 +70,11 @@ fn check_opening(cards: Option<&Value>) {
     let records = [0, 1, 2].map(|n| report(&pair, &pair["cities"][n]));
     let mut cities = Vec::new();
     let mut gold = pair["graphs"]["TOTALGOLD"][0][1].as_f64().unwrap();
-    let monument = ProductionItem::Building(i.monument);
-    let scout = ProductionItem::Unit(i.scout);
-    let settler = ProductionItem::Unit(i.settler);
+    let monument = ProductionItem::Building(BuildingKind::Monument);
+    let scout = ProductionItem::Unit(UnitKind::Scout);
+    let settler = ProductionItem::Unit(UnitKind::Settler);
     let campus = ProductionItem::District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: PlotId::new(1651),
     };
     let etemenanki = r
@@ -98,22 +101,22 @@ fn check_opening(cards: Option<&Value>) {
             .state()
             .units()
             .iter()
-            .find(|(_, u)| u.plot == site && u.kind == i.builder)
+            .find(|(_, u)| u.plot == site && u.kind == UnitKind::Builder)
             .map(|(id, _)| id);
-        let builder =
-            present.unwrap_or_else(|| crate::world::spawn_unit(w, actor, i.builder, site, None));
+        let builder = present
+            .unwrap_or_else(|| crate::world::spawn_unit(w, actor, UnitKind::Builder, site, None));
         assert_eq!(
             economy::can_build_improvement(r, w.state(), actor, builder, kind),
             Ok(site)
         );
-        economy::apply_build_improvement(i, w, builder, site, kind);
+        economy::apply_build_improvement(w, builder, site, kind);
     };
     let policy = |name| r.policies.iter().find(|p| p.key == name).unwrap().kind;
     let hub = ProductionItem::District {
-        kind: i.commercial_hub,
+        kind: DistrictKind::CommercialHub,
         plot: PlotId::new(1653),
     };
-    let library = ProductionItem::Building(i.library);
+    let library = ProductionItem::Building(BuildingKind::Library);
     let mut city_matches = 0;
     let mut rate_matches = 0;
     let mut differences = Vec::new();
@@ -200,7 +203,7 @@ fn check_opening(cards: Option<&Value>) {
             city_matches += usize::from(matched);
         }
         let income =
-            economy::treasury::income_with_production(r, i, w.state(), actor, |_, _, _, _| {});
+            economy::treasury::income_with_production(r, w.state(), actor, |_, _, _, _| {});
         for (key, rate) in [
             ("CULTURE", income.culture),
             ("SCIENCEPERTURN", income.science),
@@ -251,7 +254,7 @@ fn check_opening(cards: Option<&Value>) {
             campus::library(&records[2], &mut w, cities[2]);
             break;
         }
-        gp::settle_great_people(i, &mut w, actor);
+        gp::settle_great_people(&mut w, actor);
         let points = |class: c6_rules::GreatPersonClass| {
             let p = w.state().players().get(actor).unwrap();
             let k = class as usize;
@@ -302,21 +305,17 @@ fn check_opening(cards: Option<&Value>) {
             let mut trial = branch.world_mut(&mut context);
             trial.move_unit(unit, PlotId::new(1651));
             let rt = SimRuntime::rebuild(trial.state());
-            let action = gp::actions::prepare(
-                i,
-                crate::World::from_parts(r, trial.state(), &rt),
-                actor,
-                unit,
-            )
-            .unwrap();
-            action.apply(i, &mut trial, actor, &mut Vec::new());
+            let action =
+                gp::actions::prepare(crate::World::from_parts(r, trial.state(), &rt), actor, unit)
+                    .unwrap();
+            action.apply(&mut trial, actor, &mut Vec::new());
             let p = trial.state().players().get(actor).unwrap();
             // Activating immediately would exceed T67's one non-moment point.
             assert_eq!(
                 p.ages.quest_scores.points(EraQuest::Eureka),
                 after.quests.points(EraQuest::Eureka) + 2
             );
-            assert!(p.tech_boosts.contains(i.mathematics.index()));
+            assert!(p.tech_boosts.contains(TechKind::Mathematics.index()));
             assert_eq!(
                 r.techs
                     .iter()
@@ -361,9 +360,9 @@ fn check_opening(cards: Option<&Value>) {
             }
             if (turn == 83 && id == cities[0]) || (turn == 85 && id == cities[1]) {
                 let tech = if turn == 83 {
-                    i.construction
+                    TechKind::Construction
                 } else {
-                    i.engineering
+                    TechKind::Engineering
                 };
                 assert!(
                     w.state()
@@ -389,14 +388,14 @@ fn check_opening(cards: Option<&Value>) {
                 if let Some(item) = completed {
                     let p = w.state().players().get(actor).unwrap();
                     let unit = p.training_reports.last().unwrap().2;
-                    if item == ProductionItem::Unit(i.builder) {
+                    if item == ProductionItem::Unit(UnitKind::Builder) {
                         w.move_unit(unit, PlotId::new(1508));
                     } else {
                         assert_eq!(item, scout);
                         let trained = p
                             .training_reports
                             .iter()
-                            .filter(|(_, k, _)| *k == i.scout)
+                            .filter(|(_, k, _)| *k == UnitKind::Scout)
                             .count();
                         assert!(
                             trained
@@ -418,14 +417,14 @@ fn check_opening(cards: Option<&Value>) {
                         52 => Some(settler),
                         71 => Some(hub),
                         77 => Some(library),
-                        83 => Some(ProductionItem::Building(i.water_mill)),
+                        83 => Some(ProductionItem::Building(BuildingKind::WaterMill)),
                         _ => None,
                     }
                 } else if id == cities[1] {
                     match turn {
                         46 => Some(monument),
-                        58 => Some(ProductionItem::Building(i.granary)),
-                        85 => Some(ProductionItem::Building(i.ancient_walls)),
+                        58 => Some(ProductionItem::Building(BuildingKind::Granary)),
+                        85 => Some(ProductionItem::Building(BuildingKind::AncientWalls)),
                         _ => None,
                     }
                 } else {
@@ -433,7 +432,7 @@ fn check_opening(cards: Option<&Value>) {
                         67 => Some(monument),
                         72 => Some(scout),
                         82 => Some(ProductionItem::District {
-                            kind: i.campus,
+                            kind: DistrictKind::Campus,
                             plot: PlotId::new(1648),
                         }),
                         _ => None,
@@ -458,7 +457,7 @@ fn check_opening(cards: Option<&Value>) {
                         order(&mut w, id, if first { scout } else { settler });
                     } else {
                         assert_eq!((turn, item), (25, settler));
-                        order(&mut w, id, ProductionItem::Unit(i.builder));
+                        order(&mut w, id, ProductionItem::Unit(UnitKind::Builder));
                     }
                 }
             }
@@ -470,7 +469,7 @@ fn check_opening(cards: Option<&Value>) {
                 assert_eq!(entry["founded"], turn);
                 let site = PlotId::new(num(&entry["plot"]));
                 let unit = if turn == 1 {
-                    crate::world::spawn_unit(&mut w, actor, i.settler, site, None)
+                    crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, site, None)
                 } else {
                     let &(_, kind, unit) = w
                         .state()
@@ -480,12 +479,12 @@ fn check_opening(cards: Option<&Value>) {
                         .training_reports
                         .last()
                         .unwrap();
-                    assert_eq!(kind, i.settler);
+                    assert_eq!(kind, UnitKind::Settler);
                     w.move_unit(unit, site);
                     unit
                 };
                 let id =
-                    crate::lifecycle::apply_found_city(i, &mut w, actor, unit, site, String::new());
+                    crate::lifecycle::apply_found_city(&mut w, actor, unit, site, String::new());
                 cities.push(id);
                 if turn == 1 {
                     // Supply one citizen lock to distinguish tied opening plots.
@@ -516,7 +515,7 @@ fn check_opening(cards: Option<&Value>) {
                 .player_mut(actor)
                 .unwrap()
                 .active_policies_mut()
-                .push(i.god_king),
+                .push(PolicyKind::GodKing),
             26 => {
                 assert_eq!(pair["graphs"]["TOTALPANTHEONSFOUNDED"][0][0], turn);
                 let belief = r
@@ -541,17 +540,17 @@ fn check_opening(cards: Option<&Value>) {
             }
             32 => {
                 assert_eq!(pair["end"]["plots"][1508]["oc"], records[1]["id"]);
-                improve(&mut w, cities[1], 1508, i.farm);
+                improve(&mut w, cities[1], 1508, ImprovementKind::Farm);
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1508), 1);
             }
-            35 => improve(&mut w, cities[1], 1435, i.camp),
+            35 => improve(&mut w, cities[1], 1435, ImprovementKind::Camp),
             37 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][0][0], turn);
                 let mut p = w.player_mut(actor).unwrap();
                 if cards.is_none() {
                     p.active_policies_mut().clear();
                 }
-                p.free_luxuries_mut().push((i.silk, 1));
+                p.free_luxuries_mut().push((ResourceKind::Silk, 1));
                 p.set_governor_titles(1);
                 w.appoint_governor(actor, Pingala);
                 w.assign_governor(actor, Pingala, cities[0]);
@@ -560,7 +559,7 @@ fn check_opening(cards: Option<&Value>) {
             38 => {
                 let mut p = w.player_mut(actor).unwrap();
                 if cards.is_none() {
-                    p.active_policies_mut().push(i.urban_planning);
+                    p.active_policies_mut().push(PolicyKind::UrbanPlanning);
                 }
                 assert_eq!(
                     w.state()
@@ -579,19 +578,19 @@ fn check_opening(cards: Option<&Value>) {
                 w.player_mut(actor)
                     .unwrap()
                     .free_luxuries_mut()
-                    .push((i.wine, 1));
-                improve(&mut w, cities[0], 1724, i.quarry);
+                    .push((ResourceKind::Wine, 1));
+                improve(&mut w, cities[0], 1724, ImprovementKind::Quarry);
             }
-            41 => improve(&mut w, cities[0], 1652, i.plantation),
+            41 => improve(&mut w, cities[0], 1652, ImprovementKind::Plantation),
             43 => {
-                improve(&mut w, cities[0], 1506, i.plantation);
+                improve(&mut w, cities[0], 1506, ImprovementKind::Plantation);
                 economy::citizens::lock(&mut w, cities[0], PlotId::new(1724), 1);
             }
             45 => {
                 order(&mut w, cities[0], settler);
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
                 w.player_mut(actor).unwrap().free_luxuries_mut().pop();
-                improve(&mut w, cities[0], 1502, i.pasture);
+                improve(&mut w, cities[0], 1502, ImprovementKind::Pasture);
                 economy::reconcile_luxury_amenities(&mut w);
                 for n in [1431, 1358, 1650] {
                     crate::climate::coast::claim(&mut w, cities[0], PlotId::new(n));
@@ -602,7 +601,11 @@ fn check_opening(cards: Option<&Value>) {
                 }
             }
             46 => {
-                order(&mut w, cities[1], ProductionItem::Building(i.granary));
+                order(
+                    &mut w,
+                    cities[1],
+                    ProductionItem::Building(BuildingKind::Granary),
+                );
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 assert_eq!(pair["graphs"]["GOVERNORTITLES"][1][0], turn);
                 w.player_mut(actor).unwrap().set_governor_titles(1);
@@ -613,7 +616,7 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(&mut w, cities[0], PlotId::new(site), 1);
                 crate::climate::coast::claim(&mut w, cities[1], PlotId::new(1437));
                 if cards.is_some() {
-                    improve(&mut w, cities[1], 1437, i.pasture);
+                    improve(&mut w, cities[1], 1437, ImprovementKind::Pasture);
                 }
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1437), 1);
             }
@@ -633,7 +636,7 @@ fn check_opening(cards: Option<&Value>) {
                 w.player_mut(actor)
                     .unwrap()
                     .free_luxuries_mut()
-                    .push((i.wine, 1));
+                    .push((ResourceKind::Wine, 1));
                 economy::reconcile_luxury_amenities(&mut w);
             }
             50 => {
@@ -642,11 +645,11 @@ fn check_opening(cards: Option<&Value>) {
                     turn
                 );
                 let mut p = w.player_mut(actor).unwrap();
-                p.change_government(i.classical_republic, turn, None);
-                p.active_policies_mut().push(i.urban_planning);
+                p.change_government(c6_core::GovernmentKind::ClassicalRepublic, turn, None);
+                p.active_policies_mut().push(PolicyKind::UrbanPlanning);
                 if cards.is_none() {
-                    p.active_policies_mut().push(i.colonization);
-                    improve(&mut w, cities[1], 1437, i.pasture);
+                    p.active_policies_mut().push(PolicyKind::Colonization);
+                    improve(&mut w, cities[1], 1437, ImprovementKind::Pasture);
                 }
                 for n in [1504, if cards.is_some() { 1503 } else { 1650 }] {
                     economy::citizens::lock(&mut w, cities[0], PlotId::new(n), 0);
@@ -667,7 +670,7 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(&mut w, cities[0], PlotId::new(1505), 1);
             }
             56 => {
-                improve(&mut w, cities[1], 1438, i.plantation);
+                improve(&mut w, cities[1], 1438, ImprovementKind::Plantation);
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1508), 0);
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1438), 1);
                 economy::citizens::lock(&mut w, cities[0], PlotId::new(1577), 1);
@@ -707,9 +710,8 @@ fn check_opening(cards: Option<&Value>) {
                 );
                 let rival = PlayerId::new(4);
                 w.set_active_player(rival);
-                w.player_mut(rival).unwrap().insert_tech(i.writing);
+                w.player_mut(rival).unwrap().insert_tech(TechKind::Writing);
                 let id = crate::lifecycle::apply_found_city(
-                    i,
                     &mut w,
                     rival,
                     UnitId::NONE,
@@ -733,7 +735,8 @@ fn check_opening(cards: Option<&Value>) {
             }
             65 => {
                 let mut p = w.player_mut(actor).unwrap();
-                p.active_policies_mut().retain(|&k| k != i.colonization);
+                p.active_policies_mut()
+                    .retain(|&k| k != PolicyKind::Colonization);
                 p.active_policies_mut().push(policy("corvee"));
                 p.set_governor_titles(1);
                 w.promote_governor(actor, c6_rules::GovernorPromotion::Researcher);
@@ -763,11 +766,10 @@ fn check_opening(cards: Option<&Value>) {
                 let rival = PlayerId::new(2);
                 w.set_active_player(rival);
                 let mut p = w.player_mut(rival).unwrap();
-                p.insert_tech(i.irrigation);
-                p.insert_tech(i.mining);
+                p.insert_tech(TechKind::Irrigation);
+                p.insert_tech(TechKind::Mining);
                 let site = PlotId::new(902);
                 let id = crate::lifecycle::apply_found_city(
-                    i,
                     &mut w,
                     rival,
                     UnitId::NONE,
@@ -832,7 +834,7 @@ fn check_opening(cards: Option<&Value>) {
                     &mut w,
                     cities[2],
                     ProductionItem::District {
-                        kind: i.campus,
+                        kind: DistrictKind::Campus,
                         plot,
                     },
                 );
@@ -865,7 +867,7 @@ fn check_opening(cards: Option<&Value>) {
                 );
             }
             79 => {
-                improve(&mut w, cities[2], 1797, i.mine);
+                improve(&mut w, cities[2], 1797, ImprovementKind::Mine);
                 economy::citizens::lock(&mut w, cities[2], PlotId::new(1799), 0);
                 economy::citizens::lock(&mut w, cities[2], PlotId::new(1797), 1);
             }
@@ -878,14 +880,22 @@ fn check_opening(cards: Option<&Value>) {
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
                 campus::camp(&mut w, cities[2]);
                 // Accumulated idle production tests the completion only.
-                order(&mut w, cities[0], ProductionItem::Building(i.water_mill));
+                order(
+                    &mut w,
+                    cities[0],
+                    ProductionItem::Building(BuildingKind::WaterMill),
+                );
             }
             83 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 assert_eq!(records[0]["BuildingsBuiltByType"]["BUILDING_WATER_MILL"], 1);
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1360), 1);
             }
-            84 => order(&mut w, cities[1], ProductionItem::Building(i.ancient_walls)),
+            84 => order(
+                &mut w,
+                cities[1],
+                ProductionItem::Building(BuildingKind::AncientWalls),
+            ),
             85 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 let before = w.state().players().get(actor).unwrap().ages.scores();
@@ -901,15 +911,15 @@ fn check_opening(cards: Option<&Value>) {
                     .1;
                 w.move_unit(unit, PlotId::new(1651));
                 let rt = SimRuntime::rebuild(w.state());
-                gp::actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
+                gp::actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
                     .unwrap()
-                    .apply(i, &mut w, actor, &mut Vec::new());
+                    .apply(&mut w, actor, &mut Vec::new());
                 let p = w.state().players().get(actor).unwrap();
                 assert_eq!(
                     p.ages.quest_scores.points(EraQuest::Eureka),
                     before.quests.points(EraQuest::Eureka) + 2
                 );
-                assert!(p.tech_boosts.contains(i.mathematics.index()));
+                assert!(p.tech_boosts.contains(TechKind::Mathematics.index()));
                 assert_eq!(p.ages.era_score, before.total + 2);
                 economy::citizens::lock(&mut w, cities[1], PlotId::new(1360), 0);
             }
@@ -921,9 +931,12 @@ fn check_opening(cards: Option<&Value>) {
                 let k = policy("natural_philosophy");
                 let mut p = w.player_mut(actor).unwrap();
                 p.active_policies_mut().retain(|&k| {
-                    k != i.urban_planning && k != policy("corvee") && k != policy("serfdom")
+                    k != PolicyKind::UrbanPlanning
+                        && k != policy("corvee")
+                        && k != policy("serfdom")
                 });
-                p.active_policies_mut().extend([k, i.colonization]);
+                p.active_policies_mut()
+                    .extend([k, PolicyKind::Colonization]);
             }
             _ => {}
         }
@@ -941,12 +954,12 @@ fn check_opening(cards: Option<&Value>) {
 }
 
 fn refresh_builder(w: &mut crate::WorldMut<'_>, plot: PlotId) -> UnitId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (id, u) = w
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.plot == plot && u.kind == i.builder)
+        .find(|(_, u)| u.plot == plot && u.kind == UnitKind::Builder)
         .unwrap();
     assert!(u.movement.is_zero());
     let mp = crate::movement::allowance(r, w.state(), u, plot, false);

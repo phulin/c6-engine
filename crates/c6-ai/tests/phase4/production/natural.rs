@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::{Direction, NaturalWonderKind, Yields};
+use c6_core::{DistrictKind, UnitKind};
 use c6_rules::{Era, Feature, GreatPersonClass};
 use c6_sim::{
     combat, movement,
@@ -9,7 +10,6 @@ use c6_sim::{
 fn kind(name: &str) -> NaturalWonderKind {
     NaturalWonderKind::new(
         stock_rules()
-            .0
             .natural_wonders
             .iter()
             .position(|w| w.name == name)
@@ -19,7 +19,7 @@ fn kind(name: &str) -> NaturalWonderKind {
 
 #[test]
 fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (name, water, passable, cost, defense, yields) in [
         (
             "Great Barrier Reef",
@@ -75,7 +75,16 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
                     w.set_natural_wonder(plot(x), kind(name));
                 }
             }
-            spawn(w, A, if water { ids.galley } else { ids.warrior }, 4)
+            spawn(
+                w,
+                A,
+                if water {
+                    UnitKind::Galley
+                } else {
+                    UnitKind::Warrior
+                },
+                4,
+            )
         });
         let s = sim.state();
         for (from, to) in [(4, 5), (7, 6)] {
@@ -126,7 +135,7 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
 
 #[test]
 fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         let target = plot(7);
@@ -144,16 +153,16 @@ fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
             w.set_natural_wonder(p, kind("Pamukkale"));
         }
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), ids.campus, target),
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, target),
             Yields::ZERO
         );
         w.claim_plot_for_city(city, target);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), ids.holy_site, target).faith,
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::HolySite, target).faith,
             600
         );
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), ids.campus, target).science,
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, target).science,
             400
         );
         w.set_natural_wonder(a, kind("Eye of the Sahara"));
@@ -171,7 +180,7 @@ fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
 
 #[test]
 fn zhangye_points_and_pamukkale_amenities_require_ownership_but_do_not_stack_per_tile() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let c = found(w, A, 2);
         found(w, B, 17);
@@ -184,7 +193,7 @@ fn zhangye_points_and_pamukkale_amenities_require_ownership_but_do_not_stack_per
         for p in [plot(3), next] {
             w.set_natural_wonder(p, kind("Zhangye Danxia"));
         }
-        great_people::settle_great_people(ids, w, A);
+        great_people::settle_great_people(w, A);
         for class in [GreatPersonClass::Merchant, GreatPersonClass::General] {
             assert_eq!(
                 w.state().players().get(A).unwrap().gp_points[class as usize],
@@ -203,7 +212,7 @@ fn zhangye_points_and_pamukkale_amenities_require_ownership_but_do_not_stack_per
 
 #[test]
 fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -214,11 +223,11 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
         w.recompute_fresh_water();
         assert!(w.state().board().has_fresh_water(plot(5)));
         assert!(w.state().board().has_fresh_water(plot(7)));
-        let unit = spawn(w, A, ids.warrior, 5);
+        let unit = spawn(w, A, UnitKind::Warrior, 5);
         w.edit_unit(unit, |u| u.hp = 10);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.district(ids.campus).prereq_tech.unwrap());
-        p.set_current_tech(Some(ids.rocketry));
+        p.insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
+        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         (city, unit)
     });
@@ -226,7 +235,7 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
         &mut sim,
         city,
         District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(3),
         },
     );

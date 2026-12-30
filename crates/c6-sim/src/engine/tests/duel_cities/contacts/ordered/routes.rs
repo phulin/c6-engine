@@ -3,6 +3,7 @@
 use super::*;
 use crate::movement::search::MovementPolicy as Policy;
 use crate::{GameEvent, movement::SpatialQueries};
+use c6_core::UnitKind;
 use c6_core::{Direction, RouteTier};
 
 fn fork(sim: &mut Simulator, start: PlotId) -> (PlotId, PlotId, PlotId) {
@@ -37,7 +38,7 @@ fn leg(sim: &mut Simulator, command: Command) -> Vec<PlotId> {
 
 #[test]
 fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for own in [false, true] {
         let (mut sim, start) = field();
         let (ne, east, destination) = fork(&mut sim, start);
@@ -47,7 +48,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
         if own {
             w.claim_plot_for_city(capital(w.state(), ROME), ne);
         }
-        let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ONE;
             u.has_moved = true;
@@ -85,13 +86,13 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
 
 #[test]
 fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, goal) = fork(&mut sim, start);
     let mut w = sim.world_mut();
     w.set_war(ROME, CHINA, true);
-    let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
-    let worker = spawn_unit(&mut w, CHINA, ids.builder, east, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
+    let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, east, None);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
     assert!(q.ordered(unit, east, Policy::MOVE).is_none());
     assert_eq!(
@@ -139,12 +140,11 @@ fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
 
 #[test]
 fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
-    let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
-    let guard = spawn_unit(&mut w, ROME, ids.builder, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Builder, start, None);
     w.link_escort(guard, unit);
     for id in [unit, guard] {
         w.edit_unit(id, |u| {
@@ -180,7 +180,7 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
 // another player has claimed since the warrior last saw it.
 #[test]
 fn projected_order_checks_new_borders_in_fog() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for closed in [false, true] {
         let (mut sim, start) = field();
         let middle = shift(start, 1);
@@ -190,12 +190,12 @@ fn projected_order_checks_new_borders_in_fog() {
         if closed {
             w.player_mut(CHINA)
                 .unwrap()
-                .insert_civic(ids.c_early_empire);
+                .insert_civic(c6_core::CivicKind::EarlyEmpire);
         }
         for p in [start, middle, goal] {
             w.set_route(p, RouteTier::Classical);
         }
-        let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         let mut w = sim.world_mut();
         w.update_player_sight(ROME, |s, _, _| {
             s.visible.remove(middle.index());
@@ -212,14 +212,14 @@ fn projected_order_checks_new_borders_in_fog() {
 // completed in fog. The request ends before the scout spends any moves.
 #[test]
 fn attack_into_fog_checks_a_new_encampment() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, goal) = field();
     let start = shift(goal, -4);
     let city = capital(sim.state(), CHINA);
     let mut w = sim.world_mut();
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    let unit = spawn_unit(&mut w, ROME, ids.scout, shift(goal, -1), None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, shift(goal, -1), None);
     sim.world_mut().move_unit(unit, start);
     let mut w = sim.world_mut();
     w.claim_plot_for_city(city, goal);
@@ -227,7 +227,7 @@ fn attack_into_fog_checks_a_new_encampment() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.encampment,
+            kind: c6_core::DistrictKind::Encampment,
             plot: goal,
         },
     );
@@ -255,7 +255,7 @@ fn attack_into_fog_checks_a_new_encampment() {
 
 #[test]
 fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for terrain in [Terrain::Grassland, Terrain::Mountain] {
         let (mut sim, start) = field();
         let destination = shift(start, 4);
@@ -264,7 +264,7 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
         for offset in 0..=2 {
             w.set_route(shift(start, offset), RouteTier::Classical);
         }
-        let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert!(q.route(unit, destination).is_none());
         let clear = vec![0; sim.state.board().plot_count()];
@@ -294,7 +294,7 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
 
 #[test]
 fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (manual, aligned) in [(false, false), (false, true), (true, false)] {
         let (mut sim, start) = field();
         let (ne, east, middle) = fork(&mut sim, start);
@@ -314,8 +314,8 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         for p in [next, destination] {
             w.set_route(p, RouteTier::Classical);
         }
-        let unit = spawn_unit(&mut w, ROME, ids.horseman, start, None);
-        spawn_unit(&mut w, ROME, ids.builder, destination, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Horseman, start, None);
+        spawn_unit(&mut w, ROME, UnitKind::Builder, destination, None);
         let first = if aligned || manual { east } else { ne };
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         if !manual {
@@ -341,7 +341,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
 #[test]
 fn allied_land_does_not_earn_the_owners_tie_break() {
     use crate::state::diplomacy::{Deal, Terms};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
@@ -357,7 +357,7 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
         },
     });
     w.claim_plot_for_city(capital(w.state(), CHINA), ne);
-    let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
@@ -379,14 +379,14 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
 
 #[test]
 fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for war in [false, true] {
         let (mut sim, start) = field();
         let mut w = sim.world_mut();
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, war);
         w.claim_plot_for_city(capital(w.state(), CHINA), start);
-        let unit = spawn_unit(&mut w, ROME, ids.scout, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
         let destination = shift(start, 1);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert_eq!(
@@ -405,7 +405,6 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
 // rough step to tomorrow without finding a legal stop first.
 #[test]
 fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
-    let (_, ids) = stock_rules();
     for stacked in [false, true] {
         let (mut sim, transit) = field();
         let (back, hill, destination) = (shift(transit, -1), shift(transit, 1), shift(transit, 2));
@@ -421,13 +420,13 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
         }
         w.set_terrain(hill, Terrain::Grassland, true);
         w.set_met(ROME, CHINA);
-        let unit = spawn_unit(&mut w, ROME, ids.warrior, transit, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, transit, None);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ONE;
             u.has_moved = true;
         });
         if stacked {
-            spawn_unit(&mut w, CHINA, ids.archer, transit, None);
+            spawn_unit(&mut w, CHINA, UnitKind::Archer, transit, None);
         }
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
@@ -449,7 +448,7 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
 // only discovers that it cannot stop beyond them while in transit.
 #[test]
 fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for blocked in [true, false] {
         let (mut sim, start) = field();
         let [first, second, stop, destination] = [1, 2, 3, 4].map(|n| shift(start, n));
@@ -469,12 +468,12 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
             w.set_route(p, RouteTier::Classical);
         }
         w.set_met(ROME, CHINA);
-        let unit = spawn_unit(&mut w, ROME, ids.scout, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
         for p in [first, second] {
-            spawn_unit(&mut w, CHINA, ids.warrior, p, None);
+            spawn_unit(&mut w, CHINA, UnitKind::Warrior, p, None);
         }
         if blocked {
-            spawn_unit(&mut w, CHINA, ids.warrior, stop, None);
+            spawn_unit(&mut w, CHINA, UnitKind::Warrior, stop, None);
         }
         assert!(
             !sim.state
@@ -522,7 +521,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
 
 #[test]
 fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_without_a_river() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for river in [true, false] {
         let (mut sim, start) = field();
         let b = sim.state.board();
@@ -543,11 +542,11 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
         if river {
             w.set_river(stop, Direction::East);
         }
-        let unit = spawn_unit(&mut w, ROME, i.warrior, start, None);
-        let worker = spawn_unit(&mut w, ROME, i.builder, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
+        let worker = spawn_unit(&mut w, ROME, UnitKind::Builder, start, None);
         w.link_escort(unit, worker);
-        let stationary = spawn_unit(&mut w, ROME, i.warrior, transit, None);
-        let blocker = spawn_unit(&mut w, CHINA, i.scout, destination, None);
+        let stationary = spawn_unit(&mut w, ROME, UnitKind::Warrior, transit, None);
+        let blocker = spawn_unit(&mut w, CHINA, UnitKind::Scout, destination, None);
         let camo = r
             .promotions
             .iter()
@@ -589,7 +588,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
 fn issued_orders_price_unexplored_terrain_and_roads_privately() {
     use MovementPoints as Mp;
     use Terrain::{Coast, Grassland, Plains};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (terrain, feature, road, remaining) in [
         (Grassland, Feature::None, RouteTier::None, Mp::ONE),
         (Plains, Feature::Rainforest, RouteTier::None, Mp::ZERO),
@@ -619,7 +618,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         w.set_feature(middle, feature);
         w.set_route(start, RouteTier::Modern);
         w.set_route(middle, road);
-        let unit = spawn_unit(&mut w, ROME, ids.warrior, start, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         sim.world_mut().update_player_sight(ROME, |s, _, _| {
             s.discovered.remove(middle.index());
             s.visible.remove(middle.index());
@@ -669,13 +668,12 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
 // The veteran returns to the slinger's plot and the recruit stays put.
 #[test]
 fn swap_into_a_crowded_plot_exchanges_both_units() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (_, target, _) = fork(&mut sim, start);
     let mut w = sim.world_mut();
-    let first = spawn_unit(&mut w, ROME, ids.slinger, start, None);
-    let veteran = spawn_unit(&mut w, ROME, ids.warrior, target, None);
-    let recruit = spawn_unit(&mut w, ROME, ids.warrior, target, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
+    let veteran = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
+    let recruit = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let before = *sim.state.units().get(recruit).unwrap();
     let second = sim
         .runtime
@@ -701,16 +699,15 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
 // on the jungle with its full movement and can retreat immediately.
 #[test]
 fn swap_from_a_crowded_plot_moves_only_the_issuer() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let jungle = shift(start, 1);
     let retreat = shift(start, 2);
     let mut w = sim.world_mut();
     w.set_terrain(jungle, Terrain::Plains, false);
     w.set_feature(jungle, Feature::Rainforest);
-    let first = spawn_unit(&mut w, ROME, ids.slinger, start, None);
-    let guard = spawn_unit(&mut w, ROME, ids.warrior, start, None);
-    let second = spawn_unit(&mut w, ROME, ids.warrior, jungle, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, jungle, None);
     w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
     let balance = sim.state.units().get(second).unwrap().movement;
     assert_eq!(
@@ -748,14 +745,13 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
 // a village elsewhere at 143643 before the turn closes.
 #[test]
 fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let destination = shift(start, 1);
     let village = shift(start, -3);
     let mut w = sim.world_mut();
     w.set_terrain(destination, Terrain::Grassland, true);
     w.place_village(village);
-    let unit = spawn_unit(&mut w, ROME, ids.settler, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
@@ -789,13 +785,12 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
 // does not invalidate a scout's planned wait for rainforest.
 #[test]
 fn a_road_only_reprices_orders_that_use_its_plot() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let next = shift(start, 1);
     let distant = shift(start, -3);
     let mut w = sim.world_mut();
     w.set_feature(next, Feature::Rainforest);
-    let unit = spawn_unit(&mut w, ROME, ids.scout, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
@@ -824,15 +819,14 @@ fn a_road_only_reprices_orders_that_use_its_plot() {
 // destination on the primary layer. A missionary shares the tile.
 #[test]
 fn projected_move_checks_occupants_on_the_moving_units_layer() {
-    let (_, ids) = stock_rules();
-    for (kind, allowed) in [(ids.builder, false), (ids.missionary, true)] {
+    for (kind, allowed) in [(UnitKind::Builder, false), (UnitKind::Missionary, true)] {
         let (mut sim, start) = field();
         let destination = shift(start, 1);
         let mut w = sim.world_mut();
         w.set_met(ROME, CHINA);
         w.set_route(start, RouteTier::Classical);
         w.set_route(destination, RouteTier::Classical);
-        spawn_unit(&mut w, CHINA, ids.archer, destination, None);
+        spawn_unit(&mut w, CHINA, UnitKind::Archer, destination, None);
         let unit = spawn_unit(&mut w, ROME, kind, start, None);
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
@@ -849,7 +843,6 @@ fn projected_move_checks_occupants_on_the_moving_units_layer() {
 // destination during an ordinary AI move and continues onto the tile.
 #[test]
 fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
-    let (_, ids) = stock_rules();
     for manual in [false, true] {
         let (mut sim, start) = field();
         let destination = shift(start, 3);
@@ -866,8 +859,8 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
         for dx in 0..=3 {
             w.set_route(shift(start, dx), RouteTier::Classical);
         }
-        spawn_unit(&mut w, CHINA, ids.archer, destination, None);
-        let unit = spawn_unit(&mut w, ROME, ids.missionary, start, None);
+        spawn_unit(&mut w, CHINA, UnitKind::Archer, destination, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Missionary, start, None);
         let visible = |s: &Simulator| {
             s.state
                 .players()
@@ -890,7 +883,6 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
 // horseman's tile as an intermediate stop, but may request it directly.
 #[test]
 fn known_settler_route_uses_a_guard_only_at_the_destination() {
-    let (_, ids) = stock_rules();
     for stop_at_guard in [true, false] {
         let (mut sim, start) = field();
         let post = shift(start, 1);
@@ -909,9 +901,9 @@ fn known_settler_route_uses_a_guard_only_at_the_destination() {
         for plot in [start, post, beyond, threat] {
             w.set_route(plot, RouteTier::Classical);
         }
-        let unit = spawn_unit(&mut w, ROME, ids.settler, start, None);
-        spawn_unit(&mut w, ROME, ids.horseman, post, None);
-        spawn_unit(&mut w, CHINA, ids.horseman, threat, None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, start, None);
+        spawn_unit(&mut w, ROME, UnitKind::Horseman, post, None);
+        spawn_unit(&mut w, CHINA, UnitKind::Horseman, threat, None);
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
             destination: if stop_at_guard { post } else { beyond },
@@ -927,7 +919,6 @@ fn known_settler_route_uses_a_guard_only_at_the_destination() {
 // woods. Closing automation must not discard this known-terrain plan.
 #[test]
 fn known_civilian_order_retains_its_wait_before_woods() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let stop = shift(start, 1);
     let destination = shift(start, 2);
@@ -935,7 +926,7 @@ fn known_civilian_order_retains_its_wait_before_woods() {
     w.set_route(start, RouteTier::Classical);
     w.set_route(stop, RouteTier::Classical);
     w.set_feature(destination, Feature::Woods);
-    let unit = spawn_unit(&mut w, ROME, ids.settler, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, start, None);
     let order = Command::Movement(MovementOrder::ProjectedMove {
         unit,
         destination,
@@ -965,7 +956,6 @@ fn known_civilian_order_retains_its_wait_before_woods() {
 // 124165. Closing automation can now spend the builder's remaining move.
 #[test]
 fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let next = shift(start, 1);
     let destination = shift(start, 2);
@@ -974,8 +964,8 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     for plot in [start, next, destination] {
         w.set_route(plot, RouteTier::Classical);
     }
-    let builder = spawn_unit(&mut w, MOHENJO, ids.builder, start, None);
-    let settler = spawn_unit(&mut w, MOHENJO, ids.settler, next, None);
+    let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
+    let settler = spawn_unit(&mut w, MOHENJO, UnitKind::Settler, next, None);
     w.edit_unit(builder, |u| {
         u.standing_order = StandingOrder::MoveTo {
             destination,
@@ -1011,7 +1001,6 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
 // on an alternate approach instead.
 #[test]
 fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
-    let (_, ids) = stock_rules();
     for leaves_goal in [false, true] {
         let (mut sim, start) = field();
         let (woods, east, destination) = fork(&mut sim, start);
@@ -1019,13 +1008,13 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
         let mut w = sim.world_mut();
         w.set_route(woods, RouteTier::None);
         w.set_feature(woods, Feature::Woods);
-        let builder = spawn_unit(&mut w, MOHENJO, ids.builder, start, None);
+        let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
         let source = if leaves_goal {
             destination
         } else {
             shift(start, 3)
         };
-        let guard = spawn_unit(&mut w, MOHENJO, ids.warrior, source, None);
+        let guard = spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, source, None);
         w.edit_unit(builder, |u| {
             u.standing_order = StandingOrder::MoveTo {
                 destination,
@@ -1072,7 +1061,6 @@ fn closing_automation_can_approach_expensive_terrain_from_the_side() {
 }
 
 fn rejoin_civilian_route(rough: bool) {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (next, east, _) = fork(&mut sim, start);
     let g = sim.state.board().geometry();
@@ -1090,10 +1078,10 @@ fn rejoin_civilian_route(rough: bool) {
         w.set_route(next, RouteTier::None);
         w.set_river(start, Direction::NorthEast);
         w.set_feature(next, Feature::Rainforest);
-        ids.builder
+        UnitKind::Builder
     } else {
-        spawn_unit(&mut w, MOHENJO, ids.builder, next, None);
-        ids.great_prophet
+        spawn_unit(&mut w, MOHENJO, UnitKind::Builder, next, None);
+        UnitKind::GreatProphet
     };
     let civilian = spawn_unit(&mut w, MOHENJO, kind, start, None);
     w.edit_unit(civilian, |u| {
@@ -1126,13 +1114,12 @@ fn rejoin_civilian_route(rough: bool) {
 
 #[test]
 fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (next, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
     w.set_route(next, RouteTier::None);
     w.set_terrain(next, Terrain::Grassland, true);
-    let id = spawn_unit(&mut w, MOHENJO, ids.great_prophet, start, None);
+    let id = spawn_unit(&mut w, MOHENJO, UnitKind::GreatProphet, start, None);
     w.edit_unit(id, |u| {
         u.standing_order = StandingOrder::MoveTo {
             destination,
@@ -1164,36 +1151,35 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
 
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
-    let (_, ids) = stock_rules();
     for (cached, blocker, kind) in [
-        (false, None, ids.slinger),
-        (true, None, ids.slinger),
+        (false, None, UnitKind::Slinger),
+        (true, None, UnitKind::Slinger),
         // Standard 42, 349948. Repricing the newly visible tile left a
         // cached leg to that stop instead of the full route.
-        (true, None, ids.missionary),
-        (true, Some(MOHENJO), ids.slinger),
+        (true, None, UnitKind::Missionary),
+        (true, Some(MOHENJO), UnitKind::Slinger),
         // Standard 43, 181900. A peaceful foreign archer occupies the
         // next stop. The scout takes an open alternate step at turn end.
-        (true, Some(ROME), ids.slinger),
+        (true, Some(ROME), UnitKind::Slinger),
         // Standard 44, 253163. A builder takes an alternate approach
         // instead of waiting behind a peaceful foreign warrior.
-        (true, Some(ROME), ids.builder),
-        (false, Some(MOHENJO), ids.builder),
-        (true, Some(MOHENJO), ids.builder),
+        (true, Some(ROME), UnitKind::Builder),
+        (false, Some(MOHENJO), UnitKind::Builder),
+        (true, Some(MOHENJO), UnitKind::Builder),
         // Standard 45, 265315. The next missionary still occupies
         // the planned stop when the second one takes the detour.
-        (true, Some(MOHENJO), ids.missionary),
+        (true, Some(MOHENJO), UnitKind::Missionary),
     ] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let mut w = sim.world_mut();
-        let civilian = kind != ids.slinger;
+        let civilian = kind != UnitKind::Slinger;
         if let Some(owner) = blocker {
             // Standard seed 44, 117355 reroutes around a friendly slinger.
             // Seed 46, 98345 waits before a friendly builder on the next
             // leg of a projected route that avoids capture.
             let blocker_kind = if civilian && owner == ROME {
-                ids.warrior
+                UnitKind::Warrior
             } else {
                 kind
             };
@@ -1236,7 +1222,8 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
-        let wait = cached && (blocker.is_none() || kind == ids.builder && blocker == Some(MOHENJO));
+        let wait =
+            cached && (blocker.is_none() || kind == UnitKind::Builder && blocker == Some(MOHENJO));
         assert_eq!(u.plot, if wait { start } else { east });
         assert_eq!(u.movement.is_zero(), !wait);
         assert!(u.has_pending_operation());
@@ -1247,15 +1234,14 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
 // first builder's next stop after the first one has planned its route.
 #[test]
 fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
-    let (_, ids) = stock_rules();
-    for incoming in [ids.builder, ids.warrior] {
+    for incoming in [UnitKind::Builder, UnitKind::Warrior] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let turn = sim.state.turn() + 1;
         let mut w = sim.world_mut();
         w.set_route(next, RouteTier::None);
         w.set_feature(next, Feature::Woods);
-        let waiting = spawn_unit(&mut w, MOHENJO, ids.builder, start, None);
+        let waiting = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
         let other = spawn_unit(&mut w, MOHENJO, incoming, east, None);
         w.edit_unit(waiting, |u| {
             u.standing_order = StandingOrder::MoveTo {
@@ -1285,21 +1271,27 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         );
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(waiting).unwrap();
-        assert_eq!(u.plot, if incoming == ids.builder { east } else { start });
-        assert_eq!(u.movement.is_zero(), incoming == ids.builder);
+        assert_eq!(
+            u.plot,
+            if incoming == UnitKind::Builder {
+                east
+            } else {
+                start
+            }
+        );
+        assert_eq!(u.movement.is_zero(), incoming == UnitKind::Builder);
         assert!(u.has_pending_operation());
     }
 }
 
 #[test]
 fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let marsh = shift(start, 1);
     let mut w = sim.world_mut();
     w.set_feature(marsh, Feature::Marsh);
-    let first = spawn_unit(&mut w, ROME, ids.slinger, start, None);
-    let second = spawn_unit(&mut w, ROME, ids.warrior, marsh, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, marsh, None);
     w.edit_unit(first, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
@@ -1327,14 +1319,13 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
 // its escort has finished, but the formation cannot leave this turn.
 #[test]
 fn swap_with_a_spent_return_escort_moves_only_the_builder() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let hill = shift(start, 1);
     let mut w = sim.world_mut();
     w.set_terrain(hill, Terrain::Grassland, true);
-    let first = spawn_unit(&mut w, ROME, ids.builder, start, None);
-    let second = spawn_unit(&mut w, ROME, ids.settler, hill, None);
-    let guard = spawn_unit(&mut w, ROME, ids.warrior, hill, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Builder, start, None);
+    let second = spawn_unit(&mut w, ROME, UnitKind::Settler, hill, None);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, hill, None);
     w.link_escort(second, guard);
     w.edit_unit(guard, |u| {
         u.movement = MovementPoints::ZERO;
@@ -1370,7 +1361,6 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
 
 #[test]
 fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
-    let (_, ids) = stock_rules();
     for (initially_hidden, occupied) in [(false, true), (true, true), (false, false), (true, false)]
     {
         let (mut sim, stop) = field();
@@ -1378,9 +1368,9 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
         let start = shift(stop, -1);
         let mut w = sim.world_mut();
         w.set_route(start, RouteTier::Classical);
-        let id = spawn_unit(&mut w, MOHENJO, ids.slinger, start, None);
+        let id = spawn_unit(&mut w, MOHENJO, UnitKind::Slinger, start, None);
         if occupied {
-            spawn_unit(&mut w, ROME, ids.archer, blocked, None);
+            spawn_unit(&mut w, ROME, UnitKind::Archer, blocked, None);
         } else {
             w.set_route(blocked, RouteTier::None);
             w.set_terrain(blocked, Terrain::Grassland, true);
@@ -1417,11 +1407,10 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
 // planned stop. Repricing the entire route would pick another branch.
 #[test]
 fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let (stop, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
-    let unit = spawn_unit(&mut w, ROME, ids.missionary, start, None);
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Missionary, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
@@ -1455,7 +1444,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
 #[cfg(feature = "native-replay")]
 #[test]
 fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, goal) = field();
     sim.external_ai = true;
     let start = shift(goal, -1);
@@ -1472,9 +1461,9 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     for p in [start, goal, look, shift(goal, 1), shift(goal, 2), threat] {
         w.set_route(p, RouteTier::Classical);
     }
-    let builder = spawn_unit(&mut w, MOHENJO, ids.builder, start, None);
-    let archer = spawn_unit(&mut w, MOHENJO, ids.archer, goal, None);
-    spawn_unit(&mut w, CHINA, ids.scout, threat, None);
+    let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
+    let archer = spawn_unit(&mut w, MOHENJO, UnitKind::Archer, goal, None);
+    spawn_unit(&mut w, CHINA, UnitKind::Scout, threat, None);
     sim.advance_roster(CHINA, &mut Vec::new());
     let visible = |sim: &Simulator| {
         sim.state
@@ -1514,7 +1503,6 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
 // settler tomorrow, then reach the same rainforest on schedule.
 #[test]
 fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
-    let (_, ids) = stock_rules();
     let (mut sim, start) = field();
     let g = sim.state.board().geometry();
     let woods = g.neighbor(start, Direction::NorthEast).unwrap();
@@ -1534,8 +1522,8 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     w.claim_plot_for_city(capital(w.state(), MOHENJO), west);
     w.set_feature(woods, Feature::Woods);
     w.set_feature(destination, Feature::Rainforest);
-    spawn_unit(&mut w, MOHENJO, ids.settler, stack, None);
-    let builder = spawn_unit(&mut w, MOHENJO, ids.builder, start, None);
+    spawn_unit(&mut w, MOHENJO, UnitKind::Settler, stack, None);
+    let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     w.edit_unit(builder, |u| {
         u.standing_order = StandingOrder::MoveTo {
             destination,

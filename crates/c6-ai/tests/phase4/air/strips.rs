@@ -1,43 +1,41 @@
 use super::*;
+use c6_core::{CivicKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::state::ProductionOrder;
 use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
 
 fn permit(w: &mut WorldMut<'_>) {
     let tech = stock_rules()
-        .0
-        .improvement(stock_rules().1.airstrip)
+        .improvement(ImprovementKind::Airstrip)
         .prereq_tech
         .unwrap();
     w.player_mut(A).unwrap().insert_tech(tech);
 }
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 100,
             fraction: 0,
         })
     });
     let mut p = w.player_mut(A).unwrap();
-    p.set_current_tech(Some(ids.rocketry));
+    p.set_current_tech(Some(TechKind::Rocketry));
     p.set_current_civic(Some(r.civics.last().unwrap().kind));
 }
 
 fn station(w: &mut WorldMut<'_>, actor: PlayerId, x: u32) -> UnitId {
-    let ids = stock_rules().1;
-    w.set_improvement_by(plot(x), ids.airstrip, Some(actor));
-    let plane = spawn(w, actor, ids.fighter, x);
+    w.set_improvement_by(plot(x), ImprovementKind::Airstrip, Some(actor));
+    let plane = spawn(w, actor, UnitKind::Fighter, x);
     w.base_aircraft(plane, Base::Airstrip(plot(x)));
     plane
 }
 
 #[test]
 fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory() {
-    let ids = stock_rules().1;
     for (x, hill, feature, tech, engineer, valid) in [
         (4, false, Feature::None, false, true, false),
         (4, false, Feature::None, true, false, false),
@@ -59,21 +57,25 @@ fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory(
                 w,
                 A,
                 if engineer {
-                    ids.military_engineer
+                    UnitKind::MilitaryEngineer
                 } else {
-                    ids.builder
+                    UnitKind::Builder
                 },
                 x,
             )
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.legal_improvements(unit).contains(&ids.airstrip), valid);
+        assert_eq!(
+            view.legal_improvements(unit)
+                .contains(&ImprovementKind::Airstrip),
+            valid
+        );
         assert_eq!(
             sim.execute(
                 A,
                 Command::Unit(UnitOrder::ImproveTile {
                     builder: unit,
-                    improvement: ids.airstrip
+                    improvement: ImprovementKind::Airstrip
                 })
             )
             .is_ok(),
@@ -91,7 +93,7 @@ fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory(
 
 #[test]
 fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, planes) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 21);
@@ -109,8 +111,8 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
                 plot: plot(3),
             },
         );
-        w.set_improvement_by(plot(13), ids.airstrip, Some(A));
-        std::array::from_fn::<_, 4, _>(|_| train(w, home, ids.fighter))
+        w.set_improvement_by(plot(13), ImprovementKind::Airstrip, Some(A));
+        std::array::from_fn::<_, 4, _>(|_| train(w, home, UnitKind::Fighter))
     });
     let base = Base::Airstrip(plot(13));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -131,7 +133,6 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
 
 #[test]
 fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
-    let ids = stock_rules().1;
     for carrier in [false, true] {
         let (mut sim, (plane, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -139,9 +140,12 @@ fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
             found(w, B, 16);
             w.set_war(A, B, true);
             let plane = station(w, B, 6);
-            spawn(w, A, ids.warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 6);
             w.set_terrain(plot(8), Terrain::Coast, false);
-            (plane, carrier.then(|| spawn(w, B, ids.aircraft_carrier, 8)))
+            (
+                plane,
+                carrier.then(|| spawn(w, B, UnitKind::AircraftCarrier, 8)),
+            )
         });
         assert_eq!(sim.state().board().improvement_owner(plot(6)), Some(B));
         sim.execute(A, Command::EndTurn).unwrap();
@@ -161,17 +165,16 @@ fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
 
 #[test]
 fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
-    let ids = stock_rules().1;
     let (mut sim, (builder, plane, city)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         open_turn(w, home);
         let away = found(w, B, 16);
         open_turn(w, away);
         let mut second = w.player_mut(B).unwrap();
-        second.set_current_tech(Some(ids.rocketry));
-        second.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
+        second.set_current_tech(Some(TechKind::Rocketry));
+        second.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
         let plane = station(w, A, 7);
-        (spawn(w, A, ids.builder, 7), plane, home)
+        (spawn(w, A, UnitKind::Builder, 7), plane, home)
     });
     sim.execute(
         A,
@@ -248,7 +251,6 @@ fn annexing_an_airstrip_moves_foreign_aircraft_and_transfers_builder_sight() {
 
 #[test]
 fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
-    let ids = stock_rules().1;
     let (mut sim, (city, unit, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
@@ -256,7 +258,7 @@ fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
         w.set_war(A, B, true);
         w.edit_city(city, |c| c.hp = 1);
         let plane = station(w, B, 9);
-        (city, spawn(w, A, ids.infantry, 7), plane, base)
+        (city, spawn(w, A, UnitKind::Infantry, 7), plane, base)
     });
     attack(&mut sim, unit, 8);
     let s = sim.state();
@@ -268,7 +270,6 @@ fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
 
 #[test]
 fn war_displaces_the_patrol_without_rebasing_or_charging_movement() {
-    let ids = stock_rules().1;
     for carrier in [false, true] {
         let (mut sim, (plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -276,11 +277,11 @@ fn war_displaces_the_patrol_without_rebasing_or_charging_movement() {
             w.set_met(A, B);
             let (x, base) = if carrier {
                 w.set_terrain(plot(4), Terrain::Coast, false);
-                (4, Base::Carrier(spawn(w, A, ids.aircraft_carrier, 4)))
+                (4, Base::Carrier(spawn(w, A, UnitKind::AircraftCarrier, 4)))
             } else {
                 (2, Base::Center(home))
             };
-            let plane = spawn(w, A, ids.fighter, x);
+            let plane = spawn(w, A, UnitKind::Fighter, x);
             w.base_aircraft(plane, base);
             w.patrol(plane, Some(plot(8)));
             (plane, base)
@@ -304,16 +305,15 @@ fn war_displaces_the_patrol_without_rebasing_or_charging_movement() {
 
 #[test]
 fn a_fighter_deployed_elsewhere_is_not_a_garrison_casualty() {
-    let ids = stock_rules().1;
     let (mut sim, (soldier, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let home = found(w, B, 8);
         let base = found(w, B, 15);
-        let plane = train(w, home, ids.fighter);
+        let plane = train(w, home, UnitKind::Fighter);
         w.patrol(plane, Some(plot(12)));
         w.set_war(A, B, true);
         w.edit_city(home, |c| c.hp = 1);
-        (spawn(w, A, ids.infantry, 7), plane, base)
+        (spawn(w, A, UnitKind::Infantry, 7), plane, base)
     });
     attack(&mut sim, soldier, 8);
     let f = sim.state().flight(plane).unwrap();
@@ -322,20 +322,21 @@ fn a_fighter_deployed_elsewhere_is_not_a_garrison_casualty() {
 
 #[test]
 fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
-    let ids = stock_rules().1;
     for patrol in [true, false] {
         let (mut sim, (city, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             w.player_mut(A).unwrap().set_gold(50000);
-            w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(CivicKind::EarlyEmpire);
             let plane = if patrol {
                 let home = found(w, B, 8);
-                let plane = spawn(w, B, ids.fighter, 8);
+                let plane = spawn(w, B, UnitKind::Fighter, 8);
                 w.base_aircraft(plane, Base::Center(home));
                 w.patrol(plane, Some(plot(4)));
                 plane
             } else {
-                spawn(w, B, ids.settler, 19);
+                spawn(w, B, UnitKind::Settler, 19);
                 station(w, B, 4)
             };
             (city, plane)
@@ -360,24 +361,25 @@ fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
 
 #[test]
 fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
-    let ids = stock_rules().1;
     for patrol in [false, true] {
         let (mut sim, (city, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 16);
             w.player_mut(A).unwrap().set_gold(50000);
-            w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(CivicKind::EarlyEmpire);
             for p in w.state().board().geometry().neighbors_raw(plot(4)) {
                 if p != plot(3) && p != plot(5) {
                     w.set_terrain(p, Terrain::Mountain, false);
                 }
             }
-            let plane = spawn(w, A, ids.fighter, 2);
+            let plane = spawn(w, A, UnitKind::Fighter, 2);
             w.base_aircraft(plane, Base::Center(city));
             if patrol {
                 w.patrol(plane, Some(plot(5)));
             }
-            (city, spawn(w, B, ids.warrior, 4))
+            (city, spawn(w, B, UnitKind::Warrior, 4))
         });
         sim.execute(
             A,
@@ -396,15 +398,16 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
 
 #[test]
 fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
-    let ids = stock_rules().1;
     let (mut sim, (city, plane, carrier)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 10);
         w.player_mut(A).unwrap().set_gold(50000);
-        w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(CivicKind::EarlyEmpire);
         w.set_terrain(plot(6), Terrain::Coast, false);
-        let carrier = spawn(w, B, ids.aircraft_carrier, 6);
-        let plane = spawn(w, B, ids.fighter, 6);
+        let carrier = spawn(w, B, UnitKind::AircraftCarrier, 6);
+        let plane = spawn(w, B, UnitKind::Fighter, 6);
         w.base_aircraft(plane, Base::Carrier(carrier));
         w.patrol(plane, Some(plot(4)));
         (city, plane, carrier)

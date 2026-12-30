@@ -6,7 +6,6 @@ use crate::state::congress::{Competition, Emergency, EmergencyKey, EmergencyKind
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_simultaneous_aid_awards() {
     let pair = pair();
-    let (_, i) = stock_rules();
     assert_eq!(
         pair["aid"],
         serde_json::json!([[7, 186, [6], []], [0, 186, [6], [7]]])
@@ -74,7 +73,7 @@ fn gotm_227_simultaneous_aid_awards() {
         }
     }
     w.set_turn(217);
-    congress::emergency::settle(i, &mut w, &mut vec![]);
+    congress::emergency::settle(&mut w, &mut vec![]);
     for (seat, id, award) in [(6, canada, 400), (7, other, 50)] {
         let balances = &accounts[seat]["balances"];
         let mut p = w.player_mut(id).unwrap();
@@ -94,7 +93,7 @@ fn signed(v: &Value) -> i32 {
 
 #[test]
 fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -113,11 +112,10 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     w.player_mut(id).unwrap().set_leader(Some(Leader::Laurier));
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         id,
         UnitId::NONE,
@@ -128,7 +126,7 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: PlotId::new(41),
         },
     );
@@ -172,7 +170,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
     use c6_rules::{CompetitionKind::WorldsFair, UnitClass::*};
     let pair = pair();
     let accounts = pair["favor_accounts"].as_array().unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

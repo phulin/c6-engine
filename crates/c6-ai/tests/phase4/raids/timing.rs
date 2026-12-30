@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::MovementPoints;
+use c6_core::UnitKind;
 use c6_rules::GameSpeed;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
@@ -15,7 +16,7 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (id, _) = camp(w, 13, 14);
-            let unit = spawn(w, C, stock_rules().1.warrior, 11);
+            let unit = spawn(w, C, UnitKind::Warrior, 11);
             w.edit_unit(unit, |u| u.tribe = Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = 25;
@@ -63,7 +64,7 @@ fn slow_raid_can_complete_move_child_after_minimum_except_during_city_attack() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (id, _) = camp(w, 13, 14);
-            let unit = spawn(w, C, stock_rules().1.warrior, 6);
+            let unit = spawn(w, C, UnitKind::Warrior, 6);
             w.edit_unit(unit, |u| u.tribe = Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = 25;
@@ -126,7 +127,7 @@ fn delivery_locks_reporting_but_a_new_sighting_still_sets_the_shared_delay() {
         w.set_active_player(C);
         found(w, A, 3);
         let city = found(w, B, 22);
-        w.set_improvement(plot(4), stock_rules().1.farm);
+        w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         let (id, scout) = camp(w, 8, 7);
         w.edit_tribe(id, |t| {
             t.report = Some(ScoutReport {
@@ -175,7 +176,7 @@ fn threatened_reporter_waits_at_damage_threshold_even_with_no_movement() {
                 u.hp = hp;
                 u.movement = MovementPoints::ZERO;
             });
-            spawn(w, A, stock_rules().1.warrior, 6);
+            spawn(w, A, UnitKind::Warrior, 6);
             scout
         });
         let report = Command::Raid(RaidOrder::DeliverScoutReport { scout });
@@ -192,8 +193,8 @@ fn designated_enemy_only_applies_to_assault_even_with_objective_in_fog() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (id, _) = camp(w, 15, 16);
-            let unit = spawn(w, C, stock_rules().1.archer, 9);
-            spawn(w, B, stock_rules().1.warrior, 11);
+            let unit = spawn(w, C, UnitKind::Archer, 9);
+            spawn(w, B, UnitKind::Warrior, 11);
             w.edit_unit(unit, |u| u.tribe = Some(id));
             w.edit_tribe(id, |t| {
                 t.expedition = Some(Expedition {

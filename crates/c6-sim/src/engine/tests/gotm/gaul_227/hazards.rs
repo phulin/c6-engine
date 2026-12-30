@@ -4,6 +4,7 @@ use crate::state::{
     disasters::Occurrence,
 };
 use crate::{GameEvent, climate, disasters};
+use c6_core::{GovernmentKind, ImprovementKind};
 use c6_core::{StockRng, Yields};
 use c6_rules::disasters::{EVENTS, Severity, Source};
 
@@ -35,7 +36,7 @@ fn record(site: &Value, row: &Value) -> Occurrence {
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_final_hazard_pool_and_world_history() {
     let d = pair();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -52,7 +53,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let mut cones = vec![];
     let mut history = vec![];
@@ -171,7 +172,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_hampatu_mines_and_eruption_notices() {
     let d = pair();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -191,7 +192,6 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
         .position(|v| v.plot == cone)
         .unwrap();
     let city = crate::lifecycle::apply_found_city(
-        ids,
         &mut w,
         A,
         UnitId::NONE,
@@ -200,7 +200,7 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
     );
     w.discover_hazards(cone);
     w.edit_climate(|c| c.disasters.volcanoes[index].active_since = Some(num(&site["active"])));
-    w.set_resource(PlotId::new(3085), ids.iron);
+    w.set_resource(PlotId::new(3085), c6_core::ResourceKind::Iron);
     let stone = r.resources.iter().find(|k| k.key == "stone").unwrap().kind;
     w.set_resource(PlotId::new(3252), stone);
     // One compatible roll sequence per event. Supply ownership of the
@@ -219,14 +219,14 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
             }
             w.edit_city(city, |c| c.population = 15);
             for q in [3169, 3085] {
-                w.set_improvement(PlotId::new(q), ids.mine);
+                w.set_improvement(PlotId::new(q), ImprovementKind::Mine);
             }
         }
         if e.turn == 218 {
             w.edit_city(city, |c| c.population = 18);
             w.edit_climate(|c| c.phase = 3);
             for q in [3169, 3085, 3253, 3252] {
-                w.set_improvement(PlotId::new(q), ids.mine);
+                w.set_improvement(PlotId::new(q), ImprovementKind::Mine);
                 w.set_improvement_pillaged(PlotId::new(q), false);
             }
         }
@@ -287,7 +287,7 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
 
 #[test]
 fn eruption_notice_recipients_and_affected_city_footprints() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -313,7 +313,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ))
     });
     let left = PlotId::new(62);
@@ -383,14 +383,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         );
     }
     let [first, second] = [(a, 44), (b, 53)].map(|(pid, q)| {
-        crate::lifecycle::apply_found_city(
-            i,
-            &mut w,
-            pid,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(&mut w, pid, UnitId::NONE, PlotId::new(q), String::new())
     });
     let north = w
         .state()

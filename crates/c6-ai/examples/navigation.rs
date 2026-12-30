@@ -1,4 +1,5 @@
 //! Single-threaded, warm searches on a fixed 84x54 board. Run in release mode.
+use c6_core::UnitKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{Feature, Terrain, stock_rules};
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
@@ -19,7 +20,7 @@ fn measure(label: &str, iterations: u32, mut query: impl FnMut(u32) -> usize) {
 }
 
 fn main() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = GameState::new(
         1,
         1,
@@ -39,7 +40,7 @@ fn main() {
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     let plot = |x, y| PlotId::new(y * 84 + x);
@@ -62,7 +63,7 @@ fn main() {
             id: UnitId::NONE,
             tribe: None,
             owner,
-            kind: ids.horseman,
+            kind: UnitKind::Horseman,
             plot: plot(x, y),
             hp: 100,
             movement: mp,
@@ -133,14 +134,14 @@ fn main() {
 /// Four scouts share one observer and one search batch per activation.
 /// The mountain column at x=64 isolates the final strip of land.
 fn scouts(mut state: GameState, actor: PlayerId) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut scout = *w.state().units().iter().next().unwrap().1;
     for i in 0..w.state().units().slot_count() {
         w.remove_unit(UnitId::new(i as u32));
     }
-    scout.kind = ids.scout;
+    scout.kind = UnitKind::Scout;
     scout.movement = MovementPoints::from_whole(3);
     scout.movement_start = scout.movement;
     let units = [9, 20, 33, 44].map(|y| {
@@ -185,12 +186,12 @@ fn scouts(mut state: GameState, actor: PlayerId) {
 /// Compare solo and linked searches against the same terrain and opponents.
 /// The builder limits this formation to two movement points per turn.
 fn escort(mut state: GameState, unit: UnitId) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut builder = *w.state().units().get(unit).unwrap();
     builder.id = UnitId::NONE;
-    builder.kind = ids.builder;
+    builder.kind = UnitKind::Builder;
     builder.movement = MovementPoints::from_whole(2);
     builder.movement_start = builder.movement;
     let other = w.spawn_unit(builder);

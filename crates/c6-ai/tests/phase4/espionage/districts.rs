@@ -1,9 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, TechKind};
 
 fn dam_mission(established: bool) -> (Simulator, CityId) {
     use c6_core::Direction;
     use c6_rules::{DistrictRole, Feature, GovernorPromotion};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -19,7 +20,7 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
         w.set_river(plot(x), Direction::NorthEast);
         w.set_floodplain(plot(x), river, 0x3f);
         if owner == home {
-            w.set_improvement(plot(x), ids.farm);
+            w.set_improvement(plot(x), c6_core::ImprovementKind::Farm);
         }
     }
     w.set_river(plot(17), Direction::West);
@@ -57,7 +58,6 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
 
 #[test]
 fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() {
-    let ids = stock_rules().1;
     for established in [false, true] {
         let (sim, city) = dam_mission(established);
         assert_eq!(completion(&sim), 16);
@@ -80,7 +80,7 @@ fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() 
         };
         assert!(damaged(17));
         assert_eq!(damaged(15), !established);
-        for kind in [ids.factory, ids.workshop] {
+        for kind in [BuildingKind::Factory, BuildingKind::Workshop] {
             assert_eq!(
                 state
                     .cities()
@@ -155,7 +155,7 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
 
 #[test]
 fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_completed_research() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -167,7 +167,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(17),
         },
     );
@@ -177,9 +177,12 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
     assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
     let normal = tech("robotics");
     for (available, expected) in [
-        ([ids.writing, ids.archery], ids.writing),
-        ([ids.rocketry, normal], ids.rocketry),
-        ([ids.rocketry, tech("advanced_ai")], tech("advanced_ai")),
+        ([TechKind::Writing, TechKind::Archery], TechKind::Writing),
+        ([TechKind::Rocketry, normal], TechKind::Rocketry),
+        (
+            [TechKind::Rocketry, tech("advanced_ai")],
+            tech("advanced_ai"),
+        ),
     ] {
         let mut prepared = state.clone();
         let mut w = prepared.world_mut(&mut context);
@@ -220,7 +223,6 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
 }
 
 fn siphon_mission() -> (Simulator, CityId) {
-    let (_, ids) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -232,7 +234,7 @@ fn siphon_mission() -> (Simulator, CityId) {
         &mut w,
         city,
         ProductionItem::District {
-            kind: ids.commercial_hub,
+            kind: DistrictKind::CommercialHub,
             plot: plot(17),
         },
     );
@@ -245,7 +247,7 @@ fn siphon_mission() -> (Simulator, CityId) {
 
 #[test]
 fn siphon_records_peak_before_completion_then_charges_future_city_income() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, city) = siphon_mission();
     let start = sim.state().players().get(A).unwrap().gold;
     let (sim, _) = advance(sim.snapshot(), 9);
@@ -253,14 +255,14 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let mut context = c6_sim::SimRuntime::setup();
     state
         .world_mut(&mut context)
-        .add_city_building(city, ids.market);
+        .add_city_building(city, BuildingKind::Market);
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
     let (sim, _) = advance(state, 10);
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     state
         .world_mut(&mut context)
-        .pillage_building(city, ids.market);
+        .pillage_building(city, BuildingKind::Market);
     assert!((economy::city_yields(rules, &state, city).gold / 100 + 1) * 8 < payout);
     let (sim, _) = advance(state, 15);
     let (sim, events) = advance(sim.snapshot(), 16);
@@ -286,7 +288,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
         c.queue.push(c6_sim::state::ProductionOrder {
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
@@ -294,7 +296,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     });
     {
         let mut p = w.player_mut(A).unwrap();
-        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }
     let income = economy::city_yields(rules, &state, city).gold / 100;
@@ -323,11 +325,11 @@ fn siphon_does_not_sample_the_completion_turn() {
     let (sim, city) = siphon_mission();
     let (sim, _) = advance(sim.snapshot(), 15);
     let mut state = sim.snapshot();
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .add_city_building(city, ids.market);
+        .add_city_building(city, BuildingKind::Market);
     let (sim, _) = advance(state, 16);
     assert_eq!(
         sim.state().cities().get(city).unwrap().siphoned_gold,
@@ -355,7 +357,6 @@ fn escape(route: c6_core::DistrictKind) -> Command {
 #[test]
 fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let (sim, city) = siphon_mission();
-    let ids = stock_rules().1;
     let (sim, _) = advance(sim.snapshot(), 15);
     let mut s = sim.snapshot();
     // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
@@ -381,14 +382,14 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
             .unwrap()
             .spy_escape_routes(0)
             .collect::<Vec<_>>(),
-        vec![ids.city_center, ids.commercial_hub]
+        vec![DistrictKind::CityCenter, DistrictKind::CommercialHub]
     );
     assert!(matches!(
         sim.validate(A, &Command::EndTurn),
         Err(CommandError::PendingObligation(Obligation::EscapeSpy(0)))
     ));
     for cmd in [
-        escape(ids.harbor),
+        escape(DistrictKind::Harbor),
         Command::Espionage(Order::Recall { spy: 0 }),
         operate(Mission::GainSources),
     ] {
@@ -399,7 +400,9 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
     )
     .with_runtime_verification(true);
-    let report = caught.execute(A, escape(ids.commercial_hub)).unwrap();
+    let report = caught
+        .execute(A, escape(DistrictKind::CommercialHub))
+        .unwrap();
     assert_eq!(
         caught
             .state()
@@ -424,7 +427,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         Some(B)
     );
 
-    let report = sim.execute(A, escape(ids.city_center)).unwrap();
+    let report = sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert!(report.events.iter().any(|e| matches!(
         e,
         GameEvent::SpyMissionResolved {
@@ -446,7 +449,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         gold + i64::from(debt) * 100
     );
     assert_eq!(completion(&sim), 20);
-    assert!(sim.execute(A, escape(ids.city_center)).is_err());
+    assert!(sim.execute(A, escape(DistrictKind::CityCenter)).is_err());
     assert!(
         sim.execute(A, Command::Espionage(Order::Recall { spy: 0 }))
             .is_err()
@@ -477,9 +480,7 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .gameplay_rng() = escape_seed(range);
         let mut after = Simulator::from_snapshot(restored).with_runtime_verification(true);
-        after
-            .execute(A, escape(stock_rules().1.city_center))
-            .unwrap();
+        after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         assert_eq!(
             after.state().cities().get(city).unwrap().works.len(),
             3 - usize::from(escaped)
@@ -512,9 +513,7 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
-    let report = after
-        .execute(A, escape(stock_rules().1.city_center))
-        .unwrap();
+    let report = after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert!(report.events.iter().any(|e| matches!(
         e,
         GameEvent::SpyMissionResolved {
@@ -534,7 +533,6 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
 
 #[test]
 fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
-    let ids = stock_rules().1;
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -555,14 +553,14 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .cities()
             .get(city)
             .unwrap()
-            .has_operating_building(ids.factory)
+            .has_operating_building(BuildingKind::Factory)
     );
     let mut state = sim.snapshot();
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = escape_seed(135..160);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(A, escape(ids.city_center)).unwrap();
+    sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert_eq!(
         sim.state().players().get(A).unwrap().espionage.spies[0]
             .unwrap()
@@ -574,7 +572,7 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .cities()
             .get(city)
             .unwrap()
-            .has_operating_building(ids.factory)
+            .has_operating_building(BuildingKind::Factory)
     );
 }
 
@@ -619,8 +617,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
             let mut state = after.snapshot();
             *state.world_mut(&mut context).gameplay_rng() = escape_seed(81..108);
             let mut host = Simulator::from_snapshot(state);
-            host.execute(A, escape(stock_rules().1.city_center))
-                .unwrap();
+            host.execute(A, escape(DistrictKind::CityCenter)).unwrap();
             host
         };
         let guard = after.state().players().get(B).unwrap().espionage.spies[0].unwrap();
@@ -738,7 +735,6 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
         let mut s: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let mut w = s.world_mut(&mut context);
-        let i = stock_rules().1;
         let mut filled = w.state().cities().get(target).unwrap().works[0];
         filled.slot.city = home;
         filled.creator = UnitId::new(99);
@@ -749,12 +745,12 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
         w.transfer_city(first, A);
         if storage {
             for city in [first, last] {
-                w.add_city_building(city, i.amphitheater);
+                w.add_city_building(city, BuildingKind::Amphitheater);
             }
         }
         *w.gameplay_rng() = escape_seed(181..196);
         let mut after = Simulator::from_snapshot(s).with_runtime_verification(true);
-        after.execute(A, escape(i.city_center)).unwrap();
+        after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
         let state = after.state();
         assert_eq!(state.cities().get(target).unwrap().works.len(), 2);
         assert!(state.cities().get(last).unwrap().works.is_empty());

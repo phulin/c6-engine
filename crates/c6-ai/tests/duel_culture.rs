@@ -1,6 +1,7 @@
 //! README Duel. Both warriors head for the map center. Qin pursues science
 //! and grants access, while Rome builds a Holy Site and a Theater Square.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{BeliefId, BuildingKind, CivicKind, DistrictKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId, Rng};
 use c6_rules::Leader;
 use c6_sim::state::{PlayerKind, ProductionItem::*, VictoryKind};
@@ -19,13 +20,12 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
-    let i = v.stock_ids();
     let rome = v.actor() == ROME;
     let city = v.player().capital;
     if city.is_none() {
         let settler = v
             .owned_units()
-            .find(|(_, u)| u.kind == i.settler)
+            .find(|(_, u)| u.kind == UnitKind::Settler)
             .unwrap()
             .0;
         return Command::Unit(UnitOrder::FoundCity {
@@ -39,10 +39,16 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                 let tech = v
                     .iter_available_techs()
                     .min_by_key(|&t| {
-                        [i.pottery, i.irrigation, i.astrology, i.writing, i.mining]
-                            .iter()
-                            .position(|&x| t == x)
-                            .unwrap_or(10)
+                        [
+                            TechKind::Pottery,
+                            TechKind::Irrigation,
+                            TechKind::Astrology,
+                            TechKind::Writing,
+                            TechKind::Mining,
+                        ]
+                        .iter()
+                        .position(|&x| t == x)
+                        .unwrap_or(10)
                     })
                     .unwrap();
                 return Command::Progression(ProgressionOrder::ChooseTech { tech });
@@ -52,10 +58,10 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                     .iter_available_civics()
                     .min_by_key(|&c| {
                         [
-                            i.c_foreign_trade,
-                            i.c_mysticism,
-                            i.c_drama_and_poetry,
-                            i.c_early_empire,
+                            CivicKind::ForeignTrade,
+                            CivicKind::Mysticism,
+                            CivicKind::DramaAndPoetry,
+                            CivicKind::EarlyEmpire,
                         ]
                         .iter()
                         .position(|&x| c == x)
@@ -70,15 +76,17 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                     .into_iter()
                     .min_by_key(|&item| match item {
                         RepairDistrict(_) | RepairBuilding(_) => 0,
-                        District { kind, .. } if rome && kind == i.theater_square => 0,
-                        Building(b) if rome && b == i.amphitheater => 1,
-                        Building(b) if rome && b == i.ancient_walls => 1,
-                        Wonder { kind, .. } if rome && kind == i.oracle => 2,
+                        District { kind, .. } if rome && kind == DistrictKind::TheaterSquare => 0,
+                        Building(b) if rome && b == BuildingKind::Amphitheater => 1,
+                        Building(b) if rome && b == BuildingKind::AncientWalls => 1,
+                        Wonder { kind, .. } if rome && kind == c6_core::WonderKind::Oracle => 2,
                         Wonder { .. } if rome => 3,
-                        District { kind, .. } if rome && kind == i.holy_site => 3,
-                        Building(b) if rome && b == i.shrine => 4,
-                        District { kind, .. } if !rome && kind == i.campus => 4,
-                        Building(b) if b == i.library || b == i.granary => 5,
+                        District { kind, .. } if rome && kind == DistrictKind::HolySite => 3,
+                        Building(b) if rome && b == BuildingKind::Shrine => 4,
+                        District { kind, .. } if !rome && kind == DistrictKind::Campus => 4,
+                        Building(b) if b == BuildingKind::Library || b == BuildingKind::Granary => {
+                            5
+                        }
                         Project(k)
                             if rome
                                 && v.rules().project(k).key == "holy_site_prayers"
@@ -92,8 +100,8 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                             5
                         }
                         Project(_) => 6,
-                        Unit(k) if k == i.warrior => 7,
-                        Unit(k) if k == i.builder => 8,
+                        Unit(k) if k == UnitKind::Warrior => 7,
+                        Unit(k) if k == UnitKind::Builder => 8,
                         _ => 10,
                     })
                     .unwrap();
@@ -107,9 +115,9 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         // Grow into the second specialty district and buy the venue as
         // soon as the Theater Square opens, leaving production for wonders.
         for item in [
-            Building(i.granary),
-            Building(i.amphitheater),
-            Building(i.shrine),
+            Building(BuildingKind::Granary),
+            Building(BuildingKind::Amphitheater),
+            Building(BuildingKind::Shrine),
         ] {
             if v.gold_purchase_cost(city, item)
                 .is_some_and(|cost| cost <= v.player().gold)
@@ -124,7 +132,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     if rome {
         for (unit, _) in v
             .owned_units()
-            .filter(|(_, u)| u.kind == i.warrior && !u.movement.is_zero())
+            .filter(|(_, u)| u.kind == UnitKind::Warrior && !u.movement.is_zero())
         {
             if let Some(promotion) = v.iter_legal_promotions(unit).next() {
                 return Command::Unit(UnitOrder::PromoteUnit { unit, promotion });
@@ -157,19 +165,19 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     if rome
         && let Some((prophet, _)) = v
             .owned_units()
-            .find(|(id, _)| v.founding_beliefs(*id).any(|b| b == i.belief_tithe))
+            .find(|(id, _)| v.founding_beliefs(*id).any(|b| b == BeliefId::Tithe))
     {
         return Command::Religion(ReligionOrder::FoundReligion {
             prophet,
-            founder_belief: i.belief_tithe,
-            follower_belief: i.belief_work_ethic,
+            founder_belief: BeliefId::Tithe,
+            follower_belief: BeliefId::WorkEthic,
         });
     }
     if !marched
         && let Some((unit, u)) = v
             .owned_units()
-            .find(|(_, u)| u.kind == i.great_prophet && !u.movement.is_zero())
-        && let Some(destination) = home.building_plot(i.shrine)
+            .find(|(_, u)| u.kind == UnitKind::GreatProphet && !u.movement.is_zero())
+        && let Some(destination) = home.building_plot(BuildingKind::Shrine)
         && u.plot != destination
         && v.can_queue_move_to(unit, destination)
     {
@@ -180,7 +188,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     }
     if !rome
         && v.has_met(ROME)
-        && v.player().has_civic(i.c_early_empire)
+        && v.player().has_civic(CivicKind::EarlyEmpire)
         && v.iter_deals().next().is_none()
     {
         let mut terms = c6_sim::state::diplomacy::Terms::default();
@@ -190,7 +198,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     if !marched
         && !v.has_met(if rome { QIN } else { ROME })
         && let Some((unit, _)) = v.owned_units().find(|(id, u)| {
-            u.kind == i.warrior
+            u.kind == UnitKind::Warrior
                 && !u.movement.is_zero()
                 && u.plot != center
                 && v.can_queue_move_to(*id, center)
@@ -203,7 +211,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     }
     for (creator, u) in v
         .owned_units()
-        .filter(|(_, u)| u.kind == i.great_writer && !u.movement.is_zero())
+        .filter(|(_, u)| u.kind == UnitKind::GreatWriter && !u.movement.is_zero())
     {
         if let Some(work) = v.creatable_work(creator) {
             return Command::GreatWork(Create {
@@ -214,7 +222,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         // Use the two writing slots after the palace fills.
         if !marched
             && home.works.len() < 3
-            && let Some(destination) = home.building_plot(i.amphitheater)
+            && let Some(destination) = home.building_plot(BuildingKind::Amphitheater)
             && u.plot != destination
             && v.can_queue_move_to(creator, destination)
         {
@@ -304,7 +312,6 @@ fn check_sources(sim: &Simulator) {
     let p = v.player();
     let city = p.capital;
     let home = v.own_city(city).unwrap();
-    let i = v.stock_ids();
     // Babylon adds its writers after XP2 reduces the earlier writing yields.
     let base: i32 = home
         .works
@@ -324,7 +331,7 @@ fn check_sources(sim: &Simulator) {
             }
         })
         .sum();
-    let writing = base * if p.has_tech(i.printing) { 2 } else { 1 };
+    let writing = base * if p.has_tech(TechKind::Printing) { 2 } else { 1 };
     assert_eq!(v.work_tourism(city), Some(writing));
     let holy = if p.religion.is_some() { 8 } else { 0 };
     let wonders: i32 = v

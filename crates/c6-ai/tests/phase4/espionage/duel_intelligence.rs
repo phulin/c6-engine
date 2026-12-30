@@ -1,5 +1,6 @@
 //! The README duel with late production and research staged on its starting plots.
 use super::*;
+use c6_core::{CivicKind, DistrictKind, PolicyKind, TechKind, UnitKind};
 use c6_rules::{Alliance, Leader, SpyEffect};
 use c6_sim::state::{
     ProductionOrder,
@@ -19,7 +20,7 @@ fn setup() -> GameState {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for owner in [A, B, C, ZANZIBAR] {
@@ -27,10 +28,10 @@ fn setup() -> GameState {
             .state()
             .units()
             .iter()
-            .find_map(|(id, u)| (u.owner == owner && u.kind == ids.settler).then_some(id))
+            .find_map(|(id, u)| (u.owner == owner && u.kind == UnitKind::Settler).then_some(id))
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
-        let city = lifecycle::apply_found_city(ids, &mut w, owner, unit, site, String::new());
+        let city = lifecycle::apply_found_city(&mut w, owner, unit, site, String::new());
         for actor in [A, B] {
             if actor != owner {
                 w.set_met(actor, owner);
@@ -44,7 +45,7 @@ fn setup() -> GameState {
         }
         w.edit_city(city, |c| {
             c.queue.push(ProductionOrder {
-                item: ProductionItem::Unit(ids.spy),
+                item: ProductionItem::Unit(UnitKind::Spy),
                 cost: 22500,
                 progress: 0,
                 fraction: 0,
@@ -54,14 +55,14 @@ fn setup() -> GameState {
         for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
             p.insert_civic(civic.kind);
         }
-        p.insert_civic(ids.c_civil_service);
-        p.insert_civic(ids.c_code_of_laws);
+        p.insert_civic(CivicKind::CivilService);
+        p.insert_civic(CivicKind::CodeOfLaws);
         p.active_policies_mut()
-            .extend([ids.discipline, ids.urban_planning]);
-        p.set_current_tech(Some(ids.rocketry));
+            .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
+        p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(100000);
-        economy::complete_item(&mut w, city, ProductionItem::Unit(ids.spy));
+        economy::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Spy));
     }
     c6_sim::visibility::refresh_all(&mut w);
     state
@@ -93,12 +94,12 @@ fn until(s: &mut Simulator, turn: u32, player: PlayerId) {
 #[test]
 fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gossip() {
     use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
-        w.player_mut(owner).unwrap().insert_tech(ids.printing);
+        w.player_mut(owner).unwrap().insert_tech(TechKind::Printing);
         w.set_representation(
             owner,
             target,
@@ -131,7 +132,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
             s.state()
                 .units()
                 .iter()
-                .find(|(_, u)| u.owner == player && u.kind == ids.warrior)
+                .find(|(_, u)| u.owner == player && u.kind == UnitKind::Warrior)
                 .unwrap()
         };
         let (unit, u) = warrior(owner);
@@ -183,11 +184,9 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         assert_eq!(view(game, B).diplomatic_visibility(A), Some(2));
         assert_eq!(view(game, B).spy_history()[0].target, A);
         let reports = view(game, B).gossip_reports();
-        assert!(
-            reports
-                .iter()
-                .any(|n| n.kind == Gossip::LandPromotion(ids.spy, third) && n.contact == observer)
-        );
+        assert!(reports.iter().any(
+            |n| n.kind == Gossip::LandPromotion(UnitKind::Spy, third) && n.contact == observer
+        ));
         assert_eq!(view(game, A).spy_history()[0].level, 3);
         until(game, 17, A);
         assert_eq!(view(game, B).gossip_contact(A).unwrap().level, 2);
@@ -275,11 +274,10 @@ fn district(w: &mut WorldMut<'_>, kind: c6_core::DistrictKind) -> PlotId {
 
 #[test]
 fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
-    let ids = stock_rules().1;
     let mut state = setup();
     let plot = district(
         &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
-        ids.commercial_hub,
+        DistrictKind::CommercialHub,
     );
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
@@ -313,8 +311,8 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
     );
     assert_eq!(pending.escape, None);
     for (route, result, level) in [
-        (ids.city_center, Outcome::SuccessEscaped, 2),
-        (ids.commercial_hub, Outcome::SuccessCaptured, 1),
+        (DistrictKind::CityCenter, Outcome::SuccessEscaped, 2),
+        (DistrictKind::CommercialHub, Outcome::SuccessCaptured, 1),
     ] {
         let mut branch = restore(sim.state());
         branch

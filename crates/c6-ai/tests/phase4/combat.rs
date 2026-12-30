@@ -1,17 +1,18 @@
 use super::*;
+use c6_core::{BuildingKind, CivicKind, PromotionKind, UnitKind};
 use c6_sim::UnitOrder;
 #[test]
 fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let promo = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
     let band = r.units.iter().find(|u| u.key == "rock_band").unwrap().kind;
     let (mut sim, (warrior, rock)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
-        let warrior = spawn(w, A, ids.warrior, 5);
+        let warrior = spawn(w, A, UnitKind::Warrior, 5);
         let rock = spawn(w, A, band, 6);
         w.edit_unit(warrior, |u| {
-            u.promotions.insert(ids.battlecry.index());
+            u.promotions.insert(PromotionKind::Battlecry.index());
             u.level = 1;
             u.xp = 45;
         });
@@ -61,7 +62,7 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
 #[test]
 fn formations_require_civics_and_preserve_promotions_and_strength() {
     use c6_rules::MilitaryFormation;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (initial, next, bonus) in [
         (MilitaryFormation::Single, MilitaryFormation::Corps, 10),
         (MilitaryFormation::Corps, MilitaryFormation::Army, 17),
@@ -69,14 +70,14 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
         let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 20);
-            let a = spawn(w, A, ids.warrior, 6);
-            let b = spawn(w, A, ids.warrior, 7);
+            let a = spawn(w, A, UnitKind::Warrior, 6);
+            let b = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(a, |u| {
                 u.formation = initial;
-                u.promotions.insert(ids.battlecry.index());
+                u.promotions.insert(PromotionKind::Battlecry.index());
             });
             w.edit_unit(b, |u| {
-                u.promotions.insert(ids.tortoise.index());
+                u.promotions.insert(PromotionKind::Tortoise.index());
             });
             (a, b)
         });
@@ -107,7 +108,10 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
         sim.execute(A, cmd).unwrap();
         let unit = sim.state().units().get(a).unwrap();
         assert_eq!(unit.formation, next);
-        assert!(unit.has_promotion(ids.battlecry) && unit.has_promotion(ids.tortoise));
+        assert!(
+            unit.has_promotion(PromotionKind::Battlecry)
+                && unit.has_promotion(PromotionKind::Tortoise)
+        );
         assert!(sim.state().units().get(b).is_none());
         let strength = c6_sim::combat::evaluate_unit_strength(
             sim.world(),
@@ -124,26 +128,24 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
 
 #[test]
 fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
-    let (_, ids) = stock_rules();
     for (troops, support, walls, bypass, full) in [
-        (ids.warrior, ids.battering_ram, 100, false, true),
-        (ids.warrior, ids.battering_ram, 200, false, false),
-        (ids.spearman, ids.siege_tower, 200, true, false),
-        (ids.warrior, ids.siege_tower, 300, false, false),
-        (ids.horseman, ids.siege_tower, 100, false, false),
+        (UnitKind::Warrior, UnitKind::BatteringRam, 100, false, true),
+        (UnitKind::Warrior, UnitKind::BatteringRam, 200, false, false),
+        (UnitKind::Spearman, UnitKind::SiegeTower, 200, true, false),
+        (UnitKind::Warrior, UnitKind::SiegeTower, 300, false, false),
+        (UnitKind::Horseman, UnitKind::SiegeTower, 100, false, false),
     ] {
         let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             let city = found(w, B, 8);
-            w.add_city_building(city, ids.ancient_walls);
+            w.add_city_building(city, BuildingKind::AncientWalls);
             if walls >= 200 {
-                w.add_city_building(city, ids.medieval_walls);
+                w.add_city_building(city, BuildingKind::MedievalWalls);
             }
             if walls >= 300 {
                 w.add_city_building(
                     city,
                     stock_rules()
-                        .0
                         .buildings
                         .iter()
                         .find(|b| b.key == "renaissance_walls")
@@ -238,7 +240,7 @@ mod promotion_grants;
 #[test]
 fn merging_preserves_maximum_remaining_build_or_park_charges() {
     use c6_rules::MilitaryFormation;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (key, prior, other, expected) in [
         ("maori_toa", 0, 1, 1),
         ("roman_legion", 1, 1, 1),
@@ -251,8 +253,8 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
                 found(w, A, 2);
                 found(w, B, 19);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(i.c_nationalism);
-                p.insert_civic(i.c_mobilization);
+                p.insert_civic(CivicKind::Nationalism);
+                p.insert_civic(CivicKind::Mobilization);
                 if r.unit(kind).domain == c6_rules::Domain::Sea {
                     for x in [6, 7] {
                         w.set_terrain(plot(x), Terrain::Coast, false);

@@ -1,3 +1,7 @@
+use c6_core::{
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, ResourceKind, TechKind,
+    WonderKind,
+};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
@@ -22,7 +26,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
 }
 
 fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId) -> UnitId {
-    let def = stock_rules().0.unit(kind);
+    let def = stock_rules().unit(kind);
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     w.spawn_unit(Unit {
         id: UnitId::NONE,
@@ -55,9 +59,8 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
 }
 
 fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
-    let (_, ids) = stock_rules();
-    let settler = spawn(w, owner, ids.settler, x);
-    lifecycle::apply_found_city(ids, w, owner, settler, plot(x), format!("City {x}"))
+    let settler = spawn(w, owner, UnitKind::Settler, x);
+    lifecycle::apply_found_city(w, owner, settler, plot(x), format!("City {x}"))
 }
 
 fn scenario<T>(
@@ -72,7 +75,7 @@ fn scenario_at_speed<T>(
     speed: c6_rules::GameSpeed,
     setup: impl FnOnce(&mut WorldMut<'_>) -> T,
 ) -> (Simulator, T) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = GameState::new_at_speed(
         1,
         1,
@@ -93,7 +96,7 @@ fn scenario_at_speed<T>(
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let out = setup(&mut w);
@@ -107,21 +110,20 @@ fn scenario_at_speed<T>(
 /// In recovery fixtures A has deactivated. Complete the other fresh
 /// seats before checking radiation, healing or garrison health.
 fn finish_recovery_round(sim: &mut Simulator) {
-    let ids = stock_rules().1;
     let turn = sim.state().turn();
     while sim.state().turn() == turn {
         let actor = sim.state().active_player();
         for obligation in sim.obligations(actor) {
             let command = match obligation {
-                Obligation::ChooseTech => {
-                    Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining })
-                }
+                Obligation::ChooseTech => Command::Progression(ProgressionOrder::ChooseTech {
+                    tech: TechKind::Mining,
+                }),
                 Obligation::ChooseCivic => Command::Progression(ProgressionOrder::ChooseCivic {
-                    civic: ids.c_code_of_laws,
+                    civic: CivicKind::CodeOfLaws,
                 }),
                 Obligation::ChooseProduction(city) => Command::City(CityOrder::SetProduction {
                     city,
-                    item: c6_sim::state::ProductionItem::Unit(ids.warrior),
+                    item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
                 other => panic!("unexpected obligation {other:?}"),
             };
@@ -150,7 +152,7 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     let saved = sim.snapshot();
@@ -207,7 +209,7 @@ fn raze_and_liberation_branch_from_one_capture() {
             c.is_original_capital = false;
         });
         w.set_war(A, B, true);
-        (city, spawn(w, A, stock_rules().1.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
@@ -330,8 +332,10 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
         found(w, A, 2);
         found(w, B, 14);
         w.set_feature(plot(4), c6_rules::Feature::Woods);
-        let ids = stock_rules().1;
-        (spawn(w, A, ids.warrior, 3), spawn(w, A, ids.warrior, 4))
+        (
+            spawn(w, A, UnitKind::Warrior, 3),
+            spawn(w, A, UnitKind::Warrior, 4),
+        )
     });
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -365,22 +369,21 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
 fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     use c6_sim::BuilderAction::*;
     use c6_sim::state::ProductionItem;
-    let ids = stock_rules().1;
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(ids.mining);
-        p.insert_tech(ids.pottery);
+        p.insert_tech(TechKind::Mining);
+        p.insert_tech(TechKind::Pottery);
         w.set_feature(plot(1), c6_rules::Feature::Woods);
-        w.set_resource(plot(3), ids.wheat);
+        w.set_resource(plot(3), ResourceKind::Wheat);
         (
             city,
-            spawn(w, A, ids.builder, 1),
-            spawn(w, A, ids.builder, 3),
+            spawn(w, A, UnitKind::Builder, 1),
+            spawn(w, A, UnitKind::Builder, 3),
         )
     });
-    let item = ProductionItem::Unit(ids.scout);
+    let item = ProductionItem::Unit(UnitKind::Scout);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
@@ -392,7 +395,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         .builder_action_yields(chopper, RemoveFeature)
         .unwrap();
     let report = sim.execute(A, command(chopper, RemoveFeature)).unwrap();
-    let cost = sim.rules().unit(ids.scout).cost * 100;
+    let cost = sim.rules().unit(UnitKind::Scout).cost * 100;
     let c = sim.state().cities().get(city).unwrap();
     if reward.production >= cost {
         assert!(
@@ -413,20 +416,19 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     assert_eq!(sim.state().board().resource(plot(3)), None);
     for uid in [chopper, farmer] {
         let u = sim.state().units().get(uid).unwrap();
-        assert_eq!(u.charges, sim.rules().unit(ids.builder).charges - 1);
+        assert_eq!(u.charges, sim.rules().unit(UnitKind::Builder).charges - 1);
         assert!(u.movement.is_zero());
     }
 }
 
 #[test]
 fn lazy_actions_respect_ownership_and_visibility() {
-    let ids = stock_rules().1;
     let (sim, (home, away, warrior, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let away = found(w, B, 14);
-        let warrior = spawn(w, A, ids.warrior, 3);
-        let raider = spawn(w, B, ids.warrior, 4);
-        spawn(w, B, ids.warrior, 13);
+        let warrior = spawn(w, A, UnitKind::Warrior, 3);
+        let raider = spawn(w, B, UnitKind::Warrior, 4);
+        spawn(w, B, UnitKind::Warrior, 13);
         w.set_war(A, B, true);
         (home, away, warrior, raider)
     });
@@ -448,7 +450,7 @@ fn lazy_actions_respect_ownership_and_visibility() {
     assert!(view.iter_available_civics().next().is_some());
     assert!(
         view.iter_producible_items(home)
-            .any(|it| it == c6_sim::state::ProductionItem::Unit(ids.scout))
+            .any(|it| it == c6_sim::state::ProductionItem::Unit(UnitKind::Scout))
     );
     assert!(view.iter_producible_items(away).next().is_none());
     assert!(view.iter_legal_step_moves(raider).next().is_none());
@@ -494,11 +496,11 @@ fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
 fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
     use c6_sim::combat::evaluate_unit_strength;
     use c6_sim::state::ProductionItem::District;
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for (plant, fuel) in [
-        (ids.coal_plant, ids.coal),
-        (ids.oil_plant, ids.oil),
-        (ids.nuclear_plant, ids.uranium),
+        (BuildingKind::CoalPowerPlant, ResourceKind::Coal),
+        (BuildingKind::OilPowerPlant, ResourceKind::Oil),
+        (BuildingKind::NuclearPowerPlant, ResourceKind::Uranium),
     ] {
         let (sim, (home, near, far, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -509,18 +511,18 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
                 w,
                 home,
                 District {
-                    kind: ids.industrial_zone,
+                    kind: DistrictKind::IndustrialZone,
                     plot: plot(3),
                 },
             );
             for city in [home, near, far] {
-                w.add_city_building(city, ids.factory);
+                w.add_city_building(city, BuildingKind::Factory);
             }
             w.add_city_building(home, plant);
             let mut p = w.player_mut(A).unwrap();
-            p.strategic_stock_mut()[ids.oil.index()] = 1;
+            p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
             p.strategic_stock_mut()[fuel.index()] += 1;
-            (home, near, far, spawn(w, A, ids.infantry, 2))
+            (home, near, far, spawn(w, A, UnitKind::Infantry, 2))
         });
         let mut state = sim.snapshot();
         let mut log = c6_sim::SimRuntime::setup();
@@ -558,14 +560,13 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
 
 #[test]
 fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units() {
-    let (_, ids) = stock_rules();
     let (sim, (army, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let army = (1..=5)
-            .map(|x| spawn(w, A, ids.infantry, x))
+            .map(|x| spawn(w, A, UnitKind::Infantry, x))
             .collect::<Vec<_>>();
-        let minor = spawn(w, B, ids.infantry, 15);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 4;
-        w.player_mut(B).unwrap().strategic_stock_mut()[ids.oil.index()] = 1;
+        let minor = spawn(w, B, UnitKind::Infantry, 15);
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 4;
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
         (army, minor)
     });
     let mut s = sim.snapshot();
@@ -577,7 +578,7 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .players()
             .get(B)
             .unwrap()
-            .strategic_amount(ids.oil),
+            .strategic_amount(ResourceKind::Oil),
         1
     );
     assert_eq!(w.state().units().get(minor).unwrap().fuel_penalty, 0);
@@ -585,9 +586,9 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     for &id in &army {
         assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 3);
     }
-    let fresh = spawn(&mut w, A, ids.infantry, 6);
+    let fresh = spawn(&mut w, A, UnitKind::Infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 6;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 6;
     economy::power::settle(&mut w, A);
     assert!(
         army.iter()
@@ -599,7 +600,7 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .get(A)
             .unwrap()
             .shortages
-            .contains(ids.oil.index())
+            .contains(ResourceKind::Oil.index())
     );
 }
 
@@ -615,7 +616,7 @@ mod world_eras;
 #[test]
 fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain() {
     use c6_sim::state::ProductionItem::{Building, District, Wonder};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     assert_eq!(
         (
             rules.districts.len(),
@@ -629,7 +630,10 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         .iter()
         .find(|d| d.key == "hippodrome")
         .unwrap();
-    assert_eq!(hippodrome.replaces, Some(ids.entertainment_complex));
+    assert_eq!(
+        hippodrome.replaces,
+        Some(DistrictKind::EntertainmentComplex)
+    );
     let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -638,7 +642,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             w,
             city,
             District {
-                kind: ids.encampment,
+                kind: DistrictKind::Encampment,
                 plot: plot(3),
             },
         );
@@ -654,16 +658,16 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         sim.validate(A, &Command::City(CityOrder::SetProduction { city, item }))
             .is_ok()
     };
-    assert!(!can(Building(ids.barracks)));
+    assert!(!can(Building(BuildingKind::Barracks)));
     assert!(can(Building(building("armory"))));
     assert!(!can(Building(building("ordu"))));
     let pyramids = Wonder {
-        kind: ids.pyramids,
+        kind: WonderKind::Pyramids,
         plot: plot(1),
     };
     assert!(can(pyramids));
     assert!(!can(Wonder {
-        kind: ids.pyramids,
+        kind: WonderKind::Pyramids,
         plot: plot(2)
     }));
     assert!(
@@ -677,7 +681,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
 #[test]
 fn production_candidates_match_validation_including_unlocked_uniques() {
     use c6_sim::state::ProductionItem::Unit;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let unique = r
         .units
         .iter()
@@ -712,11 +716,13 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
 
 #[test]
 fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
-    let (_, ids) = stock_rules();
     let (mut sim, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 21);
-        (spawn(w, A, ids.warrior, 9), spawn(w, A, ids.warrior, 10))
+        (
+            spawn(w, A, UnitKind::Warrior, 9),
+            spawn(w, A, UnitKind::Warrior, 10),
+        )
     });
     let shared = plot(11);
     let command = |unit, x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
@@ -745,7 +751,7 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
 fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     use c6_rules::{Age, Era};
     use c6_sim::{diplomacy, progression};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     assert_eq!((r.governments.len(), r.policies.len()), (13, 145));
     let card = |key: &str| r.policies.iter().find(|p| p.key == key).unwrap().kind;
     let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
@@ -754,13 +760,13 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     let monasticism = card("monasticism");
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        spawn(w, B, ids.settler, 20);
+        spawn(w, B, UnitKind::Settler, 20);
         w.set_world_era(Era::Classical);
         let mut p = w.player_mut(A).unwrap();
         p.ages_mut().age = Age::Dark;
         p.set_government(gov("monarchy"));
         p.set_influence_points(14_500);
-        p.insert_civic(ids.c_political_philosophy);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.insert_civic(civic("suffrage"));
         *p.active_policies_mut() = vec![leader, monasticism];
         p.set_current_civic(Some(civic("ideology")));
@@ -768,7 +774,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let options = view.available_policies();
     assert!(options.contains(&leader) && options.contains(&monasticism));
-    assert!(!options.contains(&ids.oligarchic_legacy));
+    assert!(!options.contains(&PolicyKind::OligarchicLegacy));
     assert!(!options.contains(&card("new_deal")));
     for def in &r.policies {
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
@@ -820,14 +826,14 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
 #[test]
 fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     use c6_sim::state::ProductionItem;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 20);
         let mut p = w.player_mut(A).unwrap();
         p.set_policy_unlocked_this_turn(true);
-        p.insert_civic(ids.c_political_philosophy);
-        p.set_government(ids.oligarchy);
+        p.insert_civic(CivicKind::PoliticalPhilosophy);
+        p.set_government(GovernmentKind::Oligarchy);
         let plaza = r
             .buildings
             .iter()
@@ -837,13 +843,13 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         economy::complete_item(w, home, ProductionItem::Building(plaza));
     });
     let policy = Command::Progression(ProgressionOrder::SetPolicies {
-        policies: vec![ids.oligarchic_legacy],
+        policies: vec![PolicyKind::OligarchicLegacy],
     });
     assert!(sim.validate(A, &policy).is_err());
     sim.execute(
         A,
         Command::Progression(ProgressionOrder::SetGovernment {
-            government: ids.classical_republic,
+            government: GovernmentKind::ClassicalRepublic,
         }),
     )
     .unwrap();
@@ -853,7 +859,7 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
             .players()
             .get(A)
             .unwrap()
-            .has_policy(ids.oligarchic_legacy)
+            .has_policy(PolicyKind::OligarchicLegacy)
     );
 }
 
@@ -951,7 +957,7 @@ mod workers;
 #[test]
 fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_order() {
     use c6_sim::state::ProductionItem::{District, Wonder};
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -969,7 +975,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
     for reserved in [false, true] {
         if reserved {
             let item = District {
-                kind: ids.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(4),
             };
             sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -993,7 +999,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         assert!(
             expected
                 .iter()
-                .any(|item| matches!(item,District{kind,..} if *kind==ids.campus))
+                .any(|item| matches!(item,District{kind,..} if *kind==DistrictKind::Campus))
         );
         for w in &rules.wonders {
             let kind = w.kind;

@@ -1,9 +1,10 @@
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_sim::CityOrder;
 use c6_sim::state::ProductionItem::{self, Building, Project};
 
 fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (tech, hp) = r.urban_defenses.unwrap();
     assert_eq!(hp, 400);
     w.player_mut(owner).unwrap().set_current_tech(Some(tech));
@@ -16,7 +17,6 @@ fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
 fn repair() -> ProductionItem {
     Project(
         stock_rules()
-            .0
             .projects
             .iter()
             .find(|p| p.repair_outer_defenses)
@@ -27,16 +27,16 @@ fn repair() -> ProductionItem {
 
 #[test]
 fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (city, new)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 7);
         found(w, B, 20);
-        w.add_city_building(city, ids.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 37;
         });
-        for wall in [ids.ancient_walls, ids.medieval_walls] {
+        for wall in [BuildingKind::AncientWalls, BuildingKind::MedievalWalls] {
             w.player_mut(A)
                 .unwrap()
                 .insert_tech(r.building(wall).prereq_tech.unwrap());
@@ -46,8 +46,8 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for (id, hp, wall) in [
-        (city, 337, ids.medieval_walls),
-        (new, 400, ids.ancient_walls),
+        (city, 337, BuildingKind::MedievalWalls),
+        (new, 400, BuildingKind::AncientWalls),
     ] {
         let c = sim.state().cities().get(id).unwrap();
         assert_eq!((c.outer_hp, c.outer_max_hp), (hp, 400));
@@ -58,15 +58,14 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
 
 #[test]
 fn steel_stops_both_siege_support_effects_and_live_hits_stamp_cooldown() {
-    let (_, ids) = stock_rules();
-    for support in [ids.battering_ram, ids.siege_tower] {
+    for support in [UnitKind::BatteringRam, UnitKind::SiegeTower] {
         let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             let city = found(w, B, 8);
             steel(w, B);
             w.set_war(A, B, true);
             spawn(w, A, support, 7);
-            (city, spawn(w, A, ids.warrior, 7))
+            (city, spawn(w, A, UnitKind::Warrior, 7))
         });
         let preview = PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -97,26 +96,25 @@ fn steel_stops_both_siege_support_effects_and_live_hits_stamp_cooldown() {
 
 #[test]
 fn conquest_with_steel_restores_absolute_damage_without_the_old_walls() {
-    let (_, ids) = stock_rules();
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         steel(w, A);
         let city = found(w, B, 8);
-        w.add_city_building(city, ids.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.edit_city(city, |c| {
             c.hp = 1;
             c.outer_max_hp = 100;
             c.outer_hp = 0;
         });
         w.set_war(A, B, true);
-        (city, spawn(w, A, ids.warrior, 7))
+        (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, unit, 8);
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert_eq!(c.owner, A);
     assert_eq!((c.outer_hp, c.outer_max_hp), (300, 400));
-    assert!(!c.has_building(ids.ancient_walls));
+    assert!(!c.has_building(BuildingKind::AncientWalls));
     assert_eq!(
         s.districts()
             .get(s.board().district(plot(8)).unwrap())
@@ -163,15 +161,15 @@ fn rebellion_preserves_per_city_urban_defenses() {
 
 #[test]
 fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, fort)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 7);
         found(w, B, 20);
         let fort = ground::fort(w, city);
-        w.add_city_building(city, ids.ancient_walls);
+        w.add_city_building(city, BuildingKind::AncientWalls);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.building(ids.medieval_walls).prereq_tech.unwrap());
+            .insert_tech(r.building(BuildingKind::MedievalWalls).prereq_tech.unwrap());
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 75;
@@ -197,7 +195,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     assert!(
         !view
             .producible_items(city)
-            .contains(&Building(ids.medieval_walls))
+            .contains(&Building(BuildingKind::MedievalWalls))
     );
     sim.execute(A, set).unwrap();
     let mut state = sim.snapshot();
@@ -226,14 +224,17 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     let options = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .producible_items(city);
-    assert!(options.contains(&Building(ids.medieval_walls)));
+    assert!(options.contains(&Building(BuildingKind::MedievalWalls)));
     assert!(!options.contains(&item));
 }
 
 #[test]
 fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
-    let (_, ids) = stock_rules();
-    for (kind, percent) in [(ids.warrior, 100), (ids.spearman, 100), (ids.horseman, 15)] {
+    for (kind, percent) in [
+        (UnitKind::Warrior, 100),
+        (UnitKind::Spearman, 100),
+        (UnitKind::Horseman, 15),
+    ] {
         let (mut sim, (city, unit)) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
             |w| {

@@ -1,5 +1,6 @@
 use super::aid::{branch, step};
 use super::*;
+use c6_core::{BeliefId, BuildingKind, UnitKind};
 use c6_sim::state::{
     congress::{EmergencyKey, EmergencyKind as Kind, Stage},
     diplomacy::WarCause,
@@ -55,7 +56,7 @@ fn betrayal(points: i32) -> Simulator {
         found(w, A, 2);
         found(w, B, 9);
         found(w, C, 15);
-        spawn(w, D, stock_rules().1.settler, 21);
+        spawn(w, D, UnitKind::Settler, 21);
         setup(w);
         w.set_alliance_points(A, B, points);
         w.set_war(B, C, true);
@@ -117,9 +118,9 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
             found(w, B, 13);
             let city = found(w, B, 8);
             let rival = found(w, C, 19);
-            w.add_city_building(rival, stock_rules().1.monument);
+            w.add_city_building(rival, BuildingKind::Monument);
             found(w, C, 23);
-            spawn(w, D, stock_rules().1.settler, 16);
+            spawn(w, D, UnitKind::Settler, 16);
             w.edit_city(city, |c| c.hp = 1);
             setup(w);
             w.set_war(A, B, true);
@@ -127,7 +128,7 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
             if ahead {
                 w.player_mut(A).unwrap().set_diplomatic_victory_points(2);
             }
-            spawn(w, A, stock_rules().1.warrior, 7)
+            spawn(w, A, UnitKind::Warrior, 7)
         });
         attack(&mut sim, unit, 8);
         assert_eq!(
@@ -154,7 +155,7 @@ fn city_state_loss_invites_even_former_envoys() {
             w.remove_envoys(p, D, 1);
         }
         w.set_war(A, D, true);
-        spawn(w, A, stock_rules().1.warrior, 7)
+        spawn(w, A, UnitKind::Warrior, 7)
     });
     attack(&mut sim, unit, 8);
     assert!(sim.state().congress().emergencies.is_empty());
@@ -188,7 +189,6 @@ fn city_state_loss_invites_even_former_envoys() {
 }
 #[test]
 fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, city, faith)) = scenario(&[MAJOR; 4], |w| {
         let mut religion = |founder, x| {
             let holy_city = found(w, founder, x);
@@ -196,8 +196,8 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
                 id: c6_core::ReligionId::NONE,
                 founder,
                 holy_city,
-                founder_belief: ids.belief_tithe,
-                follower_belief: ids.belief_work_ethic,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::WorkEthic,
                 worship: None,
                 enhancer: None,
             });
@@ -206,9 +206,9 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
         let (_, faith) = religion(A, 2);
         let (city, _) = religion(B, 9);
         religion(C, 15);
-        spawn(w, D, ids.settler, 21);
+        spawn(w, D, UnitKind::Settler, 21);
         setup(w);
-        let u = spawn(w, A, ids.missionary, 8);
+        let u = spawn(w, A, UnitKind::Missionary, 8);
         w.edit_unit(u, |u| u.religion = Some(faith));
         (u, city, faith)
     });
@@ -257,7 +257,7 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
 }
 #[test]
 fn xp2_score_counts_completed_structures_and_frozen_activations() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let (sim, (a, b)) = scenario(&[MAJOR; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 14);
@@ -272,17 +272,17 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
             .get(w.state().board().district(plot(2)).unwrap())
             .unwrap();
         w.insert_district(c6_sim::state::District {
-            kind: ids.campus,
+            kind: c6_core::DistrictKind::Campus,
             plot: plot(3),
             completed: true,
             pillaged: true,
             ..d
         });
-        w.add_city_building(a, ids.monument);
+        w.add_city_building(a, BuildingKind::Monument);
         w.complete_wonder(rules.wonders[0].kind, a, plot(1));
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(ids.c_early_empire);
-        p.insert_tech(ids.rocketry);
+        p.insert_civic(c6_core::CivicKind::EarlyEmpire);
+        p.insert_tech(c6_core::TechKind::Rocketry);
     });
     let expected = initial + 2 + 1 + 16 + 3 + 2;
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);
@@ -302,7 +302,7 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
         let a = found(w, A, 2);
         let b = found(w, B, 14);
         w.edit_city(a, |c| c.population += 1);
-        w.add_city_building(b, stock_rules().1.monument);
+        w.add_city_building(b, BuildingKind::Monument);
         w.set_turn(201);
     });
     let s = sim.state();
@@ -325,7 +325,7 @@ fn capture_scores_attack_and_persistent_rewards_require_participation() {
     let mut sim = branch(&sim, B, |w| {
         found(w, A, 5);
         w.edit_city(city, |c| c.hp = 1);
-        spawn(w, B, stock_rules().1.warrior, 1);
+        spawn(w, B, UnitKind::Warrior, 1);
         c6_sim::visibility::refresh_all(w);
     });
     let attacker = *sim.state().players().get(B).unwrap().units.last().unwrap();
@@ -381,7 +381,7 @@ fn an_emergency_target_teammate_is_a_defender_without_a_ballot() {
         for (id, x) in [(A, 2), (B, 9), (C, 15)] {
             found(w, id, x);
         }
-        spawn(w, D, stock_rules().1.settler, 21);
+        spawn(w, D, UnitKind::Settler, 21);
         setup(w);
         w.set_alliance_points(A, B, 320);
     });

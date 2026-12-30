@@ -6,6 +6,7 @@ use crate::{
     combat::weapons::{self, Launcher, Strike},
 };
 use c6_core::PlotId;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::Device;
 
 fn reload(s: &GameState) -> GameState {
@@ -17,7 +18,7 @@ fn reload(s: &GameState) -> GameState {
 }
 
 fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     economy::can_produce(r, w.state(), id, item).unwrap();
     let cost = price(w.state(), id, item);
     economy::queue::place_order(
@@ -34,7 +35,7 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
 }
 
 fn price(s: &GameState, id: CityId, item: ProductionItem) -> i32 {
-    economy::city_production_cost_hundredths(stock_rules().0, s, s.cities().get(id).unwrap(), item)
+    economy::city_production_cost_hundredths(stock_rules(), s, s.cities().get(id).unwrap(), item)
 }
 
 fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionItem> {
@@ -42,7 +43,7 @@ fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionIte
 }
 
 fn strike(w: &mut WorldMut<'_>, target: PlotId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let origin = capital(w.state(), CHINA);
     let b = w.state().board();
     let plot = b
@@ -56,7 +57,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         })
         .unwrap();
     climate::coast::claim(w, origin, plot);
-    w.set_improvement(plot, i.missile_silo);
+    w.set_improvement(plot, c6_core::ImprovementKind::MissileSilo);
     w.set_war(CHINA, ROME, true);
     w.edit_arsenal(CHINA, |a| a.weapons = [1, 0]);
     w.update_player_sight(CHINA, |p, _, _| {
@@ -68,19 +69,13 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         target,
         device: Device::Nuclear,
     };
-    weapons::validate(
-        crate::World::from_parts(r, w.state(), &rt),
-        i,
-        CHINA,
-        attack,
-    )
-    .unwrap();
-    assert!(!weapons::apply(i, w, CHINA, attack, &mut Vec::new()));
+    weapons::validate(crate::World::from_parts(r, w.state(), &rt), CHINA, attack).unwrap();
+    assert!(!weapons::apply(w, CHINA, attack, &mut Vec::new()));
 }
 
 #[test]
 fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resume() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let center = s.cities().get(id).unwrap().plot;
@@ -96,7 +91,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     let farm = PlotId::new(697);
     climate::coast::claim(&mut w, id, farm);
     economy::create_building(&mut w, id, barrier.kind);
-    queue(&mut w, id, Unit(i.warrior), false);
+    queue(&mut w, id, Unit(UnitKind::Warrior), false);
     assert_eq!(invest(&mut w, id, 350), None);
     strike(&mut w, center);
     let c = w.state().cities().get(id).unwrap();
@@ -120,7 +115,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     assert_eq!(price(w.state(), id, repair), full / 4);
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 250), None);
-    queue(&mut w, id, Unit(i.warrior), false);
+    queue(&mut w, id, Unit(UnitKind::Warrior), false);
     w.edit_climate(|climate| climate.phase = 1);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
@@ -130,7 +125,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     queue(&mut w, id, repair, false);
     let order = w.state().cities().get(id).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (due, 250));
-    let engineer = spawn_unit(&mut w, CHINA, i.military_engineer, center, None);
+    let engineer = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, center, None);
     let charge = economy::district_charge::prepare_building(r, w.state(), CHINA, engineer).unwrap();
     assert_eq!(charge.apply(&mut w), None);
     let invested = 250 + 2 * full / 5;
@@ -148,7 +143,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
 
 #[test]
 fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_work() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -204,14 +199,14 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
     let repair = RepairDistrict(first);
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 325), None);
-    queue(&mut w, id, Unit(stock_rules().1.warrior), true);
+    queue(&mut w, id, Unit(UnitKind::Warrior), true);
     strike(&mut w, b);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
     assert!(w.state().districts().get(second).unwrap().pillaged);
     assert_eq!(
         w.state().cities().get(id).unwrap().queue[0].item,
-        Unit(stock_rules().1.warrior)
+        Unit(UnitKind::Warrior)
     );
     queue(&mut w, id, repair, false);
     assert_eq!(w.state().cities().get(id).unwrap().queue[0].progress, 325);
@@ -219,34 +214,43 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
 
 #[test]
 fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let center = s.cities().get(id).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().insert_tech(i.pottery);
-    w.pillage_building(id, i.monument);
-    let repair = RepairBuilding(i.monument);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Pottery);
+    w.pillage_building(id, BuildingKind::Monument);
+    let repair = RepairBuilding(BuildingKind::Monument);
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 250), None);
-    queue(&mut w, id, Building(i.granary), true);
+    queue(&mut w, id, Building(BuildingKind::Granary), true);
     assert_eq!(
-        w.state().cities().get(id).unwrap().building_plot(i.granary),
+        w.state()
+            .cities()
+            .get(id)
+            .unwrap()
+            .building_plot(BuildingKind::Granary),
         None
     );
     strike(&mut w, center);
     let mut s = reload(w.state());
     let c = s.cities().get(id).unwrap();
     assert!(c.queue.is_empty() && c.suspended.is_empty());
-    assert_eq!(c.building_plot(i.granary), Some(center));
-    assert!(!c.has_building(i.granary));
-    assert_eq!(price(&s, id, repair), r.building(i.monument).cost * 100);
+    assert_eq!(c.building_plot(BuildingKind::Granary), Some(center));
+    assert!(!c.has_building(BuildingKind::Granary));
+    assert_eq!(
+        price(&s, id, repair),
+        r.building(BuildingKind::Monument).cost * 100
+    );
     let mut w = s.world_mut(&mut context);
     w.set_fallout(center, 0);
     capture(&mut w, id, CHINA);
     let c = w.state().cities().get(id).unwrap();
-    assert_eq!(c.building_plot(i.granary), None);
+    assert_eq!(c.building_plot(BuildingKind::Granary), None);
     assert_eq!(price(w.state(), id, repair), 1500);
     queue(&mut w, id, repair, false);
     assert_eq!(w.state().cities().get(id).unwrap().queue[0].progress, 0);
@@ -255,7 +259,7 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     let mut w = s.world_mut(&mut context);
     assert_eq!(economy::settle_city_activation(&mut w, id), Some(repair));
     let c = w.state().cities().get(id).unwrap();
-    assert!(c.has_operating_building(i.monument));
+    assert!(c.has_operating_building(BuildingKind::Monument));
     assert!(!c.worked_plots.is_empty());
 }
 

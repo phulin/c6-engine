@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::{Clan, income::TICK};
 use crate::{progression, world};
+use c6_core::{CivicKind, TechKind, UnitKind};
 use c6_core::{RouteTier, TribeId};
 use c6_rules::{
     CityState, Era,
@@ -8,7 +9,7 @@ use c6_rules::{
 };
 
 fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     w.place_camp(plot, 1);
     let id = w
         .start_tribe(
@@ -28,7 +29,14 @@ fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
     w.edit_tribe(id, |t| {
         t.clan = Some(Clan {
             conversion_points: points,
-            best_units: [Some(i.infantry), unit(58), None, None, unit(54), None],
+            best_units: [
+                Some(UnitKind::Infantry),
+                unit(58),
+                None,
+                None,
+                unit(54),
+                None,
+            ],
             ..Clan::default()
         })
     });
@@ -38,7 +46,6 @@ fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
 
 #[test]
 fn conversion_enters_roster_after_barbarian_activation() {
-    let (_, i) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -53,7 +60,7 @@ fn conversion_enters_roster_after_barbarian_activation() {
         p.discovered.insert(plot.index());
     });
     let tribe = reserve(&mut w, plot, 120);
-    let old = world::spawn_unit(&mut w, barb, i.warrior, plot, Some(tribe));
+    let old = world::spawn_unit(&mut w, barb, UnitKind::Warrior, plot, Some(tribe));
     w.edit_unit(old, |u| u.hp = 54);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.continue_activation(barb, &mut vec![]);
@@ -91,7 +98,7 @@ fn gotm_222_hunza() {
     let h = &ratings["hunza"];
     let g = &h["graphs"];
     let mut s = opening(&pair, Leader::Shaka);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let barb = add(&mut w, PlayerKind::Barbarian);
@@ -148,7 +155,7 @@ fn gotm_222_hunza() {
         )
         .unwrap();
     w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 120);
-    for index in [r.unit(i.infantry).collection_index, 58, 54] {
+    for index in [r.unit(UnitKind::Infantry).collection_index, 58, 54] {
         let tech = r
             .units
             .iter()
@@ -158,12 +165,7 @@ fn gotm_222_hunza() {
             .unwrap();
         w.player_mut(barb).unwrap().grant_barbarian_tech(tech);
     }
-    world::barbarians::activate(
-        i,
-        &mut s.world_with_rules(r, &mut context),
-        barb,
-        &mut vec![],
-    );
+    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
 
     context.verify_matches_rebuild(&s).unwrap();
     let mut w = s.world_mut(&mut context);
@@ -182,28 +184,31 @@ fn gotm_222_hunza() {
             p.highest_bombard_strength
         ])
     );
-    assert_eq!(p.tech_progress[i.sailing.index()], 1500);
-    assert_eq!(p.tech_progress[i.engineering.index()], 6300);
+    assert_eq!(p.tech_progress[TechKind::Sailing.index()], 1500);
+    assert_eq!(p.tech_progress[TechKind::Engineering.index()], 6300);
     // Supply research choices consistent with the score increments.
     for turn in 182..=210 {
         w.set_turn(turn);
         let mut p = w.player_mut(owner).unwrap();
         if turn > 182 && p.current_tech.is_none() {
-            let next = [i.astrology, i.sailing, i.pottery]
+            let next = [TechKind::Astrology, TechKind::Sailing, TechKind::Pottery]
                 .into_iter()
                 .find(|&t| !p.has_tech(t))
                 .unwrap();
             p.set_current_tech(Some(next));
         }
         if turn > 182 && p.current_civic.is_none() {
-            let next = [i.c_code_of_laws, i.c_craftsmanship, i.c_military_tradition]
-                .into_iter()
-                .find(|&c| !p.has_civic(c))
-                .unwrap();
+            let next = [
+                CivicKind::CodeOfLaws,
+                CivicKind::Craftsmanship,
+                CivicKind::MilitaryTradition,
+            ]
+            .into_iter()
+            .find(|&c| !p.has_civic(c))
+            .unwrap();
             p.set_current_civic(Some(next));
         }
         crate::engine::opening_income(
-            i,
             &mut w,
             owner,
             &mut vec![],
@@ -218,9 +223,9 @@ fn gotm_222_hunza() {
             economy::reassign_citizens(&mut w, city);
         }
         if turn == 201 {
-            economy::create_building(&mut w, city, i.monument);
+            economy::create_building(&mut w, city, c6_core::BuildingKind::Monument);
         }
-        let rates = economy::treasury::budget(r, i, w.state(), owner, |_, _| {}).total;
+        let rates = economy::treasury::budget(r, w.state(), owner, |_, _| {}).total;
         let score = lifecycle::live_score(r, w.state(), owner).total();
         for (key, value) in [
             ("SCIENCEPERTURN", rates.science),
@@ -242,11 +247,11 @@ fn gotm_222_hunza() {
         w.state().cities().get(city).unwrap().population
     );
     assert_eq!(
-        p.tech_progress_precise(i.pottery.index()),
+        p.tech_progress_precise(TechKind::Pottery.index()),
         i64::from(num(&ratings["techs"][20]["progress_q8"]["0"])) * TICK
     );
     assert_eq!(
-        p.civic_progress_precise(i.c_military_tradition.index()),
+        p.civic_progress_precise(CivicKind::MilitaryTradition.index()),
         i64::from(num(&ratings["civics"][20]["progress_q8"]["3"])) * TICK
     );
 }
@@ -293,7 +298,7 @@ fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {
 
 #[test]
 fn ancient_conversion_has_one_initial_era_after_reload() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -304,12 +309,7 @@ fn ancient_conversion_has_one_initial_era_after_reload() {
     w.set_turn(80);
     let site = PlotId::new(34);
     reserve(&mut w, site, 120);
-    world::barbarians::activate(
-        i,
-        &mut s.world_with_rules(r, &mut context),
-        barb,
-        &mut vec![],
-    );
+    world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let owner = s.city_at_plot(site).unwrap().1.owner;
     progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
@@ -332,7 +332,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
     let clans = read("C6_GOTM_222_CLANS");
     let actions = &ratings["actions"];
     let ledger = actions["eras"].as_array().unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     // Independent conversions on recorded camp sites. No assumptions
     // about the interval before a lost minor regained its original city.
@@ -383,12 +383,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
         w.set_world_era(start);
         reserve(&mut w, PlotId::new(site), 120);
         w.set_clan_seats(vec![(identity, Difficulty::Deity)]);
-        world::barbarians::activate(
-            i,
-            &mut s.world_with_rules(r, &mut context),
-            barb,
-            &mut vec![],
-        );
+        world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb, &mut vec![]);
         let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
         assert_eq!(s.players().get(owner).unwrap().era, start);
         assert_eq!(era_signals(&s, owner), expected[..1]);
@@ -456,7 +451,6 @@ fn gotm_222_clan_conversion_balances() {
     let pair = read("C6_GOTM_222");
     let ledger = read("C6_GOTM_222_CLANS");
     let rows = ledger[1].as_array().unwrap();
-    let (_, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -518,7 +512,7 @@ fn gotm_222_clan_conversion_balances() {
                 .iter()
                 .any(|(_, p, _)| w.state().board().geometry().distance(center, *p) <= 3)
         {
-            lifecycle::create_city(i, &mut w, PlayerId::new(0), None, center, String::new());
+            lifecycle::create_city(&mut w, PlayerId::new(0), None, center, String::new());
         }
     }
     for &(id, _, points) in &sites {

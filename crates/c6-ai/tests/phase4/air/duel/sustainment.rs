@@ -1,5 +1,6 @@
 //! Late operations across the world-turn exposure and player upkeep passes.
 use super::*;
+use c6_core::{ResourceKind, UnitKind};
 use c6_sim::BuilderAction;
 use c6_sim::state::climate::{Consumption, Fuel, Lowland};
 
@@ -16,7 +17,7 @@ fn resume(mut s: GameState) -> Simulator {
 
 #[test]
 fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
     let (mut sim, (city, field, bomb, patrol, deck)) = duel(|w, _, qin| {
         let base = pairing::field(w, qin);
@@ -25,11 +26,11 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         };
         let target = base.plot(w.state()).unwrap();
         w.add_city_building(qin, hangar);
-        let patrol = plane(w, B, i.fighter, base);
+        let patrol = plane(w, B, UnitKind::Fighter, base);
         let deck = pairing::deck(w, target);
         let staging = strip_site(w.state(), target, 4, 8);
         let from = strip(w, A, staging);
-        let bomber = plane(w, A, i.bomber, from);
+        let bomber = plane(w, A, UnitKind::Bomber, from);
         let sector = strip_site(w.state(), target, 3, 4);
         w.patrol(patrol, Some(sector));
         w.edit_district(field, |d| d.pillaged = true);
@@ -71,7 +72,12 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
     assert!(sim.validate(B, &repair(runway)).is_err());
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    let builder = spawn_at(&mut s.world_mut(&mut context), B, i.builder, bomb.target);
+    let builder = spawn_at(
+        &mut s.world_mut(&mut context),
+        B,
+        UnitKind::Builder,
+        bomb.target,
+    );
     sim = resume(s);
     issue(
         &mut sim,
@@ -114,7 +120,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
 
 #[test]
 fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (builder, bomber, interceptor, target)) = duel(|w, rome, _| {
         let c = w.state().cities().get(rome).unwrap();
         let mine = c
@@ -123,18 +129,18 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
             .copied()
             .find(|&p| p != c.plot && w.state().board().is_passable_land(p))
             .unwrap();
-        w.set_resource(mine, i.aluminum);
-        w.set_improvement(mine, i.mine);
+        w.set_resource(mine, ResourceKind::Aluminum);
+        w.set_improvement(mine, c6_core::ImprovementKind::Mine);
         w.damage_improvement(mine);
-        let builder = spawn_at(w, A, i.builder, mine);
+        let builder = spawn_at(w, A, UnitKind::Builder, mine);
         let (deck, target, _) = fleet::offshore(w.state(), rome);
-        let ship = spawn_at(w, A, i.aircraft_carrier, deck);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(ship));
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(ship));
         let p = strip_site(w.state(), target, 3, 6);
         let strip = strip(w, B, p);
-        let interceptor = plane(w, B, i.fighter, strip);
+        let interceptor = plane(w, B, UnitKind::Fighter, strip);
         w.patrol(interceptor, Some(target));
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.aluminum.index()] = 0;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 0;
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
@@ -152,8 +158,8 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
     assert_eq!(f.combat.attacker_strength, 85);
     assert_eq!(f.from_interceptor, combat::compute_damage(100, 85, 6, 100));
     assert_eq!(
-        view(&sim).available_strategic_resource(i.aluminum),
-        r.resource(i.aluminum).extraction - 1
+        view(&sim).available_strategic_resource(ResourceKind::Aluminum),
+        r.resource(ResourceKind::Aluminum).extraction - 1
     );
     let mut rng = sim.state().rng().gameplay;
     let loss = combat::compute_damage(100, 85, rng.below(12) as i32, 100);
@@ -167,17 +173,19 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
 
 #[test]
 fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (bomber, target, ship)) = duel(|w, rome, _| {
         let (deck, target, _) = fleet::offshore(w.state(), rome);
-        let carrier = spawn_at(w, A, i.aircraft_carrier, deck);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(carrier));
+        let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(carrier));
         let battleship = r.units.iter().find(|u| u.key == "battleship").unwrap().kind;
         let ship = spawn_at(w, B, battleship, target);
         let reserve = fleet::offshore(w.state(), rome).0;
-        spawn_at(w, B, i.ironclad, reserve);
+        spawn_at(w, B, UnitKind::Ironclad, reserve);
         // Two consumers and seven units of overreservation give a 450% deficit.
-        w.player_mut(B).unwrap().change_reserved_resource(i.coal, 7);
+        w.player_mut(B)
+            .unwrap()
+            .change_reserved_resource(ResourceKind::Coal, 7);
         economy::power::settle(w, B);
         (bomber, target, ship)
     });
@@ -199,18 +207,18 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
 
 #[test]
 fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, base, fighter, site)) = duel(|w, rome, _| {
         let base = pairing::field(w, rome);
         let site = base.plot(w.state()).unwrap();
         w.set_lowland(site, Lowland::OneMeter);
-        let fighter = plane(w, A, i.fighter, base);
+        let fighter = plane(w, A, UnitKind::Fighter, base);
         let sector = strip_site(w.state(), site, 3, 4);
         w.patrol(fighter, Some(sector));
         w.edit_climate(|c| {
             c.phase = 1;
             c.account_mut(A).fuels.push(Fuel {
-                resource: i.coal,
+                resource: ResourceKind::Coal,
                 total: Consumption {
                     raw_q8: 256000,
                     weighted_q8: 256000,
@@ -243,18 +251,17 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
 
 #[test]
 fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consume_fuel() {
-    let i = stock_rules().1;
     let (mut sim, (ship, deck, patrol, survivor)) = duel(|w, rome, _| {
         let (port, sector, _) = fleet::offshore(w.state(), rome);
-        let deck = spawn_at(w, A, i.bomber, port);
-        let ship = spawn_at(w, A, i.aircraft_carrier, port);
+        let deck = spawn_at(w, A, UnitKind::Bomber, port);
+        let ship = spawn_at(w, A, UnitKind::AircraftCarrier, port);
         w.base_aircraft(deck, Base::Carrier(ship));
-        let patrol = plane(w, A, i.fighter, Base::Carrier(ship));
+        let patrol = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(patrol, Some(sector));
-        let survivor = plane(w, A, i.fighter, Base::Center(rome));
+        let survivor = plane(w, A, UnitKind::Fighter, Base::Center(rome));
         w.edit_unit(ship, |u| u.hp = 50);
         w.set_fallout(port, 3);
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.aluminum.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 1;
         (ship, deck, patrol, survivor)
     });
     pass_to(&mut sim, A);

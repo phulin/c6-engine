@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn compiled_fire_reports_use_last_anchor_revealed_to_each_major() {
-        let (r, ids) = stock_rules();
+        let r = stock_rules();
         let mut state = GameState::new(
             1,
             2,
@@ -275,7 +275,7 @@ mod tests {
                 r.civics.len(),
                 r.units.len(),
                 r.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::Chiefdom,
             ));
             w.update_player_sight(id, |v, _, _| {
                 v.discovered.insert(plot.index());

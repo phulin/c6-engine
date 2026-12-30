@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{CivicKind, TechKind};
 use c6_sim::progression;
 use c6_sim::state::{income::CENT, reports::ResearchCompletion};
 
@@ -21,7 +22,7 @@ fn play(sim: &mut Simulator, me: PlayerId, driver: &mut NpcDriver, expected: Pro
 
 #[test]
 fn globalization_and_robotics_vote_before_synthetic_technocracy() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (start, me) = minor();
     let mut s = start.snapshot();
     let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
@@ -33,9 +34,9 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     let mut p = w.player_mut(me).unwrap();
     p.clear_research_reports();
     p.insert_civic(civic("social_media"));
-    p.insert_civic(i.c_code_of_laws);
-    p.set_civic_queue(&[i.c_foreign_trade, global, synthetic]);
-    p.set_tech_queue(&[i.mining, i.writing]);
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_civic_queue(&[CivicKind::ForeignTrade, global, synthetic]);
+    p.set_tech_queue(&[TechKind::Mining, TechKind::Writing]);
     // A minor has copied both follow-up discoveries at cost minus one.
     p.set_civic_progress_precise(synthetic.index(), (3000 * 120 - 100) * CENT);
     p.set_tech_progress_precise(robotics.index(), (2155 * 120 - 100) * CENT);
@@ -65,8 +66,8 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     assert!(reports[2].known.contains(synthetic.index()));
     let mut driver = NpcDriver::new();
     let pending = &mut driver.state.seat_mut(me).pending_research;
-    pending.civics = vec![bid(synthetic, 50), bid(i.c_foreign_trade, 40)];
-    pending.techs = vec![(bid(i.writing, 5), 5)];
+    pending.civics = vec![bid(synthetic, 50), bid(CivicKind::ForeignTrade, 40)];
+    pending.techs = vec![(bid(TechKind::Writing, 5), 5)];
     let rng = sim.state().rng().gameplay;
     let push = |item, report| ProgressionOrder::QueueCivic {
         selection: ResearchSelection::Single(item),
@@ -87,17 +88,19 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
             sim,
             me,
             npc,
-            ProgressionOrder::ChooseTech { tech: i.writing },
+            ProgressionOrder::ChooseTech {
+                tech: TechKind::Writing,
+            },
         );
-        play(sim, me, npc, push(i.c_foreign_trade, 2));
+        play(sim, me, npc, push(CivicKind::ForeignTrade, 2));
         let p = sim.state().players().get(me).unwrap();
-        assert!(p.tech_queue().eq([i.writing]));
+        assert!(p.tech_queue().eq([TechKind::Writing]));
         assert!(p.civic_queue().eq([
-            i.c_foreign_trade,
+            CivicKind::ForeignTrade,
             global,
             synthetic,
             synthetic,
-            i.c_foreign_trade
+            CivicKind::ForeignTrade
         ]));
         assert_eq!(sim.state().rng().gameplay, rng);
     }
@@ -105,28 +108,32 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     assert_eq!(driver.state(), other.state());
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(me).unwrap().complete_civic(i.c_foreign_trade);
+    w.player_mut(me)
+        .unwrap()
+        .complete_civic(CivicKind::ForeignTrade);
     assert_eq!(state.players().get(me).unwrap().current_civic, None);
 }
 
 #[test]
 fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
-    let (_, i) = stock_rules();
     let (start, me) = minor();
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(me).unwrap();
     p.clear_research_reports();
-    p.insert_civic(i.c_code_of_laws);
-    p.set_current_civic(Some(i.c_foreign_trade));
-    p.complete_civic(i.c_craftsmanship);
-    p.complete_civic(i.c_state_workforce);
+    p.insert_civic(CivicKind::CodeOfLaws);
+    p.set_current_civic(Some(CivicKind::ForeignTrade));
+    p.complete_civic(CivicKind::Craftsmanship);
+    p.complete_civic(CivicKind::StateWorkforce);
     drop(p);
     // The first roll selects index two, the entry that changes.
     *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
     let mut sim = Simulator::from_snapshot(s);
-    for (item, report) in [(i.c_games_and_recreation, 0), (i.c_state_workforce, 1)] {
+    for (item, report) in [
+        (CivicKind::GamesAndRecreation, 0),
+        (CivicKind::StateWorkforce, 1),
+    ] {
         let invalid = Command::Progression(ProgressionOrder::QueueCivic {
             selection: ResearchSelection::Single(item),
             mode: ResearchMode::CivicCompletion { report },
@@ -142,11 +149,11 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
         .find(|c| c.key == "military_tradition")
         .unwrap()
         .kind;
-    for (report, last) in [i.c_state_workforce, i.c_games_and_recreation]
+    for (report, last) in [CivicKind::StateWorkforce, CivicKind::GamesAndRecreation]
         .into_iter()
         .enumerate()
     {
-        let pool = [i.c_foreign_trade, military, last];
+        let pool = [CivicKind::ForeignTrade, military, last];
         let item = pool[rng.draw_index(pool.len())];
         play(
             &mut sim,
@@ -163,18 +170,19 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
 
 #[test]
 fn exclusive_vote_consumed_by_later_grant_clears_the_old_tail() {
-    let (_, i) = stock_rules();
     let (start, me) = minor();
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(me).unwrap();
-    p.set_tech_queue(&[i.mining, i.animal_husbandry]);
-    p.complete_tech(i.writing);
+    p.set_tech_queue(&[TechKind::Mining, TechKind::AnimalHusbandry]);
+    p.complete_tech(TechKind::Writing);
     let mut sim = Simulator::from_snapshot(s);
     let mut driver = NpcDriver::new();
-    driver.state.seat_mut(me).pending_research.techs =
-        vec![(bid(i.writing, 10), 10), (bid(i.animal_husbandry, 1), 1)];
+    driver.state.seat_mut(me).pending_research.techs = vec![
+        (bid(TechKind::Writing, 10), 10),
+        (bid(TechKind::AnimalHusbandry, 1), 1),
+    ];
     let rng = sim.state().rng().gameplay;
     play(
         &mut sim,
@@ -185,13 +193,16 @@ fn exclusive_vote_consumed_by_later_grant_clears_the_old_tail() {
             mode: ResearchMode::Exclusive,
         },
     );
-    assert_eq!(driver.state.seat_mut(me).research_target, Some(i.writing));
+    assert_eq!(
+        driver.state.seat_mut(me).research_target,
+        Some(TechKind::Writing)
+    );
     play(
         &mut sim,
         me,
         &mut driver,
         ProgressionOrder::ChooseTech {
-            tech: i.animal_husbandry,
+            tech: TechKind::AnimalHusbandry,
         },
     );
     assert_eq!(sim.state().rng().gameplay, rng);

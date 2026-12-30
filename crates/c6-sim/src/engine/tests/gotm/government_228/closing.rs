@@ -2,6 +2,7 @@
 use super::*;
 use crate::lifecycle::{ScoreBreakdown, live_score, victory_score};
 use crate::state::{MomentKey, Report, reports::GovernmentEvent};
+use c6_core::GovernmentKind;
 
 const US: PlayerId = PlayerId::new(0);
 
@@ -44,7 +45,7 @@ fn gotm_228_government_moments_and_closing_score() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let expected = scores(&d);
     assert_eq!(expected.total(), 1199);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = final_map(&d);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -69,7 +70,10 @@ fn gotm_228_government_moments_and_closing_score() {
         government::adopt(&mut w, US, g.kind);
     }
     w.set_turn(203);
-    let digital = r.government(ids.digital_democracy).prereq_civic.unwrap();
+    let digital = r
+        .government(GovernmentKind::DigitalDemocracy)
+        .prereq_civic
+        .unwrap();
     let future = r
         .civics
         .iter()
@@ -169,15 +173,15 @@ fn gotm_228_government_moments_and_closing_score() {
         516
     );
     w.take_progress().for_each(drop);
-    government::can_adopt_government(r, w.state(), US, ids.digital_democracy).unwrap();
-    government::adopt(&mut w, US, ids.digital_democracy);
+    government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
+    government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
     let events = w.take_progress().collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[
         Report::EraScoreAwarded{points:3,total:246,..},
         Report::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
         Report::Government{event:GovernmentEvent::GovernmentChanged(g),..}
-    ] if *k==future && *g==ids.digital_democracy),
+    ] if *k==future && *g==GovernmentKind::DigitalDemocracy),
         "{events:?}"
     );
     let p = w.state().players().get(US).unwrap();

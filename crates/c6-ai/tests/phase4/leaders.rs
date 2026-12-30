@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::{Leader, Unlock};
 use c6_sim::MatchConfig;
 use c6_sim::{MovementOrder, UnitOrder};
@@ -78,7 +79,7 @@ fn open(leader: Leader) -> (Simulator, CityId) {
 
 #[test]
 fn every_leader_has_a_legal_start_and_typed_unlocks() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for l in Leader::ALL {
         let (sim, city) = open(l);
         let p = sim.state().players().get(A).unwrap();
@@ -101,18 +102,21 @@ fn every_leader_has_a_legal_start_and_typed_unlocks() {
             }
         }
         let c = sim.state().cities().get(city).unwrap();
-        assert_eq!(c.has_building(ids.monument), l == Leader::Trajan);
+        assert_eq!(
+            c.has_building(c6_core::BuildingKind::Monument),
+            l == Leader::Trajan
+        );
         if l == Leader::Kupe {
             assert_eq!(c.population, 2);
-            assert!(p.has_tech(ids.sailing) && p.has_tech(ids.shipbuilding));
+            assert!(p.has_tech(TechKind::Sailing) && p.has_tech(TechKind::Shipbuilding));
             assert!(
                 p.units
                     .iter()
-                    .any(|&id| sim.state().units().get(id).unwrap().kind == ids.builder)
+                    .any(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Builder)
             );
         }
         if l == Leader::Dido {
-            assert!(p.tech_boosts.contains(ids.writing.index()));
+            assert!(p.tech_boosts.contains(TechKind::Writing.index()));
         }
     }
 }
@@ -121,18 +125,18 @@ fn every_leader_has_a_legal_start_and_typed_unlocks() {
 fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload() {
     use c6_sim::state::ProductionItem::Unit;
     let (sim, city) = open(Leader::Trajan);
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let legion = rules
         .leader(Some(Leader::Trajan))
         .unwrap()
-        .unit(ids.swordsman);
-    assert_ne!(legion, ids.swordsman);
+        .unit(UnitKind::Swordsman);
+    assert_ne!(legion, UnitKind::Swordsman);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(ids.iron_working);
-    p.strategic_stock_mut()[ids.iron.index()] = 20;
+    p.insert_tech(TechKind::IronWorking);
+    p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
     p.set_gold(100000);
     let warrior = p.units[0];
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
@@ -140,8 +144,8 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .producible_items(city);
-    assert!(items.contains(&Unit(legion)) && !items.contains(&Unit(ids.swordsman)));
-    assert!(!items.contains(&Unit(ids.warrior)));
+    assert!(items.contains(&Unit(legion)) && !items.contains(&Unit(UnitKind::Swordsman)));
+    assert!(!items.contains(&Unit(UnitKind::Warrior)));
     let plan = economy::actions::prepare_upgrade(rules, sim.state(), A, warrior).unwrap();
     assert_eq!(plan.next_kind, legion);
 }
@@ -178,13 +182,12 @@ fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
 
 #[test]
 fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
-    let ids = stock_rules().1;
     let (sim, (warrior, victim)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
         w.set_war(A, B, true);
-        let warrior = spawn(w, A, ids.warrior, 8);
-        let victim = spawn(w, B, ids.warrior, 9);
+        let warrior = spawn(w, A, UnitKind::Warrior, 8);
+        let victim = spawn(w, B, UnitKind::Warrior, 9);
         w.edit_unit(warrior, |u| u.hp = 50);
         w.edit_unit(victim, |u| u.hp = 1);
         (warrior, victim)
@@ -244,7 +247,7 @@ fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
 
 #[test]
 fn camp_grant_checks_active_pantheon_and_clamps_healing() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let rites = rules
         .beliefs
         .iter()
@@ -255,7 +258,7 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            let unit = spawn(w, A, ids.warrior, 7);
+            let unit = spawn(w, A, UnitKind::Warrior, 7);
             w.edit_unit(unit, |u| u.hp = 17);
             w.player_mut(A)
                 .unwrap()
@@ -282,15 +285,15 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
 
 #[test]
 fn scoped_player_edits_serialize_nested_subsystems() {
-    let ids = stock_rules().1;
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(c6_core::TechKind::new(72));
-        p.active_policies_mut().push(ids.discipline);
+        p.insert_tech(TechKind::new(72));
+        p.active_policies_mut()
+            .push(c6_core::PolicyKind::Discipline);
         p.ages_mut().era_score = 25;
         p.space_mut().space_stage = 2;
         p.arsenal_mut().weapons[0] = 1;
@@ -319,7 +322,7 @@ fn obsolete_checkpoint_version_is_rejected_before_loading_catalog_ids() {
 
 #[test]
 fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -328,8 +331,14 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
         let reduced = economy::city_yields(r, w.state(), city);
         assert_eq!(reduced.science, base.science / 2);
         assert_eq!(reduced.culture, base.culture);
-        assert!(c6_sim::progression::boost_tech(w, A, i.writing));
-        assert!(w.state().players().get(A).unwrap().has_tech(i.writing));
+        assert!(c6_sim::progression::boost_tech(w, A, TechKind::Writing));
+        assert!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .has_tech(TechKind::Writing)
+        );
         let civic = r
             .civics
             .iter()
@@ -345,8 +354,8 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
 
 #[test]
 fn joao_extends_both_civilian_and_combat_vision_by_one_ring() {
-    let (r, i) = stock_rules();
-    for kind in [i.warrior, i.builder] {
+    let r = stock_rules();
+    for kind in [UnitKind::Warrior, UnitKind::Builder] {
         let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             w.player_mut(A).unwrap().set_leader(Some(Leader::Joao));
             spawn(w, A, kind, 3);

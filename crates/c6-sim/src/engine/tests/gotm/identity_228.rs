@@ -6,12 +6,11 @@ use crate::{
     diplomacy::loyalty::{self, Rebellion},
     lifecycle,
 };
+use c6_core::BuildingKind;
 use c6_core::CityId;
 
 fn site(w: &mut WorldMut<'_>, seat: u32, q: u32) -> CityId {
-    let (_, ids) = stock_rules();
     lifecycle::apply_found_city(
-        ids,
         w,
         PlayerId::new(seat),
         UnitId::NONE,
@@ -25,7 +24,7 @@ fn site(w: &mut WorldMut<'_>, seat: u32, q: u32) -> CityId {
 fn gotm_228_free_city_identity_ledgers() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -111,7 +110,7 @@ fn gotm_228_free_city_identity_ledgers() {
                 c.population = num(&prior["Population"][turn.to_string()]) as u16;
             });
             if row["local"] == 256 {
-                w.add_city_building(id, ids.monument);
+                w.add_city_building(id, BuildingKind::Monument);
             }
             if row["defenses"] == 400 {
                 w.player_mut(PlayerId::new(seat))
@@ -157,7 +156,7 @@ fn gotm_228_empty_assault_is_still_active() {
     use crate::RaidOrder;
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&d, "end", Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -273,7 +272,7 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     assert_eq!(row["building"], "CASTLE");
     assert_eq!(row["progress"], 40152);
     assert_eq!(row["inherited"], 0);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = load_map(&d, "end", Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -285,20 +284,22 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     w.set_active_player(free);
     // Restore the prerequisite at the queue check. The original date of
     // construction is unknown. The former owner's Steel is not transferred.
-    w.add_city_building(city, ids.ancient_walls);
-    w.player_mut(free).unwrap().insert_tech(ids.castles);
+    w.add_city_building(city, BuildingKind::AncientWalls);
+    w.player_mut(free)
+        .unwrap()
+        .insert_tech(c6_core::TechKind::Castles);
     let c = w.state().cities().get(city).unwrap();
     assert!(c.identity.independent.as_ref().unwrap().walls.is_empty());
     assert_eq!(i32::from(c.outer_max_hp), num(&row["defenses"]) as i32);
-    let item = ProductionItem::Building(ids.medieval_walls);
+    let item = ProductionItem::Building(BuildingKind::MedievalWalls);
     let order = Command::City(crate::CityOrder::SetProduction { city, item });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(free, order).unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].item, item);
-    crate::economy::create_building(&mut w, city, ids.medieval_walls);
+    crate::economy::create_building(&mut w, city, BuildingKind::MedievalWalls);
     let c = w.state().cities().get(city).unwrap();
-    assert!(c.has_building(ids.medieval_walls));
+    assert!(c.has_building(BuildingKind::MedievalWalls));
     assert_eq!((c.outer_max_hp, c.outer_hp), (400, 400));
 }

@@ -3,10 +3,11 @@
 use super::*;
 use crate::WorldMut;
 use c6_core::CityId;
+use c6_core::ImprovementKind;
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
 
 pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let site = PlotId::new(2488);
     let row = &d["cities"][1];
@@ -43,21 +44,21 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
             .get(actor)
             .unwrap()
             .tech_boosts
-            .contains(i.iron_working.index())
+            .contains(c6_core::TechKind::IronWorking.index())
     };
     assert!(!boosted(w.state()));
-    let builder = crate::world::spawn_unit(w, actor, i.builder, site, None);
+    let builder = crate::world::spawn_unit(w, actor, c6_core::UnitKind::Builder, site, None);
     assert_eq!(
-        economy::can_build_improvement(r, w.state(), actor, builder, i.mine),
+        economy::can_build_improvement(r, w.state(), actor, builder, ImprovementKind::Mine),
         Ok(site)
     );
-    economy::apply_build_improvement(i, w, builder, site, i.mine);
+    economy::apply_build_improvement(w, builder, site, ImprovementKind::Mine);
     assert!(boosted(w.state()));
     assert!(works(w.state()));
 }
 
 pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     assert_eq!(d["graphs"]["GOVERNORS"][2][0], 50);
     w.assign_governor(actor, Pingala, capital);
@@ -88,7 +89,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
             t >= 55
         );
         if t == 54 {
-            economy::create_building(w, capital, i.monument);
+            economy::create_building(w, capital, c6_core::BuildingKind::Monument);
         }
         if t == 55 {
             // Supply the surviving Camp for the T55 comparison. Honey
@@ -96,7 +97,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
             let honey = PlotId::new(2989);
             assert_eq!(d["end"]["plots"][2989]["im"], "IMPROVEMENT_CAMP");
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), -1);
-            w.set_improvement_by(honey, i.camp, Some(actor));
+            w.set_improvement_by(honey, ImprovementKind::Camp, Some(actor));
             economy::site_supply_changed(w, honey);
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), 0);
         }

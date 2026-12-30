@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 
 pub(super) fn compare(sim: &Simulator, id: UnitId) {
     let view = PlayerView::from_simulator(sim, A).unwrap();
@@ -41,7 +42,7 @@ pub(super) fn compare(sim: &Simulator, id: UnitId) {
 
 #[test]
 fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for tier in [
         RouteTier::None,
         RouteTier::Industrial,
@@ -51,7 +52,7 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
         for mp in [0, 63, 64, 255, 257, 512] {
             let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
                 corridor(w);
-                let id = spawn(w, A, ids.warrior, 2);
+                let id = spawn(w, A, UnitKind::Warrior, 2);
                 w.edit_unit(id, |u| {
                     u.movement = Mp::from_q8(mp);
                     u.has_moved = mp != 512;
@@ -73,14 +74,16 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
     for escort in [false, true] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w);
-            w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::Shipbuilding);
             for x in 1..=4 {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
-            let id = spawn(w, A, ids.warrior, 3);
+            let id = spawn(w, A, UnitKind::Warrior, 3);
             w.edit_unit(id, |u| u.embarked = true);
             if escort {
-                let ship = spawn(w, A, ids.galley, 3);
+                let ship = spawn(w, A, UnitKind::Galley, 3);
                 w.link_escort(ship, id);
             }
             for x in 1..=10 {
@@ -95,15 +98,14 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
 
 #[test]
 fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
-    let ids = stock_rules().1;
     let (sim, (id, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
-        let id = spawn(w, A, ids.warrior, 3);
+        let id = spawn(w, A, UnitKind::Warrior, 3);
         w.edit_unit(id, |u| {
             u.movement = Mp::from_q8(64);
             u.has_moved = true;
         });
-        (id, spawn(w, B, ids.warrior, 12))
+        (id, spawn(w, B, UnitKind::Warrior, 12))
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let mut q = v.spatial_queries();
@@ -157,10 +159,9 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
 
 #[test]
 fn full_fractional_pool_still_allows_one_ordinary_step() {
-    let ids = stock_rules().1;
     let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
-        let id = spawn(w, A, ids.warrior, 3);
+        let id = spawn(w, A, UnitKind::Warrior, 3);
         w.edit_unit(id, |u| {
             u.movement = Mp::QUARTER;
             u.movement_start = u.movement;

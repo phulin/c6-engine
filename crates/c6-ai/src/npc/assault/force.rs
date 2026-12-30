@@ -83,7 +83,7 @@ impl Roles {
             siege_all: usize::from(
                 robot || artillery || d.flags.ram || d.flags.siege_tower || d.flags.anti_air_class,
             ),
-            leader: usize::from(kind == v.stock_ids().great_general),
+            leader: usize::from(kind == UnitKind::GreatGeneral),
         }
     }
     fn add(&mut self, r: Self) {
@@ -339,11 +339,11 @@ impl AssaultForce {
                     let d = v.rules().unit(unit(id).kind);
                     d.domain == Domain::Sea
                         && (d.is_combat()
-                            || unit(id).kind == v.stock_ids().great_admiral
+                            || unit(id).kind == UnitKind::GreatAdmiral
                                 && !self
                                     .units
                                     .iter()
-                                    .any(|&id| unit(id).kind == v.stock_ids().great_admiral))
+                                    .any(|&id| unit(id).kind == UnitKind::GreatAdmiral))
                 })
                 .collect::<Vec<_>>();
             // The naval team receives the ID-sorted remainder of the land pool.
@@ -710,10 +710,9 @@ mod tests {
     fn siege_support_capacity_is_distinct_from_the_required_siege_role() {
         let sim = Simulator::new_stock(Default::default());
         let v = PlayerView::from_simulator(&sim, PlayerId::new(2)).unwrap();
-        let ids = v.stock_ids();
         let mut counts = Roles::default();
-        let ram = Roles::of(&v, ids.battering_ram);
-        assert!(!counts.admits(Roles::of(&v, ids.military_engineer), true));
+        let ram = Roles::of(&v, UnitKind::BatteringRam);
+        assert!(!counts.admits(Roles::of(&v, UnitKind::MilitaryEngineer), true));
         for name in ["medic", "supply_convoy", "observation_balloon", "drone"] {
             let kind = v.rules().units.iter().find(|u| u.key == name).unwrap().kind;
             let role = Roles::of(&v, kind);

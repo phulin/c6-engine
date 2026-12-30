@@ -1,6 +1,7 @@
 //! Command, provider activation and NPC checkpoints on the seed-one Duel.
 use super::*;
 use c6_ai::NpcDriver;
+use c6_core::UnitKind;
 
 const HIRE: Command = Command::Diplomacy(DiplomacyOrder::Levy {
     city_state: ZANZIBAR,
@@ -16,12 +17,7 @@ fn contract() -> Simulator {
     let mut w = s.world_mut(&mut context);
     w.add_envoys(QIN, ZANZIBAR, 2);
     w.player_mut(QIN).unwrap().set_gold(16_001);
-    assign(
-        &mut w,
-        QIN,
-        AYUTTHAYA,
-        Quest::TrainUnit(sim.stock_ids().warrior),
-    );
+    assign(&mut w, QIN, AYUTTHAYA, Quest::TrainUnit(UnitKind::Warrior));
     let mut sim = restore(&s);
     let v = view(&sim, QIN);
     assert!(v.can_levy(ZANZIBAR));
@@ -80,7 +76,7 @@ fn provider_ticks_the_counter_then_resumes_returned_troops_under_npc_control() {
     replay(&mut sim, RETURN);
     let troops: Vec<_> = view(&sim, ZANZIBAR)
         .owned_units()
-        .filter(|(_, u)| u.kind == sim.stock_ids().warrior)
+        .filter(|(_, u)| u.kind == UnitKind::Warrior)
         .map(|(id, u)| {
             assert!(u.movement.is_zero() && u.acted_this_turn);
             id

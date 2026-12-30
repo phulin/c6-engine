@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::npc::TacticalOrder;
+use c6_core::{ImprovementKind, UnitKind};
 fn target(city: CityId) -> ScoutReport {
     ScoutReport {
         city,
@@ -20,7 +21,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (t, scout) = camp(w, 14, 13);
-            spawn(w, A, stock_rules().1.warrior, 12);
+            spawn(w, A, UnitKind::Warrior, 12);
             w.edit_unit(scout, |u| u.hp = hp);
             w.edit_tribe(t, |t| t.report = Some(target(city)));
             scout
@@ -88,8 +89,8 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
                 },
             )
             .unwrap();
-        let scout = spawn(w, C, stock_rules().1.galley, 10);
-        let guard = spawn(w, C, stock_rules().1.spearman, 13);
+        let scout = spawn(w, C, UnitKind::Galley, 10);
+        let guard = spawn(w, C, UnitKind::Spearman, 13);
         w.edit_unit(scout, |u| u.tribe = Some(t));
         w.edit_unit(guard, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
@@ -119,7 +120,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, _) = camp(w, 16, 17);
-        let unit = spawn(w, C, stock_rules().1.warrior, 7);
+        let unit = spawn(w, C, UnitKind::Warrior, 7);
         w.edit_unit(unit, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
             t.expedition = Some(c6_sim::state::Expedition {
@@ -158,18 +159,17 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
 }
 
 fn capture() -> (Simulator, UnitId, UnitId) {
-    let ids = stock_rules().1;
     let (mut sim, guard) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         found(w, A, 3);
         found(w, B, 22);
         let (t, _) = camp(w, 12, 13);
-        let guard = spawn(w, C, ids.warrior, 8);
+        let guard = spawn(w, C, UnitKind::Warrior, 8);
         w.edit_unit(guard, |u| u.tribe = Some(t));
-        spawn(w, A, ids.builder, 9);
+        spawn(w, A, UnitKind::Builder, 9);
         for x in 8..=12 {
             let p = plot(x);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         guard
@@ -201,7 +201,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.edit_unit(guard, |u| u.movement = MovementPoints::from_whole(2));
-    let other = spawn(&mut w, C, stock_rules().1.warrior, 8);
+    let other = spawn(&mut w, C, UnitKind::Warrior, 8);
     let t = w.state().units().get(guard).unwrap().tribe;
     w.edit_unit(other, |u| u.tribe = t);
     let mut swapped = resume(s);
@@ -317,7 +317,7 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
         u.hp = 75;
         u.movement = c6_core::MovementPoints::from_whole(3)
     });
-    spawn(&mut w, A, stock_rules().1.warrior, 12);
+    spawn(&mut w, A, UnitKind::Warrior, 12);
     let mut restored = restore(&ai);
     let sim = resume(s);
     let next = choose(&sim, &mut ai);
@@ -343,7 +343,6 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
 
 #[test]
 fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
-    let ids = stock_rules().1;
     for (site_x, civilian) in [(9, true), (9, false), (12, false)] {
         let (mut sim, (scout, horse)) = scenario(PLAYERS, |w| {
             let city = found(w, A, 3);
@@ -352,7 +351,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             // Keep the target at 9 beyond the outpost's first ring.
             let (tribe, scout) = camp(w, 7, 12);
             w.edit_tribe(tribe, |t| t.report = Some(target(city)));
-            let horse = spawn(w, C, ids.horseman, 13);
+            let horse = spawn(w, C, UnitKind::Horseman, 13);
             w.edit_unit(horse, |u| {
                 u.movement = MovementPoints::from_whole(6);
                 u.movement_start = u.movement;
@@ -362,14 +361,14 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             for x in 7..=10 {
                 let p = plot(x);
                 let prior =
-                    c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+                    c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
                 w.remember_plot(C, p, prior);
             }
             if civilian {
-                spawn(w, A, ids.builder, site_x);
+                spawn(w, A, UnitKind::Builder, site_x);
             } else {
                 w.claim_plot_for_city(city, plot(site_x));
-                w.set_improvement(plot(site_x), ids.mine);
+                w.set_improvement(plot(site_x), ImprovementKind::Mine);
             }
             (scout, horse)
         });
@@ -436,9 +435,9 @@ fn marching_pair(hp: i16, threatened: bool) -> (Simulator, UnitId, UnitId) {
     w.edit_unit(guard, |u| u.hp = hp);
     w.link_escort(guard, charge);
     w.claim_plot_for_city(CityId::new(0), plot(9));
-    w.set_improvement(plot(9), stock_rules().1.farm);
+    w.set_improvement(plot(9), ImprovementKind::Farm);
     if threatened {
-        spawn(&mut w, A, stock_rules().1.warrior, 10);
+        spawn(&mut w, A, UnitKind::Warrior, 10);
     }
     (resume(s), guard, charge)
 }
@@ -508,7 +507,7 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
     }
     for i in 0..192 {
         let p = PlotId::new(i);
-        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
         w.remember_plot(C, p, m);
     }
     let mut sim = resume(s);
@@ -607,7 +606,6 @@ fn duel_scout_retreats_after_the_first_attack_and_is_lost_in_the_opening() {
 #[test]
 fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_raid() {
     use c6_rules::Leader;
-    let ids = stock_rules().1;
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -645,7 +643,7 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
             if i >= seen {
                 assert!(s.board().has_camp(t.camp));
                 let guard = s.units().get(t.defender).unwrap();
-                assert_eq!((guard.kind, guard.plot), (ids.spearman, t.camp));
+                assert_eq!((guard.kind, guard.plot), (UnitKind::Spearman, t.camp));
                 assert_eq!(guard.tribe, Some(TribeId::new(i as u32)));
                 assert_eq!(t.military_turns, 1);
             }
@@ -708,7 +706,7 @@ fn wounded_scout_reports_on_arrival_before_another_shelter_check() {
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, scout) = camp(w, 14, 12);
-        spawn_at(w, A, stock_rules().1.warrior, PlotId::new(4 * 24 + 14));
+        spawn_at(w, A, UnitKind::Warrior, PlotId::new(4 * 24 + 14));
         w.edit_unit(scout, |u| u.hp = 65);
         w.edit_tribe(t, |t| t.report = Some(target(city)));
         scout

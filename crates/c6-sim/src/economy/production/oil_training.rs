@@ -1,11 +1,12 @@
 //! GOTM 222 supplies unit types and well locations, not the active army or orders.
 use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 use crate::{economy, lifecycle, traits, world};
+use c6_core::ResourceKind;
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, MilitaryFormation, Terrain, stock_rules};
 
 fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core::CityId) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let owner = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -15,17 +16,17 @@ fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     traits::initialize(w, owner, r.leader(Some(Leader::Shaka)).unwrap());
-    let settler = world::spawn_unit(w, owner, ids.settler, center, None);
-    let city = lifecycle::apply_found_city(ids, w, owner, settler, center, String::new());
+    let settler = world::spawn_unit(w, owner, c6_core::UnitKind::Settler, center, None);
+    let city = lifecycle::apply_found_city(w, owner, settler, center, String::new());
     (owner, city)
 }
 
 #[test]
 fn uninvested_units_pay_even_on_zero_production_updates() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for key in ["artillery", "tank"] {
         let def = r.units.iter().find(|u| u.key == key).unwrap();
         let board = Board::new(74, 46, true, Terrain::Grassland);
@@ -35,7 +36,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         let center = PlotId::new(1064);
         let (owner, city) = shaka_city(&mut w, center);
         let well = PlotId::new(1140);
-        let oil = ids.oil;
+        let oil = ResourceKind::Oil;
         w.claim_plot_for_city(city, well);
         w.set_resource(well, oil);
         w.set_improvement(well, r.resource(oil).improvement);
@@ -102,7 +103,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
 #[test]
 fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil() {
     use MilitaryFormation::{Army, Corps};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let unit = |key| r.units.iter().find(|u| u.key == key).unwrap();
     let trebuchet = unit("trebuchet");
     let artillery = unit("artillery");
@@ -128,7 +129,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             &mut w,
             city,
             ProductionItem::District {
-                kind: leader.district(ids.encampment),
+                kind: leader.district(c6_core::DistrictKind::Encampment),
                 plot,
             },
         );
@@ -145,7 +146,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         for def in [trebuchet, unit("bombard")] {
             p.insert_tech(def.prereq_tech.unwrap());
         }
-        p.strategic_stock_mut()[ids.oil.index()] = oil;
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = oil;
         let initial = ProductionItem::Formation {
             kind: trebuchet.kind,
             rank,
@@ -185,7 +186,10 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 .insert_tech(tank.prereq_tech.unwrap());
             queue(&mut w, next, true);
             assert_eq!(
-                economy::stockpile::available(w.state().players().get(owner).unwrap(), ids.oil),
+                economy::stockpile::available(
+                    w.state().players().get(owner).unwrap(),
+                    ResourceKind::Oil
+                ),
                 oil
             );
         }
@@ -202,9 +206,12 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         }
         if waiting {
             let p = w.state().players().get(owner).unwrap();
-            assert_eq!(p.strategic_amount(ids.oil), (oil - required).max(0));
             assert_eq!(
-                economy::stockpile::available(p, ids.oil),
+                p.strategic_amount(ResourceKind::Oil),
+                (oil - required).max(0)
+            );
+            assert_eq!(
+                economy::stockpile::available(p, ResourceKind::Oil),
                 (oil - required - 1).max(0)
             );
             assert_eq!(w.state().climate().unit_emissions, required * 980);
@@ -238,7 +245,10 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 let c = w.state().cities().get(city).unwrap();
                 assert_eq!(c.active_order().map(|o| o.item), (oil == 4).then_some(next));
                 assert_eq!(
-                    economy::stockpile::available(w.state().players().get(owner).unwrap(), ids.oil),
+                    economy::stockpile::available(
+                        w.state().players().get(owner).unwrap(),
+                        ResourceKind::Oil
+                    ),
                     0
                 );
                 assert_eq!(w.state().climate().unit_emissions, required * 980);
@@ -270,8 +280,8 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         assert_eq!((active.item, active.progress), (target, 900));
         assert_eq!(economy::credit_production(&mut w, city, 100), None);
         let p = w.state().players().get(owner).unwrap();
-        assert_eq!(p.strategic_amount(ids.oil), 0);
-        assert_eq!(economy::stockpile::available(p, ids.oil), 0);
+        assert_eq!(p.strategic_amount(ResourceKind::Oil), 0);
+        assert_eq!(economy::stockpile::available(p, ResourceKind::Oil), 0);
         assert_eq!(w.state().climate().unit_emissions, required * 980);
     }
 }

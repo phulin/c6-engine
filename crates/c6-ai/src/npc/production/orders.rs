@@ -250,7 +250,7 @@ mod tests {
     fn research_and_production_have_separate_five_update_limits() {
         let mut g = OrderGoal {
             city: CityId::new(1),
-            item: ProductionItem::Unit(stock_rules().1.archer),
+            item: ProductionItem::Unit(c6_core::UnitKind::Archer),
             stage: RequestStage::Research,
             waited: 0,
             value: 256,
@@ -275,8 +275,8 @@ mod tests {
 
     #[test]
     fn retained_research_claim_blocks_a_new_order_until_expiry_and_survives_restore() {
-        let (r, i) = stock_rules();
-        let tech = r.unit(i.archer).prereq_tech.unwrap();
+        let r = stock_rules();
+        let tech = r.unit(c6_core::UnitKind::Archer).prereq_tech.unwrap();
         with_city(
             |w, _, id| w.edit_city(id, |c| c.queue.clear()),
             |eval| {
@@ -286,10 +286,13 @@ mod tests {
                 let mut contracts = Contracts::default();
                 contracts.plan_order(v, c, eval, &buildings);
                 let alternative = contracts.orders[0];
-                assert_ne!(alternative.item, ProductionItem::Unit(i.archer));
+                assert_ne!(
+                    alternative.item,
+                    ProductionItem::Unit(c6_core::UnitKind::Archer)
+                );
                 let claim = OrderGoal {
                     city: c.id,
-                    item: ProductionItem::Unit(i.archer),
+                    item: ProductionItem::Unit(c6_core::UnitKind::Archer),
                     value: 373 * 256,
                     stage: RequestStage::Research,
                     waited: 4,
@@ -316,8 +319,8 @@ mod tests {
 
     #[test]
     fn locked_goal_becomes_a_single_priority_order_when_research_finishes() {
-        let (r, i) = stock_rules();
-        let tech = r.unit(i.archer).prereq_tech.unwrap();
+        let r = stock_rules();
+        let tech = r.unit(c6_core::UnitKind::Archer).prereq_tech.unwrap();
         with_city(
             |w, p, id| {
                 w.player_mut(p).unwrap().insert_tech(tech);
@@ -328,7 +331,7 @@ mod tests {
                 let city = eval.forecast.city();
                 let buildings = BuildingBids::new(eval);
                 let mut plan = Contracts::default();
-                let item = ProductionItem::Unit(i.archer);
+                let item = ProductionItem::Unit(c6_core::UnitKind::Archer);
                 plan.orders.push(OrderGoal {
                     city: city.id,
                     item,

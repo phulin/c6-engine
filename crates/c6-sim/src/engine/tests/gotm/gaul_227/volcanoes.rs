@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::MomentKey;
 use c6_core::{CityId, ResourceKind, Yields};
+use c6_core::{ImprovementKind, UnitKind};
 
 pub(super) fn restore_eruption(pair: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(pair["start"]["plots"][3252]["r"], "RESOURCE_STONE");
@@ -14,7 +15,7 @@ pub(super) fn restore_eruption(pair: &Value, w: &mut WorldMut<'_>) {
     }
 }
 pub(super) fn start_route(w: &mut WorldMut<'_>, origin: CityId, destination: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // Foreign Trade was supplied without a civic completion.
     w.player_mut(A).unwrap().set_trade_capacity(1);
     let path = [3338, 3339, 3340, 3425, 3426, 3427].map(PlotId::new);
@@ -24,10 +25,10 @@ pub(super) fn start_route(w: &mut WorldMut<'_>, origin: CityId, destination: Cit
         }
     });
     w.remember_itinerary(origin, destination, path.to_vec());
-    let trader = crate::world::spawn_unit(w, A, i.trader, path[0], None);
+    let trader = crate::world::spawn_unit(w, A, UnitKind::Trader, path[0], None);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, destination).unwrap();
     assert_eq!(route.path, path);
-    economy::trade::apply_establish_route(i, w, route);
+    economy::trade::apply_establish_route(w, route);
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), origin),
         Yields::whole(2, 1, 0, 0, 0, 0)
@@ -37,14 +38,14 @@ fn score(s: &GameState) -> u32 {
     s.players().get(A).unwrap().ages.era_score
 }
 pub(super) fn improve_iron(w: &mut WorldMut<'_>, second: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let site = PlotId::new(3085);
-    assert_eq!(w.state().board().resource(site), Some(i.iron));
+    assert_eq!(w.state().board().resource(site), Some(ResourceKind::Iron));
     w.transfer_territory(second, site);
-    let builder = crate::world::spawn_unit(w, A, i.builder, site, None);
-    economy::can_build_improvement(r, w.state(), A, builder, i.mine).unwrap();
+    let builder = crate::world::spawn_unit(w, A, UnitKind::Builder, site, None);
+    economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Mine).unwrap();
     let before = score(w.state());
-    economy::apply_build_improvement(i, w, builder, site, i.mine);
+    economy::apply_build_improvement(w, builder, site, ImprovementKind::Mine);
     assert!(
         w.state()
             .history()
@@ -56,15 +57,7 @@ pub(super) fn improve_iron(w: &mut WorldMut<'_>, second: CityId) {
 }
 
 fn found(w: &mut WorldMut<'_>, player: PlayerId, center: u32) {
-    let (_, i) = stock_rules();
-    crate::lifecycle::apply_found_city(
-        i,
-        w,
-        player,
-        UnitId::NONE,
-        PlotId::new(center),
-        String::new(),
-    );
+    crate::lifecycle::apply_found_city(w, player, UnitId::NONE, PlotId::new(center), String::new());
 }
 
 #[test]
@@ -180,7 +173,7 @@ fn gotm_227_first_named_volcano_follows_eyjafjallajokull() {
 
 #[test]
 fn last_volcano_in_range_must_have_a_name() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -199,7 +192,7 @@ fn last_volcano_in_range_must_have_a_name() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        c6_core::GovernmentKind::Chiefdom,
     ));
     let center = PlotId::new(40);
     let mut ring = w.state().board().geometry().neighborhood(center, 2).skip(1);

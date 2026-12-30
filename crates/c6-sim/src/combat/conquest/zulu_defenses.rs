@@ -3,6 +3,7 @@ use crate::{
     combat::strikes::{self, Site},
     economy, lifecycle, traits, world,
 };
+use c6_core::{DistrictKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
 use serde_json::Value;
@@ -34,7 +35,7 @@ fn urban_transfer_restores_before_damage_but_turn_refresh_requires_intact_defens
 }
 
 fn capture(breached_camp: bool) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -54,7 +55,7 @@ fn capture(breached_camp: bool) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ))
     });
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
@@ -66,14 +67,14 @@ fn capture(breached_camp: bool) {
     }
     let center = PlotId::new(2602);
     let camp = PlotId::new(2530);
-    let settler = world::spawn_unit(&mut w, defender, i.settler, center, None);
-    let city = lifecycle::apply_found_city(i, &mut w, defender, settler, center, String::new());
+    let settler = world::spawn_unit(&mut w, defender, UnitKind::Settler, center, None);
+    let city = lifecycle::apply_found_city(&mut w, defender, settler, center, String::new());
     w.claim_plot_for_city(city, camp);
     economy::complete_item(
         &mut w,
         city,
         ProductionItem::District {
-            kind: i.encampment,
+            kind: DistrictKind::Encampment,
             plot: camp,
         },
     );
@@ -93,7 +94,7 @@ fn capture(breached_camp: bool) {
             d.outer_hp = 0;
         }
     });
-    let unit = world::spawn_unit(&mut w, owner, i.warrior, PlotId::new(2603), None);
+    let unit = world::spawn_unit(&mut w, owner, UnitKind::Warrior, PlotId::new(2603), None);
     assert_eq!(super::take_city(&mut w, unit, city), Some(city));
     let bytes = serde_json::to_vec(w.state()).unwrap();
     let mut s: GameState = serde_json::from_slice(&bytes).unwrap();
@@ -104,7 +105,7 @@ fn capture(breached_camp: bool) {
         (100, 400, 0, 1)
     );
     let d = w.state().districts().get(fort).unwrap();
-    assert_eq!(d.kind, leader.district(i.encampment));
+    assert_eq!(d.kind, leader.district(DistrictKind::Encampment));
     assert_eq!(
         (d.construction_cost, d.strikes_remaining, d.outer_hp),
         (176, 1, if breached_camp { 0 } else { 400 })

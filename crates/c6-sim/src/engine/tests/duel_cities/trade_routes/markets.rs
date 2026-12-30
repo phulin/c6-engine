@@ -1,7 +1,8 @@
 use super::*;
+use c6_core::{DistrictKind, ResourceKind, TechKind};
 
 fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::ForeignMarket {
-    let r = stock_rules().0;
+    let r = stock_rules();
     w.update_player_sight(ROME, |p, _, _| {
         p.visible.insert(row(10).index());
     });
@@ -14,29 +15,33 @@ fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::Foreign
 
 #[test]
 fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     // Leave exactly two duplicate luxuries and one strategic in the port.
     for p in w.state().cities().get(port).unwrap().territory.clone() {
-        w.set_resource(p, c6_core::ResourceKind::NONE);
+        w.set_resource(p, ResourceKind::NONE);
     }
-    w.set_resource(row(9), ids.wine);
-    w.set_resource(row(10), ids.wine);
-    w.set_resource(row(11), ids.iron);
-    w.set_resource(row(13), ids.silk);
+    w.set_resource(row(9), ResourceKind::Wine);
+    w.set_resource(row(10), ResourceKind::Wine);
+    w.set_resource(row(11), ResourceKind::Iron);
+    w.set_resource(row(13), ResourceKind::Silk);
     assert_eq!(w.state().board().city_owner(row(13)), Some(inland));
-    w.player_mut(ROME).unwrap().insert_tech(ids.bronze_working);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(TechKind::BronzeWorking);
     let first = observe(&mut w, origin, port);
-    w.player_mut(CHINA).unwrap().insert_tech(ids.bronze_working);
+    w.player_mut(CHINA)
+        .unwrap()
+        .insert_tech(TechKind::BronzeWorking);
     policy(&mut w, ROME, "market_economy");
     let old = first.offer(r, w.state(), ROME, &[]).unwrap();
     assert_eq!(old.forecast, Yields::whole(0, 0, 8, 2, 2, 0));
     assert_eq!(old.dispatched_gold_q8, 14 * 256);
     let refreshed = observe(&mut w, origin, port);
-    w.set_resource(row(9), c6_core::ResourceKind::NONE);
+    w.set_resource(row(9), ResourceKind::NONE);
     policy(&mut w, ROME, "letters_of_marque");
     let priced = refreshed.offer(r, w.state(), ROME, &[]).unwrap();
     assert_eq!(priced.dispatched_gold_q8, 15 * 128);
@@ -63,7 +68,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
 
 #[test]
 fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_post() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut s, origin, port, _, trader) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -153,7 +158,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
 
 #[test]
 fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     for visible in [false, true] {
         let (mut s, origin, port, inland, _) = crossing();
         let mut context = crate::SimRuntime::setup();
@@ -219,7 +224,7 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
 #[test]
 fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() {
     use c6_rules::{Age, Dedication};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut s, origin, port, _, _) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -231,11 +236,11 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     let center = w.state().cities().get(port).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
     district.plot = row(9);
-    district.kind = ids.campus;
+    district.kind = DistrictKind::Campus;
     district.pillaged = true;
     w.insert_district(district);
     district.plot = row(11);
-    district.kind = ids.encampment;
+    district.kind = DistrictKind::Encampment;
     district.pillaged = false;
     district.completed = false;
     w.insert_district(district);

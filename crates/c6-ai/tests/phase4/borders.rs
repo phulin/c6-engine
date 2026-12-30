@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_core::{CivicKind, UnitKind};
 use c6_sim::state::diplomacy::{Deal, Payment, Terms};
 use c6_sim::{CombatOrder, DiplomacyOrder, MovementOrder, ProgressionOrder};
 use c6_sim::{diplomacy, progression};
@@ -9,7 +10,7 @@ const MINOR: PlayerKind = PlayerKind::CityState;
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
     w.player_mut(host)
         .unwrap()
-        .insert_civic(stock_rules().1.c_early_empire);
+        .insert_civic(CivicKind::EarlyEmpire);
 }
 fn foreign(s: &GameState, unit: UnitId, host: PlayerId) -> bool {
     s.board().owner(s.units().get(unit).unwrap().plot) == Some(host)
@@ -38,8 +39,7 @@ fn route(sim: &Simulator, unit: UnitId, x: u32, expected: bool) {
 
 #[test]
 fn early_empire_closes_a_previously_open_border_for_step_search_and_execution() {
-    let ids = stock_rules().1;
-    for kind in [ids.warrior, ids.missionary, ids.trader] {
+    for kind in [UnitKind::Warrior, UnitKind::Missionary, UnitKind::Trader] {
         for closed in [false, true] {
             let (mut sim, id) = scenario(&[MAJOR; 2], |w| {
                 found(w, A, 2);
@@ -50,7 +50,7 @@ fn early_empire_closes_a_previously_open_border_for_step_search_and_execution() 
                 }
                 spawn(w, A, kind, 10)
             });
-            let allowed = kind == ids.missionary || (kind == ids.warrior && !closed);
+            let allowed = kind == UnitKind::Missionary || (kind == UnitKind::Warrior && !closed);
             route(&sim, id, 11, allowed);
             assert!(!sim.state().diplomacy().has_open_borders(B, A));
             assert_eq!(
@@ -102,33 +102,33 @@ fn trade_itinerary_crosses_sites_and_enters_the_foreign_capital_without_manual_s
 
 #[test]
 fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for boost in [false, true] {
         let (sim, (unit, priest)) = scenario(&[MAJOR; 2], |w| {
             found(w, A, 2);
             found(w, B, 12);
             w.set_met(A, B);
             let mut p = w.player_mut(B).unwrap();
-            let c = ids.c_early_empire;
+            let c = CivicKind::EarlyEmpire;
             p.set_current_civic(Some(c));
             p.civic_progress_mut()[c.index()] = progression::scaled_research_cost(
                 r.civic(c).cost,
                 r.civic(c).era,
                 c6_rules::Era::Ancient,
             ) - 1;
-            let u = spawn(w, A, ids.warrior, 11);
+            let u = spawn(w, A, UnitKind::Warrior, 11);
             w.edit_unit(u, |u| u.fortified_turns = 2);
-            (u, spawn(w, A, ids.missionary, 13))
+            (u, spawn(w, A, UnitKind::Missionary, 13))
         });
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         if boost {
-            assert!(progression::boost_civic(&mut w, B, ids.c_early_empire));
+            assert!(progression::boost_civic(&mut w, B, CivicKind::EarlyEmpire));
         } else {
             assert_eq!(
                 progression::credit_culture(&mut w, B, 1),
-                Some(ids.c_early_empire)
+                Some(CivicKind::EarlyEmpire)
             );
         }
         assert!(!foreign(&s, unit, B));
@@ -141,7 +141,6 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
 
 #[test]
 fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders() {
-    let ids = stock_rules().1;
     for peace in [false, true] {
         let (mut sim, (guard, worker, opponent, trader)) = scenario(&[MAJOR; 2], |w| {
             found(w, A, 3);
@@ -151,14 +150,14 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
                 w.set_war(A, B, true);
                 w.set_turn(12);
             }
-            let guard = spawn(w, A, ids.warrior, 11);
-            let worker = spawn(w, A, ids.builder, 11);
+            let guard = spawn(w, A, UnitKind::Warrior, 11);
+            let worker = spawn(w, A, UnitKind::Builder, 11);
             w.link_escort(guard, worker);
             (
                 guard,
                 worker,
-                spawn(w, B, ids.warrior, 4),
-                spawn(w, A, ids.trader, 13),
+                spawn(w, B, UnitKind::Warrior, 4),
+                spawn(w, A, UnitKind::Trader, 13),
             )
         });
         sim.execute(
@@ -204,7 +203,7 @@ fn newly_placed_guest_reveals_the_western_exit_before_war() {
             found(w, B, 12);
             w.set_met(A, B);
         });
-        let id = spawn(&mut sim.world_mut(), A, stock_rules().1.warrior, 11);
+        let id = spawn(&mut sim.world_mut(), A, UnitKind::Warrior, 11);
         assert!(
             sim.state()
                 .players()
@@ -243,7 +242,7 @@ fn stranded_guests_survive_diplomatic_expulsion_when_no_alternative_is_revealed(
                 w.claim_plot_for_city(host, site);
             }
             w.set_met(A, B);
-            let id = spawn(w, A, stock_rules().1.warrior, 11);
+            let id = spawn(w, A, UnitKind::Warrior, 11);
             if !published {
                 diplomacy::apply_declare_war(w, A, B);
             }
@@ -295,8 +294,8 @@ fn overlapping_grants_expel_only_on_final_directional_expiry() {
             });
         }
         (
-            spawn(w, A, stock_rules().1.warrior, 11),
-            spawn(w, B, stock_rules().1.warrior, 4),
+            spawn(w, A, UnitKind::Warrior, 11),
+            spawn(w, B, UnitKind::Warrior, 4),
         )
     });
     for turn in [11, 12, 15] {
@@ -313,8 +312,7 @@ fn overlapping_grants_expel_only_on_final_directional_expiry() {
 
 #[test]
 fn open_territory_does_not_authorize_a_garrison_in_a_foreign_capital() {
-    let ids = stock_rules().1;
-    for kind in [ids.warrior, ids.missionary, ids.trader] {
+    for kind in [UnitKind::Warrior, UnitKind::Missionary, UnitKind::Trader] {
         let (sim, id) = scenario(&[MAJOR; 2], |w| {
             found(w, A, 2);
             found(w, B, 12);
@@ -339,7 +337,6 @@ fn open_territory_does_not_authorize_a_garrison_in_a_foreign_capital() {
 
 #[test]
 fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
-    let ids = stock_rules().1;
     let (mut sim, (guest, levy)) = scenario(&[MAJOR, MINOR, MAJOR], |w| {
         found(w, A, 2);
         found(w, B, 12);
@@ -351,7 +348,10 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
             w.player_mut(id).unwrap().set_envoys_available(1);
         }
         w.player_mut(A).unwrap().set_gold(100000);
-        (spawn(w, A, ids.warrior, 10), spawn(w, B, ids.warrior, 13))
+        (
+            spawn(w, A, UnitKind::Warrior, 10),
+            spawn(w, B, UnitKind::Warrior, 13),
+        )
     });
     route(&sim, guest, 11, false);
     sim.execute(
@@ -390,7 +390,7 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
 
 #[test]
 fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_move() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for ban in [false, true] {
         let card = r
             .policies
@@ -429,7 +429,7 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
                     3,
                 )
             } else {
-                spawn(w, A, ids.warrior, 10)
+                spawn(w, A, UnitKind::Warrior, 10)
             }
         });
         if !ban {
@@ -465,7 +465,6 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
 fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     use c6_sim::state::diplomacy::{CitySettlement, WarCause};
-    let ids = stock_rules().1;
     // A friendship lifts only the return-specific prohibition. The
     // recipient can still enforce borders unless a separate grant exists.
     for (stranded, friend, closed, access) in [
@@ -512,7 +511,6 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
                 w.set_terrain(plot(13), Terrain::Coast, false);
             }
             let galley = stock_rules()
-                .0
                 .units
                 .iter()
                 .find(|u| u.key == "galley")
@@ -521,7 +519,7 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
             (
                 city,
                 spawn(w, C, galley, 12),
-                spawn(w, C, ids.missionary, 10),
+                spawn(w, C, UnitKind::Missionary, 10),
             )
         });
         let mut terms = PlayerView::from_simulator(&sim, A)
@@ -552,11 +550,11 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
 #[test]
 fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
     use c6_sim::movement::{NavView, route};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, unit) = scenario(&[MAJOR; 2], |w| {
         found(w, A, 2);
         w.set_met(A, B);
-        spawn(w, A, ids.warrior, 8)
+        spawn(w, A, UnitKind::Warrior, 8)
     });
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -581,19 +579,18 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
 
 #[test]
 fn early_empire_respects_the_permanent_hostility_of_barbarians() {
-    let (_, ids) = stock_rules();
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
         let mut p = w.player_mut(A).unwrap();
-        p.set_current_civic(Some(ids.c_early_empire));
-        spawn(w, B, ids.warrior, 3)
+        p.set_current_civic(Some(CivicKind::EarlyEmpire));
+        spawn(w, B, UnitKind::Warrior, 3)
     });
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     assert_eq!(
         progression::credit_culture(&mut w, A, 10000),
-        Some(ids.c_early_empire)
+        Some(CivicKind::EarlyEmpire)
     );
     assert_eq!(state.units().get(unit).unwrap().plot, plot(3));
     assert!(c6_sim::movement::can_enter_territory(&state, B, Some(A)));
@@ -601,12 +598,11 @@ fn early_empire_respects_the_permanent_hostility_of_barbarians() {
 
 #[test]
 fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
-    let ids = stock_rules().1;
     for stranded in [false, true] {
         let (mut sim, (settler, priest)) = scenario(&[MAJOR; 2], |w| {
             found(w, B, 22);
-            let settler = spawn(w, A, ids.settler, 5);
-            let priest = spawn(w, B, ids.missionary, 5);
+            let settler = spawn(w, A, UnitKind::Settler, 5);
+            let priest = spawn(w, B, UnitKind::Missionary, 5);
             w.edit_unit(priest, |u| u.standing_order = StandingOrder::Sleep);
             if stranded {
                 for p in w
@@ -643,7 +639,7 @@ fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
 
 #[test]
 fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for peace in [false, true] {
         let (mut sim, (guard, ship)) = scenario(&[MAJOR; 2], |w| {
             found(w, A, 2);
@@ -655,12 +651,12 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
             }
             w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
             w.set_terrain(plot(11), Terrain::Coast, false);
-            let guard = spawn(w, A, ids.warrior, 11);
+            let guard = spawn(w, A, UnitKind::Warrior, 11);
             w.edit_unit(guard, |u| {
                 u.embarked = true;
                 u.standing_order = StandingOrder::Sleep;
             });
-            let ship = spawn(w, A, ids.galley, 11);
+            let ship = spawn(w, A, UnitKind::Galley, 11);
             w.link_escort(guard, ship);
             (guard, ship)
         });

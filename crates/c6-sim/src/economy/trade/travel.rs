@@ -113,11 +113,7 @@ pub(crate) fn annex(world: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId, rad
     }
 }
 
-pub(crate) fn apply_establish_route(
-    ids: c6_rules::StockIds,
-    world: &mut WorldMut<'_>,
-    route: TradeRoute,
-) {
+pub(crate) fn apply_establish_route(world: &mut WorldMut<'_>, route: TradeRoute) {
     let (origin, destination) = (route.origin, route.destination);
     let actor = route.owner;
     let recipient = world
@@ -137,7 +133,7 @@ pub(crate) fn apply_establish_route(
             crate::state::quests::Quest::SendTradeRoute,
         );
     }
-    crate::progression::boosts::on_route_started(ids, world, actor);
+    crate::progression::boosts::on_route_started(world, actor);
     settle_route(world, id, true);
 }
 

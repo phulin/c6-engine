@@ -21,7 +21,6 @@ fn duel() -> GameState {
     )
     .unwrap();
     let r = sim.rules();
-    let ids = sim.stock_ids();
     let mut state = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -36,10 +35,10 @@ fn duel() -> GameState {
         let settler = *player
             .units
             .iter()
-            .find(|&&u| w.state().units().get(u).unwrap().kind == ids.settler)
+            .find(|&&u| w.state().units().get(u).unwrap().kind == c6_core::UnitKind::Settler)
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-        lifecycle::apply_found_city(ids, &mut w, id, settler, plot, String::new());
+        lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
     state
 }
@@ -59,7 +58,7 @@ fn send(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId, n: u16) {
 
 #[test]
 fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -86,11 +85,11 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     }
     for major in [ROME, CHINA] {
         let city = capital(&w, major);
-        w.add_city_building(city, ids.library);
+        w.add_city_building(city, c6_core::BuildingKind::Library);
     }
     let housing = |w: &WorldMut<'_>, major| economy::city_housing(r, w.state(), capital(w, major));
     let scientist = |w: &mut WorldMut<'_>, major| {
-        progression::great_people::settle_great_people(ids, w, major);
+        progression::great_people::settle_great_people(w, major);
         w.state().players().get(major).unwrap().gp_earned[GreatPersonClass::Scientist as usize]
     };
     let roman = housing(&w, ROME);
@@ -113,7 +112,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     );
     assert_eq!(housing(&w, CHINA), chinese);
     assert_eq!(scientist(&mut w, ROME), base[0] + 100);
-    diplomacy::war::declare_agreed(ids, &mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
+    diplomacy::war::declare_agreed(&mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
     assert_eq!(w.state().suzerain(BOLOGNA), Some(CHINA));
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(scientist(&mut w, ROME), base[0]);
@@ -122,7 +121,6 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
 
 #[test]
 fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
-    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -132,7 +130,7 @@ fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
         send(&mut w, major, minor, 2);
     }
     let calls = w.state().rng().gameplay.call_count();
-    diplomacy::war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    diplomacy::war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     assert!(w.state().rng().gameplay.call_count() >= calls + 2);
     for (major, minor) in [(ROME, BOLOGNA), (CHINA, MOHENJO)] {
         let plot = w.state().cities().get(capital(&w, minor)).unwrap().plot;
@@ -156,7 +154,7 @@ fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
 
 #[test]
 fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

@@ -1,11 +1,11 @@
 //! Coastal batteries facing carrier patrols and embarked siege formations.
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::{Feature, MilitaryFormation};
 use combat::strikes::Site;
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|u| u.key == key)
@@ -14,7 +14,6 @@ fn kind(key: &str) -> UnitKind {
 }
 
 fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
-    let (_, i) = stock_rules();
     let s = w.state();
     let b = s.board();
     let g = b.geometry();
@@ -41,8 +40,8 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
         .unwrap();
     w.set_feature(reef, Feature::Reef);
     w.set_feature(deck, Feature::None);
-    let settler = spawn_at(w, A, i.settler, site);
-    let city = lifecycle::apply_found_city(i, w, A, settler, site, "Watch".into());
+    let settler = spawn_at(w, A, UnitKind::Settler, site);
+    let city = lifecycle::apply_found_city(w, A, settler, site, "Watch".into());
     w.edit_city(city, |c| {
         c.outer_max_hp = 400;
         c.outer_hp = 400;
@@ -54,15 +53,14 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
 
 #[test]
 fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
-    let (_, i) = stock_rules();
     let (mut sim, (city, reef, ship, ace, bomber)) = duel(|w, rome, _| {
         let (city, reef, deck) = battery(w, rome);
         let ship = spawn_at(w, B, kind("battleship"), reef);
-        let carrier = spawn_at(w, B, i.aircraft_carrier, deck);
-        let ace = plane(w, B, i.fighter, Base::Carrier(carrier));
+        let carrier = spawn_at(w, B, UnitKind::AircraftCarrier, deck);
+        let ace = plane(w, B, UnitKind::Fighter, Base::Carrier(carrier));
         w.patrol(ace, Some(reef));
         w.edit_unit(ace, |u| u.hp = 1);
-        let bomber = plane(w, A, i.bomber, Base::Center(city));
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Center(city));
         (city, reef, ship, ace, bomber)
     });
     let v = view(&sim);
@@ -168,13 +166,12 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
 
 #[test]
 fn danger_includes_an_attack_below_the_patrol_and_drops_after_return() {
-    let (_, i) = stock_rules();
     let (mut sim, (ace, reef)) = duel(|w, rome, _| {
         let (city, reef, _) = battery(w, rome);
         w.edit_city(city, |c| c.outer_hp = 0);
-        let ace = plane(w, A, i.fighter, Base::Center(city));
+        let ace = plane(w, A, UnitKind::Fighter, Base::Center(city));
         w.patrol(ace, Some(reef));
-        spawn_at(w, B, i.aircraft_carrier, reef);
+        spawn_at(w, B, UnitKind::AircraftCarrier, reef);
         (ace, reef)
     });
     let danger = |s: &Simulator| {
@@ -197,7 +194,6 @@ fn danger_includes_an_attack_below_the_patrol_and_drops_after_return() {
 
 #[test]
 fn pillaged_center_cannot_fire_even_if_outer_defenses_remain() {
-    let (_, i) = stock_rules();
     let (sim, (city, target)) = duel(|w, rome, _| {
         let (city, reef, _) = battery(w, rome);
         let id = w
@@ -206,7 +202,7 @@ fn pillaged_center_cannot_fire_even_if_outer_defenses_remain() {
             .district(w.state().cities().get(city).unwrap().plot)
             .unwrap();
         w.edit_district(id, |d| d.pillaged = true);
-        (city, spawn_at(w, B, i.aircraft_carrier, reef))
+        (city, spawn_at(w, B, UnitKind::AircraftCarrier, reef))
     });
     assert!(
         view(&sim)

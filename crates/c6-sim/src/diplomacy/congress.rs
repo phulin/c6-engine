@@ -67,7 +67,7 @@ pub(crate) fn major_effects(
 }
 
 pub fn validate(s: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
-    validate_with_rules(c6_rules::stock_rules().0, s, actor, vote)
+    validate_with_rules(c6_rules::stock_rules(), s, actor, vote)
 }
 
 pub(crate) fn validate_with_rules(

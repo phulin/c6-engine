@@ -1,19 +1,19 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn encounter(kind: UnitKind, x: u32) -> (Simulator, (UnitId, UnitId)) {
-    let ids = stock_rules().1;
     scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
         w.set_war(A, B, true);
-        (spawn(w, A, kind, 5), spawn(w, B, ids.warrior, x))
+        (spawn(w, A, kind, 5), spawn(w, B, UnitKind::Warrior, x))
     })
 }
 
 #[test]
 fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
-    let (mut sim, (unit, enemy)) = encounter(stock_rules().1.horseman, 7);
+    let (mut sim, (unit, enemy)) = encounter(UnitKind::Horseman, 7);
     let destination = plot(7);
     let v = view(&sim);
     let mut q = v.spatial_queries();
@@ -45,7 +45,7 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
 fn automatic_continuation_does_not_attack_a_visible_target() {
     // Exhaust the attacker's individual balance on approach. A ZoC
     // movement lock alone would still allow a same-turn attack.
-    let (initial, (unit, enemy)) = encounter(stock_rules().1.warrior, 7);
+    let (initial, (unit, enemy)) = encounter(UnitKind::Warrior, 7);
     let mut state = initial.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -77,7 +77,7 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
 
 #[test]
 fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
-    let (sim, (unit, enemy)) = encounter(stock_rules().1.warrior, 10);
+    let (sim, (unit, enemy)) = encounter(UnitKind::Warrior, 10);
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -108,12 +108,11 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
 
 #[test]
 fn initial_move_update_wakes_formation_even_when_no_path_exists() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, partner)) = scenario(&[PlayerKind::Major; 2], |w| {
-        spawn(w, A, ids.settler, 1);
-        spawn(w, B, ids.settler, 20);
-        let guard = spawn(w, A, ids.warrior, 5);
-        let builder = spawn(w, A, ids.builder, 5);
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        let guard = spawn(w, A, UnitKind::Warrior, 5);
+        let builder = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, builder);
         w.edit_unit(builder, |u| u.standing_order = StandingOrder::Sleep);
         w.set_terrain(plot(6), Terrain::Mountain, false);
@@ -133,11 +132,10 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
 #[test]
 fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_move() {
     use c6_sim::state::diplomacy::{Deal, Terms};
-    let i = stock_rules().1;
-    for kind in [i.builder, i.battering_ram, i.warrior] {
+    for kind in [UnitKind::Builder, UnitKind::BatteringRam, UnitKind::Warrior] {
         let (mut sim, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
-            spawn(w, A, i.settler, 1);
-            spawn(w, B, i.settler, 20);
+            spawn(w, A, UnitKind::Settler, 1);
+            spawn(w, B, UnitKind::Settler, 20);
             w.set_met(A, B);
             w.add_deal(Deal {
                 from: A,
@@ -150,7 +148,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
                 },
             });
             let other = spawn(w, B, kind, 6);
-            let unit = spawn(w, A, i.horseman, 5);
+            let unit = spawn(w, A, UnitKind::Horseman, 5);
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
             (unit, other)
         });
@@ -185,8 +183,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
 
 #[test]
 fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
-    let i = stock_rules().1;
-    let (mut sim, (unit, enemy)) = encounter(i.warrior, 6);
+    let (mut sim, (unit, enemy)) = encounter(UnitKind::Warrior, 6);
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -204,7 +201,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.move_unit(enemy, plot(7));
-    let replacement = spawn(&mut w, B, i.swordsman, 6);
+    let replacement = spawn(&mut w, B, UnitKind::Swordsman, 6);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut branch = restore(&sim);

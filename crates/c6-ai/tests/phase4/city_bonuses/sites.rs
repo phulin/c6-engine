@@ -1,12 +1,12 @@
 use super::super::trade::setup;
 use super::*;
 use c6_core::{Direction, ImprovementKind, Yields};
+use c6_core::{DistrictKind, ResourceKind, UnitKind};
 use c6_rules::{CityState::*, Feature};
 use c6_sim::state::{NalandaReward, ProductionItem};
 
 fn site(minor: CityState) -> ImprovementKind {
     stock_rules()
-        .0
         .improvements
         .iter()
         .find(|d| d.city_state == Some(minor))
@@ -16,7 +16,6 @@ fn site(minor: CityState) -> ImprovementKind {
 fn civic(w: &mut WorldMut<'_>, key: &str) {
     w.player_mut(A).unwrap().insert_civic(
         stock_rules()
-            .0
             .civics
             .iter()
             .find(|c| c.key == key)
@@ -27,7 +26,6 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
 fn tech(w: &mut WorldMut<'_>, key: &str) {
     w.player_mut(A).unwrap().insert_tech(
         stock_rules()
-            .0
             .techs
             .iter()
             .find(|t| t.key == key)
@@ -36,7 +34,7 @@ fn tech(w: &mut WorldMut<'_>, key: &str) {
     );
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
-    economy::plot_yields(stock_rules().0, s, p, Some(A))
+    economy::plot_yields(stock_rules(), s, p, Some(A))
 }
 fn build(builder: UnitId, minor: CityState) -> Command {
     Command::Unit(UnitOrder::ImproveTile {
@@ -51,12 +49,12 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: 
 
 #[test]
 fn city_state_builds_its_own_improvement_without_a_suzerain() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         found(w, A, 3);
         w.player_mut(B).unwrap().set_city_state(Some(RapaNui));
         found(w, B, 12);
-        let builder = spawn(w, B, ids.builder, 13);
+        let builder = spawn(w, B, UnitKind::Builder, 13);
         assert_eq!(w.state().suzerain(B), None);
         assert_eq!(
             economy::can_build_improvement(r, w.state(), B, builder, site(RapaNui)),
@@ -71,7 +69,7 @@ fn city_state_builds_its_own_improvement_without_a_suzerain() {
 
 #[test]
 fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (minor, hills, adjacent) in [
         (Armagh, true, false),
         (Granada, true, false),
@@ -88,8 +86,8 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             found(w, B, 12);
             found(w, C, 18);
             w.claim_plot_for_city(city, plot(6));
-            let b = spawn(w, A, ids.builder, 4);
-            let other = spawn(w, A, ids.builder, 6);
+            let b = spawn(w, A, UnitKind::Builder, 4);
+            let other = spawn(w, A, UnitKind::Builder, 6);
             let terrain = if minor == Nazca {
                 Terrain::Desert
             } else {
@@ -106,9 +104,9 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             w.set_terrain(plot(4), terrain, true);
             assert_eq!(legal(w), hills, "{minor:?}");
             w.set_terrain(plot(4), terrain, false);
-            w.set_resource(plot(4), ids.wheat);
+            w.set_resource(plot(4), ResourceKind::Wheat);
             assert!(!legal(w));
-            w.set_resource(plot(4), c6_core::ResourceKind::NONE);
+            w.set_resource(plot(4), ResourceKind::NONE);
             w.set_improvement(plot(5), site(minor));
             w.set_improvement_pillaged(plot(5), true);
             assert_eq!(legal(w), adjacent);
@@ -139,7 +137,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
 
 #[test]
 fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jungle() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (minor, feature) in [
         (LaVenta, Feature::VolcanicSoil),
         (Cahokia, Feature::Floodplains),
@@ -148,7 +146,7 @@ fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jung
         scenario(&[Major, Major, Minor], |w| {
             found(w, A, 3);
             effect(w, C, minor);
-            let b = spawn(w, A, ids.builder, 4);
+            let b = spawn(w, A, UnitKind::Builder, 4);
             let legal = |w: &WorldMut<'_>| {
                 economy::can_build_improvement(r, w.state(), A, b, site(minor)).is_ok()
             };
@@ -156,9 +154,9 @@ fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jung
             assert!(!legal(w));
             w.set_feature(plot(4), feature);
             assert!(legal(w));
-            w.set_resource(plot(4), ids.stone);
+            w.set_resource(plot(4), ResourceKind::Stone);
             assert!(!legal(w));
-            w.set_resource(plot(4), c6_core::ResourceKind::NONE);
+            w.set_resource(plot(4), ResourceKind::NONE);
             for neighbor in [Feature::Woods, Feature::Rainforest] {
                 w.set_feature(plot(5), neighbor);
                 assert_eq!(legal(w), minor != RapaNui);
@@ -169,13 +167,16 @@ fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jung
 
 #[test]
 fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (first, second)) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         found(w, B, 12);
         found(w, C, 18);
         effect(w, C, Nalanda);
-        (spawn(w, A, i.builder, 4), spawn(w, A, i.builder, 2))
+        (
+            spawn(w, A, UnitKind::Builder, 4),
+            spawn(w, A, UnitKind::Builder, 2),
+        )
     });
     let before = sim.snapshot();
     let report = sim.execute(A, build(first, Nalanda)).unwrap();
@@ -204,7 +205,6 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
 
 #[test]
 fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repaired() {
-    let (_, ids) = stock_rules();
     let (mut sim, (first, next)) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         found(w, B, 12);
@@ -212,7 +212,10 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
         effect(w, C, Nalanda);
         w.set_improvement(plot(4), site(Nalanda));
         w.set_improvement_pillaged(plot(4), true);
-        (spawn(w, A, ids.warrior, 5), spawn(w, A, ids.warrior, 1))
+        (
+            spawn(w, A, UnitKind::Warrior, 5),
+            spawn(w, A, UnitKind::Warrior, 1),
+        )
     });
     let step = |sim: &mut Simulator, unit, x| {
         sim.execute(
@@ -245,14 +248,14 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
 }
 #[test]
 fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         let city = found(w, A, 3);
         let other = found(w, B, 13);
         let [own, foreign] = [Direction::SouthEast, Direction::NorthEast]
             .map(|d| w.state().board().geometry().neighbor(plot(4), d).unwrap());
-        complete(w, city, ids.campus, own);
-        complete(w, other, ids.theater_square, foreign);
+        complete(w, city, DistrictKind::Campus, own);
+        complete(w, other, DistrictKind::TheaterSquare, foreign);
         let housing = |w: &WorldMut<'_>| economy::city_housing(r, w.state(), city);
         let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(r, w.state(), city);
         let base = housing(w);
@@ -291,13 +294,13 @@ fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
 
 #[test]
 fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_intact_site() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (builder, guard, units)) = scenario(&[Major, Major, Minor], |w| {
         let (city, _, _) = setup(w, 12);
         found(w, C, 18);
         effect(w, C, Granada);
-        let guard = spawn(w, A, ids.warrior, 3);
-        let worker = spawn(w, A, ids.builder, 3);
+        let guard = spawn(w, A, UnitKind::Warrior, 3);
+        let worker = spawn(w, A, UnitKind::Builder, 3);
         let units = [1, 5, 11].map(|x| {
             if x == 5 {
                 w.claim_plot_for_city(city, plot(x));
@@ -306,7 +309,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
             if x == 5 {
                 w.set_improvement_pillaged(plot(x), true);
             }
-            let unit = spawn(w, A, ids.missionary, x);
+            let unit = spawn(w, A, UnitKind::Missionary, x);
             w.edit_unit(unit, |u| u.hp = 40);
             unit
         });
@@ -343,7 +346,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
 
 #[test]
 fn nazca_lines_are_unworkable_and_stack_on_owned_neighbors_with_revealed_resources() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         let home = found(w, A, 3);
         let other = found(w, B, 12);
@@ -358,7 +361,7 @@ fn nazca_lines_are_unworkable_and_stack_on_owned_neighbors_with_revealed_resourc
         for q in [p, n, plot(5)] {
             w.set_terrain(q, Terrain::Desert, false);
         }
-        w.set_resource(p, ids.wheat);
+        w.set_resource(p, ResourceKind::Wheat);
         w.set_improvement(n, site(Nazca));
         assert_eq!(tile(w.state(), p).faith, 200);
         w.claim_plot_for_city(other, plot(5));
@@ -388,7 +391,6 @@ fn nazca_lines_are_unworkable_and_stack_on_owned_neighbors_with_revealed_resourc
 
 #[test]
 fn named_district_adjacencies_cross_borders_and_resource_adjacencies_follow_revelation() {
-    let (_, i) = stock_rules();
     scenario(&[Major, Major], |w| {
         found(w, A, 3);
         let city = found(w, B, 12);
@@ -399,16 +401,16 @@ fn named_district_adjacencies_cross_borders_and_resource_adjacencies_follow_reve
             Direction::NorthWest,
         ]
         .map(|d| w.state().board().geometry().neighbor(p, d).unwrap());
-        complete(w, city, i.campus, campus);
-        complete(w, city, i.holy_site, holy);
-        complete(w, city, i.entertainment_complex, entertainment);
+        complete(w, city, DistrictKind::Campus, campus);
+        complete(w, city, DistrictKind::HolySite, holy);
+        complete(w, city, DistrictKind::EntertainmentComplex, entertainment);
         w.set_improvement(p, site(Nalanda));
         let base = tile(w.state(), p);
         assert_eq!((base.science, base.faith), (300, 100));
         tech(w, "scientific_theory");
         assert_eq!(tile(w.state(), p).science, 400);
         w.set_improvement(p, site(Caguana));
-        w.set_resource(plot(5), i.wheat);
+        w.set_resource(plot(5), ResourceKind::Wheat);
         w.update_player_sight(A, |s, _, _| {
             s.discovered.remove(plot(5).index());
         });
@@ -419,14 +421,14 @@ fn named_district_adjacencies_cross_borders_and_resource_adjacencies_follow_reve
         assert_eq!(tile(w.state(), p).culture, 300);
         civic(w, "exploration");
         assert_eq!(tile(w.state(), p).culture, 500);
-        w.set_resource(plot(5), i.silk);
+        w.set_resource(plot(5), ResourceKind::Silk);
         w.set_improvement(p, site(Samarkand));
         assert_eq!(tile(w.state(), p).gold, 300);
     });
 }
 #[test]
 fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         found(w, A, 3);
         let p = plot(4);
@@ -437,7 +439,9 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
         let tourism = |w: &WorldMut<'_>| {
             c6_sim::progression::culture::player_tourism_per_turn(r, w.state(), A)
         };
-        w.player_mut(A).unwrap().insert_tech(ids.flight);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Flight);
         let original = tourism(w);
         w.set_improvement(p, site(LaVenta));
         assert_eq!(tile(w.state(), p).faith, 200);
@@ -484,7 +488,7 @@ fn moai_counts_intact_neighbors_and_applies_coast_and_volcanic_conditions_once()
 
 #[test]
 fn trading_domes_count_in_the_origin_radius_even_if_foreign_or_pillaged_only_while_suzerain() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (city, target, _) = setup(w, 12);
         let domestic = found(w, A, 8);

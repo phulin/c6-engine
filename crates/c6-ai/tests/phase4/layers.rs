@@ -1,15 +1,15 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 use c6_sim::{CombatOrder, MovementOrder};
 
 pub(super) fn religion(w: &mut WorldMut<'_>, owner: PlayerId, holy_city: CityId) -> ReligionId {
-    let ids = stock_rules().1;
     w.insert_religion(c6_sim::state::Religion {
         id: ReligionId::NONE,
         founder: owner,
         holy_city,
-        founder_belief: ids.belief_tithe,
-        follower_belief: ids.belief_work_ethic,
+        founder_belief: BeliefId::Tithe,
+        follower_belief: BeliefId::WorkEthic,
         worship: None,
         enhancer: None,
     })
@@ -17,13 +17,18 @@ pub(super) fn religion(w: &mut WorldMut<'_>, owner: PlayerId, holy_city: CityId)
 
 #[test]
 fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
-    let ids = stock_rules().1;
     let (mut sim, (unit, stack)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
-        let unit = spawn(w, A, ids.warrior, 9);
-        let stack = [ids.builder, ids.trader, ids.missionary, ids.spy].map(|k| spawn(w, B, k, 10));
+        let unit = spawn(w, A, UnitKind::Warrior, 9);
+        let stack = [
+            UnitKind::Builder,
+            UnitKind::Trader,
+            UnitKind::Missionary,
+            UnitKind::Spy,
+        ]
+        .map(|k| spawn(w, B, k, 10));
         (unit, stack)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -44,7 +49,7 @@ fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
     assert_eq!(sim.state().captured_from(replacement), Some(B));
     assert_eq!(
         sim.state().units().get(replacement).unwrap().kind,
-        ids.builder
+        UnitKind::Builder
     );
     for &id in &stack[1..] {
         assert_eq!(sim.state().units().get(id).unwrap().owner, B);
@@ -53,15 +58,14 @@ fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
 
 #[test]
 fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
-    let ids = stock_rules().1;
-    for kind in [ids.trader, ids.spy, ids.missionary] {
+    for kind in [UnitKind::Trader, UnitKind::Spy, UnitKind::Missionary] {
         let (mut sim, (builder, other, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 20);
             (
-                spawn(w, A, ids.builder, 9),
+                spawn(w, A, UnitKind::Builder, 9),
                 spawn(w, A, kind, 10),
-                spawn(w, A, ids.warrior, 10),
+                spawn(w, A, UnitKind::Warrior, 10),
             )
         });
         assert!(
@@ -96,11 +100,10 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
 
 #[test]
 fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units() {
-    let ids = stock_rules().1;
     for (kind, same, war, stops) in [
-        (ids.apostle, false, false, true),
-        (ids.missionary, true, true, false),
-        (ids.warrior, false, true, false),
+        (UnitKind::Apostle, false, false, true),
+        (UnitKind::Missionary, true, true, false),
+        (UnitKind::Warrior, false, true, false),
     ] {
         let (mut sim, mover) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -110,10 +113,10 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
             if war {
                 w.set_war(A, B, true);
             }
-            let mover = spawn(w, A, ids.missionary, 9);
+            let mover = spawn(w, A, UnitKind::Missionary, 9);
             let source = spawn(w, B, kind, 11);
             w.edit_unit(mover, |u| u.religion = Some(first));
-            if kind != ids.warrior {
+            if kind != UnitKind::Warrior {
                 w.edit_unit(source, |u| {
                     u.religion = Some(if same { first } else { second })
                 });
@@ -147,7 +150,7 @@ fn pressure(s: &GameState, id: CityId, faith: ReligionId) -> i32 {
 
 #[test]
 fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for protected in [false, true] {
         let (mut sim, (unit, victim, faith, own, near, far)) =
             scenario(&[PlayerKind::Major; 2], |w| {
@@ -171,9 +174,16 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                     w.edit_city(city, |c| c.add_religion_pressure(faith, 200));
                 }
                 w.set_war(A, B, true);
-                let victim = spawn(w, B, ids.missionary, 10);
+                let victim = spawn(w, B, UnitKind::Missionary, 10);
                 w.edit_unit(victim, |u| u.religion = Some(faith));
-                (spawn(w, A, ids.warrior, 9), victim, faith, own, near, far)
+                (
+                    spawn(w, A, UnitKind::Warrior, 9),
+                    victim,
+                    faith,
+                    own,
+                    near,
+                    far,
+                )
             });
         sim.execute(
             A,
@@ -203,19 +213,18 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
 #[test]
 fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     use c6_sim::state::congress::{Resolution, Target, Vote};
-    let ids = stock_rules().1;
     let (mut sim, (unit, own, foreign, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let away = found(w, B, 19);
         let mine = religion(w, A, home);
         let faith = religion(w, B, away);
-        let own = spawn(w, B, ids.apostle, 9);
-        let foreign = spawn(w, B, ids.missionary, 9);
+        let own = spawn(w, B, UnitKind::Apostle, 9);
+        let foreign = spawn(w, B, UnitKind::Missionary, 9);
         w.edit_unit(own, |u| u.religion = Some(mine));
         w.edit_unit(foreign, |u| u.religion = Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
         w.edit_congress(|c| c.agenda.push(c6_sim::state::congress::Issue::WorldReligion));
-        (spawn(w, A, ids.warrior, 9), own, foreign, faith)
+        (spawn(w, A, UnitKind::Warrior, 9), own, foreign, faith)
     });
     let cmd = Command::Combat(CombatOrder::CondemnHeretic { unit });
     let before = sim.snapshot();
@@ -257,7 +266,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
 
 #[test]
 fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     use c6_rules::GameSpeed::*;
     for (speed, card, expected) in [
         (Online, "total_war", 75),
@@ -280,7 +289,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
                 .active_policies_mut()
                 .push(r.policies.iter().find(|d| d.key == card).unwrap().kind);
             w.set_war(A, B, true);
-            let trader = spawn(w, B, ids.trader, 10);
+            let trader = spawn(w, B, UnitKind::Trader, 10);
             w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: B,
                 origin,
@@ -290,7 +299,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
                 started_turn: 1,
                 turns_remaining: 2,
             });
-            (spawn(w, A, ids.warrior, 9), trader)
+            (spawn(w, A, UnitKind::Warrior, 9), trader)
         });
         sim.execute(
             A,
@@ -316,7 +325,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
 
 #[test]
 fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (key, x, protected) in [
         ("mali_mandekalu_cavalry", 14, true),
         ("mali_mandekalu_cavalry", 15, false),
@@ -328,8 +337,11 @@ fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() 
             found(w, C, 23);
             w.set_war(A, B, true);
             spawn(w, B, r.units.iter().find(|d| d.key == key).unwrap().kind, x);
-            spawn(w, B, ids.trader, 10);
-            (spawn(w, A, ids.warrior, 10), spawn(w, C, ids.trader, 10))
+            spawn(w, B, UnitKind::Trader, 10);
+            (
+                spawn(w, A, UnitKind::Warrior, 10),
+                spawn(w, C, UnitKind::Trader, 10),
+            )
         });
         let before = sim.snapshot();
         let result = sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }));
@@ -347,14 +359,13 @@ fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() 
 fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
     use c6_sim::diplomacy::congress::advance;
     use c6_sim::state::congress::{Resolution, Target, Vote};
-    let ids = stock_rules().1;
     let (mut sim, (attacker, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let away = found(w, B, 19);
         let first = religion(w, A, home);
         let second = religion(w, B, away);
-        let attacker = spawn(w, A, ids.apostle, 8);
-        let defender = spawn(w, B, ids.missionary, 9);
+        let attacker = spawn(w, A, UnitKind::Apostle, 8);
+        let defender = spawn(w, B, UnitKind::Missionary, 9);
         w.edit_unit(attacker, |u| u.religion = Some(second));
         w.edit_unit(defender, |u| u.religion = Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
@@ -398,7 +409,7 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
 
 #[test]
 fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_protects_at_sea() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let bireme = r
         .units
         .iter()
@@ -413,7 +424,7 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
         for x in 9..=14 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let trader = spawn(w, B, ids.trader, 10);
+        let trader = spawn(w, B, UnitKind::Trader, 10);
         w.edit_unit(trader, |u| u.embarked = true);
         w.add_trade_route(c6_sim::state::TradeRoute {
             owner: B,
@@ -425,7 +436,7 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
             turns_remaining: 4,
         });
         spawn(w, B, bireme, 14);
-        (spawn(w, A, ids.galley, 9), trader)
+        (spawn(w, A, UnitKind::Galley, 9), trader)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.is_visible(plot(14)));

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Channel, DistrictRole, Feature, WorkKind};
 use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 use c6_sim::{
@@ -11,7 +12,7 @@ pub(super) fn setup(
     role: Option<DistrictRole>,
     extra: impl FnOnce(&mut WorldMut<'_>, CityId),
 ) -> (Simulator, CityId, UnitId) {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (person, def) = individuals().find(|(_, i)| i.key == name).unwrap();
     let class = def.class;
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -78,11 +79,11 @@ pub(super) fn activate(sim: &mut Simulator, unit: UnitId) {
 
 #[test]
 fn boosts_use_the_individuals_era_range_and_specific_tech() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     use Era::*;
     for (key, lo, hi, n, specific) in [
         ("aryabhata", Classical, Medieval, 3, None),
-        ("euclid", Medieval, Medieval, 1, Some(ids.mathematics)),
+        ("euclid", Medieval, Medieval, 1, Some(TechKind::Mathematics)),
         ("omar_khayyam", Medieval, Renaissance, 2, None),
         ("emilie_du_chatelet", Renaissance, Industrial, 3, None),
         ("james_young", Industrial, Modern, 2, None),
@@ -91,9 +92,9 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
             Industrial,
             Industrial,
             1,
-            Some(ids.chemistry),
+            Some(TechKind::Chemistry),
         ),
-        ("alan_turing", Modern, Modern, 1, Some(ids.computers)),
+        ("alan_turing", Modern, Modern, 1, Some(TechKind::Computers)),
         ("albert_einstein", Modern, Atomic, 1, None),
         ("alfred_nobel", Modern, Atomic, 1, None),
         ("erwin_schrodinger", Atomic, Information, 3, None),
@@ -109,7 +110,7 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
         ),
     ] {
         let (mut sim, _, unit) = setup(key, Some(DistrictRole::Campus), |w, _| {
-            w.set_resource(plot(1), ids.oil)
+            w.set_resource(plot(1), ResourceKind::Oil)
         });
         let prior = sim.state().players().get(A).unwrap().tech_boosts;
         let education = r.techs.iter().find(|t| t.key == "education").unwrap();
@@ -147,15 +148,15 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
             );
         }
         if key == "james_young" {
-            assert!(p.sees_resource(r.resource(ids.oil)));
-            assert!(!p.has_tech(r.resource(ids.oil).reveal_tech.unwrap()));
+            assert!(p.sees_resource(r.resource(ResourceKind::Oil)));
+            assert!(!p.has_tech(r.resource(ResourceKind::Oil).reveal_tech.unwrap()));
             assert_eq!(
                 PlayerView::from_simulator(&sim, A)
                     .unwrap()
                     .remembered_plot(plot(1))
                     .unwrap()
                     .resource,
-                ids.oil
+                ResourceKind::Oil
             );
         }
         if key == "alfred_nobel" {
@@ -176,14 +177,14 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
 
 #[test]
 fn campus_building_grants_and_flat_yields_survive_restore() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (name, k, bonus) in [
-        ("hypatia", ids.library, 100),
-        ("isaac_newton", ids.university, 200),
-        ("albert_einstein", ids.research_lab, 400),
+        ("hypatia", BuildingKind::Library, 100),
+        ("isaac_newton", BuildingKind::University, 200),
+        ("albert_einstein", BuildingKind::ResearchLab, 400),
     ] {
         let (mut sim, city, u) = setup(name, Some(DistrictRole::Campus), |w, c| {
-            if k == ids.research_lab {
+            if k == BuildingKind::ResearchLab {
                 w.add_city_building(c, k);
             }
         });
@@ -192,12 +193,12 @@ fn campus_building_grants_and_flat_yields_survive_restore() {
         let sim = restore(&sim, A);
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.has_building(k));
-        let added = if k == ids.research_lab {
+        let added = if k == BuildingKind::ResearchLab {
             0
         } else {
-            assert!(c.has_building(ids.library));
-            r.building(ids.library).yields.science
-                + if k == ids.university {
+            assert!(c.has_building(BuildingKind::Library));
+            r.building(BuildingKind::Library).yields.science
+                + if k == BuildingKind::University {
                     r.building(k).yields.science
                 } else {
                     0
@@ -221,7 +222,7 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
         let district = w.state().board().district(plot(3)).unwrap();
         match case {
             0 => w.move_unit(unit, plot(4)),
-            1 => w.edit_district(district, |d| d.kind = stock_rules().1.holy_site),
+            1 => w.edit_district(district, |d| d.kind = c6_core::DistrictKind::HolySite),
             2 => w.edit_district(district, |d| d.pillaged = true),
             3 => {
                 spawn(&mut w, A, w_kind(), 3);
@@ -243,7 +244,7 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
         assert!(sim.state().units().get(unit).is_some());
     }
     fn w_kind() -> UnitKind {
-        stock_rules().0.great_people_units[G::Scientist as usize].unwrap()
+        stock_rules().great_people_units[G::Scientist as usize].unwrap()
     }
 }
 
@@ -269,7 +270,6 @@ fn field_science_counts_each_tile_including_the_unit_plot() {
                     if name == "charles_darwin" {
                         // Dover is a passable pair, so Darwin can stand on it.
                         let dover = stock_rules()
-                            .0
                             .natural_wonders
                             .iter()
                             .position(|w| w.site.shape == c6_rules::natural::Footprint::Dover)
@@ -295,7 +295,7 @@ fn field_science_counts_each_tile_including_the_unit_plot() {
 
 #[test]
 fn hildegard_copies_only_the_chosen_holy_site_and_grants_faith() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) = setup(
         "hildegard_of_bingen",
         Some(DistrictRole::HolySite),
@@ -314,7 +314,7 @@ fn hildegard_copies_only_the_chosen_holy_site_and_grants_faith() {
 #[test]
 fn leakey_requires_local_artifacts_then_boosts_tourism() {
     use c6_sim::state::works::{Slot, Work};
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let (sim, _, unit) = setup("mary_leakey", Some(DistrictRole::TheaterSquare), |_, _| {});
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -369,9 +369,9 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
 
 #[test]
 fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, city, unit) = setup("carl_sagan", Some(DistrictRole::Spaceport), |w, _| {
-        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -382,7 +382,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| {
             c.queue = vec![c6_sim::state::ProductionOrder {
-                item: ProductionItem::Project(ids.earth_satellite),
+                item: ProductionItem::Project(c6_core::ProjectKind::EarthSatellite),
                 progress: 0,
                 fraction: 0,
                 cost: 90000,
@@ -411,11 +411,10 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
 
 #[test]
 fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
-    let (_, ids) = stock_rules();
     for retire in [false, true] {
         let (mut sim, city, unit) = setup("abu_al_qasim_al_zahrawi", None, |w, _| {
             for x in [2, 6] {
-                let warrior = spawn(w, A, ids.warrior, x);
+                let warrior = spawn(w, A, UnitKind::Warrior, x);
                 w.edit_unit(warrior, |u| u.hp = 20);
             }
         });
@@ -423,13 +422,15 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
             activate(&mut sim, unit);
         }
         for command in [
-            Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+            Command::Progression(ProgressionOrder::ChooseTech {
+                tech: TechKind::Mining,
+            }),
             Command::Progression(ProgressionOrder::ChooseCivic {
-                civic: ids.c_code_of_laws,
+                civic: c6_core::CivicKind::CodeOfLaws,
             }),
             Command::City(CityOrder::SetProduction {
                 city,
-                item: ProductionItem::Unit(ids.warrior),
+                item: ProductionItem::Unit(UnitKind::Warrior),
             }),
             Command::EndTurn,
         ] {
@@ -451,11 +452,11 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
 
 #[test]
 fn newton_grants_and_improves_the_owners_unique_university() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let madrasa = r
         .buildings
         .iter()
-        .find(|b| b.replaces == Some(ids.university))
+        .find(|b| b.replaces == Some(BuildingKind::University))
         .unwrap();
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, _| {
         w.player_mut(A)
@@ -466,10 +467,10 @@ fn newton_grants_and_improves_the_owners_unique_university() {
     let before = economy::city_yields(r, sim.state(), city).science;
     activate(&mut sim, u);
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(madrasa.kind) && !c.has_building(ids.university));
+    assert!(c.has_building(madrasa.kind) && !c.has_building(BuildingKind::University));
     assert_eq!(
         economy::city_yields(r, sim.state(), city).science - before,
-        r.building(ids.library).yields.science + madrasa.yields.science + 200
+        r.building(BuildingKind::Library).yields.science + madrasa.yields.science + 200
     );
 }
 
@@ -507,7 +508,7 @@ fn merchants_grant_gold_titles_envoys_and_trade_capacity() {
         assert_eq!(
             p.units
                 .iter()
-                .any(|&id| sim.state().units().get(id).unwrap().kind == stock_rules().1.trader),
+                .any(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Trader),
             name == "marco_polo"
         );
     }
@@ -515,12 +516,12 @@ fn merchants_grant_gold_titles_envoys_and_trade_capacity() {
 
 #[test]
 fn merchant_luxuries_are_permanent_copies_and_each_kind_contributes_once() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for (name, k, n) in [
-        ("john_spilsbury", ids.toys, 1),
-        ("helena_rubinstein", ids.cosmetics, 2),
-        ("levi_strauss", ids.jeans, 2),
-        ("estee_lauder", ids.perfume, 2),
+        ("john_spilsbury", ResourceKind::Toys, 1),
+        ("helena_rubinstein", ResourceKind::Cosmetics, 2),
+        ("levi_strauss", ResourceKind::Jeans, 2),
+        ("estee_lauder", ResourceKind::Perfume, 2),
     ] {
         let (mut sim, city, u) = hub(name);
         activate(&mut sim, u);
@@ -532,16 +533,21 @@ fn merchant_luxuries_are_permanent_copies_and_each_kind_contributes_once() {
         assert_eq!(sim.state().cities().get(city).unwrap().luxury_amenities, 1);
         assert_eq!(
             r.resource(k).amenities,
-            if k == ids.perfume { 6 } else { 4 }
+            if k == ResourceKind::Perfume { 6 } else { 4 }
         );
     }
-    let (mut sim, _, u) = setup("colaeus", None, |w, _| w.set_resource(plot(3), ids.wine));
+    let (mut sim, _, u) = setup("colaeus", None, |w, _| {
+        w.set_resource(plot(3), ResourceKind::Wine)
+    });
     let faith = sim.state().players().get(A).unwrap().faith;
     activate(&mut sim, u);
     let p = sim.state().players().get(A).unwrap();
-    assert_eq!(p.free_luxuries, vec![(ids.wine, 1)]);
+    assert_eq!(p.free_luxuries, vec![(ResourceKind::Wine, 1)]);
     assert_eq!(p.faith, faith + 10000);
-    assert_eq!(sim.state().board().resource(plot(3)), Some(ids.wine));
+    assert_eq!(
+        sim.state().board().resource(plot(3)),
+        Some(ResourceKind::Wine)
+    );
 }
 
 #[test]
@@ -563,7 +569,7 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
             u.has_moved = false;
             u.acted_this_turn = false;
         });
-        let guard = spawn(&mut w, A, stock_rules().1.warrior, x);
+        let guard = spawn(&mut w, A, UnitKind::Warrior, x);
         w.link_escort(guard, u);
         let balance = w.state().units().get(guard).unwrap().movement;
         sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -586,7 +592,7 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
 
 #[test]
 fn trade_merchants_change_the_correct_endpoints() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for name in [
         "zhang_qian",
         "marco_polo",
@@ -595,9 +601,9 @@ fn trade_merchants_change_the_correct_endpoints() {
     ] {
         let (mut sim, city, u) = setup(name, Some(DistrictRole::CommercialHub), |w, _| {
             found(w, A, 8);
-            w.set_resource(plot(1), ids.iron);
-            w.set_resource(plot(14), ids.iron);
-            let reveal = r.resource(ids.iron).reveal_tech.unwrap();
+            w.set_resource(plot(1), ResourceKind::Iron);
+            w.set_resource(plot(14), ResourceKind::Iron);
+            let reveal = r.resource(ResourceKind::Iron).reveal_tech.unwrap();
             for id in [A, B] {
                 w.player_mut(id).unwrap().insert_tech(reveal);
             }
@@ -626,7 +632,7 @@ fn trade_merchants_change_the_correct_endpoints() {
                 A,
             );
             assert_eq!(
-                state.players().get(A).unwrap().strategic_stock[ids.oil.index()],
+                state.players().get(A).unwrap().strategic_stock[ResourceKind::Oil.index()],
                 3
             );
         }
@@ -635,7 +641,7 @@ fn trade_merchants_change_the_correct_endpoints() {
 
 #[test]
 fn tourism_and_journalism_retirements() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for (key, role) in [
         ("masaru_ibuka", DistrictRole::IndustrialZone),
         ("jamsetji_tata", DistrictRole::Campus),
@@ -671,13 +677,13 @@ fn tourism_and_journalism_retirements() {
 
 #[test]
 fn medici_adds_two_wildcards_to_the_local_bank() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city, unit) = hub("giovanni_de_medici");
     activate(&mut sim, unit);
     let sim = restore(&sim, A);
     let c = sim.state().cities().get(city).unwrap();
-    assert!(c.has_building(ids.market) && c.has_building(ids.bank));
-    assert_eq!(works::slots(r, c, ids.bank), 2);
+    assert!(c.has_building(BuildingKind::Market) && c.has_building(BuildingKind::Bank));
+    assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
     let writer = choice(&sim, A, G::Writer).unwrap();
     let mut state = sim.snapshot();
     let existing = state.players().get(A).unwrap().gp_points[G::Writer as usize];
@@ -693,7 +699,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
         .move_unit(creator, plot(3));
     let work = works::creation(r, &state, A, creator).unwrap();
     use c6_sim::state::works::{Slot, Venue};
-    assert_eq!(work.slot.venue, Venue::Building(ids.bank));
+    assert_eq!(work.slot.venue, Venue::Building(BuildingKind::Bank));
     assert_eq!(work.kind, WorkKind::Writing);
     let stage = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
     state
@@ -731,14 +737,13 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
 
 #[test]
 fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
-    let (_, ids) = stock_rules();
     let (sim, cities) = scenario(&[PlayerKind::Major; 2], |w| {
         let cities = [1, 5, 9, 13, 17, 21].map(|x| found(w, A, x));
         for (i, &city) in cities.iter().enumerate() {
             w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
         }
         let mut p = w.player_mut(A).unwrap();
-        *p.free_luxuries_mut() = vec![(ids.jeans, 2), (ids.perfume, 2)];
+        *p.free_luxuries_mut() = vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)];
         economy::reconcile_luxury_amenities(w);
         economy::reconcile_luxury_amenities(w);
         cities

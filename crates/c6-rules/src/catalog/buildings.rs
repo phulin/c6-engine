@@ -1,8 +1,9 @@
 //! Effects that depend on the resource catalog or the state of the host city.
 use super::*;
+use c6_core::BuildingKind;
 
-pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
-    government_plaza(r, ids);
+pub(super) fn install(r: &mut Ruleset) {
+    government_plaza(r);
     // Base district income is separate from adjacency. Shipyards copy both.
     r.districts
         .iter_mut()
@@ -27,12 +28,14 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             },
         ]);
     // Despite its player-cities name this XP2 modifier uses COLLECTION_OWNER.
-    r.buildings[ids.palace.index()].modifiers.push(ModifierDef {
-        target: TargetKind::City,
-        channel: Channel::CombatStrength,
-        predicate: Predicate::Always,
-        op: ModifierOp::Add(3),
-    });
+    r.buildings[BuildingKind::Palace.index()]
+        .modifiers
+        .push(ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::CombatStrength,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(3),
+        });
     let bazaar = r
         .buildings
         .iter_mut()
@@ -49,7 +52,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             op: ModifierOp::ResourceDiversity(class, 1),
         });
     }
-    r.buildings[ids.monument.index()]
+    r.buildings[BuildingKind::Monument.index()]
         .modifiers
         .push(ModifierDef {
             target: TargetKind::City,
@@ -114,7 +117,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             )
         })
         .collect();
-    r.buildings[ids.water_mill.index()]
+    r.buildings[BuildingKind::WaterMill.index()]
         .modifiers
         .push(ModifierDef {
             target: TargetKind::Plot,
@@ -151,8 +154,8 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         .unwrap()
         .modifiers
         .push(discount(Domain::Land));
-    let lighthouse = &mut r.buildings[ids.lighthouse.index()];
-    lighthouse.trade_route_blocker = Some(ids.market);
+    let lighthouse = &mut r.buildings[BuildingKind::Lighthouse.index()];
+    lighthouse.trade_route_blocker = Some(BuildingKind::Market);
     lighthouse.modifiers.push(ModifierDef {
         target: TargetKind::City,
         channel: Channel::Housing,
@@ -215,7 +218,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         (
             "marae",
             Channel::TourismPerFeature,
-            Predicate::HasTech(ids.flight),
+            Predicate::HasTech(c6_core::TechKind::Flight),
             ModifierOp::Add(1),
         ),
         (
@@ -292,7 +295,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         });
 }
 
-fn government_plaza(r: &mut Ruleset, ids: StockIds) {
+fn government_plaza(r: &mut Ruleset) {
     use crate::{Grant, Predicate::*, TargetKind::*};
     use Channel::*;
     let effect = |target, channel: Channel, predicate, amount| ModifierDef {
@@ -337,7 +340,7 @@ fn government_plaza(r: &mut Ruleset, ids: StockIds) {
     );
     add(
         "gov_wide",
-        ModifierDef::grant(Grant::FoundUnit(ids.builder), Always),
+        ModifierDef::grant(Grant::FoundUnit(c6_core::UnitKind::Builder), Always),
     );
     add(
         "gov_conquest",

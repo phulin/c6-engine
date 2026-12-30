@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::MomentKey;
 use crate::world::spawn_unit;
+use c6_core::{BuildingKind, CivicKind, UnitKind};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -10,7 +11,7 @@ fn gotm_226_ramses_early_moments() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -19,8 +20,8 @@ fn gotm_226_ramses_early_moments() {
     let mut found = |turn, site| {
         w.set_turn(turn);
         let p = PlotId::new(site);
-        let settler = spawn_unit(&mut w, owner, i.settler, p, None);
-        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, p, String::new())
+        let settler = spawn_unit(&mut w, owner, UnitKind::Settler, p, None);
+        crate::lifecycle::apply_found_city(&mut w, owner, settler, p, String::new())
     };
     let capital = found(1, 3830);
     let city = found(4, 3911);
@@ -43,13 +44,15 @@ fn gotm_226_ramses_early_moments() {
         .find(|d| d.key == "sphinx")
         .unwrap()
         .kind;
-    let builder = spawn_unit(&mut w, owner, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, owner, UnitKind::Builder, plot, None);
     assert!(economy::can_build_improvement(r, w.state(), owner, builder, kind).is_err());
-    w.player_mut(owner).unwrap().insert_civic(i.c_craftsmanship);
+    w.player_mut(owner)
+        .unwrap()
+        .insert_civic(CivicKind::Craftsmanship);
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let before = score(w.state());
     let site = economy::can_build_improvement(r, w.state(), owner, builder, kind).unwrap();
-    economy::apply_build_improvement(i, &mut w, builder, site, kind);
+    economy::apply_build_improvement(&mut w, builder, site, kind);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -84,7 +87,7 @@ fn gotm_226_ramses_early_moments() {
     w.player_mut(owner)
         .unwrap()
         .insert_tech(r.unit(unit).prereq_tech.unwrap());
-    for k in [unit, i.heavy_chariot] {
+    for k in [unit, UnitKind::HeavyChariot] {
         economy::can_produce(r, w.state(), capital, ProductionItem::Unit(k)).unwrap();
     }
     let before = score(w.state());
@@ -100,7 +103,7 @@ fn gotm_226_ramses_early_moments() {
 
 #[test]
 fn gotm_226_ramses_and_sphinx_conditions() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city) = synthetic_capital();
     let owner = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -108,7 +111,9 @@ fn gotm_226_ramses_and_sphinx_conditions() {
     let d = r.improvements.iter().find(|d| d.key == "sphinx").unwrap();
     let plot = PlotId::new(56);
     let site = |s: &GameState| economy::improvement_site(r, s, owner, plot, d.kind);
-    w.player_mut(owner).unwrap().insert_civic(i.c_craftsmanship);
+    w.player_mut(owner)
+        .unwrap()
+        .insert_civic(CivicKind::Craftsmanship);
     assert!(site(w.state()).is_err());
     w.player_mut(owner)
         .unwrap()
@@ -140,7 +145,7 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         .find(|d| d.key == "great_bath")
         .unwrap()
         .kind;
-    for (p, k) in [(46, bath), (66, i.pyramids)] {
+    for (p, k) in [(46, bath), (66, c6_core::WonderKind::Pyramids)] {
         w.complete_wonder(k, city, PlotId::new(p));
         assert_eq!(yields(w.state()), (300, 300));
     }
@@ -148,13 +153,21 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         w.set_wonder_pillaged(PlotId::new(p), true);
     }
     assert_eq!(yields(w.state()), (300, 100));
-    economy::complete_item(&mut w, city, ProductionItem::Building(i.monument));
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::Building(BuildingKind::Monument),
+    );
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900
     );
-    w.pillage_building(city, i.monument);
-    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.monument));
+    w.pillage_building(city, BuildingKind::Monument);
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::RepairBuilding(BuildingKind::Monument),
+    );
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900

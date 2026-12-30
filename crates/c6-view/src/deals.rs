@@ -120,37 +120,24 @@ impl<'a> PlayerView<'a> {
         &self,
         order: diplomacy::deals::Order,
     ) -> Option<c6_sim::state::diplomacy::Deal> {
-        diplomacy::deals::proposal(
-            self.rules(),
-            self.stock_ids,
-            self.world.state(),
-            self.actor,
-            order,
-        )
+        diplomacy::deals::proposal(self.rules(), self.world.state(), self.actor, order)
     }
 
     /// Checks a complete order, including locked city items and the current
     /// stockpile room for each side of an incoming proposal.
     pub fn can_order_deal(&self, order: diplomacy::deals::Order) -> bool {
-        diplomacy::deals::can_order(
-            self.rules(),
-            self.stock_ids,
-            self.world.state(),
-            self.actor,
-            order,
-        )
+        diplomacy::deals::can_order(self.rules(), self.world.state(), self.actor, order)
     }
 
     /// Whether this direction of access can be added to an exchange.
     pub fn can_trade_borders(&self, from: PlayerId, to: PlayerId) -> bool {
         [from, to].contains(&self.actor)
-            && diplomacy::deals::can_trade_borders(self.stock_ids, self.world.state(), from, to)
+            && diplomacy::deals::can_trade_borders(self.world.state(), from, to)
     }
 
     pub fn can_offer_friendship(&self, other: PlayerId) -> bool {
         diplomacy::deals::can_offer_treaty(
             self.rules(),
-            self.stock_ids,
             self.world.state(),
             self.actor,
             other,
@@ -171,7 +158,6 @@ impl<'a> PlayerView<'a> {
     pub fn can_offer_alliance(&self, other: PlayerId, kind: c6_rules::Alliance) -> bool {
         diplomacy::deals::can_offer_treaty(
             self.rules(),
-            self.stock_ids,
             self.world.state(),
             self.actor,
             other,
@@ -222,15 +208,10 @@ impl<'a> PlayerView<'a> {
     }
     /// Current empire rates, including active deals, before any further orders.
     pub fn gold_budget(&self) -> economy::treasury::GoldBudget {
-        economy::treasury::gold_budget(self.rules(), self.stock_ids, self.world.state(), self.actor)
+        economy::treasury::gold_budget(self.rules(), self.world.state(), self.actor)
     }
     pub fn tradable_gold_per_turn(&self) -> u32 {
-        economy::treasury::tradable_income(
-            self.rules(),
-            self.stock_ids,
-            self.world.state(),
-            self.actor,
-        )
+        economy::treasury::tradable_income(self.rules(), self.world.state(), self.actor)
     }
     pub fn friendly_meeting_opinion_of_me(&self, other: PlayerId) -> Option<u8> {
         self.has_met(other).then(|| {
@@ -263,7 +244,7 @@ impl<'a> PlayerView<'a> {
         &self,
         host: PlayerId,
     ) -> Option<c6_sim::state::diplomacy::DiplomaticMission> {
-        diplomacy::missions::available(self.stock_ids, self.world.state(), self.actor, host)
+        diplomacy::missions::available(self.world.state(), self.actor, host)
     }
 
     fn can_reply(&self) -> bool {
@@ -317,7 +298,6 @@ impl<'a> PlayerView<'a> {
     ) -> bool {
         diplomacy::can_declare_war_with_cause(
             self.rules(),
-            self.stock_ids,
             self.world.state(),
             self.actor,
             target,
@@ -484,7 +464,6 @@ impl PlayerView<'_> {
             gold: diplomacy::deals::tradable_gold(payer),
             gold_per_turn: economy::treasury::tradable_income(
                 self.rules(),
-                self.stock_ids,
                 self.world.state(),
                 from,
             )
@@ -523,7 +502,6 @@ impl PlayerView<'_> {
                 [from, to].contains(&self.actor)
                     && diplomacy::agreements::available(
                         self.rules(),
-                        self.stock_ids,
                         self.world.state(),
                         from,
                         to,

@@ -1,48 +1,49 @@
 //! A late-game production step on the two original capitals.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ProjectKind, ResourceKind};
 
 #[test]
 fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut seed = duel();
     let home = capital(&seed, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = seed.world_mut(&mut context);
-    district(&mut w, home, i.spaceport);
-    district(&mut w, home, i.industrial_zone);
-    district(&mut w, home, i.campus);
+    district(&mut w, home, DistrictKind::Spaceport);
+    district(&mut w, home, DistrictKind::IndustrialZone);
+    district(&mut w, home, DistrictKind::Campus);
     for k in [
-        i.library,
-        i.university,
-        i.research_lab,
-        i.workshop,
-        i.factory,
-        i.coal_plant,
+        BuildingKind::Library,
+        BuildingKind::University,
+        BuildingKind::ResearchLab,
+        BuildingKind::Workshop,
+        BuildingKind::Factory,
+        BuildingKind::CoalPowerPlant,
     ] {
         w.add_city_building(home, k);
     }
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_gold(100000);
-    p.set_current_tech(Some(i.rocketry));
+    p.set_current_tech(Some(c6_core::TechKind::Rocketry));
     p.space_mut().space_stage = 3;
-    p.strategic_stock_mut()[i.aluminum.index()] = 30;
-    for k in [i.exoplanet, i.terrestrial_laser] {
+    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
+    for k in [ProjectKind::Exoplanet, ProjectKind::TerrestrialLaser] {
         p.insert_tech(r.project(k).prereq_tech.unwrap());
     }
     drop(p);
     visibility::refresh_all(&mut w);
     for (k, fuel, opening, after, demand, missing) in [
-        (i.exoplanet, 2, 0, 1, 5, 0),
-        (i.lagrange_laser, 2, 1, 2, 5, 0),
-        (i.terrestrial_laser, 2, 1, 1, 10, 2),
-        (i.terrestrial_laser, 3, 1, 2, 10, 0),
+        (ProjectKind::Exoplanet, 2, 0, 1, 5, 0),
+        (ProjectKind::LagrangeLaser, 2, 1, 2, 5, 0),
+        (ProjectKind::TerrestrialLaser, 2, 1, 1, 10, 2),
+        (ProjectKind::TerrestrialLaser, 3, 1, 2, 10, 0),
     ] {
         let mut s = seed.clone();
         let mut w = s.world_mut(&mut context);
-        if k != i.exoplanet {
-            economy::complete_item(&mut w, home, Project(i.exoplanet));
+        if k != ProjectKind::Exoplanet {
+            economy::complete_item(&mut w, home, Project(ProjectKind::Exoplanet));
         }
-        w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = fuel;
+        w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = fuel;
         let item = Project(k);
         let cost = economy::city_production_cost_hundredths(
             r,
@@ -61,8 +62,12 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
             (demand, missing)
         );
         assert_eq!(
-            forecast.stock[i.aluminum.index()],
-            if k == i.lagrange_laser { 0 } else { 30 }
+            forecast.stock[ResourceKind::Aluminum.index()],
+            if k == ProjectKind::LagrangeLaser {
+                0
+            } else {
+                30
+            }
         );
         economy::queue::place_order(
             &mut w,

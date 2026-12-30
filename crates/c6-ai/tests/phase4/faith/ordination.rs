@@ -1,6 +1,7 @@
 //! Directed checkpoints on the default map, including purchases after
 //! conquest and mixed religious and military layers at the frontier.
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{GovernorKind, GovernorPromotion, UnitClass};
 
 fn purchase(city: CityId, unit: UnitKind) -> Command {
@@ -46,7 +47,7 @@ fn recruit(sim: &mut Simulator, city: CityId, kind: UnitKind) -> UnitId {
 
 #[test]
 fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inquisitor = r
         .units
         .iter()
@@ -63,10 +64,10 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
     ] {
         let (mut sim, city) = position(|w, city, _, _, _| {
             if shrine {
-                w.pillage_building(city, i.shrine);
+                w.pillage_building(city, BuildingKind::Shrine);
             }
             if temple {
-                w.pillage_building(city, i.temple);
+                w.pillage_building(city, BuildingKind::Temple);
             }
             if district {
                 let d = w.state().board().district(SITE).unwrap();
@@ -74,26 +75,30 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
             }
             if enemy {
                 w.set_war(A, B, true);
-                spawn_at(w, B, i.warrior, SITE);
+                spawn_at(w, B, UnitKind::Warrior, SITE);
             }
             city
         });
         let before = sim.snapshot();
-        assert_eq!(quote(&sim, city, i.missionary).is_some(), !shrine);
-        for k in [i.apostle, guru] {
+        assert_eq!(quote(&sim, city, UnitKind::Missionary).is_some(), !shrine);
+        for k in [UnitKind::Apostle, guru] {
             assert_eq!(quote(&sim, city, k).is_some(), !temple);
         }
         assert_eq!(quote(&sim, city, inquisitor), None);
         assert_eq!(sim.state(), &before);
         if !shrine || !temple {
-            let k = if shrine { i.apostle } else { i.missionary };
+            let k = if shrine {
+                UnitKind::Apostle
+            } else {
+                UnitKind::Missionary
+            };
             let id = recruit(&mut sim, city, k);
             assert_eq!(
                 sim.state().units().get(id).unwrap().plot,
                 if district || enemy { EAST } else { SITE }
             );
             if district || enemy {
-                assert!(quote(&sim, city, i.apostle).is_none());
+                assert!(quote(&sim, city, UnitKind::Apostle).is_none());
             }
         }
         let mut s = before;
@@ -103,14 +108,17 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
             let d = w.state().board().district(SITE).unwrap();
             economy::complete_item(&mut w, city, ProductionItem::RepairDistrict(d));
         }
-        for (k, damaged) in [(i.shrine, shrine), (i.temple, temple)] {
+        for (k, damaged) in [
+            (BuildingKind::Shrine, shrine),
+            (BuildingKind::Temple, temple),
+        ] {
             if damaged {
                 economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(k));
             }
         }
         w.player_mut(A).unwrap().set_launched_inquisition(true);
         let mut repaired = Simulator::from_snapshot(s).with_runtime_verification(true);
-        for k in [i.apostle, guru, inquisitor, i.missionary] {
+        for k in [UnitKind::Apostle, guru, inquisitor, UnitKind::Missionary] {
             assert_eq!(
                 quote(&repaired, city, k).unwrap().plot,
                 if enemy { EAST } else { SITE }
@@ -122,7 +130,7 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
 
 #[test]
 fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion_grants() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, faith)) = position(|w, _, china, ours, theirs| {
         w.edit_religion(ours, |f| f.enhancer = Some(belief("holy_order")));
         // Both capitals fell. Keep Qin alive and neither player in control
@@ -148,7 +156,7 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
         (china, theirs)
     });
     let before = sim.state().rng().gameplay.call_count();
-    let q = quote(&sim, city, i.apostle).unwrap();
+    let q = quote(&sim, city, UnitKind::Apostle).unwrap();
     assert_eq!(
         (q.faith_hundredths, q.religion, q.charges, q.promotions),
         (28000, faith, 4, 2)
@@ -158,10 +166,10 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
     assert!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .religious_purchase(city, i.apostle)
+            .religious_purchase(city, UnitKind::Apostle)
             .is_none()
     );
-    let a = recruit(&mut sim, city, i.apostle);
+    let a = recruit(&mut sim, city, UnitKind::Apostle);
     assert_eq!(sim.state().rng().gameplay.call_count() - before, 9);
     assert!(
         sim.state()
@@ -172,25 +180,27 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
             .is_some()
     );
     assert_eq!(
-        quote(&sim, city, i.apostle).unwrap().faith_hundredths,
+        quote(&sim, city, UnitKind::Apostle)
+            .unwrap()
+            .faith_hundredths,
         30000
     );
-    let m = recruit(&mut sim, city, i.missionary);
+    let m = recruit(&mut sim, city, UnitKind::Missionary);
     assert_eq!(sim.state().units().get(m).unwrap().plot, PlotId::new(494));
-    assert!(quote(&sim, city, i.missionary).is_none());
+    assert!(quote(&sim, city, UnitKind::Missionary).is_none());
     assert_eq!(sim.state().rng().gameplay.call_count() - before, 9);
 }
 
 #[test]
 fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_last_charge() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let inquisitor = r
         .units
         .iter()
         .find(|u| u.flags.requires_inquisition)
         .unwrap()
         .kind;
-    for kind in [inquisitor, i.missionary, i.apostle] {
+    for kind in [inquisitor, UnitKind::Missionary, UnitKind::Apostle] {
         let purge = kind == inquisitor;
         let (mut sim, (id, city, ours, theirs)) = position(|w, ostia, china, ours, theirs| {
             w.set_war(A, B, true);
@@ -213,10 +223,11 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
         let old = sim.state().cities().get(city).unwrap();
         let rival = old.pressure_q8(theirs);
         let previous = old.pressure_q8(ours);
-        let kept = (i64::from(rival) * if kind == i.missionary { 90 } else { 25 } / 100) as i32;
+        let kept =
+            (i64::from(rival) * if kind == UnitKind::Missionary { 90 } else { 25 } / 100) as i32;
         let added = if purge {
             101
-        } else if kind == i.apostle {
+        } else if kind == UnitKind::Apostle {
             513
         } else {
             151
@@ -245,7 +256,6 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
 
 #[test]
 fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning_pressure() {
-    let i = stock_rules().1;
     for isolated in [true, false] {
         let (mut sim, (unit, victim, city, ours, theirs)) = position(|w, city, _, ours, theirs| {
             let barb = w
@@ -255,11 +265,11 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
                 .find(|(_, p)| p.kind == PlayerKind::Barbarian)
                 .unwrap()
                 .0;
-            let victim = religious(w, A, i.apostle, SITE, theirs, 100);
+            let victim = religious(w, A, UnitKind::Apostle, SITE, theirs, 100);
             w.edit_unit(victim, |u| {
                 u.promotions.insert(promotion("martyr").index());
             });
-            let unit = spawn_at(w, barb, i.warrior, SITE);
+            let unit = spawn_at(w, barb, UnitKind::Warrior, SITE);
             w.edit_religion(if isolated { theirs } else { ours }, |f| {
                 f.enhancer = Some(belief("monastic_isolation"))
             });
@@ -286,7 +296,7 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
 #[test]
 fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_existing_choices() {
     use c6_rules::CityState;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for minor in [CityState::Yerevan, CityState::Fez] {
         let (mut sim, (home, missionary, inq)) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -302,7 +312,7 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                     founder: A,
                     holy_city: home,
                     founder_belief: belief("religious_unity"),
-                    follower_belief: i.belief_work_ethic,
+                    follower_belief: c6_core::BeliefId::WorkEthic,
                     enhancer: None,
                     worship: None,
                 });
@@ -310,14 +320,14 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                     w,
                     home,
                     ProductionItem::District {
-                        kind: i.holy_site,
+                        kind: c6_core::DistrictKind::HolySite,
                         plot: plot(3),
                     },
                 );
-                w.add_city_building(home, i.shrine);
-                w.add_city_building(home, i.temple);
+                w.add_city_building(home, BuildingKind::Shrine);
+                w.add_city_building(home, BuildingKind::Temple);
                 w.player_mut(A).unwrap().set_faith(100000);
-                let missionary = religious(w, A, i.missionary, plot(9), faith, 100);
+                let missionary = religious(w, A, UnitKind::Missionary, plot(9), faith, 100);
                 let inq = religious(
                     w,
                     A,
@@ -346,8 +356,12 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
             )
             .is_err()
         );
-        assert!(!quote(&sim, home, i.apostle).unwrap().unlimited_choices);
-        let old = recruit(&mut sim, home, i.apostle);
+        assert!(
+            !quote(&sim, home, UnitKind::Apostle)
+                .unwrap()
+                .unlimited_choices
+        );
+        let old = recruit(&mut sim, home, UnitKind::Apostle);
         let proposal = sim
             .state()
             .units()
@@ -363,8 +377,13 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
         );
         let before = sim.state().rng().gameplay.call_count();
         let all = minor == CityState::Yerevan;
-        assert_eq!(quote(&sim, home, i.apostle).unwrap().unlimited_choices, all);
-        let new = recruit(&mut sim, home, i.apostle);
+        assert_eq!(
+            quote(&sim, home, UnitKind::Apostle)
+                .unwrap()
+                .unlimited_choices,
+            all
+        );
+        let new = recruit(&mut sim, home, UnitKind::Apostle);
         assert_eq!(
             sim.state()
                 .units()

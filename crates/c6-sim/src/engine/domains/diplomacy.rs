@@ -72,7 +72,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn diplomacy(self, command: &DiplomacyOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
+        let (r, s) = (sim.rules(), &sim.state);
         match *command {
             DiplomacyOrder::AnswerFirstMeeting {
                 sender,
@@ -84,7 +84,7 @@ impl Dispatch<'_> {
                 self.edit(|w, _| diplomacy::meetings::answer(w, meeting, positive))
             }
             DiplomacyOrder::OfferMission { target, mission } => {
-                diplomacy::missions::available(ids, s, actor, target)
+                diplomacy::missions::available(s, actor, target)
                     .filter(|kind| *kind == mission)
                     .ok_or("diplomatic mission unavailable")?;
                 self.edit(|w, events| {
@@ -129,9 +129,9 @@ impl Dispatch<'_> {
                 } else {
                     None
                 };
-                let cause = diplomacy::casus::select(r, ids, s, actor, target, requested)?;
+                let cause = diplomacy::casus::select(r, s, actor, target, requested)?;
                 self.edit(|w, events| {
-                    diplomacy::war::declare_with_cause(ids, w, actor, target, cause, events);
+                    diplomacy::war::declare_with_cause(w, actor, target, cause, events);
                 })
             }
             DiplomacyOrder::RequestPromise { target, kind } => {
@@ -188,12 +188,11 @@ impl Dispatch<'_> {
                 if let Some(terms) = diplomacy::conquest::peace_terms(s, actor, target) {
                     let plan = diplomacy::deals::prepare(
                         r,
-                        ids,
                         s,
                         actor,
                         diplomacy::deals::Order::Offer { to: target, terms },
                     )?;
-                    self.edit(|w, events| diplomacy::deals::apply(ids, w, plan, events))
+                    self.edit(|w, events| diplomacy::deals::apply(w, plan, events))
                 } else {
                     self.edit(|w, events| {
                         diplomacy::war::peace(w, actor, target, events);

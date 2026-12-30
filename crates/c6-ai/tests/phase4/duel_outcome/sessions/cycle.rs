@@ -1,5 +1,6 @@
 //! Stock ballot collection and removal effects on the two-seat map.
 use super::*;
+use c6_core::{BuildingKind, DistrictKind};
 use c6_core::{EntityId, ResourceKind};
 
 fn submit(sim: &mut Simulator, id: PlayerId) {
@@ -30,7 +31,7 @@ fn open(mut s: GameState, turn: u32, seed: u64) -> Simulator {
 
 #[test]
 fn luxury_defaults_and_ties_keep_the_first_ballot_order_but_a_proposal_requires_live_resources() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let mut s = opening();
     let kinds: Vec<_> = r
         .congress_luxuries()
@@ -100,7 +101,7 @@ fn luxury_defaults_and_ties_keep_the_first_ballot_order_but_a_proposal_requires_
 
 #[test]
 fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_agenda_order() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for repair in [false, true] {
         let mut s = opening();
         let mut context = c6_sim::SimRuntime::setup();
@@ -112,32 +113,34 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         let plot = nearby(w.state(), city, 1, 1);
         for item in [
             ProductionItem::District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot,
             },
-            ProductionItem::Building(i.workshop),
-            ProductionItem::Building(i.factory),
+            ProductionItem::Building(BuildingKind::Workshop),
+            ProductionItem::Building(BuildingKind::Factory),
         ] {
             economy::complete_item(&mut w, city, item);
         }
-        let build = ProductionItem::Building(i.coal_plant);
+        let build = ProductionItem::Building(BuildingKind::CoalPowerPlant);
         let item = if repair {
             economy::complete_item(&mut w, city, build);
-            w.pillage_building(city, i.coal_plant);
-            ProductionItem::RepairBuilding(i.coal_plant)
+            w.pillage_building(city, BuildingKind::CoalPowerPlant);
+            ProductionItem::RepairBuilding(BuildingKind::CoalPowerPlant)
         } else {
             build
         };
-        w.player_mut(B)
-            .unwrap()
-            .insert_tech(r.building(i.coal_plant).prereq_tech.unwrap());
+        w.player_mut(B).unwrap().insert_tech(
+            r.building(BuildingKind::CoalPowerPlant)
+                .prereq_tech
+                .unwrap(),
+        );
         let mut sim = restore(&s);
         checkpoint(
             &mut sim,
             B,
             Command::City(CityOrder::SetProduction { city, item }),
         );
-        let monument = ProductionItem::Building(i.monument);
+        let monument = ProductionItem::Building(BuildingKind::Monument);
         checkpoint(
             &mut sim,
             B,
@@ -157,7 +160,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
                 .cities()
                 .get(city)
                 .unwrap()
-                .construction_plot(i.coal_plant),
+                .construction_plot(BuildingKind::CoalPowerPlant),
             Some(plot)
         );
         w.set_active_player(A);
@@ -168,18 +171,18 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             checkpoint(
                 &mut sim,
                 actor,
-                ballot(Target::PowerPlant(i.coal_plant), true),
+                ballot(Target::PowerPlant(BuildingKind::CoalPowerPlant), true),
             );
             checkpoint(
                 &mut sim,
                 actor,
-                ballot(Target::District(i.city_center), false),
+                ballot(Target::District(DistrictKind::CityCenter), false),
             );
         }
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.queue[0].item, monument);
-        assert_eq!(c.construction_plot(i.coal_plant), None);
-        assert_eq!(c.has_building(i.coal_plant), repair);
+        assert_eq!(c.construction_plot(BuildingKind::CoalPowerPlant), None);
+        assert_eq!(c.has_building(BuildingKind::CoalPowerPlant), repair);
         assert!(!c.suspended.iter().any(|o| o.item == item));
         assert!(economy::can_produce(r, sim.state(), city, item).is_err());
 
@@ -200,8 +203,14 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             Command::City(CityOrder::SetProduction { city, item }),
         );
         let c = sim.state().cities().get(city).unwrap();
-        assert_eq!(c.queue[0].cost, r.building(i.coal_plant).cost * 100);
+        assert_eq!(
+            c.queue[0].cost,
+            r.building(BuildingKind::CoalPowerPlant).cost * 100
+        );
         assert!(!c.queue[0].has_progress());
-        assert_eq!(c.construction_plot(i.coal_plant), Some(plot));
+        assert_eq!(
+            c.construction_plot(BuildingKind::CoalPowerPlant),
+            Some(plot)
+        );
     }
 }

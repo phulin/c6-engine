@@ -1,11 +1,11 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_rules::UnitClass;
 use c6_sim::state::ProductionItem;
 use c6_sim::{CombatOrder, MovementOrder};
 
 fn kind() -> UnitKind {
     stock_rules()
-        .0
         .units
         .iter()
         .find(|d| d.promotion_class == UnitClass::GiantDeathRobot)
@@ -14,7 +14,7 @@ fn kind() -> UnitKind {
 }
 
 fn research(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
     w.player_mut(owner).unwrap().set_current_tech(Some(tech));
     assert_eq!(
@@ -23,7 +23,7 @@ fn research(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
     );
 }
 fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let owner = w.state().cities().get(city).unwrap().owner;
     let d = r.unit(kind);
     if let Some(res) = d.prereq_resource {
@@ -42,7 +42,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
 
 #[test]
 fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, (old, new, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
@@ -59,7 +59,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
             )
         });
         let old = spawn(w, A, kind(), 6);
-        let other = spawn(w, A, ids.warrior, 8);
+        let other = spawn(w, A, UnitKind::Warrior, 8);
         for key in [
             "advanced_ai",
             "advanced_power_cells",
@@ -169,14 +169,13 @@ fn siege_laser_removes_the_ranged_penalty_and_applies_full_wall_damage() {
 
 #[test]
 fn armor_and_anti_air_apply_to_different_defenders_in_forecasts_and_live_combat() {
-    let (_, ids) = stock_rules();
     for air in [false, true] {
         let (mut sim, (robot, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 3);
             found(w, B, 19);
             let robot = spawn(w, B, kind(), 6);
             let attacker = if air {
-                train(w, home, ids.bomber)
+                train(w, home, UnitKind::Bomber)
             } else {
                 spawn(w, A, kind(), 5)
             };
@@ -216,16 +215,15 @@ fn armor_and_anti_air_apply_to_different_defenders_in_forecasts_and_live_combat(
 
 #[test]
 fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
-    let (_, ids) = stock_rules();
     let (mut sim, (robot, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 5);
         found(w, B, 20);
         research(w, A, "cybernetics");
         let robot = train(w, home, kind());
-        let charge = spawn(w, A, ids.builder, 5);
+        let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(robot, charge);
-        spawn(w, A, ids.warrior, 8);
-        spawn(w, A, ids.scout, 12);
+        spawn(w, A, UnitKind::Warrior, 8);
+        spawn(w, A, UnitKind::Scout, 12);
         w.set_terrain(plot(7), Terrain::Mountain, false);
         (robot, charge)
     });
@@ -275,7 +273,6 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
 
 #[test]
 fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
-    let (_, ids) = stock_rules();
     for zoc in [false, true] {
         let (sim, robot) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 5);
@@ -283,7 +280,7 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
             research(w, A, "cybernetics");
             let robot = train(w, home, kind());
             if zoc {
-                spawn(w, B, ids.warrior, 6);
+                spawn(w, B, UnitKind::Warrior, 6);
                 w.set_war(A, B, true);
             }
             robot
@@ -351,13 +348,13 @@ fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
 
 #[test]
 fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, robot) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 5);
         found(w, B, 20);
         research(w, A, "cybernetics");
         let robot = train(w, home, kind());
-        let guard = spawn(w, B, ids.scout, 7);
+        let guard = spawn(w, B, UnitKind::Scout, 7);
         w.edit_unit(guard, |u| {
             u.promotions.insert(
                 r.promotions

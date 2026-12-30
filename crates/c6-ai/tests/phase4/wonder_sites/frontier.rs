@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::Yields;
+use c6_core::{BuildingKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::{
     modifiers::{EvalContext, sum_i32},
@@ -8,7 +9,7 @@ use c6_sim::{
 
 #[test]
 fn etemenanki_requires_preserved_wetlands_and_only_marshes_benefit_empire_wide() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let k = kind("etemenanki");
     assert_eq!(k.index(), 49);
     assert_eq!(r.wonder(k).yields.science, 200);
@@ -52,7 +53,7 @@ fn etemenanki_requires_preserved_wetlands_and_only_marshes_benefit_empire_wide()
 
 #[test]
 fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = kind("statue_of_zeus");
     assert_eq!(k.index(), 50);
     let hoplite = r
@@ -72,12 +73,12 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
             w,
             city,
             District {
-                kind: ids.encampment,
+                kind: c6_core::DistrictKind::Encampment,
                 plot: plot(6),
             },
         );
         assert!(!legal(w.state(), city, k, 5));
-        w.add_city_building(city, ids.barracks);
+        w.add_city_building(city, BuildingKind::Barracks);
         w.set_terrain(plot(5), Terrain::Grassland, true);
         assert!(!legal(w.state(), city, k, 5));
         w.set_terrain(plot(5), Terrain::Grassland, false);
@@ -97,10 +98,10 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
     assert_eq!(
         army.iter().map(|t| t.0).collect::<Vec<_>>(),
         [
-            ids.archer,
-            ids.archer,
-            ids.archer,
-            ids.battering_ram,
+            UnitKind::Archer,
+            UnitKind::Archer,
+            UnitKind::Archer,
+            UnitKind::BatteringRam,
             hoplite,
             hoplite,
             hoplite
@@ -119,10 +120,10 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         sum_i32(r, s, TargetKind::City, Channel::UnitProductionPercent, &ctx)
     };
     assert_eq!(bonus(w.state(), A, other, hoplite), 50);
-    assert_eq!(bonus(w.state(), A, other, ids.archer), 0);
+    assert_eq!(bonus(w.state(), A, other, UnitKind::Archer), 0);
     w.transfer_city(city, B);
     assert_eq!(bonus(w.state(), A, other, hoplite), 0);
-    assert_eq!(bonus(w.state(), B, rival, ids.spearman), 50);
+    assert_eq!(bonus(w.state(), B, rival, UnitKind::Spearman), 50);
     assert_eq!(
         w.state()
             .units()
@@ -135,7 +136,7 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
 
 #[test]
 fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_copies() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = kind("torre_de_belem");
     assert_eq!(k.index(), 51);
     scenario(&[PlayerKind::Major; 2], |w| {
@@ -164,10 +165,10 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         assert!(!legal(w.state(), city, k, 3));
         w.set_feature(plot(3), Feature::None);
         assert!(legal(w.state(), city, k, 3));
-        w.add_city_building(second, ids.monument);
-        w.add_city_building(second, ids.granary);
+        w.add_city_building(second, BuildingKind::Monument);
+        w.add_city_building(second, BuildingKind::Granary);
         w.set_river(plot(13), c6_core::Direction::East);
-        for b in [ids.water_mill, ids.ancient_walls] {
+        for b in [BuildingKind::WaterMill, BuildingKind::AncientWalls] {
             w.player_mut(A)
                 .unwrap()
                 .insert_tech(r.building(b).prereq_tech.unwrap());
@@ -177,9 +178,9 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         }
         for x in [18, 20, 23] {
             w.claim_plot_for_city(target, plot(x));
-            w.set_resource(plot(x), ids.wine);
+            w.set_resource(plot(x), ResourceKind::Wine);
         }
-        w.set_resource(plot(9), ids.silk);
+        w.set_resource(plot(9), ResourceKind::Silk);
         let gold = |s: &GameState| {
             [(city, target), (colony, target), (city, colony)]
                 .map(|(a, b)| economy::trade::route_yields(r, s, a, b).gold)
@@ -189,16 +190,16 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         let after = gold(w.state());
         assert_eq!(after, [before[0] + 400, before[1], before[2]]);
         let has = |c, b| w.state().cities().get(c).unwrap().has_building(b);
-        assert!(!has(city, ids.monument));
-        assert!(has(colony, ids.monument));
-        assert!(has(second, ids.ancient_walls));
-        assert!(!has(second, ids.water_mill));
+        assert!(!has(city, BuildingKind::Monument));
+        assert!(has(colony, BuildingKind::Monument));
+        assert!(has(second, BuildingKind::AncientWalls));
+        assert!(!has(second, BuildingKind::WaterMill));
     });
 }
 
 #[test]
 fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let k = kind("biosphere");
     assert_eq!(k.index(), 52);
     let solar = r
@@ -233,8 +234,8 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
         w.set_feature(plot(11), Feature::Marsh);
         w.set_feature(plot(9), Feature::Rainforest);
         w.set_improvement(plot(1), solar);
-        w.add_city_building(city, ids.factory);
-        w.add_city_building(city, ids.research_lab);
+        w.add_city_building(city, BuildingKind::Factory);
+        w.add_city_building(city, BuildingKind::ResearchLab);
         w.add_city_building(remote, hydro);
         let appeal = |s: &GameState| [8, 12].map(|x| parks::appeal(r, s, plot(x)));
         let before = appeal(w.state());
@@ -270,13 +271,18 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
 
 #[test]
 fn artemis_improvement_amenities_cross_borders_and_stop_at_four_tiles() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let rival = found(w, B, 10);
         w.claim_plot_for_city(rival, plot(8));
         w.claim_plot_for_city(rival, plot(7));
-        for (x, kind) in [(5, i.camp), (8, i.pasture), (7, i.plantation), (9, i.camp)] {
+        for (x, kind) in [
+            (5, ImprovementKind::Camp),
+            (8, ImprovementKind::Pasture),
+            (7, ImprovementKind::Plantation),
+            (9, ImprovementKind::Camp),
+        ] {
             if x == 5 {
                 w.claim_plot_for_city(home, plot(x));
             }

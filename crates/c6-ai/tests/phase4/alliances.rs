@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_rules::{Alliance, Channel, Leader, TargetKind};
 use c6_sim::state::{
     ProductionItem, TradeRoute,
@@ -78,7 +79,7 @@ fn alliance_promotion_and_expiry_rebuild_sight_on_round_boundary() {
                 .get(id)
                 .unwrap()
                 .tech_boosts
-                .contains(sim.stock_ids().chemistry.index())
+                .contains(TechKind::Chemistry.index())
         );
     }
     let rel = PlayerView::from_simulator(&sim, A)
@@ -111,7 +112,7 @@ fn alliance_promotion_and_expiry_rebuild_sight_on_round_boundary() {
 
 #[test]
 fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
-    let rules = stock_rules().0;
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 0);
         let points = |w: &WorldMut<'_>| alliances::points_per_turn(rules, w.state(), A, B);
@@ -146,12 +147,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
 fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 956);
-        w.player_mut(A)
-            .unwrap()
-            .insert_tech(stock_rules().1.sailing);
-        w.player_mut(B)
-            .unwrap()
-            .insert_tech(stock_rules().1.writing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
+        w.player_mut(B).unwrap().insert_tech(TechKind::Writing);
     });
     let offer = |k| {
         Command::Deal(Offer {
@@ -182,7 +179,7 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
                 .alliance_level(w.state().game_speed()),
             3
         );
-        for (id, tech) in [(A, sim.stock_ids().writing), (B, sim.stock_ids().sailing)] {
+        for (id, tech) in [(A, TechKind::Writing), (B, TechKind::Sailing)] {
             assert_eq!(
                 w.state()
                     .players()
@@ -199,11 +196,11 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
 
 #[test]
 fn alliance_military_production_requires_a_major_war_and_promotions_require_level_three() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
         let mut ctx = EvalContext::for_city(A, a);
-        ctx.unit.target = Some(ids.warrior);
+        ctx.unit.target = Some(UnitKind::Warrior);
         let bonus = |w: &WorldMut<'_>, ctx: &EvalContext| {
             modifiers::sum_i32(
                 rules,
@@ -216,11 +213,11 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
         assert_eq!(bonus(w, &ctx), 0);
         w.set_war(B, C, true);
         assert_eq!(bonus(w, &ctx), 15);
-        ctx.unit.target = Some(ids.builder);
+        ctx.unit.target = Some(UnitKind::Builder);
         assert_eq!(bonus(w, &ctx), 0);
         for points in [959, 960] {
             w.set_alliance_points(A, B, points);
-            economy::construction::complete_item(w, a, ProductionItem::Unit(ids.warrior));
+            economy::construction::complete_item(w, a, ProductionItem::Unit(UnitKind::Warrior));
             let id = *w.state().players().get(A).unwrap().units.last().unwrap();
             assert_eq!(
                 w.state().units().get(id).unwrap().can_promote(),
@@ -269,7 +266,7 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
         route(w, a, b);
         let bonus = |actor, city| {
             modifiers::sum_i32(
-                stock_rules().0,
+                stock_rules(),
                 w.state(),
                 TargetKind::Player,
                 Channel::GreatPersonPointsFlat,
@@ -293,7 +290,7 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
 
 #[test]
 fn alliance_science_requires_same_or_already_known_research() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 960);
         let extra = |w: &WorldMut<'_>, id| {
@@ -306,12 +303,18 @@ fn alliance_science_requires_same_or_already_known_research() {
             )
             .science
         };
-        w.player_mut(A).unwrap().set_current_tech(Some(ids.writing));
-        w.player_mut(B).unwrap().set_current_tech(Some(ids.writing));
+        w.player_mut(A)
+            .unwrap()
+            .set_current_tech(Some(TechKind::Writing));
+        w.player_mut(B)
+            .unwrap()
+            .set_current_tech(Some(TechKind::Writing));
         assert_eq!(extra(w, A), 10);
-        w.player_mut(B).unwrap().set_current_tech(Some(ids.sailing));
+        w.player_mut(B)
+            .unwrap()
+            .set_current_tech(Some(TechKind::Sailing));
         assert_eq!(extra(w, A), 0);
-        w.player_mut(A).unwrap().insert_tech(ids.sailing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
         assert_eq!(extra(w, A), 10);
         assert_eq!(extra(w, B), 10);
     });
@@ -320,7 +323,7 @@ fn alliance_science_requires_same_or_already_known_research() {
 #[test]
 fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
     use c6_core::Yields;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 0);
         route(w, a, b);
@@ -345,7 +348,7 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
         for use_card in [false, true] {
             if use_card {
                 let mut p = w.player_mut(A).unwrap();
-                p.set_government(ids.chiefdom);
+                p.set_government(c6_core::GovernmentKind::Chiefdom);
                 p.insert_government_legacy(democracy);
                 p.active_policies_mut().push(legacy);
             }

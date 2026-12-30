@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_core::{GovernmentKind, Yields};
 use c6_rules::{Channel, GreatPersonClass, TargetKind};
 use c6_sim::state::ProductionItem;
@@ -9,7 +10,6 @@ use c6_sim::{
 
 fn government(key: &str) -> GovernmentKind {
     stock_rules()
-        .0
         .governments
         .iter()
         .find(|g| g.key == key)
@@ -18,7 +18,6 @@ fn government(key: &str) -> GovernmentKind {
 }
 fn building(key: &str) -> c6_core::BuildingKind {
     stock_rules()
-        .0
         .buildings
         .iter()
         .find(|b| b.key == key)
@@ -26,9 +25,9 @@ fn building(key: &str) -> c6_core::BuildingKind {
         .kind
 }
 fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut p = w.player_mut(A).unwrap();
-    p.set_government(if legacy { i.chiefdom } else { g });
+    p.set_government(if legacy { GovernmentKind::Chiefdom } else { g });
     p.active_policies_mut().clear();
     if legacy {
         p.insert_government_legacy(g);
@@ -52,7 +51,7 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: 
 }
 fn flat(w: &WorldMut<'_>, city: CityId, channel: Channel) -> Yields {
     modifiers::sum_yields(
-        stock_rules().0,
+        stock_rules(),
         w.state(),
         TargetKind::City,
         channel,
@@ -61,7 +60,7 @@ fn flat(w: &WorldMut<'_>, city: CityId, channel: Channel) -> Yields {
 }
 fn amount(w: &WorldMut<'_>, city: CityId, channel: Channel) -> i32 {
     modifiers::sum_i32(
-        stock_rules().0,
+        stock_rules(),
         w.state(),
         TargetKind::City,
         channel,
@@ -71,7 +70,7 @@ fn amount(w: &WorldMut<'_>, city: CityId, channel: Channel) -> i32 {
 #[test]
 fn all_legacy_cards_unlock_only_outside_their_own_government() {
     use c6_sim::progression::policy_available;
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -88,7 +87,7 @@ fn all_legacy_cards_unlock_only_outside_their_own_government() {
             assert!(allowed(&p));
             p.set_government(g);
             assert!(!allowed(&p));
-            p.set_government(i.chiefdom);
+            p.set_government(GovernmentKind::Chiefdom);
             assert!(!def.modifiers.is_empty());
         }
         assert_eq!(count, 9);
@@ -97,7 +96,6 @@ fn all_legacy_cards_unlock_only_outside_their_own_government() {
 
 #[test]
 fn autocracy_counts_palace_plaza_tiers_and_operating_diplomatic_buildings() {
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let capital = found(w, A, 2);
         let city = found(w, A, 9);
@@ -115,7 +113,7 @@ fn autocracy_counts_palace_plaza_tiers_and_operating_diplomatic_buildings() {
         let base = flat(w, city, Channel::YieldFlat);
         let cap = flat(w, capital, Channel::YieldFlat);
         for legacy in [false, true] {
-            regime(w, i.autocracy, legacy);
+            regime(w, GovernmentKind::Autocracy, legacy);
             assert_eq!(
                 flat(w, capital, Channel::YieldFlat),
                 cap + Yields::whole(1, 1, 1, 1, 1, 1)
@@ -136,16 +134,20 @@ fn autocracy_counts_palace_plaza_tiers_and_operating_diplomatic_buildings() {
 
 #[test]
 fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for legacy in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            for b in [i.ancient_walls, i.medieval_walls, i.renaissance_walls] {
+            for b in [
+                BuildingKind::AncientWalls,
+                BuildingKind::MedievalWalls,
+                BuildingKind::RenaissanceWalls,
+            ] {
                 w.add_city_building(city, b);
             }
             let before = economy::city_housing(r, w.state(), city);
-            regime(w, i.monarchy, legacy);
+            regime(w, GovernmentKind::Monarchy, legacy);
             assert_eq!(economy::city_housing(r, w.state(), city), before + 3);
             let p = w.state().players().get(A).unwrap();
             let old = (p.diplomatic_favor, p.influence_points);
@@ -155,7 +157,7 @@ fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
                 (p.diplomatic_favor - old.0, p.influence_points - old.1),
                 if legacy { (2, 100) } else { (4, 750) }
             );
-            w.pillage_building(city, i.renaissance_walls);
+            w.pillage_building(city, BuildingKind::RenaissanceWalls);
             assert_eq!(amount(w, city, Channel::DiplomaticFavor), 0);
             assert_eq!(economy::city_housing(r, w.state(), city), before + 2);
         });
@@ -164,19 +166,18 @@ fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
 
 #[test]
 fn classical_republic_city_effects_and_empire_great_person_multiplier() {
-    let (_, i) = stock_rules();
     for legacy in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             let empty = found(w, A, 10);
             found(w, B, 18);
-            district(w, city, i.campus, 3);
-            regime(w, i.classical_republic, legacy);
+            district(w, city, DistrictKind::Campus, 3);
+            regime(w, GovernmentKind::ClassicalRepublic, legacy);
             for channel in [Channel::Amenities, Channel::Housing] {
                 assert_eq!(amount(w, city, channel), 1);
                 assert_eq!(amount(w, empty, channel), 0);
             }
-            c6_sim::progression::great_people::settle_great_people(i, w, A);
+            c6_sim::progression::great_people::settle_great_people(w, A);
             assert_eq!(
                 w.state().players().get(A).unwrap().gp_points[GreatPersonClass::Scientist as usize],
                 if legacy { 100 } else { 114 }
@@ -187,7 +188,6 @@ fn classical_republic_city_effects_and_empire_great_person_multiplier() {
 
 #[test]
 fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() {
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let empty = found(w, A, 10);
@@ -198,7 +198,7 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
         let base = flat(w, city, Channel::YieldFlat);
         let pct = flat(w, city, Channel::LocalYieldPercent);
         let elsewhere = flat(w, empty, Channel::LocalYieldPercent);
-        regime(w, i.communism, false);
+        regime(w, GovernmentKind::Communism, false);
         for _ in 0..g.turns_to_establish() {
             assert_eq!(
                 flat(w, city, Channel::YieldFlat).production,
@@ -207,7 +207,7 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
             w.advance_governors(A);
         }
         for legacy in [false, true] {
-            regime(w, i.communism, legacy);
+            regime(w, GovernmentKind::Communism, legacy);
             assert_eq!(
                 flat(w, city, Channel::YieldFlat).production,
                 base.production + 420
@@ -218,7 +218,7 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
                     initial.science + if legacy { 0 } else { 10 }
                 );
             }
-            regime(w, i.merchant_republic, legacy);
+            regime(w, GovernmentKind::MerchantRepublic, legacy);
             assert_eq!(
                 flat(w, city, Channel::LocalYieldPercent).gold,
                 pct.gold + 10
@@ -244,15 +244,15 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
 
 #[test]
 fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
         let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
-        let warrior = spawn(w, A, i.warrior, 4);
+        let warrior = spawn(w, A, UnitKind::Warrior, 4);
         let monk = spawn(w, A, unit("warrior_monk"), 6);
         let robot = spawn(w, A, unit("giant_death_robot"), 8);
-        let apostle = spawn(w, A, i.apostle, 10);
+        let apostle = spawn(w, A, UnitKind::Apostle, 10);
         let strength = |w: &WorldMut<'_>, id: UnitId, attack: bool| {
             let from = w.state().units().get(id).unwrap().plot;
             let to = plot(5);
@@ -274,7 +274,7 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
         let xp = bonus(w, warrior, Channel::ExperiencePercent);
         let theology = bonus(w, apostle, Channel::TheologicalStrength);
         for legacy in [false, true] {
-            regime(w, i.oligarchy, legacy);
+            regime(w, GovernmentKind::Oligarchy, legacy);
             assert_eq!(strength(w, warrior, false), defending + 4);
             assert_eq!(strength(w, monk, true), base[1] + 4);
             assert_eq!(strength(w, robot, true), base[2]);
@@ -302,7 +302,7 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
                 theology + 5
             );
         }
-        regime(w, i.digital_democracy, false);
+        regime(w, GovernmentKind::DigitalDemocracy, false);
         assert_eq!(strength(w, warrior, true), base[0] - 3);
         assert_eq!(strength(w, warrior, false), defending - 3);
         assert_eq!(strength(w, monk, true), base[1]);
@@ -311,14 +311,16 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
 
 #[test]
 fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
-        district(w, city, i.commercial_hub, 2);
-        district(w, city, i.encampment, 4);
+        district(w, city, DistrictKind::CommercialHub, 2);
+        district(w, city, DistrictKind::Encampment, 4);
         let id = w.state().board().district(plot(4)).unwrap();
-        w.player_mut(A).unwrap().insert_tech(i.animal_husbandry);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(TechKind::AnimalHusbandry);
         let field = w
             .state()
             .board()
@@ -327,25 +329,25 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
             .into_iter()
             .find(|&p| p != plot(2) && p != plot(4))
             .unwrap();
-        w.set_resource(field, i.horses);
-        w.set_improvement(field, i.pasture);
+        w.set_resource(field, ResourceKind::Horses);
+        w.set_improvement(field, c6_core::ImprovementKind::Pasture);
         let supply = |w: &WorldMut<'_>| {
             economy::stockpile::accumulation(r, w.state(), w.state().players().get(A).unwrap())
-                [i.horses.index()]
+                [ResourceKind::Horses.index()]
         };
         let base = supply(w);
         assert!(base > 0);
         let pct = flat(w, city, Channel::LocalYieldPercent);
         let fixed = flat(w, city, Channel::YieldFlat);
         let amenities = amount(w, city, Channel::Amenities);
-        regime(w, i.corporate_libertarianism, false);
+        regime(w, GovernmentKind::CorporateLibertarianism, false);
         assert_eq!(supply(w), base + 1);
         let now = flat(w, city, Channel::LocalYieldPercent);
         assert_eq!(
             (now.production - pct.production, now.science - pct.science),
             (20, -10)
         );
-        regime(w, i.digital_democracy, false);
+        regime(w, GovernmentKind::DigitalDemocracy, false);
         assert_eq!(supply(w), base);
         assert_eq!(amount(w, city, Channel::Amenities), amenities + 2);
         assert_eq!(
@@ -357,7 +359,7 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
             flat(w, city, Channel::YieldFlat).culture,
             fixed.culture + 200
         );
-        regime(w, i.corporate_libertarianism, false);
+        regime(w, GovernmentKind::CorporateLibertarianism, false);
         assert_eq!(
             flat(w, city, Channel::LocalYieldPercent).production,
             pct.production + 10
@@ -380,27 +382,27 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
 
 #[test]
 fn government_production_is_an_investment_factor_absent_from_turn_previews() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for (g, item, base_q8, bonus_q8) in [
         (
             government("fascism"),
-            ProductionItem::Unit(i.warrior),
+            ProductionItem::Unit(UnitKind::Warrior),
             384,
             384,
         ),
         (
-            i.merchant_republic,
+            GovernmentKind::MerchantRepublic,
             ProductionItem::District {
-                kind: i.campus,
+                kind: DistrictKind::Campus,
                 plot: plot(3),
             },
             256,
             294,
         ),
         (
-            i.autocracy,
+            GovernmentKind::Autocracy,
             ProductionItem::Wonder {
-                kind: i.pyramids,
+                kind: c6_core::WonderKind::Pyramids,
                 plot: plot(3),
             },
             256,
@@ -414,9 +416,9 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 w.set_terrain(plot(3), Terrain::Desert, false);
                 regime(w, g, legacy);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(i.masonry);
-                p.insert_tech(i.writing);
-                p.active_policies_mut().push(i.agoge);
+                p.insert_tech(TechKind::Masonry);
+                p.insert_tech(TechKind::Writing);
+                p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
                 city
             });
             sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))

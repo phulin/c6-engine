@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, PolicyKind, UnitKind};
 use c6_sim::CityOrder;
 use c6_sim::state::ProductionItem::{self, Building, District, Project, Unit as Train};
 
@@ -38,7 +39,7 @@ fn work(sim: &Simulator, city: CityId) -> (i32, u8) {
 
 #[test]
 fn switches_preserve_unit_building_and_project_work_independently() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let p = r
         .projects
         .iter()
@@ -54,7 +55,11 @@ fn switches_preserve_unit_building_and_project_work_independently() {
             },
         );
     });
-    let items = [Train(ids.warrior), Building(ids.monument), Project(p.kind)];
+    let items = [
+        Train(UnitKind::Warrior),
+        Building(BuildingKind::Monument),
+        Project(p.kind),
+    ];
     for (i, item) in items.into_iter().enumerate() {
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, 500 + i as i32 * 125), None);
@@ -76,9 +81,8 @@ fn switches_preserve_unit_building_and_project_work_independently() {
 
 #[test]
 fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() {
-    let ids = stock_rules().1;
     let (mut sim, city) = setup(|_, _| {});
-    let item = Train(ids.warrior);
+    let item = Train(UnitKind::Warrior);
     set(&mut sim, city, item);
     credit(&mut sim, city, 1500);
     for _ in 0..2 {
@@ -109,14 +113,14 @@ fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() 
 
 #[test]
 fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = setup(|_, _| {});
-    let item = Train(ids.builder);
+    let item = Train(UnitKind::Builder);
     set(&mut sim, city, item);
     sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
-    let first = r.unit(ids.builder).cost * 100;
-    let extra = r.unit(ids.builder).cost_progression * 100;
+    let first = r.unit(UnitKind::Builder).cost * 100;
+    let extra = r.unit(UnitKind::Builder).cost_progression * 100;
     assert!(extra > 0);
     assert_eq!(credit(&mut sim, city, first), Some(item));
     assert_eq!(credit(&mut sim, city, first), None);
@@ -129,16 +133,15 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
 
 #[test]
 fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped() {
-    let ids = stock_rules().1;
     for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
         let (mut sim, city) = setup(|w, city| {
             w.player_mut(A)
                 .unwrap()
                 .active_policies_mut()
-                .push(ids.agoge);
+                .push(PolicyKind::Agoge);
             w.edit_city(city, |c| c.production_overflow = stored);
         });
-        let item = Train(ids.warrior);
+        let item = Train(UnitKind::Warrior);
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, harvest), Some(item));
         assert_eq!(
@@ -150,28 +153,27 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         w.player_mut(A)
             .unwrap()
             .active_policies_mut()
-            .push(ids.agoge);
+            .push(PolicyKind::Agoge);
         w.edit_city(city, |c| c.production_overflow = 200);
     });
-    set(&mut sim, city, Train(ids.warrior));
+    set(&mut sim, city, Train(UnitKind::Warrior));
     credit(&mut sim, city, 100);
     assert_eq!(work(&sim, city), (450, 0));
 }
 
 #[test]
 fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
-    let ids = stock_rules().1;
     let (mut sim, city) = setup(|w, _| {
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::MansaMusa))
     });
-    let item = Building(ids.monument);
+    let item = Building(BuildingKind::Monument);
     set(&mut sim, city, item);
     // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
     credit(&mut sim, city, 100);
     assert_eq!(work(&sim, city), (69, 59));
-    set(&mut sim, city, Train(ids.scout));
+    set(&mut sim, city, Train(UnitKind::Scout));
     credit(&mut sim, city, 100);
     set(&mut sim, city, item);
     assert_eq!(work(&sim, city), (69, 59));
@@ -193,7 +195,7 @@ fn unassigned_turn_production_rolls_forward_only_once() {
         expected
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    set(&mut sim, city, Train(stock_rules().1.scout));
+    set(&mut sim, city, Train(UnitKind::Scout));
     credit(&mut sim, city, 100);
     credit(&mut sim, city, 200);
     assert_eq!(work(&sim, city), (expected + 300, 0));
@@ -201,17 +203,18 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 
 #[test]
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
-    let (_, ids) = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Hojo));
-        w.player_mut(A).unwrap().insert_tech(ids.astrology);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::Astrology);
         economy::complete_item(
             w,
             city,
             District {
-                kind: ids.holy_site,
+                kind: c6_core::DistrictKind::HolySite,
                 plot: plot(3),
             },
         );
@@ -250,12 +253,14 @@ mod natural;
 
 #[test]
 fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
-    let (_, i) = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A).unwrap().active_policies_mut().push(i.agoge);
+        w.player_mut(A)
+            .unwrap()
+            .active_policies_mut()
+            .push(PolicyKind::Agoge);
         w.edit_city(city, |c| c.production_overflow = 500);
     });
-    let unit = Train(i.warrior);
+    let unit = Train(UnitKind::Warrior);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let rate = v.city_yields(city).production * 256 / 100 * 384 / 256;
     assert_eq!(
@@ -270,7 +275,7 @@ fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
     );
     set(&mut sim, city, unit);
     credit(&mut sim, city, 100);
-    set(&mut sim, city, Building(i.monument));
+    set(&mut sim, city, Building(BuildingKind::Monument));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         v.production_turns(city, unit),
@@ -288,7 +293,7 @@ fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
 #[test]
 fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     use c6_rules::{Device, WeaponProject};
-    let (rules, _) = stock_rules();
+    let rules = stock_rules();
     let lookup = |device| {
         rules
             .projects
@@ -327,7 +332,7 @@ mod phoenicia;
 
 #[test]
 fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let contract = r
         .policies
         .iter()
@@ -335,15 +340,15 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
         .unwrap()
         .kind;
     for (policy, kind, credited) in [
-        (i.agoge, i.slinger, 150),
-        (contract, i.slinger, 100),
-        (contract, i.archer, 150),
+        (PolicyKind::Agoge, UnitKind::Slinger, 150),
+        (contract, UnitKind::Slinger, 100),
+        (contract, UnitKind::Archer, 150),
     ] {
         let (mut sim, city) = setup(|w, _| {
             let mut p = w.player_mut(A).unwrap();
             p.active_policies_mut().push(policy);
-            if kind == i.archer {
-                p.insert_tech(r.unit(i.archer).prereq_tech.unwrap());
+            if kind == UnitKind::Archer {
+                p.insert_tech(r.unit(UnitKind::Archer).prereq_tech.unwrap());
             }
         });
         let item = Train(kind);

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::movement;
 
 fn issue(sim: &mut Simulator, cmd: Command) {
@@ -91,10 +92,10 @@ fn linked_convoy_keeps_siege_mobile_while_a_stationary_source_falls_behind() {
 
 #[test]
 fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let (sim, (unit, worker, ship, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         let unit = spawn(w, A, kind("swordsman"), 4);
-        w.player_mut(A).unwrap().strategic_stock_mut()[stock_rules().1.iron.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 1;
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.hp = 30;
@@ -150,7 +151,6 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
                     w.set_terrain(to, Terrain::Coast, false);
                     w.player_mut(A).unwrap().insert_tech(
                         stock_rules()
-                            .0
                             .techs
                             .iter()
                             .find(|t| t.key == "shipbuilding")
@@ -215,13 +215,13 @@ fn landing_discards_destroyer_convoy_before_its_supporting_shot() {
 
 #[test]
 fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
         let center = w.state().board().district(plot(6)).unwrap();
-        let unit = spawn(w, B, i.archer, 6);
-        let invader = spawn(w, A, i.warrior, 5);
-        let ranged = spawn(w, A, i.archer, 4);
+        let unit = spawn(w, B, UnitKind::Archer, 6);
+        let invader = spawn(w, A, UnitKind::Warrior, 5);
+        let ranged = spawn(w, A, UnitKind::Archer, 4);
         veteran(w, unit, &["garrison"]);
         veteran(w, invader, &["battlecry", "commando", "urban_warfare"]);
         veteran(w, ranged, &["garrison", "incendiaries"]);

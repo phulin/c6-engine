@@ -6,25 +6,31 @@ use crate::state::{
     ProductionItem::Project,
     intelligence::{Gossip, Occurrence},
 };
+use c6_core::{BuildingKind, DistrictKind, ProjectKind};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_launch_history_and_expedition_distance() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     crate::traits::initialize(&mut w, A, r.leader(Some(Leader::Ambiorix)).unwrap());
     let capital = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         A,
         UnitId::NONE,
         PlotId::new(3427),
         String::new(),
     );
-    districts::complete(&mut w, capital, &pair["cities"][0], i.spaceport, 3680);
+    districts::complete(
+        &mut w,
+        capital,
+        &pair["cities"][0],
+        DistrictKind::Spaceport,
+        3680,
+    );
     // Restore prior discovery awards only. The two remaining discoveries
     // are recorded immediately before the Satellite award on turn 192.
     let discoveries = pair["gaul_moments"]
@@ -77,12 +83,22 @@ fn gotm_227_launch_history_and_expedition_distance() {
         (
             192,
             "LAUNCH_EARTH_SATELLITE",
-            i.earth_satellite,
+            ProjectKind::EarthSatellite,
             "SATELLITE_LAUNCH",
         ),
-        (200, "LAUNCH_MOON_LANDING", i.moon_landing, "MOON_LANDING"),
-        (209, "LAUNCH_MARS_BASE", i.mars_colony, "MARS"),
-        (212, "LAUNCH_EXOPLANET_EXPEDITION", i.exoplanet, "EXOPLANET"),
+        (
+            200,
+            "LAUNCH_MOON_LANDING",
+            ProjectKind::MoonLanding,
+            "MOON_LANDING",
+        ),
+        (209, "LAUNCH_MARS_BASE", ProjectKind::MarsColony, "MARS"),
+        (
+            212,
+            "LAUNCH_EXOPLANET_EXPEDITION",
+            ProjectKind::Exoplanet,
+            "EXOPLANET",
+        ),
     ] {
         let name = format!("MOMENT_PROJECT_FOUNDED_{award}_FIRST_IN_WORLD");
         let moment = pair["gaul_moments"]
@@ -184,7 +200,6 @@ fn gotm_227_launch_history_and_expedition_distance() {
         let row = &pair["cities"][n];
         let center = num(&row["plot"]);
         let id = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -197,14 +212,16 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .iter()
             .find(|d| d["type"] == "DISTRICT_SPACEPORT")
             .unwrap();
-        districts::complete(&mut w, id, row, i.spaceport, num(&port["plot"]));
+        districts::complete(&mut w, id, row, DistrictKind::Spaceport, num(&port["plot"]));
         hosts.push((center, id));
     }
     let mut launches = pair["lasers"].as_array().unwrap().iter();
-    w.player_mut(A)
-        .unwrap()
-        .insert_tech(r.project(i.terrestrial_laser).prereq_tech.unwrap());
-    w.player_mut(A).unwrap().strategic_stock_mut()[i.aluminum.index()] = 30;
+    w.player_mut(A).unwrap().insert_tech(
+        r.project(ProjectKind::TerrestrialLaser)
+            .prereq_tech
+            .unwrap(),
+    );
+    w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 30;
     for turn in 213..=221usize {
         w.set_turn(turn as u32);
         let distance = w
@@ -226,9 +243,9 @@ fn gotm_227_launch_history_and_expedition_distance() {
                 .unwrap()
                 .1;
             let kind = if launch[2] == true {
-                i.lagrange_laser
+                ProjectKind::LagrangeLaser
             } else {
-                i.terrestrial_laser
+                ProjectKind::TerrestrialLaser
             };
             assert_eq!(
                 row[2],
@@ -276,11 +293,11 @@ fn gotm_227_launch_history_and_expedition_distance() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(
         counts["ORBITAL_LASER"],
-        p.project_completions(i.lagrange_laser)
+        p.project_completions(ProjectKind::LagrangeLaser)
     );
     assert_eq!(
         counts["TERRESTRIAL_LASER"],
-        p.project_completions(i.terrestrial_laser)
+        p.project_completions(ProjectKind::TerrestrialLaser)
     );
     let distance = u32::from(p.space.expedition_distance);
     let speed = u32::from(space::speed(r, w.state(), A));
@@ -302,19 +319,23 @@ fn gotm_227_launch_history_and_expedition_distance() {
 // The project counts, city histories and locations identify both hosts
 // and final fuels. The dates and relative order between hosts are inputs.
 fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let zone = r
         .leader(Some(Leader::Ambiorix))
         .unwrap()
-        .district(i.industrial_zone);
+        .district(DistrictKind::IndustrialZone);
     let initial = w.state().players().get(A).unwrap().buildings_constructed;
     for (n, site, source, next) in [
-        (3, 3093, i.coal_plant, Some(i.nuclear_plant)),
-        (8, 2841, i.oil_plant, None),
+        (
+            3,
+            3093,
+            BuildingKind::CoalPowerPlant,
+            Some(BuildingKind::NuclearPowerPlant),
+        ),
+        (8, 2841, BuildingKind::OilPowerPlant, None),
     ] {
         let row = &pair["cities"][n];
         let id = crate::lifecycle::apply_found_city(
-            i,
             w,
             A,
             UnitId::NONE,
@@ -322,10 +343,10 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
             String::new(),
         );
         districts::complete(w, id, row, zone, site);
-        for b in [i.workshop, i.factory, source] {
+        for b in [BuildingKind::Workshop, BuildingKind::Factory, source] {
             w.add_city_building(id, b);
         }
-        for target in next.into_iter().chain([i.coal_plant]) {
+        for target in next.into_iter().chain([BuildingKind::CoalPowerPlant]) {
             let def = r.projects.iter().find(|p| {
                 matches!(p.plant, Some(c6_rules::PlantProject::Convert { create, .. }) if create == target)
             }).unwrap();
@@ -345,7 +366,7 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
                 .cities()
                 .get(id)
                 .unwrap()
-                .building_plot(i.coal_plant),
+                .building_plot(BuildingKind::CoalPowerPlant),
             Some(PlotId::new(site))
         );
     }
@@ -398,7 +419,7 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
 fn gotm_227_project_rates_and_fair() {
     use crate::progression::government;
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -415,7 +436,6 @@ fn gotm_227_project_rates_and_fair() {
     for (n, row) in rows.iter().enumerate() {
         let center = num(&row["plot"]);
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             A,
             UnitId::NONE,
@@ -441,7 +461,13 @@ fn gotm_227_project_rates_and_fair() {
                 .iter()
                 .find(|d| d["type"] == "DISTRICT_CAMPUS")
                 .unwrap();
-            districts::complete(&mut w, city, row, i.campus, num(&campus["plot"]));
+            districts::complete(
+                &mut w,
+                city,
+                row,
+                DistrictKind::Campus,
+                num(&campus["plot"]),
+            );
         }
     }
     w.set_turn(221);
@@ -492,12 +518,12 @@ fn gotm_227_project_rates_and_fair() {
         let expected = &pair["project_rates"][num(&row["plot"]).to_string()];
         for (index, k) in [
             grants,
-            i.earth_satellite,
-            i.moon_landing,
-            i.mars_colony,
-            i.exoplanet,
-            i.lagrange_laser,
-            i.terrestrial_laser,
+            ProjectKind::EarthSatellite,
+            ProjectKind::MoonLanding,
+            ProjectKind::MarsColony,
+            ProjectKind::Exoplanet,
+            ProjectKind::LagrangeLaser,
+            ProjectKind::TerrestrialLaser,
         ]
         .into_iter()
         .enumerate()

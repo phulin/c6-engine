@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn raid_expel_and_replace_only_if_still_occupied() {
-        let (r, i) = stock_rules();
+        let r = stock_rules();
         for leave in [false, true] {
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
@@ -200,7 +200,8 @@ mod tests {
                 )
                 .unwrap();
             let actor = PlayerId::new(1);
-            let unit = crate::world::spawn_unit(&mut w, actor, i.warrior, CAMP, None);
+            let unit =
+                crate::world::spawn_unit(&mut w, actor, c6_core::UnitKind::Warrior, CAMP, None);
             prepare(r, w.state(), actor, unit, true)
                 .unwrap()
                 .apply(&mut w);

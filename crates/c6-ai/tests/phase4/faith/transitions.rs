@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BeliefId, DistrictKind, UnitKind};
 use c6_rules::{CityState, Dedication};
 use c6_sim::progression::religion;
 use c6_sim::state::{
@@ -7,20 +8,19 @@ use c6_sim::state::{
 };
 
 fn register(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
-    let i = stock_rules().1;
     w.insert_religion(Religion {
         id: ReligionId::NONE,
         founder,
         holy_city,
         founder_belief: if founder == A {
-            i.belief_tithe
+            BeliefId::Tithe
         } else {
             belief("pilgrimage")
         },
         follower_belief: if founder == A {
-            i.belief_choral_music
+            BeliefId::ChoralMusic
         } else {
-            i.belief_work_ethic
+            BeliefId::WorkEthic
         },
         worship: None,
         enhancer: None,
@@ -30,7 +30,7 @@ fn register(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> Relig
 #[test]
 fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     let (sim, rome, ostia, _) = start();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -50,7 +50,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.great_prophet)
+        .find(|(_, u)| u.kind == UnitKind::GreatProphet)
         .unwrap()
         .0;
     assert_eq!(
@@ -60,7 +60,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     issue(
         &mut sim,
         Command::Religion(ReligionOrder::FoundPantheon {
-            belief: i.belief_god_of_craftsmen,
+            belief: BeliefId::GodOfCraftsmen,
         }),
     );
     step(&mut sim, prophet, 697);
@@ -72,8 +72,8 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         A,
         prophet,
         rome,
-        i.belief_tithe,
-        i.belief_choral_music,
+        BeliefId::Tithe,
+        BeliefId::ChoralMusic,
     );
     let scores = context
         .reports()
@@ -91,23 +91,25 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
             sim,
             Command::Religion(ReligionOrder::FoundReligion {
                 prophet,
-                founder_belief: i.belief_tithe,
-                follower_belief: i.belief_choral_music,
+                founder_belief: BeliefId::Tithe,
+                follower_belief: BeliefId::ChoralMusic,
             }),
         );
         assert_eq!(sim.state().religions().get(faith).unwrap().holy_city, rome);
         // Choral Music matches the Temple's intrinsic Faith. Both are
         // subject to Ostia's local amenity penalty.
-        let output = economy::building_output(r, sim.state(), ostia, i.temple).unwrap();
+        let output =
+            economy::building_output(r, sim.state(), ostia, c6_core::BuildingKind::Temple).unwrap();
         assert!(output.faith > 0);
         assert_eq!(output.culture, output.faith);
-        for (kind, x) in [(i.missionary, 497), (i.apostle, 498)] {
+        for (kind, x) in [(UnitKind::Missionary, 497), (UnitKind::Apostle, 498)] {
             let id = buy(sim, ostia, kind);
             let unit = sim.state().units().get(id).unwrap();
             assert_eq!((unit.plot, unit.religion), (PlotId::new(x), Some(faith)));
         }
         assert!(
-            economy::faith_purchase_cost_hundredths(r, sim.state(), ostia, i.missionary).is_err()
+            economy::faith_purchase_cost_hundredths(r, sim.state(), ostia, UnitKind::Missionary)
+                .is_err()
         );
     }
     assert_eq!(sim.state(), saved.state());
@@ -115,7 +117,6 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
 
 #[test]
 fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
-    let i = stock_rules().1;
     for (pressure, attributed) in [(0, false), (100, true), (400, false)] {
         let (mut sim, (attacker, city, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -126,8 +127,8 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
             if pressure > 0 {
                 w.edit_city(city, |c| c.add_religion_pressure(other, pressure));
             }
-            let attacker = spawn(w, A, i.apostle, 7);
-            let defender = spawn(w, B, i.missionary, 8);
+            let attacker = spawn(w, A, UnitKind::Apostle, 7);
+            let defender = spawn(w, B, UnitKind::Missionary, 8);
             w.edit_unit(attacker, |u| u.religion = Some(faith));
             w.edit_unit(defender, |u| {
                 u.religion = Some(other);
@@ -163,7 +164,7 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
 
 #[test]
 fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let d = PlayerId::new(3);
     scenario(
         &[
@@ -187,7 +188,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 w,
                 relay,
                 ProductionItem::District {
-                    kind: i.holy_site,
+                    kind: DistrictKind::HolySite,
                     plot: plot(12),
                 },
             );
@@ -224,7 +225,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
 
 #[test]
 fn follower_only_change_rechecks_six_cities_without_another_initiation() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (unit, faith, city)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 1);
         let faith = register(w, A, home);
@@ -238,7 +239,7 @@ fn follower_only_change_rechecks_six_cities_without_another_initiation() {
             c.add_religion_pressure(faith, 200);
             c.initiate_majority();
         });
-        let unit = spawn(w, A, i.missionary, 20);
+        let unit = spawn(w, A, UnitKind::Missionary, 20);
         w.edit_unit(unit, |u| u.religion = Some(faith));
         (unit, faith, city)
     });
@@ -262,7 +263,6 @@ fn follower_only_change_rechecks_six_cities_without_another_initiation() {
 #[test]
 fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_before_victory() {
     let (sim, _, ostia, china) = start();
-    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -273,8 +273,8 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
         c.add_religion_pressure(faith, 245);
     });
     w.player_mut(A).unwrap().set_trade_capacity(1);
-    let trader = spawn_at(&mut w, A, i.trader, PlotId::new(498));
-    spawn_at(&mut w, A, i.scout, PlotId::new(495));
+    let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
+    spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(
@@ -352,7 +352,6 @@ fn captured_holy_city_reuses_a_slot_and_relays_the_winning_vote() {
 
 #[test]
 fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() {
-    let (_, i) = stock_rules();
     for builder in [A, B] {
         let (sim, (city, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -371,7 +370,7 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
                 w,
                 city,
                 ProductionItem::District {
-                    kind: i.holy_site,
+                    kind: DistrictKind::HolySite,
                     plot: plot(site),
                 },
             );
@@ -388,7 +387,6 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
 
 #[test]
 fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
-    let (_, i) = stock_rules();
     for (key, home, bonus) in [("defender_of_faith", true, 5), ("just_war", false, 10)] {
         let (sim, (unit, city, ours, theirs)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -399,7 +397,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
             w.edit_religion(ours, |rel| rel.enhancer = Some(belief(key)));
             w.edit_city(b, |c| c.found_religion(ours));
             (
-                spawn(w, A, i.warrior, if home { 4 } else { 5 }),
+                spawn(w, A, UnitKind::Warrior, if home { 4 } else { 5 }),
                 if home { a } else { b },
                 ours,
                 theirs,

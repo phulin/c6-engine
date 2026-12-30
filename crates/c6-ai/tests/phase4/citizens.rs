@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, ImprovementKind};
 use c6_core::{Direction, Yields};
 use c6_rules::Feature;
 use c6_sim::economy::citizens::ManagedPlot;
@@ -18,14 +19,13 @@ fn job(sim: &Simulator, city: CityId, plot: PlotId) -> Option<ManagedPlot> {
         .find(|job| job.plot == plot)
 }
 fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
-    let (_, ids) = stock_rules();
     let city = found(w, A, 3);
     found(w, B, 18);
     economy::complete_item(
         w,
         city,
         ProductionItem::District {
-            kind: ids.campus,
+            kind: DistrictKind::Campus,
             plot: plot(4),
         },
     );
@@ -33,9 +33,13 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
         c.population = population;
         c.food_stored = 1000;
     });
-    for building in [ids.library, ids.university, ids.research_lab]
-        .into_iter()
-        .take(slots)
+    for building in [
+        BuildingKind::Library,
+        BuildingKind::University,
+        BuildingKind::ResearchLab,
+    ]
+    .into_iter()
+    .take(slots)
     {
         w.add_city_building(city, building);
     }
@@ -45,7 +49,7 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
 
 #[test]
 fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     for slots in 0..=3 {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| campus(w, 3, slots));
         let p = plot(4);
@@ -145,7 +149,7 @@ fn lock_cycle_respects_population_and_other_locked_plots_and_rejects_foreign_com
 
 #[test]
 fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capacity() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| campus(w, 3, 3));
     for _ in 0..3 {
         sim.execute(A, manage(city, plot(4))).unwrap();
@@ -154,7 +158,7 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let district = w.state().board().district(plot(4)).unwrap();
-    w.pillage_building(city, ids.research_lab);
+    w.pillage_building(city, BuildingKind::ResearchLab);
     economy::settle_city_activation(&mut w, city);
     let jobs = economy::citizens::managed_plots(r, w.state(), A, city).unwrap();
     let lab = jobs.iter().find(|j| j.plot == plot(4)).unwrap();
@@ -184,7 +188,7 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
     economy::complete_item(
         &mut w,
         city,
-        ProductionItem::RepairBuilding(ids.research_lab),
+        ProductionItem::RepairBuilding(BuildingKind::ResearchLab),
     );
     let mut restored = Simulator::from_snapshot(state).with_runtime_verification(true);
     restored.execute(A, focus(city, Focus::Science)).unwrap();
@@ -237,7 +241,6 @@ fn independent_yield_masks_and_city_ring_order_control_assignments() {
 
 #[test]
 fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() {
-    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -252,7 +255,7 @@ fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() 
     let mut w = s.world_mut(&mut context);
     w.set_terrain(plot(2), Terrain::Grassland, true);
     w.set_feature(plot(2), Feature::Woods);
-    w.set_improvement(plot(2), ids.lumber_mill);
+    w.set_improvement(plot(2), ImprovementKind::LumberMill);
     economy::settle_city_activation(&mut w, city);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, 1);
@@ -261,7 +264,7 @@ fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() 
 
 #[test]
 fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let lavra = r.districts.iter().find(|d| d.key == "lavra").unwrap().kind;
     let church = r
         .buildings
@@ -286,7 +289,7 @@ fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
                 plot: plot(4),
             },
         );
-        for b in [ids.shrine, church, cathedral] {
+        for b in [BuildingKind::Shrine, church, cathedral] {
             w.add_city_building(city, b);
         }
         city
@@ -299,7 +302,7 @@ fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
 #[test]
 fn specialist_rows_follow_unique_buildings_across_ethiopia_indices() {
     for ethiopia in [false, true] {
-        let (r, _) = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+        let r = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
             ethiopia,
             ..Default::default()
         });
@@ -340,7 +343,6 @@ fn swap(city: CityId, plot: PlotId) -> Command {
 
 #[test]
 fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements() {
-    let ids = stock_rules().1;
     let p = plot(5);
     let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 3);
@@ -348,7 +350,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
         found(w, B, 17);
         w.claim_plot_for_city(a, p);
         w.set_feature(p, Feature::Woods);
-        w.set_improvement(p, ids.lumber_mill);
+        w.set_improvement(p, ImprovementKind::LumberMill);
         (a, b)
     });
     sim.execute(A, manage(a, p)).unwrap();
@@ -384,7 +386,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     assert_eq!(s.players().get(A).unwrap().gold, gold);
     assert_eq!(s.board().owner(p), Some(A));
     assert_eq!(s.board().city_owner(p), Some(b));
-    assert_eq!(s.board().improvement(p), Some(ids.lumber_mill));
+    assert_eq!(s.board().improvement(p), Some(ImprovementKind::LumberMill));
     let old = s.cities().get(a).unwrap();
     assert!(!old.territory.contains(&p));
     assert!(old.locked_plots.is_empty());
@@ -410,7 +412,6 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
 
 #[test]
 fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sites() {
-    let (_, ids) = stock_rules();
     let p = plot(5);
     for (distance, adjacent, occupied, district, valid) in [
         (3, true, false, false, true),
@@ -433,7 +434,7 @@ fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sit
                     w,
                     a,
                     ProductionItem::District {
-                        kind: ids.campus,
+                        kind: DistrictKind::Campus,
                         plot: p,
                     },
                 );
@@ -497,7 +498,6 @@ mod duel;
 
 #[test]
 fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
-    let (_, ids) = stock_rules();
     let p = plot(4);
     for locked in [false, true] {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| campus(w, 2, 2));
@@ -514,7 +514,7 @@ fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
         let mut saved = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = saved.world_mut(&mut context);
-        for building in [ids.university, ids.library] {
+        for building in [BuildingKind::University, BuildingKind::Library] {
             w.pillage_building(city, building);
         }
         let mut sim = Simulator::from_snapshot(saved).with_runtime_verification(true);

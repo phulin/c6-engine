@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::diplomacy::{FirstMeeting, FirstMeetingStage, PromiseKind::Troops, WarCause};
 use crate::{Command, DiplomacyOrder, GameEvent, progression};
+use c6_core::{GovernmentKind, UnitKind};
 use c6_rules::{
     Difficulty,
     modifier::opinion::Opinion::{self, *},
@@ -13,7 +14,6 @@ fn reload(w: &WorldMut<'_>) -> GameState {
     copy
 }
 fn reported(w: &mut WorldMut<'_>, n: usize) -> Vec<c6_core::UnitId> {
-    let (_, i) = stock_rules();
     let center = w
         .state()
         .cities()
@@ -35,7 +35,11 @@ fn reported(w: &mut WorldMut<'_>, n: usize) -> Vec<c6_core::UnitId> {
             spawn_unit(
                 w,
                 ROME,
-                if k == 0 { i.battering_ram } else { i.warrior },
+                if k == 0 {
+                    UnitKind::BatteringRam
+                } else {
+                    UnitKind::Warrior
+                },
                 p,
                 None,
             )
@@ -102,10 +106,9 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
     let mut state = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let (_, i) = stock_rules();
     let ids = reported(&mut w, 6);
     let plot = w.state().units().get(ids[0]).unwrap().plot;
-    let civilian = spawn_unit(&mut w, ROME, i.builder, plot, None);
+    let civilian = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.observe_armies(CHINA, &[civilian], false);
     let city = capital(w.state(), ROME);
     for &id in &ids[..4] {
@@ -291,15 +294,19 @@ fn human_observer_and_recent_liberator_do_not_send_warnings() {
 
 #[test]
 fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(CHINA).unwrap().set_government(i.communism);
-    w.player_mut(ROME).unwrap().set_government(i.oligarchy);
+    w.player_mut(CHINA)
+        .unwrap()
+        .set_government(GovernmentKind::Communism);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_government(GovernmentKind::Oligarchy);
     progression::boosts::met(&mut w, ROME, CHINA);
     assert_eq!(score(&w, DifferentGovernment), -20);
-    progression::government::adopt(&mut w, ROME, i.communism);
+    progression::government::adopt(&mut w, ROME, GovernmentKind::Communism);
     assert_eq!(score(&w, SameGovernment), 20);
     assert_eq!(score(&w, DifferentGovernment), 0);
     let future = r.governments.iter().find(|g| g.tier == 4).unwrap().kind;
@@ -351,19 +358,22 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
 
 #[test]
 fn different_governments_do_not_reapply_until_the_equality_requirement_changes() {
-    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA).unwrap().set_government(ids.autocracy);
-    w.player_mut(ROME).unwrap().set_government(ids.oligarchy);
+    w.player_mut(CHINA)
+        .unwrap()
+        .set_government(GovernmentKind::Autocracy);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_government(GovernmentKind::Oligarchy);
     progression::boosts::met(&mut w, CHINA, ROME);
-    progression::government::adopt(&mut w, ROME, ids.communism);
+    progression::government::adopt(&mut w, ROME, GovernmentKind::Communism);
     assert_eq!(score(&w, DifferentGovernment), 0);
-    progression::government::adopt(&mut w, CHINA, ids.communism);
+    progression::government::adopt(&mut w, CHINA, GovernmentKind::Communism);
     assert_eq!(score(&w, SameGovernment), 20);
     w.set_turn(64);
-    progression::government::adopt(&mut w, CHINA, ids.autocracy);
+    progression::government::adopt(&mut w, CHINA, GovernmentKind::Autocracy);
     let ends = w
         .state()
         .players()

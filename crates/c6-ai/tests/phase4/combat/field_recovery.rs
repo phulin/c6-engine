@@ -1,11 +1,11 @@
 use super::*;
 use AttackMode::{Bombard, Melee, Ranged};
 use PlayerKind::{Barbarian, CityState, Major};
+use c6_core::{PromotionKind, UnitKind};
 
 fn duel(w: &mut WorldMut<'_>) {
-    let i = stock_rules().1;
-    spawn(w, A, i.settler, 1);
-    spawn(w, B, i.settler, 20);
+    spawn(w, A, UnitKind::Settler, 1);
+    spawn(w, B, UnitKind::Settler, 20);
     w.set_war(A, B, true);
 }
 
@@ -34,18 +34,17 @@ fn strike(attacker: UnitId, mode: AttackMode) -> Command {
 
 #[test]
 fn fractional_wounds_drive_damage_but_never_weapon_ratio_xp() {
-    let i = stock_rules().1;
     // At 18 and 4 damage, the Q8 wound deductions are 460 and 100.
     // The catapult also loses 17 against land units, only for damage.
     for (kind, mode, shown, hit, counter, xp, received) in [
-        (i.warrior, Melee, 18, 28, 32, 4, 3),
-        (i.archer, Ranged, 23, 34, 0, 3, 3),
-        (i.catapult, Bombard, 16, 26, 0, 3, 3),
+        (UnitKind::Warrior, Melee, 18, 28, 32, 4, 3),
+        (UnitKind::Archer, Ranged, 23, 34, 0, 3, 3),
+        (UnitKind::Catapult, Bombard, 16, 26, 0, 3, 3),
     ] {
         let (mut sim, (a, b)) = scenario(&[Major, CityState], |w| {
             duel(w);
             let a = spawn(w, A, kind, 7);
-            let b = spawn(w, B, i.warrior, 8);
+            let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(a, |u| u.hp = 82);
             w.edit_unit(b, |u| u.hp = 96);
             (a, b)
@@ -72,7 +71,7 @@ fn fractional_wounds_drive_damage_but_never_weapon_ratio_xp() {
 
 #[test]
 fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defenses() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let wall = r
         .improvements
         .iter()
@@ -84,8 +83,8 @@ fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defense
             duel(w);
             w.set_improvement(plot(8), wall);
             w.set_improvement_pillaged(plot(8), pillaged);
-            let a = spawn(w, A, i.warrior, 7);
-            let b = spawn(w, B, i.warrior, 8);
+            let a = spawn(w, A, UnitKind::Warrior, 7);
+            let b = spawn(w, B, UnitKind::Warrior, 8);
             w.edit_unit(a, |u| {
                 u.hp = 90;
                 u.xp = 10;
@@ -109,11 +108,10 @@ fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defense
 
 #[test]
 fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
-    let i = stock_rules().1;
     for (moved, start_hp, end_hp) in [(false, 25, 85), (true, 25, 75), (false, 47, 100)] {
         let (mut sim, a) = scenario(&[Major, Major], |w| {
             duel(w);
-            let a = spawn(w, A, i.warrior, 6);
+            let a = spawn(w, A, UnitKind::Warrior, 6);
             w.edit_unit(a, |u| {
                 u.hp = start_hp;
                 u.xp = 15;
@@ -132,13 +130,13 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         }
         let cmd = Command::Unit(UnitOrder::PromoteUnit {
             unit: a,
-            promotion: i.battlecry,
+            promotion: PromotionKind::Battlecry,
         });
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
                 .legal_promotions(a)
-                .contains(&i.battlecry)
+                .contains(&PromotionKind::Battlecry)
         );
         sim.execute(A, cmd.clone()).unwrap();
         let u = sim.state().units().get(a).unwrap();
@@ -157,12 +155,13 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
 
 #[test]
 fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or_recovery() {
-    let i = stock_rules().1;
     let (mut sim, (primary, reinforcement)) = scenario(&[Major, Major], |w| {
         duel(w);
-        w.player_mut(A).unwrap().insert_civic(i.c_nationalism);
-        let a = spawn(w, A, i.warrior, 7);
-        let b = spawn(w, A, i.warrior, 8);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::Nationalism);
+        let a = spawn(w, A, UnitKind::Warrior, 7);
+        let b = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(a, |u| {
             u.fortified_turns = 2;
             u.hp = 40;
@@ -175,7 +174,7 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
             u.hp = 61;
             u.xp = 45;
             u.level = 1;
-            u.promotions.insert(i.tortoise.index());
+            u.promotions.insert(PromotionKind::Tortoise.index());
         });
         (a, b)
     });
@@ -192,29 +191,31 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
     .unwrap();
     let u = sim.state().units().get(primary).unwrap();
     assert_eq!((u.hp, u.fortified_turns, u.level, u.xp), (51, 2, 1, 45));
-    assert!(u.movement.is_zero() && u.has_promotion(i.tortoise) && u.can_promote());
+    assert!(u.movement.is_zero() && u.has_promotion(PromotionKind::Tortoise) && u.can_promote());
     for player in [A, B] {
         sim.execute(player, Command::EndTurn).unwrap();
     }
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.own_unit(primary).unwrap().hp, 61);
-    assert!(v.legal_promotions(primary).contains(&i.battlecry));
+    assert!(
+        v.legal_promotions(primary)
+            .contains(&PromotionKind::Battlecry)
+    );
 }
 
 #[test]
 fn promoted_minor_defends_against_barbarians_at_soft_cap_then_locks_xp() {
-    let i = stock_rules().1;
     let (mut sim, (archers, b)) = scenario(&[Barbarian, CityState, Major, Major], |w| {
-        spawn(w, B, i.settler, 15);
-        spawn(w, C, i.settler, 1);
-        spawn(w, PlayerId::new(3), i.settler, 20);
+        spawn(w, B, UnitKind::Settler, 15);
+        spawn(w, C, UnitKind::Settler, 1);
+        spawn(w, PlayerId::new(3), UnitKind::Settler, 20);
         w.set_war(A, B, true);
-        let archers = [7, 9, 10].map(|x| spawn(w, A, i.archer, x));
-        let b = spawn(w, B, i.warrior, 8);
+        let archers = [7, 9, 10].map(|x| spawn(w, A, UnitKind::Archer, x));
+        let b = spawn(w, B, UnitKind::Warrior, 8);
         w.edit_unit(b, |u| {
             u.level = 1;
             u.xp = 43;
-            u.promotions.insert(i.tortoise.index());
+            u.promotions.insert(PromotionKind::Tortoise.index());
             u.fortified_turns = 2;
         });
         w.edit_unit_grants(b, |g| g.experience_percent = 100);
@@ -232,14 +233,13 @@ fn promoted_minor_defends_against_barbarians_at_soft_cap_then_locks_xp() {
 
 #[test]
 fn embarked_warrior_cannot_retaliate_and_only_the_attack_roll_is_drawn() {
-    let i = stock_rules().1;
     let (mut sim, (a, b)) = scenario(&[Major, CityState], |w| {
         duel(w);
         for x in [7, 8] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        let a = spawn(w, A, i.galley, 7);
-        let b = spawn(w, B, i.warrior, 8);
+        let a = spawn(w, A, UnitKind::Galley, 7);
+        let b = spawn(w, B, UnitKind::Warrior, 8);
         w.edit_unit(b, |u| u.embarked = true);
         (a, b)
     });
@@ -253,16 +253,15 @@ fn embarked_warrior_cannot_retaliate_and_only_the_attack_roll_is_drawn() {
 
 #[test]
 fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
-    let i = stock_rules().1;
     let (mut sim, a) = scenario(&[Major, Major], |w| {
         duel(w);
-        let a = spawn(w, A, i.warrior, 7);
+        let a = spawn(w, A, UnitKind::Warrior, 7);
         land_promotions::learn(w, a, "elite_guard");
         w.edit_unit(a, |u| {
             u.attacks_remaining = 2;
             u.fortified_turns = 2;
         });
-        spawn(w, B, i.warrior, 8);
+        spawn(w, B, UnitKind::Warrior, 8);
         a
     });
     attack(&mut sim, a, 8);
@@ -291,11 +290,10 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
 
 #[test]
 fn civilian_capture_uses_neither_combat_rolls_nor_an_attack() {
-    let i = stock_rules().1;
     let (mut sim, a) = scenario(&[Major, Major], |w| {
         duel(w);
-        spawn(w, B, i.builder, 8);
-        spawn(w, A, i.warrior, 7)
+        spawn(w, B, UnitKind::Builder, 8);
+        spawn(w, A, UnitKind::Warrior, 7)
     });
     let stream = sim.state().rng().gameplay;
     attack(&mut sim, a, 8);

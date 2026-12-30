@@ -1,8 +1,9 @@
 //! Joint final income control including the damaged Diplomatic Quarter.
 use super::*;
+use c6_core::BuildingKind;
 
 pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     for key in d["techs"].as_array().unwrap() {
         w.player_mut(actor)
@@ -143,7 +144,8 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
         &EvalContext::for_player(actor),
     );
     assert_eq!(
-        i32::from(r.governments[ids.digital_democracy.index()].influence) + bonus,
+        i32::from(r.governments[c6_core::GovernmentKind::DigitalDemocracy.index()].influence)
+            + bonus,
         d["base_influence"]
     );
     sources::followers(d, w);
@@ -156,7 +158,7 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
     let mut science = 0;
     let mut city_ticks = 0;
     let mut whole = 0;
-    let total = economy::treasury::budget(r, ids, w.state(), actor, |cid, output| {
+    let total = economy::treasury::budget(r, w.state(), actor, |cid, output| {
         let q = w.state().cities().get(cid).unwrap().plot.index();
         let e = d["city_entities"]
             .as_array()
@@ -203,13 +205,13 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
 
 #[test]
 fn pillage_uses_location_and_definition_order() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
-    district.kind = ids.campus;
+    district.kind = c6_core::DistrictKind::Campus;
     district.plot = PlotId::new(42);
     district.max_hp = 0;
     w.claim_plot_for_city(city, district.plot);
@@ -218,18 +220,22 @@ fn pillage_uses_location_and_definition_order() {
         economy::actions::pillageable_building(r, s.cities().get(city).unwrap(), &district)
     };
     // There is no fallback to the home district for an unplaced building.
-    w.add_city_building(city, ids.university);
+    w.add_city_building(city, BuildingKind::University);
     assert_eq!(target(w.state()), None);
-    economy::create_building(&mut w, city, ids.library);
-    assert_eq!(target(w.state()), Some(ids.library));
+    economy::create_building(&mut w, city, BuildingKind::Library);
+    assert_eq!(target(w.state()), Some(BuildingKind::Library));
     // A location is authoritative even if the district definition differs.
     // Reverse insertion order for two equal-cost buildings.
-    assert_eq!(r.building(ids.library).cost, r.building(ids.barracks).cost);
-    w.add_city_building(city, ids.barracks);
+    assert_eq!(
+        r.building(BuildingKind::Library).cost,
+        r.building(BuildingKind::Barracks).cost
+    );
+    w.add_city_building(city, BuildingKind::Barracks);
     w.edit_city(city, |c| {
-        c.building_plots.push((ids.barracks, district.plot))
+        c.building_plots
+            .push((BuildingKind::Barracks, district.plot))
     });
-    let first = [ids.library, ids.barracks]
+    let first = [BuildingKind::Library, BuildingKind::Barracks]
         .into_iter()
         .min_by_key(|&b| r.building(b).collection_index)
         .unwrap();
@@ -237,10 +243,10 @@ fn pillage_uses_location_and_definition_order() {
     w.pillage_building(city, first);
     assert_eq!(
         target(w.state()),
-        Some(if first == ids.library {
-            ids.barracks
+        Some(if first == BuildingKind::Library {
+            BuildingKind::Barracks
         } else {
-            ids.library
+            BuildingKind::Library
         })
     );
 }

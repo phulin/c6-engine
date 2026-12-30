@@ -3,6 +3,7 @@ use c6_ai::{
     HeuristicPolicy, MatchRunner, MatchSnapshot, Policy,
     npc::{NpcOperation, TacticalOrder},
 };
+use c6_core::UnitKind;
 use c6_rules::Leader;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
@@ -63,16 +64,15 @@ fn report_slots_are_reused_in_reverse_release_order_after_reload() {
 
 #[test]
 fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster() {
-    let ids = stock_rules().1;
     let (mut sim, (early, late, unit)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
         let (early, _) = camp(w, 10, 11);
         let (late, _) = camp(w, 17, 18);
-        let unit = spawn(w, C, ids.warrior, 4);
+        let unit = spawn(w, C, UnitKind::Warrior, 4);
         w.edit_unit(unit, |u| u.tribe = Some(late));
-        w.set_improvement(plot(4), ids.farm);
+        w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         w.edit_tribe(late, |t| {
             t.boldness = 24;
             t.delivered.push(target(city));
@@ -92,7 +92,7 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
         t.boldness = 24;
         t.delivered.push(target);
     });
-    for (x, kind) in [(7, ids.warrior), (8, ids.archer)] {
+    for (x, kind) in [(7, UnitKind::Warrior), (8, UnitKind::Archer)] {
         let id = spawn(&mut w, C, kind, x);
         w.edit_unit(id, |u| u.tribe = Some(late));
     }
@@ -121,7 +121,6 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
 
 #[test]
 fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot() {
-    let ids = stock_rules().1;
     let (mut sim, (scout, city, archer)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -137,12 +136,12 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
         });
         let (attack, _) = camp(w, 17, 18);
         let archers = [10, 14].map(|x| {
-            let id = spawn(w, C, ids.archer, x);
+            let id = spawn(w, C, UnitKind::Archer, x);
             w.edit_unit(id, |u| u.tribe = Some(attack));
             id
         });
         for x in [8, 16] {
-            spawn(w, A, ids.warrior, x);
+            spawn(w, A, UnitKind::Warrior, x);
         }
         w.edit_tribe(attack, |t| {
             t.expedition = Some(Expedition {
@@ -267,7 +266,6 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
 
 #[test]
 fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
-    let ids = stock_rules().1;
     let (mut sim, scout) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -275,7 +273,7 @@ fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
             found(w, A, 2);
             found(w, B, 22);
             found(w, C, 10);
-            spawn(w, C, ids.scout, 15)
+            spawn(w, C, UnitKind::Scout, 15)
         },
     );
     let mut ai = NpcDriver::new();
@@ -296,7 +294,7 @@ fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
     let late = spawn(
         &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         C,
-        ids.scout,
+        UnitKind::Scout,
         16,
     );
     let sim = resume(state);
@@ -322,7 +320,6 @@ fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
 
 #[test]
 fn an_active_city_defense_owns_both_guard_and_reinforcements_before_support_seeks_partners() {
-    let ids = stock_rules().1;
     let (mut sim, (ram, guard, other)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -331,10 +328,10 @@ fn an_active_city_defense_owns_both_guard_and_reinforcements_before_support_seek
             found(w, B, 22);
             found(w, C, 10);
             w.set_war(A, C, true);
-            let guard = spawn(w, C, ids.warrior, 10);
-            let other = spawn(w, C, ids.warrior, 12);
-            spawn(w, A, ids.catapult, 8);
-            (spawn(w, C, ids.battering_ram, 10), guard, other)
+            let guard = spawn(w, C, UnitKind::Warrior, 10);
+            let other = spawn(w, C, UnitKind::Warrior, 12);
+            spawn(w, A, UnitKind::Catapult, 8);
+            (spawn(w, C, UnitKind::BatteringRam, 10), guard, other)
         },
     );
     let mut ai = NpcDriver::new();

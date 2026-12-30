@@ -26,18 +26,17 @@ fn duel() -> Simulator {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    let i = sim.stock_ids();
     assert!(view(&sim, A).deal_assets(B, A).is_none());
     change(&sim, A, |w| {
         w.set_met(A, B);
         let mut rome = w.player_mut(A).unwrap();
-        rome.strategic_stock_mut()[i.iron.index()] = 12;
-        rome.change_reserved_resource(i.iron, 2);
-        rome.free_luxuries_mut().push((i.silk, 2));
+        rome.strategic_stock_mut()[ResourceKind::Iron.index()] = 12;
+        rome.change_reserved_resource(ResourceKind::Iron, 2);
+        rome.free_luxuries_mut().push((ResourceKind::Silk, 2));
         let mut qin = w.player_mut(B).unwrap();
-        qin.strategic_stock_mut()[i.iron.index()] = 50;
-        qin.change_reserved_resource(i.iron, 8);
-        qin.strategic_stock_mut()[i.horses.index()] = 54;
+        qin.strategic_stock_mut()[ResourceKind::Iron.index()] = 50;
+        qin.change_reserved_resource(ResourceKind::Iron, 8);
+        qin.strategic_stock_mut()[ResourceKind::Horses.index()] = 54;
     })
 }
 
@@ -88,22 +87,21 @@ pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
 #[test]
 fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     let mut s = duel();
-    let i = s.stock_ids();
     assert!(
         !view(&s, A)
             .player()
-            .sees_resource(s.rules().resource(i.iron))
+            .sees_resource(s.rules().resource(ResourceKind::Iron))
     );
     for actor in [A, B] {
         let v = view(&s, actor);
         let give = v.deal_assets(A, B).unwrap().resources;
-        assert!(give.contains(&(i.iron, 8)));
-        assert!(give.contains(&(i.silk, 2)));
+        assert!(give.contains(&(ResourceKind::Iron, 8)));
+        assert!(give.contains(&(ResourceKind::Silk, 2)));
         assert!(
             v.deal_assets(B, A)
                 .unwrap()
                 .resources
-                .contains(&(i.horses, 50))
+                .contains(&(ResourceKind::Horses, 50))
         );
     }
     assert!(view(&s, C).deal_assets(A, B).is_none());
@@ -114,8 +112,8 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
             Offer {
                 to: B,
                 terms: Terms {
-                    give: payment(&[(i.iron, iron)]),
-                    request: payment(&[(i.horses, horses)]),
+                    give: payment(&[(ResourceKind::Iron, iron)]),
+                    request: payment(&[(ResourceKind::Horses, horses)]),
                     ..Default::default()
                 },
             },
@@ -124,12 +122,14 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     }
     let first = pending(&s);
     let mut s = change(&s, B, |w| {
-        w.player_mut(A).unwrap().change_reserved_resource(i.iron, 5)
+        w.player_mut(A)
+            .unwrap()
+            .change_reserved_resource(ResourceKind::Iron, 5)
     });
     let counter = |n| Counter {
         proposal: first.clone(),
         terms: Terms {
-            request: payment(&[(i.iron, n)]),
+            request: payment(&[(ResourceKind::Iron, n)]),
             ..Default::default()
         },
     };
@@ -147,16 +147,18 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     );
     let mut s = change(&s, A, |_| {});
     check(&mut s, AcceptOffer { proposal: reply }, true);
-    assert_eq!(view(&s, B).player().strategic_amount(i.iron), 55);
+    assert_eq!(
+        view(&s, B).player().strategic_amount(ResourceKind::Iron),
+        55
+    );
 }
 
 #[test]
 fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity() {
     let mut s = duel();
-    let i = s.stock_ids();
     let demand = |n| Demand {
         to: B,
-        request: payment(&[(i.horses, 50), (i.iron, n)]),
+        request: payment(&[(ResourceKind::Horses, 50), (ResourceKind::Iron, n)]),
     };
     check(&mut s, demand(41), false);
     check(&mut s, demand(40), true);
@@ -164,18 +166,29 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
         proposal: pending(&s),
     };
     let mut full = change(&s, B, |w| {
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 52;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 52;
     });
     check(&mut full, accept.clone(), false);
     let mut s = change(&full, B, |w| {
-        w.player_mut(A).unwrap().change_reserved_resource(i.iron, 1);
-        w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 3;
+        w.player_mut(A)
+            .unwrap()
+            .change_reserved_resource(ResourceKind::Iron, 1);
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
     });
     check(&mut s, accept, true);
-    assert_eq!(view(&s, A).player().strategic_amount(i.iron), 92);
-    assert_eq!(view(&s, A).player().strategic_amount(i.horses), 50);
-    assert_eq!(view(&s, B).player().strategic_amount(i.iron), 0);
-    assert_eq!(view(&s, B).player().strategic_amount(i.horses), 4);
+    assert_eq!(
+        view(&s, A).player().strategic_amount(ResourceKind::Iron),
+        92
+    );
+    assert_eq!(
+        view(&s, A).player().strategic_amount(ResourceKind::Horses),
+        50
+    );
+    assert_eq!(view(&s, B).player().strategic_amount(ResourceKind::Iron), 0);
+    assert_eq!(
+        view(&s, B).player().strategic_amount(ResourceKind::Horses),
+        4
+    );
     assert_eq!(view(&s, A).demand_opinion_of_me(B).unwrap().value, -5);
     assert!(view(&s, A).iter_deals().next().is_none());
 }
@@ -183,7 +196,6 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
 #[test]
 fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
     let s = duel();
-    let i = s.stock_ids();
     for (first, expected) in [(true, 5), (false, 0)] {
         let mut s = change(&s, A, |_| {});
         let mut order = vec![Exchange::GiveResource, Exchange::RequestResource];
@@ -195,8 +207,8 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
             Offer {
                 to: B,
                 terms: Terms {
-                    give: payment(&[(i.iron, 8)]),
-                    request: payment(&[(i.iron, 5)]),
+                    give: payment(&[(ResourceKind::Iron, 8)]),
+                    request: payment(&[(ResourceKind::Iron, 5)]),
                     exchange_order: order,
                     ..Default::default()
                 },
@@ -204,27 +216,32 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
             true,
         );
         let mut s = change(&s, B, |w| {
-            w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 1
+            w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 1
         });
         check(&mut s, Accept { from: A }, true);
-        assert_eq!(view(&s, A).player().strategic_amount(i.iron), expected);
-        assert_eq!(view(&s, B).player().strategic_amount(i.iron), 53);
+        assert_eq!(
+            view(&s, A).player().strategic_amount(ResourceKind::Iron),
+            expected
+        );
+        assert_eq!(
+            view(&s, B).player().strategic_amount(ResourceKind::Iron),
+            53
+        );
     }
 }
 
 #[test]
 fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
-    let (_, i) = stock_rules();
     let (mut s, city) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
         w.set_met(A, B);
         let city = found(w, A, 9);
-        w.set_resource(plot(9), i.silk);
+        w.set_resource(plot(9), ResourceKind::Silk);
         w.player_mut(A)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.silk, 2));
+            .push((ResourceKind::Silk, 2));
         economy::reconcile_luxury_amenities(w);
         city
     });
@@ -233,7 +250,7 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
         terms: Terms {
             give: Payment {
                 cities: if concede { vec![city] } else { vec![] },
-                ..payment(&[(i.silk, 1)])
+                ..payment(&[(ResourceKind::Silk, 1)])
             },
             ..Default::default()
         },
@@ -252,7 +269,10 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
             deals::settle(w, &mut vec![]);
         });
         assert_eq!(
-            view(&s, B).luxury_supply(i.silk).unwrap().imported,
+            view(&s, B)
+                .luxury_supply(ResourceKind::Silk)
+                .unwrap()
+                .imported,
             remaining
         );
         assert!(view(&s, A).can_order_deal(export(true)));
@@ -261,5 +281,11 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
     let mut s = change(&s, B, |_| {});
     check(&mut s, Accept { from: A }, true);
     assert_eq!(s.state().cities().get(city).unwrap().owner, B);
-    assert_eq!(view(&s, B).luxury_supply(i.silk).unwrap().imported, 1);
+    assert_eq!(
+        view(&s, B)
+            .luxury_supply(ResourceKind::Silk)
+            .unwrap()
+            .imported,
+        1
+    );
 }

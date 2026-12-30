@@ -1,6 +1,7 @@
 //! Exercise the treasury through player activation, including the date sweep.
 use super::*;
 use c6_core::GovernmentKind;
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Leader, MilitaryFormation};
 use c6_sim::state::{Anarchy, ProductionItem, ProductionOrder};
 
@@ -9,21 +10,21 @@ fn view(sim: &Simulator, id: PlayerId) -> PlayerView<'_> {
 }
 
 fn setup(give: Payment, request: Payment) -> Simulator {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
             w.player_mut(id).unwrap().set_leader(Some(leader));
             let city = found(w, id, x);
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
-                    item: ProductionItem::Unit(i.warrior),
+                    item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
                 })
             });
             let mut p = w.player_mut(id).unwrap();
-            p.set_current_tech(Some(i.rocketry));
+            p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
             p.set_gold(10000);
         }
@@ -31,8 +32,8 @@ fn setup(give: Payment, request: Payment) -> Simulator {
         w.player_mut(B)
             .unwrap()
             .free_luxuries_mut()
-            .push((i.silk, 1));
-        w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 10;
+            .push((ResourceKind::Silk, 1));
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
     });
     sim.execute(
         A,
@@ -67,20 +68,22 @@ fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
 
 #[test]
 fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
-    let i = stock_rules().1;
     let sim = setup(
         Payment {
             gold: 12,
             ..Default::default()
         },
         Payment {
-            resources: vec![(i.silk, 1), (i.iron, 4)],
+            resources: vec![(ResourceKind::Silk, 1), (ResourceKind::Iron, 4)],
             ..recurring(2)
         },
     );
     assert_eq!(view(&sim, A).player().gold, 8800);
     assert_eq!(view(&sim, B).player().gold, 11200);
-    assert_eq!(view(&sim, A).player().strategic_amount(i.iron), 4);
+    assert_eq!(
+        view(&sim, A).player().strategic_amount(ResourceKind::Iron),
+        4
+    );
     let capital = view(&sim, A).player().capital;
     assert_eq!(
         sim.state().cities().get(capital).unwrap().luxury_amenities,
@@ -114,14 +117,20 @@ fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
             usize::from(expired && next == A)
         );
         assert_eq!(
-            view(&sim, A).luxury_supply(i.silk).unwrap().imported,
+            view(&sim, A)
+                .luxury_supply(ResourceKind::Silk)
+                .unwrap()
+                .imported,
             i32::from(!expired)
         );
         assert_eq!(
             sim.state().cities().get(capital).unwrap().luxury_amenities,
             i16::from(!expired)
         );
-        assert_eq!(view(&sim, B).player().strategic_amount(i.iron), 6);
+        assert_eq!(
+            view(&sim, B).player().strategic_amount(ResourceKind::Iron),
+            6
+        );
     }
 }
 
@@ -136,7 +145,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
             GovernmentKind::NONE,
             1,
             Some(Anarchy {
-                government: stock_rules().1.chiefdom,
+                government: GovernmentKind::Chiefdom,
                 ends: 5,
                 previous: vec![],
             }),
@@ -162,18 +171,17 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
 
 #[test]
 fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_items() {
-    let i = stock_rules().1;
     let sim = setup(
         recurring(2),
         Payment {
-            resources: vec![(i.silk, 1), (i.iron, 4)],
+            resources: vec![(ResourceKind::Silk, 1), (ResourceKind::Iron, 4)],
             ..Default::default()
         },
     );
     let mut sim = edit(&sim, |w| {
         w.player_mut(A).unwrap().set_gold(0);
         for x in [4, 5] {
-            spawn(w, A, i.knight, x);
+            spawn(w, A, UnitKind::Knight, x);
         }
     });
     let due = -view(&sim, A).gold_budget().net();
@@ -194,7 +202,13 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     // Access and working deals close on declaration. The registered
     // accounts still participate in the very next tax, even after restore.
     assert_eq!(view(&war, A).cancelled_deals().count(), 1);
-    assert_eq!(view(&war, B).luxury_supply(i.silk).unwrap().available(), 0);
+    assert_eq!(
+        view(&war, B)
+            .luxury_supply(ResourceKind::Silk)
+            .unwrap()
+            .available(),
+        0
+    );
     let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
     let mut restored = edit(&war, |_| {});
     let report = war.execute(A, Command::EndTurn).unwrap();
@@ -202,8 +216,17 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     assert_eq!(war.state(), restored.state());
     assert_eq!(view(&war, B).player().gold, expected);
     assert_eq!(view(&war, B).cancelled_deals().count(), 0);
-    assert_eq!(view(&war, B).luxury_supply(i.silk).unwrap().available(), 1);
-    assert_eq!(view(&war, A).player().strategic_amount(i.iron), 4);
+    assert_eq!(
+        view(&war, B)
+            .luxury_supply(ResourceKind::Silk)
+            .unwrap()
+            .available(),
+        1
+    );
+    assert_eq!(
+        view(&war, A).player().strategic_amount(ResourceKind::Iron),
+        4
+    );
     assert_eq!(view(&war, A).gold_budget().outgoing, 0);
     assert!(report.events.iter().any(|e| matches!(
         e,
@@ -218,10 +241,9 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
 
 #[test]
 fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
-    let i = stock_rules().1;
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
-        let unit = spawn(w, A, i.archer, 4);
+        let unit = spawn(w, A, UnitKind::Archer, 4);
         w.edit_unit(unit, |u| u.formation = MilitaryFormation::Corps);
         let city = w.state().players().get(A).unwrap().capital;
         w.edit_city(city, |c| c.siphoned_gold = 1);
@@ -240,12 +262,11 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
 
 #[test]
 fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
-    let (_, i) = stock_rules();
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
-        w.player_mut(B).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
+        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
         let city = w.state().players().get(A).unwrap().capital;
-        for (kind, x) in [(i.industrial_zone, 4), (i.campus, 2)] {
+        for (kind, x) in [(DistrictKind::IndustrialZone, 4), (DistrictKind::Campus, 2)] {
             economy::complete_item(
                 w,
                 city,
@@ -256,16 +277,16 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
             );
         }
         for k in [
-            i.factory,
-            i.oil_plant,
-            i.library,
-            i.university,
-            i.research_lab,
+            BuildingKind::Factory,
+            BuildingKind::OilPowerPlant,
+            BuildingKind::Library,
+            BuildingKind::University,
+            BuildingKind::ResearchLab,
         ] {
             w.add_city_building(city, k);
         }
-        spawn(w, A, i.infantry, 4);
-        let free = spawn(w, A, i.infantry, 2);
+        spawn(w, A, UnitKind::Infantry, 4);
+        let free = spawn(w, A, UnitKind::Infantry, 2);
         w.edit_unit_grants(free, |g| g.ignore_resource_maintenance = true);
         w.set_active_player(A);
     });
@@ -275,7 +296,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
             to: B,
             terms: Terms {
                 request: Payment {
-                    resources: vec![(i.oil, 3)],
+                    resources: vec![(ResourceKind::Oil, 3)],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -286,8 +307,8 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let mut sim = switch(&sim, B);
     sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
     let before = view(&sim, A);
-    assert_eq!(before.net_military_supply(i.oil), Some(-1));
-    assert_eq!(before.player().strategic_amount(i.oil), 3);
+    assert_eq!(before.net_military_supply(ResourceKind::Oil), Some(-1));
+    assert_eq!(before.player().strategic_amount(ResourceKind::Oil), 3);
     let rate = before.research_yields().science;
     let report = sim.execute(B, Command::EndTurn).unwrap();
     assert!(
@@ -297,12 +318,15 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
             .any(|e| matches!(e, GameEvent::NegativeResourceRate { player: A, .. }))
     );
     let after = view(&sim, A);
-    assert_eq!(after.player().tech_progress[i.rocketry.index()], rate);
-    assert_eq!(after.player().power_fuel, [(i.oil, 2)]);
-    let balance = after.player().resource_rate(i.oil);
+    assert_eq!(
+        after.player().tech_progress[TechKind::Rocketry.index()],
+        rate
+    );
+    assert_eq!(after.player().power_fuel, [(ResourceKind::Oil, 2)]);
+    let balance = after.player().resource_rate(ResourceKind::Oil);
     assert_eq!((balance.extracted, balance.units, balance.power), (0, 1, 2));
     assert_eq!(balance.net(), -3);
-    assert_eq!(after.player().strategic_amount(i.oil), 0);
+    assert_eq!(after.player().strategic_amount(ResourceKind::Oil), 0);
     assert!(after.research_yields().science > rate);
 }
 

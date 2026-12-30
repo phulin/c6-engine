@@ -39,13 +39,12 @@ impl Policy for Capital {
                 ballot(v, issue)
             }
             Some(Obligation::ChooseProduction(city)) => {
-                let i = v.stock_ids();
                 let item = v
                     .iter_city_construction(city)
                     .find(|x| matches!(x, RepairDistrict(_) | RepairBuilding(_) | Building(_)))
                     .or_else(|| {
                         v.iter_district_sites(city)
-                            .find(|x| matches!(x, District { kind, .. } if *kind == i.campus))
+                            .find(|x| matches!(x, District { kind, .. } if *kind == c6_core::DistrictKind::Campus))
                     })
                     .or_else(|| v.iter_city_projects(city).next())
                     // A raider on the Holy Site can block both repairs and
@@ -78,7 +77,7 @@ fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &GameEvent) 
             match item {
                 Building(_) => s.buildings += 1,
                 Wonder { kind, .. } => {
-                    assert_eq!(kind, c6_rules::stock_rules().1.stonehenge);
+                    assert_eq!(kind, c6_core::WonderKind::Stonehenge);
                     s.wonders += 1;
                     s.buildings += 1;
                 }

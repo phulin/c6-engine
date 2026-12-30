@@ -3,7 +3,7 @@ use crate::state::income::{CENT, TICK};
 
 #[test]
 fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -21,9 +21,9 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, c6_core::UnitKind::Settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let second = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
+    let second = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     for city in [first, second] {
         w.edit_city(city, |c| {
             c.worked_plots.clear();
@@ -36,7 +36,7 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     p.set_science_overflow_precise(TICK);
     p.set_faith(0);
     drop(p);
-    let opening = economy::treasury::budget(r, i, w.state(), CHINA, |_, _| {});
+    let opening = economy::treasury::budget(r, w.state(), CHINA, |_, _| {});
     assert_eq!(opening.total.faith, 4);
     // Two unassigned citizens earn half a gold apiece before Prince.
     // The second city loses ten percentage points for missing amenities.

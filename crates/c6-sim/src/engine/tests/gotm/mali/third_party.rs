@@ -94,7 +94,7 @@ fn gotm_226_maya_third_party_opinions() {
 }
 
 fn seats() -> GameState {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -114,7 +114,7 @@ fn seats() -> GameState {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
     s

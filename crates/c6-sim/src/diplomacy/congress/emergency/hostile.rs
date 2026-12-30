@@ -202,12 +202,7 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     }
 }
 
-pub(super) fn activate(
-    ids: c6_rules::StockIds,
-    w: &mut WorldMut<'_>,
-    index: usize,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn activate(w: &mut WorldMut<'_>, index: usize, events: &mut Vec<GameEvent>) {
     let e = &w.state().congress().emergencies[index];
     let target = e.key.target;
     let members = e.entrants.clone();
@@ -218,7 +213,7 @@ pub(super) fn activate(
     }
     for p in members {
         if !w.state().is_at_war(p.player, target) {
-            war::emergency(ids, w, p.player, target, events);
+            war::emergency(w, p.player, target, events);
         }
     }
     war::align_minors(w, events);

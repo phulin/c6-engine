@@ -1,12 +1,13 @@
 use super::*;
 use crate::state::climate::{Consumption, Fuel, Lowland::*, MapSize};
 use crate::{GameEvent, climate};
+use c6_core::{GovernmentKind, ResourceKind};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_sea_level_and_late_founding() {
     let pair = pair();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -19,7 +20,7 @@ fn gotm_227_sea_level_and_late_founding() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        ids.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     let rows = pair["lowlands"].as_array().unwrap();
     let barrier = r
@@ -30,7 +31,6 @@ fn gotm_227_sea_level_and_late_founding() {
         .kind;
     let found = |w: &mut WorldMut<'_>, owner, q| {
         let id = crate::lifecycle::apply_found_city(
-            ids,
             w,
             PlayerId::new(owner),
             UnitId::NONE,
@@ -172,14 +172,22 @@ fn gotm_227_sea_level_and_late_founding() {
         }
     }
     let late = s.city_at_plot(PlotId::new(1315)).unwrap().0;
-    assert!(economy::can_produce(r, s, late, ProductionItem::Building(ids.monument)).is_err());
+    assert!(
+        economy::can_produce(
+            r,
+            s,
+            late,
+            ProductionItem::Building(c6_core::BuildingKind::Monument)
+        )
+        .is_err()
+    );
 }
 
 // Reverse the plot registration order. A's second city also has two
 // protected tiles, but earns no second point. B has its own first moment.
 #[test]
 fn mitigation_orders_cities_by_local_id_then_owner() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = GameState::new(
         1,
         1,
@@ -199,7 +207,7 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
     }
     let b = PlayerId::new(1);
@@ -211,7 +219,6 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         .kind;
     for (player, q) in [(A, 42), (A, 48), (b, 56)] {
         let city = crate::lifecycle::apply_found_city(
-            i,
             &mut w,
             player,
             UnitId::NONE,
@@ -229,7 +236,7 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         c.phase = 1;
         c.map_size = Some(MapSize::Standard);
     });
-    climate::consume(&mut w, A, i.coal, 2000, climate::Usage::Power);
+    climate::consume(&mut w, A, ResourceKind::Coal, 2000, climate::Usage::Power);
     for (phase, expected) in [
         (2, vec![(42, 1), (56, 1), (48, 0)]),
         (3, vec![(42, 0)]),
@@ -255,7 +262,7 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
 #[ignore = "requires GOTM 227 volcanoes_227.py JSON"]
 fn gotm_227_settler_clears_marsh_before_annexation() {
     let pair = pair();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let seat = PlayerId::new(3);
     let site = PlotId::new(1315);
     let rice = r.resources.iter().find(|d| d.key == "rice").unwrap().kind;
@@ -278,12 +285,11 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.set_met(seat, observer);
     w.set_turn(194);
     let prior = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         seat,
         UnitId::NONE,
@@ -303,13 +309,14 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
             w.transfer_territory(prior, site);
         }
         w.set_turn(211);
-        let settler = crate::world::spawn_unit(&mut w, seat, i.settler, site, None);
+        let settler =
+            crate::world::spawn_unit(&mut w, seat, c6_core::UnitKind::Settler, site, None);
         assert_eq!(
             crate::lifecycle::can_found_city(r, w.state(), seat, settler),
             Ok(site)
         );
         let before = w.state().climate().removed_features;
-        let id = crate::lifecycle::apply_found_city(i, &mut w, seat, settler, site, String::new());
+        let id = crate::lifecycle::apply_found_city(&mut w, seat, settler, site, String::new());
         assert_eq!(
             w.state().climate().removed_features - before,
             i32::from(owned)
@@ -327,9 +334,9 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
 }
 
 pub(super) fn restore_fuel(pair: &Value, c: &mut crate::state::climate::Climate) {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     for row in pair["global_fuel"].as_array().unwrap() {
-        let resource = [ids.coal, ids.oil, ids.uranium]
+        let resource = [ResourceKind::Coal, ResourceKind::Oil, ResourceKind::Uranium]
             .into_iter()
             .find(|&k| row[1] == r.resource(k).key)
             .unwrap();

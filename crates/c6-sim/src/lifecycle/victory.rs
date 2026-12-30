@@ -40,7 +40,7 @@ pub fn evaluate_victory(s: &GameState) -> Option<Victory> {
     first(
         s,
         [
-            score(c6_rules::stock_rules().0, s),
+            score(c6_rules::stock_rules(), s),
             conquest(s),
             crate::progression::culture::evaluate_culture_victory(s),
             crate::progression::religion::evaluate_religious_victory(s),

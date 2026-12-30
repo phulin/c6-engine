@@ -2,7 +2,8 @@
 use super::*;
 use crate::GovernorPromotion;
 use crate::resources::YieldRequirement::{Civic, Tech};
-pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
+use c6_core::{CivicKind, ImprovementKind, TechKind};
+pub(in crate::catalog) fn install(r: &mut Ruleset) {
     use Feature::{Floodplains, GeothermalFissure, Rainforest, Reef, VolcanicSoil, Woods};
     use ImprovementNeighbor::{District, Improvement, SeaResource};
     let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
@@ -26,7 +27,7 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
         .unwrap()
         .kind;
     if let Some(d) = r.districts.iter_mut().find(|d| d.key == "observatory") {
-        d.science_improvements = Some((ids.farm, ids.plantation));
+        d.science_improvements = Some((ImprovementKind::Farm, ImprovementKind::Plantation));
     }
     for imp in &mut r.improvements {
         match imp.key.as_str() {
@@ -36,14 +37,19 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 imp.hills_civic = Some(civic("civil_engineering"));
                 let parts = Some(Tech(tech("replaceable_parts")));
                 imp.adjacency.push(row(
-                    Improvement(ids.farm),
+                    Improvement(ImprovementKind::Farm),
                     2,
                     food,
                     Some(Civic(civic("feudalism"))),
                     parts,
                 ));
-                imp.adjacency
-                    .push(row(Improvement(ids.farm), 1, food, parts, None));
+                imp.adjacency.push(row(
+                    Improvement(ImprovementKind::Farm),
+                    1,
+                    food,
+                    parts,
+                    None,
+                ));
             }
             "mine" => imp.valid_features.push(volcanic),
             "lumber_mill" => {
@@ -82,16 +88,21 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             "kampung" => {
                 imp.civilization = Some(crate::Civilization::Indonesia);
                 imp.adjacent_sea_resource = true;
-                imp.adjacency
-                    .push(row(Improvement(ids.fishing_boats), 1, food, None, None));
+                imp.adjacency.push(row(
+                    Improvement(ImprovementKind::FishingBoats),
+                    1,
+                    food,
+                    None,
+                    None,
+                ));
                 imp.production_civic = Some(civic("civil_engineering"));
                 imp.housing_tech = Some(tech("mass_production"));
-                imp.food_tourism_tech = Some(ids.flight);
+                imp.food_tourism_tech = Some(TechKind::Flight);
             }
             "ice_hockey_rink" => {
                 imp.civilization = Some(crate::Civilization::Canada);
                 imp.prereq_civic = Some(civic("colonialism"));
-                imp.culture_tourism_tech = Some(ids.flight);
+                imp.culture_tourism_tech = Some(TechKind::Flight);
                 imp.appeal = 2;
                 imp.amenities = 1;
                 imp.bonus_yields.push((
@@ -121,12 +132,12 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             }
             "rock_hewn_church" => {
                 imp.civilization = Some(crate::Civilization::Ethiopia);
-                imp.prereq_civic = Some(ids.c_drama_and_poetry);
+                imp.prereq_civic = Some(CivicKind::DramaAndPoetry);
                 imp.excludes_adjacent_copy = true;
                 imp.valid_features.push(volcanic);
                 imp.appeal = 1;
                 imp.disaster_resistant = true;
-                imp.faith_tourism_tech = Some(ids.flight);
+                imp.faith_tourism_tech = Some(TechKind::Flight);
                 for neighbor in [
                     ImprovementNeighbor::Hills,
                     ImprovementNeighbor::TerrainMask(terrain_mask(&[Terrain::Mountain])),
@@ -137,11 +148,11 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             "kurgan" => {
                 imp.civilization = Some(crate::Civilization::Scythia);
                 imp.clear_site_hills = Some(0);
-                imp.faith_tourism_tech = Some(ids.flight);
-                let stirrups = Some(Tech(ids.stirrups));
+                imp.faith_tourism_tech = Some(TechKind::Flight);
+                let stirrups = Some(Tech(TechKind::Stirrups));
                 for (amount, requires, obsolete) in [(1, None, stirrups), (2, stirrups, None)] {
                     imp.adjacency.push(row(
-                        Improvement(ids.pasture),
+                        Improvement(ImprovementKind::Pasture),
                         1,
                         Yields::whole(0, 0, 0, 0, 0, amount),
                         requires,
@@ -151,14 +162,14 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             }
             "sphinx" => {
                 imp.civilization = Some(crate::Civilization::Egypt);
-                imp.prereq_civic = Some(ids.c_craftsmanship);
+                imp.prereq_civic = Some(CivicKind::Craftsmanship);
                 imp.excludes_adjacent_copy = true;
                 imp.valid_features.push(feature(Floodplains));
                 imp.clear_site_hills = Some(imp.allowed_terrains);
                 imp.appeal = 2;
                 imp.bonus_yields
                     .push((Civic(civic("natural_history")), culture));
-                imp.culture_tourism_tech = Some(ids.flight);
+                imp.culture_tourism_tech = Some(TechKind::Flight);
                 imp.adjacency.push(row(
                     ImprovementNeighbor::OnFeature(Floodplains),
                     1,
@@ -206,13 +217,13 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 imp.excludes_adjacent_copy = true;
                 imp.appeal = 2;
                 imp.water_amenity = true;
-                imp.culture_tourism_tech = Some(ids.flight);
+                imp.culture_tourism_tech = Some(TechKind::Flight);
             }
             "seastead" => {
                 imp.excludes_adjacent_copy = true;
                 imp.unconditional_culture_tourism = true;
                 imp.adjacency.push(row(
-                    Improvement(ids.fishing_boats),
+                    Improvement(ImprovementKind::FishingBoats),
                     1,
                     production,
                     None,
@@ -233,9 +244,9 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
             _ => {}
         }
 
-        if imp.kind == ids.farm || imp.kind == ids.mine {
+        if imp.kind == ImprovementKind::Farm || imp.kind == ImprovementKind::Mine {
             for d in &r.districts {
-                let y = match (imp.kind == ids.farm, d.key.as_str()) {
+                let y = match (imp.kind == ImprovementKind::Farm, d.key.as_str()) {
                     (true, "observatory") => production,
                     (true, "seowon") => food,
                     (false, "seowon") => Yields::whole(0, 0, 0, 1, 0, 0),

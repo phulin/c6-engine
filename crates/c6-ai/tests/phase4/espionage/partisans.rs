@@ -4,7 +4,7 @@ use c6_rules::barbarians::RecruitTag;
 use c6_sim::state::espionage::{Escape, Spy, Station};
 
 fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulator, CityId) {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
         |w| {
@@ -44,7 +44,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
             w.edit_city(city, |c| c.building_plots.push((market, plot(15))));
             w.player_mut(B)
                 .unwrap()
-                .insert_tech(rules.unit(ids.spearman).prereq_tech.unwrap());
+                .insert_tech(rules.unit(c6_core::UnitKind::Spearman).prereq_tech.unwrap());
             w.edit_spies(A, |spies| {
                 spies.push(Some(Spy {
                     station: Some(Station {
@@ -249,7 +249,7 @@ fn escape_after_interrupted_recruitment_has_no_active_operation_to_update() {
             A,
             Command::Espionage(Order::Escape {
                 spy: 0,
-                route: stock_rules().1.city_center,
+                route: c6_core::DistrictKind::CityCenter,
             }),
         )
         .unwrap();

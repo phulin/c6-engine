@@ -2,6 +2,7 @@
 //! same command stream advances every seat through a full standard session.
 use super::*;
 use c6_ai::{HeuristicPolicy, MatchRunner, MatchSnapshot, Policy};
+use c6_core::{BuildingKind, DistrictKind, ResourceKind, UnitKind};
 use c6_core::{Rng, Yields};
 use c6_rules::PlantProject;
 use c6_sim::state::{
@@ -12,17 +13,17 @@ use c6_sim::state::{
 const ACCORDS: Kind = Kind::ClimateAccords;
 
 fn programs() -> [ProductionItem; 3] {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let capture = r.projects.iter().find(|d| d.recapture.is_some()).unwrap();
     let convert = r
         .projects
         .iter()
-        .find(|d| matches!(d.plant,Some(PlantProject::Convert{create,..}) if create==i.oil_plant))
+        .find(|d| matches!(d.plant,Some(PlantProject::Convert{create,..}) if create==BuildingKind::OilPowerPlant))
         .unwrap();
     let retire = r
         .projects
         .iter()
-        .find(|d| d.plant == Some(PlantProject::Decommission(i.oil_plant)))
+        .find(|d| d.plant == Some(PlantProject::Decommission(BuildingKind::OilPowerPlant)))
         .unwrap();
     [
         ProductionItem::Project(convert.kind),
@@ -32,7 +33,7 @@ fn programs() -> [ProductionItem; 3] {
 }
 
 fn session() -> Simulator {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut state = opening();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -66,11 +67,15 @@ fn session() -> Simulator {
             &mut w,
             city,
             ProductionItem::District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot,
             },
         );
-        for k in [i.workshop, i.factory, i.coal_plant] {
+        for k in [
+            BuildingKind::Workshop,
+            BuildingKind::Factory,
+            BuildingKind::CoalPowerPlant,
+        ] {
             economy::complete_item(&mut w, city, ProductionItem::Building(k));
         }
         // Stage high production in Rome to finish several 400-cost projects.
@@ -78,13 +83,13 @@ fn session() -> Simulator {
             w.add_fertility(center, Yields::whole(0, 55, 0, 0, 0, 0));
             // Guard the Industrial Zone throughout conversion, retirement and
             // recapture. This infantry also supplies the unit emissions under test.
-            spawn_at(&mut w, A, i.infantry, plot);
+            spawn_at(&mut w, A, UnitKind::Infantry, plot);
         }
         let mut p = w.player_mut(actor).unwrap();
-        p.set_current_tech(Some(i.rocketry));
+        p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(1_000_000);
-        p.insert_tech(r.building(i.oil_plant).prereq_tech.unwrap());
+        p.insert_tech(r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap());
         p.insert_civic(
             r.projects
                 .iter()
@@ -93,8 +98,8 @@ fn session() -> Simulator {
                 .prereq_civic
                 .unwrap(),
         );
-        p.strategic_stock_mut()[i.coal.index()] = 50;
-        p.strategic_stock_mut()[i.oil.index()] = 50;
+        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 50;
+        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 50;
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.
@@ -106,7 +111,7 @@ fn session() -> Simulator {
         let a = c.account_mut(B);
         a.current = 623;
         a.fuels.push(Fuel {
-            resource: i.coal,
+            resource: ResourceKind::Coal,
             total: Consumption {
                 raw_q8: 190 * 256,
                 weighted_q8: 190 * 256,
@@ -129,17 +134,16 @@ impl Policy for Industry {
         let city = v.player().capital;
         let c = v.own_city(city).unwrap();
         let [convert, retire, capture] = programs();
-        let i = v.stock_ids();
         let item = if v.actor() == B {
             // China keeps its plant online throughout the competition.
-            if c.has_building(i.coal_plant) {
+            if c.has_building(BuildingKind::CoalPowerPlant) {
                 convert
             } else {
                 capture
             }
-        } else if c.has_building(i.coal_plant) {
+        } else if c.has_building(BuildingKind::CoalPowerPlant) {
             convert
-        } else if c.has_building(i.oil_plant) {
+        } else if c.has_building(BuildingKind::OilPowerPlant) {
             retire
         } else {
             capture
@@ -169,7 +173,6 @@ fn resume(r: &MatchRunner) -> MatchRunner {
 #[test]
 fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut sim = session();
-    let i = sim.stock_ids();
     let city = capital(sim.state(), A);
     let [convert, retire, capture] = programs();
     vote_all(&mut sim);
@@ -178,7 +181,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     assert_eq!(view.climate_phase(), 0);
     assert!(view.power_forecast(Some((city, retire))).is_none());
     let switch = view.power_forecast(Some((city, convert))).unwrap();
-    assert_eq!(switch.fuel, [(i.oil, 1)]);
+    assert_eq!(switch.fuel, [(ResourceKind::Oil, 1)]);
     let mut game = MatchRunner::new(sim, policies());
     let mut scores = [0; 2];
     let mut retired = false;
@@ -231,14 +234,14 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
                 );
                 scores[id.index()] += gain;
             }
-            if c.has_building(i.oil_plant) && !converted {
+            if c.has_building(BuildingKind::OilPowerPlant) && !converted {
                 converted = true;
-                assert_eq!(view.player().power_fuel, [(i.oil, 1)]);
+                assert_eq!(view.player().power_fuel, [(ResourceKind::Oil, 1)]);
                 let forecast = view.power_forecast(Some((city, retire))).unwrap();
                 assert!(forecast.fuel.is_empty());
                 assert_eq!(forecast.project_accords_points, 100);
             }
-            if converted && !c.has_building(i.oil_plant) && !retired {
+            if converted && !c.has_building(BuildingKind::OilPowerPlant) && !retired {
                 retired = true;
                 assert!(view.player().power_fuel.is_empty());
                 scores[0] += 100;
@@ -288,11 +291,11 @@ fn dissenters_contribute_to_the_benchmark_but_cannot_retire_plants() {
     let accords = s.congress().competition(ACCORDS).unwrap();
     assert_eq!(accords.stage, Stage::Active);
     assert_eq!(accords.score(B), None);
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let coal = ProductionItem::Project(
         r.projects
             .iter()
-            .find(|d| d.plant == Some(PlantProject::Decommission(i.coal_plant)))
+            .find(|d| d.plant == Some(PlantProject::Decommission(BuildingKind::CoalPowerPlant)))
             .unwrap()
             .kind,
     );
@@ -317,7 +320,6 @@ fn dissenters_contribute_to_the_benchmark_but_cannot_retire_plants() {
 
 #[test]
 fn next_dispatch_establishes_the_governor_before_burning_fuel() {
-    let (_, i) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
@@ -325,11 +327,15 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
             w,
             city,
             ProductionItem::District {
-                kind: i.industrial_zone,
+                kind: DistrictKind::IndustrialZone,
                 plot: plot(3),
             },
         );
-        for k in [i.factory, i.research_lab, i.coal_plant] {
+        for k in [
+            BuildingKind::Factory,
+            BuildingKind::ResearchLab,
+            BuildingKind::CoalPowerPlant,
+        ] {
             w.add_city_building(city, k);
         }
         let promotion = c6_rules::GovernorPromotion::Industrialist;
@@ -339,12 +345,12 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
             sites[g as usize] = city;
             gov.sites.push((g, city, g.turns_to_establish() - 1));
         });
-        w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
         city
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = v.power_forecast(None).unwrap();
-    assert_eq!(forecast.fuel, [(i.coal, 1)]);
+    assert_eq!(forecast.fuel, [(ResourceKind::Coal, 1)]);
     assert_eq!(forecast.owner_co2, 3);
     assert_eq!(forecast.cities[0].temporary, 5);
     let mut s = sim.snapshot();
@@ -359,7 +365,7 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
 
 #[test]
 fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let solar = r
         .improvements
         .iter()
@@ -369,7 +375,7 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
         let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 16);
-            let builder = spawn(w, A, i.builder, 3);
+            let builder = spawn(w, A, UnitKind::Builder, 3);
             w.player_mut(A)
                 .unwrap()
                 .insert_tech(solar.prereq_tech.unwrap());

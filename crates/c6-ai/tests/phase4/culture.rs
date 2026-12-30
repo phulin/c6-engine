@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::GreatPersonClass;
 use c6_sim::progression::{
     culture::player_tourism_per_turn,
@@ -10,16 +11,16 @@ use c6_sim::{CultureOrder, UnitOrder};
 
 #[test]
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, venue)) = scenario(&[PlayerKind::Major; 2], |w| {
         c6_sim::progression::great_people::initialize(w);
         let city = found(w, A, 3);
         let venue = found(w, A, 9);
         found(w, B, 18);
-        w.add_city_building(city, ids.amphitheater);
-        w.add_city_building(venue, ids.amphitheater);
+        w.add_city_building(city, BuildingKind::Amphitheater);
+        w.add_city_building(venue, BuildingKind::Amphitheater);
         w.change_person_points(A, GreatPersonClass::Writer, 5900);
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         (city, venue)
     });
     let creator = sim.state().players().get(A).unwrap().units[0];
@@ -28,7 +29,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let from = Slot {
         city,
-        venue: c6_sim::state::works::Venue::Building(ids.palace),
+        venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
         index: 0,
     };
     assert_eq!(
@@ -37,7 +38,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     );
     let to = Slot {
         city: venue,
-        venue: c6_sim::state::works::Venue::Building(ids.amphitheater),
+        venue: c6_sim::state::works::Venue::Building(BuildingKind::Amphitheater),
         index: 1,
     };
     let tourism = player_tourism_per_turn(r, sim.state(), A);
@@ -71,7 +72,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .pillage_building(venue, ids.amphitheater);
+        .pillage_building(venue, BuildingKind::Amphitheater);
     assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 4);
 }
 
@@ -93,7 +94,7 @@ fn legacy_person_points_extend_with_zeroes_and_the_timeline_round_trips() {
 #[test]
 fn parks_require_a_single_owner_and_protect_the_diamond() {
     use c6_sim::progression::parks;
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let north = plot(7);
     let (mut sim, (home, nearby, naturalist, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 5);
@@ -118,8 +119,8 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         (
             home,
             nearby,
-            spawn(w, A, ids.naturalist, 7),
-            spawn(w, A, ids.builder, 7),
+            spawn(w, A, UnitKind::Naturalist, 7),
+            spawn(w, A, UnitKind::Builder, 7),
         )
     });
     let base = player_tourism_per_turn(r, sim.state(), A);
@@ -168,7 +169,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
             A,
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
-                improvement: ids.farm
+                improvement: c6_core::ImprovementKind::Farm
             })
         )
         .is_err()
@@ -178,7 +179,6 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
 #[test]
 fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
     use c6_sim::progression::parks;
-    let ids = stock_rules().1;
     let (mut sim, (first, [a, b])) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 4);
         let second = found(w, A, 13);
@@ -188,7 +188,7 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
                 w.claim_plot_for_city(city, p);
                 w.set_feature(p, c6_rules::Feature::Woods);
             }
-            spawn(w, A, ids.naturalist, x)
+            spawn(w, A, UnitKind::Naturalist, x)
         });
         (home, units)
     });
@@ -224,7 +224,7 @@ mod venues;
 #[test]
 fn mountie_spends_both_park_charges_and_stays_in_service() {
     use c6_sim::progression::parks;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let kind = r
         .units
         .iter()

@@ -1,5 +1,6 @@
 //! Missions resolve on the owner's activation using only the gameplay RNG.
 //! Spies are private assignments, never occupants of a city's military stack.
+use c6_core::UnitKind;
 mod escape;
 mod heist;
 pub use escape::routes as escape_routes;
@@ -21,7 +22,7 @@ use crate::state::espionage::{Assignment, Mission, Spy, Station};
 use crate::state::{GameState, Player, PlayerKind};
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
+use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, TargetKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,7 +275,6 @@ fn mission_duration(
 }
 
 pub(crate) fn apply(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     order: Order,
@@ -283,13 +283,17 @@ pub(crate) fn apply(
     let rules = world.rules();
     let turn = world.state().turn();
     match order {
-        Order::Escape { spy, route } => escape::resolve(ids, world, actor, spy, route, events),
+        Order::Escape { spy, route } => escape::resolve(world, actor, spy, route, events),
         Order::Promote { spy, promotion } => {
             let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
                 .unwrap()
                 .rank;
             crate::diplomacy::intelligence::gossip::promotion_earned(
-                world, actor, ids.spy, rank, promotion,
+                world,
+                actor,
+                UnitKind::Spy,
+                rank,
+                promotion,
             );
             world.edit_spies(actor, |agents| {
                 if let Some(s) = &mut agents[spy as usize] {
@@ -601,18 +605,13 @@ pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
     }
 }
 
-fn offer_promotion(world: &mut WorldMut<'_>, actor: PlayerId, ids: StockIds, spy: &mut Spy) {
+fn offer_promotion(world: &mut WorldMut<'_>, actor: PlayerId, spy: &mut Spy) {
     if spy.rank < 3 && spy.choices.count() == 0 {
-        spy.choices = progression::choices::spy(world, actor, ids.spy);
+        spy.choices = progression::choices::spy(world, actor, UnitKind::Spy);
     }
 }
 
-pub fn settle(
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
     return_spies(world, actor, events);
     let mut cursor = 0;
     while let Some((slot, instance)) = world
@@ -624,7 +623,7 @@ pub fn settle(
     {
         cursor = slot + 1;
         if let crate::state::UnitInstance::Spy(index) = instance {
-            check_operation(ids, world, actor, index, events);
+            check_operation(world, actor, index, events);
         }
     }
 }
@@ -725,7 +724,6 @@ pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index:
 
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
 pub(crate) fn check_operation(
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     index: u16,
@@ -813,7 +811,7 @@ pub(crate) fn check_operation(
         spy.station = Some(s);
     }
     let outcome = if valid || interrupted {
-        resolution::result(ids, world, actor, spy, s, mission)
+        resolution::result(world, actor, spy, s, mission)
     } else {
         Outcome::Aborted
     };
@@ -851,7 +849,7 @@ pub(crate) fn check_operation(
         }
         if mission.base_roll().is_some() {
             spy_report(world, actor, s, mission, escaping);
-            offer_promotion(world, actor, ids, &mut spy);
+            offer_promotion(world, actor, &mut spy);
         }
         if let Some(kind) = notice {
             notices::send_success(world, actor, spy, s, kind);

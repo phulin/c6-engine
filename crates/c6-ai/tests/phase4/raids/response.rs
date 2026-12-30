@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::state::{Expedition, ExpeditionProgress};
 
 fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
@@ -62,7 +63,6 @@ fn an_earlier_courier_slot_cannot_replace_the_city_already_selected_at_activatio
 
 #[test]
 fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_notice() {
-    let ids = stock_rules().1;
     let (mut sim, (scout, unit, enemy)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 2);
@@ -70,7 +70,7 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
         let (first, scout) = camp(w, 16, 17);
         w.edit_tribe(first, |t| t.report = Some(report(A, city, 2)));
         let (id, _) = camp(w, 13, 14);
-        let unit = spawn(w, C, ids.archer, 10);
+        let unit = spawn(w, C, UnitKind::Archer, 10);
         w.edit_unit(unit, |u| u.tribe = Some(id));
         w.edit_tribe(id, |t| {
             t.expedition = Some(Expedition {
@@ -80,7 +80,7 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
                 progress: ExpeditionProgress::Recruited,
             })
         });
-        (scout, unit, spawn(w, A, ids.archer, 8))
+        (scout, unit, spawn(w, A, UnitKind::Archer, 8))
     });
     let mut driver = NpcDriver::new();
     let cmd = replay(&sim, &mut driver);
@@ -95,7 +95,7 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
             1 => w.transfer_unit(enemy, B),
             _ => {
                 w.remove_unit(enemy);
-                spawn(&mut w, A, ids.archer, 8);
+                spawn(&mut w, A, UnitKind::Archer, 8);
                 if variant == 3 {
                     w.set_war(A, B, true);
                 }
@@ -115,7 +115,6 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
 
 #[test]
 fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tree() {
-    let ids = stock_rules().1;
     for variant in 0..5 {
         let (mut sim, city) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -147,7 +146,7 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let target = spawn(&mut w, A, ids.warrior, 11);
+        let target = spawn(&mut w, A, UnitKind::Warrior, 11);
         match variant {
             0 => w.set_war(A, C, true),
             1 => w.set_war(A, B, true),
@@ -289,7 +288,7 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
         let city = found(w, A, 2);
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
-        let unit = spawn(w, C, stock_rules().1.warrior, 4);
+        let unit = spawn(w, C, UnitKind::Warrior, 4);
         w.edit_unit(unit, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.boldness = 35;
@@ -331,7 +330,6 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
 
 #[test]
 fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
-    let ids = stock_rules().1;
     for (refresh, replace) in [(false, false), (true, false), (true, true)] {
         let (mut sim, archer) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -341,8 +339,8 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
                 found(w, C, 15);
                 w.set_active_player(C);
                 w.set_war(A, C, true);
-                spawn(w, C, ids.warrior, 15);
-                spawn(w, C, ids.archer, 9)
+                spawn(w, C, UnitKind::Warrior, 15);
+                spawn(w, C, UnitKind::Archer, 9)
             },
         );
         let mut ai = NpcDriver::new();
@@ -353,11 +351,11 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let target = spawn(&mut w, A, ids.warrior, 7);
+        let target = spawn(&mut w, A, UnitKind::Warrior, 7);
         w.edit_unit(target, |u| u.hp = 1);
         let unit = if replace {
             w.remove_unit(archer);
-            spawn(&mut w, C, ids.archer, 9)
+            spawn(&mut w, C, UnitKind::Archer, 9)
         } else {
             archer
         };

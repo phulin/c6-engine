@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{TechKind, UnitKind};
 use c6_sim::{CultureOrder, DiplomacyOrder, RaidOrder, ReligionOrder};
 
 #[test]
@@ -21,7 +22,7 @@ fn each_order_family_round_trips_through_both_command_formats() {
             plot: plot(1),
         }),
         Command::Progression(ProgressionOrder::ChooseTech {
-            tech: stock_rules().1.mining,
+            tech: TechKind::Mining,
         }),
         Command::Religion(ReligionOrder::SpreadReligion { unit }),
         Command::Culture(CultureOrder::NameBand {
@@ -47,23 +48,24 @@ fn each_order_family_round_trips_through_both_command_formats() {
 
 #[test]
 fn recorded_orders_replay_from_checkpoint_with_identical_events_and_state() {
-    let ids = stock_rules().1;
     let (mut live, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 12);
-        (city, spawn(w, A, ids.warrior, 4))
+        (city, spawn(w, A, UnitKind::Warrior, 4))
     });
     let bytes = bincode::serialize(live.state()).unwrap();
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
         .with_runtime_verification(true);
     let commands = vec![
-        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        Command::Progression(ProgressionOrder::ChooseTech {
+            tech: TechKind::Mining,
+        }),
         Command::Progression(ProgressionOrder::ChooseCivic {
-            civic: ids.c_code_of_laws,
+            civic: c6_core::CivicKind::CodeOfLaws,
         }),
         Command::City(CityOrder::SetProduction {
             city,
-            item: c6_sim::state::ProductionItem::Unit(ids.warrior),
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
         }),
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) }),
         Command::EndTurn,

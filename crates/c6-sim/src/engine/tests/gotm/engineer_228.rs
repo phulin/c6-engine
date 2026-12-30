@@ -4,13 +4,14 @@ use super::*;
 use crate::movement::search::MovementPolicy as Policy;
 use crate::{MovementOrder, movement};
 use c6_core::RouteTier;
+use c6_core::{ResourceKind, UnitKind};
 
 #[test]
 #[ignore = "requires GOTM 228 collections with the engineer formation"]
 fn gotm_228_engineer_path() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -26,7 +27,7 @@ fn gotm_228_engineer_path() {
     let nodes = d["engineer_path"].as_array().unwrap();
     let start = PlotId::new(num(&nodes[0][0]));
     let destination = PlotId::new(num(&nodes.last().unwrap()[0]));
-    let unit = spawn_unit(&mut w, actor, i.military_engineer, start, None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::MilitaryEngineer, start, None);
     let balance = MovementPoints::from_q8(num(&nodes[0][2]));
     w.edit_unit(unit, |u| {
         u.movement = balance;
@@ -92,7 +93,7 @@ fn gotm_228_engineer_path() {
 fn gotm_228_railroad_endpoints() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
@@ -115,14 +116,14 @@ fn gotm_228_railroad_endpoints() {
         w.edit_city(id, |c| c.name = name.as_str().unwrap().into());
     }
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(i.steam_power);
-    for k in [i.iron, i.coal] {
+    p.insert_tech(c6_core::TechKind::SteamPower);
+    for k in [ResourceKind::Iron, ResourceKind::Coal] {
         p.strategic_stock_mut()[k.index()] = 1;
     }
-    let engineer = spawn_unit(&mut w, actor, i.military_engineer, plot, None);
+    let engineer = spawn_unit(&mut w, actor, UnitKind::MilitaryEngineer, plot, None);
     let before = w.state().players().get(actor).unwrap().ages.era_score;
-    let build = crate::economy::routes::prepare(r, i, w.state(), actor, engineer).unwrap();
-    build.apply(i, &mut w, actor);
+    let build = crate::economy::routes::prepare(r, w.state(), actor, engineer).unwrap();
+    build.apply(&mut w, actor);
     let s = w.state();
     let result = s.first_railroad(actor).unwrap();
     assert_eq!(

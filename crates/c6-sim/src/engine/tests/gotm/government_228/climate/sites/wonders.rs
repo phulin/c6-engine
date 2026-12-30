@@ -2,6 +2,7 @@
 use super::*;
 use crate::progression::culture;
 use crate::state::ProductionOrder;
+use c6_core::{DistrictKind, TechKind};
 use c6_rules::Era;
 
 #[test]
@@ -12,7 +13,7 @@ fn gotm_228_philadelphia_wonders() {
     )
     .unwrap();
     let history = d["wonder_history"].as_array().unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -20,7 +21,6 @@ fn gotm_228_philadelphia_wonders() {
     let found = |w: &mut WorldMut<'_>, row: &Value| {
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            i,
             w,
             A,
             UnitId::NONE,
@@ -58,9 +58,9 @@ fn gotm_228_philadelphia_wonders() {
         w.transfer_territory(city, PlotId::new(q));
     }
     let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(i.irrigation);
-    p.insert_tech(i.bronze_working);
-    p.insert_tech(i.machinery);
+    p.insert_tech(TechKind::Irrigation);
+    p.insert_tech(TechKind::BronzeWorking);
+    p.insert_tech(TechKind::Machinery);
     p.insert_civic(r.building(arena).prereq_civic.unwrap());
     p.insert_civic(amphitheater.prereq_civic.unwrap());
     p.set_era(Era::Renaissance);
@@ -70,8 +70,8 @@ fn gotm_228_philadelphia_wonders() {
         w.set_feature(plot, Feature::None);
         economy::complete_item(w, city, ProductionItem::District { kind, plot });
     };
-    district(&mut w, i.commercial_hub, 2493);
-    district(&mut w, i.entertainment_complex, 2661);
+    district(&mut w, DistrictKind::CommercialHub, 2493);
+    district(&mut w, DistrictKind::EntertainmentComplex, 2661);
     assert!(economy::can_produce(r, w.state(), city, colosseum).is_err());
     w.add_city_building(city, arena);
     // Zero investment isolates the two distinct reservations and active-site gate.
@@ -97,7 +97,7 @@ fn gotm_228_philadelphia_wonders() {
     w.set_turn(num(&history[0]["start"]));
     select(&mut w, colosseum, 40000);
     w.set_turn(109);
-    district(&mut w, i.theater_square, 2577);
+    district(&mut w, DistrictKind::TheaterSquare, 2577);
     hosts.push(found(&mut w, &cities[8]));
     w.set_turn(num(&history[2]["start"]));
     select(&mut w, kilwa, 71000);
@@ -106,8 +106,9 @@ fn gotm_228_philadelphia_wonders() {
     };
     assert!(!active(w.state(), 2660) && active(w.state(), 2580));
     assert_eq!(w.state().players().get(A).unwrap().wonders_constructed, 0);
-    let adjacency =
-        |s: &GameState| economy::district_adjacency_yields(r, s, i.theater_square, theater).culture;
+    let adjacency = |s: &GameState| {
+        economy::district_adjacency_yields(r, s, DistrictKind::TheaterSquare, theater).culture
+    };
     let earlier = adjacency(w.state());
     assert_eq!(earlier, 300);
     let effects = |s: &GameState, id| {

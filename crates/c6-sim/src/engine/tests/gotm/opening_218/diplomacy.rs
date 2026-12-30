@@ -5,6 +5,7 @@ use crate::state::{
     diplomacy::{Deal, Terms, WarCause},
     intelligence::{Contact, Gossip, Occurrence},
 };
+use c6_core::UnitKind;
 
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with the diplomatic ledger"]
@@ -24,7 +25,6 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
             [1011, 3, 66, 0, 5]
         ])
     );
-    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -33,14 +33,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     w.player_mut(bol)
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Bologna));
-    crate::lifecycle::apply_found_city(
-        i,
-        &mut w,
-        bol,
-        UnitId::NONE,
-        PlotId::new(3408),
-        String::new(),
-    );
+    crate::lifecycle::apply_found_city(&mut w, bol, UnitId::NONE, PlotId::new(3408), String::new());
     for (x, y) in [(a, b), (a, c), (a, bol), (b, bol), (b, m), (b, n), (a, m)] {
         w.set_met(x, y);
     }
@@ -77,7 +70,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     });
     assert!(w.state().diplomacy().has_open_borders(b, a));
     let mut events = vec![];
-    war::declare_with_cause(i, &mut w, a, b, WarCause::Surprise, &mut events);
+    war::declare_with_cause(&mut w, a, b, WarCause::Surprise, &mut events);
     assert!(!w.state().diplomacy().has_open_borders(b, a));
     w.set_active_player(b);
     assert!(deals::after_tax(&mut w, &mut events));
@@ -85,7 +78,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     assert!(!w.state().diplomacy().has_met(c, bol));
     w.set_turn(97);
     w.set_active_player(a);
-    war::declare_with_cause(i, &mut w, a, c, WarCause::Surprise, &mut events);
+    war::declare_with_cause(&mut w, a, c, WarCause::Surprise, &mut events);
     assert_eq!(w.state().diplomacy().war_starts(bol), 2);
     assert!(
         w.state()
@@ -138,7 +131,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
 }
 
 fn add_minors(w: &mut crate::WorldMut<'_>, last: u32) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for _ in 8..=last {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -149,7 +142,7 @@ fn add_minors(w: &mut crate::WorldMut<'_>, last: u32) {
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            i.chiefdom,
+            c6_core::GovernmentKind::Chiefdom,
         ));
     }
 }
@@ -161,7 +154,6 @@ fn gotm_218_opening_preslav_peace_without_contact() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -171,7 +163,6 @@ fn gotm_218_opening_preslav_peace_without_contact() {
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Preslav));
     let city = crate::lifecycle::apply_found_city(
-        i,
         &mut w,
         preslav,
         UnitId::NONE,
@@ -423,7 +414,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -459,7 +450,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
             1725, 1726, 1727, 1728, 1808, 1809, 1810, 1811, 1812, 1896, 1897
         ])
     );
-    world::spawn_unit(&mut w, z, i.warrior, site, None);
+    world::spawn_unit(&mut w, z, UnitKind::Warrior, site, None);
     crate::diplomacy::influence::grant(&mut w, a, z, 3);
     w.set_turn(131);
     war::peace(&mut w, a, one, &mut Vec::new());
@@ -541,7 +532,6 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
             [0, 0, []]
         ])
     );
-    let (_, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let [six, seven] = [6, 7].map(PlayerId::new);
     let [old, new, remote] = [3594, 3671, 327].map(PlotId::new);
@@ -554,7 +544,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     w.retain_detection(&[(seven, remote)]);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut w = sim.world_mut();
-    let unit = world::spawn_unit(&mut w, six, i.warrior, old, None);
+    let unit = world::spawn_unit(&mut w, six, UnitKind::Warrior, old, None);
     w.set_emergency_access(six, seven, true);
     let check = |sim: &Simulator, viewer, plot: PlotId, sight, detection| {
         let p = sim.state.players().get(viewer).unwrap();
@@ -602,7 +592,6 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     )
     .unwrap();
     assert_eq!(pair["blocked_detection"][3], serde_json::json!([0, 0, []]));
-    let (_, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let [a, one, z] = [0, 1, 11].map(PlayerId::new);
     let mut context = crate::SimRuntime::setup();
@@ -619,7 +608,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     w.set_turn(114);
     w.revive(z);
     // As in the ordinary sight control, the warrior is hypothetical.
-    let unit = world::spawn_unit(&mut w, z, i.warrior, old, None);
+    let unit = world::spawn_unit(&mut w, z, UnitKind::Warrior, old, None);
     crate::diplomacy::influence::grant(&mut w, a, z, 3);
     let report = |g: &Simulator, plot: PlotId| {
         let p = g.state.players().get(a).unwrap();

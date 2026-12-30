@@ -1,5 +1,6 @@
 use super::*;
 use crate::npc::{development::Research, value};
+use c6_core::ResourceKind;
 
 pub(super) struct Task {
     pub(super) start: i32,
@@ -91,7 +92,7 @@ pub(in crate::npc) fn resource<'a>(
             if available == 0 {
                 price *= 2
             }
-            if k == v.stock_ids().aluminum || k == v.stock_ids().uranium {
+            if k == ResourceKind::Aluminum || k == ResourceKind::Uranium {
                 price += 50 * 256
             }
             (quantity * value::fixed(price, discount, start)).min(800 * 256)

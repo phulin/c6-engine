@@ -1,9 +1,10 @@
 //! Compare successive edits with a restored runtime.
 use super::*;
+use c6_core::{ImprovementKind, UnitKind};
 
 #[test]
 fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     for open_first in [false, true] {
         let (mut sim, at) = field();
         let blocker = shift(at, 1);
@@ -13,7 +14,7 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
         w.set_met(ROME, BOLOGNA);
         w.set_met(CHINA, BOLOGNA);
         w.set_feature(blocker, Feature::Woods);
-        let donor = spawn_unit(&mut w, BOLOGNA, i.scout, away, None);
+        let donor = spawn_unit(&mut w, BOLOGNA, UnitKind::Scout, away, None);
         let guard = camouflaged(&mut w, target);
         let mut cold = replay(&sim);
 
@@ -93,14 +94,13 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
 
 #[test]
 fn closing_a_ray_before_a_transient_arrival_preserves_the_stationary_rivals_view() {
-    let (_, i) = stock_rules();
     for close_first in [true, false] {
         let (mut sim, at) = field();
         let blocker = shift(at, 1);
         let target = shift(at, 2);
         let mut w = sim.world_mut();
-        let scout = spawn_unit(&mut w, ROME, i.scout, shift(at, -3), None);
-        let rival = spawn_unit(&mut w, CHINA, i.warrior, target, None);
+        let scout = spawn_unit(&mut w, ROME, UnitKind::Scout, shift(at, -3), None);
+        let rival = spawn_unit(&mut w, CHINA, UnitKind::Warrior, target, None);
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
             let mut w = game.world_mut();
@@ -134,7 +134,6 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
         diplomacy::{Deal, Terms},
         espionage::{Assignment, Mission, Spy, Station},
     };
-    let (_, i) = stock_rules();
     for share_first in [false, true] {
         let (mut sim, at) = field();
         let city = capital(sim.state(), CHINA);
@@ -146,7 +145,7 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
             &mut w,
             city,
             ProductionItem::District {
-                kind: i.campus,
+                kind: c6_core::DistrictKind::Campus,
                 plot: at,
             },
         );
@@ -217,13 +216,13 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
 
 #[test]
 fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
     let mut w = sim.world_mut();
     w.set_met(ROME, BOLOGNA);
     w.set_feature(shift(at, 1), Feature::Woods);
-    let scout = spawn_unit(&mut w, BOLOGNA, i.scout, at, None);
+    let scout = spawn_unit(&mut w, BOLOGNA, UnitKind::Scout, at, None);
     let guard = camouflaged(&mut w, target);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
@@ -254,7 +253,6 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
 
 #[test]
 fn construction_after_departure_refreshes_only_the_improvement_report() {
-    let (_, i) = stock_rules();
     let (mut sim, at) = field();
     let mut cold = replay(&sim);
 
@@ -262,21 +260,21 @@ fn construction_after_departure_refreshes_only_the_improvement_report() {
         let scout = spawn_unit(
             &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
             ROME,
-            i.scout,
+            UnitKind::Scout,
             at,
             None,
         );
         game.world_mut().move_unit(scout, shift(at, 4));
         let mut w = game.world_mut();
         w.set_feature(at, Feature::Woods);
-        w.set_improvement(at, i.farm);
+        w.set_improvement(at, ImprovementKind::Farm);
         w.set_improvement_pillaged(at, true);
         w.set_improvement(at, ImprovementKind::NONE);
         let p = game.state.players().get(ROME).unwrap();
         assert!(!p.visible.contains(at.index()));
         let m = p.remembered[at.index()];
         assert_eq!(m.feature, Feature::None);
-        assert_eq!(m.improvement, i.farm);
+        assert_eq!(m.improvement, ImprovementKind::Farm);
         assert!(!m.improvement_pillaged);
         let other = game.state.players().get(CHINA).unwrap();
         assert!(!other.discovered.contains(at.index()));

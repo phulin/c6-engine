@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{Leader, WorkKind};
 use c6_sim::WorldMut;
 use c6_sim::{MatchConfig, lifecycle};
@@ -24,7 +25,6 @@ fn edit(sim: &Simulator, f: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
 }
 
 fn setup(sim: &Simulator, actor: PlayerId) -> (Simulator, CityId) {
-    let ids = sim.stock_ids();
     let s = sim.state();
     let home = s.players().get(actor).unwrap().capital;
     let center = s.cities().get(home).unwrap().plot;
@@ -47,16 +47,16 @@ fn setup(sim: &Simulator, actor: PlayerId) -> (Simulator, CityId) {
         let mut unit = *s
             .units()
             .iter()
-            .find(|(_, u)| u.kind == ids.warrior)
+            .find(|(_, u)| u.kind == UnitKind::Warrior)
             .unwrap()
             .1;
         unit.owner = ROME;
-        unit.kind = ids.settler;
+        unit.kind = UnitKind::Settler;
         unit.plot = site;
         let settler = w.spawn_unit(unit);
-        id = lifecycle::apply_found_city(ids, w, ROME, settler, site, "Frontier".into());
+        id = lifecycle::apply_found_city(w, ROME, settler, site, "Frontier".into());
         unit.owner = actor;
-        unit.kind = ids.warrior;
+        unit.kind = UnitKind::Warrior;
         for plot in available.take(6) {
             unit.plot = plot;
             w.spawn_unit(unit);
@@ -182,7 +182,7 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
                 creator: c6_core::UnitId::NONE,
                 slot: c6_sim::state::works::Slot {
                     city: id,
-                    venue: c6_sim::state::works::Venue::Building(sim.stock_ids().palace),
+                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
                     index: 0,
                 },
                 movable_on: turn,
@@ -237,7 +237,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
         .copied()
         .find(|&p| p != center && !base.state().board().has_structure(p))
         .unwrap();
-    let kind = base.stock_ids().pyramids;
+    let kind = c6_core::WonderKind::Pyramids;
     let turn = base.state().turn();
     let sim = edit(&base, |w| {
         w.place_wonder_site(c6_sim::state::WonderSite {
@@ -255,7 +255,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
                 creator: c6_core::UnitId::NONE,
                 slot: c6_sim::state::works::Slot {
                     city: id,
-                    venue: c6_sim::state::works::Venue::Building(base.stock_ids().palace),
+                    venue: c6_sim::state::works::Venue::Building(BuildingKind::Palace),
                     index: 0,
                 },
                 movable_on: turn,

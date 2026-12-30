@@ -1,5 +1,6 @@
 //! One-time construction rewards and recurring, ownership-dependent effects.
-use crate::{Era, ModifierDef, Ruleset, StockIds};
+use crate::{Era, ModifierDef, Ruleset};
+use c6_core::{DistrictKind, ImprovementKind};
 use c6_core::{UnitKind, Yields as Y};
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +28,7 @@ pub enum WonderReward {
     MilitaryUnits(UnitKind, u8),
 }
 
-pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
+pub(crate) fn populate(r: &mut Ruleset) {
     use crate::{
         Channel::*, DistrictRole as D, Feature as F, GreatPersonClass as G, ModifierOp::*,
         Predicate::*, TargetKind::*, Terrain as T,
@@ -96,21 +97,21 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         let gp = |class, v| effect(City, GreatPersonFlat, here(), GreatPersonPoints(class, v));
         let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
         w.rewards = match w.key.as_str() {
-            "stonehenge" => vec![ProphetOrApostle(ids.apostle)],
+            "stonehenge" => vec![ProphetOrApostle(UnitKind::Apostle)],
             "angkor_wat" => vec![PopulationAllCities {
                 amount: 1,
-                inspiration: ids.c_early_empire,
+                inspiration: c6_core::CivicKind::EarlyEmpire,
             }],
-            "pyramids" => vec![Units(ids.builder, 1)],
+            "pyramids" => vec![Units(UnitKind::Builder, 1)],
             "broadway" => vec![Inspiration(Era::Atomic)],
-            "colossus" => vec![Units(ids.trader, 1)],
-            "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
+            "colossus" => vec![Units(UnitKind::Trader, 1)],
+            "mahabodhi_temple" => vec![Units(UnitKind::Apostle, 2), VictoryPoints(2)],
             "terracotta_army" => vec![PromoteArmy],
             // Building modifiers are evaluated by ModifierId, not XML insertion order.
             "statue_of_zeus" => vec![
-                MilitaryUnits(ids.archer, 3),
-                MilitaryUnits(ids.battering_ram, 1),
-                MilitaryUnits(ids.spearman, 3),
+                MilitaryUnits(UnitKind::Archer, 3),
+                MilitaryUnits(UnitKind::BatteringRam, 1),
+                MilitaryUnits(UnitKind::Spearman, 3),
             ],
             "torre_de_belem" => vec![CheapestBuildingOverseas],
             "huey_teocalli" => vec![AmenitiesFromLakes],
@@ -165,7 +166,15 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                     City,
                     Amenities,
                     Always,
-                    ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
+                    ImprovementAmenities(
+                        w.kind,
+                        4,
+                        [
+                            ImprovementKind::Camp,
+                            ImprovementKind::Pasture,
+                            ImprovementKind::Plantation,
+                        ],
+                    ),
                 ));
                 vec![]
             }
@@ -174,13 +183,13 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 // They apply even without a base points row (e.g. Thành).
                 let mut bonuses = vec![player(FaithPatronageDiscount, 25)];
                 for (district, class) in [
-                    (ids.encampment, G::General),
-                    (ids.harbor, G::Admiral),
-                    (ids.industrial_zone, G::Engineer),
-                    (ids.commercial_hub, G::Merchant),
-                    (ids.holy_site, G::Prophet),
-                    (ids.campus, G::Scientist),
-                    (ids.theater_square, G::Writer),
+                    (DistrictKind::Encampment, G::General),
+                    (DistrictKind::Harbor, G::Admiral),
+                    (DistrictKind::IndustrialZone, G::Engineer),
+                    (DistrictKind::CommercialHub, G::Merchant),
+                    (DistrictKind::HolySite, G::Prophet),
+                    (DistrictKind::Campus, G::Scientist),
+                    (DistrictKind::TheaterSquare, G::Writer),
                 ] {
                     bonuses.push(effect(
                         City,
@@ -259,7 +268,12 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                     AddYields(Y::whole(0, 0, 0, 0, 0, 4)),
                 ),
                 // XP2 sets the amount to six despite the modifier name.
-                effect(City, FreeResource, here(), ResourceGrant(ids.iron, 6)),
+                effect(
+                    City,
+                    FreeResource,
+                    here(),
+                    ResourceGrant(c6_core::ResourceKind::Iron, 6),
+                ),
             ],
             "colosseum" => {
                 w.amenities = 0;
@@ -289,8 +303,8 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 Player,
                 SpreadCharges,
                 Any(vec![
-                    UnitType(ids.missionary),
-                    UnitType(ids.apostle),
+                    UnitType(UnitKind::Missionary),
+                    UnitType(UnitKind::Apostle),
                     UnitType(unit("inquisitor")),
                 ]),
                 Add(1),
@@ -327,7 +341,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "ruhr_valley" => vec![
                 pct(here(), 20, 0, 0, 0),
                 plot(
-                    Any(vec![Improvement(ids.mine), Improvement(ids.quarry)]),
+                    Any(vec![
+                        Improvement(ImprovementKind::Mine),
+                        Improvement(ImprovementKind::Quarry),
+                    ]),
                     Y::whole(0, 1, 0, 0, 0, 0),
                 ),
             ],

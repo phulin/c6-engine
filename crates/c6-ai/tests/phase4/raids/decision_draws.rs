@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::UnitKind;
 use c6_sim::Decision;
 
 #[test]
@@ -9,8 +10,7 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
         w.set_active_player(C);
         let (tribe, scout) = camp(w, 11, 15);
         w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
-        let ids = stock_rules().1;
-        let guard = spawn(w, C, ids.warrior, 11);
+        let guard = spawn(w, C, UnitKind::Warrior, 11);
         w.edit_unit(guard, |u| {
             u.tribe = Some(tribe);
             u.movement = MovementPoints::ZERO
@@ -26,7 +26,7 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
             for p in outer {
                 w.set_terrain(p, Terrain::Mountain, false);
             }
-            let id = spawn(w, C, ids.warrior, x);
+            let id = spawn(w, C, UnitKind::Warrior, x);
             w.edit_unit(id, |u| {
                 u.tribe = Some(tribe);
                 u.movement = MovementPoints::ONE
@@ -84,7 +84,7 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
 fn bad_receipt_or_rejected_order_cannot_spend_a_draw() {
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        spawn(w, C, stock_rules().1.warrior, 10)
+        spawn(w, C, UnitKind::Warrior, 10)
     });
     let decision = |actor, order| {
         Decision::preview(sim.state(), actor, |d| {
@@ -126,7 +126,7 @@ fn bad_receipt_or_rejected_order_cannot_spend_a_draw() {
 fn major_policy_cannot_preview_or_commit_gameplay_draws() {
     let (mut sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(A);
-        spawn(w, A, stock_rules().1.warrior, 10)
+        spawn(w, A, UnitKind::Warrior, 10)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.preview_decision(|_| panic!("major cursor")).is_none());

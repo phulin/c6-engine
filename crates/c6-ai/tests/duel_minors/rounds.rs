@@ -1,6 +1,7 @@
 //! Checkpoints after the two real first contacts. Move the calendar to
 //! specific deadlines without playing intervening empire turns.
 use super::*;
+use c6_core::BuildingKind;
 use c6_rules::{Age, Alliance, CompetitionKind, Difficulty, Era};
 use c6_sim::WorldMut;
 use c6_sim::state::{
@@ -117,8 +118,8 @@ fn passed_claim() -> Simulator {
     w.edit_age(ROME, |ages| ages.era_score = golden - 5);
     w.change_person_points(ROME, Scientist, 4800);
     w.change_person_points(QIN, Scientist, 5900);
-    w.add_city_building(view(&sim, QIN).player().capital, sim.stock_ids().library);
-    settle_great_people(sim.stock_ids(), &mut w, QIN);
+    w.add_city_building(view(&sim, QIN).player().capital, BuildingKind::Library);
+    settle_great_people(&mut w, QIN);
     let mut sim = restore(&s);
     let person = s.great_people().offer(Scientist).unwrap().person;
     replay(&mut sim, Command::GreatPerson(Order::Pass(person)));
@@ -250,7 +251,7 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     classical(&mut w);
-    let chemistry = sim.stock_ids().chemistry;
+    let chemistry = c6_core::TechKind::Chemistry;
     assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(chemistry));
     w.add_deal(Deal {
         from: ROME,
@@ -321,7 +322,7 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     }
     let faith = view(&sim, ROME).player().faith_precise();
     assert!(faith > 2500 * CENT + TICK);
-    let belief = sim.stock_ids().belief_fertility_rites;
+    let belief = c6_core::BeliefId::FertilityRites;
     replay(
         &mut sim,
         Command::Religion(ReligionOrder::FoundPantheon { belief }),
@@ -354,7 +355,7 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
     w.set_turn(300);
     w.schedule_era_transition(301);
     w.set_met(ROME, QIN);
-    w.add_city_building(view(&sim, ROME).player().capital, sim.stock_ids().library);
+    w.add_city_building(view(&sim, ROME).player().capital, BuildingKind::Library);
     let kind = CompetitionKind::WorldsFair;
     w.edit_congress(|c| {
         c.next_session = 301;

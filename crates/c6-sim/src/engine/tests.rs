@@ -5,6 +5,7 @@ use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use crate::world::{MapProfile, MatchConfig};
 use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
+use c6_core::{GovernmentKind, UnitKind};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
 use std::sync::Arc;
@@ -27,7 +28,6 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     })
     .with_runtime_verification(true);
 
-    let ids = sim.stock_ids();
     let p0 = PlayerId::new(0);
     assert_eq!(sim.state().active_player(), p0);
 
@@ -40,7 +40,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         .units
         .iter()
         .copied()
-        .find(|&uid| sim.state().units().get(uid).unwrap().kind == ids.settler)
+        .find(|&uid| sim.state().units().get(uid).unwrap().kind == UnitKind::Settler)
         .unwrap();
 
     let report = sim
@@ -68,18 +68,20 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     let city = sim.state().players().get(p0).unwrap().cities[0];
     sim.execute(
         p0,
-        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        Command::Progression(ProgressionOrder::ChooseTech {
+            tech: c6_core::TechKind::Mining,
+        }),
     )
     .unwrap();
     assert_eq!(
         sim.state().players().get(p0).unwrap().current_civic,
-        Some(ids.c_code_of_laws)
+        Some(c6_core::CivicKind::CodeOfLaws)
     );
     sim.execute(
         p0,
         Command::City(CityOrder::SetProduction {
             city,
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
         }),
     )
     .unwrap();
@@ -97,7 +99,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
 
 #[test]
 fn combat_forecast_matches_execution_strengths_and_river_penalty() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     let mut state = GameState::new(
         7,
         7,
@@ -117,7 +119,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         let p1 = w.add_player(crate::state::Player::new(
             PlayerId::NONE,
@@ -128,7 +130,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            GovernmentKind::Chiefdom,
         ));
         w.set_war(p0, p1, true);
         let p_atk = w.state().board().geometry().plot_at(4, 4).unwrap();
@@ -144,7 +146,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             id: UnitId::NONE,
             tribe: None,
             owner,
-            kind: ids.warrior,
+            kind: UnitKind::Warrior,
             plot,
             hp: 100,
             movement: mp,
@@ -172,8 +174,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         let u1 = w.spawn_unit(mk(p1, p_def));
         (p0, p1, u0, u1, p_atk, p_def)
     };
-    let mut sim =
-        Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+    let mut sim = Simulator::from_parts(Arc::clone(rules), state).with_runtime_verification(true);
     {
         let mut d = crate::SimRuntime::setup();
         let mut w = sim.state.world_mut(&mut d);

@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_rules::MilitaryFormation;
 use c6_sim::state::espionage::Station;
 use c6_view::ProductionType;
@@ -19,7 +20,7 @@ fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
 
 #[test]
 fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (city, dark)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 1);
         post(w, A, home);
@@ -28,7 +29,7 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         w.remember_plot(A, plot(10), memory);
         let city = found(w, B, 10);
         let dark = found(w, B, 20);
-        for (kind, x) in [(ids.commercial_hub, 9), (ids.harbor, 11)] {
+        for (kind, x) in [(DistrictKind::CommercialHub, 9), (DistrictKind::Harbor, 11)] {
             economy::complete_item(
                 w,
                 city,
@@ -40,11 +41,11 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         }
         let harbor = w.state().board().district(plot(11)).unwrap();
         w.edit_district(harbor, |d| d.completed = false);
-        w.player_mut(A).unwrap().insert_tech(ids.printing);
+        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
         (city, dark)
     });
-    for v in [view(&sim, A), PlayerView::new(sim.world(), ids, A).unwrap()] {
+    for v in [view(&sim, A), PlayerView::new(sim.world(), A).unwrap()] {
         assert_eq!(v.remembered_plot(plot(10)).unwrap().district_city, None);
         assert!(!v.is_visible(plot(10)));
         assert_eq!(v.city_name(city), None);
@@ -52,7 +53,10 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         assert!(v.spy_destination(u16::MAX, city).is_none());
         let row = v.spy_destination(0, city).unwrap();
         assert_eq!((row.owner, row.capital, row.name), (B, true, "City 10"));
-        assert_eq!(row.districts, vec![ids.city_center, ids.commercial_hub]);
+        assert_eq!(
+            row.districts,
+            vec![DistrictKind::CityCenter, DistrictKind::CommercialHub]
+        );
         assert_eq!((row.time.travel, row.time.establish), (3, 3));
         assert!(v.city_intelligence(city).is_none());
     }
@@ -73,7 +77,6 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
 
 #[test]
 fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
-    let ids = stock_rules().1;
     let mut sim = restore(&setup());
     dispatch(&mut sim, A, B);
     until(&mut sim, 8, A);
@@ -128,7 +131,7 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
         A,
         Command::Espionage(Order::Escape {
             spy: 0,
-            route: ids.city_center,
+            route: DistrictKind::CityCenter,
         }),
     )
     .unwrap();
@@ -139,7 +142,7 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
 
 #[test]
 fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, (post, near, far, own)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         let other = found(w, A, 10);
@@ -157,8 +160,8 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
             );
             w.state().board().district(plot(x)).unwrap()
         };
-        let post = build(city, ids.campus, 7);
-        let near = build(other, ids.campus, 8);
+        let post = build(city, DistrictKind::Campus, 7);
+        let near = build(other, DistrictKind::Campus, 8);
         let far = w.state().board().district(plot(10)).unwrap();
         let own = w.state().board().district(plot(5)).unwrap();
         (post, near, far, own)
@@ -193,7 +196,7 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
 
 #[test]
 fn foreign_banner_uses_single_price_for_corps_meter_and_excludes_overflow() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -201,15 +204,19 @@ fn foreign_banner_uses_single_price_for_corps_meter_and_excludes_overflow() {
     let center = w.state().cities().get(city).unwrap().plot;
     let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, center);
     w.remember_plot(A, center, memory);
-    w.player_mut(A).unwrap().insert_tech(ids.printing);
+    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
     w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
     post(&mut w, A, city);
     let item = ProductionItem::Formation {
-        kind: ids.warrior,
+        kind: UnitKind::Warrior,
         rank: MilitaryFormation::Corps,
     };
-    let price =
-        economy::production_cost_hundredths(r, w.state(), B, ProductionItem::Unit(ids.warrior));
+    let price = economy::production_cost_hundredths(
+        r,
+        w.state(),
+        B,
+        ProductionItem::Unit(UnitKind::Warrior),
+    );
     w.edit_city(city, |c| {
         c.population = 5;
         c.weariness_amenities = 2;
@@ -235,7 +242,7 @@ fn foreign_banner_uses_single_price_for_corps_meter_and_excludes_overflow() {
     let production = data.production.unwrap();
     assert_eq!(
         production.kind,
-        ProductionType::Unit(ids.warrior, MilitaryFormation::Corps)
+        ProductionType::Unit(UnitKind::Warrior, MilitaryFormation::Corps)
     );
     assert_eq!(production.progress_basis_points, 5000);
     assert_eq!(

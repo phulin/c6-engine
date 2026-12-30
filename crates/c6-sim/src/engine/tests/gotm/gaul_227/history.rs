@@ -4,6 +4,7 @@ use super::*;
 use crate::progression;
 use crate::state::income::TICK;
 use c6_core::CityId;
+use c6_core::{BuildingKind, CivicKind, DistrictKind, ImprovementKind, PolicyKind, TechKind};
 use c6_rules::GovernorPromotion::Connoisseur;
 
 mod science;
@@ -30,7 +31,7 @@ fn assign(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
 }
 
 pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut trial = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = trial.world_mut(&mut context);
@@ -50,19 +51,22 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         .unwrap()
         .kind;
     let iron = PlotId::new(3504);
-    assert_eq!(w.state().board().resource(iron), Some(i.iron));
+    assert_eq!(
+        w.state().board().resource(iron),
+        Some(c6_core::ResourceKind::Iron)
+    );
     assert_eq!(pair["end"]["plots"][3504]["im"], "IMPROVEMENT_MINE");
     w.set_world_era(Era::Classical);
     for (city, site, base) in [(capital, 3344, 3), (second, 3590, 2), (third, 2670, 4)] {
         let plot = PlotId::new(site);
         w.transfer_territory(city, plot);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), i.campus, plot).science,
+            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, plot).science,
             100 * base
         );
     }
     let campus = ProductionItem::District {
-        kind: i.campus,
+        kind: DistrictKind::Campus,
         plot: PlotId::new(3344),
     };
     order(&mut w, capital, campus);
@@ -80,13 +84,13 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         plot: PlotId::new(3255),
     };
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
-    let kind = leader.district(i.industrial_zone);
+    let kind = leader.district(DistrictKind::IndustrialZone);
     let industrial = |site| ProductionItem::District {
         kind,
         plot: PlotId::new(site),
     };
     let plaza = ProductionItem::District {
-        kind: i.government_plaza,
+        kind: DistrictKind::Government,
         plot: PlotId::new(3508),
     };
     let chamber = ProductionItem::Building(
@@ -278,10 +282,18 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     c.production_overflow = 0;
                     c.overflow_fraction = 0;
                 });
-                order(&mut w, second, ProductionItem::Building(i.library));
+                order(
+                    &mut w,
+                    second,
+                    ProductionItem::Building(BuildingKind::Library),
+                );
             }
             if t == 73 {
-                order(&mut w, second, ProductionItem::Building(i.water_mill));
+                order(
+                    &mut w,
+                    second,
+                    ProductionItem::Building(BuildingKind::WaterMill),
+                );
             }
             let rate = economy::opening_yields(
                 &mut crate::modifiers::YieldBatch::new(r, w.state()),
@@ -293,7 +305,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             let built = economy::credit_production(&mut w, second, credit);
             assert_eq!(
                 built,
-                (t == 72).then_some(ProductionItem::Building(i.library))
+                (t == 72).then_some(ProductionItem::Building(BuildingKind::Library))
             );
         }
         if t == 76 {
@@ -365,7 +377,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 crate::engine::turn::income::report_progress(&mut w, &mut events);
                 assert!(events.contains(&crate::GameEvent::ResearchBoosted {
                     player: A,
-                    reward: c6_rules::boosts::Reward::Eureka(i.construction),
+                    reward: c6_rules::boosts::Reward::Eureka(TechKind::Construction),
                     progress_before: 68
                 }));
                 assert_eq!(
@@ -373,17 +385,17 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .players()
                         .get(A)
                         .unwrap()
-                        .tech_progress_precise(i.construction.index()),
+                        .tech_progress_precise(TechKind::Construction.index()),
                     (4186 + total.science + 79 * 256) * TICK
                 );
             }
             assert_eq!(
                 step.completed,
                 match t {
-                    76 => Some(ProductionItem::Building(i.water_mill)),
+                    76 => Some(ProductionItem::Building(BuildingKind::WaterMill)),
                     86 => Some(gardens),
                     89 => Some(industrial(3592)),
-                    92 => Some(ProductionItem::Building(i.granary)),
+                    92 => Some(ProductionItem::Building(BuildingKind::Granary)),
                     _ => None,
                 },
                 "T{t}"
@@ -402,27 +414,27 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         economy::allocate_luxuries(&mut w, A);
         match t {
             49 => {
-                w.player_mut(A).unwrap().insert_tech(i.wheel);
+                w.player_mut(A).unwrap().insert_tech(TechKind::Wheel);
             }
             50 => {
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(i.c_political_philosophy);
-                p.set_government(i.classical_republic);
+                p.insert_civic(CivicKind::PoliticalPhilosophy);
+                p.set_government(c6_core::GovernmentKind::ClassicalRepublic);
                 p.active_policies_mut().clear();
                 p.active_policies_mut()
-                    .extend([i.urban_planning, i.god_king]);
+                    .extend([PolicyKind::UrbanPlanning, PolicyKind::GodKing]);
             }
             51 => {
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(i.c_mysticism);
-                p.active_policies_mut().retain(|&k| k != i.god_king);
+                p.insert_civic(CivicKind::Mysticism);
+                p.active_policies_mut()
+                    .retain(|&k| k != PolicyKind::GodKing);
             }
             52 => staff(&mut w, second, &[3337, 3506, 3507]),
             54 => {
                 let fourth = &records[3];
                 assert_eq!(fourth["founded"], t);
                 cities.push(crate::lifecycle::apply_found_city(
-                    i,
                     &mut w,
                     A,
                     UnitId::NONE,
@@ -434,7 +446,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3596, 3594]);
                 staff(&mut w, second, &[3421, 3506, 3507]);
             }
-            56 => w.add_city_building(third, i.granary),
+            56 => w.add_city_building(third, BuildingKind::Granary),
             58 => {
                 staff(&mut w, third, &[3008, 2840, 2839]);
                 w.player_mut(A).unwrap().insert_civic(drama);
@@ -448,7 +460,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 p.set_current_civic(Some(history));
             }
             59 => {
-                districts::complete(&mut w, second, &records[1], i.campus, 3590);
+                districts::complete(&mut w, second, &records[1], DistrictKind::Campus, 3590);
                 let p = w.state().players().get(A).unwrap();
                 assert!(p.civic_boosts.contains(history.index()));
                 assert_eq!(
@@ -459,13 +471,17 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, second, &[3337, 3506, 3507]);
             }
             61 => {
-                w.player_mut(A).unwrap().insert_tech(i.sailing);
+                w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
             }
             63 => {
                 // The Iron site gives one Science too many on the next report.
                 // Supply a different Plains hill Mine and three Pastures.
                 for site in [3170, 3507, 3591, 3086] {
-                    let kind = if site == 3086 { i.mine } else { i.pasture };
+                    let kind = if site == 3086 {
+                        ImprovementKind::Mine
+                    } else {
+                        ImprovementKind::Pasture
+                    };
                     assert_eq!(
                         pair["end"]["plots"][site]["im"],
                         if site == 3086 {
@@ -477,7 +493,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     w.transfer_territory(second, PlotId::new(site as u32));
                     w.set_improvement(PlotId::new(site as u32), kind);
                 }
-                w.set_improvement(iron, i.mine);
+                w.set_improvement(iron, ImprovementKind::Mine);
                 staff(&mut w, second, &[3504, 3506, 3507]);
                 let trial = economy::city_output_whole(r, w.state(), second);
                 assert_eq!(
@@ -501,16 +517,16 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     .unwrap()
                     .active_policies_mut()
                     .push(policy.kind);
-                progression::grant_technology(&mut w, A, i.horseback_riding);
+                progression::grant_technology(&mut w, A, TechKind::HorsebackRiding);
                 staff(&mut w, second, &[3504, 3591, 3507]);
             }
             66 => {
-                districts::complete(&mut w, third, &records[2], i.campus, 2670);
-                w.add_city_building(cities[3], i.monument);
+                districts::complete(&mut w, third, &records[2], DistrictKind::Campus, 2670);
+                w.add_city_building(cities[3], BuildingKind::Monument);
                 staff(&mut w, second, &[3504, 3170, 3507, 3591]);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(i.iron_working);
-                p.insert_civic(i.c_military_tradition);
+                p.insert_tech(TechKind::IronWorking);
+                p.insert_civic(CivicKind::MilitaryTradition);
             }
             68 => {
                 staff(&mut w, third, &[3008, 2840, 2839, 2925]);
@@ -523,14 +539,19 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_MINE");
                 let plot = PlotId::new(site as u32);
                 w.transfer_territory(capital, plot);
-                let builder = crate::world::spawn_unit(&mut w, A, i.builder, plot, None);
-                economy::apply_build_improvement(i, &mut w, builder, plot, i.mine);
-                let base =
-                    economy::district_adjacency_yields(r, w.state(), i.campus, PlotId::new(3344));
+                let builder =
+                    crate::world::spawn_unit(&mut w, A, c6_core::UnitKind::Builder, plot, None);
+                economy::apply_build_improvement(&mut w, builder, plot, ImprovementKind::Mine);
+                let base = economy::district_adjacency_yields(
+                    r,
+                    w.state(),
+                    DistrictKind::Campus,
+                    PlotId::new(3344),
+                );
                 if t == 69 {
                     assert_eq!(base.science, 300);
                     let mut p = w.player_mut(A).unwrap();
-                    p.insert_civic(i.c_games_and_recreation);
+                    p.insert_civic(CivicKind::GamesAndRecreation);
                     staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3260, 3594]);
                 } else {
                     assert_eq!(base.science, 400);
@@ -545,21 +566,21 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             73 => staff(&mut w, second, &[3504, 3086, 3507, 3591, 3506]),
             74 => {
                 first_oppidum(pair, w.state(), &cities);
-                w.add_city_building(capital, i.library);
+                w.add_city_building(capital, BuildingKind::Library);
                 staff(&mut w, capital, &[3342, 3426, 3175, 3512, 3260, 3261, 3594]);
                 staff(&mut w, cities[3], &[3179, 3014, 3097]);
             }
             75 => {
                 assign(&mut w, second, &[3504, 3421, 3507, 3422, 3506]);
-                w.add_city_building(third, i.library);
-                w.set_improvement(PlotId::new(3425), i.mine);
+                w.add_city_building(third, BuildingKind::Library);
+                w.set_improvement(PlotId::new(3425), ImprovementKind::Mine);
                 staff(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
             }
             76 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][1], serde_json::json!([76, 1.0]));
                 assert_eq!(pair["governors"][1]["name"], "BUILDER");
                 assert_eq!(pair["governors"][1]["plot"], records[2]["plot"]);
-                progression::grant_civic(&mut w, A, i.c_defensive_tactics);
+                progression::grant_civic(&mut w, A, CivicKind::DefensiveTactics);
                 assert!(
                     w.state()
                         .players()
@@ -595,12 +616,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     Some(crate::state::intelligence::Occurrence::Incident(item))
                     if item.turn == w.state().turn() && item.subject == A &&
                     item.kind == crate::state::intelligence::Gossip::Wonder(second, kind)));
-                w.set_improvement(PlotId::new(2923), i.mine);
+                w.set_improvement(PlotId::new(2923), ImprovementKind::Mine);
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }
             77 => {
-                w.add_city_building(capital, i.granary);
-                w.add_city_building(cities[3], i.granary);
+                w.add_city_building(capital, BuildingKind::Granary);
+                w.add_city_building(cities[3], BuildingKind::Granary);
 
                 w.transfer_territory(capital, PlotId::new(3424));
                 w.edit_city(capital, |c| {
@@ -612,12 +633,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
 
             80 => {
-                w.add_city_building(third, i.monument);
+                w.add_city_building(third, BuildingKind::Monument);
                 staff(&mut w, cities[3], &[3179, 3014, 3097, 3012]);
             }
             85 => {
                 w.set_feature(PlotId::new(3594), c6_rules::Feature::None);
-                w.set_improvement(PlotId::new(3594), i.mine);
+                w.set_improvement(PlotId::new(3594), ImprovementKind::Mine);
             }
             86 => {
                 staff(&mut w, third, &[3008, 2840, 2839, 2923, 2757]);
@@ -627,7 +648,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             87 => {
                 let mut p = w.player_mut(A).unwrap();
                 p.insert_civic(r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind);
-                p.active_policies_mut().retain(|&k| k != i.urban_planning);
+                p.active_policies_mut()
+                    .retain(|&k| k != PolicyKind::UrbanPlanning);
                 staff(
                     &mut w,
                     capital,
@@ -656,8 +678,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
             }
             89 => {
-                progression::grant_technology(&mut w, A, i.stirrups);
-                order(&mut w, second, ProductionItem::Building(i.granary));
+                progression::grant_technology(&mut w, A, TechKind::Stirrups);
+                order(
+                    &mut w,
+                    second,
+                    ProductionItem::Building(BuildingKind::Granary),
+                );
                 assign(&mut w, second, &[3504, 3337, 3506, 3507, 3252, 3421]);
                 staff(&mut w, cities[3], &[3179, 3014, 3097, 3012, 3011]);
                 assign(
@@ -665,7 +691,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     capital,
                     &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3176],
                 );
-                economy::complete_item(&mut w, third, ProductionItem::Building(i.ancient_walls));
+                economy::complete_item(
+                    &mut w,
+                    third,
+                    ProductionItem::Building(BuildingKind::AncientWalls),
+                );
                 assign(&mut w, third, &[3008, 2840, 2839, 2923, 2757]);
                 assert!(
                     !w.state()
@@ -673,7 +703,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .get(A)
                         .unwrap()
                         .tech_boosts
-                        .contains(i.mathematics.index())
+                        .contains(TechKind::Mathematics.index())
                 );
             }
             90 => {
@@ -687,13 +717,13 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .get(A)
                         .unwrap()
                         .tech_boosts
-                        .contains(i.mathematics.index())
+                        .contains(TechKind::Mathematics.index())
                 );
-                progression::grant_technology(&mut w, A, i.mathematics);
+                progression::grant_technology(&mut w, A, TechKind::Mathematics);
                 w.player_mut(A)
                     .unwrap()
                     .active_policies_mut()
-                    .push(i.urban_planning);
+                    .push(PolicyKind::UrbanPlanning);
                 let science = minor(&mut w, CityState::Fez);
                 w.add_envoys(A, science, 1);
                 order(&mut w, capital, chamber);
@@ -708,18 +738,20 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
 
                 w.assign_governor(A, c6_rules::GovernorKind::Moksha, second);
-                progression::grant_technology(&mut w, A, i.engineering);
-                w.player_mut(A).unwrap().insert_civic(i.c_military_training);
+                progression::grant_technology(&mut w, A, TechKind::Engineering);
+                w.player_mut(A)
+                    .unwrap()
+                    .insert_civic(CivicKind::MilitaryTraining);
                 let science = minor(&mut w, CityState::Bologna);
                 w.add_envoys(A, science, 1);
                 assert_eq!(pair["end"]["plots"][3176]["im"], "IMPROVEMENT_MINE");
-                w.set_improvement(PlotId::new(3176), i.mine);
+                w.set_improvement(PlotId::new(3176), ImprovementKind::Mine);
             }
             92 => {
-                progression::grant_technology(&mut w, A, i.machinery);
+                progression::grant_technology(&mut w, A, TechKind::Machinery);
                 assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
                 assert_eq!(pair["end"]["plots"][3007]["im"], "IMPROVEMENT_MINE");
-                w.set_improvement(PlotId::new(3007), i.mine);
+                w.set_improvement(PlotId::new(3007), ImprovementKind::Mine);
                 assign(&mut w, third, &[3008, 2840, 3007, 2923, 2757]);
             }
             94 => {
@@ -733,7 +765,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 w.player_mut(A)
                     .unwrap()
                     .active_policies_mut()
-                    .retain(|&k| k != i.urban_planning);
+                    .retain(|&k| k != PolicyKind::UrbanPlanning);
                 assign(
                     &mut w,
                     capital,
@@ -754,7 +786,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 w.appoint_governor(A, c6_rules::GovernorKind::Magnus);
                 assert_eq!(records[4]["founded"], t);
                 cities.push(crate::lifecycle::apply_found_city(
-                    i,
                     &mut w,
                     A,
                     UnitId::NONE,
@@ -788,13 +819,13 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
 // the existing moment history and compare increments, since actions
 // outside these cities account for some of the earlier era score.
 fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut trial = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = trial.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
 
-    let kind = leader.district(i.industrial_zone);
+    let kind = leader.district(DistrictKind::IndustrialZone);
     let before = &pair["turns"][79];
     let after = &pair["turns"][80];
     assert_eq!(before["turn"], 80);
@@ -808,16 +839,20 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
     let mut p = w.player_mut(A).unwrap();
     // No new tech is recorded with this completion. Supply prior
     // Apprenticeship, and other advances consistent with the counts.
-    for tech in [i.apprenticeship, i.masonry, i.construction] {
+    for tech in [
+        TechKind::Apprenticeship,
+        TechKind::Masonry,
+        TechKind::Construction,
+    ] {
         p.insert_tech(tech);
     }
-    p.insert_civic(i.c_defensive_tactics);
+    p.insert_civic(CivicKind::DefensiveTactics);
     for (city, building) in [
-        (cities[0], i.library),
-        (cities[0], i.granary),
-        (cities[1], i.water_mill),
-        (cities[2], i.library),
-        (cities[3], i.granary),
+        (cities[0], BuildingKind::Library),
+        (cities[0], BuildingKind::Granary),
+        (cities[1], BuildingKind::WaterMill),
+        (cities[2], BuildingKind::Library),
+        (cities[3], BuildingKind::Granary),
     ] {
         w.add_city_building(city, building);
     }
@@ -851,7 +886,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
                 .history()
                 .contains(&(A, crate::state::MomentKey::UniqueDistrict(kind)))
         );
-        branch.add_city_building(cities[2], i.monument);
+        branch.add_city_building(cities[2], BuildingKind::Monument);
         branch.edit_city(cities[3], |c| c.population += 1);
         let end = score(branch.state());
         assert_eq!(after["buildings"], end.buildings);
@@ -866,7 +901,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
 // other orders and city yields fixed. This does not date any move.
 fn chamber_posting(pair: &Value, state: &GameState, source: CityId, destination: CityId) {
     use c6_rules::GovernorKind::Liang;
-    let r = stock_rules().0;
+    let r = stock_rules();
     let observed = report(pair, &pair["cities"][3]);
     let sample = |s: &GameState| {
         let mut batch = crate::modifiers::YieldBatch::new(r, s);

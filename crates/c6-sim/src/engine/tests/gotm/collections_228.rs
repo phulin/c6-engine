@@ -5,6 +5,7 @@ use crate::state::{
     archaeology::{Artifact, Record, Source},
     works::{Authorship, Slot, Venue, Work},
 };
+use c6_core::{DistrictKind, TechKind};
 use c6_rules::{Era, WorkKind, great_people::individuals, works::WorkId};
 
 fn work(row: &Value, slot: Slot) -> Work {
@@ -48,15 +49,15 @@ fn restored() -> (Value, GameState) {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let mut state = final_map(&d);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(ids.flight);
-    p.insert_tech(ids.computers);
+    p.insert_tech(TechKind::Flight);
+    p.insert_tech(TechKind::Computers);
     p.set_era(Era::Information);
-    p.insert_tech(ids.printing);
+    p.insert_tech(TechKind::Printing);
     for key in ["satellite_broadcasts", "heritage_tourism"] {
         p.active_policies_mut()
             .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
@@ -140,7 +141,7 @@ fn restored() -> (Value, GameState) {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_works_city_totals_and_recorded_theaters() {
     let (d, mut state) = restored();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -182,7 +183,7 @@ fn gotm_228_works_city_totals_and_recorded_theaters() {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_works_counterfactual_tange_theater() {
     let (_, mut state) = restored();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = w.state().city_at_plot(PlotId::new(3662)).unwrap().0;
@@ -210,17 +211,17 @@ fn gotm_228_works_counterfactual_tange_theater() {
 #[test]
 fn tange_adjacency_alone_does_not_create_a_tourist_location() {
     let (mut state, actor, city) = grassland_city();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut square = *w.state().districts().get(center).unwrap();
-    square.kind = ids.theater_square;
+    square.kind = DistrictKind::TheaterSquare;
     square.plot = PlotId::new(41);
     let district = w.insert_district(square);
     let wonder = PlotId::new(31);
     w.set_terrain(wonder, Terrain::Desert, false);
-    w.complete_wonder(ids.pyramids, city, wonder);
+    w.complete_wonder(c6_core::WonderKind::Pyramids, city, wonder);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
     w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(4));
@@ -240,7 +241,7 @@ fn gotm_228_tourists_and_concert_history() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     // No cities during the recomputation, so there is no new tourism.
     let mut state = load_map(&d, "end", Leader::BullMoose);
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(203);
@@ -319,7 +320,9 @@ fn gotm_228_tourists_and_concert_history() {
         .iter()
         .map(|v| PlotId::new(num(&v["plot"])))
         .collect();
-    w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+    w.player_mut(actor)
+        .unwrap()
+        .insert_tech(TechKind::Shipbuilding);
     for site in venues.iter().chain(d["extra_venues"].as_array().unwrap()) {
         let plot = PlotId::new(num(&site["plot"]));
         let owner = PlayerId::new(num(&site["owner"]));
@@ -331,7 +334,6 @@ fn gotm_228_tourists_and_concert_history() {
             .map(|(id, _)| id)
             .unwrap_or_else(|| {
                 crate::lifecycle::apply_found_city(
-                    ids,
                     &mut w,
                     owner,
                     UnitId::NONE,
@@ -353,9 +355,9 @@ fn gotm_228_tourists_and_concert_history() {
             let center = w.state().cities().get(host).unwrap().districts[0];
             let mut district = *w.state().districts().get(center).unwrap();
             district.kind = match site["kind"].as_str().unwrap() {
-                "campus" => ids.campus,
-                "theater" => ids.theater_square,
-                "entertainment_complex" => ids.entertainment_complex,
+                "campus" => DistrictKind::Campus,
+                "theater" => DistrictKind::TheaterSquare,
+                "entertainment_complex" => DistrictKind::EntertainmentComplex,
                 _ => unreachable!(),
             };
             district.plot = plot;
@@ -469,7 +471,7 @@ mod final_shows;
 /// values. Only the album sales, levels and played lists are compared.
 fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
     use crate::progression::concerts;
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -485,7 +487,6 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
                 .any(|c| c["owner"] == 3 && c["plot"] == plot && !c["Population"]["199"].is_null())
         );
         crate::lifecycle::apply_found_city(
-            stock_rules().1,
             &mut w,
             neighbor,
             UnitId::NONE,
@@ -635,7 +636,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     use crate::{progression::archaeology, world::spawn_unit};
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let d = r.archaeology.unwrap();
     let actor = PlayerId::new(0);
     let mut state = opening(&pair, Leader::BullMoose);
@@ -643,7 +644,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2741);
     let city =
-        crate::lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     w.add_city_building(city, d.museum);
     w.player_mut(actor).unwrap().insert_civic(d.history);
     let city_row = pair["cities"]
@@ -732,7 +733,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_museum_progress_and_artifact_exchanges() {
     let (pair, mut state) = restored();
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let museum = r.archaeology.unwrap().museum;
     let art = r

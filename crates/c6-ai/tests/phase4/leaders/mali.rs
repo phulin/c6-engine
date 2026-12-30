@@ -1,9 +1,10 @@
 use super::*;
+use c6_core::ImprovementKind;
 use c6_rules::{Difficulty, Feature};
 
 #[test]
 fn gotm_226_capital_growth_before_second_founding() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     // Opening 782811, plot 3059 on T2. Translate its first ring into
     // the fixture and give it fresh water. Omit later tile acquisitions,
     // build orders, worker locks and tribal village rewards.
@@ -14,7 +15,7 @@ fn gotm_226_capital_growth_before_second_founding() {
         let home = plot(6);
         w.set_turn(2);
         w.set_terrain(home, Terrain::Desert, false);
-        w.set_resource(home, i.aluminum);
+        w.set_resource(home, c6_core::ResourceKind::Aluminum);
         w.set_river(home, c6_core::Direction::East);
         for site in w.state().board().geometry().neighbors_raw(home) {
             w.set_terrain(site, Terrain::Desert, false);
@@ -51,7 +52,7 @@ fn gotm_226_capital_growth_before_second_founding() {
 
 #[test]
 fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
         let mali = found(w, A, 3);
@@ -59,7 +60,7 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
         // Desert hill as at GOTM 226 plot 2887, evaluated without upgrades.
         let p = plot(5);
         w.set_terrain(p, Terrain::Desert, true);
-        w.set_improvement(p, i.mine);
+        w.set_improvement(p, ImprovementKind::Mine);
         let output = |s: &GameState, viewer| {
             let y = economy::plot_yields(r, s, p, viewer);
             (y.production, y.gold)
@@ -75,16 +76,15 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
 
 #[test]
 fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
-    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
         let city = found(w, A, 6);
         // Equal distance and improvement discount. A neutral farm's three
         // food beats the mine's two production. Counting the four gold
         // that Mali would gain after acquisition would reverse the result.
-        w.set_improvement(plot(4), i.farm);
+        w.set_improvement(plot(4), ImprovementKind::Farm);
         w.set_terrain(plot(8), Terrain::Desert, true);
-        w.set_improvement(plot(8), i.mine);
+        w.set_improvement(plot(8), ImprovementKind::Mine);
         economy::settle_city_activation(w, city);
         assert_eq!(
             w.state().cities().get(city).unwrap().next_culture_plot,

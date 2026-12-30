@@ -1,20 +1,20 @@
 //! Both player perspectives at a saved late Duel position.
 use super::*;
+use c6_core::UnitKind;
 
 #[test]
 fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
-    let (_, i) = stock_rules();
     let (mut sim, (bomber, target, ship, cargo, ace, escort)) = duel(|w, rome, _| {
         let (start, target, sector) = fleet::offshore(w.state(), rome);
-        let deck = spawn_at(w, A, i.aircraft_carrier, start);
-        let bomber = plane(w, A, i.bomber, Base::Carrier(deck));
-        let ship = spawn_at(w, B, i.aircraft_carrier, target);
+        let deck = spawn_at(w, A, UnitKind::AircraftCarrier, start);
+        let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(deck));
+        let ship = spawn_at(w, B, UnitKind::AircraftCarrier, target);
         w.edit_unit(ship, |u| u.hp = 1);
-        let escort = spawn_at(w, B, i.builder, target);
+        let escort = spawn_at(w, B, UnitKind::Builder, target);
         w.edit_unit(escort, |u| u.embarked = true);
         w.link_escort(ship, escort);
-        let cargo = plane(w, B, i.bomber, Base::Carrier(ship));
-        let ace = plane(w, B, i.fighter, Base::Carrier(ship));
+        let cargo = plane(w, B, UnitKind::Bomber, Base::Carrier(ship));
+        let ace = plane(w, B, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(ace, Some(sector));
         // Supply the defending observer with sight of the attacking deck.
         let scout = w
@@ -24,7 +24,7 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
             .neighborhood(start, 1)
             .find(|&p| p != start && w.state().board().is_navigable_water(p))
             .unwrap();
-        spawn_at(w, B, i.aircraft_carrier, scout);
+        spawn_at(w, B, UnitKind::AircraftCarrier, scout);
         (bomber, target, ship, cargo, ace, escort)
     });
     let mut replay = checkpoint(&sim);
@@ -63,16 +63,15 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
 
 #[test]
 fn redeploy_then_evaluate_enemy_patrol_and_resting_flight_without_spending_an_action() {
-    let (_, i) = stock_rules();
     let (mut sim, (ace, target, battery, defender, base)) = duel(|w, rome, _| {
         let home = Base::Center(rome);
         let start = home.plot(w.state()).unwrap();
         let target = strip_site(w.state(), start, 2, 3);
         let base = strip(w, B, target);
-        let defender = plane(w, B, i.fighter, base);
+        let defender = plane(w, B, UnitKind::Fighter, base);
         w.patrol(defender, Some(target));
-        let battery = spawn_at(w, B, i.antiair_gun, target);
-        let ace = plane(w, A, i.fighter, home);
+        let battery = spawn_at(w, B, UnitKind::AntiairGun, target);
+        let ace = plane(w, A, UnitKind::Fighter, home);
         (ace, target, battery, defender, home)
     });
     let pos = base.plot(sim.state()).unwrap();

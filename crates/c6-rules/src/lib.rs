@@ -53,7 +53,7 @@ pub mod works;
 pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock};
 pub use wonders::WonderReward;
 
-pub use catalog::{StockIds, stock_rules};
+pub use catalog::stock_rules;
 pub use defs::*;
 pub use modifier::{
     Channel, CombatTrigger, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef,

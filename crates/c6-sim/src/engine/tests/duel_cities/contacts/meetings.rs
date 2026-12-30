@@ -4,15 +4,15 @@ use crate::{
     Command, CommandError, DiplomacyOrder, MovementOrder, Obligation,
     diplomacy::meetings::{contact, pending},
 };
+use c6_core::UnitKind;
 use c6_rules::modifier::opinion::Opinion::FriendlyMeeting;
 
 fn center(s: &GameState, player: PlayerId) -> PlotId {
     s.cities().get(capital(s, player)).unwrap().plot
 }
 fn outpost(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) -> CityId {
-    let (_, ids) = stock_rules();
-    let settler = spawn_unit(w, owner, ids.settler, plot, None);
-    lifecycle::apply_found_city(ids, w, owner, settler, plot, String::new())
+    let settler = spawn_unit(w, owner, UnitKind::Settler, plot, None);
+    lifecycle::apply_found_city(w, owner, settler, plot, String::new())
 }
 fn respond(
     sender: PlayerId,
@@ -52,15 +52,14 @@ fn survey(s: &GameState, player: PlayerId, at: PlotId) {
 
 #[test]
 fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
-    let (_, i) = stock_rules();
     for humans in [&[][..], &[ROME], &[CHINA], &[ROME, CHINA]] {
         let (mut sim, at) = field();
         let mut w = sim.world_mut();
         for &id in humans {
             human(&mut w, id);
         }
-        let unit = spawn_unit(&mut w, ROME, i.scout, shift(at, -2), None);
-        spawn_unit(&mut w, CHINA, i.warrior, shift(at, 1), None);
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, shift(at, -2), None);
+        spawn_unit(&mut w, CHINA, UnitKind::Warrior, shift(at, 1), None);
         assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
         execute(
             &mut sim,
@@ -281,7 +280,6 @@ fn tied_nearest_cities_favor_second_player_and_the_saved_location_survives_loss(
 
 #[test]
 fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
-    let (_, i) = stock_rules();
     for territory in [false, true] {
         let (mut sim, at) = field();
         // Place one outpost on each side. The stationary unit stands
@@ -295,11 +293,11 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
                 w.claim_plot_for_city(id, at);
             }
         }
-        spawn_unit(&mut w, ROME, i.warrior, at, None);
+        spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
         spawn_unit(
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             CHINA,
-            i.warrior,
+            UnitKind::Warrior,
             source,
             None,
         );

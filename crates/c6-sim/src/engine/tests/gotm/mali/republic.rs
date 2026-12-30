@@ -1,6 +1,9 @@
 //! GOTM 226 controlled orders after the T58 opening sample.
 use super::*;
 use crate::WorldMut;
+use c6_core::{
+    BuildingKind, CivicKind, GovernmentKind, ImprovementKind, PolicyKind, TechKind, UnitKind,
+};
 use c6_core::{CityId, DistrictKind};
 use c6_rules::CityState;
 
@@ -15,7 +18,7 @@ fn gotm_226_republic() {
 // The save does not date envoys or identify these partners. Only the
 // first envoy bonus of each supplied category enters the control.
 fn envoy(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let id = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -25,7 +28,7 @@ fn envoy(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
         r.civics.len(),
         r.units.len(),
         r.resources.len(),
-        i.chiefdom,
+        GovernmentKind::Chiefdom,
     ));
     w.player_mut(id).unwrap().set_city_state(Some(name));
     w.set_met(ACTOR, id);
@@ -77,10 +80,10 @@ pub(super) fn district(
 }
 
 pub(super) fn hub() -> DistrictKind {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     r.leader(Some(Leader::MansaMusa))
         .unwrap()
-        .district(i.commercial_hub)
+        .district(DistrictKind::CommercialHub)
 }
 
 // Completion during T64 production gives housing before growth.
@@ -89,7 +92,7 @@ pub(super) fn suguba(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
 }
 
 fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let counts = &pair["totals"]["GovernmentInUseByType"];
     assert_eq!(counts["GOVERNMENT_CHIEFDOM"], 58);
     assert_eq!(counts["GOVERNMENT_CLASSICAL_REPUBLIC"], 69);
@@ -97,10 +100,10 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
     assert_eq!(pair["turns"][58]["civics"], 6);
     assert_eq!(pair["turns"][58]["stats"]["Favor"], 1);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_civic(i.c_state_workforce);
-    p.insert_tech(i.currency);
-    p.insert_tech(i.writing);
-    p.insert_tech(i.animal_husbandry);
+    p.insert_civic(CivicKind::StateWorkforce);
+    p.insert_tech(TechKind::Currency);
+    p.insert_tech(TechKind::Writing);
+    p.insert_tech(TechKind::AnimalHusbandry);
     // Supply undated changes from the end map, without assigning chop
     // production or dating the placement of each district.
     for n in [2891, 2975, 2976, 3060] {
@@ -110,7 +113,7 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
     }
     for n in [2891, 3052, 2966] {
         assert_eq!(pair["end"]["plots"][n]["im"], "IMPROVEMENT_MINE");
-        w.set_improvement(PlotId::new(n as u32), i.mine);
+        w.set_improvement(PlotId::new(n as u32), ImprovementKind::Mine);
     }
     envoy(w, CityState::Cahokia);
     district(
@@ -118,21 +121,21 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
         w,
         home,
         3058,
-        i.government_plaza,
+        DistrictKind::Government,
         "DISTRICT_GOVERNMENT",
     );
     district(pair, w, home, 2974, hub(), "DISTRICT_SUGUBA");
     assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_civic(i.c_political_philosophy);
-    p.change_government(i.classical_republic, 58, None);
-    p.active_policies_mut().push(i.urban_planning);
+    p.insert_civic(CivicKind::PoliticalPhilosophy);
+    p.change_government(GovernmentKind::ClassicalRepublic, 58, None);
+    p.active_policies_mut().push(PolicyKind::UrbanPlanning);
     recorded_policy(w, "diplomatic_league", None);
     assert_eq!(economy::city_net_amenities(r, w.state(), home), 3);
 }
 
 fn lock(w: &mut WorldMut<'_>, city: CityId, n: u32) {
-    let r = stock_rules().0;
+    let r = stock_rules();
     let plot = PlotId::new(n);
     assert_eq!(
         economy::citizens::next_lock(r, w.state(), ACTOR, city, plot),
@@ -142,7 +145,7 @@ fn lock(w: &mut WorldMut<'_>, city: CityId, n: u32) {
 }
 
 pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[CityId]) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let home = cities[0];
     match turn {
         58 => republic(pair, w, home),
@@ -160,8 +163,8 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
             assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
             import(w, PlotId::new(3145));
         }
-        62 => economy::create_building(w, home, i.market),
-        64 => economy::create_building(w, cities[1], i.market),
+        62 => economy::create_building(w, home, BuildingKind::Market),
+        64 => economy::create_building(w, cities[1], BuildingKind::Market),
         66 => {
             assert_eq!(
                 pair["graphs"]["GOVERNORTITLES"][3],
@@ -183,17 +186,24 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
             envoy(w, CityState::Jerusalem);
             // A new order, distinct from the Settler supplied for T66 founding.
             assert_eq!(economy::city_output_whole(r, w.state(), home)[1], 14);
-            order(w, home, ProductionItem::Unit(i.settler));
+            order(w, home, ProductionItem::Unit(UnitKind::Settler));
             assert_eq!(economy::city_output_whole(r, w.state(), home)[1], 10);
         }
         67 => lock(w, cities[1], 2889),
-        68 => district(pair, w, cities[2], 3135, i.campus, "DISTRICT_CAMPUS"),
+        68 => district(
+            pair,
+            w,
+            cities[2],
+            3135,
+            DistrictKind::Campus,
+            "DISTRICT_CAMPUS",
+        ),
         _ => {}
     }
 }
 
 pub(super) fn honey(pair: &Value, w: &mut WorldMut<'_>, site: PlotId) {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     assert_eq!(pair["end"]["plots"][3561]["im"], "IMPROVEMENT_CAMP");
     assert_eq!(pair["start"]["plots"][3561]["r"], "RESOURCE_HONEY");
     let honey = PlotId::new(3561);
@@ -201,37 +211,42 @@ pub(super) fn honey(pair: &Value, w: &mut WorldMut<'_>, site: PlotId) {
         .state()
         .units()
         .iter()
-        .find(|(_, u)| u.kind == i.builder && u.plot == site)
+        .find(|(_, u)| u.kind == UnitKind::Builder && u.plot == site)
         .unwrap()
         .0;
     w.move_unit(builder, honey);
     assert_eq!(
-        economy::can_build_improvement(r, w.state(), ACTOR, builder, i.camp),
+        economy::can_build_improvement(r, w.state(), ACTOR, builder, ImprovementKind::Camp),
         Ok(honey)
     );
-    economy::apply_build_improvement(i, w, builder, honey, i.camp);
+    economy::apply_build_improvement(w, builder, honey, ImprovementKind::Camp);
 }
 
 #[test]
 fn gotm_226_unit_yield_precedes_investment() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.engineers.amenities = 2);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
-    let warrior = ProductionItem::Unit(i.warrior);
+    let warrior = ProductionItem::Unit(UnitKind::Warrior);
     w.player_mut(ACTOR)
         .unwrap()
         .active_policies_mut()
-        .push(i.agoge);
+        .push(PolicyKind::Agoge);
     // 3 base, Happy (+10%) and Mali (-30%) in the same attribute.
     assert_eq!(economy::production_yield(r, w.state(), city, warrior), 240);
     order(&mut w, city, warrior);
     let y = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!((y.production_q8, y.overflow_cap_q8), (615, 844));
     assert_eq!(
-        economy::production_yield(r, w.state(), city, ProductionItem::Building(i.monument)),
+        economy::production_yield(
+            r,
+            w.state(),
+            city,
+            ProductionItem::Building(BuildingKind::Monument)
+        ),
         329
     );
     // The harvest receives only Agoge. The next turn invests floor(615 * 1.5) ticks.
@@ -244,7 +259,7 @@ fn gotm_226_unit_yield_precedes_investment() {
 
 #[test]
 fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let (mut s, city) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -259,7 +274,7 @@ fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
         .unwrap()
         .active_policies_mut()
         .push(policy);
-    let unit = ProductionItem::Unit(i.warrior);
+    let unit = ProductionItem::Unit(UnitKind::Warrior);
     // With both penalties the combined modifier clamps at -100%.
     assert_eq!(economy::production_yield(r, w.state(), city, unit), 0);
     w.player_mut(ACTOR).unwrap().set_leader(None);

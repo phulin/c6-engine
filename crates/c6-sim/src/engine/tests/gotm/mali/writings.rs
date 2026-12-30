@@ -13,6 +13,7 @@ use crate::{
     },
     world::spawn_unit,
 };
+use c6_core::{BuildingKind, DistrictKind, TechKind};
 use c6_rules::{great_people::individuals, works::WorkId};
 
 #[test]
@@ -22,7 +23,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
@@ -45,7 +46,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             &mut w,
             city,
             ProductionItem::District {
-                kind: i.theater_square,
+                kind: DistrictKind::TheaterSquare,
                 plot,
             },
         );
@@ -119,14 +120,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     .unwrap();
     crate::movement::apply_step(&mut w, step);
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(
-        i,
-        crate::World::from_parts(r, w.state(), &rt),
-        actor,
-        composer,
-    )
-    .unwrap()
-    .apply(i, &mut w, actor, &mut vec![]);
+    actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, composer)
+        .unwrap()
+        .apply(&mut w, actor, &mut vec![]);
     let first = w.state().cities().get(joplin).unwrap().works[0];
     assert_eq!(
         first.authorship,
@@ -178,8 +174,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     display(&mut w, city, 0, "geoffrey_chaucer", 2, 105);
     display(&mut w, city, 1, "sun_tzu", 1, 118);
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(i.printing);
-    p.insert_tech(i.computers);
+    p.insert_tech(TechKind::Printing);
+    p.insert_tech(TechKind::Computers);
     p.insert_civic(
         r.civics
             .iter()
@@ -238,14 +234,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         assert_eq!(work.slot.city, destination);
         assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(
-            i,
-            crate::World::from_parts(r, w.state(), &rt),
-            actor,
-            creator,
-        )
-        .unwrap()
-        .apply(i, &mut w, actor, &mut vec![]);
+        actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, creator)
+            .unwrap()
+            .apply(&mut w, actor, &mut vec![]);
         assert!(
             w.state()
                 .cities()
@@ -255,13 +246,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 .contains(&work)
         );
         assert!(
-            actions::prepare(
-                i,
-                crate::World::from_parts(r, w.state(), &rt),
-                actor,
-                creator
-            )
-            .is_none()
+            actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, creator).is_none()
         );
         let unit = w.state().units().get(creator).unwrap();
         assert_eq!(unit.charges, 0);
@@ -288,13 +273,13 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         &mut w,
         first_display,
         2973,
-        i.holy_site,
+        DistrictKind::HolySite,
         "DISTRICT_HOLY_SITE",
     );
     for b in [
-        i.ancient_walls,
-        i.medieval_walls,
-        i.renaissance_walls,
+        BuildingKind::AncientWalls,
+        BuildingKind::MedievalWalls,
+        BuildingKind::RenaissanceWalls,
         building("temple"),
         building("cathedral"),
     ] {
@@ -397,9 +382,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
         assert_eq!(work.movable_on, 250 + u32::from(ordinal));
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
+        actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
             .unwrap()
-            .apply(i, &mut w, actor, &mut vec![]);
+            .apply(&mut w, actor, &mut vec![]);
         assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
         w.set_turn(241 + u32::from(ordinal));
         culture::settle_tourism(&mut w, actor);
@@ -420,7 +405,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
@@ -464,9 +449,9 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         })
     });
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
+    actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
-        .apply(i, &mut w, actor, &mut vec![]);
+        .apply(&mut w, actor, &mut vec![]);
     // A Gold or Faith grant cannot publish on its recruitment turn.
     let id = person("dimitrie_cantemir");
     let class = id.definition().unwrap().class;
@@ -496,12 +481,12 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     assert!(!u.movement.is_zero() && !u.has_moved && !u.acted_this_turn);
     let first = Slot {
         city,
-        venue: Venue::Building(i.bank),
+        venue: Venue::Building(BuildingKind::Bank),
         index: 0,
     };
     let palace = Slot {
         city: home,
-        venue: Venue::Building(i.palace),
+        venue: Venue::Building(BuildingKind::Palace),
         index: 0,
     };
     // Hold the composer at his recorded origin. An available Palace
@@ -517,14 +502,9 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
             });
         }
         let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(
-            i,
-            crate::World::from_parts(r, w.state(), &rt),
-            actor,
-            composer,
-        )
-        .unwrap()
-        .apply(i, &mut w, actor, &mut vec![]);
+        actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, composer)
+            .unwrap()
+            .apply(&mut w, actor, &mut vec![]);
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
@@ -575,7 +555,9 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     for turn in 175..243 {
         w.set_turn(turn);
         if turn == 209 {
-            w.player_mut(actor).unwrap().insert_tech(i.computers);
+            w.player_mut(actor)
+                .unwrap()
+                .insert_tech(TechKind::Computers);
         }
         if turn == 237 {
             w.player_mut(actor).unwrap().insert_civic(environmentalism);
@@ -603,14 +585,21 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         &mut w,
         city,
         2470,
-        i.theater_square,
+        DistrictKind::TheaterSquare,
         "DISTRICT_THEATER",
     );
-    republic::district(&pair, &mut w, city, 2302, i.holy_site, "DISTRICT_HOLY_SITE");
+    republic::district(
+        &pair,
+        &mut w,
+        city,
+        2302,
+        DistrictKind::HolySite,
+        "DISTRICT_HOLY_SITE",
+    );
     for b in [
-        i.ancient_walls,
-        i.medieval_walls,
-        i.renaissance_walls,
+        BuildingKind::AncientWalls,
+        BuildingKind::MedievalWalls,
+        BuildingKind::RenaissanceWalls,
         building("amphitheater"),
         building("museum_art"),
         building("broadcast_center"),
@@ -660,7 +649,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     }
     recorded_policy(&mut w, "heritage_tourism", None);
     let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(i.printing);
+    p.insert_tech(TechKind::Printing);
     p.insert_civic(
         r.civics
             .iter()
@@ -677,7 +666,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     w.complete_wonder(eiffel, home, PlotId::new(3060));
     for q in [2556, 2637].map(PlotId::new) {
         w.transfer_territory(city, q);
-        w.set_improvement(q, i.ski_resort);
+        w.set_improvement(q, c6_core::ImprovementKind::SkiResort);
     }
     let row = pair["city_entities"]
         .as_array()
@@ -718,7 +707,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -732,7 +721,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
         &mut w,
         other,
         ProductionItem::District {
-            kind: i.holy_site,
+            kind: DistrictKind::HolySite,
             plot,
         },
     );
@@ -766,13 +755,13 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
         other
     );
     let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, crate::World::from_parts(r, w.state(), &rt), actor, unit)
+    actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
         .unwrap()
-        .apply(i, &mut w, actor, &mut vec![]);
+        .apply(&mut w, actor, &mut vec![]);
     let s = w.state();
     assert!(s.units().get(unit).is_none());
     let work = s.cities().get(capital).unwrap().works[0];
-    assert_eq!(work.slot.venue, Venue::Building(i.palace));
+    assert_eq!(work.slot.venue, Venue::Building(BuildingKind::Palace));
     assert_eq!(
         s.relic_history(),
         &[Relic {

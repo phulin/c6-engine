@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_core::{BeliefId, UnitKind};
 use c6_rules::{BeliefKind, GreatPersonClass::Prophet, Leader};
 use c6_sim::state::{VictoryKind, climate::MapSize};
 use c6_sim::{
@@ -32,7 +33,6 @@ fn stock_duel_rotates_before_income_and_waits_for_the_first_capital() {
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    let ids = stock_rules().1;
     assert_eq!(base.state().pantheon_founder(), Some(A));
     let mut sim = resume(&base, |w| {
         w.player_mut(A).unwrap().set_faith(8000);
@@ -49,17 +49,17 @@ fn stock_duel_rotates_before_income_and_waits_for_the_first_capital() {
         }
     }
     assert_eq!(sim.state().pantheon_founder(), Some(B));
-    let rites = ids.belief_fertility_rites;
+    let rites = BeliefId::FertilityRites;
     assert!(sim.validate(A, &pantheon(rites)).is_err());
     sim.execute(A, Command::EndTurn).unwrap();
     sim.execute(B, pantheon(rites)).unwrap();
     let p = sim.state().players().get(B).unwrap();
     assert_eq!(p.faith, 1);
-    assert_eq!(p.unit_built_count(ids.builder), 0);
+    assert_eq!(p.unit_built_count(UnitKind::Builder), 0);
     let settler = *p
         .units
         .iter()
-        .find(|&&id| sim.state().units().get(id).unwrap().kind == ids.settler)
+        .find(|&&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
     let mut sim = resume(&sim, |_| {});
     sim.execute(
@@ -71,24 +71,23 @@ fn stock_duel_rotates_before_income_and_waits_for_the_first_capital() {
     )
     .unwrap();
     let p = sim.state().players().get(B).unwrap();
-    assert_eq!(p.unit_built_count(ids.builder), 1);
+    assert_eq!(p.unit_built_count(UnitKind::Builder), 1);
     assert_eq!(
         p.units
             .iter()
-            .filter(|&&u| sim.state().units().get(u).unwrap().kind == ids.builder)
+            .filter(|&&u| sim.state().units().get(u).unwrap().kind == UnitKind::Builder)
             .count(),
         1
     );
     assert!(choices(&sim, B).is_empty());
     assert!(
-        sim.validate(B, &pantheon(ids.belief_religious_settlements))
+        sim.validate(B, &pantheon(BeliefId::ReligiousSettlements))
             .is_err()
     );
 }
 
 #[test]
 fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -109,7 +108,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     for actor in [A, B] {
         assert!(choices(&sim, actor).is_empty());
     }
-    let settlements = ids.belief_religious_settlements;
+    let settlements = BeliefId::ReligiousSettlements;
     assert!(sim.validate(A, &pantheon(settlements)).is_err());
     let dead = resume(&sim, |w| {
         let mut p = w.player_mut(A).unwrap();
@@ -125,7 +124,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
             .players()
             .get(A)
             .unwrap()
-            .unit_built_count(ids.settler),
+            .unit_built_count(UnitKind::Settler),
         1
     );
     let next = sim.state().great_people().offer(Prophet).unwrap().person;
@@ -142,7 +141,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
 
 #[test]
 fn exhausted_xp2_pantheons_offer_no_action_or_grant() {
-    let (rules, ids) = stock_rules();
+    let rules = stock_rules();
     for key in [
         "oral_tradition",
         "goddess_of_the_harvest",
@@ -166,25 +165,21 @@ fn exhausted_xp2_pantheons_offer_no_action_or_grant() {
     assert_eq!(sim.state().pantheon_founder(), Some(A));
     assert!(choices(&sim, A).is_empty());
     let before = sim.snapshot();
-    assert!(
-        sim.execute(A, pantheon(ids.belief_fertility_rites))
-            .is_err()
-    );
+    assert!(sim.execute(A, pantheon(BeliefId::FertilityRites)).is_err());
     assert_eq!(sim.state(), &before);
 }
 
 #[test]
 fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order() {
-    let ids = stock_rules().1;
     let (mut sim, (prophet, apostle, near, far)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let near = found(w, B, 10);
         let far = found(w, B, 18);
-        w.complete_wonder(ids.stonehenge, home, plot(3));
+        w.complete_wonder(c6_core::WonderKind::Stonehenge, home, plot(3));
         w.player_mut(A).unwrap().set_faith(2500);
         (
-            spawn(w, A, ids.great_prophet, 3),
-            spawn(w, A, ids.apostle, 2),
+            spawn(w, A, UnitKind::GreatProphet, 3),
+            spawn(w, A, UnitKind::Apostle, 2),
             near,
             far,
         )
@@ -192,11 +187,10 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
     let founding = Command::Religion(ReligionOrder::FoundReligion {
         prophet,
         founder_belief: belief("scripture"),
-        follower_belief: ids.belief_work_ethic,
+        follower_belief: BeliefId::WorkEthic,
     });
     assert!(sim.validate(A, &founding).is_err());
-    sim.execute(A, pantheon(ids.belief_god_of_craftsmen))
-        .unwrap();
+    sim.execute(A, pantheon(BeliefId::GodOfCraftsmen)).unwrap();
     let score = |s: &Simulator| {
         lifecycle::victory_score(s.rules(), s.state(), A)
             - s.state().players().get(A).unwrap().ages.era_score as i32
@@ -210,7 +204,7 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
         A,
         Command::Religion(ReligionOrder::EvangelizeBelief {
             apostle,
-            belief: ids.belief_tithe,
+            belief: BeliefId::Tithe,
         }),
     )
     .unwrap();
@@ -236,7 +230,6 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
 
 #[test]
 fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
-    let ids = stock_rules().1;
     for (population, capital) in [(1, false), (4, false), (1, true), (4, true)] {
         let (mut sim, (target, unit, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let converted = found(w, A, 2);
@@ -247,14 +240,14 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
                 let holy = found(w, B, 14);
                 (found(w, B, 8), holy)
             };
-            let prophet = spawn(w, B, ids.great_prophet, 14);
+            let prophet = spawn(w, B, UnitKind::GreatProphet, 14);
             let faith = religion::apply_found_religion(
                 w,
                 B,
                 prophet,
                 holy,
-                ids.belief_tithe,
-                ids.belief_work_ethic,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
             );
             w.edit_city(converted, |c| c.found_religion(faith));
             w.edit_city(target, |c| {
@@ -263,7 +256,7 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
             });
             w.edit_city(target, |c| c.found_religion(faith));
             w.set_war(A, B, true);
-            (target, spawn(w, A, ids.warrior, 7), faith)
+            (target, spawn(w, A, UnitKind::Warrior, 7), faith)
         });
         assert!(religion::evaluate_religious_victory(sim.state()).is_none());
         let before = sim.state().cities().get(target).unwrap().faiths.clone();
@@ -304,7 +297,7 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
 fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::{self, EvalContext};
-    let (r, i) = stock_rules();
+    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
@@ -326,7 +319,7 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
             w,
             city,
             ProductionItem::District {
-                kind: i.holy_site,
+                kind: c6_core::DistrictKind::HolySite,
                 plot: plot(4),
             },
         );

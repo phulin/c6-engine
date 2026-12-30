@@ -1,4 +1,5 @@
 use super::*;
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{
     Difficulty, Era, GreatPersonClass as G, Leader,
     great_people::{IndividualId, individuals},
@@ -38,18 +39,17 @@ fn restore(sim: &Simulator, id: PlayerId) -> Simulator {
 }
 
 fn claims(b_balance: i32) -> Simulator {
-    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 15);
-        w.add_city_building(city, ids.amphitheater);
+        w.add_city_building(city, BuildingKind::Amphitheater);
         for (actor, balance) in [(A, 5900), (B, b_balance)] {
             let mut p = w.player_mut(actor).unwrap();
             p.set_human_difficulty(Some(Difficulty::Prince));
             p.set_gold(150000);
             w.change_person_points(actor, G::Writer, balance);
         }
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
     })
     .0
 }
@@ -193,11 +193,10 @@ fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
 
 #[test]
 fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
-    let ids = stock_rules().1;
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.complete_wonder(ids.oracle, city, plot(3));
+        w.complete_wonder(c6_core::WonderKind::Oracle, city, plot(3));
         let mut p = w.player_mut(A).unwrap();
         p.set_leader(Some(Leader::Pedro));
         p.set_faith(33800);
@@ -247,19 +246,18 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
 
 #[test]
 fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_water() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        w.add_city_building(city, ids.amphitheater);
+        w.add_city_building(city, BuildingKind::Amphitheater);
         w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
         w.player_mut(B).unwrap().set_leader(Some(Leader::Mvemba));
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
-        let income =
-            economy::treasury::income_with_production(r, ids, w.state(), A, |_, _, _, _| {});
+        let income = economy::treasury::income_with_production(r, w.state(), A, |_, _, _, _| {});
         assert_eq!(income.faith, 256);
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
     });
     assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
     assert_eq!(choice(&sim, A, G::Writer).unwrap().gold_cost, None);
@@ -284,7 +282,7 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
         let p = sim.state().players().get(id).unwrap();
         assert_eq!(
             sim.state().units().get(p.units[0]).unwrap().kind,
-            sim.stock_ids().great_prophet
+            UnitKind::GreatProphet
         );
         assert!(sim.state().great_people().received(id, G::Prophet));
     }
@@ -293,7 +291,7 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
 }
 #[test]
 fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let large = found(w, A, 10);
@@ -302,9 +300,9 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
         w.set_terrain(plot(11), Terrain::Coast, false);
         w.edit_city(large, |c| c.population = 4);
         for (city, kind, x) in [
-            (home, ids.campus, 3),
-            (large, ids.campus, 9),
-            (large, ids.harbor, 11),
+            (home, DistrictKind::Campus, 3),
+            (large, DistrictKind::Campus, 9),
+            (large, DistrictKind::Harbor, 11),
         ] {
             economy::complete_item(
                 w,
@@ -338,7 +336,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
 #[test]
 fn theater_earns_three_classes_and_congress_blocks_all_sources_including_projects() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -346,7 +344,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             w,
             city,
             ProductionItem::District {
-                kind: ids.theater_square,
+                kind: DistrictKind::TheaterSquare,
                 plot: plot(3),
             },
         );
@@ -357,7 +355,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
                 support: false,
             })
         });
-        settle_great_people(ids, w, A);
+        settle_great_people(w, A);
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
@@ -395,7 +393,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
 
 #[test]
 fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players() {
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let stone = r
         .wonders
         .iter()
@@ -437,9 +435,9 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
             assert_eq!(p.units.len(), 1);
             let unit = w.state().units().get(p.units[0]).unwrap();
             if leader.is_none() {
-                assert_eq!(unit.kind, ids.great_prophet);
+                assert_eq!(unit.kind, UnitKind::GreatProphet);
             } else {
-                assert_eq!(unit.kind, ids.apostle);
+                assert_eq!(unit.kind, UnitKind::Apostle);
                 assert_eq!(unit.religion, majority);
             }
         });
@@ -450,16 +448,17 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
 fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
     let mut sim = restore(&claims(0), B);
     let writer = choice(&sim, A, G::Writer).unwrap().person;
-    let ids = sim.stock_ids();
     let city = sim.state().players().get(B).unwrap().capital;
     for command in [
-        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        Command::Progression(ProgressionOrder::ChooseTech {
+            tech: c6_core::TechKind::Mining,
+        }),
         Command::Progression(ProgressionOrder::ChooseCivic {
-            civic: ids.c_code_of_laws,
+            civic: c6_core::CivicKind::CodeOfLaws,
         }),
         Command::City(CityOrder::SetProduction {
             city,
-            item: ProductionItem::Unit(ids.warrior),
+            item: ProductionItem::Unit(UnitKind::Warrior),
         }),
         Command::EndTurn,
     ] {
@@ -517,7 +516,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
     use c6_sim::progression::works::{self, Order};
     use c6_sim::state::works::{Slot, Venue};
 
-    let (r, ids) = stock_rules();
+    let r = stock_rules();
     let broadway = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
     for name in ["dimitrie_cantemir", "scott_joplin"] {
         let (mut sim, city, creator) = actions::setup(name, None, |w, c| {
@@ -557,7 +556,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         );
         let to = Slot {
             city,
-            venue: Venue::Building(ids.palace),
+            venue: Venue::Building(BuildingKind::Palace),
             index: 0,
         };
         sim.execute(
@@ -586,12 +585,11 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
 
 #[test]
 fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
-    let (_, ids) = stock_rules();
     for balance in [4700, 4800] {
         let mut sim = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 15);
-            w.add_city_building(city, ids.library);
+            w.add_city_building(city, BuildingKind::Library);
             for actor in [A, B] {
                 w.player_mut(actor)
                     .unwrap()
@@ -602,7 +600,7 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
             p.set_gold(150000);
             w.change_person_points(A, G::Scientist, 5900);
             w.change_person_points(B, G::Scientist, balance);
-            settle_great_people(ids, w, A);
+            settle_great_people(w, A);
         })
         .0;
         let scientist = choice(&sim, A, G::Scientist).unwrap().person;
@@ -635,7 +633,7 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
 
 #[test]
 fn both_publication_commands_report_one_activation_before_creation() {
-    let (r, _) = stock_rules();
+    let r = stock_rules();
     let broadway = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
     let (base, _, unit) = actions::setup("scott_joplin", None, |w, c| {
         w.complete_wonder(broadway, c, plot(3))

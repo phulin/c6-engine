@@ -9,7 +9,7 @@ fn session(era: Era) -> (Simulator, UnitId) {
             found(w, player, x);
             w.player_mut(player).unwrap().set_diplomatic_favor(100);
         }
-        let unit = spawn(w, A, stock_rules().1.warrior, 4);
+        let unit = spawn(w, A, c6_core::UnitKind::Warrior, 4);
         w.set_world_era(era);
         w.edit_congress(|c| {
             c.agenda = if era >= Era::Modern {

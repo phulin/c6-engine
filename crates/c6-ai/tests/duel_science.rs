@@ -1,6 +1,7 @@
 //! A scripted Science campaign on the README Duel with live production,
 //! unit orders and randomized Future tech prerequisites.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ProjectKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, Leader};
 use c6_sim::GameEvent;
@@ -26,12 +27,11 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
     let mut npc = NpcDriver::new();
     let mut policy = [HeuristicPolicy::new(), HeuristicPolicy::new()];
     let mut acted = vec![];
-    let (_, i) = c6_rules::stock_rules();
     let missions = [
-        i.earth_satellite,
-        i.moon_landing,
-        i.mars_colony,
-        i.exoplanet,
+        ProjectKind::EarthSatellite,
+        ProjectKind::MoonLanding,
+        ProjectKind::MarsColony,
+        ProjectKind::Exoplanet,
     ];
     let mut launches = vec![];
     let mut port = None;
@@ -70,14 +70,14 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let turn = s.turn();
         if let Command::City(CityOrder::SetProduction { city, item }) = cmd {
             let cost = match item {
-                District { kind, .. } if kind == i.spaceport => {
-                    assert!(v.player().has_tech(i.rocketry));
+                District { kind, .. } if kind == DistrictKind::Spaceport => {
+                    assert!(v.player().has_tech(TechKind::Rocketry));
                     Some(1800)
                 }
                 Project(k) if v.rules().project(k).space.is_some() => {
                     let project = v.rules().project(k);
                     assert_eq!(port, Some(city));
-                    assert_eq!(project.district, i.spaceport);
+                    assert_eq!(project.district, DistrictKind::Spaceport);
                     assert!(v.player().has_tech(project.prereq_tech.unwrap()));
                     if launches.len() < 4 {
                         assert_eq!(k, missions[launches.len()]);
@@ -116,7 +116,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                 GameEvent::ProductionCompleted {
                     city,
                     item: District { kind, .. },
-                } if kind == i.spaceport => {
+                } if kind == DistrictKind::Spaceport => {
                     assert_eq!(city, rome.capital);
                     assert!(port.replace(city).is_none());
                     println!("Spaceport on turn {}", state.turn());
@@ -133,14 +133,16 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                         launches.push(k);
                         assert_eq!(rome.space.space_stage as usize, launches.len());
                         assert_eq!(rome.space.expedition_distance, 0);
-                        if k == i.earth_satellite {
+                        if k == ProjectKind::EarthSatellite {
                             assert_eq!(
                                 rome.discovered.count_ones() as usize,
                                 state.board().plot_count()
                             )
                         }
                     } else {
-                        assert!(k == i.terrestrial_laser || k == i.lagrange_laser)
+                        assert!(
+                            k == ProjectKind::TerrestrialLaser || k == ProjectKind::LagrangeLaser
+                        )
                     }
                 }
                 GameEvent::ExpeditionAdvanced {
@@ -229,7 +231,6 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
     use ProgressionOrder::*;
     let a = v.actor();
     let p = v.player();
-    let i = v.stock_ids();
     let r = v.rules();
     let valid = |c: &Command| sim.validate(a, c).is_ok();
     let rome = a == ROME;
@@ -246,7 +247,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             c.districts
                 .iter()
                 .filter_map(|&id| sim.state().districts().get(id))
-                .find(|d| d.kind == i.spaceport && d.completed)
+                .find(|d| d.kind == DistrictKind::Spaceport && d.completed)
         })
         .map(|d| d.plot);
     if let Some(ob) = v.iter_obligations().next() {
@@ -256,13 +257,15 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             Obligation::ChooseProduction(city) => {
                 production(v, city, society && launch_site.is_some())
             }
-            Obligation::ConsiderGovernment => {
-                [i.communism, i.merchant_republic, i.classical_republic]
-                    .into_iter()
-                    .take_while(|&g| g != p.government)
-                    .map(|government| Command::Progression(SetGovernment { government }))
-                    .find(valid)
-            }
+            Obligation::ConsiderGovernment => [
+                GovernmentKind::Communism,
+                GovernmentKind::MerchantRepublic,
+                GovernmentKind::ClassicalRepublic,
+            ]
+            .into_iter()
+            .take_while(|&g| g != p.government)
+            .map(|government| Command::Progression(SetGovernment { government }))
+            .find(valid),
             Obligation::Vote(issue) => {
                 use c6_sim::state::congress::*;
                 let targets = v.congress_targets(issue);
@@ -328,9 +331,10 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         for (city, c) in v.owned_cities() {
             let focus = c6_sim::state::CitizenFocus::Science;
             if city != capital
-                && (c.population >= 7 || c.has_building(i.university) && c.population >= 4)
+                && (c.population >= 7
+                    || c.has_building(BuildingKind::University) && c.population >= 4)
                 && c.citizen_focus != focus
-                && c.has_building(i.library)
+                && c.has_building(BuildingKind::Library)
             {
                 return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
             }
@@ -416,21 +420,21 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
     if rome && p.gold > 10000 {
         for (city, c) in v.owned_cities() {
             for item in [
-                Unit(i.trader),
-                Building(i.library),
-                Building(i.university),
-                Building(i.research_lab),
-                Unit(i.builder),
+                Unit(UnitKind::Trader),
+                Building(BuildingKind::Library),
+                Building(BuildingKind::University),
+                Building(BuildingKind::ResearchLab),
+                Unit(UnitKind::Builder),
             ] {
-                if item == Unit(i.trader) && (city != capital || p.cities.len() < 2) {
+                if item == Unit(UnitKind::Trader) && (city != capital || p.cities.len() < 2) {
                     continue;
                 }
-                if item == Unit(i.builder) {
+                if item == Unit(UnitKind::Builder) {
                     // Stockpile a Royal Society crew at Rome, even after
                     // all workable plots have improvements.
                     let space_crew = city == capital && society && launch_site.is_some();
                     if v.owned_units()
-                        .any(|(_, u)| u.kind == i.builder && v.distance(u.plot, c.plot) < 4)
+                        .any(|(_, u)| u.kind == UnitKind::Builder && v.distance(u.plot, c.plot) < 4)
                         || !space_crew
                             && !v.worker_plots(city).into_iter().any(|q| {
                                 sim.state().board().improvement(q).is_none()
@@ -496,24 +500,29 @@ fn cards(v: &PlayerView) -> Command {
 // Royal Society builders while archers defend the settlements.
 fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<Command> {
     let p = v.player();
-    let i = v.stock_ids();
     let r = v.rules();
     let rome = v.actor() == ROME;
     let capital = p.capital;
     let opts = v.producible_items(city);
     let town = v.own_city(city)?;
-    let fund_research = rome && city != capital && town.has_building(i.market);
+    let fund_research = rome && city != capital && town.has_building(BuildingKind::Market);
     // Once labs are unlocked, keep satellite campuses funding the
     // remaining technologies throughout spaceport construction.
-    let launch_research = fund_research && p.has_tech(i.chemistry);
+    let launch_research = fund_research && p.has_tech(TechKind::Chemistry);
     let count = p.cities.len()
-        + v.owned_units().filter(|(_, u)| u.kind == i.settler).count()
+        + v.owned_units()
+            .filter(|(_, u)| u.kind == UnitKind::Settler)
+            .count()
         + v.owned_cities()
-            .filter(|(_, c)| c.queue.first().is_some_and(|x| x.item == Unit(i.settler)))
+            .filter(|(_, c)| {
+                c.queue
+                    .first()
+                    .is_some_and(|x| x.item == Unit(UnitKind::Settler))
+            })
             .count();
     // Hold the settlement corridor even after the original escorts fall.
     let needs_guard = rome
-        && !p.has_tech(r.building(i.factory).prereq_tech.unwrap())
+        && !p.has_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap())
         && !v.owned_units().any(|(_, u)| {
             r.unit(u.kind).class == c6_rules::UnitClass::Ranged
                 && v.distance(u.plot, town.plot) <= 1
@@ -536,27 +545,27 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         RepairDistrict(id)
             if needs_power
                 && v.own_district(id)
-                    .is_some_and(|d| d.kind == i.industrial_zone) =>
+                    .is_some_and(|d| d.kind == DistrictKind::IndustrialZone) =>
         {
             1005
         }
-        District { kind, .. } if needs_power && kind == i.industrial_zone => 1005,
+        District { kind, .. } if needs_power && kind == DistrictKind::IndustrialZone => 1005,
         Project(k) if r.project(k).space.is_some() && rome => 1000,
-        District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
+        District { kind, .. } if kind == DistrictKind::Spaceport && rome && city == capital => 990,
         // Use Oxford's two free advances before committing to the space race.
         Wonder { kind, .. } if rome && r.wonder(kind).key == "oxford_university" => 870,
         RepairDistrict(_) | RepairBuilding(_) => 950,
-        Unit(k) if k == i.warrior && rome && p.unit_built_count(k) < 3 => 925,
-        Unit(k) if needs_guard && k == i.archer => 910,
-        Unit(k) if needs_guard && k == i.slinger => 900,
+        Unit(k) if k == UnitKind::Warrior && rome && p.unit_built_count(k) < 3 => 925,
+        Unit(k) if needs_guard && k == UnitKind::Archer => 910,
+        Unit(k) if needs_guard && k == UnitKind::Slinger => 900,
         // Protect the capital's Campus while the other cities expand.
-        Building(k) if rome && k == i.ancient_walls => 805,
+        Building(k) if rome && k == BuildingKind::AncientWalls => 805,
         Unit(k)
-            if k == i.settler
+            if k == UnitKind::Settler
                 && rome
                 && count < SITES.len()
                 && (count < 3 || town.population >= 4 || p.cities.get(1) == Some(&city))
-                && !p.has_tech(r.building(i.factory).prereq_tech.unwrap())
+                && !p.has_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap())
                 && (city == capital) == (count < 3) =>
         {
             if count < 3 {
@@ -570,7 +579,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             }
         }
         District { kind, .. }
-            if kind == i.government_plaza && rome && p.cities.get(1) == Some(&city) =>
+            if kind == DistrictKind::Government && rome && p.cities.get(1) == Some(&city) =>
         {
             // Build the Ancestral Hall early enough to supply expansion
             // cities with a builder on founding.
@@ -584,37 +593,64 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             865
         }
-        Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 855,
-        Building(k) if k == i.monument => 920,
-        Building(k) if rome && k == i.granary && city != capital && town.population < 4 => 825,
-        District { kind, plot } if kind == i.campus => {
+        Unit(k) if k == UnitKind::Trader && city == capital && p.cities.len() >= 2 => 855,
+        Building(k) if k == BuildingKind::Monument => 920,
+        Building(k)
+            if rome && k == BuildingKind::Granary && city != capital && town.population < 4 =>
+        {
+            825
+        }
+        District { kind, plot } if kind == DistrictKind::Campus => {
             850 + v.district_site_yields(kind, plot).unwrap().science / 100
         }
-        Building(k) if [i.library, i.university, i.research_lab].contains(&k) => 840,
-        Building(k) if [i.granary, i.water_mill, i.ancient_walls].contains(&k) => 760,
-        District { kind, plot } if kind == i.industrial_zone => {
+        Building(k)
+            if [
+                BuildingKind::Library,
+                BuildingKind::University,
+                BuildingKind::ResearchLab,
+            ]
+            .contains(&k) =>
+        {
+            840
+        }
+        Building(k)
+            if [
+                BuildingKind::Granary,
+                BuildingKind::WaterMill,
+                BuildingKind::AncientWalls,
+            ]
+            .contains(&k) =>
+        {
+            760
+        }
+        District { kind, plot } if kind == DistrictKind::IndustrialZone => {
             700 + v.district_site_yields(kind, plot).unwrap().production / 100
         }
         Building(k)
-            if [i.workshop, i.factory, i.coal_plant].contains(&k)
-                && (city == capital || k == i.workshop) =>
+            if [
+                BuildingKind::Workshop,
+                BuildingKind::Factory,
+                BuildingKind::CoalPowerPlant,
+            ]
+            .contains(&k)
+                && (city == capital || k == BuildingKind::Workshop) =>
         {
             690
         }
         // Every new lab needs upkeep. Secure a trade slot and domestic
         // production for Rome before starting expensive lab construction.
         District { kind, .. }
-            if kind == i.commercial_hub
+            if kind == DistrictKind::CommercialHub
                 && city != capital
                 && rome
-                && town.has_building(i.library) =>
+                && town.has_building(BuildingKind::Library) =>
         {
             841
         }
-        Building(k) if k == i.market && rome => 842,
-        District { kind, .. } if kind == i.commercial_hub && city != capital => 775,
+        Building(k) if k == BuildingKind::Market && rome => 842,
+        District { kind, .. } if kind == DistrictKind::CommercialHub && city != capital => 775,
         Unit(k)
-            if k == i.builder
+            if k == UnitKind::Builder
                 && city != capital
                 && builders
                 && v.owned_units().filter(|(_, u)| u.kind == k).count() < 7 =>
@@ -622,14 +658,18 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             835
         }
         Building(k) if r.building(k).key == "stock_exchange" => 739,
-        Building(k) if [i.market, i.bank].contains(&k) => 810,
+        Building(k) if [BuildingKind::Market, BuildingKind::Bank].contains(&k) => 810,
         // Put the satellite cities on research after they have a Market.
         // Reserve the capital for the industrial buildings and space missions.
         Project(k) if r.project(k).key == "campus_research_grants" => {
             if launch_research {
                 // Fund Future technologies while the capital builds its
                 // missions, retaining a small crew for the Royal Society.
-                if v.owned_units().filter(|(_, u)| u.kind == i.builder).count() >= 2 {
+                if v.owned_units()
+                    .filter(|(_, u)| u.kind == UnitKind::Builder)
+                    .count()
+                    >= 2
+                {
                     837
                 } else {
                     830
@@ -640,7 +680,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
                 500
             }
         }
-        Unit(k) if k == i.builder && city != capital => 100,
+        Unit(k) if k == UnitKind::Builder && city != capital => 100,
         _ => 0,
     };
     let item = opts.into_iter().max_by_key(score)?;
@@ -653,7 +693,6 @@ fn units(
     acted: &mut Vec<c6_core::UnitId>,
     launch_site: Option<PlotId>,
 ) -> Option<Command> {
-    let i = v.stock_ids();
     let r = v.rules();
     let rome = v.actor() == ROME;
     let valid = |c: &Command| sim.validate(v.actor(), c).is_ok();
@@ -662,7 +701,7 @@ fn units(
             continue;
         }
         acted.push(unit);
-        if u.kind == i.trader
+        if u.kind == UnitKind::Trader
             && let Some(origin) = v.idle_trader_origin(unit)
         {
             // Prefer domestic routes that help the capital build its Spaceport.
@@ -687,7 +726,7 @@ fn units(
             if let Some(promotion) = v.iter_legal_promotions(unit).next() {
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
-            if u.kind == i.slinger && v.can_upgrade_unit(unit) {
+            if u.kind == UnitKind::Slinger && v.can_upgrade_unit(unit) {
                 return Some(Command::Unit(UnitOrder::UpgradeUnit { unit }));
             }
             if let Some(t) = v.iter_legal_attacks(unit).min_by_key(|t| t.target_hp) {
@@ -698,7 +737,7 @@ fn units(
                 }));
             }
         }
-        if u.kind == i.warrior && rome {
+        if u.kind == UnitKind::Warrior && rome {
             // Defend the first expansion corridor. New recruits can start
             // stacked on the capital and cannot automate until they separate.
             if let Some(promotion) = v.iter_legal_promotions(unit).next() {
@@ -715,7 +754,9 @@ fn units(
                 continue;
             }
             if let Some((charge, _)) = v.owned_units().find(|(id, settler)| {
-                settler.kind == i.settler && settler.plot == u.plot && v.can_escort(unit, *id)
+                settler.kind == UnitKind::Settler
+                    && settler.plot == u.plot
+                    && v.can_escort(unit, *id)
             }) {
                 return Some(Command::Movement(MovementOrder::Escort {
                     guard: unit,
@@ -822,7 +863,7 @@ fn units(
                 }
             }
         }
-        if u.kind == i.settler {
+        if u.kind == UnitKind::Settler {
             if v.can_found_city(unit) {
                 return Some(Command::Unit(UnitOrder::FoundCity {
                     settler: unit,
@@ -851,7 +892,7 @@ fn units(
                 }
             }
         }
-        if u.kind == i.builder {
+        if u.kind == UnitKind::Builder {
             if let Some(destination) = launch_site {
                 if v.can_contribute_project_production(unit) {
                     return Some(Command::Unit(UnitOrder::ProjectProduction { unit }));
