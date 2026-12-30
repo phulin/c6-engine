@@ -42,7 +42,7 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
         found(w, B, 21);
         let target = port(w, B, 14, true);
         w.transfer_city(lost, B);
-        w.edit_city(target, |c| c.hp = 1);
+        w.set_city_hp(target, 1);
         w.set_war(A, B, true);
         settle_great_people(w, A);
         (target, spawn(w, A, UnitKind::Warrior, 13))
@@ -123,7 +123,7 @@ fn conquered_capital_relocates_and_retreats_to_first_tied_slot_even_if_occupied_
         found(w, B, 3);
         w.transfer_city(lost, A);
         let first = found(w, B, 15);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         spawn(w, B, UnitKind::Builder, 15);
         (
@@ -150,14 +150,12 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
         w.transfer_city(lost, B);
         let first = found(w, A, 14);
         for city in [second, first] {
-            w.edit_city(city, |c| {
-                c.queue.push(ProductionOrder {
+            w.append_city_order(city, ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 4000,
                     progress: 3999,
                     fraction: 0,
-                })
-            });
+                });;
         }
         (home, first, second)
     });

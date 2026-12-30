@@ -138,7 +138,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         w.grant_tech(A, TechKind::Flight);
         assert_eq!(tourism(w), before + 2);
         let adjacent = w.state().board().district(plot(4)).unwrap();
-        w.edit_district(adjacent, |d| d.pillaged = true);
+        w.set_district_pillaged(adjacent, true);
         assert_eq!(tourism(w), before);
     });
 }

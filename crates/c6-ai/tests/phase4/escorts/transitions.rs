@@ -221,10 +221,7 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
     let (mut sim, p, (guard, ram, defender, city)) = duel(|w, p| {
         let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
         let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
-        w.edit_city(city, |c| {
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         let defender = spawn_at(w, B, UnitKind::Swordsman, p.inland);
         let worker = spawn_at(w, B, UnitKind::Builder, p.inland);
         w.link_escort(worker, defender);

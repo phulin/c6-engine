@@ -268,7 +268,7 @@ fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
         tech(w, "replaceable_parts");
         assert_eq!(tile(w.state(), plot(4)).food, 400);
         let id = w.state().board().district(own).unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         assert_eq!(tile(w.state(), plot(4)).food, 300);
         for x in [2, 6] {
             w.claim_plot_for_city(city, plot(x));

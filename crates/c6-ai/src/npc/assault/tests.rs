@@ -133,10 +133,7 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
         let walls = edit(&live, |w| {
             w.set_turn(live.state().turn() + 1);
             w.set_active_player(actor);
-            w.edit_city(id, |c| {
-                c.outer_hp = 100;
-                c.outer_max_hp = 100;
-            });
+            w.set_city_outer_hp(id, 100); w.set_city_outer_max_hp(id, 100);;
         });
         let siege = observe(&mut bids, &walls).proposal().unwrap();
         assert_eq!(siege.target, id);
@@ -171,9 +168,8 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
     let turn = sim.state().turn();
     let sim = edit(&sim, |w| {
         w.set_turn(turn + 1);
-        w.edit_city(id, |c| {
-            c.population = 8;
-            c.works.push(Work {
+        w.set_city_population(id, 8);
+        w.add_city_works(id, [Work {
                 authorship: None,
                 relic: Some(1),
                 artifact: None,
@@ -185,8 +181,7 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
                     index: 0,
                 },
                 movable_on: turn,
-            });
-        });
+            }]);
     });
     let report = observe(&mut npc, &sim);
     let city = report.reports.iter().find(|r| r.key.city == id).unwrap();
@@ -199,7 +194,7 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
     let sim = edit(&sim, |w| {
         w.set_turn(turn + 2);
         w.transfer_city(id, QIN);
-        w.edit_city(id, |c| c.works.clear());
+        w.clear_city_works(id);;
     });
     let report = observe(&mut npc, &sim);
     let known: Vec<_> = report.reports.iter().filter(|r| r.plot == site).collect();
@@ -245,8 +240,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
             plot,
             connections: [None, None],
         });
-        w.edit_city(id, |c| {
-            c.works.push(Work {
+        w.add_city_works(id, [Work {
                 authorship: None,
                 relic: Some(0),
                 artifact: None,
@@ -258,8 +252,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
                     index: 0,
                 },
                 movable_on: turn,
-            })
-        });
+            }]);
         w.set_plot_visible(actor, center, false);
             w.set_plot_discovered(actor, center, false);
             w.set_plot_visible(actor, plot, true);
@@ -294,7 +287,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
     });
     let mut without = npc.clone();
     let with = observe(&mut npc, &sim).proposal().unwrap();
-    let empty = edit(&sim, |w| w.edit_city(id, |c| c.works.clear()));
+    let empty = edit(&sim, |w| w.clear_city_works(id););
     let no = observe(&mut without, &empty).proposal().unwrap();
     assert_eq!(
         with.value_q8 - no.value_q8,

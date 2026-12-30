@@ -33,7 +33,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         let bomber = plane(w, A, UnitKind::Bomber, from);
         let sector = strip_site(w.state(), target, 3, 4);
         w.patrol(patrol, Some(sector));
-        w.edit_district(field, |d| d.pillaged = true);
+        w.set_district_pillaged(field, true);
         w.pillage_building(qin, hangar);
         let item = ProductionItem::RepairDistrict(field);
         let cost = economy::city_production_cost_hundredths(
@@ -42,14 +42,12 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
             w.state().cities().get(qin).unwrap(),
             item,
         );
-        w.edit_city(qin, |c| {
-            c.queue.push(c6_sim::state::ProductionOrder {
+        w.append_city_order(qin, c6_sim::state::ProductionOrder {
                 item,
                 cost,
                 progress: 1250,
                 fraction: 32,
-            })
-        });
+            });;
         nuclear::arm(w, target);
         (
             qin,

@@ -137,7 +137,7 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
                 plot: plot(10),
             },
         );
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (capital, city, spawn(w, A, UnitKind::Warrior, 8))
     });
@@ -231,7 +231,7 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
             w.set_feature(PlotId::new(4 * 24 + 4), Feature::GeothermalFissure);
             assert_eq!(amenities(w.state()), n + 2);
             let district = w.state().board().district(plot(4)).unwrap();
-            w.edit_district(district, |d| d.pillaged = true);
+            w.set_district_pillaged(district, true);
             assert_eq!((housing(w.state()), amenities(w.state())), (h, n));
         });
     }

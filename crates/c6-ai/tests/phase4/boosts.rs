@@ -238,7 +238,7 @@ fn growth_uses_individual_cities_for_ten_and_fifteen_and_the_whole_empire_for_si
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let other = found(w, A, 12);
-        w.edit_city(other, |c| c.population = 4);
+        w.set_city_population(other, 4);
         for n in 2..=15 {
             assert!(economy::credit_food(w, city, 1000000));
             assert!(inspiration(w.state(), "early_empire"));
@@ -648,7 +648,7 @@ fn overseas_airbase_and_breathtaking_neighborhood_use_the_completed_site() {
             );
             assert_eq!(inspiration(w.state(), "rapid_deployment"), qualifies);
             if qualifies {
-                w.edit_city(city, |c| c.engineers.appeal = 4);
+                w.set_city_engineer_appeal(city, 4);
             }
             complete(
                 w,

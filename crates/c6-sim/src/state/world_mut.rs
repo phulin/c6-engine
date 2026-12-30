@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod cityfixtures_ops;
 mod tribe_ops;
 mod espionage_ops;
 mod congress_ops;

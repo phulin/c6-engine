@@ -214,8 +214,8 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
         let district = w.state().board().district(plot(3)).unwrap();
         match case {
             0 => w.move_unit(unit, plot(4)),
-            1 => w.edit_district(district, |d| d.kind = c6_core::DistrictKind::HolySite),
-            2 => w.edit_district(district, |d| d.pillaged = true),
+            1 => w.set_district_kind(district, c6_core::DistrictKind::HolySite),
+            2 => w.set_district_pillaged(district, true),
             3 => {
                 spawn(&mut w, A, w_kind(), 3);
             }
@@ -316,9 +316,8 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
         |w, city| {
             let building = r.archaeology.unwrap().museum;
             w.add_city_building(city, building);
-            w.edit_city(city, |c| {
-                for index in 0..2 {
-                    c.works.push(Work {
+            for index in 0..2 {
+                w.add_city_work(city, Work {
                         relic: None,
                         authorship: None,
                         artifact: Some(c6_sim::state::archaeology::Artifact {
@@ -342,8 +341,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
                         },
                         movable_on: 0,
                     });
-                }
-            });
+            }
         },
     );
     let tourism = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap()).1;
@@ -369,15 +367,12 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     );
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| {
-            c.queue = vec![c6_sim::state::ProductionOrder {
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_queue(city, vec![c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(c6_core::ProjectKind::EarthSatellite),
                 progress: 0,
                 fraction: 0,
                 cost: 90000,
-            }]
-        });
+            }]);
     let mut sim = Simulator::from_snapshot(state);
     activate(&mut sim, unit);
     assert_eq!(sim.state().players().get(A).unwrap().space.space_stage, 1);
@@ -725,7 +720,7 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
     let (sim, cities) = scenario(&[PlayerKind::Major; 2], |w| {
         let cities = [1, 5, 9, 13, 17, 21].map(|x| found(w, A, x));
         for (i, &city) in cities.iter().enumerate() {
-            w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
+            w.set_city_population(city, 1 + i as u16 * 2);
         }
         {
             w.set_free_luxuries(A, vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)]);

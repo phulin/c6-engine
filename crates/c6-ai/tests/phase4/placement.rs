@@ -375,7 +375,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     assert!(c.suspended.is_empty());
     assert!(!legal(&w, one, kind, 3));
     let id = w.state().board().district(plot(18)).unwrap();
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
     assert!(legal(&w, one, kind, 3));
     w.set_floodplain(plot(10), 12, 0x3f);
     assert!(legal(&w, two, kind, 10));
@@ -501,7 +501,7 @@ fn water_park_and_entertainment_complex_exclude_each_other() {
             scenario(&[PlayerKind::Major; 2], |w| {
                 let city = found(w, A, 2);
                 found(w, B, 18);
-                w.edit_city(city, |c| c.population = 7);
+                w.set_city_population(city, 7);
                 for k in [land, sea] {
                     unlock(w, A, k);
                 }

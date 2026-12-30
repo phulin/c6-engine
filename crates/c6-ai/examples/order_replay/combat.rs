@@ -146,8 +146,8 @@ fn capital_damage_uses_owner_local_district_slots_and_persistent_hit_date() {
     let plot = c6_core::PlotId::new(741);
     let (city, _) = w.state().city_at_plot(plot).unwrap();
     let center = w.state().board().district(plot).unwrap();
-    w.edit_city(city, |c| c.hp -= 14);
-    w.edit_district(center, |d| d.last_damage_turn = Some(9));
+    w.damage_city_hp(city, 14);;
+    w.set_district_last_damage_turn(center, Some(9));
     let sim = Simulator::from_snapshot(s);
     assert_eq!(
         centers(&sim),

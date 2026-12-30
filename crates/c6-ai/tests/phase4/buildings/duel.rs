@@ -159,11 +159,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             ] {
                 w.retire_person(A, legacy);
             }
-            w.edit_city(city, |c| {
-                c.population = population;
-                c.luxury_amenities = 6;
-                c.power_supplied = supplied;
-            });
+            w.set_city_population(city, population); w.set_city_luxury_amenities(city, 6); w.set_city_power_supplied(city, supplied);;
             cards(w, &["rationalism"]);
             let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
             let base = science(w);
@@ -244,7 +240,7 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         assert_eq!(culture(w) - baseline, 400);
         w.pillage_building(city, BuildingKind::Amphitheater);
         let id = w.state().board().district(site).unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         let repair = RepairBuilding(BuildingKind::Amphitheater);
         {
             w.grant_civic(A, r.building(BuildingKind::Amphitheater)
@@ -285,7 +281,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         w.set_natural_wonder(plot(5), c6_core::NaturalWonderKind::new(volcano as u16));
         assert_eq!(center(w).production, production + 100);
         let ring = w.state().board().geometry().neighbors_raw(p);
-        w.edit_city(city, |c| c.worked_plots.clear());
+        w.clear_city_workers(city);;
         let before = economy::city_yields(r, w.state(), city);
         {
             let mut plots = [p; 7];
@@ -325,16 +321,12 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
         w.complete_wonder(r.suzerainty_wonder.unwrap(), home, plot(2));
         w.retire_person(A, Legacy::Libraries);
         cards(w, &["rationalism"]);
-        w.edit_city(home, |c| {
-            c.population = 15;
-            c.luxury_amenities = 6;
-            c.queue = vec![c6_sim::state::ProductionOrder {
+        w.set_city_population(home, 15); w.set_city_luxury_amenities(home, 6); w.set_city_queue(home, vec![c6_sim::state::ProductionOrder {
                 item: Building(BuildingKind::Monument),
                 cost: 6000,
                 progress: 0,
                 fraction: 0,
-            }];
-        });
+            }]);;
         home
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -360,7 +352,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
         economy::city_yields(r, w.state(), home).production - base.production,
         575
     );
-    w.edit_city(home, |c| c.queue[0].item = Unit(UnitKind::Warrior));
+    w.set_city_order_item(home, 0, Unit(UnitKind::Warrior));;
     assert_eq!(
         economy::building_output(r, w.state(), home, BuildingKind::Factory)
             .unwrap()
@@ -443,14 +435,12 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     {
         w.set_current_civic(B, Some(c6_core::CivicKind::CodeOfLaws))
     };
-    w.edit_city(home, |c| {
-        c.queue = vec![c6_sim::state::ProductionOrder {
+    w.set_city_queue(home, vec![c6_sim::state::ProductionOrder {
             item: Unit(UnitKind::Builder),
             cost: 5000,
             progress: 0,
             fraction: 0,
-        }]
-    });
+        }]);
     let resume = |s: &GameState| {
         Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
     };
@@ -539,7 +529,7 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
         ] {
             w.add_city_building(city, k);
         }
-        w.edit_city(city, |c| c.power_supplied = 3);
+        w.set_city_power_supplied(city, 3);
         city
     });
     let check = |sim: &Simulator, slots| {
@@ -596,7 +586,7 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
                 },
             );
         }
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (city, other, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -637,7 +627,7 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
             economy::building_output(r, w.state(), city, k).unwrap() - r.building(k).yields
         };
         for city in [old, new] {
-            w.edit_city(city, |c| c.luxury_amenities = 1);
+            w.set_city_luxury_amenities(city, 1);
             assert_eq!(output(w, city, BuildingKind::Library).science, 100);
             assert_eq!(output(w, city, BuildingKind::Workshop).culture, 300);
             assert_eq!(output(w, city, BuildingKind::Factory).production, 200);

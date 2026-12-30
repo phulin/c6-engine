@@ -14,14 +14,12 @@ fn permit(w: &mut WorldMut<'_>) {
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
     let r = stock_rules();
-    w.edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
+    w.append_city_order(city, ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 100,
             fraction: 0,
-        })
-    });
+        });;
     {
         w.set_current_tech(A, Some(TechKind::Rocketry));
         w.set_current_civic(A, Some(r.civics.last().unwrap().kind));
@@ -260,7 +258,7 @@ fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
         let city = found(w, B, 8);
         let base = found(w, B, 16);
         w.set_war(A, B, true);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         let plane = station(w, B, 9);
         (city, spawn(w, A, UnitKind::Infantry, 7), plane, base)
     });
@@ -316,7 +314,7 @@ fn a_fighter_deployed_elsewhere_is_not_a_garrison_casualty() {
         let plane = train(w, home, UnitKind::Fighter);
         w.patrol(plane, Some(plot(12)));
         w.set_war(A, B, true);
-        w.edit_city(home, |c| c.hp = 1);
+        w.set_city_hp(home, 1);
         (spawn(w, A, UnitKind::Infantry, 7), plane, base)
     });
     attack(&mut sim, soldier, 8);

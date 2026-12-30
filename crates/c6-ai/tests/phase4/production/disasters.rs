@@ -13,15 +13,12 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
         let city = found(w, A, 2);
         let other = found(w, B, 17);
         for (id, owner) in [(city, A), (other, B)] {
-            w.edit_city(id, |c| {
-                c.population = 3;
-                c.queue.push(ProductionOrder {
+            w.set_city_population(id, 3); w.append_city_order(id, ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                });
-            });
+                });;
             {
                 w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
                 w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
@@ -173,7 +170,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
                 },
             );
             let id = w.state().board().district(plot(1)).unwrap();
-            w.edit_district(id, |d| d.pillaged = breached);
+            w.set_district_pillaged(id, breached);
             if egypt {
                 w.set_leader(A, Some(Leader::Cleopatra));
             }
@@ -298,11 +295,7 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
                 },
             );
             w.add_city_building(city, BuildingKind::Library);
-            w.edit_city(city, |city| {
-                city.building_plots.push((BuildingKind::Library, plot(3)));
-                city.outer_hp = 100;
-                city.outer_max_hp = 100;
-            });
+            w.add_city_building_plot(city, (BuildingKind::Library, plot(3))); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
             if protected {
                 let promotion = c6_rules::GovernorPromotion::ReinforcedMaterials;
                 let g = promotion.governor();
@@ -375,10 +368,7 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
         );
         let fort = w.state().board().district(plot(3)).unwrap();
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         fort
     });
     let d = roll_round(&mut sim, |rng| (26..45).contains(&rng.below(2000))).unwrap();

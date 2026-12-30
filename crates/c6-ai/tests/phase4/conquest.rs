@@ -24,7 +24,7 @@ fn pending(
         found(w, B, 14);
         found(w, C, 20);
         let target = found(w, B, 8);
-        w.edit_city(target, |c| c.hp = 1);
+        w.set_city_hp(target, 1);
         w.set_turn(1);
         w.begin_war(A, B, cause);
         w.set_met(A, C);
@@ -101,7 +101,7 @@ fn cause_changes_keep_and_raze_and_only_keep_records_the_original_shares() {
 #[test]
 fn size_discount_rounds_down_before_defensive_and_friend_shares() {
     let (mut sim, city) = pending(WarCause::Surprise, |w, home, _| {
-        w.edit_city(home, |c| c.population = 13);
+        w.set_city_population(home, 13);
         w.add_grievances(B, A, 40);
     });
     resolve(&mut sim, city, Choice::Keep);
@@ -197,11 +197,7 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
         let give = found(w, B, 14);
         w.begin_war(A, B, WarCause::Formal);
         for (city, owner, prior) in [(keep, A, B), (give, B, A)] {
-            w.edit_city(city, |c| {
-                c.occupied = true;
-                c.owner_before_occupation = Some(prior);
-                c.occupation_grievances = vec![(prior, 50)];
-            });
+            w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(prior)); w.set_city_occupation_grievances(city, vec![(prior, 50)]);;
             w.add_grievances(owner, prior, 50);
         }
         w.set_gold(A, 5000);
@@ -246,8 +242,7 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
     .unwrap();
     let mut state = reload(&sim, B, 12).snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(give, |c| c.occupied = false);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_occupied(give, false);
     let mut stale = Simulator::from_snapshot(state);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
@@ -271,12 +266,8 @@ fn taking_the_final_major_city_charges_met_observers_and_cedes_earlier_occupatio
         let city = found(w, B, 8);
         found(w, C, 21);
         let prior = found(w, A, 14);
-        w.edit_city(city, |c| c.hp = 1);
-        w.edit_city(prior, |c| {
-            c.owner_before_occupation = Some(B);
-            c.occupied = true;
-            c.occupation_grievances = vec![(C, 17)];
-        });
+        w.set_city_hp(city, 1);
+        w.set_city_owner_before_occupation(prior, Some(B)); w.set_city_occupied(prior, true); w.set_city_occupation_grievances(prior, vec![(C, 17)]);;
         w.set_met(A, C);
         w.begin_war(A, B, WarCause::Holy);
         w.begin_war(C, B, WarCause::Formal);
@@ -301,7 +292,7 @@ fn a_final_city_state_conquest_or_raze_charges_met_observers() {
         found(w, A, 2);
         let city = found(w, B, 8);
         found(w, C, 21);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_met(A, C);
         w.set_met(B, C);
         w.set_war(A, B, true);
@@ -326,7 +317,7 @@ fn revival(kind: PlayerKind, era: Era, already: bool) -> (Simulator, CityId) {
         if already {
             w.set_revived_player_index(A, C.index(), true);
         }
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_world_era(era);
         w.set_met(A, C);
         w.set_met(B, C);
@@ -383,11 +374,7 @@ fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
         found(w, d, 22);
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.owner_before_occupation = Some(d);
-            c.occupied = true;
-        });
+        w.set_city_hp(city, 1); w.set_city_owner_before_occupation(city, Some(d)); w.set_city_occupied(city, true);;
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });

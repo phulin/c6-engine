@@ -151,10 +151,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         );
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
-        w.edit_city(city, |c| {
-            c.queue[0].progress = 123;
-            c.queue[0].fraction = 12;
-        });
+        w.set_city_order_progress_only(city, 0, 123); w.set_city_order_fraction(city, 0, 12);;
         assert_eq!(
             w.state()
                 .cities()

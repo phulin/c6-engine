@@ -102,10 +102,7 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
         let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
             let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
             let city = lifecycle::apply_found_city(w, B, settler, p.inland, "Chang'an".into());
-            w.edit_city(city, |c| {
-                c.outer_hp = 100;
-                c.outer_max_hp = 100;
-            });
+            w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
             w.set_highest_ranged_strength(B, 35);
             let warrior = spawn_at(
                 w,

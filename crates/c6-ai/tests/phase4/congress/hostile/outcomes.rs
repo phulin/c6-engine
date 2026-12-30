@@ -62,10 +62,7 @@ fn successive_member_removals_trigger_nested_incidents_and_break_only_the_respon
         w.set_active_player(D);
         // B(400) remains ahead on the unattributed +250. Removing B
         // first leads to C(350), then removing C leads to A(250).
-        w.edit_city(holy, |city| {
-            city.add_religion_pressure(b, 200);
-            city.add_religion_pressure(c, 350);
-        });
+        w.add_city_religion_pressure(holy, b, 200); w.add_city_religion_pressure(holy, c, 350);;
         for victim in [B, C] {
             w.set_promise(
                 victim,
@@ -232,7 +229,7 @@ fn liberation_latches_before_reoccupation_and_pays_only_the_scoring_member() {
             w.mark_defeated(D);
             w.set_war(A, B, true);
             w.set_active_player(B);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             { w.push_emergency(incident(Kind::CityState, Some(plot(8)))); };
             (city, spawn(w, B, UnitKind::Warrior, 7))
         },
@@ -313,7 +310,7 @@ fn a_pending_or_locked_discussion_suppresses_the_counter_emergency() {
             setup(w);
             w.set_war(A, B, true);
             w.set_diplomatic_victory_points(A, 2);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             let mut e = incident(Kind::Religious, Some(plot(13)));
             e.key.target = B;
             e.entrants[0].player = A;
@@ -386,10 +383,7 @@ fn only_an_already_processed_lockout_releases_a_nested_holy_city_incident() {
             let (holy, b) = faith(w, B, 4);
             let (_, c) = faith(w, C, 17);
             spawn(w, D, UnitKind::Settler, 22);
-            w.edit_city(holy, |city| {
-                city.add_religion_pressure(b, 200);
-                city.add_religion_pressure(c, 350);
-            });
+            w.add_city_religion_pressure(holy, b, 200); w.add_city_religion_pressure(holy, c, 350);;
             let current = incident(Kind::Religious, Some(plot(4)));
             let mut old = incident(Kind::Religious, Some(plot(4)));
             old.key = other;
@@ -633,7 +627,7 @@ fn special_vote_uses_the_current_city_state_on_the_objective_plot() {
             let city = found(w, other, 8);
             setup(w);
             w.transfer_city(city, A);
-            w.edit_city(city, |c| c.owner_before_occupation = Some(other));
+            w.set_city_owner_before_occupation(city, Some(other));
             w.mark_defeated(other);
             w.set_active_player(B);
             w.add_envoys(B, D, 1);

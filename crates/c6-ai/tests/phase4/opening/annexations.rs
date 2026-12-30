@@ -177,7 +177,7 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
                     },
                 );
                 let d = w.state().board().district(plot(9)).unwrap();
-                w.edit_district(d, |d| d.pillaged = damaged);
+                w.set_district_pillaged(d, damaged);
             }
             (city, creator(w, 11, "rembrandt_van_rijn"))
         });

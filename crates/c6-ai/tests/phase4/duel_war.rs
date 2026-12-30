@@ -34,7 +34,7 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
             w.grant_civic(B, CivicKind::DefensiveTactics)
         };
         let city = found(w, B, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         city
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: B }))

@@ -317,10 +317,7 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
         let city = found(w, B, 6);
         let plane = train(w, base, UnitKind::Bomber);
         w.set_unit_hp(plane, 80);
-        w.edit_city(city, |c| {
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         {
             w.set_governor_assignment(B, Victor, city);
             w.set_governor_earned(B, Victor, AirDefenseInitiative.bit());

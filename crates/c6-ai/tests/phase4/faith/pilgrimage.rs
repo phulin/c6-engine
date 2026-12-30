@@ -41,7 +41,7 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
     w.move_unit(settler, PlotId::new(498));
     let frontier =
         lifecycle::apply_found_city(&mut w, A, settler, PlotId::new(498), "Ostia".into());
-    w.edit_city(china, |c| c.population = 5);
+    w.set_city_population(china, 5);
     for (city, site) in [(rome, 697), (frontier, 497), (china, 539)] {
         economy::complete_item(
             &mut w,
@@ -534,8 +534,8 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
                 belief("pilgrimage"),
                 BeliefId::ChoralMusic,
             );
-            w.edit_city(city, |c| c.population = 5);
-            w.edit_city(city, |c| c.add_religion_pressure(rival, 400));
+            w.set_city_population(city, 5);
+            w.add_city_religion_pressure(city, rival, 400);
             let unit = spawn(w, A, kind, 8);
             {
                 w.set_unit_religion(unit, Some(faith));

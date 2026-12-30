@@ -52,10 +52,7 @@ fn repair_price_controls_credit_on_the_following_library() {
                 },
             );
             w.add_city_building(city, BuildingKind::AncientWalls);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 70;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 70);;
             city
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -97,15 +94,9 @@ fn a_full_repair_releases_the_suspended_wall_upgrade() {
                     .unwrap())
         };
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.outer_hp = 0;
-            c.suspended.push(ProductionOrder {
-                item: upgrade,
-                progress: 8900,
-                cost: 11000,
-                fraction: 0,
-            });
+        w.set_city_walls(city, 0, 100);
+        w.append_city_suspended_order(city, ProductionOrder {
+            item: upgrade, progress: 8900, cost: 11000, fraction: 0,
         });
         city
     });
@@ -142,7 +133,7 @@ fn zero_quote_still_needs_enough_production_to_mend_the_damage() {
             let city = found(w, A, 7);
             found(w, B, 20);
             steel(w, A);
-            w.edit_city(city, |c| c.outer_hp = 392);
+            w.set_city_outer_hp(city, 392);
             city
         });
         assert_eq!(

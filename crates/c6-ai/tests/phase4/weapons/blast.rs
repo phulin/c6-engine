@@ -9,14 +9,12 @@ use c6_sim::state::{
 };
 
 fn queue(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    w.edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
+    w.append_city_order(city, ProductionOrder {
             item,
             cost: 100000,
             progress: 500,
             fraction: 0,
-        })
-    });
+        });;
 }
 
 #[test]
@@ -48,11 +46,7 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
                 plot: plot(11),
             },
         );
-        w.edit_city(city, |c| {
-            c.hp = 180;
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_hp(city, 180); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         w.set_route(plot(9), RouteTier::Railroad);
         (strike, city, center, campus, site)
     });
@@ -87,10 +81,7 @@ fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_con
                 let strike = silo(w);
                 let city = found(w, B, 12);
                 w.set_war(A, B, true);
-                w.edit_city(city, |c| {
-                    c.population = initial;
-                    c.worked_plots = vec![plot(11)];
-                });
+                w.set_city_population(city, initial); w.set_city_worked_plots(city, vec![plot(11)]);;
                 w.set_fallout(plot(9), 17);
                 w.set_improvement(plot(11), c6_core::ImprovementKind::Farm);
                 let robot = spawn(w, A, kind("giant_death_robot"), 10);

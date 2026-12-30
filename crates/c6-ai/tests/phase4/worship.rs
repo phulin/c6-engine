@@ -189,7 +189,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
         w.set_leader(A, Some(Leader::Saladin));
         let foreign = w.state().players().get(B).unwrap().capital;
         temple(w, foreign, 17);
-        w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));
+        w.add_city_religion_pressure(foreign, id, 500);
         found(w, B, 8);
         found(w, B, 13);
         w.set_faith(B, 10_000);
@@ -565,7 +565,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_city(city, |c| c.population = 4);
+        w.set_city_population(city, 4);
         title(w, city, Title::Contractor, 5);
         {
             w.grant_tech(A, TechKind::Writing);

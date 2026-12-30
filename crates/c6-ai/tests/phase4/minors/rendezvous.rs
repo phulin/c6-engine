@@ -62,7 +62,7 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
             for x in [12, 8] {
                 free.roster.push(spawn(w, C, UnitKind::Warrior, x));
             }
-            w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
+            w.set_city_identity_independent(home, Some(Box::new(free)));
             w.record_aggressor(plot(14), A);
             (home, target)
         },

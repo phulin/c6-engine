@@ -12,7 +12,7 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
             found(w, A, 2);
             found(w, B, 21);
             let city = found(w, C, 11);
-            w.edit_city(city, |c| c.queue.clear());
+            w.clear_city_queue(city);;
             {
                 {
                     w.set_current_tech(C, Some(TechKind::Rocketry));
@@ -139,14 +139,10 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
         w.set_met(C, A);
         w.set_war(C, A, true);
         spawn(w, A, UnitKind::Knight, 12);
-        w.edit_city(city, |c| {
-            c.hp -= 20;
-            c.queue.push(c6_sim::state::ProductionOrder {
-                item: ProductionItem::Building(c6_core::BuildingKind::Monument),
-                cost: 6000,
-                progress: 200,
-                fraction: 0,
-            });
+        w.damage_city_hp(city, 20);
+        w.append_city_order(city, c6_sim::state::ProductionOrder {
+            item: ProductionItem::Building(c6_core::BuildingKind::Monument),
+            cost: 6000, progress: 200, fraction: 0,
         });
         w.set_gold(C, 16000);
     });
@@ -285,17 +281,12 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
         w.set_met(C, A);
         w.set_war(C, A, true);
         spawn(w, A, UnitKind::Knight, 12);
-        w.edit_city(city, |c| {
-            c.hp -= 20;
-            for k in [UnitKind::Builder, UnitKind::Warrior] {
-                c.queue.push(c6_sim::state::ProductionOrder {
-                    item: ProductionItem::Unit(k),
-                    cost: 5000,
-                    progress: 0,
-                    fraction: 0,
-                });
-            }
-        });
+        w.damage_city_hp(city, 20);
+        for k in [UnitKind::Builder, UnitKind::Warrior] {
+            w.append_city_order(city, c6_sim::state::ProductionOrder {
+                item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
+            });
+        }
     });
     let mut ai = NpcDriver::new();
     for index in [1, 0] {
@@ -423,22 +414,16 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             let invader = spawn(w, A, UnitKind::Knight, 8);
             w.set_resource(plot(18), ResourceKind::Wheat);
             for city in [capital, next_city, worker_city] {
-                w.edit_city(city, |c| c.queue.clear());
+                w.clear_city_queue(city);;
             }
-            w.edit_city(capital, |c| {
-                c.hp -= 20;
-                c.strikes_remaining = 1;
-                c.outer_hp = 100;
-                c.outer_max_hp = 100;
-                for k in [UnitKind::Builder, UnitKind::Warrior] {
-                    c.queue.push(c6_sim::state::ProductionOrder {
-                        item: ProductionItem::Unit(k),
-                        cost: 5000,
-                        progress: 0,
-                        fraction: 0,
-                    });
-                }
-            });
+            w.damage_city_hp(capital, 20);
+            w.set_city_walls(capital, 100, 100);
+            w.set_city_strikes(capital, 1);
+            for k in [UnitKind::Builder, UnitKind::Warrior] {
+                w.append_city_order(capital, c6_sim::state::ProductionOrder {
+                    item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
+                });
+            }
             for (id, gold) in [(C, 16000), (D, 50000)] {
                 {
                     w.set_current_tech(id, Some(TechKind::Rocketry));
@@ -620,7 +605,7 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     let (sim, first) = minor(|w, _| {
         w.set_resource(plot(12), ResourceKind::Wheat);
         let second = found(w, C, 16);
-        w.edit_city(second, |c| c.queue.clear());
+        w.clear_city_queue(second);;
         w.set_resource(plot(17), ResourceKind::Wheat);
     });
     let mut driver = NpcDriver::new();
@@ -668,7 +653,7 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
             spawn(w, C, UnitKind::Builder, 11);
             w.claim_plot_for_city(city, plot(13));
             w.set_terrain(plot(10), Terrain::Plains, true);
-            w.edit_city(city, |c| c.worked_plots = vec![plot(10)]);
+            w.set_city_worked_plots(city, vec![plot(10)]);
             {
                 w.set_city_state_identity(C, CityState::ALL
                     .into_iter()
@@ -716,7 +701,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
                 },
             );
             let d = w.state().board().district(plot(12)).unwrap();
-            w.edit_district(d, |d| d.pillaged = true);
+            w.set_district_pillaged(d, true);
             spawn(w, C, UnitKind::Builder, 11);
             {
                 w.set_city_state_identity(C, Some(identity));
@@ -903,21 +888,16 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let mut second = CityId::NONE;
     let (mut sim, city) = minor(|w, city| {
         second = found(w, C, 16);
-        w.edit_city(second, |c| c.queue.clear());
+        w.clear_city_queue(second);;
         w.set_met(C, A);
         w.set_war(C, A, true);
         spawn(w, A, UnitKind::Knight, 10);
-        w.edit_city(city, |c| {
-            c.hp -= 20;
-            for k in [UnitKind::Builder, UnitKind::Warrior] {
-                c.queue.push(c6_sim::state::ProductionOrder {
-                    item: ProductionItem::Unit(k),
-                    cost: 5000,
-                    progress: 0,
-                    fraction: 0,
-                });
-            }
-        });
+        w.damage_city_hp(city, 20);
+        for k in [UnitKind::Builder, UnitKind::Warrior] {
+            w.append_city_order(city, c6_sim::state::ProductionOrder {
+                item: ProductionItem::Unit(k), cost: 5000, progress: 0, fraction: 0,
+            });
+        }
     });
     let mut ai = NpcDriver::new();
     let command = next(&sim, &mut ai);

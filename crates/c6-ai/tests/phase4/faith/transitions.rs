@@ -112,7 +112,7 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
             let faith = register(w, A, home);
             let other = register(w, B, away);
             if pressure > 0 {
-                w.edit_city(city, |c| c.add_religion_pressure(other, pressure));
+                w.add_city_religion_pressure(city, other, pressure);
             }
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
@@ -179,8 +179,8 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             );
             let faith = register(w, A, home);
             w.set_religion_belief(faith, c6_rules::BeliefKind::Founder, Some(belief("religious_unity")));
-            w.edit_city(relay, |c| c.found_religion(faith));
-            w.edit_city(jerusalem, |c| c.add_religion_pressure(faith, 48));
+            w.found_city_religion(relay, faith);
+            w.add_city_religion_pressure(jerusalem, faith, 48);
             w.assign_quest(Assignment { actor: A, minor: C, objective: Quest::ConvertCapital(faith) });
             assert_eq!(
                 religion::city_pressure_q8(r, w.state(), relay, last),
@@ -210,14 +210,12 @@ fn follower_only_change_rechecks_six_cities_without_another_initiation() {
         let faith = register(w, A, home);
         for x in [5, 9, 13, 17] {
             let city = found(w, A, x);
-            w.edit_city(city, |c| c.found_religion(faith));
+            w.found_city_religion(city, faith);
         }
         let city = found(w, B, 21);
-        w.edit_city(city, |c| c.population = 4);
-        w.edit_city(city, |c| {
-            c.add_religion_pressure(faith, 200);
-            c.initiate_majority();
-        });
+        w.set_city_population(city, 4);
+        w.add_city_religion_pressure(city, faith, 200);
+        w.initiate_city_majority(city);
         let unit = spawn(w, A, UnitKind::Missionary, 20);
         w.set_unit_religion(unit, Some(faith));
         (unit, faith, city)
@@ -247,10 +245,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     let faith = register(&mut w, A, ostia);
-    w.edit_city(china, |c| {
-        c.food_stored = 1000;
-        c.add_religion_pressure(faith, 245);
-    });
+    w.set_city_food_stored(china, 1000); w.add_city_religion_pressure(china, faith, 245);;
     w.set_trade_capacity(A, 1);
     let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
@@ -304,7 +299,7 @@ fn captured_holy_city_reuses_a_slot_and_relays_the_winning_vote() {
         let relay = found(w, B, 11);
         w.transfer_city(holy, A);
         w.transfer_city(holy, B);
-        w.edit_city(relay, |c| c.add_religion_pressure(faith, 46));
+        w.add_city_religion_pressure(relay, faith, 46);
         (holy, relay, home, faith)
     });
     let mut s = reload(&sim).snapshot();
@@ -343,7 +338,7 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
             } else {
                 (b, a, 6, ours)
             };
-            w.edit_city(city, |c| c.found_religion(faith));
+            w.found_city_religion(city, faith);
             w.claim_plot_for_city(victim, plot(5));
             economy::complete_item(
                 w,
@@ -374,7 +369,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
             let ours = register(w, A, a);
             let theirs = register(w, B, b);
             w.set_religion_belief(ours, c6_rules::BeliefKind::Enhancer, Some(belief(key)));
-            w.edit_city(b, |c| c.found_religion(ours));
+            w.found_city_religion(b, ours);
             (
                 spawn(w, A, UnitKind::Warrior, if home { 4 } else { 5 }),
                 if home { a } else { b },
@@ -397,8 +392,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
         let before = strength(&sim);
         let mut s = sim.snapshot();
         for (faith, expected) in [(theirs, before - bonus), (ours, before)] {
-            s.world_mut(&mut c6_sim::SimRuntime::setup())
-                .edit_city(city, |c| c.found_religion(faith));
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).found_city_religion(city, faith);
             let sim = Simulator::from_snapshot(s);
             assert_eq!(strength(&sim), expected, "{key}");
             s = sim.snapshot();

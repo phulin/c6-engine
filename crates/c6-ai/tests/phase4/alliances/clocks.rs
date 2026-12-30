@@ -437,7 +437,7 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
                 })
             });
             let satellite = found(w, A, 14);
-            w.edit_city(satellite, |c| c.add_religion_pressure(faiths[1], 100));
+            w.add_city_religion_pressure(satellite, faiths[1], 100);
             w.set_met(A, B);
             let read = |s: &GameState| {
                 (

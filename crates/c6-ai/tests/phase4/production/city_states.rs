@@ -54,15 +54,13 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         found(w, B, 15);
         found(w, C, 20);
         w.set_gold(A, 100000);
-        w.edit_city(city, |c| {
-            c.worked_plots.clear();
-            c.queue.clear()
-        });
+        w.set_city_worked_plots(city, Vec::new());
+        w.clear_city_queue(city);
         w.set_terrain(plot(4), Terrain::Plains, true);
         w.set_terrain(plot(2), Terrain::Coast, false);
         let base = economy::city_yields(r, w.state(), city).production;
         let extra = economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1;
-        w.edit_city(city, |c| c.worked_plots.push(plot(4)));
+        w.add_city_worker(city, plot(4));;
         // The plains hill adds two raw production; happiness and the
         // inherited penalty share a single yield percentage.
         assert_eq!(
@@ -200,7 +198,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             found(w, C, 19);
             w.claim_plot_for_city(city, plot(5));
             w.set_terrain(plot(2), Terrain::Coast, false);
-            w.edit_city(city, |c| c.queue.clear());
+            w.clear_city_queue(city);;
             {
                 w.set_city_state_identity(A, Some(
                     c6_rules::CityState::ALL
@@ -341,7 +339,7 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
                     w.set_unique_district_index(A, kind.index(), true);
                 };
             }
-            w.edit_district(d, |site| site.pillaged = true);
+            w.set_district_pillaged(d, true);
             city
         });
         let d = sim.state().board().district(plot(13)).unwrap();

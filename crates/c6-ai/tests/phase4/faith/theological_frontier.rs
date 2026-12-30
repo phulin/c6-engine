@@ -147,7 +147,7 @@ fn martyr_on_attack_loses_carried_pressure_before_the_winners_conversion() {
         {
             w.grant_unit_promotion(a, promotion("martyr").index());
         };
-        w.edit_city(city, |c| c.add_pressure_q8(theirs, 251 * 256 + 13));
+        w.add_city_pressure_q8(city, theirs, 251 * 256 + 13);
         (a, d, city, ours, theirs)
     });
     let previous = sim.state().cities().get(city).unwrap().pressure_q8(ours);
@@ -179,7 +179,7 @@ fn a_minor_condemns_a_foreign_founders_faith_without_spreading_its_city_majority
         let victim = religious(w, B, UnitKind::Missionary, SITE, ours, 100);
         w.set_war(minor, B, true);
         w.set_active_player(minor);
-        w.edit_city(city, |c| c.add_religion_pressure(theirs, 77));
+        w.add_city_religion_pressure(city, theirs, 77);
         (guard, victim, city, ours, theirs)
     });
     let previous = sim.state().cities().get(city).unwrap().pressure_q8(ours);
@@ -198,12 +198,10 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
     let r = stock_rules();
     for guarded in [false, true] {
         let (mut sim, (a, city, ours, theirs)) = position(|w, _, city, ours, theirs| {
-            w.edit_city(city, |c| {
-                c.faiths.clear();
-                c.add_religion_pressure(theirs, 250);
-                c.add_religion_pressure(ours, 200);
-                assert_eq!(c.majority_religion(), Some(theirs));
-            });
+            w.clear_city_faiths(city);
+            w.add_city_religion_pressure(city, theirs, 250);
+            w.add_city_religion_pressure(city, ours, 200);
+            assert_eq!(w.state().cities().get(city).unwrap().majority_religion(), Some(theirs));
             let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
             {
                 w.grant_unit_promotion(a, promotion("pilgrim").index());

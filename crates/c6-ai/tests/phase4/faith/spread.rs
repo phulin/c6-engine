@@ -61,7 +61,7 @@ fn newly_converted_cities_relay_only_if_their_turn_in_player_order_is_still_ahea
             let home = found(w, founder, 1);
             let far = found(w, foreign, 21);
             let faith = religion(w, founder, home, None);
-            w.edit_city(via, |c| c.add_religion_pressure(faith, 46));
+            w.add_city_religion_pressure(via, faith, 46);
             spread(w, founder);
             assert_eq!(pressure(w, via, faith), 50 * 256);
             assert_eq!(pressure(w, far, faith), first);
@@ -80,7 +80,7 @@ fn itinerant_preachers_extends_even_foreign_sources_to_thirteen_hexes() {
         let via = found(w, B, 7);
         let far = found(w, B, 20);
         let faith = religion(w, A, home, Some("itinerant_preachers"));
-        w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
+        w.add_city_religion_pressure(via, faith, 60);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 256);
         w.set_religion_belief(faith, c6_rules::BeliefKind::Enhancer, None);
@@ -96,7 +96,7 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         let via = found(w, A, 7);
         let target = found(w, B, 16);
         let faith = religion(w, A, home, Some("scripture"));
-        w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
+        w.add_city_religion_pressure(via, faith, 60);
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
         {
@@ -125,7 +125,7 @@ fn foreign_holy_site_spreads_two_and_receives_no_founder_scripture_bonus() {
                 plot: plot(9),
             },
         );
-        w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
+        w.add_city_religion_pressure(via, faith, 60);
         spread(w, A);
         assert_eq!(pressure(w, via, faith), 65 * 256);
         assert_eq!(pressure(w, far, faith), 2 * 256);
@@ -160,7 +160,7 @@ fn alliance_compares_religion_founders_and_citadel_requires_owner_religion() {
         let near = found(w, B, 11);
         let faith = religion(w, A, home, None);
         let rival = religion(w, B, near, None);
-        w.edit_city(target, |c| c.add_religion_pressure(rival, 80));
+        w.add_city_religion_pressure(target, rival, 80);
         route(w, home, target);
         w.add_deal(Deal {
             from: A,
@@ -190,12 +190,10 @@ fn colonization_uses_majority_before_settling_even_for_a_foreign_religion() {
         let home = found(w, A, 1);
         let converted = found(w, B, 7);
         let faith = religion(w, A, home, Some("religious_colonization"));
-        w.edit_city(converted, |c| c.add_religion_pressure(faith, 60));
+        w.add_city_religion_pressure(converted, faith, 60);
         let colony = found(w, B, 13);
         assert_eq!(pressure(w, colony, faith), 202 * 256);
-        w.edit_city(converted, |c| {
-            c.add_religion_pressure(ReligionId::NONE, 100)
-        });
+        w.add_city_religion_pressure(converted, ReligionId::NONE, 100);
         let neutral = found(w, B, 19);
         assert_eq!(pressure(w, neutral, faith), 0);
     });
@@ -210,7 +208,7 @@ fn passive_majority_change_never_counts_as_a_foreign_conversion_for_war_or_promi
         let faith = religion(w, A, home, None);
         religion(w, B, rival, None);
         w.set_met(A, B);
-        w.edit_city(target, |c| c.add_religion_pressure(faith, 46));
+        w.add_city_religion_pressure(target, faith, 46);
         assert_eq!(
             w.state().cities().get(target).unwrap().majority_religion(),
             None

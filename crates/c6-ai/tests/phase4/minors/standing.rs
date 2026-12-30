@@ -24,7 +24,7 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
         found(w, A, 1);
         found(w, B, 22);
         let city = found(w, C, 10);
-        w.edit_city(city, |c| c.population = 4);
+        w.set_city_population(city, 4);
         w.set_active_player(C);
         spawn(w, C, UnitKind::Scout, 10);
         let [a, b, c] = [11, 12, 13].map(|x| spawn(w, C, UnitKind::Warrior, x));
@@ -37,7 +37,7 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    w.edit_city(city, |c| c.population = 1);
+    w.set_city_population(city, 1);
     w.set_unit_formation(reserve, MilitaryFormation::Corps);
     npc_order(&Simulator::from_snapshot(s.clone()), &mut ai);
     assert_eq!(defenders(&ai), [second, reserve]);
@@ -58,7 +58,7 @@ fn last_waiting_defender_can_capture_only_with_field_recruitment() {
             found(w, A, 1);
             found(w, B, 22);
             let c = found(w, C, 11);
-            w.edit_city(c, |c| c.population = 4);
+            w.set_city_population(c, 4);
             w.set_active_player(C);
             w.set_war(C, A, true);
             spawn(w, C, UnitKind::Warrior, 7);
@@ -189,7 +189,7 @@ fn two_waiting_archers_release_only_the_second_at_the_same_anchor() {
         found(w, A, 1);
         found(w, B, 22);
         let city = found(w, C, 15);
-        w.edit_city(city, |c| c.population = 4);
+        w.set_city_population(city, 4);
         w.set_active_player(C);
         w.set_war(C, A, true);
         let first = spawn(w, C, UnitKind::Archer, 5);

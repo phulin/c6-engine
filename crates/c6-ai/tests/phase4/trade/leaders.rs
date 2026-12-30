@@ -293,7 +293,7 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
                 MovementPoints::from_whole(base + 1)
             );
             let district = w.state().board().district(site).unwrap();
-            w.edit_district(district, |d| d.pillaged = true);
+            w.set_district_pillaged(district, true);
             assert!(w.state().unit_grants(id).training.has(Training::Dockyard));
             complete(w, city, ProductionItem::RepairDistrict(district));
         }
@@ -344,7 +344,7 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         complete(w, city, ProductionItem::Unit(UnitKind::Galley));
         let trained = w.state().players().get(A).unwrap().units[0];
         let district = w.state().board().district(site).unwrap();
-        w.edit_district(district, |d| d.pillaged = true);
+        w.set_district_pillaged(district, true);
         assert_eq!(yields(w.state()), (0, 0));
         complete(w, city, ProductionItem::Unit(UnitKind::Galley));
         let ordinary = w.state().players().get(A).unwrap().units[1];
@@ -387,14 +387,10 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     // established before the recipient contributes visibility.
     w.transfer_city(dest, C);
     assert_eq!(scores(w.state()), [0, 0]);
-    w.edit_city(dest, |city| {
-        city.trading_posts.insert(A.index());
-    });
+    w.set_city_trading_post_index(dest, A.index(), true);;
     assert_eq!(scores(w.state()), [0, 1]);
     let second = found(&mut w, C, 16);
-    w.edit_city(second, |city| {
-        city.trading_posts.insert(A.index());
-    });
+    w.set_city_trading_post_index(second, A.index(), true);;
     assert_eq!(scores(w.state()), [0, 1]);
     w.transfer_city(dest, B);
     let saved = serde_json::to_vec(w.state()).unwrap();

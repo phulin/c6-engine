@@ -184,7 +184,7 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
         found(w, B, 18);
         let g = c6_rules::GovernorKind::Victor;
         w.assign_governor(A, g, city);
-        w.edit_city(city, |c| c.population = 7);
+        w.set_city_population(city, 7);
         let base = flat(w, city, Channel::YieldFlat);
         let pct = flat(w, city, Channel::LocalYieldPercent);
         let elsewhere = flat(w, empty, Channel::LocalYieldPercent);
@@ -339,7 +339,7 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
             flat(w, city, Channel::YieldFlat).culture,
             fixed.culture + 400
         );
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         assert_eq!(
             flat(w, city, Channel::YieldFlat).culture,
             fixed.culture + 200

@@ -17,9 +17,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
             found(w, B, 22);
             let home = found(w, C, 16);
             w.set_active_player(A);
-            w.edit_city(home, |c| {
-                c.identity.independent = Some(Box::new(FreeCity::default()))
-            });
+            w.set_city_identity_independent(home, Some(Box::new(FreeCity::default())));
             if pressure {
                 w.set_war(A, B, true);
                 spawn(w, B, UnitKind::Catapult, 3);
@@ -40,16 +38,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
             ];
             w.record_aggressor(plot(16), A);
             if continuing {
-                w.edit_city(home, |c| {
-                    c.identity
-                        .independent
-                        .as_mut()
-                        .unwrap()
-                        .retaliation
-                        .as_mut()
-                        .unwrap()
-                        .members = Some(units)
-                });
+                w.set_city_independent_retaliation_members(home, Some(units));
             }
             victims
         });
@@ -118,14 +107,9 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
             let city = found(w, C, 10);
             w.set_active_player(C);
             w.set_war(A, C, true);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 100;
-                c.strikes_remaining = 1;
-                if kind == FreeCities {
-                    c.identity.independent = Some(Box::new(FreeCity::default()));
-                }
-            });
+            w.set_city_walls(city, 100, 100);
+            w.set_city_strikes(city, 1);
+            if kind == FreeCities { w.set_city_independent(city, Some(Box::new(FreeCity::default()))); }
             let unit = spawn(w, A, UnitKind::Warrior, 11);
             w.set_unit_hp(unit, 1);
             (city, unit)
@@ -144,7 +128,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_city(city, |c| c.strikes_remaining = 1);
+        w.set_city_strikes_remaining(city, 1);
         let next = spawn(&mut w, A, UnitKind::Warrior, 9);
         let mut sim = Simulator::from_snapshot(state);
         assert!(
@@ -189,11 +173,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
             strikes_remaining: 1,
             ..template
         });
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.strikes_remaining = 1;
-            c.outer_hp = 100;
-        });
+        w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
         w.set_war(C, A, true);
         let victim = spawn(w, A, UnitKind::Warrior, 8);
         let first = spawn(w, A, UnitKind::Warrior, 11);
@@ -246,12 +226,7 @@ fn free_city_assault_finishes_before_the_home_battery_is_visited() {
         found(w, B, 22);
         let city = found(w, C, 15);
         w.set_active_player(C);
-        w.edit_city(city, |c| {
-            c.identity.independent = Some(Box::new(FreeCity::default()));
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-            c.strikes_remaining = 1;
-        });
+        w.set_city_independent(city, Some(Box::new(FreeCity::default()))); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1);;
         let enemy = spawn(w, A, UnitKind::Warrior, 16);
         let captive = spawn(w, A, UnitKind::Builder, 8);
         spawn(w, C, UnitKind::Warrior, 9);

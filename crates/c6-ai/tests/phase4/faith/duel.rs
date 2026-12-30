@@ -222,7 +222,7 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
     // Holy city contributes 4 * 125%. The newly converted foreign city
     // contributes 1 to the next city during this same founder turn.
     for (city, pressure) in [(near, 45), (far, 48)] {
-        w.edit_city(city, |c| c.add_religion_pressure(faith, pressure));
+        w.add_city_religion_pressure(city, faith, pressure);
     }
     religion::settle_passive_pressure(&mut w, A);
     assert_eq!(w.state().cities().get(near).unwrap().followers(faith), 1);
@@ -256,12 +256,9 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
                 BeliefId::Tithe,
                 BeliefId::WorkEthic,
             );
-            w.edit_city(converted, |c| c.found_religion(faith));
-            w.edit_city(target, |c| {
-                c.population = population;
-                c.hp = 1;
-            });
-            w.edit_city(target, |c| c.found_religion(faith));
+            w.found_city_religion(converted, faith);
+            w.set_city_population(target, population); w.set_city_hp(target, 1);;
+            w.found_city_religion(target, faith);
             w.set_war(A, B, true);
             (target, spawn(w, A, UnitKind::Warrior, 7), faith)
         });
@@ -326,9 +323,9 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
         );
         assert_eq!(bonus(w), 0);
         let district = w.state().board().district(plot(4)).unwrap();
-        w.edit_district(district, |d| d.pillaged = true);
+        w.set_district_pillaged(district, true);
         assert_eq!(bonus(w), 0);
-        w.edit_district(district, |d| d.pillaged = false);
+        w.set_district_pillaged(district, false);
         assert_eq!(bonus(w), 0);
     });
 }

@@ -281,10 +281,7 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
             .find(|&p| p != center && p != ground && w.state().board().is_passable_land(p))
             .unwrap();
         spawn_at(w, A, UnitKind::Scout, scout);
-        w.edit_city(qin, |c| {
-            c.outer_max_hp = 200;
-            c.outer_hp = 200;
-        });
+        w.set_city_outer_max_hp(qin, 200); w.set_city_outer_hp(qin, 200);;
         (bomber, ace, aa, infantry, center, ground)
     });
     let mut city = checkpoint(&sim);
@@ -444,7 +441,7 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
             .unwrap();
         let settler = spawn_at(w, B, UnitKind::Settler, site);
         let target = lifecycle::apply_found_city(w, B, settler, site, "Frontier".into());
-        w.edit_city(target, |c| c.hp = 1);
+        w.set_city_hp(target, 1);
         let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(site));
         let infantry = spawn_at(w, A, UnitKind::Infantry, from);

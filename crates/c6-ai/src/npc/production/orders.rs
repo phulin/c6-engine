@@ -278,7 +278,7 @@ mod tests {
         let r = stock_rules();
         let tech = r.unit(c6_core::UnitKind::Archer).prereq_tech.unwrap();
         with_city(
-            |w, _, id| w.edit_city(id, |c| c.queue.clear()),
+            |w, _, id| w.clear_city_queue(id);,
             |eval| {
                 let v = eval.v;
                 let c = eval.forecast.city();
@@ -324,7 +324,7 @@ mod tests {
         with_city(
             |w, p, id| {
                 w.grant_tech(p, tech);
-                w.edit_city(id, |c| c.queue.clear());
+                w.clear_city_queue(id);;
             },
             |eval| {
                 let v = eval.v;

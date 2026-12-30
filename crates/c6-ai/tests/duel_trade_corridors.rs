@@ -214,9 +214,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.transfer_city(dest, ROME);
-    w.edit_city(dest, |city| {
-        city.trading_posts.insert(ROME.index());
-    });
+    w.set_city_trading_post_index(dest, ROME.index(), true);;
     let path = trade::prepare_route(r, w.state(), ROME, trader, dest)
         .unwrap()
         .path;

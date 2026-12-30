@@ -80,7 +80,7 @@ fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_scienc
         found(w, C, 17);
         found(w, PlayerId::new(3), 22);
         let rel = faith(w, B, far);
-        w.edit_city(home, |c| c.found_religion(rel));
+        w.found_city_religion(home, rel);
         effect(w, C, CityState::VaticanCity);
         effect(w, PlayerId::new(3), CityState::Anshan);
         (home, near, far, rel, collections::creator(w, 2, "sun_tzu"))
@@ -108,7 +108,7 @@ fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
         effect(w, C, CityState::Fez);
         let u = spawn(w, A, UnitKind::Missionary, 3);
         w.set_unit_religion(u, Some(rel));
-        w.edit_city(home, |c| c.population = 3);
+        w.set_city_population(home, 3);
         for _ in 0..2 {
             religion::apply_spread(w, u, home, rel);
             assert_eq!(w.state().players().get(A).unwrap().science_overflow, 6000);
@@ -125,7 +125,7 @@ fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez
             let target = found(w, B, 8);
             let holy = found(w, B, 21);
             let rel = faith(w, B, holy);
-            w.edit_city(home, |c| c.found_religion(rel));
+            w.found_city_religion(home, rel);
             if has_site {
                 super::local::district(w, home, DistrictKind::HolySite, 3);
             }
@@ -186,8 +186,8 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
             worship: None,
             enhancer: None,
         });
-        w.edit_city(home, |c| c.found_religion(other));
-        w.edit_city(target, |c| c.found_religion(other));
+        w.found_city_religion(home, other);
+        w.found_city_religion(target, other);
         effect(w, C, CityState::VaticanCity);
         super::local::district(w, home, DistrictKind::Campus, 3);
         let unit = collections::creator(w, 3, "euclid");
@@ -219,7 +219,7 @@ fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
             economy::complete_item(w, home, ProductionItem::Building(BuildingKind::Monument));
             let u = spawn(w, A, UnitKind::Missionary, 3);
             w.set_unit_religion(u, Some(rel));
-            w.edit_city(home, |c| c.population = 3);
+            w.set_city_population(home, 3);
             religion::apply_spread(w, u, home, rel);
             let p = w.state().players().get(A).unwrap();
             assert_eq!(

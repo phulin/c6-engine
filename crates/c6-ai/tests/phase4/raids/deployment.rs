@@ -623,8 +623,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                 w.grant_tech(C, TechKind::Shipbuilding)
             };
             let unit = spawn(w, C, UnitKind::Warrior, 9);
-            w.edit_city(home, |c| {
-                c.identity.independent = Some(Box::new(FreeCity {
+            w.set_city_identity_independent(home, Some(Box::new(FreeCity {
                     roster: vec![unit],
                     retaliation: Some(Retaliation {
                         sequence: 1,
@@ -636,8 +635,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                         members: Some(vec![unit]),
                     }),
                     ..Default::default()
-                }))
-            });
+                })));
             w.set_terrain(plot(10), Terrain::Coast, false);
             for x in 3..=15 {
                 remember(w, plot(x));

@@ -185,7 +185,7 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
             ..center
         });
     }
-    w.edit_city(city, |c| c.population = 5);
+    w.set_city_population(city, 5);
     w.pillage_building(city, c6_core::BuildingKind::Monument);
     w.complete_wonder(c6_core::WonderKind::Stonehenge, city, plots[3]);
     let built = lifecycle::live_score(r, w.state(), A);
@@ -241,7 +241,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         (1, 2, 0)
     );
     for city in [foreign, minor] {
-        w.edit_city(city, |c| c.found_religion(faith));
+        w.found_city_religion(city, faith);
     }
     assert_eq!(
         lifecycle::live_score(r, w.state(), A).total(),

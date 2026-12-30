@@ -38,7 +38,7 @@ fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
         assert_eq!(housing(w)[0], before[0] + 5);
         w.add_envoys(B, C, 3);
         assert_eq!(housing(w)[0], before[0] + 4);
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         assert_eq!(housing(w)[0], before[0]);
     });
 }
@@ -87,7 +87,7 @@ fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
         let base = culture(w);
         assert_eq!(with, base + 400);
         w.remove_envoys(B, C, 1);
-        w.edit_district(port, |d| d.pillaged = true);
+        w.set_district_pillaged(port, true);
         assert_eq!(culture(w), base + 200);
     });
 }
@@ -110,9 +110,9 @@ fn mitla_and_muscat_require_functioning_districts() {
         let campus = district(w, home, DistrictKind::Campus, 2);
         let market = district(w, home, DistrictKind::CommercialHub, 4);
         assert_eq!(output(w), (a + 1, g + 15));
-        w.edit_district(campus, |d| d.pillaged = true);
+        w.set_district_pillaged(campus, true);
         assert_eq!(output(w), (a + 1, g));
-        w.edit_district(market, |d| d.pillaged = true);
+        w.set_district_pillaged(market, true);
         assert_eq!(output(w), (a, g));
     });
 }
@@ -188,7 +188,7 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)
         };
         assert_eq!(supply(w), [3, 0]);
-        w.edit_district(site, |d| d.extra_regional_range = 3);
+        w.set_district_extra_regional_range(site, 3);
         assert_eq!(supply(w), [3, 3]);
         w.add_envoys(B, C, 3);
         assert_eq!(supply(w), [3, 0]);
@@ -242,9 +242,9 @@ fn mexico_city_stretches_zoo_and_aquarium_ranges_independently() {
             effect(w, C, CityState::MexicoCity);
             assert_eq!(amenities(w), base + 1);
             // XP2 checks the regional building's own pillage flag.
-            w.edit_district(source, |d| d.pillaged = true);
+            w.set_district_pillaged(source, true);
             assert_eq!(amenities(w), base + 1);
-            w.edit_district(source, |d| d.pillaged = false);
+            w.set_district_pillaged(source, false);
             w.pillage_building(home, b.kind);
             assert_eq!(amenities(w), base);
         });

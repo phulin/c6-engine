@@ -199,11 +199,7 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
         let south = found(w, B, 9);
         w.set_improvement(plot(10), ImprovementKind::Farm);
         if battery {
-            w.edit_city(south, |c| {
-                c.outer_hp = 100;
-                c.outer_max_hp = 100;
-                c.strikes_remaining = 0;
-            });
+            w.set_city_outer_hp(south, 100); w.set_city_outer_max_hp(south, 100); w.set_city_strikes_remaining(south, 0);;
             w.set_highest_ranged_strength(B, 20);
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);

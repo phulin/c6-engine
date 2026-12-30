@@ -150,10 +150,7 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
                         .kind,
                 );
             }
-            w.edit_city(city, |c| {
-                c.outer_hp = walls;
-                c.outer_max_hp = walls;
-            });
+            w.set_city_outer_hp(city, walls); w.set_city_outer_max_hp(city, walls);;
             w.set_war(A, B, true);
             spawn(w, A, support, 7);
             (city, spawn(w, A, troops, 7))

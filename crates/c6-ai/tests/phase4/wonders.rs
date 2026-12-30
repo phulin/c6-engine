@@ -249,7 +249,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
         }
         w.set_terrain(plot(3), Terrain::Coast, false);
         build(w, city, "huey_teocalli", 9);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -345,7 +345,7 @@ fn religion(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> c6_co
         worship: None,
         enhancer: None,
     });
-    w.edit_city(holy_city, |c| c.add_religion_pressure(id, 500));
+    w.add_city_religion_pressure(holy_city, id, 500);
     id
 }
 
@@ -587,7 +587,7 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
                     w.grant_civic(p, CivicKind::EarlyEmpire)
                 };
             }
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             (
                 worker,
                 theirs,
@@ -657,7 +657,7 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
             );
             w.set_unit_charges(spent, 1);
             w.set_war(A, B, true);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             (
                 builder,
                 missionary,

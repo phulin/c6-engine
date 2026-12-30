@@ -77,14 +77,12 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
             w.set_current_civic(B, Some(r.civics.last().unwrap().kind));
             w.state().players().get(B).unwrap().capital
         };
-        w.edit_city(capital, |c| {
-            c.queue.push(c6_sim::state::ProductionOrder {
+        w.append_city_order(capital, c6_sim::state::ProductionOrder {
                 item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
-            })
-        });
+            });;
     });
     let checkpoint = serde_json::to_vec(sim.state()).unwrap();
     let mut restored = Simulator::from_snapshot(serde_json::from_slice(&checkpoint).unwrap());

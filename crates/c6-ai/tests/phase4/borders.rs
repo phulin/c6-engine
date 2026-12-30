@@ -505,10 +505,7 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
             if access {
                 w.set_open_borders(B, C, true);
             }
-            w.edit_city(city, |c| {
-                c.occupied = true;
-                c.owner_before_occupation = Some(B);
-            });
+            w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(B));;
             w.set_turn(11);
             w.set_terrain(plot(12), Terrain::Coast, false);
             if !stranded {

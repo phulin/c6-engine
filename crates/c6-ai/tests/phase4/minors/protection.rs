@@ -451,11 +451,8 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
             // At request priority four, a more valuable home can borrow.
             // A second original capital with a population bonus wins
             // the value comparison but cannot block priority five.
-            w.edit_city(outpost, |c| {
-                c.is_original_capital = original;
-                c.population = 9;
-            });
-            w.edit_city(capital, |c| c.population = population);
+            w.set_city_original_capital(outpost, original); w.set_city_population(outpost, 9);;
+            w.set_city_population(capital, population);
             w.set_active_player(C);
             w.set_war(C, A, true);
             spawn(w, A, UnitKind::Catapult, 6);
@@ -494,7 +491,7 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_turn(turn);
-        w.edit_city(capital, |c| c.population = 5);
+        w.set_city_population(capital, 5);
         npc_order(&Simulator::from_snapshot(state.clone()), &mut ai);
         assert_eq!(assigned(&ai), Some(expected));
         let mut w = state.world_mut(&mut context);

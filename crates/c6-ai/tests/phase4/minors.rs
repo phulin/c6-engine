@@ -452,7 +452,7 @@ fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
                         let city = found(w, B, 8);
                         found(w, C, 17);
                         w.set_war(A, B, true);
-                        w.edit_city(city, |c| c.hp = hp);
+                        w.set_city_hp(city, hp);
                         (city, spawn(w, A, unit, 7))
                     });
                 let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -499,7 +499,7 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
                     found(w, C, 21);
                     let city = found(w, B, 8);
                     w.set_war(A, B, true);
-                    w.edit_city(city, |c| c.hp = 1);
+                    w.set_city_hp(city, 1);
                     if sea {
                         w.set_terrain(plot(7), Terrain::Coast, false);
                     }
@@ -549,12 +549,7 @@ fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
                 found(w, B, 14);
                 found(w, C, 21);
                 let city = found(w, B, 8);
-                w.edit_city(city, |c| {
-                    c.hp = 0;
-                    c.original_owner = founder;
-                    c.occupied = previous != B;
-                    c.owner_before_occupation = Some(previous);
-                });
+                w.set_city_hp(city, 0); w.set_city_original_owner(city, founder); w.set_city_occupied(city, previous != B); w.set_city_owner_before_occupation(city, Some(previous));;
                 w.set_met(B, C);
                 w.add_deal(Deal {
                     from: B,
@@ -592,7 +587,7 @@ fn barbarian_destruction_of_a_last_minor_capital_ends_the_seat_even_with_a_settl
             found(w, C, 14);
             found(w, PlayerId::new(3), 21);
             let settler = spawn(w, B, UnitKind::Settler, 10);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             w.set_war(A, B, true);
             (city, settler, spawn(w, A, UnitKind::Warrior, 7))
         },
@@ -618,7 +613,7 @@ fn destroying_a_replacement_capital_does_not_transfer_it_or_relocate_the_palace(
             w.transfer_city(original, C);
             assert_eq!(w.state().players().get(B).unwrap().capital, second);
             w.add_city_building(second, BuildingKind::Palace);
-            w.edit_city(second, |c| c.hp = 1);
+            w.set_city_hp(second, 1);
             w.set_war(A, B, true);
             (second, third, spawn(w, A, UnitKind::Warrior, 7))
         },
@@ -647,12 +642,7 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
         let city = found(w, C, 8);
         found(w, C, 21);
         w.transfer_city(city, B);
-        w.edit_city(city, |c| {
-            c.is_original_capital = false;
-            c.hp = 1;
-            c.occupied = true;
-            c.owner_before_occupation = Some(C);
-        });
+        w.set_city_original_capital(city, false); w.set_city_hp(city, 1); w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(C));;
         w.set_war(A, B, true);
         w.set_war(A, C, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))

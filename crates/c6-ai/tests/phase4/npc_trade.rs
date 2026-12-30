@@ -62,31 +62,24 @@ fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_citi
             let one = found(w, C, 7);
             let two = found(w, C, 15);
             activate(w, 1);
-            w.edit_city(one, |c| {
-                c.queue = vec![ProductionOrder {
+            w.set_city_queue(one, vec![ProductionOrder {
                     item,
                     cost: 4000,
                     progress: 0,
                     fraction: 0,
-                }]
-            });
+                }]);
             (one, two)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.production_cost(one, item).is_some(), kind != FreeCities);
         assert!(v.production_cost(two, item).is_none());
         let sim = edit(&sim, 0, |w| {
-            w.edit_city(one, |c| {
-                c.queue.insert(
-                    0,
-                    ProductionOrder {
+            w.insert_city_order(one, 0, ProductionOrder {
                         item: ProductionItem::Unit(UnitKind::Warrior),
                         cost: 4000,
                         progress: 0,
                         fraction: 0,
-                    },
-                )
-            });
+                    });;
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.production_cost(two, item).is_some(), kind != FreeCities);
@@ -417,9 +410,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
         found(w, A, 2);
         found(w, A, 17);
         let origin = found(w, C, 12);
-        w.edit_city(old, |c| {
-            c.trading_posts.insert(C.index());
-        });
+        w.set_city_trading_post_index(old, C.index(), true);;
         activate(w, 0);
         spawn(w, C, UnitKind::Warrior, 6);
         (target, origin, spawn(w, C, UnitKind::Trader, 12))
@@ -451,9 +442,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
     });
     // A concealed post changes the live market, but not the last quote.
     let changed = edit(&hidden, 0, |w| {
-        w.edit_city(target, |c| {
-            c.trading_posts.insert(C.index());
-        })
+        w.set_city_trading_post_index(target, C.index(), true);
     });
     assert_eq!(choose(&hidden, &mut ai), expected);
     assert_eq!(choose(&changed, &mut restored), expected);

@@ -13,14 +13,12 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
         for i in 0..w.board().plot_count() {
                 w.set_plot_discovered(owner, c6_core::PlotId::new((i) as u32), true);
             };
-        w.edit_city(city, |c| {
-            c.queue.push(ProductionOrder {
+        w.append_city_order(city, ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
-            })
-        });
+            });;
         {
             w.set_trade_capacity(owner, 2);
             w.set_current_tech(owner, Some(TechKind::Rocketry));
@@ -150,9 +148,7 @@ fn land_range_counts_traversed_tiles_and_refills_at_own_posts() {
             }
             if let Some(owner) = post {
                 let mid = found(w, B, 10);
-                w.edit_city(mid, |c| {
-                    c.trading_posts.insert(owner.index());
-                });
+                w.set_city_trading_post_index(mid, owner.index(), true);;
             }
             t
         });
@@ -212,9 +208,7 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
         let t = setup(w, 8);
         w.set_route(plot(2), RouteTier::Railroad);
         w.set_route(plot(3), RouteTier::Railroad);
-        w.edit_city(t.1, |c| {
-            c.trading_posts.insert(A.index());
-        });
+        w.set_city_trading_post_index(t.1, A.index(), true);;
         w.set_leader(A, Some(c6_rules::Leader::Cleopatra));
         t
     });
@@ -448,9 +442,7 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
             found(w, A, 17),
         ];
         found(w, C, 22);
-        w.edit_city(targets[1], |c| {
-            c.trading_posts.insert(A.index());
-        });
+        w.set_city_trading_post_index(targets[1], A.index(), true);;
         w.set_trade_capacity(A, 4);
         let traders: [_; 5] = std::array::from_fn(|i| {
             if i == 0 {

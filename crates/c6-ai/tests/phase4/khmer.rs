@@ -141,7 +141,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
         khmer(w);
         let home = found(w, A, 3);
         found(w, B, 18);
-        w.edit_city(home, |c| c.population = 6);
+        w.set_city_population(home, 6);
         w.claim_plot_for_city(home, plot(5));
         w.claim_plot_for_city(home, plot(6));
         build(
@@ -173,8 +173,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     let aq = state.board().district(plot(4)).unwrap();
     let holy = state.board().district(plot(6)).unwrap();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_district(aq, |d| d.pillaged = true);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(aq, true);
     assert_eq!(
         farm(sim.state()) - farm(&state),
         c6_core::Yields::whole(2, 0, 0, 0, 0, 0)
@@ -187,8 +186,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     );
     let before = farm(&state);
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_district(holy, |d| d.pillaged = true);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(holy, true);
     assert_eq!(
         before - farm(&state),
         c6_core::Yields::whole(0, 0, 0, 0, 0, 1)
@@ -242,8 +240,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
     let base = tourism(&state);
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| c.population = 20);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, 20);
     assert_eq!(tourism(&state), base);
     {
             state
@@ -251,8 +248,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         };
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| c.population = pop);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, pop);
         assert_eq!(tourism(&state) - base, extra);
         let culture = Evaluation::for_city(r, &state, A, city)
             .sum_yields(TargetKind::City, Channel::YieldFlat)
@@ -318,7 +314,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
                 plot: plot(4),
             },
         );
-        w.edit_city(other, |c| c.population = 3);
+        w.set_city_population(other, 3);
         (home, other, foreign)
     });
     sim.execute(

@@ -151,12 +151,11 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     );
     let sim = checkpoint(&sim, |w| {
         for (city, first, late) in [(home, roman, chinese), (other, chinese, roman)] {
-            w.edit_city(city, |c| {
-                let pressure = c.pressure_q8(first);
-                c.add_pressure_q8(late, pressure);
-                assert_eq!(c.followers(late), 1);
-                assert_eq!(c.majority_religion(), Some(late));
-            });
+            let pressure = w.state().cities().get(city).unwrap().pressure_q8(first);
+            w.add_city_pressure_q8(city, late, pressure);
+            let city_state = w.state().cities().get(city).unwrap();
+            assert_eq!(city_state.followers(late), 1);
+            assert_eq!(city_state.majority_religion(), Some(late));
         }
         w.transfer_city(other, A);
     });

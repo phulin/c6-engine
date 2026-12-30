@@ -210,7 +210,7 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
         let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.edit_city(city, |c| c.population = 3);
+            w.set_city_population(city, 3);
             assert_eq!(economy::food_threshold_at_speed(3, speed), food * 100);
             assert!(!economy::credit_food(w, city, food * 100 - 1));
             assert!(economy::credit_food(w, city, 1));
@@ -409,7 +409,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
             |w| {
                 found(w, A, 2);
                 let city = found(w, B, 10);
-                w.edit_city(city, |c| c.orbital_speed = 1);
+                w.set_city_orbital_speed(city, 1);
                 found(w, C, 20);
                 c6_sim::progression::great_people::initialize(w);
                 w.retire_person(C, Legacy::FreePersonPoints);

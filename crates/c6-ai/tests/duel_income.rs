@@ -35,7 +35,7 @@ fn start() -> GameState {
         .unwrap();
     let plot = lifecycle::can_found_city(r, w.state(), QIN, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, QIN, settler, plot, String::new());
-    w.edit_city(city, |c| c.project_yields_q8 = [1, 1, 1, 1]);
+    w.set_city_project_yields_q8(city, [1, 1, 1, 1]);
     s
 }
 fn restore(s: &GameState) -> Simulator {

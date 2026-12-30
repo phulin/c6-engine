@@ -10,7 +10,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
         let city = found(w, A, 2);
         let rival = found(w, B, 7);
         w.set_met(A, B);
-        w.edit_city(rival, |c| c.population = 2);
+        w.set_city_population(rival, 2);
         found(w, C, 20);
         city
     });

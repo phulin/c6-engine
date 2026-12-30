@@ -277,7 +277,7 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
         let capital = found(w, A, 2);
         found(w, B, 18);
         spawn(w, A, UnitKind::Warrior, 2);
-        w.edit_city(capital, |c| c.occupied = true);
+        w.set_city_occupied(capital, true);
         capital
     });
     let mut s = sim.snapshot();
@@ -310,11 +310,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     let r = stock_rules();
     let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
-        w.edit_city(city, |c| {
-            c.strikes_remaining = 1;
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 5))
     });
@@ -638,8 +634,7 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
     assert_eq!((city.owner, city.population), (B, 7));
     let mut control = restored.clone();
     control
-        .world_mut(&mut context)
-        .edit_city(replacement, |c| c.first_city_at_founding = false);
+        .world_mut(&mut context).set_city_first_city_at_founding(replacement, false);
     assert_eq!(
         economy::city_housing(r, restored, replacement)
             - economy::city_housing(r, &control, replacement),

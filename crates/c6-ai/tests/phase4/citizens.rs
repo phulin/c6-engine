@@ -27,10 +27,7 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
             plot: plot(4),
         },
     );
-    w.edit_city(city, |c| {
-        c.population = population;
-        c.food_stored = 1000;
-    });
+    w.set_city_population(city, population); w.set_city_food_stored(city, 1000);;
     for building in [
         BuildingKind::Library,
         BuildingKind::University,
@@ -76,12 +73,11 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
         }
         assert_eq!(job(&sim, city, p).unwrap().workers, slots as u8);
         let mut vacant = sim.snapshot();
-        vacant
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| {
-                c.locked_plots.clear();
-                c.worked_plots.retain(|&tile| tile != p);
-            });
+        let mut runtime = c6_sim::SimRuntime::setup();
+        let mut world = vacant.world_mut(&mut runtime);
+        let mut worked = world.state().cities().get(city).unwrap().worked_plots.clone();
+        worked.retain(|&tile| tile != p);
+        world.set_city_workers(city, worked, Vec::new());
         let (_, pct) = economy::amenity_modifiers(economy::city_net_amenities(r, &vacant, city));
         assert_eq!(
             economy::city_yields(r, sim.state(), city).science
@@ -156,13 +152,13 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
     let lab = jobs.iter().find(|j| j.plot == plot(4)).unwrap();
     assert_eq!((lab.capacity, lab.locked, lab.workers), (2, 2, 2));
     assert_eq!(lab.yields.science, 300);
-    w.edit_city(city, |c| c.population = 1);
+    w.set_city_population(city, 1);
     economy::reassign_citizens(&mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().locked_plots,
         [plot(4)]
     );
-    w.edit_district(district, |d| d.pillaged = true);
+    w.set_district_pillaged(district, true);
     economy::reassign_citizens(&mut w, city);
     assert!(
         w.state()
@@ -387,7 +383,7 @@ fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sit
             if adjacent {
                 w.claim_plot_for_city(b, plot(6));
             }
-            w.edit_city(a, |c| c.occupied = occupied);
+            w.set_city_occupied(a, occupied);
             if district {
                 economy::complete_item(
                     w,

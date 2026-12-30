@@ -91,8 +91,7 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let mut snapshot = sim.snapshot();
     let district = snapshot.board().district(plot(3)).unwrap();
     snapshot
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_district(district, |d| d.pillaged = true);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(district, true);
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();
     assert_eq!(
@@ -131,7 +130,7 @@ fn district_discount_adds_to_government_before_rounding() {
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = mali(w);
-            w.edit_city(city, |c| c.population = 4);
+            w.set_city_population(city, 4);
             w.grant_tech(A, TechKind::Writing);
             set_gov(w, government);
             title(w, city, promotion, 5);

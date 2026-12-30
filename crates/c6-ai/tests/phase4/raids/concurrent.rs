@@ -161,9 +161,7 @@ fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
 
 fn independent(w: &mut WorldMut<'_>, x: u32) -> CityId {
     let home = found(w, C, x);
-    w.edit_city(home, |c| {
-        c.identity.independent = Some(Box::new(FreeCity::default()))
-    });
+    w.set_city_identity_independent(home, Some(Box::new(FreeCity::default())));
     home
 }
 
@@ -513,16 +511,7 @@ fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owne
         found(w, B, 22);
         let home = independent(w, 14);
         w.record_aggressor(plot(14), A);
-        w.edit_city(home, |c| {
-            c.identity
-                .independent
-                .as_mut()
-                .unwrap()
-                .retaliation
-                .as_mut()
-                .unwrap()
-                .members = Some(vec![])
-        });
+        w.set_city_independent_retaliation_members(home, Some(vec![]));
         (home, target)
     });
     let mut ai = NpcDriver::new();

@@ -321,7 +321,7 @@ fn only_a_joint_partner_is_exempt_from_last_city_grievances() {
                 w.begin_war(B, C, Formal);
             }
             let city = w.state().players().get(C).unwrap().capital;
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             (city, spawn(w, A, c6_core::UnitKind::Warrior, 8))
         });
         let t = if together {

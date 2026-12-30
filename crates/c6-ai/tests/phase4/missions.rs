@@ -275,6 +275,6 @@ fn diplomatic_quarter_counts_incoming_missions_only_while_operating() {
     w.set_alive(C, false);
     assert_eq!(gain(&mut w), active - 1);
     let id = w.state().board().district(plot(11)).unwrap();
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
     assert_eq!(gain(&mut w), active - 2);
 }

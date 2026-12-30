@@ -53,7 +53,7 @@ fn failed_idle_search_reserves_order_across_reload_and_reciprocal_war() {
             let (home, near, first) = setup(w, 8);
             let far = found(w, B, 14);
             let queue = w.state().cities().get(near).unwrap().queue.clone();
-            w.edit_city(far, |c| c.queue = queue);
+            w.set_city_queue(far, queue);
             let second = spawn(w, A, UnitKind::Trader, 2);
             let reverse = spawn(w, B, UnitKind::Trader, 8);
             for y in 0..8 {

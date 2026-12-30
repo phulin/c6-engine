@@ -83,7 +83,7 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
             }
             if district {
                 let d = w.state().board().district(SITE).unwrap();
-                w.edit_district(d, |d| d.pillaged = true);
+                w.set_district_pillaged(d, true);
             }
             if enemy {
                 w.set_war(A, B, true);
@@ -149,9 +149,9 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
         // of all original capitals through the second order.
         let rome = w.state().religions().get(ours).unwrap().holy_city;
         w.transfer_city(rome, B);
-        w.edit_city(rome, |c| c.found_religion(theirs));
+        w.found_city_religion(rome, theirs);
         w.transfer_city(china, A);
-        w.edit_city(china, |c| c.occupied = true);
+        w.set_city_occupied(china, true);
         let g = GovernorKind::Moksha;
         {
             w.set_governor_assignment(A, g, china);
@@ -215,7 +215,7 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
         let (mut sim, (id, city, ours, theirs)) = position(|w, ostia, china, ours, theirs| {
             w.set_war(A, B, true);
             let city = if purge { ostia } else { china };
-            w.edit_city(city, |c| c.add_pressure_q8(theirs, 101 * 256 + 1));
+            w.add_city_pressure_q8(city, theirs, 101 * 256 + 1);
             let plot = if purge { SITE } else { PlotId::new(495) };
             let id = religious(w, A, kind, plot, ours, 51);
             {
@@ -281,7 +281,7 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
             };
             let unit = spawn_at(w, barb, UnitKind::Warrior, SITE);
             w.set_religion_belief(if isolated { theirs } else { ours }, c6_rules::BeliefKind::Enhancer, Some(belief("monastic_isolation")));
-            w.edit_city(city, |c| c.add_religion_pressure(theirs, 150));
+            w.add_city_religion_pressure(city, theirs, 150);
             w.set_active_player(barb);
             (unit, victim, city, ours, theirs)
         });

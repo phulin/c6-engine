@@ -293,7 +293,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
         found(w, B, 19);
         w.set_terrain(plot(1), Terrain::Coast, false);
         w.set_terrain(plot(11), Terrain::Coast, false);
-        w.edit_city(large, |c| c.population = 4);
+        w.set_city_population(large, 4);
         for (city, kind, x) in [
             (home, DistrictKind::Campus, 3),
             (large, DistrictKind::Campus, 9),
@@ -404,7 +404,7 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
             w.set_leader(A, leader);
             let majority = converted.then(|| {
                 let religion = crate::layers::religion(w, B, abroad);
-                w.edit_city(city, |c| c.found_religion(religion));
+                w.found_city_religion(city, religion);
                 religion
             });
             economy::complete_item(

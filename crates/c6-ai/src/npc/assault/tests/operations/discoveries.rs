@@ -53,7 +53,7 @@ fn copied(
             w.set_culture_overflow(actor, 100);
         };
 
-        w.edit_city(p.capital, |c| c.queue.clear());
+        w.clear_city_queue(p.capital);;
         for (id, u) in s.units().iter().filter(|(_, u)| u.owner == actor) {
             if u.plot == city.plot {
                 w.remove_unit(id);

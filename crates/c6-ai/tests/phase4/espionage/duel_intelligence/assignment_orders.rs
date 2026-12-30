@@ -131,9 +131,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     district(&mut w, DistrictKind::CommercialHub);
     let site = district(&mut w, DistrictKind::IndustrialZone);
     w.add_city_building(city, BuildingKind::Workshop);
-    w.edit_city(city, |c| {
-        c.building_plots.push((BuildingKind::Workshop, site))
-    });
+    w.add_city_building_plot(city, (BuildingKind::Workshop, site));;
     let policy = rules
         .policies
         .iter()

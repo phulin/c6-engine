@@ -32,10 +32,7 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
         let city = found(w, A, 7);
         found(w, B, 20);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.outer_hp = 37;
-        });
+        w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 37);;
         for wall in [BuildingKind::AncientWalls, BuildingKind::MedievalWalls] {
             {
                 w.grant_tech(A, r.building(wall).prereq_tech.unwrap())
@@ -111,11 +108,7 @@ fn conquest_with_steel_restores_absolute_damage_without_the_old_walls() {
         steel(w, A);
         let city = found(w, B, 8);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.outer_max_hp = 100;
-            c.outer_hp = 0;
-        });
+        w.set_city_hp(city, 1); w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 0);;
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -148,13 +141,10 @@ fn rebellion_preserves_per_city_urban_defenses() {
             let city = found(w, B, 6);
             steel(w, B);
             let rival = found(w, C, 10);
-            w.edit_city(rival, |c| c.population = 30);
+            w.set_city_population(rival, 30);
             w.set_met(B, C);
             found(w, PlayerId::new(3), 2);
-            w.edit_city(city, |c| {
-                c.loyalty = 1;
-                c.outer_hp = 311;
-            });
+            w.set_city_loyalty(city, 1); w.set_city_outer_hp(city, 311);;
             city
         },
     );
@@ -182,15 +172,8 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
                     .prereq_tech
                     .unwrap())
         };
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.outer_hp = 75;
-        });
-        w.edit_district(fort, |d| {
-            d.outer_max_hp = 100;
-            d.outer_hp = 62;
-            d.last_damage_turn = Some(4);
-        });
+        w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 75);;
+        w.set_district_outer_max_hp(fort, 100); w.set_district_outer_hp(fort, 62); w.set_district_last_damage_turn(fort, Some(4));;
         w.set_turn(6);
         (city, fort)
     });

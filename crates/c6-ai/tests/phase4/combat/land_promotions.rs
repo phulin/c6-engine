@@ -159,11 +159,7 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
             let city = found(w, A, 3);
             found(w, B, 12);
             w.set_war(A, B, true);
-            w.edit_city(city, |c| {
-                c.strikes_remaining = 1;
-                c.outer_hp = 100;
-                c.outer_max_hp = 100;
-            });
+            w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
             let target = spawn(w, B, UnitKind::Archer, 5);
             if promoted {
                 learn(w, target, "emplacement");
@@ -199,16 +195,13 @@ fn urban_and_garrison_bonuses_use_separate_attacker_and_defender_sites() {
         learn(w, attacker, "urban_warfare");
         learn(w, defender, "garrison");
         assert_eq!(scores(w), [a + 10, d + 10]);
-        w.edit_district(site, |x| x.pillaged = true);
+        w.set_district_pillaged(site, true);
         assert_eq!(scores(w), [a, d]);
         w.set_improvement(plot(5), c6_core::ImprovementKind::Fort);
         assert_eq!(scores(w), [a, d + 10]);
         w.set_improvement_pillaged(plot(5), true);
         assert_eq!(scores(w), [a, d]);
-        w.edit_district(site, |x| {
-            x.pillaged = false;
-            x.kind = DistrictKind::Campus;
-        });
+        w.set_district_pillaged(site, false); w.set_district_kind(site, DistrictKind::Campus);;
         assert!(!r.district(DistrictKind::Campus).defensible);
         assert_eq!(scores(w), [a + 10, d + 10]);
     });
@@ -236,7 +229,7 @@ fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
         assert_eq!(scores(w), a + 7);
         learn(w, unit, "incendiaries");
         assert_eq!(scores(w), a + 14);
-        w.edit_district(site, |x| x.pillaged = true);
+        w.set_district_pillaged(site, true);
         assert_eq!(scores(w), a + 7);
     });
 }

@@ -266,7 +266,7 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
             found(w, A, 1);
             let city = found(w, B, 7);
             found(w, C, 19);
-            w.edit_city(city, |c| c.owner_before_occupation = Some(prior));
+            w.set_city_owner_before_occupation(city, Some(prior));
             w.set_occupation_claim(B, prior, true);
             w.set_met(A, B);
             w.set_met(A, C);

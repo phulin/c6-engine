@@ -192,7 +192,7 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
             if actor == A {
                 w.add_envoys(B, minor, 1);
             }
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             let from = nearby(w.state(), city, 1, 1);
             let attacker = spawn_at(&mut w, actor, UnitKind::Horseman, from);
             refresh(&mut w);

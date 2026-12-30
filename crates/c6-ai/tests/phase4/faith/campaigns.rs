@@ -61,7 +61,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let roman = found_at(&mut w, A, frontier);
     let qin = found_at(&mut w, B, china);
     // Keep the staged five citizens through the first food settlement.
-    w.edit_city(china, |c| c.food_stored = 1000);
+    w.set_city_food_stored(china, 1000);
     for actor in [A, B] {
         w.set_trade_capacity(actor, 1);
     }
@@ -190,7 +190,7 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let roman = found_at(&mut w, A, rome);
-    w.edit_city(frontier, |c| c.found_religion(roman));
+    w.found_city_religion(frontier, roman);
     found_at(&mut w, B, china);
     w.set_met(A, B);
     w.add_deal(Deal {
@@ -208,7 +208,7 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
         religion::city_pressure_q8(r, w.state(), frontier, china),
         None
     );
-    w.edit_city(china, |c| c.remove_other_religions(roman, 100));
+    w.remove_city_religion_pressure(china, roman, 100);
     assert_eq!(
         religion::city_pressure_q8(r, w.state(), frontier, china),
         Some((roman, 614))
@@ -267,12 +267,12 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     assert_eq!(w.state().religions().get(qin).unwrap().holy_city, china);
     assert_eq!(output(&w, new), 8);
     assert_eq!(religion::city_pressure_q8(r, w.state(), new, china), None);
-    w.edit_city(new, |c| c.add_religion_pressure(roman, 100));
+    w.add_city_religion_pressure(new, roman, 100);
     assert_eq!(
         religion::city_pressure_q8(r, w.state(), new, china),
         Some((roman, 1024))
     );
-    w.edit_city(new, |c| c.add_religion_pressure(qin, 300));
+    w.add_city_religion_pressure(new, qin, 300);
     assert_eq!(
         religion::city_pressure_q8(r, w.state(), new, china),
         Some((qin, 256))

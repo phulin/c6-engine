@@ -49,7 +49,7 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
             if wonder {
                 w.complete_wonder(c6_core::WonderKind::Pyramids, city, PlotId::new(105));
             }
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             w.set_war(A, B, true);
             let guard = spawn(w, A, UnitKind::Warrior, 3);
             w.set_unit_hp(guard, 31);

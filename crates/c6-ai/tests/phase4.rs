@@ -148,7 +148,7 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -200,10 +200,7 @@ fn raze_and_liberation_branch_from_one_capture() {
         let city = found(w, C, 8);
         w.transfer_city(city, B);
         w.set_alive(C, false);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.is_original_capital = false;
-        });
+        w.set_city_hp(city, 1); w.set_city_original_capital(city, false);;
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -255,9 +252,9 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
             let big = found(w, C, 10);
             w.set_met(B, C);
             found(w, PlayerId::new(3), 2);
-            w.edit_city(big, |c| c.population = 30);
+            w.set_city_population(big, 30);
             for city in cities {
-                w.edit_city(city, |c| c.loyalty = 1);
+                w.set_city_loyalty(city, 1);
             }
             cities
         },
@@ -301,7 +298,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         let mut state = sim.snapshot();
         let mut log = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);
-        w.edit_city(city, |c| c.loyalty = level);
+        w.set_city_loyalty(city, level);
         let mut expected = base.scale_percent(pct);
         expected.food = base.food;
         // The Palace and one citizen produce 256 + 76 culture ticks.
@@ -976,7 +973,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
-        w.edit_city(city, |c| c.population = 12);
+        w.set_city_population(city, 12);
         w.set_terrain(plot(2), Terrain::Coast, false);
         {
             for t in &rules.techs {

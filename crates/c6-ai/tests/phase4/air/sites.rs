@@ -62,13 +62,10 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
             w.set_war(A, B, true);
             let plane = train(w, base, kind);
             let fort = site(w, city, true);
-            w.edit_district(fort, |d| d.hp = 70);
+            w.set_district_hp(fort, 70);
             w.set_terrain(plot(6), Terrain::Grassland, true);
             w.add_city_building(city, BuildingKind::AncientWalls);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 20;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 20);;
             let infantry = spawn(w, B, UnitKind::Infantry, 6);
             w.set_unit_hp(infantry, 50);
             spawn(w, B, UnitKind::Builder, 6);
@@ -114,12 +111,10 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
         let district = site(w, city, false);
         w.add_city_building(city, BuildingKind::Library);
         w.add_city_building(city, BuildingKind::University);
-        w.edit_city(city, |c| {
-            c.building_plots.extend([
+        w.add_city_building_locations(city, [
                 (BuildingKind::Library, plot(6)),
                 (BuildingKind::University, plot(6)),
-            ])
-        });
+            ]);;
         (plane, city, district)
     });
     let rng = sim.state().rng().gameplay;
@@ -261,7 +256,7 @@ fn noncombat_sites_reject_fighters_incomplete_districts_and_damaged_or_impassabl
             );
             if case == 1 {
                 let id = site(w, city, false);
-                w.edit_district(id, |d| d.completed = false);
+                w.set_district_completed(id, false);
             } else {
                 w.set_improvement(plot(6), ImprovementKind::Mine);
                 if case == 2 {
@@ -291,7 +286,7 @@ fn lethal_aa_does_not_cancel_garrison_damage_or_automatically_pillage_the_encamp
         let plane = train(w, home, UnitKind::Bomber);
         w.set_unit_hp(plane, 1);
         let id = site(w, city, true);
-        w.edit_district(id, |d| d.hp = 1);
+        w.set_district_hp(id, 1);
         spawn(w, B, UnitKind::AntiairGun, 6);
         (plane, id)
     });

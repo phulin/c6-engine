@@ -168,7 +168,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
     let (sim, b) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 7);
-        w.edit_city(a, |c| c.population = 2);
+        w.set_city_population(a, 2);
         w.add_city_building(a, BuildingKind::AncientWalls);
         w.add_city_building(a, BuildingKind::MedievalWalls);
         w.set_met(A, B);

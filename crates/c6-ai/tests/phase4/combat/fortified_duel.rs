@@ -228,10 +228,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     let r = stock_rules();
     let (mut sim, f, (unit, guard)) = stage(2, |w, f| {
         economy::complete_item(w, f.city, Building(BuildingKind::Barracks));
-        w.edit_district(f.fort, |d| {
-            d.hp = 1;
-            d.outer_hp = 0;
-        });
+        w.set_district_hp(f.fort, 1); w.set_district_outer_hp(f.fort, 0);;
         (
             spawn_at(w, A, UnitKind::Musketman, f.approach),
             spawn_at(w, B, UnitKind::Warrior, f.target),
@@ -315,8 +312,8 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
 fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
     let r = stock_rules();
     let (sim, f, unit) = stage(2, |w, f| {
-        w.edit_city(f.city, |c| c.outer_hp -= 40);
-        w.edit_district(f.fort, |d| d.outer_hp -= 125);
+        w.damage_city_outer_hp(f.city, 40);;
+        w.damage_district_outer_hp(f.fort, 125);;
         let tech = r.urban_defenses.unwrap().0;
         w.set_current_tech(B, Some(tech));
         assert_eq!(

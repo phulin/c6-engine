@@ -208,7 +208,7 @@ fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_team
             worship: None,
             enhancer: None,
         });
-        w.edit_city(b, |city| city.add_religion_pressure(religion, 2000));
+        w.add_city_religion_pressure(b, religion, 2000);
     })
     .unwrap();
     assert_eq!((v.kind, v.winner), (VictoryKind::Religion, A));
@@ -533,7 +533,7 @@ fn teammate_population_neither_helps_nor_hurts_loyalty() {
             let city = found(w, A, 2);
             found(w, B, 18);
             let near = found(w, C, 6);
-            w.edit_city(near, |c| c.population = population);
+            w.set_city_population(near, population);
             city
         });
         c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(sim.world(), city)

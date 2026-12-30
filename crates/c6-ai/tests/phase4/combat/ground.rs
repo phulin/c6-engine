@@ -27,7 +27,7 @@ fn melee_breaks_a_fort_after_ranged_depletion_and_captures_its_occupants() {
             found(w, A, 2);
             let city = found(w, B, 7);
             let site = fort(w, city);
-            w.edit_district(site, |d| d.hp = 1);
+            w.set_district_hp(site, 1);
             w.add_city_building(city, BuildingKind::Barracks);
             w.set_war(A, B, true);
             (
@@ -95,7 +95,7 @@ fn undefended_fort_blocks_steps_but_accepts_naval_ranged_attacks() {
             found(w, A, 2);
             let city = found(w, B, 7);
             let site = fort(w, city);
-            w.edit_district(site, |d| d.pillaged = pillaged);
+            w.set_district_pillaged(site, pillaged);
             w.set_war(A, B, true);
             w.set_terrain(plot(5), Terrain::Coast, false);
             let soldier = spawn(w, A, UnitKind::Infantry, 4);
@@ -145,10 +145,7 @@ fn melee_district_rolls_retaliation_then_garrison_then_walls() {
         let site = fort(w, city);
         w.set_war(A, B, true);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.outer_hp = 100;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         spawn(w, A, UnitKind::SiegeTower, 5);
         (site, spawn(w, A, UnitKind::Warrior, 5))
     });
@@ -202,10 +199,7 @@ fn capturing_a_center_clears_its_fort_garrison_and_removes_walls() {
         fort(w, city);
         w.set_war(A, B, true);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.outer_max_hp = 100;
-        });
+        w.set_city_hp(city, 1); w.set_city_outer_max_hp(city, 100);;
         (
             city,
             spawn(w, A, UnitKind::Infantry, 8),
@@ -235,18 +229,13 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             let site = fort(w, city);
             found(w, B, 15);
             w.set_war(A, B, true);
-            w.edit_city(city, |c| {
-                c.hp = 120;
-                c.outer_max_hp = 100;
-                c.outer_hp = 50;
-                c.queue.push(ProductionOrder {
+            w.set_city_hp(city, 120); w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 50); w.append_city_order(city, ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 100000,
                     progress: 500,
                     fraction: 0,
-                });
-            });
-            w.edit_district(site, |d| d.hp = 60);
+                });;
+            w.set_district_hp(site, 60);
             {
                 {
                     w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
@@ -326,15 +315,8 @@ fn city_and_district_strikes_use_live_outer_damage_and_only_trained_ranged_stren
             let site = fort(w, city);
             found(w, B, 16);
             w.set_war(A, B, true);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 0;
-            });
-            w.edit_district(site, |d| {
-                d.outer_max_hp = 100;
-                d.strikes_remaining = 1;
-                d.outer_hp = if ranged == 0 { 100 } else { 50 };
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 0);;
+            w.set_district_outer_max_hp(site, 100); w.set_district_strikes_remaining(site, 1); w.set_district_outer_hp(site, if ranged == 0 { 100 } else { 50 });;
             w.set_highest_melee_strength(A, 75);
             w.set_highest_ranged_strength(A, ranged);
             (city, site, spawn(w, B, UnitKind::Warrior, 5))
@@ -378,13 +360,10 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
     let (mut sim, (site, enemy, catapult)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 7);
         let site = fort(w, home);
-        w.edit_district(site, |d| d.strikes_remaining = 1);
+        w.set_district_strikes_remaining(site, 1);
         let enemy = found(w, B, 14);
         w.set_war(A, B, true);
-        w.edit_city(home, |c| {
-            c.outer_max_hp = 100;
-            c.outer_hp = 100;
-        });
+        w.set_city_outer_max_hp(home, 100); w.set_city_outer_hp(home, 100);;
         w.set_terrain(plot(5), Terrain::Coast, false);
         let boat = spawn(w, B, UnitKind::Galley, 5);
         w.set_unit_hp(boat, 1);
@@ -509,7 +488,7 @@ fn original_capitals_decide_domination_even_while_the_rival_survives() {
         let home = found(w, A, 2);
         let capital = found(w, B, 8);
         let remaining = found(w, B, 16);
-        w.edit_city(capital, |c| c.hp = 1);
+        w.set_city_hp(capital, 1);
         w.set_war(A, B, true);
         (home, capital, remaining, spawn(w, A, UnitKind::Warrior, 7))
     });

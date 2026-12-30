@@ -78,7 +78,7 @@ fn growth_milestones_ignore_minors_and_survive_regrowth_and_restore() {
             let b = found(w, B, 20);
             for (id, owner, points) in [(c, C, 0), (a, A, 2)] {
                 for (i, threshold) in [10, 15, 20, 25].into_iter().enumerate() {
-                    w.edit_city(id, |city| city.population = threshold - 2);
+                    w.set_city_population(id, threshold - 2);
                     assert!(economy::credit_food(w, id, 1000000));
                     assert_eq!(score(w.state(), owner), i as u32 * points);
                     assert!(economy::credit_food(w, id, 1000000));
@@ -92,7 +92,7 @@ fn growth_milestones_ignore_minors_and_survive_regrowth_and_restore() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for id in [a, b] {
-        w.edit_city(id, |city| city.population = 9);
+        w.set_city_population(id, 9);
         assert!(economy::credit_food(&mut w, id, 1000000));
     }
     assert_eq!(score(w.state(), A), 8);

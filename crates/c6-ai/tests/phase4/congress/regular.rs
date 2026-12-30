@@ -238,14 +238,12 @@ fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
 fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let rules = stock_rules();
     let (sim, city) = pair(|w, home, _| {
-        w.edit_city(home, |c| {
-            c.queue.push(ProductionOrder {
+        w.append_city_order(home, ProductionOrder {
                 item: ProductionItem::Building(BuildingKind::CoalPowerPlant),
                 cost: 30000,
                 progress: 100,
                 fraction: 0,
-            })
-        });
+            });;
         home
     });
     let s = enact(
@@ -515,7 +513,7 @@ fn migration_affects_both_food_and_loyalty_and_the_selected_empire_alone() {
 #[test]
 fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
     let (sim, city) = pair(|w, home, _| {
-        w.edit_city(home, |c| c.culture_stored = 100_000);
+        w.set_city_culture_stored(home, 100_000);
         home
     });
     let frozen = enact(&sim, &[(Borders(A), false)]);
@@ -673,14 +671,12 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
                 w.grant_tech(id, TechKind::Mining);
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
                 let cost = economy::production_cost_hundredths(r, w.state(), id, item);
-                w.edit_city(city, |c| {
-                    c.queue.push(ProductionOrder {
+                w.append_city_order(city, ProductionOrder {
                         item,
                         cost,
                         progress: 100,
                         fraction: 0,
-                    })
-                });
+                    });;
                 (city, cost)
             })
         },

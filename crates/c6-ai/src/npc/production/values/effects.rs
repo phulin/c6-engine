@@ -324,7 +324,7 @@ pub(super) mod tests {
         w.set_improvement(d, c6_core::ImprovementKind::FishingBoats);
         w.set_feature(f, Feature::Marsh);
         w.set_resource(PlotId::new(57), c6_core::ResourceKind::Wheat);
-        w.edit_city(city, |c| c.worked_plots.clear());
+        w.clear_city_workers(city);;
         setup(&mut w, actor, city);
         visibility::refresh_all(&mut w);
         let sim = c6_sim::Simulator::from_snapshot(state.clone());
@@ -474,7 +474,7 @@ pub(super) mod tests {
                     {
                         w.grant_tech(actor, c6_core::TechKind::AnimalHusbandry)
                     };
-                    w.edit_city(city, |c| c.population = 12);
+                    w.set_city_population(city, 12);
                     if supply {
                         let center = w.state().cities().get(city).unwrap().plot;
                         let p = w.state().board().geometry().neighbors_raw(center)[0];

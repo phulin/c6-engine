@@ -77,12 +77,12 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
         dedicate(w, C, Age::Dark);
         // A foreign missionary spreads A's religion. The holy city changes
         // religion at peace, then returns to its original faith.
-        w.edit_city(target, |c| c.add_religion_pressure(faith, 190));
+        w.add_city_religion_pressure(target, faith, 190);
         let unit = spawn(w, C, UnitKind::Missionary, 11);
         w.set_unit_religion(unit, Some(faith));
         religion::apply_spread_religion(w, unit, target, faith);
         assert_eq!([score(w, A), score(w, C)], [6, 0]);
-        w.edit_city(target, |c| c.add_religion_pressure(rival, 400));
+        w.add_city_religion_pressure(target, rival, 400);
         (target, faith, rival)
     });
     let mut state: GameState =
@@ -91,15 +91,12 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
     let mut w = state.world_mut(&mut context);
     w.set_war(A, B, true);
     for (evict, expected) in [(false, 9), (false, 9), (true, 11)] {
-        w.edit_city(target, |c| {
-            if evict {
-                c.remove_other_religions(rival, 100);
-            }
-            c.add_religion_pressure(rival, 500);
-            let n = c.pressure_q8(rival) - c.pressure_q8(faith) - 256;
-            c.add_pressure_q8(faith, n);
-            assert_eq!(c.majority_religion(), Some(rival));
-        });
+        if evict { w.remove_city_religion_pressure(target, rival, 100); }
+        w.add_city_religion_pressure(target, rival, 500);
+        let city = w.state().cities().get(target).unwrap();
+        let n = city.pressure_q8(rival) - city.pressure_q8(faith) - 256;
+        w.add_city_pressure_q8(target, faith, n);
+        assert_eq!(w.state().cities().get(target).unwrap().majority_religion(), Some(rival));
         religion::settle_passive_pressure(&mut w, A);
         assert_eq!(
             w.state().cities().get(target).unwrap().majority_religion(),
@@ -121,12 +118,10 @@ fn population_loss_can_initiate_a_faith_and_free_cities_give_no_war_moment() {
                 let first = establish(w, A, home);
                 let second = establish(w, B, other);
                 dedicate(w, A, age);
-                w.edit_city(target, |c| c.population = 5);
-                w.edit_city(target, |c| {
-                    c.add_religion_pressure(second, 250);
-                    c.add_religion_pressure(first, 250);
-                    assert_eq!(c.majority_religion(), None);
-                });
+                w.set_city_population(target, 5);
+                w.add_city_religion_pressure(target, second, 250);
+                w.add_city_religion_pressure(target, first, 250);
+                assert_eq!(w.state().cities().get(target).unwrap().majority_religion(), None);
                 assert!(economy::credit_food(w, target, -1));
                 assert_eq!(score(w, A), if age.is_golden() { 0 } else { 2 });
                 assert!(w.state().cities().get(target).unwrap().initiated(first));

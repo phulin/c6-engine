@@ -78,9 +78,7 @@ fn founded_or_transferred_midroute_cities_get_no_retroactive_traffic() {
     let mut s = round_trip(&s).snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_city(mid, |c| {
-        c.trading_posts.insert(A.index());
-    });
+    w.set_city_trading_post_index(mid, A.index(), true);;
     w.transfer_city(mid, B);
     assert_eq!(traffic(w.state(), mid), 0);
     assert!(
@@ -269,9 +267,7 @@ fn transfer_scrubs_old_owner_traffic_and_does_not_reassign_the_edge() {
     let (mut sim, (origin, mid, dest, trader)) = scenario(&[PlayerKind::Major; 3], |w| {
         let (a, b, t) = setup(w, 14);
         let mid = found(w, C, 8);
-        w.edit_city(mid, |c| {
-            c.trading_posts.insert(A.index());
-        });
+        w.set_city_trading_post_index(mid, A.index(), true);;
         (a, mid, b, t)
     });
     send(&mut sim, trader, dest);

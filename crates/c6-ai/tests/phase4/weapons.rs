@@ -46,10 +46,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
             assert_eq!(p.ages.era_score, 2);
-            w.edit_city(city, |c| {
-                c.population = 10;
-                c.worked_plots = vec![plot(9), plot(11)];
-            });
+            w.set_city_population(city, 10); w.set_city_worked_plots(city, vec![plot(9), plot(11)]);;
             let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 4);
             spawn(w, A, UnitKind::Scout, 8);
             let inside = spawn(w, B, UnitKind::Warrior, 10 + device.radius());

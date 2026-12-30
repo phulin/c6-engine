@@ -190,7 +190,7 @@ fn independent_cities_mobilize_separate_rosters_against_their_own_attackers() {
                 roster: roster.clone(),
                 ..Default::default()
             };
-            w.edit_city(city, |c| c.identity.independent = Some(Box::new(f)));
+            w.set_city_identity_independent(city, Some(Box::new(f)));
             w.record_aggressor(plot(x), attacker);
             (city, roster, attacker)
         })

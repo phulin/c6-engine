@@ -172,7 +172,7 @@ fn team_religions_can_split_opponents_without_disabling_faith_mechanics() {
                     worship: None,
                     enhancer: None,
                 });
-                w.edit_city(other, |c| c.add_religion_pressure(faith, 2000));
+                w.add_city_religion_pressure(other, faith, 2000);
                 assert_eq!(
                     w.state().cities().get(other).unwrap().majority_religion(),
                     Some(faith)
@@ -354,8 +354,8 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             let holy = found(w, B, 3);
             let target = found(w, C, 9);
             let f = faith(w, B, holy);
-            w.edit_city(target, |c| c.add_religion_pressure(f, 46));
-            w.edit_city(holy, |c| c.orbital_speed = 1);
+            w.add_city_religion_pressure(target, f, 46);
+            w.set_city_orbital_speed(holy, 1);
             {
                 w.set_space_stage(B, 4);
                 w.set_expedition_distance(B, 49);
@@ -381,8 +381,8 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
         let b = found(w, B, 8);
         found(w, B, 16);
         let f = faith(w, B, b);
-        w.edit_city(a, |c| c.add_religion_pressure(f, 46));
-        w.edit_city(b, |c| c.hp = 1);
+        w.add_city_religion_pressure(a, f, 46);
+        w.set_city_hp(b, 1);
         w.set_war(A, B, true);
         (a, b, spawn(w, A, UnitKind::Warrior, 7), f)
     });

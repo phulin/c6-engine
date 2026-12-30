@@ -121,10 +121,7 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
         let city = found(w, B, 7);
         w.set_war(A, B, true);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_city(city, |c| {
-            c.outer_hp = 100;
-            c.outer_max_hp = 100
-        });
+        w.set_city_outer_hp(city, 100); w.set_city_outer_max_hp(city, 100);;
         let unit = spawn(w, A, UnitKind::Catapult, 5);
         let support = spawn(w, A, UnitKind::BatteringRam, 5);
         w.link_escort(unit, support);
@@ -198,11 +195,7 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
             let city = found(w, B, 7);
             w.set_war(A, B, true);
             w.add_city_building(city, BuildingKind::AncientWalls);
-            w.edit_city(city, |c| {
-                c.hp = c.max_hp / 2;
-                c.outer_max_hp = 100;
-                c.outer_hp = remaining
-            });
+            w.set_city_hp(city, c.max_hp / 2); w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, remaining);;
             (city, spawn(w, A, UnitKind::Archer, 5))
         });
         let v = view(&sim);

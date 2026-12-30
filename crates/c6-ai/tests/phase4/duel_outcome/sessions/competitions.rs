@@ -365,10 +365,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         .unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
-        w.edit_city(city, |c| {
-            c.production_overflow = 0;
-            c.overflow_fraction = 0;
-        });
+        w.set_city_production_overflow(city, 0); w.set_city_overflow_fraction(city, 0);;
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             economy::production_turns(r, w.state(), c, item, 1000),

@@ -199,7 +199,7 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
         let work = authored(w, slot(city, museum, 0), "donatello", 0);
         let other = relic(w, a, 4);
         let unit = spawn(w, A, c6_core::UnitKind::Warrior, 9);
-        w.edit_city(city, |c| c.set_loyalty_q8(71 * 256 + 12));
+        w.set_city_loyalty_q8(city, 71 * 256 + 12);
         w.set_resource(plot(9), ResourceKind::Wine);
         (a, b, city, work, other, unit)
     });
@@ -273,7 +273,7 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     let mut w = s.world_mut(&mut context);
     w.set_active_player(B);
     let id = w.state().board().district(plot(10)).unwrap();
-    w.edit_district(id, |d| d.hp -= 1);
+    w.damage_district_hp(id, 1);;
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(B, accept(A)).unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
@@ -337,11 +337,8 @@ fn negotiating_peace_allows_a_damaged_city_but_never_a_second_occupation_term() 
         let occupied = found(w, B, 12);
         w.set_war(A, B, true);
         w.transfer_city(occupied, A);
-        w.edit_city(ordinary, |c| c.hp -= 10);
-        w.edit_city(occupied, |c| {
-            c.occupied = true;
-            c.owner_before_occupation = Some(B)
-        });
+        w.damage_city_hp(ordinary, 10);;
+        w.set_city_occupied(occupied, true); w.set_city_owner_before_occupation(occupied, Some(B));;
         (ordinary, occupied)
     });
     let mut sim = reload(&sim, A, 12);
@@ -373,7 +370,7 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
         let cities = [found(w, C, 7), found(w, C, 12)];
         for id in cities {
             w.transfer_city(id, A);
-            w.edit_city(id, |c| c.owner_before_occupation = Some(C));
+            w.set_city_owner_before_occupation(id, Some(C));
         }
         (cities[0], cities[1])
     });

@@ -69,7 +69,7 @@ fn decisions_follow_final_recipient_slots_even_when_gifts_arrive_in_reverse() {
         let second = found(w, B, 12);
         for id in [first, second] {
             w.transfer_city(id, A);
-            w.edit_city(id, |c| c.owner_before_occupation = Some(B));
+            w.set_city_owner_before_occupation(id, Some(B));
         }
         (first, second)
     });
@@ -128,7 +128,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     }
     w.transfer_city(city, A);
     w.mark_defeated(C);
-    w.edit_city(city, |c| c.owner_before_occupation = Some(C));
+    w.set_city_owner_before_occupation(city, Some(C));
     w.set_war(A, B, true);
     w.set_turn(12);
     let theater = rules

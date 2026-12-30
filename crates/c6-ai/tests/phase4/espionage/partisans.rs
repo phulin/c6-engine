@@ -28,12 +28,8 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                     plot: plot(15),
                 },
             );
-            w.edit_city(city, |c| {
-                if occupied {
-                    c.original_owner = A;
-                }
-                c.set_loyalty_q8(loyalty);
-            });
+            if occupied { w.set_city_original_owner(city, A); }
+            w.set_city_loyalty_q8(city, loyalty);
             let market = rules
                 .buildings
                 .iter()
@@ -41,7 +37,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .kind;
             w.add_city_building(city, market);
-            w.edit_city(city, |c| c.building_plots.push((market, plot(15))));
+            w.add_city_building_plot_entry(city, (market, plot(15)));;
             {
                 w.grant_tech(B, rules
                         .unit(c6_core::UnitKind::Spearman)
@@ -194,7 +190,7 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         if fallout {
             w.set_fallout(plot(17), 20)
         } else {
-            w.edit_district(other, |d| d.pillaged = true);
+            w.set_district_pillaged(other, true);
         }
         // The base TurnStartCheck aborts but falls through to the XP1
         // resolver. The early roll uses the center, even for pillage.

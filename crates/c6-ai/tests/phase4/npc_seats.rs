@@ -33,7 +33,7 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
         found(w, B, 22);
         for (actor, x, treasury) in [(C, 7, 900), (D, 16, 600)] {
             let city = found(w, actor, x);
-            w.edit_city(city, |c| c.queue.clear());
+            w.clear_city_queue(city);;
             spawn(w, actor, UnitKind::Builder, x);
             spawn(w, A, UnitKind::Warrior, x + 1);
             {

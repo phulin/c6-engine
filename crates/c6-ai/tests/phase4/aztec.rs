@@ -164,10 +164,7 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
         w.set_unit_movement(unit, MovementPoints::ONE);
         w.set_unit_charges(unit, 1);
     };
-    w.edit_city(city, |c| {
-        c.queue[0].progress = cost - 100;
-        c.production_overflow = 100;
-    });
+    w.set_city_order_progress_only(city, 0, cost - 100); w.set_city_production_overflow_stored(city, 100);;
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );

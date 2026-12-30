@@ -24,7 +24,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         let city = found(w, A, 2);
         let other = found(w, A, 10);
         found(w, B, 17);
-        w.edit_city(city, |c| c.population = 4);
+        w.set_city_population(city, 4);
         for (id, x) in [(city, 3), (other, 11)] {
             economy::complete_item(
                 w,
@@ -189,7 +189,7 @@ fn reyna_and_amani_bonuses_stay_in_their_own_city() {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
         found(w, B, 17);
-        w.edit_city(city, |c| c.population = 5);
+        w.set_city_population(city, 5);
         let base =
             Evaluation::for_city(rules, w.state(), A, city).sum_yields(TargetKind::City, YieldFlat);
         establish(w, city, G::Reyna, &[P::Harbormaster, P::TaxCollector], 5);
@@ -239,15 +239,12 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
     w.advance_governors(A);
     assert_eq!(strength(w.state()), strength(sim.state()) + 5);
     for p in &rules.projects {
-        w.edit_city(city, |c| {
-            c.queue.clear();
-            c.queue.push(c6_sim::state::ProductionOrder {
+        w.clear_city_queue(city); w.append_city_order(city, c6_sim::state::ProductionOrder {
                 item: ProductionItem::Project(p.kind),
                 cost: 1000,
                 progress: 0,
                 fraction: 0,
-            });
-        });
+            });;
         let bonus = Evaluation::for_city(rules, w.state(), A, city)
             .sum_i32(TargetKind::City, ProjectProductionPercent);
         assert_eq!(bonus, if p.weapon.is_some() { 30 } else { 0 });

@@ -41,9 +41,7 @@ fn building(w: &mut WorldMut<'_>, city: CityId, key: &str) {
         .find(|b| b.key == key)
         .unwrap()
         .kind;
-    w.edit_city(city, |c| {
-        c.buildings.insert(kind.index());
-    });
+    w.set_city_building_present(city, kind, true);
 }
 
 fn forecast(sim: &Simulator, id: UnitId) -> i32 {
@@ -170,19 +168,14 @@ fn empire_building_grants_are_distinct_and_live_without_suzerainty() {
     let cities = s.players().get(A).unwrap().cities.clone();
     for (i, city) in cities.into_iter().enumerate() {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| {
-                c.pillaged_buildings.insert(BuildingKind::Barracks.index());
-            });
+            .set_city_pillaged_building(city, BuildingKind::Barracks, true);
         let sim = Simulator::from_snapshot(s.clone());
         assert_eq!(forecast(&sim, id), if i == 0 { 70 } else { 55 });
     }
     let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
     let home = s.players().get(A).unwrap().cities[0];
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(home, |c| {
-            c.buildings.remove(BuildingKind::Barracks.index());
-            c.buildings.insert(stable.index());
-        });
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_building_present(home, BuildingKind::Barracks, false);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_building_present(home, stable, true);
     assert_eq!(forecast(&Simulator::from_snapshot(s), id), 55);
 }
 

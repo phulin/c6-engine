@@ -63,6 +63,6 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
             .validate(A, &shot)
             .is_ok()
     );
-    world.edit_district(district, |d| d.pillaged = true);
+    world.set_district_pillaged(district, true);
     assert!(Simulator::from_snapshot(state).validate(A, &shot).is_err());
 }

@@ -85,8 +85,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             c6_core::Yields::ZERO
         );
         let mut context = c6_sim::SimRuntime::setup();
-        s.world_mut(&mut context)
-            .edit_district(id, |d| d.completed = true);
+        s.world_mut(&mut context).set_district_completed(id, true);
         let y = economy::district_output(r, &s, id).unwrap();
         slot(&mut s.world_mut(&mut context), &[]);
         let base = economy::district_output(r, &s, id).unwrap();

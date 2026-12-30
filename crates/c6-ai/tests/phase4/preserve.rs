@@ -77,7 +77,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
             plot: plot(2),
         };
         assert!(!can(w, campus));
-        w.edit_city(city, |c| c.population = 4);
+        w.set_city_population(city, 4);
         assert!(can(w, campus));
         assert!(!can(w, at(5)));
         w.claim_plot_for_city(city, plot(1));
@@ -122,7 +122,7 @@ fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
             (4, [3, 6]),
         ] {
             for id in [home, other] {
-                w.edit_city(id, |c| c.engineers.appeal = score);
+                w.set_city_engineer_appeal(id, score);
             }
             assert_eq!(
                 housing(w.state()),
@@ -132,7 +132,7 @@ fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
         }
         for x in [5, 12] {
             let id = w.state().board().district(plot(x)).unwrap();
-            w.edit_district(id, |d| d.pillaged = true);
+            w.set_district_pillaged(id, true);
         }
         assert_eq!(housing(w.state()), base);
         assert_eq!(parks::appeal(r, w.state(), plot(5)), 3);
@@ -176,7 +176,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         assert_eq!(plot_output(w, 6), base + Yields::whole(1, 0, 1, 1, 0, 1));
         finish(w, other, Building(grove));
         assert_eq!(plot_output(w, 6), base + Yields::whole(2, 0, 1, 1, 0, 2));
-        w.edit_city(city, |c| c.engineers.appeal = 2);
+        w.set_city_engineer_appeal(city, 2);
         let high = base + Yields::whole(4, 2, 2, 2, 4, 4);
         assert_eq!(plot_output(w, 6), high);
         w.pillage_building(other, grove);
@@ -227,7 +227,7 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         }
         let p = park[0];
         w.set_feature(p, Feature::Woods);
-        w.edit_city(city, |c| c.engineers.appeal = 2);
+        w.set_city_engineer_appeal(city, 2);
         w.create_park(c6_sim::state::works::Park {
             founder: A,
             city,

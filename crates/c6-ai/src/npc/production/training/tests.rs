@@ -19,9 +19,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
             |w, _, id| {
                 let turn = w.state().turn();
                 w.set_turn(turn + elapsed);
-                w.edit_city(id, |c| {
-                    c.founded_turn = turn;
-                    c.queue = vec![
+                w.set_city_founded_turn(id, turn); w.set_city_queue(id, vec![
                         ProductionOrder {
                             item: ProductionItem::Unit(UnitKind::Builder),
                             cost: 5000,
@@ -29,9 +27,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                             fraction: 0
                         };
                         2
-                    ];
-                    c.production_overflow = 3900;
-                });
+                    ]); w.set_city_production_overflow(id, 3900);;
             },
             |eval| {
                 let v = eval.v;
@@ -86,10 +82,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
 fn equal_bids_keep_receipt_order_through_reissue_and_restore() {
     with_city(
         |w, _, city| {
-            w.edit_city(city, |c| {
-                c.queue.clear();
-                c.production_overflow = 3900;
-            });
+            w.clear_city_queue(city); w.set_city_production_overflow_stored(city, 3900);;
         },
         |eval| {
             let v = eval.v;
@@ -192,8 +185,7 @@ fn interrupted_clear_does_not_remove_a_replacement_order() {
     let unit = ProductionItem::Unit(UnitKind::Builder);
     with_city(
         |w, _, city| {
-            w.edit_city(city, |c| {
-                c.queue = vec![
+            w.set_city_queue(city, vec![
                     ProductionOrder {
                         item: unit,
                         progress: 0,
@@ -201,8 +193,7 @@ fn interrupted_clear_does_not_remove_a_replacement_order() {
                         cost: 5000
                     };
                     2
-                ]
-            });
+                ]);
         },
         |eval| {
             let city = eval.forecast.city().id;
@@ -223,7 +214,7 @@ fn interrupted_clear_does_not_remove_a_replacement_order() {
 #[test]
 fn completed_order_keeps_its_handle_until_the_city_event_sweep() {
     with_city(
-        |w, _, id| w.edit_city(id, |c| c.queue.clear()),
+        |w, _, id| w.clear_city_queue(id);,
         |eval| {
             let v = eval.v;
             let city = eval.forecast.city();

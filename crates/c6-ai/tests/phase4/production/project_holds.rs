@@ -152,8 +152,7 @@ fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
     queue(&mut sim, a, Building(BuildingKind::Monument));
     let mut s = sim.snapshot();
     let spaceport = s.board().district(plot(3)).unwrap();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_district(spaceport, |d| d.pillaged = true);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(spaceport, true);
     sim = Simulator::from_snapshot(s);
     assert_eq!(credit(&mut sim, a, 1300), None);
     check(&sim, 30, 30);
@@ -271,7 +270,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
         {
             w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
         };
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         w.set_active_player(B);
         (city, spawn(w, A, UnitKind::Warrior, 7))

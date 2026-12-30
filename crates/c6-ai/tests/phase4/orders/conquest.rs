@@ -159,7 +159,7 @@ fn coastal_city_admits_the_ship_and_a_saved_reinforcement_cannot_stack_on_the_wi
         found(w, A, 1);
         found(w, B, 16);
         let city = found(w, B, 6);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         let ship = spawn(w, A, UnitKind::Galley, 5);
         let unit = embarked(w, UnitKind::Swordsman);
         w.link_escort(ship, unit);

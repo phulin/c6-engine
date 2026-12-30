@@ -23,7 +23,7 @@ fn last_city_replaces_capital_and_return_stacks_only_once_per_plot() {
             if prior {
                 w.remember_moment(A, MomentKey::ReturnedCity(plot(8)));
             }
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             w.set_war(A, B, true);
             (city, spawn(w, A, UnitKind::Warrior, 7))
         });

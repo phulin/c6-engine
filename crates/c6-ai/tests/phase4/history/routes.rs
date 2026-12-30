@@ -174,8 +174,7 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             );
             let id = state.city_at_plot(plot(x)).unwrap().0;
             state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .edit_city(id, |c| c.name = "Renamed".into());
+                .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_name(id, "Renamed".into());
         }
     }
 }

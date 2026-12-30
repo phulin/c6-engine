@@ -17,7 +17,7 @@ fn return_uses_current_resolution_on_original_penalty_then_clips_to_net() {
                 target: Target::Grievances(B),
                 support,
             }); };
-        w.edit_city(city, |c| c.name = "Renamed".into());
+        w.set_city_name(city, "Renamed".into());
         let sim = reload(&Simulator::from_snapshot(state), A, 11);
         let mut proposal = terms(&sim);
         proposal.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
@@ -67,7 +67,7 @@ fn eliminated_offender_loses_each_observers_incursions_but_keeps_its_own() {
         found(w, A, 2);
         let city = found(w, B, 8);
         found(w, C, 20);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_turn(5);
         w.begin_war(A, B, WarCause::Formal);
         w.set_met(A, C);
@@ -102,7 +102,7 @@ fn city_state_conquest_and_raze_preserve_the_incident_name_after_removal() {
         found(w, A, 2);
         let city = found(w, B, 8);
         found(w, C, 20);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_met(A, C);
         w.set_met(B, C);
         w.begin_war(A, B, WarCause::Surprise);
@@ -158,12 +158,7 @@ fn conquest_reports_the_defender_but_disposition_charges_the_preoccupation_owner
         }
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.occupied = true;
-            c.owner_before_occupation = Some(d);
-            c.occupation_grievances = vec![(C, 42)];
-        });
+        w.set_city_hp(city, 1); w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(d)); w.set_city_occupation_grievances(city, vec![(C, 42)]);;
         w.begin_war(A, B, WarCause::Formal);
         w.begin_war(A, d, WarCause::Holy);
         w.set_met(A, C);
@@ -216,13 +211,9 @@ fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_cit
         let later = found(w, B, 17);
         for (city, charge) in [(later, 34), (earlier, 11)] {
             w.transfer_city(city, A);
-            w.edit_city(city, |c| {
-                c.owner_before_occupation = Some(B);
-                c.occupied = true;
-                c.occupation_grievances = vec![(B, charge)];
-            });
+            w.set_city_owner_before_occupation(city, Some(B)); w.set_city_occupied(city, true); w.set_city_occupation_grievances(city, vec![(B, charge)]);;
         }
-        w.edit_city(capital, |c| c.hp = 1);
+        w.set_city_hp(capital, 1);
         w.begin_war(A, B, WarCause::Formal);
         (capital, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -266,7 +257,7 @@ fn minor_raze_signals_all_contacts_and_liberation_counts_the_recipient() {
         let city = found(w, B, 8);
         found(w, C, 15);
         found(w, d, 21);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_met(A, d);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))

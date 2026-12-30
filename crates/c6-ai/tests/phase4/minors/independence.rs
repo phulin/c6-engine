@@ -21,8 +21,8 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         let city = found(w, B, 10);
         found(w, B, 2);
         let rival = found(w, C, 14);
-        w.edit_city(city, |c| c.loyalty = 1);
-        w.edit_city(rival, |c| c.population = 18);
+        w.set_city_loyalty(city, 1);
+        w.set_city_population(rival, 18);
         w.set_met(B, C);
         {
             w.set_current_tech(B, Some(TechKind::Mining));
@@ -66,12 +66,10 @@ fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new
         found(w, B, 21);
         let city = found(w, C, 10);
         let builder = spawn(w, C, UnitKind::Builder, 10);
-        w.edit_city(city, |c| {
-            c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
+        w.set_city_identity_independent(city, Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![builder],
                 ..Default::default()
-            }))
-        });
+            })));
         w.set_improvement(plot(11), ImprovementKind::Farm);
         w.set_improvement_pillaged(plot(11), true);
         w.set_active_player(C);
@@ -155,8 +153,8 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let city = lifecycle::apply_found_city(&mut w, A, settler, site, "Frontier".into());
     w.set_met(A, B);
     w.grant_tech(A, TechKind::IronWorking);
-    w.edit_city(city, |c| c.loyalty = 1);
-    w.edit_city(cap, |c| c.population = 30);
+    w.set_city_loyalty(city, 1);
+    w.set_city_population(cap, 30);
     c6_sim::visibility::refresh_all(&mut w);
     let mut run = MatchRunner::new(Simulator::from_snapshot(state), policies());
     let mut patrols = Vec::new();
@@ -226,10 +224,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             walls: vec![BuildingKind::AncientWalls],
             ..Default::default()
         };
-        w.edit_city(home, |c| {
-            c.identity.independent = Some(Box::new(force));
-            c.identity.accumulated = vec![(A, 100), (B, 200)];
-        });
+        w.set_city_independent(home, Some(Box::new(force))); w.set_city_identity_accumulated(home, vec![(A, 100), (B, 200)]);;
         w.grant_tech(C, TechKind::Masonry);
         w.record_aggressor(plot(8), A);
         w.set_active_player(C);
@@ -301,22 +296,20 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
         let home = found(w, B, 10);
         let neighbor = found(w, B, 18);
         let pressure = found(w, C, 6);
-        w.edit_city(pressure, |c| c.population = 20);
+        w.set_city_population(pressure, 20);
         found(w, rival, 14);
         w.set_met(B, C);
         w.set_met(B, rival);
         let guard = spawn(w, B, UnitKind::Warrior, 10);
         let other = spawn(w, B, UnitKind::Warrior, 18);
         for (city, unit) in [(home, guard), (neighbor, other)] {
-            w.edit_city(city, |c| {
-                c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
+            w.set_city_identity_independent(city, Some(Box::new(c6_sim::state::entities::FreeCity {
                     roster: vec![unit],
                     ..Default::default()
-                }))
-            });
+                })));
         }
         w.record_aggressor(plot(10), C);
-        w.edit_city(home, |c| c.loyalty = 1);
+        w.set_city_loyalty(home, 1);
         (home, guard, other)
     });
     sim.execute(A, Command::EndTurn).unwrap();
@@ -358,7 +351,7 @@ fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_respon
             let target = found(w, A, 2);
             found(w, B, 20);
             let home = found(w, C, 10);
-            w.edit_city(home, |c| c.identity.independent = Some(Box::default()));
+            w.set_city_identity_independent(home, Some(Box::default()));
             w.set_improvement(plot(9), ImprovementKind::Farm);
             if primary {
                 // A arrives last on layer zero despite having the lowest ID.
@@ -422,12 +415,10 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
         found(w, B, 21);
         let home = found(w, C, 10);
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_city(home, |c| {
-            c.identity.independent = Some(Box::new(c6_sim::state::entities::FreeCity {
+        w.set_city_identity_independent(home, Some(Box::new(c6_sim::state::entities::FreeCity {
                 roster: vec![unit],
                 ..Default::default()
-            }))
-        });
+            })));
         w.set_active_player(C);
         (home, unit)
     });
@@ -486,9 +477,9 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
                 return None;
             }
             let home = found(w, B, 10);
-            w.edit_city(pressure, |c| c.population = 25);
+            w.set_city_population(pressure, 25);
             w.set_met(B, C);
-            w.edit_city(home, |c| c.loyalty = 1);
+            w.set_city_loyalty(home, 1);
             {
                 w.set_current_tech(B, Some(TechKind::Mining));
                 w.set_civic_queue(B, &[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
@@ -581,22 +572,14 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             }
             w.add_city_building(id, BuildingKind::AncientWalls);
             w.add_city_building(id, BuildingKind::Granary);
-            w.edit_city(id, |c| {
-                c.population = 4;
-                c.identity.independent = Some(Box::new(FreeCity {
-                    walls: if id == old {
-                        vec![BuildingKind::MedievalWalls]
-                    } else {
-                        vec![]
-                    },
-                    ..Default::default()
-                }));
-                if id == new {
-                    c.identity.inherited_urban_defenses = 400;
-                }
-                c.outer_max_hp = if id == old { 100 } else { 400 };
-                c.outer_hp = c.outer_max_hp;
-            });
+            w.set_city_population(id, 4);
+            w.set_city_independent(id, Some(Box::new(FreeCity {
+                walls: if id == old { vec![BuildingKind::MedievalWalls] } else { vec![] },
+                ..Default::default()
+            })));
+            if id == new { w.set_city_inherited_urban_defenses(id, 400); }
+            let walls = if id == old { 100 } else { 400 };
+            w.set_city_walls(id, walls, walls);
         }
         (old, new)
     });

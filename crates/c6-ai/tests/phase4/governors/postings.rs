@@ -88,10 +88,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
                 },
             );
             let id = w.state().board().district(plot(x)).unwrap();
-            w.edit_district(id, |d| {
-                d.completed = x != 8;
-                d.pillaged = matches!(x, 3 | 4);
-            });
+            w.set_district_completed(id, x != 8); w.set_district_pillaged(id, matches!(x, 3 | 4));;
         }
         w.set_governor_titles(A, 4);
         (city, other, foreign)

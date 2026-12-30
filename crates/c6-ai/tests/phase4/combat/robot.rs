@@ -304,7 +304,7 @@ fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
         let (mut sim, (attacker, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             let city = found(w, B, 8);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             if water {
                 w.set_terrain(plot(7), Terrain::Coast, false);
             }

@@ -67,8 +67,7 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
         );
         for (appeal, n) in [(1, 0), (2, 1), (3, 1), (4, 3)] {
             state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .edit_city(city, |c| c.engineers.appeal = appeal);
+                .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_engineer_appeal(city, appeal);
             let delta = economy::city_yields(r, &state, city)
                 - economy::city_yields(r, &baseline(&state), city);
             let mut expected = Yields::ZERO;
@@ -306,10 +305,7 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
         let city = found(w, C, 8);
         w.transfer_city(city, B);
         w.set_alive(C, false);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.is_original_capital = false;
-        });
+        w.set_city_hp(city, 1); w.set_city_original_capital(city, false);;
         w.set_turn(2);
         w.set_war(B, A, true);
         w.set_turn(6);

@@ -28,7 +28,7 @@ fn position<T>(
     };
     let ours = establish(A, rome, BeliefId::Tithe, BeliefId::WorkEthic);
     let theirs = establish(B, china, belief("pilgrimage"), belief("reliquaries"));
-    w.edit_city(ostia, |c| c.found_religion(ours));
+    w.found_city_religion(ostia, ours);
     w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
     w.set_pantheon(B, Some(belief("divine_spark")));
     let result = setup(&mut w, ostia, china, ours, theirs);
@@ -88,7 +88,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         .kind;
     let (mut sim, (guru, foreign, civilian, missionary, inq, apostle, _)) =
         position(|w, city, _, ours, theirs| {
-            w.edit_city(city, |c| c.add_religion_pressure(theirs, 100));
+            w.add_city_religion_pressure(city, theirs, 100);
             let guru = religious(w, A, guru_kind, SITE, ours, 20);
             let foreign = religious(w, B, UnitKind::Missionary, WEST, ours, 95);
             let civilian = spawn_at(w, B, UnitKind::Builder, WEST);

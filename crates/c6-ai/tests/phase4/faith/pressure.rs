@@ -12,15 +12,12 @@ fn tied_remainders_go_to_later_entries_and_half_is_a_majority() {
         let home = found(w, A, 2);
         found(w, B, 18);
         for (pop, expected, majority) in [(4, [1, 1, 2], Some(b)), (5, [1, 2, 2], None)] {
-            w.edit_city(home, |c| c.population = pop);
-            w.edit_city(home, |c| {
-                c.faiths.clear();
-                for id in [none, a, b] {
-                    c.add_religion_pressure(id, 100);
-                }
-                assert_eq!([none, a, b].map(|id| c.followers(id)), expected);
-                assert_eq!(c.majority_religion(), majority);
-            });
+            w.set_city_population(home, pop);
+            w.clear_city_faiths(home);
+            for id in [none, a, b] { w.add_city_religion_pressure(home, id, 100); }
+            let city = w.state().cities().get(home).unwrap();
+            assert_eq!([none, a, b].map(|id| city.followers(id)), expected);
+            assert_eq!(city.majority_religion(), majority);
         }
     });
 }
@@ -32,29 +29,28 @@ fn growth_uses_previous_majority_and_shrinkage_keeps_pressure() {
         found(w, B, 19);
         let faith = ReligionId::new(0);
         let rival = ReligionId::new(1);
-        w.edit_city(home, |c| c.population = 3);
-        w.edit_city(home, |c| {
-            assert_eq!(c.pressure_q8(ReligionId::NONE), 150 * 256);
-            c.add_religion_pressure(rival, 500);
-            c.found_religion(faith);
-            assert_eq!(c.pressure_q8(rival), 0);
-            assert_eq!(c.pressure_q8(faith), 600 * 256);
-        });
-        w.edit_city(home, |c| c.population = 4);
-        w.edit_city(home, |c| c.population = 2);
-        w.edit_city(home, |c| {
-            assert_eq!(c.pressure_q8(faith), 650 * 256);
-            assert!(c.initiated(faith));
-            c.add_religion_pressure(rival, 101);
-            c.remove_other_religions(faith, 75);
-            assert_eq!(c.pressure_q8(rival), 101 * 64);
-            c.remove_other_religions(rival, 100);
-            assert_eq!(c.pressure_q8(ReligionId::NONE), 150 * 256);
-            assert!(!c.initiated(faith));
-            c.add_religion_pressure(faith, 300);
-            assert_eq!(c.initiate_majority(), Some(faith));
-            assert_eq!(c.initiate_majority(), None);
-        });
+        w.set_city_population(home, 3);
+        assert_eq!(w.state().cities().get(home).unwrap().pressure_q8(ReligionId::NONE), 150 * 256);
+        w.add_city_religion_pressure(home, rival, 500);
+        w.found_city_religion(home, faith);
+        let city = w.state().cities().get(home).unwrap();
+        assert_eq!(city.pressure_q8(rival), 0);
+        assert_eq!(city.pressure_q8(faith), 600 * 256);
+        w.set_city_population(home, 4);
+        w.set_city_population(home, 2);
+        let city = w.state().cities().get(home).unwrap();
+        assert_eq!(city.pressure_q8(faith), 650 * 256);
+        assert!(city.initiated(faith));
+        w.add_city_religion_pressure(home, rival, 101);
+        w.remove_city_other_religions(home, faith, 75);
+        assert_eq!(w.state().cities().get(home).unwrap().pressure_q8(rival), 101 * 64);
+        w.remove_city_other_religions(home, rival, 100);
+        let city = w.state().cities().get(home).unwrap();
+        assert_eq!(city.pressure_q8(ReligionId::NONE), 150 * 256);
+        assert!(!city.initiated(faith));
+        w.add_city_religion_pressure(home, faith, 300);
+        assert_eq!(w.initiate_city_majority(home), Some(faith));
+        assert_eq!(w.initiate_city_majority(home), None);
     });
 }
 
@@ -77,10 +73,7 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                     },
                 );
                 let d = w.state().board().district(plot(x)).unwrap();
-                w.edit_district(d, |d| {
-                    d.pillaged = city == other;
-                    d.completed = city != unfinished;
-                });
+                w.set_district_pillaged(d, city == other); w.set_district_completed(d, city != unfinished);;
             }
             {
                 w.set_dedication(A, c6_rules::Dedication::ExodusOfTheEvangelists);

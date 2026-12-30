@@ -179,7 +179,7 @@ fn encampment_exports_the_current_majority_instead_of_the_founded_religion() {
                 found_faith(w, A, home);
             }
             let majority = found_faith(w, C, third);
-            w.edit_city(home, |c| c.add_religion_pressure(majority, 10000));
+            w.add_city_religion_pressure(home, majority, 10000);
             assert_eq!(
                 w.state().cities().get(home).unwrap().majority_religion(),
                 Some(majority)

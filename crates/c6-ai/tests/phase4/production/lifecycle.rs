@@ -26,10 +26,8 @@ fn settle(sim: &Simulator, city: CityId) -> GameState {
 fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        w.edit_city(city, |c| {
-            c.population = 5;
-            c.worked_plots.clear();
-        });
+        w.set_city_population(city, 5);
+        w.set_city_worked_plots(city, Vec::new());
         assert_eq!(
             economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1,
             -10
@@ -46,14 +44,12 @@ fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
     assert_eq!(order.progress * 64 + i32::from(order.fraction), ticks * 25);
 
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| {
-            let remaining = ticks * 25;
-            let progress = c.queue[0].cost * 64 - remaining;
-            c.queue[0].progress = progress / 64;
-            c.queue[0].fraction = (progress % 64) as u8;
-        });
+    let mut runtime = c6_sim::SimRuntime::setup();
+    let mut world = state.world_mut(&mut runtime);
+    let remaining = ticks * 25;
+    let cost = world.state().cities().get(city).unwrap().queue[0].cost;
+    let progress = cost * 64 - remaining;
+    world.set_city_order_progress(city, 0, progress / 64, (progress % 64) as u8);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.production_turns(city, item), Some(1));
@@ -110,14 +106,12 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.set_city_state_identity(B, Some(CityState::Brussels));
         w.set_met(A, B);
         w.add_envoys(A, B, 1);
-        w.edit_city(city, |c| {
-            c.queue = vec![ProductionOrder {
+        w.set_city_queue(city, vec![ProductionOrder {
                 item: Building(c6_core::BuildingKind::Monument),
                 cost: 6000,
                 progress: 101,
                 fraction: 17,
-            }];
-        });
+            }]);
         w.set_fallout(plot(2), 1);
         city
     });

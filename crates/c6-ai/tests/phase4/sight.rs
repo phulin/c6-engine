@@ -266,11 +266,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
         let (sim, (city, target)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, B, 4);
             w.set_war(A, B, true);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.strikes_remaining = 1;
-                c.outer_hp = 100;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
             if blocked {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
             }

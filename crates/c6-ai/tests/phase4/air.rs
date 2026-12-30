@@ -203,7 +203,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
                 );
                 let id = w.state().board().district(plot(4)).unwrap();
                 if pillaged {
-                    w.edit_district(id, |d| d.pillaged = true);
+                    w.set_district_pillaged(id, true);
                 }
             }
             for _ in 0..used {
@@ -262,7 +262,7 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
                 let home = found(w, A, 3);
                 let city = found(w, B, 8);
                 found(w, C, 17);
-                w.edit_city(city, |c| c.hp = hp);
+                w.set_city_hp(city, hp);
                 spawn(w, A, UnitKind::Warrior, 7);
                 w.set_war(A, B, true);
                 (city, train(w, home, UnitKind::Bomber))

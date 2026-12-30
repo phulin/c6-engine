@@ -668,9 +668,9 @@ fn required_district_must_operate_for_placement_but_site_itself_controls_resumpt
         w.add_city_building(city, BuildingKind::Barracks);
         let d = w.state().board().district(plot(4)).unwrap();
         assert!(legal(w.state(), city, k, 3));
-        w.edit_district(d, |d| d.pillaged = true);
+        w.set_district_pillaged(d, true);
         assert!(!legal(w.state(), city, k, 3));
-        w.edit_district(d, |d| d.pillaged = false);
+        w.set_district_pillaged(d, false);
         w.set_fallout(plot(4), 2);
         assert!(!legal(w.state(), city, k, 3));
         w.set_fallout(plot(4), 0);

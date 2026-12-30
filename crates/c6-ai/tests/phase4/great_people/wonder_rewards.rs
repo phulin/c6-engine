@@ -54,8 +54,7 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
         plot: plot(3),
         connections: [None; 2],
     });
-    w.edit_city(city, |c| {
-        c.queue = vec![ProductionOrder {
+    w.set_city_queue(city, vec![ProductionOrder {
             item: ProductionItem::Wonder {
                 kind,
                 plot: plot(3),
@@ -63,8 +62,7 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
             cost,
             progress: cost - 100,
             fraction: 0,
-        }]
-    });
+        }]);
 }
 
 #[test]

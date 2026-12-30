@@ -13,14 +13,12 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
     let city = found(w, A, 2);
     let other = found(w, B, 17);
     for (id, owner) in [(city, A), (other, B)] {
-        w.edit_city(id, |c| {
-            c.queue.push(ProductionOrder {
+        w.append_city_order(id, ProductionOrder {
                 item: Train(UnitKind::Warrior),
                 cost: 100_000,
                 progress: 0,
                 fraction: 0,
-            })
-        });
+            });;
         {
             w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
             w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));

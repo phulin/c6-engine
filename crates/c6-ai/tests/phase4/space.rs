@@ -138,10 +138,10 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
     economy::power::settle(&mut w, A);
     assert_eq!(speed(&w), 4);
     let d = w.state().board().district(plot(4)).unwrap();
-    w.edit_district(d, |d| d.pillaged = true);
+    w.set_district_pillaged(d, true);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
     assert_eq!(speed(&w), 4);
-    w.edit_district(d, |d| d.pillaged = false);
+    w.set_district_pillaged(d, false);
     economy::power::settle(&mut w, A);
     assert_eq!(speed(&w), 2);
 }
@@ -153,7 +153,7 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
         |w| {
             found(w, A, 2);
             let port = spaceport(w, B, 10);
-            w.edit_city(port, |c| c.orbital_speed = 3);
+            w.set_city_orbital_speed(port, 3);
             found(w, C, 20);
             {
                 w.set_space_stage(B, 4);
@@ -216,7 +216,7 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
             economy::complete_item(w, city, Project(ProjectKind::LagrangeLaser));
         }
         economy::complete_item(w, target, Project(ProjectKind::TerrestrialLaser));
-        w.edit_city(target, |c| c.hp = 1);
+        w.set_city_hp(target, 1);
         w.set_war(A, B, true);
         (target, spawn(w, A, UnitKind::Warrior, 8))
     });
@@ -278,9 +278,7 @@ fn moon_landing_multiplies_before_converting_science_to_whole_culture() {
         w.set_space_stage(A, 1);
         w.set_science_overflow(A, 11000);
         // 26 ticks is just over one tenth of a point.
-        w.edit_city(city, |c| {
-            c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 26
-        });
+        w.set_city_project_yield(city, c6_rules::ProjectYield::Science as usize, 26);
         let rate = economy::city_yields(r, w.state(), city).science;
         economy::complete_item(w, city, Project(ProjectKind::MoonLanding));
         assert_eq!(
@@ -335,7 +333,7 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
         Some(item(4))
     );
     economy::can_produce(r, w.state(), city, project).unwrap();
-    w.edit_district(site, |d| d.pillaged = true);
+    w.set_district_pillaged(site, true);
     assert!(economy::can_produce(r, w.state(), city, project).is_err());
 }
 

@@ -15,14 +15,12 @@ fn setup(give: Payment, request: Payment) -> Simulator {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
             w.set_leader(id, Some(leader));
             let city = found(w, id, x);
-            w.edit_city(city, |c| {
-                c.queue.push(ProductionOrder {
+            w.append_city_order(city, ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                })
-            });
+                });;
             {
                 w.set_current_tech(id, Some(TechKind::Rocketry));
                 w.set_current_civic(id, Some(r.civics.last().unwrap().kind));
@@ -247,7 +245,7 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
         let unit = spawn(w, A, UnitKind::Archer, 4);
         w.set_unit_formation(unit, MilitaryFormation::Corps);
         let city = w.state().players().get(A).unwrap().capital;
-        w.edit_city(city, |c| c.siphoned_gold = 1);
+        w.set_city_siphoned_gold(city, 1);
     });
     let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
     assert_eq!((budget.maintenance, budget.siphoned), (300, 100));

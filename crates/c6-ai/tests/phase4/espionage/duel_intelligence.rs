@@ -45,14 +45,12 @@ fn setup() -> GameState {
         if owner == C || owner == ZANZIBAR {
             continue;
         }
-        w.edit_city(city, |c| {
-            c.queue.push(ProductionOrder {
+        w.append_city_order(city, ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Spy),
                 cost: 22500,
                 progress: 0,
                 fraction: 0,
-            })
-        });
+            });;
         {
             for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
                 w.grant_civic(owner, civic.kind);

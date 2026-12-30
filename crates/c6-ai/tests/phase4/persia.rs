@@ -98,7 +98,7 @@ fn martial_law_needs_both_garrison_and_occupation() {
             persia(w, A);
             let home = found(w, A, 2);
             found(w, B, 17);
-            w.edit_city(home, |c| c.occupied = occupied);
+            w.set_city_occupied(home, occupied);
             if garrison {
                 spawn(w, A, UnitKind::Warrior, 2);
             }
@@ -282,7 +282,7 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
     };
     assert_eq!(tourism(w.state()), original + 4);
     let id = w.state().board().district(holy).unwrap();
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
     assert_eq!(tourism(w.state()), original + 3);
     w.set_improvement_pillaged(plot(4), true);
     assert_eq!(tourism(w.state()), original);

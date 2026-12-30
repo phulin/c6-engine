@@ -249,10 +249,7 @@ fn bastions_only_adds_defense_with_walls() {
         assert_eq!(defense(w), unfortified);
         slot(w, &[]);
         w.add_city_building(c, BuildingKind::AncientWalls);
-        w.edit_city(c, |city| {
-            city.outer_max_hp = 100;
-            city.outer_hp = 100;
-        });
+        w.set_city_outer_max_hp(c, 100); w.set_city_outer_hp(c, 100);;
         let fortified = defense(w);
         let ranged = evaluate_city_ranged_strength(w.state(), c);
         slot(w, &["bastions"]);
@@ -389,11 +386,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 BeliefId::Tithe,
                 BeliefId::WorkEthic,
             );
-            w.edit_city(city, |c| {
-                c.faiths.clear();
-                c.add_religion_pressure(rel, 1000);
-                c.add_religion_pressure(other, 400);
-            });
+            w.clear_city_faiths(city); w.add_city_religion_pressure(city, rel, 1000); w.add_city_religion_pressure(city, other, 400);;
             if card {
                 slot(w, &["inquisition"]);
             }
@@ -466,7 +459,7 @@ fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
                 slot(w, &["music_censorship"]);
             }
             let before = economy::city_net_amenities(r, w.state(), city);
-            w.edit_city(city, |c| c.population = 10);
+            w.set_city_population(city, 10);
             assert_eq!(
                 economy::city_net_amenities(r, w.state(), city),
                 before - 4 - i32::from(block)
@@ -522,8 +515,8 @@ fn weariness_decays_before_allocating_to_conquered_then_founded_cities() {
         found(w, B, 17);
         found(w, C, 22);
         w.transfer_city(conquered, A);
-        w.edit_city(cap, |c| c.population = 8);
-        w.edit_city(conquered, |c| c.population = 2);
+        w.set_city_population(cap, 8);
+        w.set_city_population(conquered, 2);
         w.set_war(A, B, true);
         w.change_weariness(A, B, 2450);
         w.set_met(A, C);

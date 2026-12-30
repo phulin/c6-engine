@@ -83,7 +83,7 @@ fn monument_extra_culture_starts_at_full_loyalty_and_stops_on_pillage() {
         let base = culture(w);
         w.add_city_building(city, BuildingKind::Monument);
         assert_eq!(culture(w), base + 200);
-        w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
+        w.set_city_loyalty_q8(city, 100 * 256 - 1);
         assert_eq!(culture(w), base + 100);
         w.pillage_building(city, BuildingKind::Monument);
         assert_eq!(culture(w), base);
@@ -392,7 +392,7 @@ fn entertainment_tourism_uses_host_population_and_operating_venues() {
         let stadium = building("stadium");
         w.add_city_building(city, stadium);
         for (population, bonus) in [(9, 0), (10, 2), (19, 2), (20, 7)] {
-            w.edit_city(city, |c| c.population = population);
+            w.set_city_population(city, population);
             assert_eq!(tourism(w) - before, bonus);
         }
         w.pillage_building(city, stadium);
@@ -548,7 +548,7 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
             found(w, B, 18);
             if def.tracks_religion() {
                 let faith = crate::layers::religion(w, A, city);
-                w.edit_city(city, |c| c.found_religion(faith));
+                w.found_city_religion(city, faith);
             }
             if let Some(res) = def.prereq_resource {
                 {

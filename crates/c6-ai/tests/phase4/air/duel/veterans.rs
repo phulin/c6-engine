@@ -139,7 +139,7 @@ fn names_depend_on_earned_levels_and_current_visibility() {
             .unwrap()
             .kind;
         let band = spawn_at(w, A, kind, plot);
-        w.edit_city(qin, |c| c.name = "新城".into());
+        w.set_city_name(qin, "新城".into());
         (rome, qin, unit, band)
     });
     reject(&mut sim, rename(qin, "Foreign"));

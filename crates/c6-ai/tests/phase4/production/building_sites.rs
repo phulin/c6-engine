@@ -112,7 +112,7 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
             };
             district(w, city, kind, 3);
             let id = w.state().board().district(plot(3)).unwrap();
-            w.edit_district(id, |d| d.pillaged = true);
+            w.set_district_pillaged(id, true);
         });
         let id = sim.state().board().district(plot(3)).unwrap();
         set(&mut sim, city, RepairDistrict(id));
@@ -319,7 +319,7 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
         // Match the capital's neutral happiness bracket so a regional
         // production delta is measured before any percentage penalties.
         let neighbor = found(w, A, 9);
-        w.edit_city(neighbor, |c| c.luxury_amenities = 1);
+        w.set_city_luxury_amenities(neighbor, 1);
         assert_eq!(economy::city_net_amenities(r, w.state(), neighbor), 0);
     });
     let mut state = sim.snapshot();
@@ -337,7 +337,7 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
         }
     };
     compare(&mut w, [Yields::ZERO; 2]);
-    w.edit_city(host, |c| c.power_supplied = 100);
+    w.set_city_power_supplied(host, 100);
     compare(
         &mut w,
         [

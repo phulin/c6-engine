@@ -122,7 +122,7 @@ fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_the
         found(w, B, 15);
         let city = found(w, B, 8);
         w.complete_wonder(mausoleum(), city, plot(9));
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         let a = spawn(w, A, engineer, 2);
         let b = spawn(w, B, engineer, 15);
         w.set_unit_charges(a, 1);

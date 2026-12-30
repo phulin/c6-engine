@@ -127,7 +127,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
     let (mut sim, a) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         rivals(w);
         patron(w, CityState::Kabul, A);
         let a = spawn(w, A, UnitKind::Warrior, 7);
@@ -141,11 +141,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
     assert_eq!(xp(&sim, a), 35);
     let (mut sim, (city, target)) = scenario(&[Major, Major, Minor], |w| {
         let city = found(w, A, 6);
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.strikes_remaining = 1;
-            c.outer_hp = 100;
-        });
+        w.set_city_outer_max_hp(city, 100); w.set_city_strikes_remaining(city, 1); w.set_city_outer_hp(city, 100);;
         rivals(w);
         let target = spawn(w, B, UnitKind::Warrior, 8);
         w.set_unit_experience_percent(target, 100);

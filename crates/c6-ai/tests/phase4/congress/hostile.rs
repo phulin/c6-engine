@@ -121,7 +121,7 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
             w.add_city_building(rival, BuildingKind::Monument);
             found(w, C, 23);
             spawn(w, D, UnitKind::Settler, 16);
-            w.edit_city(city, |c| c.hp = 1);
+            w.set_city_hp(city, 1);
             setup(w);
             w.set_war(A, B, true);
             w.set_diplomatic_victory_points(C, 1);
@@ -147,7 +147,7 @@ fn city_state_loss_invites_even_former_envoys() {
         found(w, B, 13);
         found(w, C, 19);
         let city = found(w, D, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         setup(w);
         for p in [B, C] {
             w.set_met(p, D);
@@ -224,19 +224,19 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     assert!(!sim.state().diplomacy().get(B, C).shared_emergency);
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
-        w.edit_city(city, |c| c.add_religion_pressure(own, 10000));
+        w.add_city_religion_pressure(city, own, 10000);
         { w.set_emergency_progress(k, 14); };
     });
     let sim = step(&sim, 48);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
     let sim = branch(&sim, D, |w| {
-        w.edit_city(city, |c| c.add_religion_pressure(faith, 20000))
+        w.add_city_religion_pressure(city, faith, 20000)
     });
     let sim = step(&sim, 49);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
-        w.edit_city(city, |c| c.add_religion_pressure(own, 30000))
+        w.add_city_religion_pressure(city, own, 30000)
     });
     let sim = step(&sim, 50);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 16);
@@ -284,7 +284,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
     let sim = branch(&sim, B, |w| {
         w.set_turn(201);
         w.save_player_score(A, 201, initial);
-        w.edit_city(b, |c| c.population += 1);
+        w.change_city_population(b, 1);;
     });
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
     let sim = branch(&sim, A, |w| w.set_turn(202));
@@ -296,7 +296,7 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
     let (sim, ()) = scenario(&[MAJOR; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 14);
-        w.edit_city(a, |c| c.population += 1);
+        w.change_city_population(a, 1);;
         w.add_city_building(b, BuildingKind::Monument);
         w.set_turn(201);
     });
@@ -319,7 +319,7 @@ fn capture_scores_attack_and_persistent_rewards_require_participation() {
     let city = sim.state().players().get(A).unwrap().capital;
     let mut sim = branch(&sim, B, |w| {
         found(w, A, 5);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         spawn(w, B, UnitKind::Warrior, 1);
         c6_sim::visibility::refresh_all(w);
     });

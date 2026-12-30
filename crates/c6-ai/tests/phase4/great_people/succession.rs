@@ -367,8 +367,7 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
     let person = choice(&sim, A, G::Admiral).unwrap().person;
     for (population, expected) in [(1, 10), (2, 3)] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(older_city, |c| c.population = population);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(older_city, population);
         let sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
         let unit = sim.state().great_people().past[0].recipient.unwrap().1;
         assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(expected));
@@ -400,7 +399,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
             },
         );
         let id = w.state().board().district(plot(3)).unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         spawn(w, A, UnitKind::GreatAdmiral, 9)
     });
     assert_eq!(

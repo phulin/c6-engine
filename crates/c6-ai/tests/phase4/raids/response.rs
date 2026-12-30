@@ -113,11 +113,7 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
                 found(w, B, 22);
                 let city = found(w, C, 10);
                 w.set_active_player(C);
-                w.edit_city(city, |c| {
-                    c.outer_max_hp = 100;
-                    c.outer_hp = 100;
-                    c.strikes_remaining = 1;
-                });
+                w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100); w.set_city_strikes_remaining(city, 1);;
                 if variant != 0 {
                     w.set_war(C, A, true);
                 }

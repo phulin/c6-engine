@@ -29,9 +29,7 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
                 },
             );
         }
-        w.edit_district(w.state().board().district(plot(1)).unwrap(), |d| {
-            d.pillaged = true
-        });
+        w.set_district_pillaged(w.state().board().district(plot(1)).unwrap(), true);
         let income = |w: &WorldMut<'_>, to| route_yields(r, w.state(), home, to);
         let base = income(w, town);
         let other = income(w, away);
@@ -77,9 +75,7 @@ fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_
         effect(w, C, CityState::Venice);
         assert_eq!(gold(w), base + 200);
         for city in [from, to] {
-            w.edit_city(city, |c| {
-                c.trading_posts.insert(A.index());
-            });
+            w.set_city_trading_post_index(city, A.index(), true);;
         }
         let post = gold(w);
         effect(w, PlayerId::new(3), CityState::BandarBrunei);
@@ -99,13 +95,13 @@ fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domesticall
         let faith =
             |w: &WorldMut<'_>| [abroad, local].map(|id| route_yields(r, w.state(), home, id).faith);
         let other = religion(w, B, abroad);
-        w.edit_city(home, |c| c.found_religion(other));
+        w.found_city_religion(home, other);
         assert_eq!(faith(w), [0, 0]);
-        w.edit_city(local, |c| c.found_religion(other));
+        w.found_city_religion(local, other);
         assert_eq!(faith(w), [100, 100]);
         let own = religion(w, A, local);
         assert_eq!(faith(w), [0, 0]);
-        w.edit_city(home, |c| c.found_religion(own));
+        w.found_city_religion(home, own);
         assert_eq!(faith(w), [100, 100]);
     });
 }

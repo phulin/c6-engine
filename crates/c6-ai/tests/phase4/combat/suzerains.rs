@@ -24,11 +24,9 @@ fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
     city
 }
 fn fill(w: &mut WorldMut<'_>, city: CityId, first: &str) {
-    w.edit_city(city, |c| {
-        for key in [first, "armory", "military_academy"] {
-            c.buildings.insert(building(key).index());
-        }
-    });
+    for key in [first, "armory", "military_academy"] {
+        w.set_city_building_present(city, building(key), true);
+    }
 }
 
 #[test]
@@ -153,9 +151,7 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
         let mut s = sim.snapshot();
         let full = value(&s);
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| {
-                c.pillaged_buildings.insert(building("armory").index());
-            });
+            .set_city_pillaged_building(city, building("armory"), true);
         let damaged = value(&s);
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .add_envoys(B, C, 3);
@@ -182,12 +178,9 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                 {
                     w.set_unique_building_index(A, kind.index(), true);
                 };
-                w.edit_city(city, |c| {
-                    c.buildings.insert(BuildingKind::AncientWalls.index());
-                    c.buildings.insert(building("medieval_walls").index());
-                    c.outer_max_hp = 200;
-                    c.outer_hp = 200;
-                });
+                w.set_city_building_present(city, BuildingKind::AncientWalls, true);
+                w.set_city_building_present(city, building("medieval_walls"), true);
+                w.set_city_walls(city, 200, 200);
             }
             {
                 w.set_faith(A, cost);

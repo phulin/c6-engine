@@ -266,7 +266,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
             ]
         };
         let [a, b, c] = scores(w);
-        w.edit_district(center, |d| d.pillaged = true);
+        w.set_district_pillaged(center, true);
         assert_eq!(scores(w), [a - 10, b - 10, c]);
     });
 }
@@ -277,11 +277,7 @@ fn district_strike_counts_both_naval_promotions_and_stops_at_the_next_level() {
         let city = found(w, A, 6);
         found(w, B, 17);
         w.set_war(A, B, true);
-        w.edit_city(city, |c| {
-            c.outer_max_hp = 100;
-            c.outer_hp = 100;
-            c.strikes_remaining = 1;
-        });
+        w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100); w.set_city_strikes_remaining(city, 1);;
         w.set_terrain(plot(8), Terrain::Coast, false);
         let target = spawn(w, B, kind("destroyer"), 8);
         veteran(w, target, &["embolon", "reinforced_hull", "convoy"]);

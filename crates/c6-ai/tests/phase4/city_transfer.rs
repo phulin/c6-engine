@@ -46,7 +46,7 @@ fn conquer(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId)
         found(w, A, 2);
         let city = found(w, B, 8);
         setup(w, city);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (city, spawn(w, A, c6_core::UnitKind::Warrior, 7))
     });
@@ -90,12 +90,12 @@ fn insert(
 #[test]
 fn conquest_floors_survivors_and_the_ottoman_override_only_changes_conquest() {
     for (pop, expected) in [(1, 1), (2, 1), (3, 2), (5, 3), (12, 9), (13, 9)] {
-        let (sim, city) = conquer(|w, id| w.edit_city(id, |c| c.population = pop));
+        let (sim, city) = conquer(|w, id| w.set_city_population(id, pop));
         assert_eq!(sim.state().cities().get(city).unwrap().population, expected);
     }
     let (sim, city) = conquer(|w, id| {
         set_leader(w, A, Leader::Suleiman);
-        w.edit_city(id, |c| c.population = 13);
+        w.set_city_population(id, 13);
     });
     assert_eq!(sim.state().cities().get(city).unwrap().population, 13);
     let mut state = sim.snapshot();
@@ -109,7 +109,7 @@ fn conquest_floors_survivors_and_the_ottoman_override_only_changes_conquest() {
         )
     };
     let bonuses = (amenities(w.state()), delta(w.state()));
-    w.edit_city(city, |c| c.original_owner = A);
+    w.set_city_original_owner(city, A);
     assert_eq!(amenities(w.state()), bonuses.0 - 1);
     assert_eq!(delta(w.state()), bonuses.1 - 4 * 256);
 }
@@ -163,7 +163,7 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
         let (sim, city) = conquer(|w, id| {
             set_leader(w, leader, Leader::Seondeok);
             let site = insert(w, id, source, plot(9), true);
-            w.edit_district(site, |d| d.pillaged = true);
+            w.set_district_pillaged(site, true);
             w.add_city_building(id, BuildingKind::Library);
         });
         let state = sim.state();
@@ -267,10 +267,7 @@ fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor
     let (sim, city) = conquer(|w, id| {
         for (x, pop, occupied) in [(12, 9, true), (16, 5, false), (20, 5, false)] {
             let seat = found(w, B, x);
-            w.edit_city(seat, |c| {
-                c.population = pop;
-                c.occupied = occupied;
-            });
+            w.set_city_population(seat, pop); w.set_city_occupied(seat, occupied);;
         }
         w.insert_work(Work {
                 relic: None,
@@ -323,9 +320,7 @@ fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_uni
             insert(w, id, DistrictKind::Campus, plot(9), true);
             w.add_city_building(id, BuildingKind::Library);
             w.add_city_building(id, old);
-            w.edit_city(id, |c| {
-                c.building_eras.push((old, c6_rules::Era::Classical))
-            });
+            w.set_city_building_era(id, old, Some(c6_rules::Era::Classical));
         });
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.has_building(new), "{from:?} -> {to:?}");

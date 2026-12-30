@@ -34,7 +34,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
         let (mut sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.edit_city(city, |c| c.population = 3);
+            w.set_city_population(city, 3);
             w.set_faith(A, 5000);
             city
         });
@@ -405,9 +405,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // Lose the majority without erasing the religion's prior initiation.
-    w.edit_city(minor, |c| {
-        c.add_religion_pressure(c6_core::ReligionId::NONE, 200)
-    });
+    w.add_city_religion_pressure(minor, c6_core::ReligionId::NONE, 200);
     assert!(
         w.state()
             .cities()
@@ -535,11 +533,8 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
                 worship: None,
                 enhancer: None,
             });
-            w.edit_city(home, |c| c.population = 3);
-            w.edit_city(foreign, |c| {
-                c.population = 6;
-                c.add_religion_pressure(rel, 200);
-            });
+            w.set_city_population(home, 3);
+            w.set_city_population(foreign, 6); w.add_city_religion_pressure(foreign, rel, 200);;
             w.complete_wonder(WonderKind::Pyramids, home, plot(2));
             w.complete_wonder(WonderKind::Stonehenge, home, plot(4));
             let mut add = |city, kind, x, completed, pillaged| {
@@ -576,8 +571,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
         assert_eq!(income(sim.state()), expected, "{key}");
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_district(damaged, |d| d.pillaged = false);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(damaged, false);
         assert_eq!(income(&state), expected, "{key} after repair");
     }
 }

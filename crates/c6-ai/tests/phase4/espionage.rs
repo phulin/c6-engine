@@ -34,12 +34,10 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         );
         w.add_city_building(target, BuildingKind::Workshop);
         w.add_city_building(target, BuildingKind::Factory);
-        w.edit_city(target, |c| {
-            c.building_plots.extend([
+        w.add_city_building_locations(target, [
                 (BuildingKind::Workshop, plot(15)),
                 (BuildingKind::Factory, plot(15)),
-            ])
-        });
+            ]);;
         target
     })
 }
@@ -575,9 +573,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         }
         w.grant_tech(B, TechKind::Printing);
         if post {
-            w.edit_city(target, |c| {
-                c.trading_posts.insert(A.index());
-            });
+            w.set_city_trading_post_index(target, A.index(), true);;
         }
         w.set_spy_rank(A, 0, rank);
         let mut sim = Simulator::from_snapshot(s);

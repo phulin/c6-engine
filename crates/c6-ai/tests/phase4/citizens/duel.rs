@@ -54,7 +54,7 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .collect();
-    w.edit_city(city, |c| c.population = pop);
+    w.set_city_population(city, pop);
     economy::reassign_citizens(&mut w, city);
     (s, city, ring)
 }
@@ -104,10 +104,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         )
         .unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut context).edit_city(city, |c| {
-            c.food_stored = 500;
-            c.queue[0].progress = c.queue[0].cost - credit;
-        });
+        s.world_mut(&mut context).set_city_food_stored(city, 500); s.world_mut(&mut context).set_city_order_near_complete(city, credit);;
         let mut sim = restore(&s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let reward = view.builder_action_yields(builder, RemoveFeature).unwrap();
@@ -151,7 +148,7 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
         w.set_terrain(poor, Terrain::Tundra, false);
         w.set_feature(poor, Feature::None);
         w.set_resource(poor, ResourceKind::NONE);
-        w.edit_city(city, |c| c.worked_plots = vec![poor]);
+        w.set_city_worked_plots(city, vec![poor]);
         let mut sim = restore(&s);
         let item = Unit(UnitKind::Settler);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -261,11 +258,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         let mut w = s.world_mut(&mut context);
         w.set_active_player(A);
         let food = (loss + delta) * TICK;
-        w.edit_city(city, |c| {
-            c.food_stored = (food / CENT) as i32;
-            c.food_fraction = (food % CENT) as u8;
-            c.loyalty = 25;
-        });
+        w.set_city_food_stored(city, (food / CENT) as i32); w.set_city_food_fraction(city, (food % CENT) as u8); w.set_city_loyalty(city, 25);;
         let mut test = restore(&s);
         let f = c6_sim::economy::city_food_change_q8(test.rules(), test.state(), city).unwrap();
         assert_eq!(f, -loss);
@@ -321,7 +314,7 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         let id = w.state().board().district(plot).unwrap();
         assert_eq!(net(w.state()), 0, "{key}");
         assert_eq!(housing(w.state()), h + if key == "dam" { 3 } else { 0 });
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         assert_eq!((net(w.state()), housing(w.state())), (-1, h));
         economy::complete_item(&mut w, city, RepairDistrict(id));
         assert_eq!(net(w.state()), 0);
@@ -539,11 +532,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     w.set_resource(last, ResourceKind::Cattle);
     w.set_resource(next, ResourceKind::Wheat);
     w.set_feature(next, Feature::Marsh);
-    w.edit_city(city, |c| {
-        c.food_stored = 1200;
-        c.culture_stored = 999;
-        c.next_culture_plot = Some(next);
-    });
+    w.set_city_food_stored(city, 1200); w.set_city_culture_stored(city, 999); w.set_city_next_culture_plot(city, Some(next));;
     w.set_active_player(B);
     let mut sim = restore(&s);
     let item = Unit(UnitKind::Settler);
@@ -562,7 +551,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(A);
-    w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
+    w.set_city_order_near_complete(city, 100);;
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     let f = c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
@@ -634,7 +623,7 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
     let mut w = s.world_mut(&mut context);
     w.set_resource(rich, ResourceKind::Cattle);
     w.set_feature(rich, Feature::Marsh);
-    w.edit_city(city, |c| c.worked_plots = vec![locked, poor]);
+    w.set_city_worked_plots(city, vec![locked, poor]);
     let mut sim = restore(&s);
     replay(&mut sim, A, build(item));
     let c = sim.state().cities().get(city).unwrap();

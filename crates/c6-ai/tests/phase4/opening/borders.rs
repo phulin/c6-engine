@@ -11,10 +11,7 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         found(w, B, 20);
-        w.edit_city(city, |c| {
-            c.culture_stored = 777;
-            c.next_culture_plot = Some(plot(8));
-        });
+        w.set_city_culture_stored(city, 777); w.set_city_next_culture_plot(city, Some(plot(8)));;
         // The unrevealed strategic deposit must not break a twelve-way tie.
         w.set_resource(plot(12), ResourceKind::Iron);
         let mut ring = vec![80, 105, 129, 57, 130, 33, 131, 34, 108, 35, 60, 84];
@@ -72,7 +69,7 @@ fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
         w.state().cities().get(city).unwrap().next_culture_plot,
         Some(plot(12))
     );
-    w.edit_city(city, |c| c.culture_stored = 1000);
+    w.set_city_culture_stored(city, 1000);
     let calls = w.state().rng().gameplay.call_count();
     activate(&mut w, city);
     assert_eq!(w.state().rng().gameplay.call_count(), calls + 2);
@@ -95,7 +92,7 @@ fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
     );
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(city, |c| c.culture_stored = 1000);
+    w.set_city_culture_stored(city, 1000);
     let calls = w.state().rng().gameplay.call_count();
     activate(&mut w, city);
     assert_eq!(w.state().rng().gameplay.call_count(), calls + 2);
@@ -116,7 +113,7 @@ fn pending_annexation_survives_capture_and_reload_and_only_redraws_after_expansi
             .next_culture_plot
             .unwrap();
         w.transfer_city(city, B);
-        w.edit_city(city, |c| c.culture_stored = 1000);
+        w.set_city_culture_stored(city, 1000);
         assert_eq!(
             w.state().cities().get(city).unwrap().next_culture_plot,
             Some(preview)
@@ -138,7 +135,7 @@ fn pending_annexation_survives_capture_and_reload_and_only_redraws_after_expansi
             w.claim_plot_for_city(city, p);
         }
     }
-    w.edit_city(city, |c| c.culture_stored = 10000);
+    w.set_city_culture_stored(city, 10000);
     activate(&mut w, city);
     assert_eq!(state.rng().gameplay.call_count(), calls + 1);
     assert_eq!(state.cities().get(city).unwrap().next_culture_plot, None);
@@ -160,7 +157,7 @@ fn minor_expansion_follows_the_largest_delegation_and_replaces_land_taken_by_ano
             let city = found(w, C, 10);
             let get = |s: &GameState| s.cities().get(city).unwrap().plots_acquired;
             assert_eq!(get(w.state()), 8);
-            w.edit_city(city, |c| c.culture_stored = 4000);
+            w.set_city_culture_stored(city, 4000);
             let calls = w.state().rng().gameplay.call_count();
             activate(w, city);
             assert_eq!(w.state().rng().gameplay.call_count(), calls + 1);

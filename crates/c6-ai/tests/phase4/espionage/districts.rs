@@ -99,7 +99,7 @@ fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
         if fallout {
             w.set_fallout(plot(17), 5);
         } else {
-            w.edit_district(id, |d| d.pillaged = true);
+            w.set_district_pillaged(id, true);
         }
         let mut after = advance(state, 9);
         assert_eq!(after.state().rng(), sim.state().rng());
@@ -254,14 +254,12 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let mut w = state.world_mut(&mut context);
     w.set_gold(B, 10000);
     let home = w.state().players().get(A).unwrap().capital;
-    w.edit_city(home, |c| {
-        c.queue.push(c6_sim::state::ProductionOrder {
+    w.append_city_order(home, c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
-        })
-    });
+        });;
     {
         {
             w.set_current_tech(A, Some(TechKind::Rocketry));
@@ -272,8 +270,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     assert!(income > 1);
     let activation = |mut state: GameState, owed: i32| {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| c.siphoned_gold = owed);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_siphoned_gold(city, owed);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::EndTurn).unwrap();
         (

@@ -56,7 +56,7 @@ fn force_cannot_skip_an_active_disposition() {
         human(w);
         found(w, A, 2);
         let city = found(w, B, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });

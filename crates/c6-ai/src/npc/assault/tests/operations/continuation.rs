@@ -116,10 +116,7 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
         let hidden = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
             w.set_highest_melee_strength(ROME, 100);
-            w.edit_city(id, |c| {
-                c.outer_max_hp = 200;
-                c.outer_hp = 200;
-            });
+            w.set_city_outer_max_hp(id, 200); w.set_city_outer_hp(id, 200);;
         });
         assert!(
             observe(&mut npc, &hidden)
@@ -151,10 +148,7 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
         let mut ram = UnitId::NONE;
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 100;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100);;
             let units = &sim.state().players().get(actor).unwrap().units;
             w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
@@ -187,7 +181,7 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
         assert!(paired, "{actor:?} {:?}", force(&npc, actor));
         let later = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_city(city, |c| c.outer_hp = 0);
+            w.set_city_outer_hp(city, 0);
         });
         observe(&mut npc, &later);
         allocate(&mut npc, &later, &[]);
@@ -315,10 +309,7 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
         let mut ram = UnitId::NONE;
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 100;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100);;
             w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
             support.kind = UnitKind::BatteringRam;
@@ -406,10 +397,7 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
         let guard = units[1];
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = 100;
-                c.outer_hp = 100;
-            });
+            w.set_city_outer_max_hp(city, 100); w.set_city_outer_hp(city, 100);;
             w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(guard).unwrap();
             support.kind = UnitKind::BatteringRam;

@@ -75,7 +75,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
         build(w, one, DistrictKind::Campus, 3);
         build(w, two, DistrictKind::Campus, 8);
         let id = w.state().board().district(plot(8)).unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         third
     });
     let holy = site(DistrictKind::HolySite, 13);
@@ -222,7 +222,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     let mut w = s.world_mut(&mut context);
     assert_eq!(economy::credit_production(&mut w, city, 4533), Some(item));
     let id = w.state().board().district(plot(3)).unwrap();
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
     assert_eq!(cost(w.state(), RepairDistrict(id)), 1500);
     assert_eq!(
         cost(w.state(), RepairBuilding(BuildingKind::Library)),

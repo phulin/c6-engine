@@ -15,10 +15,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         let city = sim.state().players().get(actor).unwrap().capital;
         let kind = UnitKind::Warrior;
         let mut sim = edit(&sim, |w| {
-            w.edit_city(city, |c| {
-                c.queue.clear();
-                c.production_overflow = 3900;
-            });
+            w.clear_city_queue(city); w.set_city_production_overflow_stored(city, 3900);;
             w.set_gold(actor, 0);
         });
         let seat = npc.state.seat_mut(actor);
@@ -241,7 +238,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
             for (uid, _) in sim.state().units().iter().filter(|(_, u)| u.plot == center) {
                 w.remove_unit(uid);
             }
-            w.edit_city(city, |c| c.queue.clear());
+            w.clear_city_queue(city);;
             w.set_gold(actor, 100000);
         });
         let seat = npc.state.seat_mut(actor);
@@ -314,18 +311,14 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
             w.transfer_city(other, actor);
             w.set_gold(actor, 0);
             for id in [city, other] {
-                w.edit_city(id, |c| {
-                    c.founded_turn = sim.state().turn() - 1;
-                    c.production_overflow = 3900;
-                    c.queue = [UnitKind::Builder, UnitKind::Slinger]
+                w.set_city_founded_turn(id, sim.state().turn() - 1); w.set_city_production_overflow(id, 3900); w.set_city_queue(id, [UnitKind::Builder, UnitKind::Slinger]
                         .map(|k| ProductionOrder {
                             item: ProductionItem::Unit(k),
                             progress: 0,
                             fraction: 0,
                             cost: 5000,
                         })
-                        .to_vec();
-                });
+                        .to_vec());;
             }
         });
         let seat = npc.state.seat_mut(actor);
@@ -407,7 +400,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         assert!(ended);
         assert_eq!(sim.state(), replay.state());
         let stopped = edit(&sim, |w| {
-            w.edit_city(city, |c| c.queue.clear());
+            w.clear_city_queue(city);;
         });
         let seat = npc.state.seat_mut(actor);
         seat.check_assaults(&PlayerView::from_simulator(&stopped, actor).unwrap());
@@ -423,10 +416,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     let city = sim.state().players().get(actor).unwrap().capital;
     let kind = UnitKind::Warrior;
     let mut sim = edit(&sim, |w| {
-        w.edit_city(city, |c| {
-            c.queue.clear();
-            c.production_overflow = 3900;
-        });
+        w.clear_city_queue(city); w.set_city_production_overflow_stored(city, 3900);;
         w.set_gold(actor, 0);
     });
     let seat = npc.state.seat_mut(actor);

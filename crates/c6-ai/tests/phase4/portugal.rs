@@ -51,7 +51,7 @@ fn hammurabi_rewards_only_the_first_completed_district_of_each_type() {
                 .unwrap()
                 .has_building(BuildingKind::Library)
         );
-        w.edit_district(campus, |d| d.pillaged = true);
+        w.set_district_pillaged(campus, true);
         complete(w, second, district(DistrictKind::Campus, 12));
         assert!(
             !w.state()

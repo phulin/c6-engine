@@ -502,11 +502,7 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
         w.set_war(A, B, true);
         for (id, owner, previous) in [(b, B, A), (first, A, B), (last, A, B)] {
             w.transfer_city(id, owner);
-            w.edit_city(id, |c| {
-                c.occupied = true;
-                c.owner_before_occupation = Some(previous);
-                c.occupation_grievances = vec![(previous, 20)];
-            });
+            w.set_city_occupied(id, true); w.set_city_owner_before_occupation(id, Some(previous)); w.set_city_occupation_grievances(id, vec![(previous, 20)]);;
         }
         [first, last, b]
     });

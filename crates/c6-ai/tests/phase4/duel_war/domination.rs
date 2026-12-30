@@ -137,10 +137,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     let attacker = spawn(&mut w, A, UnitKind::Horseman, 0);
     w.move_unit(attacker, start);
     w.set_met(A, B);
-    w.edit_city(target, |c| {
-        c.hp = 20;
-        c.siphoned_gold = 72;
-    });
+    w.set_city_hp(target, 20); w.set_city_siphoned_gold(target, 72);;
     palace(&mut w, target);
     w.assign_governor(B, GovernorKind::Victor, target);
     w.add_spy_sources(A, B, target, 20);
@@ -221,12 +218,8 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         let capital = found(w, B, 8);
         let successor = found(w, B, 14);
         let occupied = found(w, B, 20);
-        w.edit_city(occupied, |c| {
-            c.occupied = true;
-            c.population = 7;
-            c.owner_before_occupation = Some(A);
-        });
-        w.edit_city(successor, |c| c.population = 3);
+        w.set_city_occupied(occupied, true); w.set_city_population(occupied, 7); w.set_city_owner_before_occupation(occupied, Some(A));;
+        w.set_city_population(successor, 3);
         palace(w, capital);
         w.recruit_spy(B, agent(B, capital));
         let trader = spawn(w, B, UnitKind::Trader, 10);
@@ -240,7 +233,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
             started_turn: 1,
         });
         w.set_war(A, B, true);
-        w.edit_city(capital, |c| c.hp = 1);
+        w.set_city_hp(capital, 1);
         (
             capital,
             successor,
@@ -277,7 +270,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
         w.transfer_city(capital, C);
         assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         assert!(lifecycle::evaluate_victory(w.state()).is_none());
-        w.edit_city(capital, |c| c.hp = 1);
+        w.set_city_hp(capital, 1);
         w.set_war(A, C, true);
         (capital, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -331,7 +324,7 @@ fn only_off_map_agents_resume_after_liberation() {
             })
         );
         w.set_war(A, C, true);
-        w.edit_city(capital, |c| c.hp = 1);
+        w.set_city_hp(capital, 1);
         (capital, home, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, attacker, 8);
@@ -365,11 +358,7 @@ fn wartime_recovery_of_own_foundation_is_automatic_until_cession() {
             let city = found(w, A, 8);
             found(w, B, 14);
             w.transfer_city(city, B);
-            w.edit_city(city, |c| {
-                c.hp = 1;
-                c.owner_before_occupation = Some(A);
-                c.occupied = true;
-            });
+            w.set_city_hp(city, 1); w.set_city_owner_before_occupation(city, Some(A)); w.set_city_occupied(city, true);;
             w.set_occupation_claim(B, A, true);
             w.set_war(A, B, true);
             if ceded {

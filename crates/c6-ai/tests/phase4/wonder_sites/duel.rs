@@ -173,10 +173,7 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         } else {
             set(&mut sim, rome, order);
             stage(&mut sim, ROME, |w| {
-                w.edit_city(rome, |c| {
-                    c.queue[0].progress = 1199;
-                    c.queue[0].fraction = 63;
-                })
+                w.set_city_order_progress_only(rome, 0, 1199); w.set_city_order_fraction(rome, 0, 63);
             });
             if n == 0 {
                 queue(&mut sim, rome, scout);
@@ -189,10 +186,7 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         }
         let item = prepare(&mut sim, china, rival[n], k);
         let builder = stage(&mut sim, QIN, |w| {
-            w.edit_city(china, |c| {
-                c.queue[0].progress = c.queue[0].cost - 100;
-                c.production_overflow = 700;
-            });
+            w.set_city_order_near_complete(china, 100); w.set_city_production_overflow_stored(china, 700);;
             let id = spawn_at(w, QIN, UnitKind::Builder, rival[n]);
             w.set_unit_charges(id, 1);
             id
@@ -274,10 +268,7 @@ fn interrupted_rush_retains_the_account_and_credits_the_successor_without_overfl
     let scout = Train(UnitKind::Scout);
     queue(&mut sim, city, scout);
     let unit = stage(&mut sim, QIN, |w| {
-        w.edit_city(city, |c| {
-            c.queue[0].progress = 21_999;
-            c.queue[0].fraction = 39;
-        });
+        w.set_city_order_progress_only(city, 0, 21_999); w.set_city_order_fraction(city, 0, 39);;
         w.set_fallout(plot, 2);
         spawn_at(w, QIN, UnitKind::Builder, plot)
     });
@@ -330,7 +321,7 @@ fn reopening_an_invested_artemis_site_checks_the_camp_but_continuous_work_does_n
     });
     let item = prepare(&mut sim, city, plot, k);
     let unit = stage(&mut sim, QIN, |w| {
-        w.edit_city(city, |c| c.queue[0].progress = 1200);
+        w.set_city_order_progress_only(city, 0, 1200);;
         w.set_improvement_pillaged(camp, true);
         spawn_at(w, QIN, UnitKind::Builder, plot)
     });
@@ -398,14 +389,14 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     set(&mut sim, china, scout);
     queue(&mut sim, china, Train(UnitKind::Warrior));
     stage(&mut sim, QIN, |w| {
-        w.edit_city(china, |c| c.queue[0].progress = c.queue[0].cost - 1500)
+        w.set_city_order_near_complete(china, 1500);
     });
     let _roman = prepare(&mut sim, rome, plots[0], WonderKind::Oracle);
     let builder = stage(&mut sim, ROME, |w| {
         terrain(w, plots[1], Terrain::Grassland, false);
         w.set_feature(plots[1], Feature::Woods);
         w.grant_tech(ROME, TechKind::Mining);
-        w.edit_city(rome, |c| c.queue[0].progress = c.queue[0].cost - 100);
+        w.set_city_order_near_complete(rome, 100);;
         spawn_at(w, ROME, UnitKind::Builder, plots[1])
     });
     replay(
@@ -458,7 +449,7 @@ fn a_race_lost_by_capture_abandons_only_the_unfinished_site() {
     let item = prepare(&mut sim, rome, p, WonderKind::Oracle);
     prepare(&mut sim, china, plots[0], WonderKind::Pyramids);
     let builder = stage(&mut sim, QIN, |w| {
-        w.edit_city(china, |c| c.queue[0].progress = 21900);
+        w.set_city_order_progress_only(china, 0, 21900);;
         spawn_at(w, QIN, UnitKind::Builder, plots[0])
     });
     replay(
@@ -467,13 +458,13 @@ fn a_race_lost_by_capture_abandons_only_the_unfinished_site() {
     );
     prepare(&mut sim, china, plots[1], WonderKind::Oracle);
     stage(&mut sim, QIN, |w| {
-        w.edit_city(china, |c| c.queue[0].progress = 16000)
+        w.set_city_order_progress_only(china, 0, 16000);
     });
     cancel(&mut sim, china);
     let center = sim.state().cities().get(china).unwrap().plot;
     let (attacker, roman) = stage(&mut sim, ROME, |w| {
         w.set_war(ROME, QIN, true);
-        w.edit_city(china, |c| c.hp = 1);
+        w.set_city_hp(china, 1);
         terrain(w, plots[2], Terrain::Plains, false);
         let attacker = spawn_at(w, ROME, UnitKind::Warrior, plots[2]);
         let roman = spawn_at(w, ROME, UnitKind::Builder, p);
@@ -628,7 +619,7 @@ fn one_tick_of_investment_changes_which_libraries_can_resume() {
     for fraction in [0, 25] {
         let mut attempt = checkpoint(sim.state());
         stage(&mut attempt, QIN, |w| {
-            w.edit_city(city, |c| c.queue[0].fraction = fraction)
+            w.set_city_order_fraction(city, 0, fraction);
         });
         cancel(&mut attempt, city);
         stage(&mut attempt, QIN, |w| w.set_fallout(campus, 2));
@@ -680,11 +671,11 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     let plot = sites(sim.state(), china)[0];
     let item = prepare(&mut sim, china, plot, WonderKind::Pyramids);
     stage(&mut sim, QIN, |w| {
-        w.edit_city(china, |c| c.queue[0].progress = 21_999)
+        w.set_city_order_progress_only(china, 0, 21_999);
     });
     prepare(&mut sim, rome, home[1], WonderKind::Oracle);
     stage(&mut sim, ROME, |w| {
-        w.edit_city(rome, |c| c.queue[0].progress = 1300)
+        w.set_city_order_progress_only(rome, 0, 1300);
     });
     prepare(&mut sim, rome, home[0], WonderKind::Pyramids);
     let oracle = Wonder {
@@ -694,7 +685,7 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     queue(&mut sim, rome, oracle);
     queue(&mut sim, rome, Train(UnitKind::Warrior));
     stage(&mut sim, ROME, |w| {
-        w.edit_city(rome, |c| c.queue[0].progress = 5799);
+        w.set_city_order_progress_only(rome, 0, 5799);;
         w.set_fallout(home[1], 3);
         {
             w.set_human_difficulty(ROME, Some(c6_rules::Difficulty::Prince))

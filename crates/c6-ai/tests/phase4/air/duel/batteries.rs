@@ -43,11 +43,7 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
     w.set_feature(deck, Feature::None);
     let settler = spawn_at(w, A, UnitKind::Settler, site);
     let city = lifecycle::apply_found_city(w, A, settler, site, "Watch".into());
-    w.edit_city(city, |c| {
-        c.outer_max_hp = 400;
-        c.outer_hp = 400;
-        c.strikes_remaining = 1;
-    });
+    w.set_city_outer_max_hp(city, 400); w.set_city_outer_hp(city, 400); w.set_city_strikes_remaining(city, 1);;
     w.set_highest_ranged_strength(A, 85);
     (city, reef, deck)
 }
@@ -174,7 +170,7 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
 fn danger_includes_an_attack_below_the_patrol_and_drops_after_return() {
     let (mut sim, (ace, reef)) = duel(|w, rome, _| {
         let (city, reef, _) = battery(w, rome);
-        w.edit_city(city, |c| c.outer_hp = 0);
+        w.set_city_outer_hp(city, 0);
         let ace = plane(w, A, UnitKind::Fighter, Base::Center(city));
         w.patrol(ace, Some(reef));
         spawn_at(w, B, UnitKind::AircraftCarrier, reef);
@@ -207,7 +203,7 @@ fn pillaged_center_cannot_fire_even_if_outer_defenses_remain() {
             .board()
             .district(w.state().cities().get(city).unwrap().plot)
             .unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         (city, spawn_at(w, B, UnitKind::AircraftCarrier, reef))
     });
     assert!(

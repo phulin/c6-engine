@@ -128,7 +128,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
             [plot(12)]
         );
         for id in [home, city] {
-            w.edit_city(id, |c| c.population = 3);
+            w.set_city_population(id, 3);
         }
         (home, city)
     });
@@ -173,7 +173,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         let home = found(w, A, 2);
         found(w, B, 19);
         let city = found(w, B, 8);
-        w.edit_city(city, |c| c.hp = 1);
+        w.set_city_hp(city, 1);
         w.set_war(A, B, true);
         (home, city, spawn(w, A, UnitKind::Warrior, 7))
     });
@@ -472,10 +472,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
 fn royal_society_completes_immediately_with_no_new_overflow() {
     let (sim, _, city, unit) = royal(None, UnitKind::Builder);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| {
-            c.queue[0].progress = c.queue[0].cost - 1;
-        });
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_city_order_near_complete(city, 1);;
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, project_command(unit)).unwrap();
     let c = sim.state().cities().get(city).unwrap();

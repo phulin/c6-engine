@@ -137,7 +137,7 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
             assert_eq!(city_prod(w) - before, production);
             w.pillage_building(city, BuildingKind::CoalPowerPlant);
             assert_eq!(city_prod(w), before);
-            w.edit_district(iz, |d| d.pillaged = true);
+            w.set_district_pillaged(iz, true);
             assert_eq!(city_prod(w), before - production);
             complete(w, city, RepairDistrict(iz));
             complete(
@@ -191,11 +191,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
         ] {
             complete(w, city, Building(k));
         }
-        w.edit_city(city, |c| {
-            c.population = 2;
-            c.worked_plots = vec![plot(5); 2];
-            c.locked_plots = c.worked_plots.clone();
-        });
+        w.set_city_population(city, 2); w.set_city_worked_plots(city, vec![plot(5); 2]); w.set_city_locked_plots(city, c.worked_plots.clone());;
         w.pillage_building(city, BuildingKind::ResearchLab);
         economy::reassign_citizens(w, city);
         (city, spawn(w, A, UnitKind::Builder, 5))
@@ -211,8 +207,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     .unwrap();
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_order_near_complete(city, 1);;
     let saved = bincode::serialize(&state).unwrap();
     let mut live = Simulator::from_snapshot(state);
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());

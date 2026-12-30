@@ -301,7 +301,7 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
                     );
                 }
             }
-            w.edit_city(city, |c| c.power_supplied = 2);
+            w.set_city_power_supplied(city, 2);
             let recipient = found(w, A, 12);
             w.add_city_building(recipient, BuildingKind::Arena);
         });
@@ -461,7 +461,7 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
             w.set_space_stage(A, 3);
         };
         w.retire_person(A, Legacy::RocketEngineering);
-        w.edit_city(c, |c| c.production_overflow = 100);
+        w.set_city_production_overflow(c, 100);
     });
     sim.execute(
         A,

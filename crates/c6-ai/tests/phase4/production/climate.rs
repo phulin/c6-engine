@@ -27,14 +27,12 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
         w.set_climate_map_size(Some(MapSize::Duel));
         for (owner, city) in [(A, home), (B, other)] {
-            w.edit_city(city, |c| {
-                c.queue.push(ProductionOrder {
+            w.append_city_order(city, ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 100_000,
                     progress: 0,
                     fraction: 0,
-                })
-            });
+                });;
             {
                 w.set_current_tech(owner, Some(TechKind::Rocketry));
                 w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));

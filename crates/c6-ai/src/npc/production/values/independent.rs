@@ -40,8 +40,8 @@ fn independent(
         |q| lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(q), String::new());
     let first = found(104);
     let second = found(116);
-    w.edit_city(first, |c| c.population = 7);
-    w.edit_city(second, |c| c.population = 4);
+    w.set_city_population(first, 7);
+    w.set_city_population(second, 4);
     let center = w.state().cities().get(first).unwrap().districts[0];
     let template = *w.state().districts().get(center).unwrap();
     w.insert_district(c6_sim::state::District {
@@ -69,14 +69,12 @@ fn independent(
             .enumerate()
         {
             let ticks = saved[index]["progress"].as_i64().unwrap() as i32 * 25;
-            w.edit_city(id, |c| {
-                c.queue.push(c6_sim::state::ProductionOrder {
+            w.append_city_order(id, c6_sim::state::ProductionOrder {
                     item: ProductionItem::Building(kind),
                     cost: r.building(kind).cost * 100,
                     progress: ticks / 64,
                     fraction: (ticks % 64) as u8,
-                })
-            });
+                });
         }
     }
     visibility::refresh_all(&mut w);

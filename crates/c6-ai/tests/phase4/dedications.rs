@@ -206,7 +206,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
         assert!(
             economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler).is_err()
         );
-        w.edit_city(city, |c| c.population = 2);
+        w.set_city_population(city, 2);
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -280,7 +280,7 @@ fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
         assert_eq!(after.science - before.science, 200);
         assert_eq!(after.culture - before.culture, 100);
         let d = w.state().board().district(plot(3)).unwrap();
-        w.edit_district(d, |d| d.pillaged = true);
+        w.set_district_pillaged(d, true);
         let ruined = economy::city_yields(r, w.state(), city);
         assert_eq!(ruined.science, before.science);
         assert_eq!(ruined.culture, before.culture);
@@ -304,7 +304,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
             worship: None,
             enhancer: None,
         });
-        w.edit_city(city, |c| c.add_religion_pressure(faith, 500));
+        w.add_city_religion_pressure(city, faith, 500);
         dedicate(w, Age::Heroic, &[ExodusOfTheEvangelists]);
         let inq = r.units.iter().find(|d| d.key == "inquisitor").unwrap().kind;
         for (x, kind) in [(3, UnitKind::Missionary), (4, UnitKind::Apostle), (5, inq)] {
@@ -573,9 +573,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
             );
         }
         for wonder in &r.wonders {
-            w.edit_city(city, |c| {
-                c.queue.clear();
-                c.queue.push(c6_sim::state::ProductionOrder {
+            w.clear_city_queue(city); w.append_city_order(city, c6_sim::state::ProductionOrder {
                     item: ProductionItem::Wonder {
                         kind: wonder.kind,
                         plot: plot(5),
@@ -583,8 +581,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
                     cost: 100000,
                     progress: 0,
                     fraction: 0,
-                });
-            });
+                });;
             let pct = c6_sim::modifiers::Evaluation::for_city(r, w.state(), A, city).sum_i32(
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WonderProductionPercent,

@@ -213,7 +213,7 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
                     if i == 0 && !attacked { 4 } else { 8 + i },
                 ));
             }
-            w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
+            w.set_city_identity_independent(home, Some(Box::new(free)));
             if attacked {
                 w.record_aggressor(plot(13), A);
                 w.record_aggressor(plot(13), B);
@@ -286,7 +286,7 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             for x in [7, 8, 10, 11, 12, 15, if visible { 5 } else { 14 }] {
                 free.roster.push(spawn(w, C, UnitKind::Warrior, x));
             }
-            w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
+            w.set_city_identity_independent(home, Some(Box::new(free)));
             w.record_aggressor(plot(9), A);
             (home, target, scout)
         });
@@ -397,7 +397,7 @@ fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
             found(w, A, 7);
             found(w, B, 21);
             let home = found(w, C, 13);
-            w.edit_city(home, |c| c.identity.independent = Some(Box::default()));
+            w.set_city_identity_independent(home, Some(Box::default()));
             w.set_improvement(plot(12), ImprovementKind::Farm);
             let attacker = spawn(
                 w,
@@ -446,11 +446,11 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
         let id = found(w, B, 6);
         found(w, B, 16);
         let rival = found(w, C, 10);
-        w.edit_city(rival, |c| c.population = 30);
+        w.set_city_population(rival, 30);
         w.set_met(B, C);
         found(w, PlayerId::new(3), 2);
         w.grant_tech(B, TechKind::Masonry);
-        w.edit_city(id, |c| c.loyalty = 1);
+        w.set_city_loyalty(id, 1);
         id
     });
     sim.execute(A, Command::EndTurn).unwrap();
@@ -493,7 +493,7 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
                 ],
                 ..Default::default()
             };
-            w.edit_city(city, |c| c.identity.independent = Some(Box::new(f)));
+            w.set_city_identity_independent(city, Some(Box::new(f)));
             w.set_improvement(plot(11), ImprovementKind::Farm);
             w.set_improvement_pillaged(plot(11), true);
             city
@@ -796,12 +796,10 @@ fn competing_free_cities_share_available_fighters_and_end_a_transferred_objectiv
         let units = [8, 9, 15, 16].map(|x| spawn(w, C, UnitKind::Warrior, x));
         w.set_active_player(C);
         for (city, roster) in [(first, vec![units[0]]), (second, units[1..].to_vec())] {
-            w.edit_city(city, |c| {
-                c.identity.independent = Some(Box::new(FreeCity {
+            w.set_city_identity_independent(city, Some(Box::new(FreeCity {
                     roster,
                     ..Default::default()
-                }))
-            });
+                })));
         }
         w.record_aggressor(plot(8), A);
         w.record_aggressor(plot(16), B);

@@ -32,9 +32,7 @@ fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
         },
     );
     if pillaged {
-        w.edit_district(w.state().board().district(plot(x)).unwrap(), |d| {
-            d.pillaged = true
-        });
+        w.set_district_pillaged(w.state().board().district(plot(x)).unwrap(), true);
     }
 }
 
@@ -190,7 +188,7 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
             w.grant_tech(A, TechKind::Sailing);
-            w.edit_city(city, |c| c.population = 3);
+            w.set_city_population(city, 3);
             port(w, city, 3, pillaged);
         });
         set(&mut sim, city, Train(kind));
@@ -210,14 +208,12 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
         };
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
-            w.edit_city(city, |c| {
-                c.queue.push(c6_sim::state::ProductionOrder {
+            w.append_city_order(city, c6_sim::state::ProductionOrder {
                     item: Train(UnitKind::Warrior),
                     cost: 4000,
                     progress: 0,
                     fraction: 0,
-                })
-            });
+                });;
             w.set_terrain(plot(x - 1), Terrain::Coast, false);
             if x != 15 {
                 port(w, city, x + 1, x == 9)
@@ -242,7 +238,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
         let (mut sim, city) = setup(|w, city| {
             dido(w);
             w.grant_tech(A, TechKind::Writing);
-            w.edit_city(city, |c| c.population = 5);
+            w.set_city_population(city, 5);
             economy::complete_item(
                 w,
                 city,
@@ -259,9 +255,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
                 }
             }
             if pillaged {
-                w.edit_district(w.state().board().district(plot(3)).unwrap(), |d| {
-                    d.pillaged = true
-                });
+                w.set_district_pillaged(w.state().board().district(plot(3)).unwrap(), true);
             }
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();

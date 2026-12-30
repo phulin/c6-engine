@@ -224,7 +224,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_district(canal, |d| d.pillaged = true);
+    w.set_district_pillaged(canal, true);
     w.remove_unit(guard);
     navigation = c6_sim::SimRuntime::rebuild(&state);
     assert!(
@@ -370,7 +370,7 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                     },
                 );
                 let district = w.state().board().district(plot(5)).unwrap();
-                w.edit_district(district, |d| d.pillaged = !active);
+                w.set_district_pillaged(district, !active);
                 let unit = spawn(w, A, UnitKind::Warrior, if entering { 4 } else { 5 });
                 w.set_unit_embarked(unit, !entering);
                 unit

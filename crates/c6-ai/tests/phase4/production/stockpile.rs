@@ -426,7 +426,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
                 },
             );
             let district = w.state().board().district(plot(3)).unwrap();
-            w.edit_district(district, |d| d.pillaged = true);
+            w.set_district_pillaged(district, true);
             {
                 if let Some(t) = def.reveal_tech {
                     w.grant_tech(A, t);
@@ -442,7 +442,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
                 base * 2
             );
             w.set_improvement_pillaged(plot(1), true);
-            w.edit_district(district, |d| d.pillaged = false);
+            w.set_district_pillaged(district, false);
             {
                 w.set_leader(A, Some(c6_rules::Leader::Victoria));
             };

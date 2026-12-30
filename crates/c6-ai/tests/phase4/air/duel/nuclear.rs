@@ -415,11 +415,7 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
         let second = plane(w, A, UnitKind::Bomber, base);
         arm(w, target);
         w.set_fallout(worked, 15);
-        w.edit_city(qin, |c| {
-            c.population = 4;
-            c.worked_plots = vec![worked];
-            c.locked_plots = vec![worked];
-        });
+        w.set_city_population(qin, 4); w.set_city_worked_plots(qin, vec![worked]); w.set_city_locked_plots(qin, vec![worked]);;
         (
             [bomber, second].map(|unit| Strike {
                 device: Device::Nuclear,

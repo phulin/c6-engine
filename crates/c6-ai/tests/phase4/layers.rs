@@ -174,9 +174,9 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                     w.set_religion_belief(faith, c6_rules::BeliefKind::Enhancer, Some(enhancer));
                 }
                 // Prevent a tied conversion at home ending the match before condemnation.
-                w.edit_city(home, |c| c.add_religion_pressure(own, 50));
+                w.add_city_religion_pressure(home, own, 50);
                 for city in [home, near, far] {
-                    w.edit_city(city, |c| c.add_religion_pressure(faith, 200));
+                    w.add_city_religion_pressure(city, faith, 200);
                 }
                 w.set_war(A, B, true);
                 let victim = spawn(w, B, UnitKind::Missionary, 10);

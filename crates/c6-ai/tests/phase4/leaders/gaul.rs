@@ -102,7 +102,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     );
     let id = w.state().board().district(site).unwrap();
     assert_eq!(w.state().districts().get(id).unwrap().max_hp, 100);
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
     assert_eq!(appeal(r, w.state(), plot(4)), before - 2);
 }
 

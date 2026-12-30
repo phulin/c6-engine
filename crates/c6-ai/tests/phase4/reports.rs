@@ -23,14 +23,12 @@ fn ready(w: &mut WorldMut<'_>, city: CityId) {
         w.set_current_tech(A, Some(TechKind::Pottery));
         w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
     };
-    w.edit_city(city, |c| {
-        c.queue.push(c6_sim::state::ProductionOrder {
+    w.append_city_order(city, c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
-        })
-    });
+        });;
 }
 
 #[test]

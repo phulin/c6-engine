@@ -438,7 +438,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         Some(36)
     );
     w.set_space_stage(A, 4);
-    w.edit_city(city, |c| c.orbital_speed = 1);
+    w.set_city_orbital_speed(city, 1);
     let sim = step(&restored(state), 60);
     assert_eq!(c6_sim::progression::space::speed(r, sim.state(), A), 4);
     assert_eq!(

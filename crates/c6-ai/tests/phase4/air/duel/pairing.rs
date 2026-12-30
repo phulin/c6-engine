@@ -54,7 +54,7 @@ fn aircraft_arriving_at_an_occupied_district_join_its_next_evacuation() {
             plane(w, B, UnitKind::Bomber, ship);
             let first = plane(w, B, UnitKind::Fighter, center);
             let second = resident.then(|| plane(w, B, UnitKind::Bomber, base));
-            w.edit_district(id, |d| d.pillaged = true);
+            w.set_district_pillaged(id, true);
             spawn_at(w, A, UnitKind::Infantry, target);
             (first, second, ship, target)
         });
@@ -92,7 +92,7 @@ fn district_then_ordered_strip_children_compete_for_the_last_deck_slots() {
         w.base_aircraft(later, early);
         let center = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         let id = w.state().board().district(home).unwrap();
-        w.edit_district(id, |d| d.pillaged = true);
+        w.set_district_pillaged(id, true);
         w.damage_improvement(a);
         w.damage_improvement(b);
         (ship, center, resident, later, other)

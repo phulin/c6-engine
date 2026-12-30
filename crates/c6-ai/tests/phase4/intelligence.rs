@@ -191,14 +191,12 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
-    w.edit_city(home, |c| {
-        c.queue.push(c6_sim::state::ProductionOrder {
+    w.append_city_order(home, c6_sim::state::ProductionOrder {
             item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
             cost: 4000,
             progress: 0,
             fraction: 0,
-        })
-    });
+        });;
     w.set_current_tech(A, Some(TechKind::Archery));
     {
         w.set_current_civic(A, Some(CivicKind::Craftsmanship))
@@ -247,9 +245,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
             },
         );
         w.add_city_building(city, BuildingKind::Workshop);
-        w.edit_city(city, |c| {
-            c.building_plots.push((BuildingKind::Workshop, plot(13)))
-        });
+        w.add_city_building_plot(city, (BuildingKind::Workshop, plot(13)));;
         let mut spy = Spy::default();
         w.recruit_spy(C, spy);
         w.add_spy_choice(C, 0, wrong);

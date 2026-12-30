@@ -197,7 +197,7 @@ fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured(
         w.set_war(A, B, true);
         w.set_war(A, C, true);
         let site = super::ground::fort(w, city);
-        w.edit_district(site, |d| d.hp = 1);
+        w.set_district_hp(site, 1);
         (
             site,
             spawn(w, A, UnitKind::Infantry, 5),

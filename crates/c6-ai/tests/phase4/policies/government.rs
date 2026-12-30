@@ -19,14 +19,12 @@ fn policies(cards: &[PolicyKind]) -> Command {
 
 fn ready(w: &mut WorldMut<'_>, id: PlayerId, x: u32) -> CityId {
     let city = found(w, id, x);
-    w.edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
+    w.append_city_order(city, ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
             cost: 100000,
             progress: 0,
             fraction: 0,
-        })
-    });
+        });;
     {
         w.set_current_tech(id, Some(TechKind::Rocketry));
         w.set_current_civic(id, Some(CivicKind::ForeignTrade));

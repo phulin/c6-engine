@@ -190,10 +190,8 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
     ));
     let city = lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Port".into());
     let worked = w.state().board().geometry().neighbors_raw(plot(6));
-    w.edit_city(city, |c| {
-        c.population = 6;
-        c.worked_plots = worked.into()
-    });
+    w.set_city_population(city, 6);
+    w.set_city_worked_plots(city, worked.into());
     let contracts = Contracts::default();
     for (era, unlock, positive) in [
         (Atomic, "advanced_flight", false),

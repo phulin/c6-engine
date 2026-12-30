@@ -12,7 +12,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, B, 6);
-        w.edit_city(other, |c| c.population = 2);
+        w.set_city_population(other, 2);
         city
     });
     assert_eq!(delta(&sim, city), 20 * 256);
@@ -29,7 +29,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         ),
         -500
     );
-    w.edit_city(city, |c| c.loyalty = 2);
+    w.set_city_loyalty(city, 2);
     assert!(!settle_city_loyalty(&mut w, city));
     let mut saved: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -38,8 +38,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         let mut changed = saved.clone();
         let other = changed.players().get(B).unwrap().capital;
         changed
-            .world_mut(&mut context)
-            .edit_city(other, |c| c.population = 1);
+            .world_mut(&mut context).set_city_population(other, 1);
         let sim = Simulator::from_snapshot(changed);
         assert_eq!(
             sim.world()
@@ -79,7 +78,7 @@ fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
             let city = found(w, A, 2);
             found(w, B, 18);
             spawn(w, A, UnitKind::Warrior, 2);
-            w.edit_city(city, |c| c.occupied = occupation);
+            w.set_city_occupied(city, occupation);
             if let Some(key) = policy {
                 let kind = stock_rules()
                     .policies
@@ -131,15 +130,11 @@ fn accession(previous: i64) -> (Simulator, CityId) {
 
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
-                w.edit_city(other, |c| c.population = 10);
+                w.set_city_population(other, 10);
                 w.set_met(B, owner);
             }
-            w.edit_city(city, |c| {
-                c.loyalty = 1;
-                if previous > 0 {
-                    c.identity.accumulated.push((C, previous));
-                }
-            });
+            w.set_city_loyalty(city, 1);
+            if previous > 0 { w.add_city_identity_accumulated(city, C, previous); }
             city
         },
     );
@@ -211,11 +206,11 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
                 w.set_leader(C, Some(c6_rules::Leader::EleanorFrance))
             };
             let rival = found(w, C, 10);
-            w.edit_city(rival, |c| c.population = 30);
+            w.set_city_population(rival, 30);
             w.set_met(B, C);
             found(w, D, 2);
             for id in cities {
-                w.edit_city(id, |c| c.loyalty = 1);
+                w.set_city_loyalty(id, 1);
             }
             cities
         },
@@ -246,7 +241,7 @@ fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_city(city, |c| c.original_owner = B);
+        w.set_city_original_owner(city, B);
         city
     });
     let mut state = sim.snapshot();
@@ -286,12 +281,9 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
             found(w, A, 2);
             let city = found(w, A, 10);
             let other = found(w, B, 14);
-            w.edit_city(other, |c| c.population = 30);
+            w.set_city_population(other, 30);
             w.set_met(A, B);
-            w.edit_city(city, |c| {
-                c.original_owner = founder;
-                c.loyalty = 1;
-            });
+            w.set_city_original_owner(city, founder); w.set_city_loyalty(city, 1);;
             city
         });
         let mut state = sim.snapshot();
@@ -341,17 +333,12 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     };
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
-        w.edit_city(city, |c| {
-            c.faiths.clear();
-            c.add_religion_pressure(c6_core::ReligionId::new(id), 100);
-        });
+        w.clear_city_faiths(city); w.add_city_religion_pressure(city, c6_core::ReligionId::new(id), 100);;
         assert_eq!(raw(w.state()), baseline + change * 256);
     }
-    w.edit_city(city, |c| {
-        c.faiths.clear();
-        c.population = 2;
-        c.worked_plots.clear();
-    });
+    w.clear_city_faiths(city);
+    w.set_city_population(city, 2);
+    w.set_city_worked_plots(city, Vec::new());
     assert!(economy::city_yields(sim.rules(), w.state(), city).food < 400);
     assert_eq!(raw(w.state()), baseline - 4 * 256);
 }
@@ -369,10 +356,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         let (sim, (local, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
             let local = found(w, A, 2);
             let rival = found(w, B, 7);
-            w.edit_city(local, |c| {
-                c.population = 2;
-                c.set_loyalty_q8(51 * 256 + 123);
-            });
+            w.set_city_population(local, 2);
+            w.set_city_loyalty_q8(local, 51 * 256 + 123);
             w.set_met(A, B);
             assert!(economy::can_produce(rules, w.state(), local, item).is_err());
             if water {
@@ -407,27 +392,22 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         economy::can_produce(rules, w.state(), local, item).unwrap();
         let cost = economy::production_cost_hundredths(rules, w.state(), A, item);
         assert_eq!(cost, 2500);
-        w.edit_city(local, |c| {
-            c.queue.push(ProductionOrder {
+        w.append_city_order(local, ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Warrior),
                 progress: 0,
                 fraction: 0,
                 cost: 4000,
-            });
-            c.queue.push(ProductionOrder {
+            }); w.append_city_order(local, ProductionOrder {
                 item,
                 progress: 0,
                 fraction: 0,
                 cost,
-            });
-        });
+            });;
         let raw = |s: &GameState| {
             loyalty_per_turn_q8(c6_sim::World::from_parts(rules, s, sim.runtime()), rival)
         };
         assert_eq!(raw(w.state()), 0);
-        w.edit_city(local, |c| {
-            c.queue.remove(0);
-        });
+        w.remove_city_order(local, 0);;
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
         w.grant_civic(A, CivicKind::new(0));
@@ -497,7 +477,7 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
             found(w, B, 16);
             let post = found(w, C, 11);
             let city = found(w, free, 21);
-            w.edit_city(city, |c| c.loyalty = 50);
+            w.set_city_loyalty(city, 50);
             {
                 w.set_governor_assignment(A, Amani, post);
                 w.set_governor_earned(A, Amani, 1 | Emissary.bit());
@@ -512,12 +492,10 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         let mut w = state.world_mut(&mut context);
         w.advance_governors(A);
         if mode == 1 {
-            w.edit_city(city, |c| {
-                c.identity.rejected.insert(A.index());
-            });
+            w.set_city_rejected_independence(city, A, true);
         }
         if mode == 2 {
-            w.edit_city(city, |c| c.identity.liberator = Some(A));
+            w.set_city_identity_liberator(city, Some(A));
         }
         let after = loyalty_per_turn_q8(
             c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
@@ -558,9 +536,9 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
             |w| {
                 found(w, A, 21);
                 let city = found(w, B, 10);
-                w.edit_city(city, |c| c.loyalty = 1);
+                w.set_city_loyalty(city, 1);
                 let rival = found(w, C, 6);
-                w.edit_city(rival, |c| c.population = 25);
+                w.set_city_population(rival, 25);
                 found(w, D, 18);
                 w.set_met(B, C);
                 w.set_met(C, D);
@@ -598,7 +576,7 @@ fn capital_loss_suspends_age_pressure_and_claimants_follow_source_order() {
             let city = found(w, A, 10);
             let capital = found(w, B, 21);
             let source = found(w, B, 5);
-            w.edit_city(source, |c| c.population = 4);
+            w.set_city_population(source, 4);
             w.set_age(B, c6_rules::Age::Dark);
             found(w, C, 14);
             w.set_met(A, B);

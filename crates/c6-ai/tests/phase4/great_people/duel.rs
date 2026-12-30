@@ -187,28 +187,11 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
     ] {
         for queued in [false, true] {
             let (mut sim, city, u) = setup(name, Some(role), |w, c| {
-                w.edit_city(c, |c| {
-                    c.production_overflow = 125;
-                    c.overflow_fraction = 50;
-                    let order = ProductionOrder {
-                        item: ProductionItem::Building(building),
-                        cost: 10000,
-                        progress: 200,
-                        fraction: 25,
-                    };
-                    c.queue.clear();
-                    if queued {
-                        c.queue.push(order);
-                    } else {
-                        c.suspended.push(order);
-                    }
-                    c.queue.push(ProductionOrder {
-                        item: ProductionItem::Unit(UnitKind::Warrior),
-                        cost: 4000,
-                        progress: 0,
-                        fraction: 0,
-                    });
-                });
+                w.set_city_production_overflow(c, 125, 50);
+                w.clear_city_queue(c);
+                let order = ProductionOrder { item: ProductionItem::Building(building), cost: 10000, progress: 200, fraction: 25 };
+                if queued { w.append_city_order(c, order); } else { w.append_city_suspended_order(c, order); }
+                w.append_city_order(c, ProductionOrder { item: ProductionItem::Unit(UnitKind::Warrior), cost: 4000, progress: 0, fraction: 0 });
             });
             activate(&mut sim, u);
             let sim = restore(&sim, A);
@@ -264,14 +247,12 @@ fn newton_refunds_a_queued_repair_without_clearing_pillage() {
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, c| {
         w.add_city_building(c, BuildingKind::Library);
         w.pillage_building(c, BuildingKind::Library);
-        w.edit_city(c, |c| {
-            c.queue = vec![ProductionOrder {
+        w.set_city_queue(c, vec![ProductionOrder {
                 item: ProductionItem::RepairBuilding(BuildingKind::Library),
                 progress: 200,
                 fraction: 25,
                 cost: 2300,
-            }]
-        });
+            }]);
     });
     activate(&mut sim, u);
     let c = sim.state().cities().get(city).unwrap();

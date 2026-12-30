@@ -71,10 +71,7 @@ fn isolationism_disables_training_and_settling_with_existing_units() {
     for restricted in [false, true] {
         let (sim, (city, settler)) = scenario(&[PlayerKind::Major; 2], |w| {
             let t = setup(w, 8);
-            w.edit_city(t.0, |c| {
-                c.population = 3;
-                c.queue.clear();
-            });
+            w.set_city_population(t.0, 3); w.clear_city_queue(t.0);;
             if restricted {
                 policies(w, A, &["isolationism"]);
             }

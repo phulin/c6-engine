@@ -471,7 +471,7 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
                 w.set_war(A, B, true);
                 if city {
                     let c = found(w, B, 8);
-                    w.edit_city(c, |v| v.hp = 1);
+                    w.set_city_hp(c, 1);
                 }
                 let guard = spawn(w, A, UnitKind::Warrior, 7);
                 let charge = spawn(w, A, UnitKind::BatteringRam, 7);

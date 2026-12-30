@@ -290,10 +290,7 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
         let city = found(w, B, 9);
         w.set_war(A, B, true);
         w.transfer_city(city, A);
-        w.edit_city(city, |c| {
-            c.occupied = true;
-            c.owner_before_occupation = Some(B)
-        });
+        w.set_city_occupied(city, true); w.set_city_owner_before_occupation(city, Some(B));;
         captive(w, B, A);
         w.set_gold(B, 3000);
         city
@@ -314,8 +311,7 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
     let mut sim = reload(&sim, A, 13);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_city(city, |c| c.occupied = false);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_occupied(city, false);
     reject(&mut Simulator::from_snapshot(state), A, accept(B));
     let proposal = incoming(&sim, A);
     replay(&mut sim, A, Command::Deal(AcceptOffer { proposal }));

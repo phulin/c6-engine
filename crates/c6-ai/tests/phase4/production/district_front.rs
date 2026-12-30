@@ -267,10 +267,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     let (mut sim, (city, warrior)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         let city = found(w, B, 8);
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.population = 4;
-        });
+        w.set_city_hp(city, 1); w.set_city_population(city, 4);;
         {
             w.grant_tech(B, TechKind::Writing);
             w.grant_tech(B, stock_rules()
@@ -334,10 +331,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
                     .prereq_tech
                     .unwrap());
         };
-        w.edit_city(city, |c| {
-            c.queue.clear();
-            c.population = 3;
-        });
+        w.clear_city_queue(city); w.set_city_population(city, 3);;
     });
     let check = |sim: &Simulator, used, limit| {
         let view = PlayerView::from_simulator(sim, A).unwrap();
@@ -380,8 +374,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let mut state = sim.snapshot();
     let site = state.board().district(plot(3)).unwrap();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_district(site, |d| d.pillaged = true);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_district_pillaged(site, true);
     sim = Simulator::from_snapshot(state);
     check(&sim, 1, 1);
     set(&mut sim, city, ProductionItem::RepairDistrict(site));
@@ -389,11 +382,8 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     for (population, extras, limit) in [(4, 0, 2), (6, 1, 3), (7, 0, 3), (1, 0, 1)] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_city(city, |c| {
-                c.population = population;
-                c.engineers.districts = extras;
-            });
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_population(city, population); state
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_city_engineer_districts(city, extras);;
         sim = Simulator::from_snapshot(state);
         check(&sim, 1, limit);
     }
