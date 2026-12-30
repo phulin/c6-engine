@@ -408,7 +408,15 @@ impl<'a> WorldMut<'a> {
             }
             city.territory.push(plot);
         }
-        self.state.refresh_nearby_yields(plot);
+        if self
+            .board()
+            .improvement(plot)
+            .is_some_and(|k| self.rules.improvement(k).prevents_drought)
+        {
+            self.state.owned_yields(&[city_id]);
+        } else {
+            self.state.refresh_nearby_yields(plot);
+        }
         self.state.refresh_city_trade(city_id);
         self.state.regional_power(city_id);
         self.plot_sight(plot, before, self.state.board.sight_owners(plot));
@@ -1146,23 +1154,6 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
-    fn research_changed(&mut self, id: PlayerId) {
-        self.refresh_player_effects(id);
-        if !self.state.derived.warm() {
-            return;
-        }
-        self.state.refresh_resource_knowledge(id);
-        // City-states borrow only the current patron's resource reveals.
-        for i in 0..self.state.players.slot_count() {
-            let minor = PlayerId::from_index(i);
-            if self.state.supplying_patron(minor) == Some(id) {
-                self.state.refresh_resource_knowledge(minor);
-                let cities = self.state.players.get(minor).unwrap().cities.clone();
-                self.state.owned_yields(&cities);
-            }
-        }
-    }
-
     fn refresh_player_effects(&mut self, id: PlayerId) {
         self.state.refresh_player(id);
         self.refresh_unit_effects(id);

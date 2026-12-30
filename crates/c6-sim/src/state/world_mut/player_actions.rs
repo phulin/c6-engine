@@ -430,14 +430,14 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_tech(p, def);
             p.district_discounts = None;
-            self.research_changed(id);
+            self.apply_unlocks(id, self.rules.unlocks.tech(def.kind));
         }
     }
     pub fn record_completed_civic(&mut self, id: PlayerId, def: &c6_rules::CivicDef) {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_civic(p, def);
             p.district_discounts = None;
-            self.research_changed(id);
+            self.apply_unlocks(id, self.rules.unlocks.civic(def.kind));
         }
     }
     pub fn finish_civic(&mut self, id: PlayerId, civic: CivicKind, opens: bool) {
@@ -1122,7 +1122,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             if !p.has_tech(kind) {
                 p.grant_barbarian_tech(kind);
-                self.research_changed(id);
+                self.apply_unlocks(id, self.rules.unlocks.tech(kind));
             }
         }
     }
@@ -1368,7 +1368,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_tech(value);
-        self.research_changed(id);
+        self.apply_unlocks(id, self.rules.unlocks.tech(value));
     }
     pub fn complete_civic(&mut self, id: PlayerId, value: CivicKind) {
         self.state
@@ -1376,7 +1376,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_civic(value);
-        self.research_changed(id);
+        self.apply_unlocks(id, self.rules.unlocks.civic(value));
     }
 
     pub fn extend_active_policies(
@@ -1487,7 +1487,9 @@ impl WorldMut<'_> {
             .expect("live player")
             .revealed_resources
             .insert(kind.index());
-        self.research_changed(id);
+        if inserted {
+            self.revealed_deposits(id, c6_core::BitMask64::bit(kind.index()));
+        }
         inserted
     }
 

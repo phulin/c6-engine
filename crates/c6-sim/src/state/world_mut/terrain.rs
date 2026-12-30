@@ -43,7 +43,12 @@ impl WorldMut<'_> {
         self.extraction_changed(plot);
         if old.is_water() != terrain.is_water() {
             self.state.refresh_crossings(plot);
-        };
+        }
+        if (old == Terrain::Mountain) != (terrain == Terrain::Mountain)
+            && let Some(city) = self.board().city_owner(plot)
+        {
+            self.state.refresh_route_total(city);
+        }
         self.map_changed(plot, true);
     }
 
@@ -164,6 +169,9 @@ impl WorldMut<'_> {
             }
         }
         self.state.board.resource[i] = resource;
+        if let Some(city) = self.board().city_owner(plot) {
+            self.state.refresh_city_trade(city);
+        }
         self.state.refresh_nearby_yields(plot);
         self.extraction_changed(plot);
         self.map_changed(plot, true);

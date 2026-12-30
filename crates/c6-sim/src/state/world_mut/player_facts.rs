@@ -1,11 +1,138 @@
 use super::WorldMut;
-use c6_core::{BitMask128, CityId, CivicKind, PlayerId, TechKind};
+use c6_core::EntityId;
+use c6_core::{BitMask64, BitMask128, CityId, CivicKind, PlayerId, PlotId, TechKind};
 use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
+    pub(super) fn apply_unlocks(&mut self, id: PlayerId, row: &c6_rules::ResearchUnlocks) {
+        if !self.state.derived.warm() {
+            return;
+        }
+        if row.player_modifiers || row.plot_modifiers {
+            self.state.player_tables(id);
+        } else {
+            self.state.touch_player(id);
+        }
+        if row.unit_modifiers {
+            self.refresh_unit_effects(id);
+        }
+        if row.city_modifiers
+            || row.plot_modifiers
+            || row.improvement_yields.0 != 0
+            || row.adjacent_yields.0 != 0
+        {
+            for city in self.state.players.get(id).unwrap().cities.clone() {
+                if row.city_modifiers || row.plot_modifiers {
+                    self.state.city_tables(city);
+                }
+                if row.plot_modifiers {
+                    self.state.owned_yields(&[city]);
+                    continue;
+                }
+                let b = self.board();
+                let mut plots = Vec::new();
+                if row.improvement_yields.0 != 0 || row.adjacent_yields.0 != 0 {
+                    for &p in &self.state.cities.get(city).unwrap().territory {
+                        if b.improvement(p)
+                            .is_some_and(|k| row.improvement_yields.contains(k.index()))
+                            || row.adjacent_yields.0 != 0
+                                && b.geometry()
+                                    .neighbors_raw(p)
+                                    .into_iter()
+                                    .filter_map(PlotId::into_option)
+                                    .any(|n| {
+                                        b.owner(n) == Some(id)
+                                            && b.improvement(n).is_some_and(|k| {
+                                                row.adjacent_yields.contains(k.index())
+                                            })
+                                    })
+                        {
+                            plots.push(p);
+                        }
+                    }
+                }
+                if !plots.is_empty() {
+                    self.state.tile_output(&plots);
+                }
+                if row.city_modifiers {
+                    self.state.local_income(city);
+                } else if !plots.is_empty() {
+                    self.state.refresh_workers(city);
+                }
+            }
+        }
+        if row.reveals.0 != 0 {
+            self.revealed_deposits(id, row.reveals);
+        }
+        // Peter compares distinct techs and civics with each major partner.
+        for i in 0..self.state.players.slot_count() {
+            let owner = PlayerId::from_index(i);
+            if let Some(p) = self.state.players.get(owner)
+                && p.leader == Some(Leader::Peter)
+            {
+                if id == owner {
+                    for city in p.cities.clone() {
+                        self.state.refresh_route_total(city);
+                    }
+                } else {
+                    self.state.dominant_trade(owner, id);
+                }
+            }
+        }
+    }
+
+    pub(super) fn revealed_deposits(&mut self, player: PlayerId, reveals: BitMask64) {
+        if !self.state.derived.warm() {
+            return;
+        }
+        for i in 0..self.state.players.slot_count() {
+            let id = PlayerId::from_index(i);
+            if id != player && self.state.supplying_patron(id) != Some(player) {
+                continue;
+            }
+            for k in reveals.iter_ones() {
+                self.state
+                    .refresh_domestic(id, self.rules.resources[k].kind);
+            }
+            for city in self.state.players.get(id).unwrap().cities.clone() {
+                let b = self.board();
+                let revealed = |p| b.resource(p).is_some_and(|k| reveals.contains(k.index()));
+                let mut plots = Vec::new();
+                let mut local = false;
+                for &p in &self.state.cities.get(city).unwrap().territory {
+                    if revealed(p) {
+                        local = true;
+                    } else if !b
+                        .geometry()
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                        .any(revealed)
+                    {
+                        continue;
+                    }
+                    plots.push(p);
+                }
+                if !plots.is_empty() {
+                    self.state.tile_output(&plots);
+                    self.state.local_income(city);
+                }
+                if local {
+                    self.state.refresh_city_trade(city);
+                }
+            }
+        }
+    }
+
     pub fn set_techs(&mut self, player: PlayerId, known: BitMask128) {
         if let Some(p) = self.state.players.get_mut(player) {
+            let changed = BitMask128(p.facts.techs.0 ^ known.0);
             p.set_techs(known);
-            self.research_changed(player);
+            for i in changed
+                .iter_ones()
+                .take_while(|&i| i < self.rules.techs.len())
+            {
+                self.apply_unlocks(player, self.rules.unlocks.tech(self.rules.techs[i].kind));
+            }
         }
     }
 
@@ -15,15 +142,18 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.techs.insert(tech.index());
         if changed {
-            self.research_changed(player);
+            self.apply_unlocks(player, self.rules.unlocks.tech(tech));
         }
         changed
     }
 
     pub fn set_civics(&mut self, player: PlayerId, known: BitMask128) {
         if let Some(p) = self.state.players.get_mut(player) {
+            let changed = BitMask128(p.facts.civics.0 ^ known.0);
             p.set_civics(known);
-            self.research_changed(player);
+            for i in changed.iter_ones().filter(|&i| i < self.rules.civics.len()) {
+                self.apply_unlocks(player, self.rules.unlocks.civic(self.rules.civics[i].kind));
+            }
         }
     }
 
@@ -33,7 +163,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.insert(civic.index());
         if changed {
-            self.research_changed(player);
+            self.apply_unlocks(player, self.rules.unlocks.civic(civic));
         }
         changed
     }
@@ -99,7 +229,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.remove(civic.index());
         if changed {
-            self.research_changed(player);
+            self.apply_unlocks(player, self.rules.unlocks.civic(civic));
         }
         changed
     }

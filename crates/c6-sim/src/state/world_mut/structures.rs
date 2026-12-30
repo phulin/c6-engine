@@ -704,7 +704,15 @@ impl WorldMut<'_> {
         }
         self.claim_plot_for_city(new_city, plot);
         if let Some(old) = previous {
-            self.state.local_income(old);
+            if self
+                .board()
+                .improvement(plot)
+                .is_some_and(|k| self.rules.improvement(k).prevents_drought)
+            {
+                self.state.owned_yields(&[old]);
+            } else {
+                self.state.local_income(old);
+            }
             self.state.refresh_city_trade(old);
             self.state.regional_power(old);
         }

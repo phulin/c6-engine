@@ -145,7 +145,7 @@ impl CompiledRules {
         });
         Ok(Self {
             improvement_masks: ImprovementMasks::compile(&rules),
-            unlocks: crate::UnlockIndex::compile(&rules),
+            unlocks: crate::UnlockIndex::compile(&rules, &modifiers.entries),
             urban_defenses: rules
                 .techs
                 .iter()

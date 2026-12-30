@@ -206,6 +206,11 @@ impl GameState {
             let appeal = crate::progression::parks::calculate_appeal(r, self, p);
             Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
         }
+        self.tile_output(plots);
+    }
+
+    pub(super) fn tile_output(&mut self, plots: &[PlotId]) {
+        let r = self.content.compiled();
         for &p in plots {
             let i = p.index();
             let tile = crate::economy::TileDerived::build(r, self, p);
@@ -395,6 +400,16 @@ impl GameState {
         }
     }
 
+    pub(super) fn player_tables(&mut self, id: PlayerId) {
+        if !self.derived.warm() || id.is_none() {
+            return;
+        }
+        self.touch_player(id);
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_player(self, id);
+        self.derived_mut().effects = effects;
+    }
+
     pub(super) fn refresh_player(&mut self, id: PlayerId) {
         if !self.derived.warm() || id.is_none() {
             return;
@@ -499,7 +514,10 @@ impl GameState {
         self.refresh_city_trade(id);
     }
 
-    fn city_tables(&mut self, id: CityId) {
+    pub(super) fn city_tables(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_city(self, id);
         self.derived_mut().effects = effects;

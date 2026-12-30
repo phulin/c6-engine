@@ -1,6 +1,9 @@
 //! Reverse prerequisite lists. Preserve catalog order within every group,
 //! including when one technology unlocks both ways to improve a resource.
-use crate::Ruleset;
+use crate::{
+    CompiledModifier, ModifierOp, Predicate, Ruleset, TargetKind, resources::YieldRequirement,
+};
+use c6_core::BitMask64;
 use c6_core::{
     BuildingKind, CivicKind, DistrictKind, ProjectKind, ResourceKind, TechKind, UnitKind,
     WonderKind,
@@ -15,6 +18,13 @@ pub struct ResearchUnlocks {
     pub projects: Vec<ProjectKind>,
     /// Resources unlocked by generic land or water improvements.
     pub resources: Vec<ResourceKind>,
+    pub reveals: BitMask64,
+    pub improvement_yields: BitMask64,
+    pub adjacent_yields: BitMask64,
+    pub player_modifiers: bool,
+    pub city_modifiers: bool,
+    pub plot_modifiers: bool,
+    pub unit_modifiers: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -30,7 +40,7 @@ impl UnlockIndex {
     pub fn civic(&self, kind: CivicKind) -> &ResearchUnlocks {
         &self.civics[kind.index()]
     }
-    pub(crate) fn compile(r: &Ruleset) -> Self {
+    pub(crate) fn compile(r: &Ruleset, modifiers: &[CompiledModifier]) -> Self {
         let mut index = Self {
             techs: vec![ResearchUnlocks::default(); r.techs.len()],
             civics: vec![ResearchUnlocks::default(); r.civics.len()],
@@ -47,7 +57,40 @@ impl UnlockIndex {
         catalog!(wonders, r.wonders.iter());
         catalog!(districts, r.available_districts());
         catalog!(projects, r.available_projects());
+        for m in modifiers {
+            index.research_predicates(&m.def.predicate, m);
+        }
+        for d in r.available_improvements() {
+            for req in d
+                .bonus_yields
+                .iter()
+                .map(|x| x.0)
+                .chain(d.production_civic.map(YieldRequirement::Civic))
+                .chain(
+                    d.adjacency
+                        .iter()
+                        .flat_map(|a| [a.required_progress, a.obsolete])
+                        .flatten(),
+                )
+            {
+                let row = match req {
+                    YieldRequirement::Civic(c) => index.civics.get_mut(c.index()),
+                    YieldRequirement::Tech(t) => index.techs.get_mut(t.index()),
+                };
+                if let Some(row) = row {
+                    row.improvement_yields.insert(d.kind.index());
+                }
+            }
+            if let Some((c, t)) = d.nazca_unlocks {
+                index.insert(Some(t), Some(c), |row| {
+                    row.adjacent_yields.insert(d.kind.index());
+                });
+            }
+        }
         for resource in &r.resources {
+            index.insert(resource.reveal_tech, resource.reveal_civic, |row| {
+                row.reveals.insert(resource.kind.index());
+            });
             for improvement in [Some(resource.improvement), resource.water_improvement]
                 .into_iter()
                 .flatten()
@@ -65,6 +108,28 @@ impl UnlockIndex {
             }
         }
         index
+    }
+
+    fn research_predicates(&mut self, p: &Predicate, m: &CompiledModifier) {
+        let row = match p {
+            Predicate::HasTech(t) => self.techs.get_mut(t.index()),
+            Predicate::HasCivic(c) => self.civics.get_mut(c.index()),
+            Predicate::All(ps) | Predicate::Any(ps) => {
+                for p in ps {
+                    self.research_predicates(p, m);
+                }
+                return;
+            }
+            Predicate::Not(p) => return self.research_predicates(p, m),
+            _ => return,
+        };
+        let Some(row) = row else { return };
+        // Ability flags are included in every subject's table.
+        let flag = matches!(m.def.op, ModifierOp::SetFlag(_));
+        row.player_modifiers |= flag || m.def.target == TargetKind::Player;
+        row.city_modifiers |= flag || m.def.target == TargetKind::City;
+        row.plot_modifiers |= m.def.target == TargetKind::Plot;
+        row.unit_modifiers |= flag || matches!(m.def.target, TargetKind::Unit | TargetKind::Combat);
     }
 
     fn insert(
@@ -118,17 +183,26 @@ mod tests {
                 })
                 .map(|d| d.kind)
                 .collect(),
+            ..Default::default()
         }
     }
     #[test]
     fn unlock_order_matches_every_catalog_scan() {
+        fn check(row: &ResearchUnlocks, expected: ResearchUnlocks) {
+            assert_eq!(row.units, expected.units);
+            assert_eq!(row.buildings, expected.buildings);
+            assert_eq!(row.wonders, expected.wonders);
+            assert_eq!(row.districts, expected.districts);
+            assert_eq!(row.projects, expected.projects);
+            assert_eq!(row.resources, expected.resources);
+        }
         let stock = crate::stock_rules();
         let verify = |r: &crate::CompiledRules| {
             for t in &r.techs {
-                assert_eq!(*r.unlocks.tech(t.kind), scan(r, |k, _| k == Some(t.kind)));
+                check(r.unlocks.tech(t.kind), scan(r, |k, _| k == Some(t.kind)));
             }
             for c in &r.civics {
-                assert_eq!(*r.unlocks.civic(c.kind), scan(r, |_, k| k == Some(c.kind)));
+                check(r.unlocks.civic(c.kind), scan(r, |_, k| k == Some(c.kind)));
             }
         };
         verify(stock);
