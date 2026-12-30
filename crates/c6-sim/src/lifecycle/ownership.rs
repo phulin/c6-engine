@@ -68,7 +68,7 @@ pub(crate) fn reset_occupation(w: &mut WorldMut<'_>, former: PlayerId, occupier:
         })
         .collect::<Vec<_>>();
     for id in cities {
-        w.edit_city(id, |c| c.occupied = false);
+        w.set_city_occupied(id, false);
         if occupier.is_none() {
             conquest::cede(w, id);
         }
@@ -146,7 +146,7 @@ pub(crate) fn transfer_at_population(
 ) {
     crate::progression::ages::ownership::returned(world, city, recipient);
     super::free_cities::disband(world, city);
-    world.edit_city(city, |c| c.identity = Default::default());
+    world.set_city_identity(city, Default::default());
     transfer_with_identity(world, city, recipient, loyalty, population, false);
 }
 
@@ -202,20 +202,7 @@ fn transfer_with_identity(
     crate::progression::archaeology::district_completed(world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
-    let mut faiths = Vec::new();
-    world.edit_city(city, |c| {
-        faiths = std::mem::take(&mut c.faiths);
-        c.luxury_amenities = 0;
-        c.park_amenities = 0;
-        c.weariness_amenities = 0;
-        c.wonder_amenities = 0;
-        c.engineers = Default::default();
-        c.first_city_at_founding = first;
-        c.population = initial;
-        c.citizen_focus = crate::state::CitizenFocus::Balanced;
-        c.locked_plots.clear();
-        c.worked_plots.clear();
-    });
+    let faiths = world.take_city_faiths_for_replacement(city, first, initial);
     crate::progression::boosts::population(world, city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(world, old, center);
@@ -227,11 +214,7 @@ fn transfer_with_identity(
         // Placement assigns the starting citizens with just the center,
         // before SetPurchasedPlots restores the old borders and structures.
         let district = w.state().board().district(center);
-        let mut districts = district.into_iter().collect();
-        w.edit_city(city, |c| {
-            std::mem::swap(&mut c.districts, &mut districts);
-            c.buildings = Default::default();
-        });
+        let (districts, buildings) = w.set_city_replacement_center(city, district);
         crate::diplomacy::agendas::districts::changed(w, recipient);
         // As on founding, the replacement center connects its deposit
         // before the first citizen creates amenity demand. Preserve the
@@ -242,16 +225,13 @@ fn transfer_with_identity(
                 c6_rules::ResourceClass::Luxury | c6_rules::ResourceClass::Bonus
             )
         }) {
-            w.edit_city(city, |c| c.population = 0);
+            w.set_city_population(city, 0);
             economy::site_supply_changed(w, center);
-            w.edit_city(city, |c| c.population = initial);
+            w.set_city_population(city, initial);
         }
         economy::borders::founding(w, city);
         economy::reassign_citizens(w, city);
-        w.edit_city(city, |c| {
-            c.districts = districts;
-            c.buildings = buildings;
-        });
+        w.restore_city_replacement_territory(city, districts, buildings);
         movement::borders::center(w, center);
     }
     world.restore_inherited_plots(city, sites);
@@ -266,48 +246,7 @@ fn transfer_with_identity(
         }
     }
 
-    world.edit_city(city, |c| {
-        c.loyalty = loyalty;
-        // Growth, Trade and CulturalIdentity are new components. Permanent
-        // Great Person grants affected the old instances. The construction
-        // signal also skips RunOnce modifiers, including Huey's lake count.
-        // Medici's extra slots instead belong to the copied Buildings data.
-        c.incoming_trade_bonuses = 0;
-        c.military_loyalty = 0;
-        // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
-        // transfer. The territory and surviving buildings are restored
-        // separately, without the former owner's progress or assignments.
-        c.siphoned_gold = 0;
-        c.food_stored = 0;
-        c.food_fraction = 0;
-        c.growth_rounding_q8 = 0;
-        c.industry_rounding = Default::default();
-        c.culture_stored = 0;
-        c.culture_fraction = 0;
-        c.culture_border_count = 0;
-        c.next_culture_plot = None;
-        // The old city object is destroyed on transfer. Its nonpermanent
-        // project modifiers disappear, including terrestrial power demand.
-        c.orbital_speed = 0;
-        c.construction_rounding = Default::default();
-        c.project_rounding = Default::default();
-        c.terrestrial_lasers = 0;
-        c.ever_generated_power = false;
-        c.project_yields_q8 = [0; 4];
-        c.used_project_charge = false;
-        c.strikes_remaining = 0;
-        c.power_supplied = 0;
-        c.free_power_at_dispatch = 0;
-        c.queue.clear();
-        c.previous_production = None;
-        c.suspended.clear();
-        c.zoning.clear();
-        c.building_plots
-            .retain(|(k, _)| c.buildings.contains(k.index()));
-        c.overflow_fraction = 0;
-        c.production_overflow = 0;
-        c.production_salvage = 0;
-    });
+    world.reset_city_after_transfer(city, loyalty);
     super::structures::transfer(world, city, old, lost_capital);
 
     // Rebuilding a damaged wonder briefly attaches the recipient's
@@ -326,7 +265,7 @@ fn transfer_with_identity(
     // City::Manager rebuilds population from the recipient's starting
     // settlement size, even for peaceful transfers retaining every citizen.
     if population != initial {
-        world.edit_city(city, |c| c.population = population);
+        world.set_city_population(city, population);
     }
     // ChangePopulation also tries to employ idle citizens on a zero
     // delta. Existing jobs survive and improvements come back later,
@@ -345,11 +284,11 @@ fn transfer_with_identity(
     for site in improvements {
         site.restore(world, true);
     }
-    world.edit_city(city, |c| c.faiths = faiths);
+    world.set_city_faiths(city, faiths);
     faith.changed(world, city);
     // Power is rebuilt from surviving consumers and live sources. The new
     // city can signal first power even before the next fuel dispatch.
-    world.edit_city(city, |c| c.refresh_power_demand(rules));
+    world.set_city_power_demand(city, rules);
     economy::power::free_source_changed(world, city);
     economy::defenses::acquired(world, city, old);
     // A liberation or raze can follow immediately. Publish the transfer's
@@ -369,10 +308,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
     match choice {
         CaptureDisposition::Reject => {
             if let Some(free) = free_player(world) {
-                world.edit_city(city, |c| {
-                    c.identity.rejected.insert(actor.index());
-                    c.identity.accumulated.retain(|&(id, _)| id != actor);
-                });
+                world.set_city_free_city_independence(city, actor);
                 // Rejection transfers by gift, so it only expels from the center.
                 change_allegiance(world, city, free, false);
             }
@@ -390,15 +326,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
                     crate::progression::ages::Moment::AccessionKept,
                 );
             }
-            world.edit_city(city, |c| {
-                // A kept accession ends this period of independence. Both
-                // the totals and refusals belong to the old identity list.
-                if c.identity.rebelled_from.take().is_some() {
-                    c.identity.accumulated.clear();
-                    c.identity.rejected = Default::default();
-                }
-                c.identity.gifted_from = None;
-            })
+            world.keep_city_accession(city);
         }
         CaptureDisposition::Keep => {
             let s = world.state();
@@ -416,10 +344,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
                     );
                 }
                 conquest::capture(world, city, previous, false);
-                world.edit_city(city, |c| {
-                    c.owner_before_occupation = Some(previous);
-                    c.occupied = occupied;
-                });
+                world.set_city_occupation_state(city, previous, occupied);
                 movement::borders::enforce(world, actor);
             }
         }
@@ -453,13 +378,8 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
             };
             transfer(world, city, recipient, 100);
             movement::borders::liberated(world, city, actor);
-            world.edit_city(city, |c| {
-                // BY_LIBERATION applies capture damage, even when the
-                // disposition came from a gift with an intact garrison.
-                c.hp = c.max_hp - c.max_hp / 2;
-                c.identity.liberator = Some(actor);
-                c.owner_before_occupation = Some(recipient);
-            });
+            let hp = world.state().cities().get(city).unwrap().max_hp;
+            world.set_city_liberation(city, hp - hp / 2, actor, recipient);
             if !world.state().players().get(recipient).unwrap().alive {
                 world.revive(recipient);
                 crate::diplomacy::neighbors::revived(world, recipient);
@@ -647,7 +567,7 @@ pub(crate) fn rebel(world: &mut WorldMut<'_>, city: CityId, target: Rebellion) -
         world.check_occupation_claim(previous, prior);
     }
     if matches!(target, Rebellion::Join(_)) {
-        world.edit_city(city, |c| c.identity.rebelled_from = Some(previous));
+        world.set_city_identity_rebelled_from(city, Some(previous));
     }
     Some(recipient)
 }

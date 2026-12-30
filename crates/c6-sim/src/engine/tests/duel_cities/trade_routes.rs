@@ -152,9 +152,7 @@ fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
         sent
     };
     assert!(!reachable(&w));
-    w.edit_city(port, |c| {
-        c.trading_posts.insert(ROME.index());
-    });
+    w.set_city_trading_post(port, ROME, true);
     for visible in [false, true] {
         if visible {
                 w.set_plot_visible(ROME, row(7), true);
@@ -282,9 +280,7 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
     let route = trade::prepare_route(r, w.state(), ROME, trader, dest).unwrap();
     let raid = route.path[1];
     w.set_route(raid, RouteTier::Railroad);
-    w.edit_city(dest, |c| {
-        c.trading_posts.insert(ROME.index());
-    });
+    w.set_city_trading_post(dest, ROME, true);
     w.add_envoys(ROME, minor, 3);
     let card = r
         .policies

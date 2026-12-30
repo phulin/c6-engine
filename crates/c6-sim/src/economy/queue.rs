@@ -168,19 +168,9 @@ pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionO
         return;
     }
     if let Some(id) = site(world, city, order.item) {
-        world.edit_district(id, |d| {
-            d.suspended_progress = order.progress;
-            d.suspended_fraction = order.fraction;
-        });
+        world.set_district_suspended(id, order.progress, order.fraction);
     } else {
-        world.edit_city(city, |c| {
-            debug_assert!(
-                !c.suspended
-                    .iter()
-                    .any(|o| o.item.shares_progress(order.item))
-            );
-            c.suspended.push(order);
-        });
+        world.suspend_city_order(city, order);
     }
 }
 
@@ -204,20 +194,7 @@ fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
     if saved.is_none() && queued.is_none() {
         return;
     }
-    w.edit_city(city, |c| {
-        let pending = if let Some(i) = saved {
-            c.suspended.swap_remove(i)
-        } else if let Some(i) = queued {
-            let pending = c.queue[i];
-            c.queue[i].progress = 0;
-            c.queue[i].fraction = 0;
-            pending
-        } else {
-            return;
-        };
-        c.queue[0].progress = pending.progress;
-        c.queue[0].fraction = pending.fraction;
-    });
+    w.resume_city_front(city, saved, queued);
 }
 
 pub(crate) fn place_request(
@@ -268,37 +245,9 @@ pub(crate) fn place_request(
             order.progress = d.suspended_progress;
             order.fraction = d.suspended_fraction;
         }
-        world.edit_district(id, |d| {
-            d.suspended_progress = 0;
-            d.suspended_fraction = 0;
-        });
+        world.set_district_suspended(id, 0, 0);
     }
-    world.edit_city(city, |c| {
-        if let Some(i) = c
-            .suspended
-            .iter()
-            .position(|o| o.item.shares_progress(order.item))
-        {
-            let saved = c.suspended.swap_remove(i);
-            order.progress = saved.progress;
-            order.fraction = saved.fraction;
-        }
-        c.construction_requests
-            .retain(|req| !req.matches(order.item));
-        if let Some(request) = request {
-            c.construction_requests.push(request);
-        }
-        // Add clears the previous type before testing a new first order.
-        // Editing an existing queue or popping its front preserves it.
-        if c.queue.is_empty() {
-            c.previous_production = None;
-        }
-        if append || c.queue.is_empty() {
-            c.queue.push(order);
-        } else {
-            c.queue[0] = order;
-        }
-    });
+    world.prepare_city_order(city, order, request, append);
     if !append
         || world
             .state()
@@ -317,12 +266,12 @@ pub(crate) fn retain_orders(
     city: CityId,
     keep: impl Fn(&ProductionOrder) -> bool,
 ) -> bool {
-    let mut changed = false;
-    w.edit_city(city, |c| {
-        changed = c.active_order().is_some_and(|order| !keep(order));
-        c.queue.retain(&keep);
-        c.suspended.retain(keep);
-    });
+    let c = w.state().cities().get(city).unwrap();
+    let changed = c.active_order().is_some_and(|order| !keep(order));
+    let queue = c.queue.iter().copied().filter(|o| keep(o)).collect();
+    let suspended = c.suspended.iter().copied().filter(|o| keep(o)).collect();
+    w.set_city_queue(city, queue);
+    w.set_city_suspended_orders(city, suspended);
     changed
 }
 
@@ -377,9 +326,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
         if let Some(req) = request {
             let Ok(target) = super::construction_target(rules, w.state(), city, req) else {
                 suspend(w, city, order);
-                w.edit_city(city, |c| {
-                    c.queue.remove(0);
-                });
+                w.remove_city_order(city, 0);
                 continue;
             };
             if target != order.item {
@@ -390,7 +337,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
                     w.state().cities().get(city).unwrap(),
                     target,
                 );
-                w.edit_city(city, |c| c.queue[0] = order);
+                w.set_city_order(city, 0, order);
             }
         }
         resume_front(w, city, order);
@@ -447,7 +394,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
             let c = w.state().cities().get(city).unwrap();
             let cost = super::city_production_cost_hundredths(rules, w.state(), c, order.item);
             if cost != order.cost {
-                w.edit_city(city, |c| c.queue[0].cost = cost);
+                w.set_city_order_cost(city, 0, cost);
             }
             return;
         } else if let Some(front) = w
@@ -459,9 +406,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
         {
             suspend(w, city, front);
         }
-        w.edit_city(city, |c| {
-            c.queue.remove(0);
-        });
+        w.remove_city_order(city, 0);
     }
 }
 
@@ -477,16 +422,15 @@ pub(crate) fn prioritize_repair(world: &mut WorldMut<'_>, city: CityId, id: Dist
     if let Some(index) = c.queue.iter().position(|o| o.item == construction) {
         let item = ProductionItem::RepairDistrict(id);
         let cost = super::production_cost_hundredths(rules, world.state(), c.owner, item);
-        world.edit_city(city, |c| {
-            c.queue.insert(
-                index,
-                ProductionOrder {
-                    item,
-                    cost,
-                    progress: 0,
-                    fraction: 0,
-                },
-            )
-        });
+        world.insert_city_order(
+            city,
+            index,
+            ProductionOrder {
+                item,
+                cost,
+                progress: 0,
+                fraction: 0,
+            },
+        );
     }
 }

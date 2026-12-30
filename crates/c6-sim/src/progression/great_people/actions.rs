@@ -315,7 +315,7 @@ impl Activation {
                         CampusWelfare => {
                             let cities = p.cities.clone();
                             for id in cities {
-                                w.edit_city(id, |c| c.engineers.happiness_yields = true);
+                                w.set_city_engineer_happiness_yields(id, true);
                             }
                         }
                         ScienceCulture(n) => {
@@ -339,11 +339,7 @@ impl Activation {
                                 // performs the extra expulsion sweep over all plots.
                                 let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
                                 crate::lifecycle::ownership::transfer(w, id, actor, 100);
-                                w.edit_city(id, |c| {
-                                    c.owner_before_occupation = Some(actor);
-                                    c.set_loyalty_q8(loyalty);
-                                    c.military_loyalty += amount;
-                                });
+                                {w.set_city_owner_before_occupation(id,Some(actor));w.set_city_loyalty_q8(id,loyalty);w.adjust_city_military_loyalty(id,amount);};
                             }
                         }
                         AdjacencyTourism => {
@@ -386,21 +382,11 @@ impl Activation {
                             let k = replacement(base);
                             economy::construction::grant_building(w, city(), k);
                         }
-                        ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
-                        HousingAmenities(h, a) => w.edit_city(city(), |c| {
-                            c.engineers.housing += h;
-                            c.engineers.amenities += a;
-                        }),
-                        Appeal(a) => w.edit_city(city(), |c| c.engineers.appeal += a),
+                        ExtraDistrict => w.grant_extra_district(city()),
+                        HousingAmenities(h, a) => w.grant_engineer_housing(city(), h,a),
+                        Appeal(a) => w.adjust_city_engineer_appeal(city(), a),
                         RegionalProduction | RegionalEntertainment => {
-                            w.edit_district(district.unwrap(), |d| {
-                                d.extra_regional_range += 3;
-                                if matches!(effect, RegionalProduction) {
-                                    d.extra_regional_production += 2;
-                                } else {
-                                    d.extra_regional_entertainment += 1;
-                                }
-                            })
+                            if matches!(effect,RegionalProduction){w.add_district_regional_effect(district.unwrap(),3,2,0)}else{w.add_district_regional_effect(district.unwrap(),3,0,1)}
                         }
                         Annex => {
                             let s = w.state();
@@ -432,22 +418,13 @@ impl Activation {
                                 p.trade_capacity = p.trade_capacity.saturating_add(1);
                             });
                         }
-                        IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
+                        IncomingGold => w.add_city_trading_bonus(city(), 1),
                         Trader => {
                             economy::construction::grant_in_city(w, city(), UnitKind::Trader);
                         }
                         BankSlots => {
                             let bank = replacement(BuildingKind::Bank);
-                            w.edit_city(city(), |c| {
-                                // ChangeExtraGreatWorkSlots stores the bonus even if
-                                // the separate free building grant failed.
-                                c.medici_bank = Some(bank);
-                                if c.has_building(bank) {
-                                    let venue = crate::state::works::Venue::Building(bank);
-                                    c.venues.retain(|&v| v != venue);
-                                    c.venues.push(venue);
-                                }
-                            });
+                            w.grant_bank_slots(city(), bank);
                         }
                         GrantLuxury(..) | CopyResource => {
                             let (k, n) = match effect {
@@ -491,7 +468,7 @@ impl Activation {
                             crate::state::works::RelicSource::Unspecified,
                         ),
                         AirSlot => w.grant_extra_air_slot(district),
-                        Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
+                        Loyalty(n) => w.adjust_city_military_loyalty(city(), n),
                         Convert => super::military::convert(w, actor, plot),
                         Form(rank) => {
                             let unit = target.unwrap();

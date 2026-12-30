@@ -58,7 +58,7 @@ pub(crate) fn acquired(w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
             .map(|i| r.buildings[i].outer_defense_hp as i16)
             .sum()
     };
-    w.edit_city(city, |c| c.identity.inherited_urban_defenses = inherited);
+    w.set_city_identity_inherited_urban_defenses(city, inherited);
     // Manager::Transfer sets damage on the new center and each completed
     // district before CopyBuildings. SetDamage clamps to the capacity at
     // that instant. Only urban defenses are already in place. Copied walls
@@ -71,7 +71,7 @@ pub(crate) fn acquired(w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
     }
     // SetDamage does not carry the former owner's repair cooldown.
     for id in w.state().cities().get(city).unwrap().districts.clone() {
-        w.edit_district(id, |d| d.last_damage_turn = None);
+        w.set_district_last_damage_turn(id, None);
     }
 }
 
@@ -80,11 +80,7 @@ pub(crate) fn acquired(w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
 // retaining absolute damage independently for each site.
 pub(super) fn resize(w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
     let r = w.rules();
-    w.edit_city(city, |c| {
-        let damage = c.outer_max_hp - c.outer_hp;
-        c.outer_max_hp = capacity;
-        c.outer_hp = (capacity - damage).max(0);
-    });
+    w.resize_city_outer_walls(city, capacity);
     let c = w.state().cities().get(city).unwrap();
     let plot = c.plot;
     for id in c.districts.clone() {
@@ -92,10 +88,7 @@ pub(super) fn resize(w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
             && d.plot != plot
             && r.district(d.kind).defensible
         {
-            w.edit_district(id, |d| {
-                d.outer_hp = crate::combat::district_outer_hp(d, capacity);
-                d.outer_max_hp = capacity;
-            });
+            w.resize_district_outer_walls(id, capacity);
         }
     }
 }
@@ -137,19 +130,13 @@ pub(super) fn repair(w: &mut WorldMut<'_>, city: CityId, production_q8: i64) -> 
     let capacity = c.outer_max_hp;
     let plot = c.plot;
     let districts = c.districts.clone();
-    w.edit_city(city, |c| {
-        c.outer_hp = c.outer_hp.saturating_add(amount).min(capacity)
-    });
+    w.repair_city_outer_walls(city, amount, capacity);
     for id in districts {
         let Some(d) = w.state().districts().get(id) else {
             continue;
         };
         if d.completed && d.plot != plot && d.max_hp > 0 && d.outer_hp < d.outer_max_hp {
-            w.edit_district(id, |d| {
-                let damage = (d.outer_max_hp - d.outer_hp - amount).max(0);
-                d.outer_max_hp = capacity;
-                d.outer_hp = (capacity - damage).max(0);
-            });
+            w.repair_district_outer_walls(id, amount, capacity);
         }
     }
     damage(w.state(), w.state().cities().get(city).unwrap()) == 0

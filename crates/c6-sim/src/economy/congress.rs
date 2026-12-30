@@ -83,14 +83,7 @@ pub(crate) fn ban_plant(w: &mut WorldMut<'_>, plant: BuildingKind) {
         })
         .collect();
     for id in cities {
-        w.edit_city(id, |c| {
-            if c.has_building(plant) {
-                c.repair_plots.retain(|&(k, _)| k != plant);
-                c.full_cost_repairs.insert(plant.index());
-            } else {
-                c.building_plots.retain(|&(k, _)| k != plant);
-            }
-        });
+        w.clear_city_congress_plant(id, plant);
         super::queue::retain_orders(w, id, |o| !matches_plant(o.item));
         super::queue::activate_front(w, id);
     }

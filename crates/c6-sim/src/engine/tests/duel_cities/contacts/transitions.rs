@@ -208,7 +208,7 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     let district = w.state().board().district(at).unwrap();
     let scout = spawn_unit(&mut w, BOLOGNA, UnitKind::Scout, at, None);
     let guard = camouflaged(&mut w, target);
-    w.edit_district(district, |d| d.pillaged = true);
+    w.set_district_pillaged(district, true);
     assert!(seen(&sim, ROME, target));
     let mut previous = true;
     for (pillaged, hp, active) in [
@@ -219,10 +219,8 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     ] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            game.world_mut().edit_district(district, |d| {
-                d.pillaged = pillaged;
-                d.max_hp = hp;
-            });
+            game.world_mut().set_district_pillaged(district, pillaged);
+            game.world_mut().set_district_max_hp(district, hp);
 
             let s = game.state();
             for owner in [ROME, BOLOGNA] {

@@ -404,11 +404,7 @@ impl Completion {
     pub fn pop_district(self, w: &mut WorldMut<'_>, city: CityId) {
         if let Some(overflow) = self.district_overflow {
             let previous = crate::state::PreviousProduction::from_item(w.state(), self.item);
-            w.edit_city(city, |c| {
-                c.queue.remove(0);
-                c.previous_production = previous;
-                (c.production_overflow, c.overflow_fraction) = overflow;
-            });
+            w.finish_city_district_order(city, previous, overflow);
         }
     }
 }
@@ -422,10 +418,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         Progress::Normal => None,
         Progress::Upgrade(target) => Some(target),
         Progress::NoCredit => {
-            w.edit_city(id, |c| {
-                c.production_overflow = 0;
-                c.overflow_fraction = 0;
-            });
+            w.clear_city_production_overflow(id);
             return None;
         }
     };
@@ -456,12 +449,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         incoming + Precise::from_parts(city.production_overflow, city.overflow_fraction).0;
     let Some(order) = city.active_order() else {
         if overflow > 0 {
-            w.edit_city(id, |c| {
-                (c.production_overflow, c.overflow_fraction) = Precise(
-                    Precise::from_parts(c.production_overflow, c.overflow_fraction).0 + overflow,
-                )
-                .clamped_parts(0)
-            });
+            w.add_city_production_overflow(id, overflow);
         }
         return None;
     };
@@ -535,10 +523,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         }
     }
     let Some(front) = front else {
-        w.edit_city(id, |c| {
-            c.production_overflow = 0;
-            c.overflow_fraction = 0;
-        });
+        w.clear_city_production_overflow(id);
         return None;
     };
     let item = front.item;
@@ -578,27 +563,16 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     };
     // Repair credits are converted to HP immediately, including
     // fractional production. Unspent sub-HP ticks do not carry forward.
-    w.edit_city(id, |c| {
-        if let Some((kind, amount)) = conversion {
-            let slot = &mut c.project_yields_q8[kind as usize];
-            *slot = slot.saturating_add(amount);
-        }
-        // Keep the funded district at the front while its construction
-        // signals run. They must not see the successor or the new overflow.
-        (c.production_overflow, c.overflow_fraction) = if zoning { (0, 0) } else { carry };
-        if let Some(previous) = previous {
-            c.previous_production = previous;
-            c.queue.remove(0);
-        } else {
-            let order = &mut c.queue[0];
-            order.cost = cost;
-            (order.progress, order.fraction) = if repair {
-                (0, 0)
-            } else {
-                Precise(progress + credit).clamped_parts(i32::MIN)
-            };
-        }
-    });
+    w.settle_city_production_credit(
+        id,
+        conversion,
+        zoning,
+        carry,
+        previous,
+        cost,
+        progress + credit,
+        repair,
+    );
     if completed {
         let (progress, fraction) = Precise(progress + credit).clamped_parts(0);
         Some(Completion {
@@ -618,11 +592,7 @@ fn pause_after_credit(
 ) {
     (paused.progress, paused.fraction) = Precise(total).clamped_parts(0);
     super::queue::suspend(w, id, paused);
-    w.edit_city(id, |c| {
-        c.queue.remove(0);
-        c.production_overflow = 0;
-        c.overflow_fraction = 0;
-    });
+    w.pop_city_order_and_clear_overflow(id);
     super::queue::activate_front(w, id);
 }
 

@@ -79,16 +79,7 @@ impl Dispatch<'_> {
                     return Err("invalid Free City recruit".into());
                 }
                 self.edit(|w| {
-                    w.edit_city(city, |c| {
-                        c.identity
-                            .independent
-                            .as_mut()
-                            .unwrap()
-                            .retaliation
-                            .as_mut()
-                            .unwrap()
-                            .waiting = Some(unit)
-                    })
+                    w.set_city_independent_retaliation_waiting(city, Some(unit))
                 })
             }
             RaidOrder::MobilizeFreeCity { city, ref units } => {
@@ -98,19 +89,8 @@ impl Dispatch<'_> {
                     return Err("invalid Free City retaliation".into());
                 }
                 self.edit(|w| {
-                    let units = units.clone();
-                    w.edit_city(city, |c| {
-                        let raid = c
-                            .identity
-                            .independent
-                            .as_mut()
-                            .unwrap()
-                            .retaliation
-                            .as_mut()
-                            .unwrap();
-                        raid.waiting = None;
-                        raid.members = Some(units);
-                    })
+                    w.set_city_independent_retaliation_waiting(city, None);
+                    w.set_city_independent_retaliation_members(city, Some(units.clone()));
                 })
             }
             RaidOrder::AbandonScoutReport { scout } => {

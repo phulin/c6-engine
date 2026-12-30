@@ -25,11 +25,7 @@ fn wonder_loss(
 ) {
     let cities = w.state().players().get(actor).unwrap().cities.clone();
     for city in cities {
-        w.edit_city(city, |c| {
-            for slot in &mut c.construction_rounding.wonders[start as usize..=end as usize] {
-                *slot += ticks;
-            }
-        });
+        w.adjust_wonder_rounding(city, start,end,ticks);
     }
 }
 
@@ -55,7 +51,7 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
             // training cards. Newly acquired cities start with fresh queues.
             (Channel::UnitProductionPercent, Predicate::MilitaryUnit) => {
                 for city in w.state().players().get(actor).unwrap().cities.clone() {
-                    w.edit_city(city, |c| c.construction_rounding.military += ticks);
+                    w.adjust_military_rounding(city, ticks);
                 }
             }
             _ => {}
@@ -67,7 +63,7 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
 // start any of those projects yet. Weapon-only bonuses are exact in Q8.
 pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef]) {
     let r = w.rules();
-    use crate::state::entities::ConstructionRounding;
+
     use c6_rules::Predicate;
     for row in rows {
         let ticks = remainder(row);
@@ -98,15 +94,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
                     base.kind
                 };
                 for id in player.cities.clone() {
-                    w.edit_city(id, |c| {
-                        let data = &mut c.construction_rounding;
-                        let rows = if row.channel == Channel::DistrictProductionPercent {
-                            &mut data.districts
-                        } else {
-                            &mut data.buildings
-                        };
-                        ConstructionRounding::record(rows, kind, ticks);
-                    });
+                    w.adjust_construction_rounding(id, row.channel,kind,ticks);
                 }
                 continue;
             }
@@ -122,11 +110,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
             if Evaluation::for_city(r, w.state(), actor, id).matches(&row.predicate) {
-                w.edit_city(id, |c| match row.channel {
-                    Channel::SpaceProductionPercent => c.project_rounding.space += ticks,
-                    Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
-                    _ => c.project_rounding.all += ticks,
-                });
+                w.adjust_production_rounding(id, row.channel,ticks);
             }
         }
     }
@@ -148,7 +132,7 @@ fn site_loss(w: &mut WorldMut<'_>, city: CityId, before:i32,power:Option<i32>) {
     if before != 0 {
         let lost = before - space_policy(r, w.state(), city);
         if lost != 0 {
-            w.edit_city(city, |c| c.project_rounding.space += lost);
+            w.adjust_production_rounding(city,Channel::SpaceProductionPercent,lost);
         }
     }
 }
@@ -166,7 +150,7 @@ pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKi
             crate::diplomacy::agendas::structure(w, city);
             let b = r.building(k);
             if b.power_demand > 0 {
-                w.edit_city(city, |c| c.power_consumer_changed(k));
+                w.set_city_power_consumer_changed(city, k);
             }
         }
     site_loss(w,city,before,power);

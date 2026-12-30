@@ -38,10 +38,17 @@ fn reveal(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 fn occupy(w: &mut WorldMut<'_>, city: CityId) {
-    w.edit_city(city, |c| {
-        c.occupied = true;
-        c.owner_before_occupation = Some(CHINA);
-    });
+    w.set_city_occupation(
+        city,
+        Some(CHINA),
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .occupation_grievances
+            .clone(),
+        true,
+    );
 }
 
 #[test]
@@ -191,14 +198,16 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
             mission: Mission::Counterspy,
         },
     );
-    w.edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
+    w.insert_city_order(
+        city,
+        usize::MAX,
+        ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Spy),
             cost: 10000,
             progress: 9000,
             fraction: 0,
-        })
-    });
+        },
+    );
     diplomacy::intelligence::deactivate(&mut w, ROME);
     let contact = w.state().intelligence().contact(ROME, CHINA).unwrap();
     assert_eq!(contact.level, 1);
@@ -389,7 +398,7 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
     };
     economy::complete_item(&mut w, city, item);
     let campus = w.state().board().district(plot).unwrap();
-    w.edit_district(campus, |d| d.completed = false);
+    w.set_district_completed(campus, false);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);

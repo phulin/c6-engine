@@ -103,10 +103,8 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     lost.execute(ROME, train(home)).unwrap();
     let mut state = lost.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(home, |c| {
-        assert_eq!(c.queue[0].cost, 30000);
-        c.queue[0].progress = 29999;
-    });
+    assert_eq!(w.state().cities().get(home).unwrap().queue[0].cost, 30000);
+    w.set_city_order_progress(home, 0, 29999, 0);
     assert_eq!(
         economy::settle_city_activation(&mut w, home),
         Some(Unit(UnitKind::Spy))
@@ -162,7 +160,7 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
     let mut w = state.world_mut(&mut context);
     w.pillage_building(other, agency);
     assert_eq!(slots(w.state(), ROME), (1, 1));
-    w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.set_city_order_near_complete(home, 1);
     assert_eq!(economy::settle_city_activation(&mut w, home), None);
     assert!(
         w.state()
@@ -219,7 +217,7 @@ fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment
     let mut context = crate::SimRuntime::setup();
     let mut state = loaded(sim.state()).snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.set_city_order_near_complete(other, 1);
     assert_eq!(
         economy::settle_city_activation(&mut w, other),
         Some(Unit(UnitKind::Warrior))

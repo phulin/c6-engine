@@ -167,14 +167,7 @@ impl WorldMut<'_> {
             if let Some((id, city)) = self.state.city_at_plot(plot)
                 && city.owner != owner
             {
-                self.edit_city(id, |c| {
-                    let count = &mut c.foreign_routes_passing_through;
-                    *count = if adding {
-                        *count + 1
-                    } else {
-                        count.saturating_sub(1)
-                    };
-                });
+                self.adjust_city_foreign_route_traffic(id, adding);
             }
         }
     }

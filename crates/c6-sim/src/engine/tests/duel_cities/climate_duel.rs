@@ -289,7 +289,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         w.complete_wonder(kind, city, plot);
     }
     let venue = Venue::Wonder(writing);
-    w.edit_city(city, |c| c.venues.push(venue));
+    w.add_city_venue(city, venue);
     w.insert_work(Work {
             authorship: None,
             relic: None,

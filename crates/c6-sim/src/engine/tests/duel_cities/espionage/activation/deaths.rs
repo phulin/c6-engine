@@ -214,7 +214,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
     w.set_fallout(site, 1);
     let lost = slot(w.state(), CHINA, Unit(victim));
     let city = capital(w.state(), CHINA);
-    w.edit_city(city, |c| c.hp = 110);
+    w.set_city_hp(city, 110);
     w.edit_player(CHINA, |player| player.policy_unlocked_this_turn = true);
     let sim = activate(s, CHINA);
     assert_eq!(sim.state().units().get(victim).unwrap().hp, 50);

@@ -121,17 +121,12 @@ pub(crate) fn refresh_city_unit_prices(
             }
         }
     }
-    if !changes.is_empty() {
-        w.edit_city(id, |city| {
-            for (suspended, index, cost) in changes {
-                let orders = if suspended {
-                    &mut city.suspended
-                } else {
-                    &mut city.queue
-                };
-                orders[index].cost = cost;
-            }
-        });
+    for (suspended, index, cost) in changes {
+        if suspended {
+            w.set_city_suspended_order_cost(id, index, cost);
+        } else {
+            w.set_city_order_cost(id, index, cost);
+        }
     }
 }
 

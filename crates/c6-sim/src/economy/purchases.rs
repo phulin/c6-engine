@@ -139,7 +139,7 @@ pub(crate) fn purchase_with_payment(
         // location of a previous explicit order for the same building.
         let c = w.state().cities().get(city).unwrap();
         if c.building_plot(k).is_some() {
-            w.edit_city(city, |c| c.building_plots.retain(|&(other, _)| other != k));
+            w.clear_city_building_plot(city, k);
         }
     }
     // XP2 delegates both currencies to XP1. FinishMoves synchronizes the
@@ -187,15 +187,7 @@ pub(crate) fn purchase_with_payment(
             queue::suspend(w, city, order);
         }
     }
-    let mut advance = false;
-    w.edit_city(city, |c| {
-        advance = interrupted.is_some() || c.active_order().is_some_and(|o| o.item == item);
-        if interrupted.is_some() {
-            c.queue.remove(0);
-        }
-        c.queue.retain(|o| o.item != item);
-        c.suspended.retain(|o| o.item != item);
-    });
+    let advance = w.remove_city_orders_for_purchase(city, item, interrupted.is_some());
     if advance {
         queue::activate_front(w, city);
     }

@@ -175,16 +175,18 @@ fn fully_powered_project_covers_partial_dispatch_shortfall() {
     for turn in [19, 20, 21] {
         w.set_turn(turn);
         if turn == 20 {
-            w.edit_city(home, |c| {
-                c.queue.push(ProductionOrder {
+            w.insert_city_order(
+                home,
+                usize::MAX,
+                ProductionOrder {
                     item: Project(project.kind),
                     cost: 10000,
                     progress: 0,
                     fraction: 0,
-                })
-            });
+                },
+            );
         } else if turn == 21 {
-            w.edit_city(home, |c| c.queue.clear());
+            w.clear_city_queue(home);
         }
         w.edit_player(CHINA, |player| {
             player.strategic_stock[ResourceKind::Coal.index()] = 1

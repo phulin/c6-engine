@@ -80,9 +80,7 @@ pub(super) fn update_front(w: &mut crate::WorldMut<'_>, id: c6_core::CityId) -> 
     else {
         stockpile::remove_front(w, id);
         super::queue::suspend(w, id, order);
-        w.edit_city(id, |c| {
-            c.queue.remove(0);
-        });
+        w.remove_city_order(id, 0);
         super::queue::activate_front(w, id);
         return Progress::NoCredit;
     };
@@ -115,40 +113,22 @@ pub(super) fn upgrade(
 ) -> Option<ProductionOrder> {
     use super::queue;
     stockpile::remove_front(w, id);
-    w.edit_city(id, |c| {
-        c.queue.remove(0);
-    });
+    w.remove_city_order(id, 0);
     queue::activate_front(w, id);
     // Only pre-existing work in the target type exempts it from reservation.
-    w.edit_city(id, |c| {
-        if c.queue.is_empty() {
-            c.previous_production = None;
-        }
-        c.queue.insert(
-            0,
-            ProductionOrder {
-                progress: 0,
-                fraction: 0,
-                ..target
-            },
-        )
-    });
+    w.prepend_city_order(
+        id,
+        ProductionOrder {
+            progress: 0,
+            fraction: 0,
+            ..target
+        },
+    );
     queue::activate_front(w, id);
     // Both writes happen after the intervening front checks, even if
     // the replacement could not reserve the requested formation.
     if source.has_balance() {
-        w.edit_city(id, |c| {
-            if let Some(copy) = c
-                .queue
-                .iter_mut()
-                .find(|o| o.item.shares_progress(source.item))
-            {
-                copy.progress = source.progress;
-                copy.fraction = source.fraction;
-            } else {
-                c.suspended.push(source);
-            }
-        });
+        w.transfer_city_order_progress(id, source);
     }
     let city = w.state().cities().get(id)?;
     // A surviving copy of another rank uses the same production account.
@@ -164,17 +144,7 @@ pub(super) fn upgrade(
         .chain(&city.suspended)
         .any(|o| o.item.shares_progress(target.item))
     {
-        w.edit_city(id, |c| {
-            if let Some(copy) = c
-                .queue
-                .iter_mut()
-                .chain(&mut c.suspended)
-                .find(|o| o.item.shares_progress(target.item))
-            {
-                copy.progress = target.progress;
-                copy.fraction = target.fraction;
-            }
-        });
+        w.set_city_progress_for_item(id, target.item, target.progress, target.fraction);
     } else {
         queue::suspend(w, id, target);
     }

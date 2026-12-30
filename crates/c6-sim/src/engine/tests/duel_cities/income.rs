@@ -25,10 +25,10 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
     let second = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     for city in [first, second] {
-        w.edit_city(city, |c| {
-            c.worked_plots.clear();
-            c.project_yields_q8 = [0, 2, 2, 0];
-        });
+        w.clear_city_workers(city);
+        for (index, amount) in [0, 2, 2, 0].into_iter().enumerate() {
+            w.set_city_project_yield(city, index, amount);
+        }
         assert_eq!(economy::city_yields(r, w.state(), city).faith, 0);
     }
     w.edit_player(CHINA, |p| {

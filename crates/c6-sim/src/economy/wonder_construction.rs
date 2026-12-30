@@ -61,7 +61,7 @@ pub(super) fn start(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: 
             let host = w.state().board().city_owner(n)?;
             let id = queue::reserve_district(w, host, canal, n);
             if host != city {
-                w.edit_district(id, |d| d.construction_cost = price);
+                w.set_district_construction_cost(id, price);
             }
             super::zoning::connect(w, city, id);
             Some(id)
@@ -196,9 +196,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
         complete_connections(w, city, plot);
     }
     if rules.wonder(kind).work_slots > 0 {
-        w.edit_city(city, |c| {
-            c.venues.push(crate::state::works::Venue::Wonder(kind))
-        });
+        w.add_city_venue(city, crate::state::works::Venue::Wonder(kind));
     }
     if let Some(layout) = old {
         layout.rebuild(w);
@@ -286,9 +284,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
             if player == w.state().active_player() {
                 super::credit_production(w, id, salvage);
             } else {
-                w.edit_city(id, |c| {
-                    c.production_salvage = c.production_salvage.saturating_add(salvage)
-                });
+                w.add_city_production_salvage(id, salvage);
             }
             // The account keeps half points. Only the notification uses AsInt().
         }

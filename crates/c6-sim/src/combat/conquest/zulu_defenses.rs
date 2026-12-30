@@ -61,18 +61,13 @@ fn capture(breached_camp: bool) {
     w.set_turn(211);
     w.set_war(owner, defender, true);
     // The old shot counters, attacker and price are supplied controls.
-    w.edit_city(city, |c| {
-        c.hp = 0;
-        c.outer_hp = 0;
-        c.strikes_remaining = 0;
-    });
-    w.edit_district(fort, |d| {
-        d.construction_cost = 176;
-        d.strikes_remaining = 0;
-        if breached_camp {
-            d.outer_hp = 0;
-        }
-    });
+    let outer_max_hp = w.state().cities().get(city).unwrap().outer_max_hp;
+    w.set_city_combat_state(city, 0, 0, outer_max_hp, 0);
+    w.set_district_cost(fort, 176);
+    w.set_district_strikes(fort, 0);
+    if breached_camp {
+        w.set_district_outer_hp(fort, 0);
+    }
     let unit = world::spawn_unit(&mut w, owner, UnitKind::Warrior, PlotId::new(2603), None);
     assert_eq!(super::take_city(&mut w, unit, city), Some(city));
     let bytes = serde_json::to_vec(w.state()).unwrap();
@@ -95,7 +90,7 @@ fn capture(breached_camp: bool) {
     // Repair restores access to the saved shot. Ordinary turn refresh
     // cannot replenish a spent shot at a site with zero outer HP.
     if breached_camp {
-        w.edit_district(fort, |d| d.strikes_remaining = 0);
+        w.set_district_strikes_remaining(fort, 0);
     }
     strikes::restore(&mut w, city);
     let repair = r

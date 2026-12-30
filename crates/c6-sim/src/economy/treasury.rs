@@ -39,7 +39,7 @@ pub(crate) fn apply_siphon_losses(
         if city.siphoned_gold > 0 {
             let amount = city.siphoned_gold.min((opening.income.gold / 256) as i32);
             if amount != 0 {
-                world.edit_city(id, |c| c.siphoned_gold -= amount);
+                world.add_city_siphoned_gold(id, -amount);
             }
         }
     }

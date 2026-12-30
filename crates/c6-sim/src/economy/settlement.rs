@@ -87,7 +87,7 @@ pub(crate) fn finish_city(
         .get(city_id)
         .is_some_and(|c| c.used_project_charge)
     {
-        world.edit_city(city_id, |c| c.used_project_charge = false);
+        world.set_city_used_project_charge(city_id, false);
     }
     super::power::free_source_changed(world, city_id);
     transfer
@@ -114,12 +114,7 @@ fn production_and_growth(
     let projects = city.project_yields_q8;
     let front = city.active_order().map(|o| o.item);
     if city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
-        world.edit_city(city_id, |c| {
-            c.project_yields_q8 = [0; 4];
-            c.production_overflow = c
-                .production_overflow
-                .saturating_add(std::mem::take(&mut c.production_salvage));
-        });
+        world.apply_city_production_salvage(city_id);
     }
     let completed_item = apply_production(
         world,
@@ -350,7 +345,7 @@ pub(crate) fn allocate_with_bonus(
     }
     for (cid, _, received, previous) in recipients {
         if received != previous {
-            world.edit_city(cid, |c| c.luxury_amenities = received);
+            world.set_city_luxury_amenities(cid, received);
         }
     }
 }
@@ -405,9 +400,7 @@ pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) 
             break;
         }
         super::queue::suspend(world, city_id, *order);
-        world.edit_city(city_id, |c| {
-            c.queue.remove(0);
-        });
+        world.remove_city_order(city_id, 0);
         super::queue::activate_front(world, city_id);
     }
 }

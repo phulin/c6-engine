@@ -167,7 +167,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         match cause {
-            0 => w.edit_district(port, |d| d.pillaged = true),
+            0 => w.set_district_pillaged(port, true),
             1 => w.set_fallout(site, 3),
             _ => {
                 w.set_war(ROME, CHINA, true);
@@ -318,7 +318,7 @@ fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_chec
     let mut damaged = s.clone();
     damaged
         .world_mut(&mut context)
-        .edit_district(camp, |d| d.pillaged = true);
+        .set_district_pillaged(camp, true);
     let sim = checkpoint(damaged);
     assert!(sim.validate(ROME, &buy(city, UnitKind::Slinger)).is_err());
     let mut sim = checkpoint(s);

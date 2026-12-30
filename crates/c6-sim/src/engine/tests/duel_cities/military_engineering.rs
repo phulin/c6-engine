@@ -250,7 +250,7 @@ fn center_placement_has_no_stored_cost_until_first_repair() {
         .unwrap();
     for cost in [5400, 1400] {
         s.world_mut(&mut crate::SimRuntime::setup())
-            .edit_district(center, |d| d.pillaged = true);
+            .set_district_pillaged(center, true);
         let mut sim = checkpoint(&s);
         let repair = RepairDistrict(center);
         sim.execute(ROME, order(city, repair)).unwrap();

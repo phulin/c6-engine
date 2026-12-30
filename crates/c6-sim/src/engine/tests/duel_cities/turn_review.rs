@@ -21,18 +21,19 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
                 player.set_human_difficulty(Some(Difficulty::Prince))
             });
         }
-        w.edit_city(city, |c| {
-            c.production_overflow = 707;
-            c.overflow_fraction = 13;
-            if assigned {
-                c.queue.push(ProductionOrder {
+        w.set_city_production_overflow(city, 707, 13);
+        if assigned {
+            w.insert_city_order(
+                city,
+                usize::MAX,
+                ProductionOrder {
                     item: ProductionItem::Unit(UnitKind::Warrior),
                     cost: 4000,
                     progress: 25,
                     fraction: 1,
-                });
-            }
-        });
+                },
+            );
+        };
         let mut sim = resume(&state);
         assert!(matches!(
             sim.execute(ROME, Command::EndTurn),

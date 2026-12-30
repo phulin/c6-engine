@@ -4,7 +4,7 @@ use c6_rules::Era;
 
 fn neutral(w: &mut WorldMut<'_>, city: CityId) {
     let net = economy::city_net_amenities(stock_rules(), w.state(), city);
-    w.edit_city(city, |c| c.luxury_amenities -= net as i16);
+    w.set_city_luxury_amenities(city, w.cities().get(city).unwrap().luxury_amenities - net as i16);
 }
 
 #[test]
@@ -17,13 +17,13 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     let site = district(&mut w, city, DistrictKind::HolySite);
     let k = building("dar_e_mehr");
     w.set_world_era(Era::Classical);
-    w.edit_city(city, |c| c.population = 15);
+    w.set_city_population(city, 15);
     neutral(&mut w, city);
     economy::create_building(&mut w, city, k);
     policy(&mut w, "simultaneum");
     // Damage to the district suppresses adjacency. The operating building
     // still receives the population-based half of the policy.
-    w.edit_district(site, |d| d.pillaged = true);
+    w.set_district_pillaged(site, true);
     let faith = |s: &GameState| economy::city_yields(r, s, city).faith;
     let preview = |s: &GameState| economy::building_output(r, s, city, k).unwrap().faith;
     // Prince adds 8% for China after Simultaneum. 4.5 becomes
@@ -33,7 +33,7 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     w.set_world_era(Era::Renaissance);
     assert_eq!(faith(w.state()) - start, 324);
     assert_eq!(preview(w.state()), 809);
-    w.edit_district(site, |d| d.pillaged = false);
+    w.set_district_pillaged(site, false);
     w.transfer_city(city, ROME);
     neutral(&mut w, city);
     assert_eq!(preview(w.state()), 539);
@@ -61,7 +61,7 @@ fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
     economy::create_building(&mut w, city, BuildingKind::Monument);
     w.pillage_building(city, BuildingKind::Monument);
     assert_eq!(preview(w.state()), 215);
-    w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
+    w.set_city_loyalty_q8(city, 100 * 256 - 1);
     assert_eq!(preview(w.state()), 107);
 }
 

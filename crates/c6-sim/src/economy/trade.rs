@@ -38,9 +38,7 @@ pub(crate) fn establish_post(
             }
         });
     }
-    w.edit_city(city, |c| {
-        c.trading_posts.insert(actor.index());
-    });
+    w.set_city_trading_post(city, actor, true);
     crate::progression::ages::exploration::post(w, actor, city, owner);
     Some(plot)
 }

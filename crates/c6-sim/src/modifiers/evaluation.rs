@@ -294,13 +294,7 @@ mod tests {
             fn nth<T>(list: &[T], i: usize) -> &T {
                 &list[i % list.len()]
             }
-            w.edit_city(city, |c| {
-                c.buildings.insert(nth(&all.buildings, step).kind.index());
-                if step % 3 == 0 {
-                    let k = nth(&all.buildings, step / 2).kind;
-                    c.pillaged_buildings.insert(k.index());
-                }
-            });
+            {w.set_city_building_present(city,nth(&all.buildings,step).kind,true);if step%3==0 {w.set_city_building_pillaged(city,nth(&all.buildings,step/2).kind,true);}};
             {
                 w.replace_unit_kind(uid, nth(&all.units, step).kind);
                 w.clear_unit_promotions(uid);

@@ -110,20 +110,7 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
         }
     }
     if !dependent.is_empty() {
-        w.edit_city(d.city, |c| {
-            // JustRemoveBuilding also zeroes the seeded repair progress
-            // of a surviving building in another instance of this type.
-            for i in c.pillaged_buildings.iter_ones() {
-                if dependent.contains(i) {
-                    c.full_cost_repairs.insert(i);
-                }
-            }
-            c.repair_plots
-                .retain(|&(k, _)| !dependent.contains(k.index()));
-            c.building_plots.retain(|&(k, _)| {
-                c.buildings.contains(k.index()) || !dependent.contains(k.index())
-            });
-        });
+        w.remove_city_district_dependencies(d.city, dependent);
     }
     for building in r
         .available_buildings()

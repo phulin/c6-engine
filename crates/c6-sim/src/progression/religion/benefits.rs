@@ -141,7 +141,7 @@ pub(crate) fn change_population(w: &mut WorldMut<'_>, city: CityId, population: 
     let old = c.population;
     let faith = Majority::of(c);
     if old != population {
-        w.edit_city(city, |c| c.population = population);
+        w.set_city_population(city, population);
     }
     population_signals(w, city, old, faith);
 }
@@ -277,7 +277,7 @@ pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Opt
     let plot = c.plot;
     let row = majority.unwrap_or(ReligionId::NONE);
     if !c.initiated(row) {
-        w.edit_city(city, |c| c.set_initiated(row));
+        w.set_city_initiated(city, row);
     }
     super::forecast::invalidate_nearby(w, plot);
 }

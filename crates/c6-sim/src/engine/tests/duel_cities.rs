@@ -95,7 +95,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
             false,
             None,
         );
-        w.edit_city(id, |c| c.queue[0].progress = cost - 100);
+        w.set_city_order_progress_only(id, 0, cost - 100);
         assert_eq!(economy::settle_city_activation(&mut w, id), Some(item));
         let c = w.state().cities().get(id).unwrap();
         let after = economy::city_yields(r, w.state(), id);
@@ -120,12 +120,10 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let housing = economy::city_housing(r, w.state(), id);
-    w.edit_city(id, |c| {
-        c.population = (housing - 1) as u16;
-        c.loyalty = 50;
-    });
+    w.set_city_population(id, (housing - 1) as u16);
+    w.set_city_loyalty(id, 50);
     let net = economy::city_net_amenities(r, w.state(), id);
-    w.edit_city(id, |c| c.luxury_amenities = (3 - net) as i16);
+    w.set_city_luxury_amenities(id, (3 - net) as i16);
     assert_eq!(economy::city_net_amenities(r, w.state(), id), 3);
     for turn in 1..=4 {
         let mut opening = economy::opening_yields(r, w.state(), id);
@@ -139,7 +137,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
         );
     }
     // Losing loyalty shuts off growth even with a positive growth modifier.
-    w.edit_city(id, |c| c.loyalty = 25);
+    w.set_city_loyalty(id, 25);
     let mut opening = economy::opening_yields(r, w.state(), id);
     opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
     economy::settle_opening(&mut w, id, opening);
@@ -155,7 +153,7 @@ fn starvation_and_large_harvests_charge_the_new_bar_in_whole_food() {
     let mut w = s.world_mut(&mut context);
     assert!(economy::credit_food(&mut w, id, 1500 + 2400));
     assert_eq!(w.state().cities().get(id).unwrap().food_stored, 2400);
-    w.edit_city(id, |c| c.food_stored = 100);
+    w.set_city_food_stored(id, 100);
     assert!(economy::credit_food(&mut w, id, -200));
     assert_eq!(w.state().cities().get(id).unwrap().food_stored, 1300);
     assert!(economy::credit_food(&mut w, id, 10000));
@@ -177,7 +175,7 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         })
         .unwrap();
     let unit = spawn_unit(w, owner, UnitKind::Warrior, from, None);
-    w.edit_city(id, |c| c.hp = 1);
+    w.set_city_hp(id, 1);
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(w);
     let plan = combat::prepare_unit_attack(
@@ -224,17 +222,17 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     let net = economy::city_net_amenities(r, w.state(), next);
     let before = economy::city_yields(r, w.state(), next);
     w.set_war(ROME, CHINA, true);
-    w.edit_city(id, |c| {
-        c.population = 4;
-        c.locked_plots = c.worked_plots.clone();
-        c.citizen_focus = CitizenFocus::Food;
-        c.food_stored = 1000;
-        c.food_fraction = 32;
-        c.culture_border_count = 2;
-        c.culture_stored = 200;
-        c.project_yields_q8 = [256; 4];
-        c.strikes_remaining = 2;
-    });
+    let plots = w.state().cities().get(id).unwrap().worked_plots.clone();
+    w.set_city_population(id, 4);
+    w.set_city_locked_plots(id, plots);
+    w.set_city_citizen_focus(id, CitizenFocus::Food);
+    w.set_city_food(id, 1000, 32);
+    w.set_city_culture_border_count(id, 2);
+    w.set_city_culture(id, 200, 0);
+    for index in 0..4 {
+        w.set_city_project_yield(id, index, 256);
+    }
+    w.set_city_strikes(id, 2);
     capture(&mut w, id, ROME);
     assert_eq!(capital(w.state(), CHINA), next);
     let successor = w.state().cities().get(next).unwrap();
@@ -265,9 +263,9 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
         )
     };
     let with = loyalty(w.state());
-    w.edit_city(id, |c| c.occupied = false);
+    w.set_city_occupied(id, false);
     assert_eq!(with - loyalty(w.state()), 8 * 256);
-    w.edit_city(id, |c| c.occupied = true);
+    w.set_city_occupied(id, true);
     let mut sim = Simulator::from_snapshot(w.state().clone());
     sim.finish_activation(ROME);
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 100);
@@ -312,10 +310,8 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
         w.add_governor_site(ROME, Magnus, id, 5);
     };
-    w.edit_city(id, |c| {
-        c.weariness_amenities = 2;
-        c.loyalty = 75;
-    });
+    w.set_city_weariness_amenities(id, 2);
+    w.set_city_loyalty(id, 75);
     let mut opening = economy::opening_yields(r, w.state(), id);
     assert_eq!(opening.amenities, -1);
     opening.food_q8 = 4 * 256;
@@ -340,14 +336,16 @@ fn warrior_trained_by_harvest_waits_until_next_turn() {
     let item = ProductionItem::Unit(UnitKind::Warrior);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_city(city, |c| {
-        c.queue.push(ProductionOrder {
+    w.insert_city_order(
+        city,
+        usize::MAX,
+        ProductionOrder {
             item,
             cost: 4000,
             progress: 3900,
             fraction: 0,
-        });
-    });
+        },
+    );
     let before = w.state().players().get(CHINA).unwrap().units.clone();
     assert_eq!(economy::credit_production(&mut w, city, 100), Some(item));
     let warrior = w
@@ -405,9 +403,7 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let culture = economy::city_yields(r, w.state(), id).culture;
-    w.edit_city(id, |c| {
-        c.project_yields_q8[c6_rules::ProjectYield::Culture as usize] = 10 * 256
-    });
+    w.set_city_project_yield(id, c6_rules::ProjectYield::Culture as usize, 10 * 256);
     assert!(economy::city_yields(r, w.state(), id).culture >= culture + 1000);
     let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME);
@@ -516,10 +512,11 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
     // Qin has 358 ticks of culture. Start 359 ticks short so a forecast
     // based on 1.40 culture would incorrectly predict a one-turn claim.
     let remaining = 359 * 25;
-    w.edit_city(id, |c| {
-        c.culture_stored = (64000 - remaining) / 64;
-        c.culture_fraction = ((64000 - remaining) % 64) as u8;
-    });
+    w.set_city_culture(
+        id,
+        (64000 - remaining) / 64,
+        ((64000 - remaining) % 64) as u8,
+    );
     let mut rng = w.state().rng().gameplay;
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
     assert_eq!(w.state().rng().gameplay, rng);
@@ -576,7 +573,7 @@ fn transfer_places_the_recipient_ring_before_restoring_outer_purchases() {
     w.set_improvement(ring[3], wall);
     w.set_improvement(outer, ImprovementKind::Mine);
     w.set_improvement_pillaged(outer, true);
-    w.edit_city(id, |c| c.culture_fraction = 51);
+    w.set_city_culture_fraction(id, 51);
     let calls = w.state().rng().gameplay.call_count();
     lifecycle::ownership::transfer(&mut w, id, ROME, 100);
     let b = w.state().board();
@@ -619,7 +616,7 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
         w.set_pantheon(CHINA, Some(c6_core::BeliefId::ReligiousSettlements))
     };
     // 384 ticks short, 358 base, 411 with the 15% bonus.
-    w.edit_city(id, |c| c.culture_stored = 850);
+    w.set_city_culture_stored(id, 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
     economy::settle_city_activation(&mut w, id);
     let c = w.state().cities().get(id).unwrap();

@@ -35,7 +35,7 @@ impl WorldMut<'_> {
                 }
             }
             if !pending.is_empty() {
-                self.edit_city(id, |c| c.pending_renewables = pending);
+                self.set_city_pending_renewables(id, pending);
             }
         }
         let before = self.governor_posting(player).unwrap();

@@ -54,7 +54,7 @@ fn restore_sites(w: &mut WorldMut<'_>, city: CityId, created: bool) {
     let center = c.plot;
     let districts = c.districts.clone();
     if (created || c.outer_hp > 0) && c.strikes_remaining != count {
-        w.edit_city(city, |c| c.strikes_remaining = count);
+        w.set_city_strikes_remaining(city, count);
     }
     for id in districts {
         if let Some(d) = w.state().districts().get(id)
@@ -66,7 +66,7 @@ fn restore_sites(w: &mut WorldMut<'_>, city: CityId, created: bool) {
                 district::outer_hp(d, capacity) > 0
             }
         {
-            w.edit_district(id, |d| d.strikes_remaining = count);
+            w.set_district_strikes_remaining(id, count);
         }
     }
 }
@@ -236,8 +236,8 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
     let roll = world.draw_gameplay(COMBAT_MAX_EXTRA_DAMAGE) as i32;
     let result = numbers(world.as_world(), plan, roll, None);
     match plan.site {
-        Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
-        Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
+        Site::City(id) => world.consume_city_strike(id),
+        Site::District(id) => world.consume_district_strike(id),
     }
     {
         world.set_unit_hp(plan.target, world.unit(plan.target).hp.saturating_sub(result.defender_damage as i16))

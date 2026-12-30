@@ -161,7 +161,7 @@ impl WorldMut<'_> {
                     .get(city)
                     .is_some_and(|c| !c.pending_power_changes.is_empty())
             {
-                self.edit_city(city, |c| c.refresh_power_demand(rules));
+                self.set_city_power_demand(city, rules);
             }
             return;
         }
@@ -173,9 +173,9 @@ impl WorldMut<'_> {
         {
             use c6_rules::IndustryEffect::*;
             match mode.effects[resource.index()] {
-                Some(Growth) => self.edit_city(city, |c| c.growth_rounding_q8 -= 1),
-                Some(Military) => self.edit_city(city, |c| c.industry_rounding.military -= 1),
-                Some(Civilian) => self.edit_city(city, |c| c.industry_rounding.civilian -= 1),
+                Some(Growth) => self.adjust_city_growth_rounding(city, -1),
+                Some(Military) => self.change_city_industry_rounding(city, true, -1),
+                Some(Civilian) => self.change_city_industry_rounding(city, false, -1),
                 _ => {}
             }
         }
@@ -206,10 +206,7 @@ impl WorldMut<'_> {
                 .get(city)
                 .is_some_and(|c| !c.pending_renewables.is_empty())
         {
-            self.edit_city(city, |c| {
-                c.pending_renewables
-                    .retain(|&s| s != RenewableSource::Improvement(plot))
-            });
+            self.remove_city_renewable(city, RenewableSource::Improvement(plot));
         }
     }
 
@@ -366,8 +363,8 @@ impl WorldMut<'_> {
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
         self.refresh_player_effects(owner);
-        self.edit_city(original, |c| c.is_original_capital = false);
-        self.edit_city(to, |c| c.is_original_capital = true);
+        self.set_city_is_original_capital(original, false);
+        self.set_city_is_original_capital(to, true);
     }
 
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
@@ -505,35 +502,6 @@ impl WorldMut<'_> {
         self.state.refresh_city(d.city);
         preserve(self, Previous::District(d.plot, Some((&d).into())));
         self.plot_changed(d.plot, true);
-    }
-
-    pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
-        if let Some(d) = self.state.districts.get_mut(id) {
-            let city = d.city;
-            let plot = d.plot;
-            let damaged = d.pillaged;
-            let completed = d.completed;
-            let before = crate::state::reports::SightDistrict::from(&*d);
-            f(d);
-            let changed = before != (&*d).into();
-            if (d.pillaged != damaged || (d.completed && !completed))
-                && let Some(c) = self.state.cities.get(city)
-            {
-                self.state
-                    .players
-                    .get_mut(c.owner)
-                    .unwrap()
-                    .refresh_specialties(city);
-            }
-            if d.pillaged && !damaged {
-                self.pillage_incident(plot);
-            }
-            if changed {
-                preserve(self, Previous::District(plot, Some(before)));
-            }
-            self.state.refresh_city(city);
-            self.plot_changed(plot, true);
-        }
     }
 
     /// Re-run placement before restoring the old city's purchased plots.
@@ -720,10 +688,7 @@ impl WorldMut<'_> {
                     if self.state.districts.get(id).is_some_and(|d| d.city == city) {
                         self.remove_district(id);
                     } else {
-                        self.edit_district(id, |d| {
-                            d.suspended_progress = 0;
-                            d.suspended_fraction = 0;
-                        });
+                        self.set_district_suspended(id, 0, 0);
                     }
                 }
             }

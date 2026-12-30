@@ -412,7 +412,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
         match effect {
             Effect::Venue(..) => {}
             Effect::Loyalty(n) => {
-                w.edit_city(city, |c| c.change_loyalty_q8(256 * n));
+                w.change_city_loyalty(city, 256 * n);
                 crate::diplomacy::loyalty::refresh_trend(w, city);
             }
             Effect::Share { range, percent } => share = Some((range, percent)),

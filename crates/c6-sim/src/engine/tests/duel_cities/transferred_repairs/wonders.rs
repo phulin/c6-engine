@@ -63,7 +63,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
     for (k, plot) in [(library, sites[0]), (oxford, sites[1])] {
         w.complete_wonder(k, id, plot);
         let venue = Venue::Wonder(k);
-        w.edit_city(id, |c| c.venues.push(venue));
+        w.add_city_venue(id, venue);
         w.insert_work(Work {
                 authorship: None,
                 relic: None,
@@ -440,7 +440,7 @@ fn inherited_marsh_bonus_waits_for_building_restoration() {
         w.set_feature(q, c6_rules::Feature::Marsh);
     }
     w.complete_wonder(kind("etemenanki"), city, wonder);
-    w.edit_city(city, |c| c.population = 1);
+    w.set_city_population(city, 1);
     crate::lifecycle::ownership::transfer(&mut w, city, ROME, 50);
     assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [hill]);
     economy::reassign_citizens(&mut w, city);

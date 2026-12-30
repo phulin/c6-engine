@@ -56,7 +56,7 @@ fn replay(steps: &[Frame]) {
     let mut w = s.world_mut(&mut context);
     let seed = &steps[0];
     assert_eq!(seed.action, Action::Seed);
-    w.edit_city(city, |c| c.population = seed.pop);
+    w.set_city_population(city, seed.pop);
     let mut paid = seed.production_progress * 100;
     for step in steps {
         let key = format!(

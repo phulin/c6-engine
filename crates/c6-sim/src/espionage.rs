@@ -387,16 +387,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                 .players()
                 .get(s.owner)
                 .is_some_and(|p| p.kind == PlayerKind::FreeCities);
-            world.edit_city(s.city, |c| {
-                c.change_loyalty_q8(briefing::loyalty_change(rank) * 256);
-                if free {
-                    crate::diplomacy::loyalty::accumulate(
-                        c,
-                        actor,
-                        i64::from(75 + 25 * level) * 256,
-                    );
-                }
-            });
+            {world.change_city_loyalty(s.city,briefing::loyalty_change(rank)*256);if free {world.accumulate_city_pressure(s.city,actor,i64::from(75+25*level)*256);}};
             crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }
         Mission::SiphonFunds => {
@@ -406,7 +397,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                         p.gold += i64::from(job.siphon) * 100;
                     });
                 }
-                world.edit_city(s.city, |city| city.siphoned_gold += job.siphon);
+                world.add_city_siphoned_gold(s.city, job.siphon);
             }
         }
         Mission::StealTechBoost => {
@@ -446,7 +437,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                 }
             }
             if let Some(id) = site.and_then(|plot| world.state().board().district(plot)) {
-                world.edit_district(id, |d| d.pillaged = true);
+                world.set_district_pillaged(id, true);
                 economy::queue::prioritize_repair(world, s.city, id);
             }
         }

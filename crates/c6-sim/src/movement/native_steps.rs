@@ -1203,7 +1203,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
     );
     let district = w.state().board().district(post).unwrap();
     for pillaged in [false, true] {
-        w.edit_district(district, |d| d.pillaged = pillaged);
+        w.set_district_pillaged(district, pillaged);
         let rt = SimRuntime::rebuild(w.state());
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         let path = q
@@ -1835,7 +1835,7 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
     spawn_unit(&mut w, enemy, UnitKind::Archer, archer, None);
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(55), None);
     for pillaged in [false, true] {
-        w.edit_district(district, |d| d.pillaged = pillaged);
+        w.set_district_pillaged(district, pillaged);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);

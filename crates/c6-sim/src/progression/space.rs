@@ -27,9 +27,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
         mission,
         SpaceProject::Expedition | SpaceProject::LagrangeLaser(_)
     ) {
-        world.edit_city(city, |c| {
-            c.orbital_speed = c.orbital_speed.saturating_add(1)
-        });
+        world.increase_orbital_speed(city);
     }
     match mission {
         SpaceProject::LagrangeLaser(_) => {
@@ -39,10 +37,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
             return;
         }
         SpaceProject::TerrestrialLaser => {
-            world.edit_city(city, |c| {
-                c.terrestrial_lasers = c.terrestrial_lasers.saturating_add(1);
-                c.refresh_power_demand(rules);
-            });
+            world.build_terrestrial_laser(city);
             return;
         }
         SpaceProject::EarthSatellite => visibility::survey_world(world, owner),

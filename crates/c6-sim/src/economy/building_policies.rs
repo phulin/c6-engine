@@ -91,11 +91,9 @@ pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
     }
     let faith = super::envoys::Schedule::new(r, s, c.owner).consulate_faith(r);
     if cards.count() != 0 || !percentages.is_empty() || faith != 0 {
-        w.edit_city(city, |c| {
-            c.erased_building_cards = cards;
-            c.erased_consulate_faith = faith;
-            c.erased_building_percent = percentages;
-        });
+        w.set_city_erased_building_cards(city, cards);
+        w.set_city_erased_consulate_faith(city, faith);
+        w.set_city_erased_building_percent(city, percentages);
     }
 }
 

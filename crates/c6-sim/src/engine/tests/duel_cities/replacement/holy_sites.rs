@@ -178,14 +178,12 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_city(home, |c| c.found_religion(qin));
+    w.found_city_religion(home, qin);
     assert_eq!(religion::city_pressure_q8(r, w.state(), home, city), None);
     let center = w.state().cities().get(city).unwrap().plot;
-    w.edit_city(city, |c| {
-        c.faiths.clear();
-        c.add_religion_pressure(roman, 100);
-        c.initiate_majority();
-    });
+    w.set_city_faiths(city, Vec::new());
+    w.add_city_religion_pressure(city, roman, 100);
+    w.set_city_initiated(city, roman);
     benefits::nearby_pressure(&mut w, center, Some(qin), Some((roman, CHINA)), 250);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.pressure_q8(roman), c.pressure_q8(qin)), (100 * 256, 0));
@@ -263,12 +261,10 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
         let mut s = sim.snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.edit_city(city, |c| {
-            c.remove_pressure_q8(qin, i32::MAX);
-            if invested {
-                c.queue[0].fraction = 25;
-            }
-        });
+        w.remove_city_religion_pressure(city, qin, i32::MAX);
+        if invested {
+            w.set_city_order_fraction(city, 0, 25);
+        };
         let mut sim = ready(s);
         let s = sim.state();
         let c = s.cities().get(city).unwrap();
@@ -421,7 +417,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     assert_eq!(c.inherited_religion, Default::default());
     assert!(c.majority_religion().is_none());
     let mut w = s.world_mut(&mut context);
-    w.edit_city(next, |c| c.found_religion(qin));
+    w.found_city_religion(next, qin);
     assert_eq!(
         religion::city_pressure_q8(r, w.state(), next, home),
         Some((qin, 4 * 256))
@@ -438,10 +434,8 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let beijing = capital(w.state(), CHINA);
-    w.edit_city(beijing, |c| {
-        c.found_religion(qin);
-        c.hp = 1;
-    });
+    w.found_city_religion(beijing, qin);
+    w.set_city_hp(beijing, 1);
     let plot = w.state().cities().get(beijing).unwrap().plot;
     let from = w
         .state()

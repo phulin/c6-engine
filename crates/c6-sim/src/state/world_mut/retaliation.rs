@@ -66,19 +66,7 @@ impl WorldMut<'_> {
             })
             .collect::<Vec<_>>();
         for home in homes {
-            self.edit_city(home, |c| {
-                let raid = c
-                    .identity
-                    .independent
-                    .as_mut()
-                    .unwrap()
-                    .retaliation
-                    .as_mut()
-                    .unwrap();
-                raid.cancelled = true;
-                raid.waiting = None;
-                raid.members = Some(Vec::new());
-            });
+            self.clear_city_independent_retaliation(home);
         }
     }
 
@@ -135,8 +123,9 @@ impl WorldMut<'_> {
         };
         self.state.placements.independent_sequence += 1;
         let sequence = self.state.placements.independent_sequence;
-        self.edit_city(home, |c| {
-            c.identity.independent.as_mut().unwrap().retaliation = Some(Retaliation {
+        self.set_city_independent_retaliation(
+            home,
+            Some(Retaliation {
                 sequence,
                 attacker,
                 city,
@@ -144,7 +133,7 @@ impl WorldMut<'_> {
                 cancelled: false,
                 waiting: None,
                 members: None,
-            });
-        });
+            }),
+        );
     }
 }

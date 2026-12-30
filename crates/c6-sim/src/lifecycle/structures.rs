@@ -39,12 +39,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
             // Only its defense damage is copied, unlike the other sites.
             w.forget_district_grants(id);
             crate::economy::routes::automatic(w, owner, d.plot);
-            w.edit_district(id, |d| {
-                d.pillaged = false;
-                d.construction_cost = 0;
-                d.suspended_progress = 0;
-                d.suspended_fraction = 0;
-            });
+            w.reset_unfinished_district(id);
             continue;
         }
         let replacement = w
@@ -70,30 +65,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
             if !d.pillaged && w.state().fallout(d.plot) > 0 {
                 w.set_fallout(d.plot, 0);
             }
-            w.edit_district(id, |d| {
-                // Manager::Transfer creates the recipient's district before
-                // SetDamage clamps the old damage to its new capacity. An
-                // Industrial Zone can gain or lose its entire garrison here.
-                let damage = d.max_hp - d.hp;
-                d.kind = kind;
-                d.max_hp = crate::economy::defenses::district_garrison(rules.district(kind));
-                d.hp = (d.max_hp - damage).clamp(0, d.max_hp);
-                if d.max_hp == 0 {
-                    d.outer_hp = 0;
-                    d.outer_max_hp = 0;
-                }
-                // Transfer copies cost, damage and pillage state. Tesla
-                // and Paxton adjusted the original district instance.
-                // Each surviving building attaches once to the new district,
-                // even when the transfer immediately replays its pillage.
-                d.repair_air_slots = 0;
-                d.extra_regional_range = 0;
-                d.extra_regional_production = 0;
-                d.extra_regional_entertainment = 0;
-                d.suspended_progress = 0;
-                d.suspended_fraction = 0;
-                d.strikes_remaining = 0;
-            });
+            w.transfer_district_defenses(id, kind);
         } else {
             discarded.push(id);
         }
@@ -228,10 +200,7 @@ pub(crate) fn move_capital(w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
     crate::diplomacy::agendas::structure(w, from);
     w.remove_city_building(from, palace);
     w.add_city_building(to, palace);
-    w.edit_city(to, |c| {
-        c.building_plots.push((palace, c.plot));
-        c.venues.push(crate::state::works::Venue::Building(palace));
-    });
+    w.place_palace(to, palace);
     relocate(w, from, palace, &[to]);
 
     // The native governor lookup uses the former capital, not the destination.
@@ -356,7 +325,7 @@ pub(super) fn transfer(w: &mut WorldMut<'_>, city: CityId, old: PlayerId, lost_c
                     };
                     let credit = cost(crate::state::ProductionItem::Building(kind))
                         - cost(crate::state::ProductionItem::RepairBuilding(kind));
-                    w.edit_city(city, |c| c.barrier_repair_credit = Some((kind, credit)));
+                    w.set_city_barrier_repair_credit(city, Some((kind, credit)));
                 }
             }
             continue;
@@ -370,21 +339,7 @@ pub(super) fn transfer(w: &mut WorldMut<'_>, city: CityId, old: PlayerId, lost_c
         w.clear_building_location(city, kind);
         if let Some(replacement) = replacement {
             w.add_city_building(city, replacement);
-            w.edit_city(city, |c| {
-                if let Some(plot) = plot {
-                    c.building_plots.push((replacement, plot));
-                }
-                // SetEraCreated uses the old building's era, even when
-                // the replacement is newer. Ancient is stored implicitly.
-                c.building_eras.retain(|&(k, _)| k != replacement);
-                if let Some(era) = era {
-                    c.building_eras.push((replacement, era));
-                }
-                if rules.building(replacement).work_slots > 0 {
-                    c.venues
-                        .push(crate::state::works::Venue::Building(replacement));
-                }
-            });
+            w.restore_building_site(city, replacement, plot, era);
         }
         if w.state()
             .cities()

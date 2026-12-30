@@ -46,7 +46,7 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
         assert_eq!(w.state().board().owner(plot), Some(QIN));
         w.set_improvement(plot, wall);
     }
-    w.edit_city(city, |c| c.worked_plots = vec![ring[0]]);
+    w.set_city_worked_plots(city, vec![ring[0]]);
     w.edit_player(QIN, |p| {
         p.setup_facts().techs.insert(TechKind::Masonry.index());
         p.setup_facts().techs.insert(TechKind::Construction.index());
@@ -373,14 +373,12 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         plot,
         connections: [None; 2],
     });
-    w.edit_city(city, |c| {
-        c.queue = vec![ProductionOrder {
+    w.set_city_queue(city, vec![ProductionOrder {
             item,
             cost,
             progress: cost - 3300,
             fraction: 0,
-        }]
-    });
+        }]);
     let unit = crate::world::spawn_unit(&mut w, QIN, UnitKind::Builder, plot, None);
     w.set_unit_charges(unit, 1);
     w.set_active_player(QIN);

@@ -37,7 +37,7 @@ pub(crate) fn pillage_district(world: &mut WorldMut<'_>, id: DistrictId) {
         }
     }
     if !pillaged {
-        world.edit_district(id, |d| d.pillaged = true);
+        world.set_district_pillaged(id, true);
         crate::economy::site_supply_changed(world, plot);
         prioritize_repair(world, city, id);
     }
@@ -74,7 +74,7 @@ pub(crate) fn breach_dam(world: &mut WorldMut<'_>, id: DistrictId) {
     };
     let (plot, city) = (d.plot, d.city);
     // The spy directly breaches the Dam even if its city is protected from flooding.
-    world.edit_district(id, |d| d.pillaged = true);
+    world.set_district_pillaged(id, true);
     crate::economy::site_supply_changed(world, plot);
     prioritize_repair(world, city, id);
     // SpyBreachDam follows every river edge at the Dam, even a tributary

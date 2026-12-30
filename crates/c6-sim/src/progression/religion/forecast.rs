@@ -16,7 +16,7 @@ pub(crate) fn invalidate_nearby(w: &mut WorldMut<'_>, plot: c6_core::PlotId) {
         })
         .collect();
     for id in pending {
-        w.edit_city(id, |c| c.next_religion = NextReligion::Pending);
+        w.set_city_next_religion(id, NextReligion::Pending);
     }
 }
 
@@ -98,6 +98,6 @@ pub(crate) fn update_forecasts(w: &mut WorldMut<'_>) {
         .map(|(i, c)| (c.id, estimate(c, &totals[i * count..(i + 1) * count])))
         .collect();
     for (id, next) in updates {
-        w.edit_city(id, |c| c.next_religion = next);
+        w.set_city_next_religion(id, next);
     }
 }

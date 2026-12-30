@@ -29,20 +29,14 @@ fn count(s: &GameState, owner: PlayerId, category: Category) -> usize {
 }
 
 fn retract(w: &mut WorldMut<'_>, owner: PlayerId, host: CityId, category: Category, empire: bool) {
-    let remove = |c: &mut City| {
-        if category == Industrial {
-            c.construction_rounding.kilwa_infrastructure -= 1;
-        } else {
-            c.construction_rounding.kilwa_units -= 1;
-        }
-    };
+    let infrastructure = category == Industrial;
     if empire {
         let cities = w.state().players().get(owner).unwrap().cities.clone();
         for id in cities {
-            w.edit_city(id, remove);
+            w.adjust_city_kilwa_rounding(id, infrastructure, -1);
         }
     } else {
-        w.edit_city(host, remove);
+        w.adjust_city_kilwa_rounding(host, infrastructure, -1);
     }
 }
 

@@ -73,10 +73,10 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
                 previous_owner,
             }));
         }
-        w.edit_city(city, |c| {
-            c.owner_before_occupation = Some(predecessor);
-            c.hp = c.max_hp - c.max_hp / 2;
-        });
+        let city_state = w.state().cities().get(city).unwrap();
+        let hp = city_state.max_hp;
+        let occupied = city_state.occupied;
+        w.set_city_combat_and_occupation(city, hp - hp / 2, Some(predecessor), occupied);
         if w.state()
             .players()
             .get(previous_owner)
@@ -186,7 +186,7 @@ pub(super) fn take_district(w: &mut WorldMut<'_>, attacker: UnitId, id: c6_core:
     let owner = w.state().cities().get(d.city).unwrap().owner;
     clear_garrison(w, attacker, d.plot, owner, None);
     destroy_buildings(w, d.city, d.plot);
-    w.edit_district(id, |d| d.pillaged = true);
+    w.set_district_pillaged(id, true);
 }
 
 #[test]

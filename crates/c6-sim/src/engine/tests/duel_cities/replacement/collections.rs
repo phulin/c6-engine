@@ -56,7 +56,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
         })
         .unwrap();
     let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
-    w.edit_city(holy, |c| c.hp = 1);
+    w.set_city_hp(holy, 1);
     let mut sim = ready(s);
     replay(&mut sim, attack(unit, plot));
     if sim.state().pending_capture().is_some() {
@@ -304,7 +304,7 @@ fn copied_museum_rows_share_one_theme_and_only_the_first_row_is_addressable() {
     assert_eq!(output(w.state()), (1800, 18));
     // Synthetic copy of a collection row, as on a Palace rebuild.
     // Even one open slot prevents the normal manual museum theme.
-    w.edit_city(city, |c| c.venues.push(venue));
+    w.add_city_venue(city, venue);
     assert_eq!(output(w.state()), (1800, 18));
     assert!(!works::themed(
         r,

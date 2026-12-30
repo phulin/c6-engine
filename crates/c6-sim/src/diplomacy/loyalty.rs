@@ -514,7 +514,7 @@ pub(crate) fn refresh_trend(w: &mut WorldMut<'_>, id: CityId) {
         )
     };
     if c.identity.trend != trend {
-        w.edit_city(id, |c| c.identity.trend = trend);
+        w.set_city_identity_trend(id, trend);
     }
 }
 
@@ -566,21 +566,15 @@ pub(crate) fn settle(
         || free
         || (delta != 0 && delta != city.identity.last_change_q8)
     {
-        world.edit_city(id, |c| {
-            c.identity.trend = trend;
-            c.change_loyalty_q8(delta);
-            if c.loyalty_q8() < floor * ONE {
-                c.set_loyalty_q8(floor * ONE);
-            }
-            if free {
-                for (player, value) in &mut c.identity.accumulated {
-                    *value = (*value + totals[player.index()]).max(0);
-                }
-                for (_, player) in newcomers {
-                    accumulate(c, player, std::mem::take(&mut totals[player.index()]));
-                }
-            }
-        });
+        world.apply_city_loyalty_tick(
+            id,
+            trend,
+            delta,
+            floor,
+            free,
+            totals,
+            newcomers.into_iter().map(|(_, player)| player).collect(),
+        );
     }
     // ChangeLoyalty(0) leaves an existing transfer intact. A major city
     // reduced to zero by Foment Unrest still revolts on a flat turn. Free

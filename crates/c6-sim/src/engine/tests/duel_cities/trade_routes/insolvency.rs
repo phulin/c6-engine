@@ -260,7 +260,7 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
     w.claim_plot_for_city(city, plot);
     let campus = w.insert_district(district);
     assert_eq!(bill(w.state()), 0);
-    w.edit_district(campus, |d| d.completed = true);
+    w.set_district_completed(campus, true);
     let item = ProductionItem::Building(BuildingKind::Library);
     let cost = r.building(BuildingKind::Library).cost * 100;
     economy::queue::place_request(
@@ -276,11 +276,11 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
         None,
     );
     assert_eq!(bill(w.state()), 100);
-    w.edit_city(city, |c| c.queue.clear());
+    w.clear_city_queue(city);
     w.add_city_building(city, BuildingKind::Library);
     assert_eq!(bill(w.state()), 200);
     w.pillage_building(city, BuildingKind::Library);
     assert_eq!(bill(w.state()), 100);
-    w.edit_district(campus, |d| d.pillaged = true);
+    w.set_district_pillaged(campus, true);
     assert_eq!(bill(w.state()), 0);
 }

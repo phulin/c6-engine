@@ -58,12 +58,10 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         ownership::transfer(&mut w, extra, ROME, 100);
         let city = if take_capital { beijing } else { second };
         let religion = faith(&mut w, CHINA);
-        w.edit_city(rome, |c| c.found_religion(religion));
-        w.edit_city(city, |c| {
-            c.hp = 1;
-            c.population = population;
-            c.found_religion(religion);
-        });
+        w.found_city_religion(rome, religion);
+        w.set_city_hp(city, 1);
+        w.set_city_population(city, population);
+        w.found_city_religion(city, religion);
         visitors(&mut w, ROME, CHINA);
         w.set_war(ROME, CHINA, true);
         assert!(religion::evaluate_religious_victory(w.state()).is_none());
@@ -163,8 +161,8 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
     let b = faith(&mut w, CHINA);
     let rome = capital(w.state(), ROME);
     let beijing = capital(w.state(), CHINA);
-    w.edit_city(rome, |c| c.found_religion(b));
-    w.edit_city(beijing, |c| c.found_religion(a));
+    w.found_city_religion(rome, b);
+    w.found_city_religion(beijing, a);
     visitors(&mut w, ROME, CHINA);
     visitors(&mut w, CHINA, ROME);
     for (city, lost, survivor) in [
@@ -265,11 +263,17 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
     let mut w = s.world_mut(&mut context);
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
-    w.edit_city(city, |c| {
-        let f = c.identity.independent.as_mut().unwrap();
-        // Exercise the same arrival regardless of which military slot wins.
-        f.recruits[..3].fill(Some(UnitKind::Horseman));
-    });
+    let mut f = w
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .identity
+        .independent
+        .clone()
+        .unwrap();
+    f.recruits[..3].fill(Some(UnitKind::Horseman));
+    w.set_city_independent(city, Some(f));
     for _ in 0..5 {
         lifecycle::free_cities::activate(&mut w, free);
     }

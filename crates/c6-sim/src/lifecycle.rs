@@ -190,7 +190,7 @@ pub(crate) fn create_city(
     // this city for luxury allocation while demand is still zero.
     economy::site_supply_changed(world, plot);
     crate::diplomacy::agendas::structure(world, city_id);
-    world.edit_city(city_id, |c| c.population = population);
+    world.set_city_population(city_id, population);
     // Initial population changes the secular follower count from zero.
     crate::progression::religion::benefits::report_followers(world, city_id, None);
     crate::progression::archaeology::district_completed(world, actor, plot);

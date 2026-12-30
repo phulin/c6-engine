@@ -15,23 +15,26 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, site, None);
     let city = lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
     let home = capital(w.state(), ROME);
-    w.edit_city(home, |c| {
-        c.population = 7;
-        c.food_stored = 4000;
-    });
+    w.set_city_population_and_food(home, 7, 4000);
     economy::reassign_citizens(&mut w, home);
     w.set_met(CHINA, ROME);
     w.set_war(CHINA, ROME, true);
     lifecycle::ownership::transfer(&mut w, city, CHINA, 50);
     w.set_occupation_claim(CHINA, ROME, true);
-    w.edit_city(city, |c| {
-        c.occupied = true;
-        c.owner_before_occupation = Some(ROME);
-        c.population = 2;
-        c.food_stored = 500;
-        c.military_loyalty = 2;
-        c.loyalty = 1;
-    });
+    w.set_city_occupation(
+        city,
+        Some(ROME),
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .occupation_grievances
+            .clone(),
+        true,
+    );
+    w.set_city_population_and_food(city, 2, 500);
+    w.set_city_military_loyalty(city, 2);
+    w.set_city_loyalty(city, 1);
     // Find another Chinese city site five tiles from the occupation.
     let b = w.state().board();
     let g = b.geometry();
@@ -99,7 +102,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let baseline = rate(w.state());
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, fort, None);
     assert_eq!(rate(w.state()), baseline + 10 * 256);
-    w.edit_district(district, |d| d.pillaged = true);
+    w.set_district_pillaged(district, true);
     assert_eq!(rate(w.state()), baseline);
     let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, site, None);
     w.edit_player(CHINA, |player| player.trade_capacity = 1);
@@ -152,10 +155,20 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
     let mut context = crate::SimRuntime::setup();
     // Resume just before the next two activations. Earlier Chinese
     // pressure offsets two turns of Rome's current advantage.
-    s.world_mut(&mut context).edit_city(city, |c| {
-        c.loyalty = 1;
-        c.identity.accumulated[0].1 += 2 * (1792 - 128);
-    });
+    {
+        let mut w = s.world_mut(&mut context);
+        w.set_city_loyalty(city, 1);
+        let mut accumulated = w
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .identity
+            .accumulated
+            .clone();
+        accumulated[0].1 += 2 * (1792 - 128);
+        w.set_city_identity_accumulated(city, accumulated);
+    }
     let mut sim = ready(s);
     end(&mut sim);
     while sim.state().active_player() != free {
@@ -213,7 +226,7 @@ fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId
         .skip(1)
         .find(|&p| b.is_passable_land(p) && !w.state().units().iter().any(|(_, u)| u.plot == p))
         .unwrap();
-    w.edit_city(city, |c| c.hp = 1);
+    w.set_city_hp(city, 1);
     let warrior = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
     let mut sim = ready(s);
     replay(&mut sim, attack(warrior, plot));
@@ -242,7 +255,7 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_city(city, |c| c.occupation_grievances = vec![(ROME, 75)]);
+    w.set_city_occupation_grievances(city, vec![(ROME, 75)]);
     let mut sim = ready(s);
     end(&mut sim);
     while sim.state().active_player() != ROME {
@@ -295,11 +308,13 @@ fn rebellion_copies_walls_after_rebuilding_the_pillaged_encampment() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     economy::create_building(&mut w, city, BuildingKind::AncientWalls);
-    w.edit_city(city, |c| c.outer_hp = 0);
-    w.edit_district(fort, |d| {
-        d.hp = 0;
-        d.outer_hp = 35;
-    });
+    w.set_city_outer_hp(city, 0);
+    w.set_district_hp(fort, 0);
+    w.set_district_outer_walls(
+        fort,
+        35,
+        w.state().districts().get(fort).unwrap().outer_max_hp,
+    );
     let mut sim = ready(s);
     end(&mut sim);
     while sim.state().active_player() != ROME {

@@ -127,7 +127,7 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                     .chain([plot])
                     .filter(|&p| b.feature(p) == c6_rules::Feature::Lake)
                     .count() as u8;
-                world.edit_city(city, |c| c.wonder_amenities += count);
+                world.add_city_wonder_amenities(city, count);
             }
             PromoteArmy => {
                 let units = world.state().players().get(owner).unwrap().units.clone();

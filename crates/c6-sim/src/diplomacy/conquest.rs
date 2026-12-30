@@ -188,7 +188,7 @@ pub(crate) fn capture(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId, raze
         w.record_grievances(actor, observer, amount, reason);
     }
     if !ledger.is_empty() {
-        w.edit_city(id, |c| c.occupation_grievances = ledger);
+        w.set_city_occupation_grievances(id, ledger);
     }
 }
 
@@ -339,11 +339,9 @@ pub(super) fn exchange(w: &mut WorldMut<'_>, id: c6_core::CityId, from: PlayerId
     let ledger = city.occupation_grievances.clone();
     let loyalty = city.loyalty_q8();
     ownership::transfer(w, id, to, 100);
-    w.edit_city(id, |c| {
-        c.set_loyalty_q8(loyalty);
-        c.owner_before_occupation = Some(to);
-        c.identity.gifted_from = decision.then_some(from);
-    });
+    w.set_city_loyalty_q8(id, loyalty);
+    w.set_city_owner_before_occupation(id, Some(to));
+    w.set_city_gifted_from(id, decision.then_some(from));
     super::loyalty::refresh_trend(w, id);
     crate::movement::borders::transferred(w, id, false);
     for (observer, amount) in ledger {

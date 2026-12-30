@@ -92,14 +92,14 @@ fn melee_hit_and_lethal_bombard_use_observed_yields_but_transfer_removes_the_old
             UnitKind::Archer
         };
         let attacker = spawn_unit(&mut w, CHINA, kind, from, None);
-        w.edit_city(city, |c| c.hp = hp);
+        w.set_city_hp(city, hp);
         visibility::refresh_all(&mut w);
         for actor in [ROME, CHINA] {
             history::survey(&mut w, actor);
         }
         let y = economy::city_yields(r, w.state(), city);
         let value = 450 + 50 + 7 * (y.production / 100 + y.science / 100 + y.culture / 100);
-        w.edit_city(city, |c| c.population = 11);
+        w.set_city_population(city, 11);
         let mut sim = resume(&s, CHINA, 1);
         replay(
             &mut sim,
@@ -277,7 +277,7 @@ fn dead_attacker_takes_precedence_over_city_damage_and_battery_credits_its_owner
         city,
         ProductionItem::Building(c6_core::BuildingKind::AncientWalls),
     );
-    w.edit_city(city, |c| c.strikes_remaining = 1);
+    w.set_city_strikes_remaining(city, 1);
     let mut sim = resume(&s, CHINA, 1);
     replay(
         &mut sim,

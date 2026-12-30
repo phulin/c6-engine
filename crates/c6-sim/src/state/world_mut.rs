@@ -1,9 +1,13 @@
+use c6_core::DistrictId;
 use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod city_ops;
+mod city_combat;
+mod city_effects;
 mod cityfixtures_ops;
 mod tribe_ops;
 mod espionage_ops;
@@ -385,82 +389,6 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
-        // Balance, queue and health edits don't change the city's effect
-        // sources or construction sites. Compare the inputs to those stores.
-        let sources = |c: &City| {
-            (
-                (
-                    c.population,
-                    c.majority_religion(),
-                    c.buildings,
-                    c.pillaged_buildings,
-                    c.building_legacies,
-                    c.engineers,
-                    c.medici_bank,
-                    c.occupied,
-                ),
-                (
-                    c.territory.clone(),
-                    c.districts.clone(),
-                    c.wonder_districts.clone(),
-                    c.works.clone(),
-                    c.zoning.clone(),
-                    c.building_plots.clone(),
-                    c.pending_renewables.clone(),
-                    c.building_eras.clone(),
-                ),
-                (
-                    c.erased_building_cards,
-                    c.erased_building_percent.clone(),
-                    c.erased_consulate_faith,
-                    c.power_demand,
-                    c.power_supplied,
-                    c.incoming_trade_bonuses,
-                    c.loyalty,
-                ),
-            )
-        };
-        if let Some(c) = self.state.cities.get_mut(id) {
-            let before = sources(c);
-            let workers = c.worked_plots.clone();
-            let owner = c.owner;
-            let plot = c.plot;
-            let previous = c.population;
-            let buildings = (c.buildings, c.pillaged_buildings);
-            let posts = c.trading_posts;
-            f(c);
-            if !c.construction_requests.is_empty() {
-                c.construction_requests
-                    .retain(|req| c.queue.iter().any(|o| req.matches(o.item)));
-            }
-            if c.population != previous {
-                c.population_pressure(previous);
-            }
-            debug_assert_eq!(
-                owner, c.owner,
-                "use WorldMut::transfer_city to change owner"
-            );
-            debug_assert_eq!(plot, c.plot, "a city cannot move");
-            let changed = buildings != (c.buildings, c.pillaged_buildings);
-            let trade = posts != c.trading_posts;
-            if before != sources(c) {
-                self.state.refresh_city(id);
-            } else if workers != c.worked_plots {
-                self.state.refresh_workers(id);
-            } else {
-                self.state.touch_city(id);
-            }
-            if changed {
-                self.refresh_player_effects(owner);
-            }
-            if trade {
-                self.state.refresh_posts();
-                self.state.refresh_trade(owner);
-            }
-        }
-    }
-
     pub fn claim_plot_for_city(&mut self, city_id: CityId, plot: PlotId) {
         let Some(city) = self.state.cities.get_mut(city_id) else {
             return;
@@ -806,7 +734,7 @@ impl<'a> WorldMut<'a> {
     pub fn insert_religion(&mut self, religion: Religion) -> ReligionId {
         let holy = religion.holy_city;
         let id = self.register_religion(religion);
-        self.edit_city(holy, |c| c.found_religion(id));
+        self.found_city_religion(holy, id);
         id
     }
 

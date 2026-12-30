@@ -450,7 +450,7 @@ pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: Pil
         PillageTarget::Building(city, kind) => {
             crate::progression::government::pillage_building(world, city, kind)
         }
-        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
+        PillageTarget::District(id) => world.set_district_pillaged(id, true),
     }
 }
 

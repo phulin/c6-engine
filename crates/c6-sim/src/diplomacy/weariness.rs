@@ -235,7 +235,7 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
     for (city, _, _, previous, loss) in cities {
         if previous != loss {
-            w.edit_city(city, |c| c.weariness_amenities = loss);
+            w.set_city_weariness_amenities(city, loss);
         }
     }
 }

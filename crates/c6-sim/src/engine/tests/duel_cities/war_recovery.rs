@@ -55,7 +55,7 @@ fn declare() -> (Simulator, CityId) {
         w.grant_civic(ROME, CivicKind::DefensiveTactics)
     };
     let city = outpost(&mut w);
-    w.edit_city(city, |c| c.population = 6);
+    w.set_city_population(city, 6);
     let mut sim = resume(&state, CHINA, 1);
     sim.execute(
         CHINA,
@@ -81,7 +81,7 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
         })
         .unwrap();
     let attacker = spawn_unit(&mut w, actor, UnitKind::Warrior, from, None);
-    w.edit_city(city, |c| c.hp = hp);
+    w.set_city_hp(city, hp);
     *sim = resume(&s, actor, s.turn());
     let mode = AttackMode::Melee;
     let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot).unwrap();
@@ -166,7 +166,7 @@ fn occupied() -> (Simulator, CityId) {
             .weariness_amenities,
         1
     );
-    w.edit_city(city, |c| c.set_loyalty_q8(50 * 256 + 100));
+    w.set_city_loyalty_q8(city, 50 * 256 + 100);
     (resume(&s, CHINA, 11), city)
 }
 
@@ -283,7 +283,7 @@ fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let second = outpost(&mut w);
-    w.edit_city(second, |c| c.population = 6);
+    w.set_city_population(second, 6);
     sim = resume(w.state(), CHINA, 1);
     for id in [second, first] {
         assault(&mut sim, CHINA, id, 1);
@@ -299,7 +299,7 @@ fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at
     diplomacy::weariness::settle(&mut w, CHINA);
     assert_eq!(penalties(w.state()), [5, 1, 0]);
     // One city has lost two citizens since the previous allocation.
-    w.edit_city(second, |c| c.population = 2);
+    w.set_city_population(second, 2);
     w.change_weariness(CHINA, ROME, 50);
     diplomacy::weariness::settle(&mut w, CHINA);
     assert_eq!(penalties(w.state()), [1, 5, 0]);
@@ -333,7 +333,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     w.change_weariness(CHINA, ROME, 450);
     // The previous two luxuries lift the capital into the happy band.
     // With both gone, one loss leaves it content.
-    w.edit_city(id, |c| c.luxury_amenities = 2);
+    w.set_city_luxury_amenities(id, 2);
     let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);

@@ -39,7 +39,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
         economy::complete_item(&mut w, city, RepairBuilding(k));
         assert_eq!(income(w.state()), after);
     }
-    w.edit_district(site, |d| d.pillaged = true);
+    w.set_district_pillaged(site, true);
     let end = income(w.state());
     w.set_leader(CHINA, None);
     assert_eq!(income(w.state()), base);

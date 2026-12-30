@@ -258,23 +258,20 @@ pub(super) fn apply(
                 let loss = base + w.draw_gameplay(record.source.damage_span()) as i16;
                 if loss > 0 {
                     let turn = w.state().turn();
-                    w.edit_district(district, |d| d.last_damage_turn = Some(turn));
+                    w.set_district_last_damage_turn(district, Some(turn));
                 }
-                let reduce = |hp: &mut i16| *hp = (*hp - loss).max(0);
                 if center {
-                    w.edit_city(id, |c| {
-                        reduce(if wall { &mut c.outer_hp } else { &mut c.hp })
-                    });
+                    let city = w.state().cities().get(id).unwrap();
+                    if wall {
+                        w.set_city_outer_hp(id, (city.outer_hp - loss).max(0));
+                    } else {
+                        w.set_city_hp(id, (city.hp - loss).max(0));
+                    }
+                } else if wall {
+                    w.set_district_outer_walls(district, (outer - loss).max(0), capacity);
                 } else {
-                    w.edit_district(district, |d| {
-                        if wall {
-                            d.outer_max_hp = capacity;
-                            d.outer_hp = outer;
-                            reduce(&mut d.outer_hp);
-                        } else {
-                            reduce(&mut d.hp)
-                        }
-                    });
+                    let hp = w.state().districts().get(district).unwrap().hp;
+                    w.set_district_hp(district, (hp - loss).max(0));
                 }
             }
         }

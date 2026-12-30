@@ -153,7 +153,7 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
     let city = capital(&state, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(city, |c| c.occupied = true);
+    w.set_city_occupied(city, true);
     let plot = w.state().cities().get(city).unwrap().plot;
     let before = rate(w.state(), city);
     let fighter = spawn_unit(&mut w, CHINA, UnitKind::Fighter, plot, None);
@@ -233,11 +233,9 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     assert!(p.has_governor(Victor) && p.governors.sites.is_empty());
     assert_eq!(p.governor_at(city), None);
     assert_eq!(p.governor_titles, 0);
-    w.edit_city(home, |c| c.population = 25);
-    w.edit_city(city, |c| {
-        c.identity.rejected.insert(ROME.index());
-        c.loyalty = 1;
-    });
+    w.set_city_population(home, 25);
+    w.set_city_rejected_independence(city, ROME, true);
+    w.set_city_loyalty(city, 1);
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
     let opening = economy::opening_yields(r, w.state(), city);
@@ -302,11 +300,18 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         let second = capital(w.state(), BOLOGNA);
         w.transfer_city(second, ROME);
         for id in [first, second] {
-            w.edit_city(id, |c| {
-                c.identity.rebelled_from = Some(CHINA);
-                c.identity.accumulated.push((ROME, 123));
-                c.identity.rejected.insert(CHINA.index());
-            });
+            w.set_city_rebelled_from(id, Some(CHINA));
+            let mut accumulated = w
+                .state()
+                .cities()
+                .get(id)
+                .unwrap()
+                .identity
+                .accumulated
+                .clone();
+            accumulated.push((ROME, 123));
+            w.set_city_identity_accumulated(id, accumulated);
+            w.set_city_rejected_independence(id, CHINA, true);
         }
         ownership::queue_accession(&mut w, ROME);
         let mut sim = checkpoint(w.state());
@@ -321,14 +326,14 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         }
         // A combat decision still blocks the forced request.
         let mut w = state.world_mut(&mut context);
-        w.edit_city(first, |c| c.identity.rebelled_from = None);
+        w.set_city_identity_rebelled_from(first, None);
         w.set_pending_capture(Some(crate::state::PendingCapture {
             city: first,
             previous_owner: CHINA,
         }));
         let mut sim = checkpoint(w.state());
         assert!(sim.execute(ROME, Command::ForceEndTurn).is_err());
-        w.edit_city(first, |c| c.identity.gifted_from = Some(CHINA));
+        w.set_city_identity_gifted_from(first, Some(CHINA));
         let mut sim = checkpoint(w.state());
         sim.execute(ROME, Command::ForceEndTurn).unwrap();
         assert!(

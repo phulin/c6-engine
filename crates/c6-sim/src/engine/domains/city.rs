@@ -96,7 +96,7 @@ impl Dispatch<'_> {
                     suffix += 1;
                     candidate = format!("{name} {suffix}");
                 }
-                return self.edit(|w| w.edit_city(city, |c| c.name = candidate));
+                return self.edit(|w| w.set_city_name(city, candidate));
             }
             CityOrder::ResolveCapture { city, disposition } => {
                 lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
@@ -153,12 +153,7 @@ impl Dispatch<'_> {
                         let order = w.state().cities().get(city).unwrap().queue[from];
                         economy::queue::suspend(w, city, order);
                     }
-                    w.edit_city(city, |c| {
-                        let order = c.queue.remove(from);
-                        if let Some(index) = to {
-                            c.queue.insert(index, order);
-                        }
-                    });
+                    w.move_or_remove_city_order(city, from, to);
                     if changes_front {
                         economy::queue::activate_front(w, city);
                     }
@@ -210,7 +205,7 @@ impl Dispatch<'_> {
             CityOrder::SetCitizenFocus { city, focus } => {
                 owned(city)?;
                 return self.edit(|w| {
-                    w.edit_city(city, |c| c.citizen_focus = focus);
+                    w.set_city_citizen_focus(city, focus);
                     economy::reassign_citizens(w, city);
                 });
             }

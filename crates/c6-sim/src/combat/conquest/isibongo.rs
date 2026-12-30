@@ -50,7 +50,7 @@ impl Site {
         let settler = world::spawn_unit(&mut w, defender, UnitKind::Settler, self.plot, None);
         let city = lifecycle::apply_found_city(&mut w, defender, settler, self.plot, String::new());
         w.set_turn(self.turn);
-        w.edit_city(city, |c| c.population = 7);
+        w.set_city_population(city, 7);
         w.set_war(owner, defender, true);
         for key in ["mercenaries", "nationalism"].into_iter().take(unlocks) {
             let k = r.civics.iter().find(|d| d.key == key).unwrap().kind;
@@ -136,7 +136,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         let settler = world::spawn_unit(&mut w, defender, UnitKind::Settler, center, None);
         let city = lifecycle::apply_found_city(&mut w, defender, settler, center, String::new());
         w.set_turn(175);
-        w.edit_city(city, |c| c.population = 13);
+        w.set_city_population(city, 13);
         w.claim_plot_for_city(city, camp);
         economy::complete_item(
             &mut w,
@@ -186,7 +186,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         economy::wonders::set_damage(&mut w, oracle, true);
         assert_eq!(points(&mut w), (3 + base) * 100);
         economy::wonders::set_damage(&mut w, oracle, false);
-        w.edit_district(district, |d| d.pillaged = true);
+        w.set_district_pillaged(district, true);
         assert_eq!(points(&mut w), 300);
     }
 }
@@ -227,7 +227,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         let plot = PlotId::new(index);
         let settler = world::spawn_unit(&mut w, player, UnitKind::Settler, plot, None);
         let id = lifecycle::apply_found_city(&mut w, player, settler, plot, String::new());
-        w.edit_city(id, |c| c.population = pop);
+        w.set_city_population(id, pop);
         id
     };
     found(owner, 1578, 14);

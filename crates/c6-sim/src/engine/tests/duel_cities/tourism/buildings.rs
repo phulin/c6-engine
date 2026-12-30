@@ -145,7 +145,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     };
     district(&mut w, c6_core::DistrictKind::Campus, campus);
     let d = w.state().board().district(campus).unwrap();
-    w.edit_district(d, |d| d.pillaged = true);
+    w.set_district_pillaged(d, true);
     start(&mut w, WonderKind::Pyramids, first);
     district(&mut w, pool.district, port);
     economy::create_building(&mut w, city, wheel.kind);

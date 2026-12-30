@@ -16,41 +16,12 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
 
-    pub fn set_city_building_locations(
-        &mut self,
-        id: CityId,
-        locations: Vec<(c6_core::BuildingKind, PlotId)>,
-    ) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.building_plots = locations;
-        }
-        self.state.refresh_city(id);
-    }
-
-    pub fn set_city_works(&mut self, id: CityId, works: Vec<crate::state::works::Work>) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.works = works;
-        }
-        self.state.refresh_city(id);
-    }
-
-    pub fn set_city_worker_plots(&mut self, id: CityId, plots: Vec<PlotId>) {
-        self.set_city_worked_plots(id, plots);
-    }
-
     pub fn clear_city_faiths(&mut self, id: CityId) {
         self.set_city_faiths(id, Vec::new());
     }
 }
 
 impl WorldMut<'_> {
-    pub fn damage_city_hp(&mut self, id: CityId, amount: i16) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.hp = city.hp.saturating_sub(amount);
-        }
-        self.state.touch_city(id);
-    }
-
     pub fn add_city_building_locations(
         &mut self,
         id: CityId,

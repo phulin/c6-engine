@@ -16,10 +16,7 @@ pub(super) fn clear_unassigned_overflow(world: &mut crate::WorldMut<'_>, actor: 
         if world.state().cities().get(id).is_some_and(|city| {
             city.queue.is_empty() && (city.production_overflow != 0 || city.overflow_fraction != 0)
         }) {
-            world.edit_city(id, |city| {
-                city.production_overflow = 0;
-                city.overflow_fraction = 0;
-            });
+            world.set_city_production_overflow(id, 0, 0);
         }
     }
 }

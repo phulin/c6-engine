@@ -80,14 +80,11 @@ mod tests {
             w.set_terrain(plot, Terrain::Tundra, false);
         }
         w.add_city_building(city, c6_core::BuildingKind::WaterMill);
-        w.edit_city(city, |c| c.worked_plots = vec![grain]);
+        w.set_city_worked_plots(city, vec![grain]);
         let before = city_yields(rules, w.state(), city);
         for pillaged in [false, true] {
             if pillaged {
-                w.edit_city(city, |c| {
-                    c.pillaged_buildings
-                        .insert(c6_core::BuildingKind::WaterMill.index());
-                });
+                w.set_city_building_pillaged(city,c6_core::BuildingKind::WaterMill,true);
             }
             let state = w.state();
             for i in 0..144 {

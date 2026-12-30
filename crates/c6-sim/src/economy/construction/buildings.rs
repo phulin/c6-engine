@@ -307,16 +307,7 @@ pub(in crate::economy) fn place_at(
                 || (def.worship && b.worship)))
             .then_some(other)
     });
-    w.edit_city(id, |c| {
-        if let Some(other) = old {
-            c.building_plots.retain(|&(k, _)| k != other);
-        }
-        if c.has_building(kind) {
-            c.repair_plots.push((kind, plot));
-        } else {
-            c.building_plots.push((kind, plot));
-        }
-    });
+    w.plan_city_building_site(id, kind, plot, old);
     old.is_some_and(|other| {
         super::queue::retain_orders(w, id, |o| o.item != ProductionItem::Building(other))
     })

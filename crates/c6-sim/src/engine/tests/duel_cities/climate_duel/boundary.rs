@@ -21,7 +21,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     }
     w.set_improvement(farm, c6_core::ImprovementKind::Farm);
     let builder = spawn_unit(&mut w, CHINA, c6_core::UnitKind::Builder, farm, None);
-    w.edit_city(city, |c| c.citizen_focus = CitizenFocus::Food);
+    w.set_city_citizen_focus(city, CitizenFocus::Food);
     economy::reassign_citizens(&mut w, city);
     let jobs = |s: &GameState| s.cities().get(city).unwrap().worked_plots.clone();
     assert_eq!(jobs(w.state()), [farm]);

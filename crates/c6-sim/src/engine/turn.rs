@@ -146,10 +146,8 @@ impl Simulator {
                 let disposition = crate::CaptureDisposition::Keep;
                 lifecycle::ownership::resolve(&mut w, city, disposition);
             } else {
-                w.edit_city(city, |c| {
-                    c.identity.rebelled_from = None;
-                    c.identity.gifted_from = None;
-                });
+                w.set_city_rebelled_from(city, None);
+                w.set_city_gifted_from(city, None);
                 w.set_pending_capture(None);
                 lifecycle::ownership::queue_accession(&mut w, actor);
             }
@@ -358,9 +356,9 @@ impl Simulator {
         }
         for (id, city) in heal {
             if let Some(city) = city {
-                world.edit_city(city, |c| c.hp = (c.hp + 20).min(c.max_hp));
+                world.heal_city(city, 20);
             } else {
-                world.edit_district(id, |d| d.hp = (d.hp + 20).min(d.max_hp));
+                world.heal_district(id, 20);
             }
         }
     }

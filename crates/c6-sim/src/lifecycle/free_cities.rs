@@ -55,7 +55,7 @@ pub(super) fn establish(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         }
     }
     spawn(w, owner, id, &mut f, 0, 2);
-    w.edit_city(id, |c| c.identity.independent = Some(Box::new(f)));
+    w.set_city_identity_independent(id, Some(Box::new(f)));
 }
 
 fn spawn(
@@ -98,9 +98,8 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
     if c.identity.independent.is_none() {
         return;
     }
-    let mut force = None;
-    w.edit_city(city, |c| force = c.identity.independent.take());
-    for id in force.unwrap().roster {
+    let force = w.take_city_independent(city).unwrap();
+    for id in force.roster {
         if w.state().units().get(id).is_some_and(|u| u.owner == owner) {
             w.delay_unit_death(id);
         }
@@ -165,16 +164,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             if s.units().get(uid).is_some_and(|u| u.owner == actor) {
                 deployed.push(uid);
             } else {
-                w.edit_city(id, |c| {
-                    c.identity
-                        .independent
-                        .as_mut()
-                        .unwrap()
-                        .retaliation
-                        .as_mut()
-                        .unwrap()
-                        .waiting = None;
-                });
+                w.set_city_independent_retaliation_waiting(id, None);
             }
             continue;
         }
@@ -188,16 +178,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             .collect::<Vec<_>>();
         deployed.extend_from_slice(&live);
         if members.len() != live.len() {
-            w.edit_city(id, |c| {
-                c.identity
-                    .independent
-                    .as_mut()
-                    .unwrap()
-                    .retaliation
-                    .as_mut()
-                    .unwrap()
-                    .members = Some(live)
-            });
+            w.set_city_independent_retaliation_members(id, Some(live));
         }
     }
     for id in cities {
@@ -244,7 +225,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
                 f.turns_since_unit = 0;
             }
         }
-        w.edit_city(id, |c| c.identity.independent = Some(f));
+        w.set_city_identity_independent(id, Some(f));
     }
 }
 

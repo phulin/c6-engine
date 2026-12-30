@@ -110,7 +110,7 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     w.set_feature(b, Feature::None);
     w.set_terrain(c, Terrain::Grassland, false);
     w.set_terrain(d, Terrain::Grassland, false);
-    w.edit_city(home, |city| city.engineers.appeal = 4);
+    w.set_city_engineer_appeal(home, 4);
     assert_eq!(bonuses(w.state()), (0, 0));
     w.transfer_territory(home, a);
     w.complete_wonder(r.wonders[0].kind, home, a);
@@ -152,7 +152,7 @@ fn rejected_overlap_cannot_block_a_third_park() {
     let (mut game, actor, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
-    w.edit_city(home, |c| c.engineers.appeal = 2);
+    w.set_city_engineer_appeal(home, 2);
     let [a, b, c] = [164, 165, 166].map(PlotId::new);
     for north in [a, b, c] {
         for q in site(w.state(), north).unwrap() {
@@ -184,7 +184,7 @@ fn park_ties_include_candidates_from_other_cities() {
     let mut w = game.world_mut(&mut context);
     let [home, other] = [364, 380].map(|i| {
         let id = apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(i), String::new());
-        w.edit_city(id, |c| c.engineers.appeal = 2);
+        w.set_city_engineer_appeal(id, 2);
         id
     });
     // Two overlapping diamonds at home. A strip in another city supplies

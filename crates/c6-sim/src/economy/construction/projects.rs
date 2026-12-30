@@ -132,9 +132,7 @@ pub(super) fn finish(
         gossip::notify(world, Gossip::WeaponBuilt(1), owner, None);
     }
     if pdef.completion_loyalty != 0 {
-        world.edit_city(city_id, |c| {
-            c.change_loyalty_q8(i32::from(pdef.completion_loyalty) * 256)
-        });
+        world.change_city_loyalty(city_id, i32::from(pdef.completion_loyalty) * 256);
         crate::diplomacy::loyalty::refresh_trend(world, city_id);
     }
     if let Some(mission) = pdef.space {

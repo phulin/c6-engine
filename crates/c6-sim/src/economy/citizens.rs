@@ -207,10 +207,7 @@ pub fn next_lock(
 }
 
 pub(crate) fn lock(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
-    w.edit_city(id, |c| {
-        c.locked_plots.retain(|&p| p != plot);
-        c.locked_plots.extend(std::iter::repeat_n(plot, n as usize));
-    });
+    w.set_city_plot_lock_count(id, plot, n);
     reassign_citizens(w, id);
 }
 
@@ -382,10 +379,8 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
         allocate(&mut worked, &slots, available, needed);
     }
     if c.worked_plots != worked || c.locked_plots != locked {
-        w.edit_city(id, |c| {
-            c.worked_plots = worked;
-            c.locked_plots = locked;
-        });
+        w.set_city_worked_plots(id, worked);
+        w.set_city_locked_plots(id, locked);
     }
 }
 

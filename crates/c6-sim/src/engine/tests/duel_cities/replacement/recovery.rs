@@ -52,7 +52,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
     let fort = district(&mut w, city, c6_core::DistrictKind::Encampment, ring[0]);
     w.begin_war(ROME, CHINA, WarCause::Formal);
     w.set_active_player(ROME);
-    w.edit_city(city, |c| c.hp = 1);
+    w.set_city_hp(city, 1);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Musketman, ring[3], None);
     let mut sim = ready(s);
     replay(&mut sim, attack(unit, center));
@@ -64,15 +64,20 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
     economy::create_building(&mut w, city, BuildingKind::AncientWalls);
-    w.edit_city(city, |c| {
-        c.hp = 89;
-        c.outer_hp = 25;
-    });
-    w.edit_district(fort, |d| {
-        d.hp = 47;
-        d.outer_hp = 0;
-        d.last_damage_turn = Some(15);
-    });
+    w.set_city_combat_state(
+        city,
+        89,
+        25,
+        w.state().cities().get(city).unwrap().outer_max_hp,
+        w.state().cities().get(city).unwrap().strikes_remaining,
+    );
+    w.set_district_hp(fort, 47);
+    w.set_district_outer_walls(
+        fort,
+        0,
+        w.state().districts().get(fort).unwrap().outer_max_hp,
+    );
+    w.set_district_last_damage_turn(fort, Some(15));
     for steel in [false, true] {
         let mut branch = s.clone();
         if steel {
@@ -193,8 +198,12 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     );
     for won in [false, true] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut context)
-            .edit_city(city, |c| c.hp = if won { 1 } else { c.max_hp });
+        let hp = if won {
+            1
+        } else {
+            s.cities().get(city).unwrap().max_hp
+        };
+        s.world_mut(&mut context).set_city_hp(city, hp);
         let mut branch = ready(s);
         replay(&mut branch, attack(guard, center));
         let s = branch.state();

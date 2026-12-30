@@ -254,7 +254,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     w.add_spy_sources(CHINA, ROME, target, turn);
-    w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.set_city_order_near_complete(home, 1);
     w.edit_player(CHINA, |player| player.set_gold(10000));
     w.set_gameplay_rng(seed(215, 2));
     let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
@@ -369,13 +369,13 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let mut w = state.world_mut(&mut context);
         if actor == CHINA {
             w.edit_player(ROME, |player| player.set_current_tech(None));
-            w.edit_city(capital(w.state(), ROME), |c| c.queue.clear());
+            w.clear_city_queue(capital(w.state(), ROME));
         }
         for _ in 1..Victor.turns_to_establish() {
             w.advance_governors(actor);
         }
         let initial = 50 * 256 + 7;
-        w.edit_city(city, |c| c.set_loyalty_q8(initial));
+        w.set_city_loyalty_q8(city, initial);
         let before = diplomacy::loyalty::loyalty_per_turn_q8(
             crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
             city,

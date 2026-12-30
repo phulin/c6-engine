@@ -170,10 +170,8 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
         w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
         w.add_governor_site(ROME, Magnus, capital, 5);
     };
-    w.edit_city(origin, |c| {
-        c.population = 2;
-        c.worked_plots.clear();
-    });
+    w.set_city_population(origin, 2);
+    w.clear_city_workers(origin);
     w.add_city_building(origin, BuildingKind::Market);
     w.set_war(ROME, CHINA, true);
     let trader = dispatch(&mut w, origin, capital);

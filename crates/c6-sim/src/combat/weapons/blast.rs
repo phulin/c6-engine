@@ -45,27 +45,14 @@ fn district(w: &mut WorldMut<'_>, id: DistrictId) {
     // resources before the center clears the rest of the queue.
     for k in buildings {
         crate::progression::government::pillage_building(w, city, k);
-        w.edit_city(city, |c| {
-            c.full_cost_repairs.insert(k.index());
-            c.repair_plots.retain(|&(kind, _)| kind != k);
-            if c.barrier_repair_credit.is_some_and(|(kind, _)| kind == k) {
-                c.barrier_repair_credit = None;
-            }
-        });
+        w.record_city_building_pillage(city, k);
         erase(w, city, |item| {
             matches!(item,
             ProductionItem::RepairBuilding(kind) | ProductionItem::Building(kind) if kind == k)
         });
     }
     if complete {
-        w.edit_district(id, |d| {
-            d.pillaged = true;
-            d.hp = 0;
-            d.outer_hp = 0;
-            if d.max_hp > 0 {
-                d.outer_max_hp = capacity;
-            }
-        });
+        w.pillage_district_from_blast(id, capacity);
         economy::site_supply_changed(w, d.plot);
         for project in rules.available_projects() {
             if project.district == kind {
@@ -76,12 +63,7 @@ fn district(w: &mut WorldMut<'_>, id: DistrictId) {
         }
         if center {
             economy::stockpile::remove_front(w, city);
-            let mut orders = Vec::new();
-            w.edit_city(city, |c| {
-                c.hp = 0;
-                c.outer_hp = 0;
-                orders = std::mem::take(&mut c.queue);
-            });
+            let orders = w.destroy_city_from_blast(city);
             for order in orders {
                 economy::queue::suspend(w, city, order);
             }

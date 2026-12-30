@@ -134,7 +134,7 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     assert!(sim.validate(ROME, &train(home)).is_err());
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.set_city_order_near_complete(other, 1);
     let base = upkeep(w.state());
     assert_eq!(
         economy::settle_city_activation(&mut w, other),
@@ -185,7 +185,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_fallout(center, 4);
-    w.edit_city(city, |c| c.set_loyalty_q8(25 * 256 + 71));
+    w.set_city_loyalty_q8(city, 25 * 256 + 71);
     let mut sim = loaded(w.state());
     assert!(
         sim.validate(ROME, &operate(0, Mission::GainSources))
@@ -302,7 +302,7 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
     let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
-    w.edit_city(city, |c| c.set_loyalty_q8(19 * 256));
+    w.set_city_loyalty_q8(city, 19 * 256);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -320,7 +320,7 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
     for gain in [0, 1] {
         let mut state = after.snapshot();
         let mut w = state.world_mut(&mut context);
-        w.edit_city(city, |c| c.military_loyalty += gain - (rate / 256) as i16);
+        w.adjust_city_military_loyalty(city, gain - (rate / 256) as i16);
         assert_eq!(
             diplomacy::loyalty::settle_city_loyalty(&mut w, city),
             gain == 0
@@ -444,7 +444,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     assert!(economy::can_produce(r, after.state(), city, project).is_err());
     let mut state = after.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.set_city_order_near_complete(city, 1);
     economy::settle_city_activation(&mut w, city);
     assert!(
         w.state()

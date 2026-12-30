@@ -183,20 +183,21 @@ pub(super) fn apply(w: &mut WorldMut<'_>, target: CombatTarget, hit: &CombatFore
         )
     };
     if let Some(id) = district {
-        w.edit_district(id, |d| {
-            // ChangeDamage starts the repair cooldown even at maximum
-            // damage. A site without outer capacity skips that call.
-            if hit.defender_damage > 0 || capacity > 0 && hit.wall_damage > 0 {
-                d.last_damage_turn = Some(turn);
-            }
-            if !center {
-                (d.hp, d.outer_hp) = apply_hit(d.hp, outer_hp(d, capacity));
-                d.outer_max_hp = capacity;
-            }
-        });
+        let old = w.state().districts().get(id).unwrap();
+        let (hp, outer, outer_max) = if center {
+            (old.hp, old.outer_hp, old.outer_max_hp)
+        } else {
+            let (hp, outer) = apply_hit(old.hp, outer_hp(old, capacity));
+            (hp, outer, capacity)
+        };
+        // ChangeDamage starts the repair cooldown even at maximum damage.
+        let cooldown = hit.defender_damage > 0 || capacity > 0 && hit.wall_damage > 0;
+        w.apply_district_hit(id, turn, cooldown, hp, outer, outer_max);
     }
     if center {
-        w.edit_city(city, |c| (c.hp, c.outer_hp) = apply_hit(c.hp, c.outer_hp));
+        let city_state = w.state().cities().get(city).unwrap();
+        let (hp, outer) = apply_hit(city_state.hp, city_state.outer_hp);
+        w.set_city_hit_points(city, hp, outer);
     }
 }
 

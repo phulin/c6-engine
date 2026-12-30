@@ -135,10 +135,8 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     // the religion with Qin before handing the turn to Trajan.
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_city(city, |c| {
-        c.population = 4;
-        c.hp = 1;
-    });
+    w.set_city_population(city, 4);
+    w.set_city_hp(city, 1);
     economy::complete_item(
         &mut w,
         city,
@@ -341,10 +339,8 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     economy::wonders::set_damage(&mut w, monument, true);
     w.grant_tech(minor, TechKind::Masonry);
     w.set_war(ROME, CHINA, true);
-    w.edit_city(city, |c| {
-        c.population = 6;
-        c.hp = 1;
-    });
+    w.set_city_population(city, 6);
+    w.set_city_hp(city, 1);
     let warrior = spawn_unit(&mut w, CHINA, UnitKind::Warrior, a, None);
     // The second assault must clear the half-health city in one hit.
     let assault = r
@@ -456,7 +452,7 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
     let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    w.edit_city(city, |c| c.hp = 1);
+    w.set_city_hp(city, 1);
     let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, water[1], None);
     spawn_unit(&mut w, ROME, UnitKind::Galley, water[0], None);
     let mut sim = ready(s);

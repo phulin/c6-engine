@@ -339,7 +339,7 @@ pub(crate) fn settle(world: &mut WorldMut<'_>, owner: PlayerId) {
     }
     for (city, amount) in awards(world.state(), owner) {
         if world.state().cities().get(city).unwrap().park_amenities != amount {
-            world.edit_city(city, |c| c.park_amenities = amount);
+            world.set_city_park_amenities(city, amount);
         }
     }
 }

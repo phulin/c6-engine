@@ -253,7 +253,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
         };
         (capital, near)
     });
-    w.edit_city(capital, |c| c.population = 4);
+    w.set_city_population(capital, 4);
     let before = original.players().get(ACTOR).unwrap();
     assert_eq!(weights(&original, id), [100; 7]);
     let mut seen = 0;

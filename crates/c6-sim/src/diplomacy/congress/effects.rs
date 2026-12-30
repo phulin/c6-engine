@@ -32,7 +32,7 @@ pub(super) fn expire(w: &mut WorldMut<'_>) -> Vec<Resolution> {
         if let Target::Migration(owner) = resolution.target {
             // Both signs of the treaty pair +51 with -52 ticks.
             for city in w.state().players().get(owner).unwrap().cities.clone() {
-                w.edit_city(city, |c| c.growth_rounding_q8 -= 1);
+                w.adjust_city_growth_rounding(city, -1);;
             }
         }
     }

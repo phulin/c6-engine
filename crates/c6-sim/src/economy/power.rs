@@ -142,8 +142,6 @@ struct Load {
 }
 
 impl Load {
-    // Resources::ConvertAvailableResourceToPowerCity carries unused power to
-    // the next destination. Only fresh conversions receive the governor bonus.
     fn serve(&mut self, output: u16, remaining: &mut i32, extra: &mut u16) {
         if self.project || self.demand == self.supplied {
             return;
@@ -337,7 +335,7 @@ pub(crate) fn free_source_changed(w: &mut WorldMut<'_>, city: CityId) {
     let first =
         !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0);
     if !c.pending_power_changes.is_empty() {
-        w.edit_city(city, |c| c.refresh_power_demand(r));
+        w.set_city_power_demand(city, r);
     }
     if first {
         first_power(w, city);
@@ -348,7 +346,7 @@ fn first_power(w: &mut WorldMut<'_>, city: c6_core::CityId) {
     let c = w.state().cities().get(city).unwrap();
     if !c.ever_generated_power {
         gossip::notify(w, Gossip::Power(city), c.owner, None);
-        w.edit_city(city, |c| c.ever_generated_power = true);
+        w.set_city_ever_generated_power(city, true);
     }
 }
 
@@ -583,7 +581,7 @@ pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
             .pending_power_changes
             .is_empty()
         {
-            world.edit_city(city, |c| c.refresh_power_demand(rules));
+            world.set_city_power_demand(city, rules);
         }
     }
 }
@@ -630,10 +628,7 @@ pub(crate) fn dispatch(
                     .filter(|d| d.city == load.city)
                     .map(|d| d.power)
                     .sum::<u16>();
-            world.edit_city(load.city, |c| {
-                c.free_power_at_dispatch = load.free;
-                c.power_supplied = supplied;
-            });
+            world.set_city_dispatch_power(load.city, supplied, load.free);
         }
         super::allocate_luxuries(world, actor);
     }
@@ -660,7 +655,7 @@ pub(crate) fn dispatch(
         }
     }
     for load in loads {
-        world.edit_city(load.city, |c| load.apply(c));
+        world.apply_city_power_load(load.city, load.demand, load.supplied, load.free);
     }
     deliveries
 }

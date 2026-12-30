@@ -55,7 +55,7 @@ pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
     let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
-    w.edit_city(city, |c| c.population = 16);
+    w.set_city_population(city, 16);
     (s, city, ring)
 }
 
@@ -111,7 +111,7 @@ pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: Playe
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
-    w.edit_city(city, |c| c.hp = 1);
+    w.set_city_hp(city, 1);
     let plot = w.state().cities().get(city).unwrap().plot;
     let attacker = spawn_unit(&mut w, owner, UnitKind::Warrior, from, None);
     let mut sim = ready(s);
@@ -275,7 +275,7 @@ fn district_grants_end_on_rebellion_and_the_original_owner_cannot_recover_them()
     assert_eq!(s.great_people().holy_science, Some(holy));
     assert_eq!(s.great_people().extra_air_slot, Some(air));
     let mut w = s.world_mut(&mut context);
-    w.edit_district(holy, |d| d.pillaged = true);
+    w.set_district_pillaged(holy, true);
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     assert_eq!(w.state().cities().get(city).unwrap().owner, free);
     assert_eq!(w.state().great_people().holy_science, None);
@@ -311,7 +311,7 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
     economy::create_building(&mut w, city, BuildingKind::Workshop);
     economy::create_building(&mut w, city, BuildingKind::Factory);
     assert!(w.state().cities().get(city).unwrap().ever_generated_power);
-    w.edit_city(city, |c| c.power_supplied = 2);
+    w.set_city_power_supplied(city, 2);
     w.record_contact_knowledge(
         CHINA,
         ROME,

@@ -16,7 +16,7 @@ fn conquest_uses_retained_size_and_preserves_religious_pressure() {
     ] {
         let mut s = sim.snapshot();
         s.world_mut(&mut crate::SimRuntime::setup())
-            .edit_city(city, |c| c.population = old);
+            .set_city_population(city, old);
         let pressure = s.cities().get(city).unwrap().faiths.clone();
         let mut sim = resume(&s, CHINA, 1);
         assault(&mut sim, CHINA, city, 1);
@@ -62,7 +62,7 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         },
     );
     economy::complete_item(&mut w, city, ProductionItem::Building(academy));
-    w.edit_city(city, |c| c.population = 20);
+    w.set_city_population(city, 20);
     w.pillage_building(city, academy);
     {
         w.set_dedication(CHINA, HeartbeatOfSteam);
@@ -235,12 +235,11 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
         });
         // The occupied holy city's 4/4/6 followers become 2/3/5 after
         // the siege. Rome's pressure stays constant across reconstruction.
-        w.edit_city(city, |c| {
-            c.population = 14;
-            c.original_owner = CHINA;
-        });
-        w.edit_city(city, |c| {
-            c.faiths = [
+        w.set_city_population(city, 14);
+        w.set_city_original_owner(city, CHINA);
+        w.set_city_faiths(
+            city,
+            [
                 (ReligionId::NONE, 26, false),
                 (chinese, 27, true),
                 (roman, 47, initiated),
@@ -251,8 +250,8 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
                 pressure_q8: pressure * 256,
                 initiated,
             })
-            .collect();
-        });
+            .collect(),
+        );
         {
             w.set_dedication(ROME, ExodusOfTheEvangelists);
         };

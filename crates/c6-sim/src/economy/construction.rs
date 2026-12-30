@@ -355,20 +355,11 @@ pub(super) fn finish_building_grant(
     // survives PostCreateBuilding, including the fractional balance.
     let changed = queued.is_some() && queue::retain_orders(w, city, |o| o.item != item);
     if let Some(order) = refund.filter(ProductionOrder::has_progress) {
-        w.edit_city(city, |c| {
-            let fraction = c.overflow_fraction + order.fraction;
-            c.production_overflow = c
-                .production_overflow
-                .saturating_add(order.progress)
-                .saturating_add(i32::from(fraction / 64));
-            c.overflow_fraction = fraction % 64;
-        });
+        w.credit_city_order_overflow(city, order.progress, order.fraction);
     }
     if let ProductionItem::RepairBuilding(kind) = item {
         if queued.is_some() {
-            w.edit_city(city, |c| {
-                c.full_cost_repairs.insert(kind.index());
-            });
+            w.mark_city_full_cost_repair(city, kind);
         }
         post_create_building(w, city, kind, true);
     } else {
@@ -450,13 +441,8 @@ fn post_create_building(
         // PostCreateBuilding stamps the era and clears the construction
         // site. Only CheckIfBuildingFinished would clear pillage.
         let era = world.state().world_era();
-        world.edit_city(city, |c| {
-            c.repair_plots.retain(|&(k, _)| k != kind);
-            c.building_eras.retain(|&(k, _)| k != kind);
-            if era != c6_rules::Era::Ancient {
-                c.building_eras.push((kind, era));
-            }
-        });
+        world.clear_city_building_repair_plot(city, kind);
+        world.set_city_building_era(city, kind, (era != c6_rules::Era::Ancient).then_some(era));
     } else {
         commission(world, city, kind);
     }
@@ -471,9 +457,7 @@ fn post_create_building(
     if new
         && (d.work_slots > 0 || world.state().cities().get(city).unwrap().medici_bank == Some(kind))
     {
-        world.edit_city(city, |c| {
-            c.venues.push(crate::state::works::Venue::Building(kind))
-        });
+        world.add_city_venue(city, crate::state::works::Venue::Building(kind));
     }
     if changed {
         queue::activate_front(world, city);
@@ -493,7 +477,7 @@ fn post_create_building(
         let capacity = c.outer_max_hp.saturating_add(bdef.outer_defense_hp as i16);
         if c.outer_hp == 0 && bdef.defense > 0 {
             let count = crate::combat::strikes::allowance(world.state(), city);
-            world.edit_city(city, |c| c.strikes_remaining = count);
+            world.set_city_strikes_remaining(city, count);
         }
         super::defenses::resize(world, city, capacity);
     }
@@ -516,9 +500,7 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
         && c.pillaged_buildings.contains(kind.index())
         && let Some(d) = buildings::district(rules, world.state(), c, kind)
     {
-        world.edit_district(d.id, |d| {
-            d.repair_air_slots += i32::from(building.air_slots)
-        });
+        world.add_district_repair_air_slots(d.id, i32::from(building.air_slots));
     }
     // Commissioning changes yields immediately, but does not itself
     // trigger Power::RecalculatePower.
@@ -530,7 +512,7 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
             .unwrap()
             .has_operating_building(kind)
     {
-        world.edit_city(city, |c| c.power_consumer_changed(kind));
+        world.set_city_power_consumer_changed(city, kind);
     }
     let repaired = world
         .state()
@@ -563,12 +545,8 @@ pub(super) fn finish_funded(
             if world.state().fallout(plot) > 0 {
                 world.set_fallout(plot, 0);
             }
-            world.edit_district(id, |d| {
-                d.pillaged = false;
-                d.suspended_progress = 0;
-                d.suspended_fraction = 0;
-            });
-            world.edit_city(city_id, |c| c.zoning.retain(|&site| site != id));
+            world.repair_district(id);
+            world.remove_city_zoning_site(city_id, id);
             super::site_supply_changed(world, plot);
         }
         ProductionItem::RepairBuilding(kind) => commission(world, city_id, kind),
@@ -667,11 +645,7 @@ pub(super) fn finish_district(
     let owner = world.state().cities().get(city_id).unwrap().owner;
     let id = queue::reserve_district(world, city_id, kind, plot);
     let original = !world.state().districts().get(id).unwrap().completed;
-    world.edit_district(id, |d| {
-        d.completed = true;
-        d.suspended_progress = 0;
-        d.suspended_fraction = 0;
-    });
+    world.complete_district(id);
     super::building_policies::refresh(world, city_id);
     if original {
         crate::progression::archaeology::district_completed(world, owner, plot);

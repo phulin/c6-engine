@@ -96,11 +96,15 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         )
         .unwrap();
         let mut state = sim.snapshot();
-        state.world_mut(&mut context).edit_city(city, |c| {
-            c.queue[0].progress = c.queue[0].cost - 1000;
-            c.queue[0].fraction = 25;
-            c.production_overflow = 400;
-        });
+        state
+            .world_mut(&mut context)
+            .set_city_order_near_complete(city, 1000);
+        state
+            .world_mut(&mut context)
+            .set_city_order_fraction(city, 0, 25);
+        state
+            .world_mut(&mut context)
+            .set_city_production_overflow(city, 400, 0);
         let mut sim = load(&state);
         sim.execute(CHINA, act(builder, action)).unwrap();
 
@@ -269,10 +273,8 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     w.set_terrain(poor, Terrain::Tundra, false);
     w.set_feature(poor, Feature::None);
     w.set_resource(poor, ResourceKind::NONE);
-    w.edit_city(city, |c| {
-        c.worked_plots = vec![poor];
-        c.food_stored = 100;
-    });
+    w.set_city_worked_plots(city, vec![poor]);
+    w.set_city_food_stored(city, 100);
     let mut sim = load(&s);
     sim.execute(ROME, act(builder, RemoveFeature)).unwrap();
     let c = sim.state().cities().get(city).unwrap();
@@ -313,7 +315,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     w.set_terrain(plot, Terrain::Grassland, true);
     w.set_resource(plot, ResourceKind::Deer);
     w.set_feature(plot, Feature::Woods);
-    w.edit_city(city, |c| c.worked_plots = vec![poor]);
+    w.set_city_worked_plots(city, vec![poor]);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let mut sim = load(w.state());
     let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
@@ -337,7 +339,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         w.set_unit_movement(builder, w.unit(builder).movement_start);
         w.set_unit_acted(builder, false);
     };
-    w.edit_city(city, |c| c.worked_plots = vec![poor]);
+    w.set_city_worked_plots(city, vec![poor]);
     w.set_improvement_pillaged(plot, true);
     for action in [RepairImprovement, RemoveImprovement] {
         let mut sim = load(&s);
@@ -380,7 +382,7 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
     }
     let unit = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.set_unit_charges(unit, 2);
-    w.edit_city(city, |c| c.worked_plots = vec![poor]);
+    w.set_city_worked_plots(city, vec![poor]);
     {
         w.grant_civic(ROME, r.forest_planting.unwrap())
     };

@@ -339,21 +339,18 @@ pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, owner: PlayerId, cult
         let preview = c
             .next_culture_plot
             .filter(|&p| s.board().owner(p).is_none());
-        w.edit_city(city, |c| {
-            (c.culture_stored, c.culture_fraction) = Precise(stored).parts_i32();
-        });
+        let (stored, fraction) = Precise(stored).parts_i32();
+        w.set_city_culture(city, stored, fraction);
         if excess >= 0
             && let Some(p) = preview.or_else(|| pick(w, city))
         {
             annex(w, city, p);
-            w.edit_city(city, |c| {
-                c.culture_border_count = c.culture_border_count.saturating_add(1)
-            });
+            w.add_city_border_count(city);
         }
     }
     // Even civilization levels unable to expand culturally draw a preview.
     let next = pick(w, city);
-    w.edit_city(city, |c| c.next_culture_plot = next);
+    w.set_city_next_culture_plot(city, next);
 }
 
 /// Economic::Manager receives the city-transfer signal before ownership

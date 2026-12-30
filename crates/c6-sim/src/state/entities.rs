@@ -1028,7 +1028,7 @@ impl City {
 }
 
 mod policies;
-pub use policies::ConstructionRounding;
+pub use policies::{ConstructionRounding, IndustryRounding, ProjectRounding};
 mod power;
 mod resource_rates;
 pub use resource_rates::ResourceRate;

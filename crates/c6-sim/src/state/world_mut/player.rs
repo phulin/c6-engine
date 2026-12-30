@@ -24,9 +24,7 @@ impl WorldMut<'_> {
         if bonus.changes_building_yield() {
             // Apply to every existing city, including those with no host building yet.
             for city in self.state.players.get(owner).unwrap().cities.clone() {
-                self.edit_city(city, |c| {
-                    c.building_legacies.insert(bonus as usize);
-                });
+                self.add_city_building_legacy(city, bonus as usize);
             }
         }
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {

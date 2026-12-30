@@ -572,7 +572,7 @@ fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
     tourism::writer(&mut w, city);
     let bank = r.buildings.iter().find(|b| b.key == "bank").unwrap().kind;
     w.add_city_building(city, bank);
-    w.edit_city(city, |c| c.medici_bank = Some(bank));
+    w.set_city_medici_bank(city, Some(bank));
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(
         city_slots(r, w.state(), c)
@@ -608,10 +608,7 @@ fn concert_checks_actual_building_sites_for_eligibility_and_value() {
     economy::create_building(&mut w, host, broadcast);
     w.pillage_building(host, broadcast);
     assert_eq!(value(w.state()), Some(1000));
-    w.edit_city(host, |c| {
-        c.building_plots
-            .retain(|&(k, _)| k != BuildingKind::Amphitheater)
-    });
+    w.set_city_building_plot(host, BuildingKind::Amphitheater, None);
     assert_eq!(value(w.state()), None);
     w.add_city_building(host, broadcast);
     assert_eq!(value(w.state()), Some(750));

@@ -183,10 +183,7 @@ pub(super) fn forecast(
 pub(super) fn pause(w: &mut WorldMut<'_>, id: DistrictId, order: ProductionOrder) {
     let d = w.state().districts().get(id).unwrap();
     let (progress, fraction) = absolute(order, d.construction_cost);
-    w.edit_district(id, |d| {
-        d.suspended_progress = progress;
-        d.suspended_fraction = fraction;
-    });
+    w.set_district_suspended(id, progress, fraction);
 }
 
 pub(super) fn clear(w: &mut WorldMut<'_>, city: CityId, k: DistrictKind) {
@@ -196,18 +193,9 @@ pub(super) fn clear(w: &mut WorldMut<'_>, city: CityId, k: DistrictKind) {
     let id = old.id;
     let queued = c.queue.iter().position(|o| matches_site(o.item, old));
     if old.suspended_progress != 0 || old.suspended_fraction != 0 {
-        w.edit_district(id, |d| {
-            d.suspended_progress = 0;
-            d.suspended_fraction = 0;
-        });
+        w.set_district_suspended(id, 0, 0);
     }
-    w.edit_city(city, |c| {
-        c.zoning.retain(|&i| i != id);
-        if let Some(i) = queued {
-            c.queue[i].progress = 0;
-            c.queue[i].fraction = 0;
-        }
-    });
+    w.clear_city_zoning_site(city, id, queued);
 }
 
 // PreCreateCanalConnection overwrites the wonder builder's zoning plot,
@@ -229,7 +217,7 @@ pub(super) fn connect(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
     );
     clear(w, city, k);
     pause(w, id, order);
-    w.edit_city(city, |c| c.zoning.push(id));
+    w.add_city_zoning_site(city, id);
 }
 
 pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
@@ -241,13 +229,10 @@ pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
     let whole = district_cost::price(r, s, c.owner, k, d.plot);
     let order = quote(s, c, k, c.queue[0].item, whole);
     if d.construction_cost != whole {
-        w.edit_district(id, |d| d.construction_cost = whole);
+        w.set_district_construction_cost(id, whole);
     }
     clear(w, city, k);
-    w.edit_city(city, |c| {
-        c.zoning.push(id);
-        c.queue[0] = order;
-    });
+    w.activate_city_zoning_order(city, id, order);
 }
 
 // CheckIfDistrictFinished repairs the first pillaged instance before
