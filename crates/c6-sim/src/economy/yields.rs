@@ -17,7 +17,7 @@ use income::{rate, ticks};
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
     pub(crate) appeal: i32,
@@ -875,6 +875,31 @@ fn improvement_yields(
     y
 }
 
+pub(super) fn adjacency_active(
+    owner: &crate::state::Player,
+    row: &c6_rules::ImprovementAdjacency,
+) -> bool {
+    use c6_rules::resources::YieldRequirement;
+    let known = |progress| match progress {
+        YieldRequirement::Tech(t) => owner.has_tech(t),
+        YieldRequirement::Civic(c) => owner.has_civic(c),
+    };
+    row.required_progress.is_none_or(known) && !row.obsolete.is_some_and(known)
+}
+
+pub(super) fn matches_resource(
+    source: c6_rules::ImprovementNeighbor,
+    class: c6_rules::ResourceClass,
+    water: bool,
+) -> bool {
+    use c6_rules::ImprovementNeighbor::*;
+    match source {
+        SeaResource => water && class != c6_rules::ResourceClass::Artifact,
+        Resource(required) => class == required,
+        _ => false,
+    }
+}
+
 pub fn improvement_adjacency(
     rules: &CompiledRules,
     state: &GameState,
@@ -902,11 +927,6 @@ pub fn improvement_adjacency_with_site(
     };
     let mut y = Yields::ZERO;
     use c6_rules::ImprovementNeighbor::*;
-    use c6_rules::resources::YieldRequirement;
-    let known = |progress| match progress {
-        YieldRequirement::Tech(t) => owner.has_tech(t),
-        YieldRequirement::Civic(c) => owner.has_civic(c),
-    };
     let neighbors = || {
         b.geometry()
             .neighbors_raw(plot)
@@ -914,11 +934,7 @@ pub fn improvement_adjacency_with_site(
             .filter_map(PlotId::into_option)
     };
     for row in &def.adjacency {
-        if row
-            .required_progress
-            .is_some_and(|progress| !known(progress))
-            || row.obsolete.is_some_and(known)
-        {
+        if !adjacency_active(owner, row) {
             continue;
         }
         // Feature and district rows are rounded independently. The Moai's
@@ -954,20 +970,12 @@ pub fn improvement_adjacency_with_site(
                     Hills => b.is_hills(p),
                     TerrainMask(mask) => mask & (1u8 << b.terrain(p) as u8) != 0,
                     Feature(f) => b.feature(p) == f,
-                    SeaResource => {
-                        b.terrain(p).is_water()
-                            && owner.discovered.contains(p.index())
-                            && b.resource(p).is_some_and(|k| {
-                                let res = rules.resource(k);
-                                res.class != c6_rules::ResourceClass::Artifact
-                                    && crate::visibility::resource_reported(state, owner, p, res)
-                            })
-                    }
-                    Resource(class) => b.resource(p).is_some_and(|k| {
+                    SeaResource | Resource(_) => b.resource(p).is_some_and(|k| {
                         let res = rules.resource(k);
-                        res.class == class
-                            && owner.discovered.contains(p.index())
-                            && crate::visibility::resource_reported(state, owner, p, res)
+                        let known = owner.plot_knowledge(p);
+                        matches_resource(source, res.class, b.terrain(p).is_water())
+                            && known.discovered
+                            && known.reports(state, owner, res)
                     }),
                     OwnedDistrict if added.is_some_and(|(site, _)| site == p) => true,
                     District(k) if added == Some((p, k)) => true,

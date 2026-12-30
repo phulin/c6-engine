@@ -164,14 +164,78 @@ pub(crate) fn refresh_resource(
     }
     let mut owned = Vec::new();
     for (plot, memory, is_owned) in updates {
-        w.set_resource_survey(actor, plot, false);
-        w.set_remembered_plot(actor, plot, memory);
+        w.remember_plot(actor, plot, memory);
         if is_owned {
             owned.push(plot);
         }
     }
     w.reconcile_post_reports(actor, false);
     owned
+}
+
+/// One observer's report. Sight gains change all four layers together.
+#[derive(Clone, Copy)]
+pub(crate) struct PlotKnowledge {
+    pub visible: bool,
+    pub discovered: bool,
+    pub surveyed_without_resources: bool,
+    pub memory: RememberedPlot,
+}
+
+impl Player {
+    pub(crate) fn plot_knowledge(&self, plot: PlotId) -> PlotKnowledge {
+        let i = plot.index();
+        PlotKnowledge {
+            visible: self.visible.contains(i),
+            discovered: self.discovered.contains(i),
+            surveyed_without_resources: self.surveyed_without_resources.contains(i),
+            memory: self.remembered[i],
+        }
+    }
+}
+
+impl PlotKnowledge {
+    /// Visual refreshes can change terrain while the resource layer is
+    /// still empty from a prior zero-count survey.
+    #[inline]
+    pub(crate) fn refresh(
+        &mut self,
+        rules: &CompiledRules,
+        state: &GameState,
+        p: &Player,
+        plot: PlotId,
+    ) {
+        let resources = state.resource_visibility(p.id).expect("live observer");
+        let b = state.board();
+        let mut memory = snapshot(rules, b, state.districts(), Some(resources), plot);
+        if p.kind == crate::state::PlayerKind::CityState
+            && self.visible
+            && let Some(kind) = b.resource(plot)
+            && !resources.sees_without_patron(rules.resource(kind))
+        {
+            // UpdateSuzerain and the patron's research do not dispatch
+            // UpdateRevealedAt for the donor. Keep its explicit layer until
+            // a new sight transition, deposit change or its own research.
+            memory.resource = self.memory.resource;
+        } else if self.surveyed_without_resources {
+            memory.resource = c6_core::ResourceKind::NONE;
+        }
+        self.memory = memory;
+    }
+
+    /// A patron can make a resource extractable before the city-state has
+    /// received a plot report. Its last report can also outlive the patron.
+    pub(crate) fn reports(
+        &self,
+        state: &GameState,
+        player: &Player,
+        resource: &c6_rules::ResourceDef,
+    ) -> bool {
+        if player.kind == crate::state::PlayerKind::CityState && self.discovered {
+            return self.memory.resource == resource.kind;
+        }
+        !self.surveyed_without_resources && state.sees_resource(player, resource)
+    }
 }
 
 /// GetRevealedResourceType on owned or currently visible plots.
@@ -184,55 +248,10 @@ pub(crate) fn live_resource_report(
     plot: PlotId,
 ) -> Option<c6_core::ResourceKind> {
     let resource = state.board().resource(plot)?;
-    ((state.board().owner(plot) == Some(player.id) || player.visible.contains(plot.index()))
-        && resource_reported(state, player, plot, rules.resource(resource)))
+    let known = player.plot_knowledge(plot);
+    ((state.board().owner(plot) == Some(player.id) || known.visible)
+        && known.reports(state, player, rules.resource(resource)))
     .then_some(resource)
-}
-
-/// A patron can make a resource extractable before the city-state has
-/// received a plot report. Its last report can also outlive the patron.
-#[inline]
-pub(crate) fn resource_reported(
-    state: &GameState,
-    player: &Player,
-    plot: PlotId,
-    resource: &c6_rules::ResourceDef,
-) -> bool {
-    if player.kind == crate::state::PlayerKind::CityState
-        && player.discovered.contains(plot.index())
-    {
-        return player.remembered[plot.index()].resource == resource.kind;
-    }
-    !player.surveyed_without_resources.contains(plot.index())
-        && state.sees_resource(player, resource)
-}
-
-/// Visual refreshes can change terrain while the resource layer is
-/// still empty from a prior zero-count survey.
-#[inline]
-fn report(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: PlayerId,
-    plot: PlotId,
-) -> RememberedPlot {
-    let p = state.players().get(player).expect("live observer");
-    let resources = state.resource_visibility(player).expect("live observer");
-    let b = state.board();
-    let mut memory = snapshot(rules, b, state.districts(), Some(resources), plot);
-    if p.kind == crate::state::PlayerKind::CityState
-        && p.visible.contains(plot.index())
-        && let Some(kind) = b.resource(plot)
-        && !resources.sees_without_patron(rules.resource(kind))
-    {
-        // UpdateSuzerain and the patron's research do not dispatch
-        // UpdateRevealedAt for the donor. Keep its explicit layer until
-        // a new sight transition, deposit change or its own research.
-        memory.resource = p.remembered[plot.index()].resource;
-    } else if p.surveyed_without_resources.contains(plot.index()) {
-        memory.resource = c6_core::ResourceKind::NONE;
-    }
-    memory
 }
 
 #[inline]
@@ -683,16 +702,15 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
     let rules = world.rules();
     for i in observers.iter_ones() {
         let player = PlayerId::from_index(i);
-        let visible: Vec<_> = world.players().get(player).map_or_else(Vec::new, |p| {
-            plots
-                .iter()
-                .copied()
-                .filter(|plot| p.visible.contains(plot.index()))
-                .collect()
-        });
-        for plot in visible {
-            let memory = report(rules, world.state(), player, plot);
-            world.set_remembered_plot(player, plot, memory);
+        for &plot in plots {
+            let Some(p) = world.players().get(player) else {
+                break;
+            };
+            if p.visible.contains(plot.index()) {
+                let mut known = p.plot_knowledge(plot);
+                known.refresh(rules, world.state(), p, plot);
+                world.set_plot_knowledge(player, plot, known);
+            }
         }
         world.reconcile_post_reports(player, false);
     }
@@ -750,30 +768,18 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
             .get(pid)
             .map(|p| p.visible.clone())
             .unwrap_or_default();
-        let gained: Vec<_> = visible
-            .difference(&old_visible)
-            .map(PlotId::from_index)
-            .collect();
-        let updates: Vec<_> = visible
-            .difference(&old_visible)
-            .chain(
-                all.then(|| visible.intersection(&old_visible))
-                    .into_iter()
-                    .flatten(),
-            )
-            .map(PlotId::from_index)
-            .collect();
-        for plot in gained {
-            world.set_resource_survey(pid, plot, false);
+        for i in old_visible.difference(&visible) {
+            world.set_plot_visible(pid, PlotId::from_index(i), false);
         }
-        for plot in visible.iter_ones().map(PlotId::from_index) {
-            world.set_plot_discovered(pid, plot, true);
+        for i in visible.iter_ones() {
+            let plot = PlotId::from_index(i);
+            let gained = !old_visible.contains(i);
+            if gained || all {
+                world.observe_plot(pid, plot, gained);
+            } else if !world.players().get(pid).unwrap().discovered.contains(i) {
+                world.set_plot_discovered(pid, plot, true);
+            }
         }
-        for plot in updates {
-            let memory = report(rules, world.state(), pid, plot);
-            world.set_remembered_plot(pid, plot, memory);
-        }
-        world.replace_visible(pid, visible.clone());
         world.reconcile_post_reports(pid, false);
         let rt = world.runtime_mut();
         rt.cold.remove(idx);

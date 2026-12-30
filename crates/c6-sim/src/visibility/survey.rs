@@ -82,9 +82,6 @@ fn collect(
             }
         };
         let mut memory = snapshot(r, w.board(), w.state().districts(), Some(resources), plot);
-        if direct.is_none() {
-            w.set_resource_survey(observer, plot, true);
-        }
         if direct.is_none() || discovered_before {
             memory.resource = remembered.resource;
         }
@@ -92,8 +89,11 @@ fn collect(
             memory.route = remembered.route;
             memory.pillaged_route = remembered.pillaged_route;
         }
-        w.set_plot_discovered(observer, plot, true);
-        w.set_remembered_plot(observer, plot, memory);
+        let mut known = p.plot_knowledge(plot);
+        known.surveyed_without_resources |= direct.is_none();
+        known.discovered = true;
+        known.memory = memory;
+        w.set_plot_knowledge(observer, plot, known);
         if let Some(owner) = w.board().owner(plot) {
             meet(owner);
         }

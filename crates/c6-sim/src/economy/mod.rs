@@ -8,7 +8,7 @@ pub mod citizens;
 mod successors;
 pub use citizens::reassign_citizens;
 pub use successors::available_upgrade;
-mod adjacency;
+pub(crate) mod adjacency;
 pub(crate) mod building_policies;
 pub use adjacency::district_adjacency_yields;
 pub mod coastal_raid;

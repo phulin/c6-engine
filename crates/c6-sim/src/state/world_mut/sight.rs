@@ -1,31 +1,72 @@
 use super::*;
 use c6_core::BitSet;
+use visibility::PlotKnowledge;
+
 impl WorldMut<'_> {
-    pub fn set_plot_visible(&mut self, player: PlayerId, plot: PlotId, visible: bool) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        let changed = if visible {
-            p.visible.insert(plot.index())
-        } else {
-            p.visible.remove(plot.index())
-        };
-        if changed {
+    pub(crate) fn observe_plot(&mut self, player: PlayerId, plot: PlotId, reveal_resources: bool) {
+        let p = self.players().get(player).unwrap();
+        let mut known = p.plot_knowledge(plot);
+        known.surveyed_without_resources &= !reveal_resources;
+        // City-state reports depend on visibility before this sight gain.
+        known.refresh(self.rules, self.state, p, plot);
+        known.visible = true;
+        known.discovered = true;
+        self.set_plot_knowledge(player, plot, known);
+    }
+
+    pub(crate) fn set_plot_knowledge(
+        &mut self,
+        player: PlayerId,
+        plot: PlotId,
+        new: PlotKnowledge,
+    ) {
+        let i = plot.index();
+        let p = self.state.players.get_mut(player).unwrap();
+        let old = p.plot_knowledge(plot);
+        if old.memory.district_city != new.memory.district_city
+            || old.memory.owner() != new.memory.owner()
+        {
+            p.trading_post_reports.retain(|&(_, site)| site != plot);
+        }
+        p.remembered[i] = new.memory;
+        for (mask, before, after) in [
+            (&mut p.visible, old.visible, new.visible),
+            (&mut p.discovered, old.discovered, new.discovered),
+            (
+                &mut p.surveyed_without_resources,
+                old.surveyed_without_resources,
+                new.surveyed_without_resources,
+            ),
+        ] {
+            if before != after {
+                if after {
+                    mask.insert(i);
+                } else {
+                    mask.remove(i);
+                }
+            }
+        }
+        if old.discovered != new.discovered {
+            self.state.update_map_tile(plot);
+        } else if old.visible != new.visible {
             self.state.touch_plot(plot);
+        }
+        if self.board().resource(plot).is_some()
+            || old.memory.resource.is_some()
+            || new.memory.resource.is_some()
+        {
+            self.state
+                .resource_knowledge_changed(player, plot, old, new);
         }
     }
 
-    pub fn set_plot_discovered(&mut self, player: PlayerId, plot: PlotId, discovered: bool) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        let changed = if discovered {
-            p.discovered.insert(plot.index())
-        } else {
-            p.discovered.remove(plot.index())
-        };
-        if changed {
-            self.state.chart_plot(plot);
+    pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, memory: RememberedPlot) {
+        if let Some(p) = self.players().get(player) {
+            let mut known = p.plot_knowledge(plot);
+            known.discovered = true;
+            known.surveyed_without_resources = false;
+            known.memory = memory;
+            self.set_plot_knowledge(player, plot, known);
         }
     }
 
@@ -43,34 +84,51 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn set_plot_visible(&mut self, player: PlayerId, plot: PlotId, visible: bool) {
+        if let Some(p) = self.players().get(player) {
+            let old = p.plot_knowledge(plot);
+            if old.visible != visible {
+                self.set_plot_knowledge(player, plot, PlotKnowledge { visible, ..old });
+            }
+        }
+    }
+
+    pub fn set_plot_discovered(&mut self, player: PlayerId, plot: PlotId, discovered: bool) {
+        if let Some(p) = self.players().get(player) {
+            let old = p.plot_knowledge(plot);
+            if old.discovered != discovered {
+                self.set_plot_knowledge(player, plot, PlotKnowledge { discovered, ..old });
+            }
+        }
+    }
+
     pub fn set_resource_survey(
         &mut self,
         player: PlayerId,
         plot: PlotId,
         surveyed_without_resources: bool,
     ) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            if surveyed_without_resources {
-                p.surveyed_without_resources.insert(plot.index());
-            } else {
-                p.surveyed_without_resources.remove(plot.index());
+        if let Some(p) = self.players().get(player) {
+            let old = p.plot_knowledge(plot);
+            if old.surveyed_without_resources != surveyed_without_resources {
+                self.set_plot_knowledge(
+                    player,
+                    plot,
+                    PlotKnowledge {
+                        surveyed_without_resources,
+                        ..old
+                    },
+                );
             }
         }
     }
 
-    pub fn set_remembered_plot(
-        &mut self,
-        player: PlayerId,
-        plot: PlotId,
-        snapshot: RememberedPlot,
-    ) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            if p.remembered[plot.index()].district_city != snapshot.district_city
-                || p.remembered[plot.index()].owner() != snapshot.owner()
-            {
-                p.trading_post_reports.retain(|&(_, site)| site != plot);
+    pub fn set_remembered_plot(&mut self, player: PlayerId, plot: PlotId, memory: RememberedPlot) {
+        if let Some(p) = self.players().get(player) {
+            let old = p.plot_knowledge(plot);
+            if old.memory != memory {
+                self.set_plot_knowledge(player, plot, PlotKnowledge { memory, ..old });
             }
-            p.remembered[plot.index()] = snapshot;
         }
     }
 
@@ -122,18 +180,6 @@ impl WorldMut<'_> {
             .unwrap_or_default();
         for plot in plots {
             self.set_plot_detected(player, plot, false);
-        }
-    }
-
-    pub(crate) fn replace_visible(&mut self, player: PlayerId, visible: BitSet) {
-        let Some(mut old) = self.state.players.get(player).map(|p| p.visible.clone()) else {
-            return;
-        };
-        let mut changed = Vec::new();
-        old.replace_diff(&visible, |i| changed.push(c6_core::PlotId::new((i) as u32)));
-        self.state.players.get_mut(player).unwrap().visible = visible;
-        for plot in changed {
-            self.state.touch_plot(plot);
         }
     }
 
@@ -211,8 +257,8 @@ impl WorldMut<'_> {
 
 impl WorldMut<'_> {
     pub fn fill_remembered(&mut self, player: PlayerId, snapshot: RememberedPlot) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.remembered.fill(snapshot);
+        for i in 0..self.board().plot_count() {
+            self.set_remembered_plot(player, PlotId::from_index(i), snapshot);
         }
     }
 
@@ -222,8 +268,10 @@ impl WorldMut<'_> {
         plot: PlotId,
         terrain: c6_rules::Terrain,
     ) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.remembered[plot.index()].terrain = terrain;
+        if let Some(p) = self.players().get(player) {
+            let mut memory = p.remembered[plot.index()];
+            memory.terrain = terrain;
+            self.set_remembered_plot(player, plot, memory);
         }
     }
 }

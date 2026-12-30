@@ -6,7 +6,7 @@ use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Jobs {
     pub(super) capacity: u8,
     pub(super) yields: Yields,

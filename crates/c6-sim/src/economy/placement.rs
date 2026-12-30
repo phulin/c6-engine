@@ -283,7 +283,7 @@ pub(super) fn require_adjacent_sea_resource(
             terrain.is_water()
                 && resource.is_some_and(|k| {
                     r.resource(k).class != c6_rules::ResourceClass::Artifact
-                        && crate::visibility::resource_reported(s, player, n, r.resource(k))
+                        && player.plot_knowledge(n).reports(s, player, r.resource(k))
                 })
         })
     {

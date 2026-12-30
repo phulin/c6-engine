@@ -1,7 +1,8 @@
 //! District adjacency before percentage modifiers. Each stock adjacency row
 //! divides and truncates separately (two mines, two mills, two districts...).
 use crate::modifiers::Evaluation;
-use crate::state::GameState;
+use crate::state::{GameState, Player};
+use crate::visibility::PlotKnowledge;
 use c6_core::{DistrictKind, EntityId, PlotId, Yields};
 use c6_rules::{
     Channel, CompiledRules, DistrictRole::*, Feature, ResourceClass, TargetKind, Terrain, Venue,
@@ -187,33 +188,8 @@ pub(super) fn at_event(
                     bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
-                // GetRevealedResourceType has no entry before discovery.
-                // In fog, classify a reported resource using the same survey
-                // so changes to the hidden coast cannot affect the preview.
-                let (id, terrain) = if b.owner(n) == Some(owner) || p.visible.contains(n.index()) {
-                    let Some(id) = crate::visibility::live_resource_report(rules, state, p, n)
-                    else {
-                        continue;
-                    };
-                    (id, b.terrain(n))
-                } else {
-                    if !p.discovered.contains(n.index()) {
-                        continue;
-                    }
-                    let memory = &p.remembered[n.index()];
-                    if !memory.resource.is_some() {
-                        continue;
-                    }
-                    (memory.resource, memory.terrain)
-                };
-                let class = rules.resource(id).class;
-                bonus += match role {
-                    Harbor => i32::from(terrain.is_water() && class != ResourceClass::Artifact),
-                    _ if class == ResourceClass::Strategic => quarry_strategic.unwrap_or(1),
-                    _ => i32::from(
-                        unique && quarry_strategic.is_none() && class != ResourceClass::Artifact,
-                    ),
-                };
+                let deposit = district_resource(rules, state, p, n, p.plot_knowledge(n));
+                bonus += resource_bonus(def, deposit);
             }
             _ => {}
         }
@@ -235,4 +211,96 @@ pub(super) fn at_event(
         _ => unreachable!(),
     }
     y
+}
+
+/// In fog, use the coastline from the same survey as the deposit.
+fn district_resource(
+    r: &CompiledRules,
+    s: &GameState,
+    owner: &Player,
+    plot: PlotId,
+    known: PlotKnowledge,
+) -> Option<(ResourceClass, bool)> {
+    let b = s.board();
+    if b.owner(plot) == Some(owner.id) || known.visible {
+        let res = r.resource(b.resource(plot)?);
+        known
+            .reports(s, owner, res)
+            .then(|| (res.class, b.terrain(plot).is_water()))
+    } else if known.discovered && known.memory.resource.is_some() {
+        Some((
+            r.resource(known.memory.resource).class,
+            known.memory.terrain.is_water(),
+        ))
+    } else {
+        None
+    }
+}
+
+fn resource_bonus(def: &c6_rules::DistrictDef, deposit: Option<(ResourceClass, bool)>) -> i32 {
+    let Some((class, water)) = deposit else {
+        return 0;
+    };
+    match def.role {
+        Harbor => i32::from(water && class != ResourceClass::Artifact),
+        IndustrialZone if class == ResourceClass::Strategic => {
+            def.quarry_strategic_production.map_or(1, i32::from)
+        }
+        IndustrialZone => i32::from(
+            def.unique
+                && def.quarry_strategic_production.is_none()
+                && class != ResourceClass::Artifact,
+        ),
+        _ => 0,
+    }
+}
+
+pub(crate) fn resource_dependents(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: c6_core::PlayerId,
+    plot: PlotId,
+    old: PlotKnowledge,
+    new: PlotKnowledge,
+) -> [PlotId; 7] {
+    let b = s.board();
+    let owner = s.players().get(viewer).unwrap();
+    let before = district_resource(r, s, owner, plot, old);
+    let after = district_resource(r, s, owner, plot, new);
+    // Improvements count reported deposits even under fog, but use
+    // actual terrain. Districts use the last survey of both layers.
+    let changed = b.resource(plot).map(|k| r.resource(k)).filter(|res| {
+        (old.discovered && old.reports(s, owner, res))
+            != (new.discovered && new.reports(s, owner, res))
+    });
+    if before == after && changed.is_none() {
+        return [PlotId::NONE; 7];
+    }
+    let mut affected = [PlotId::NONE; 7];
+    if b.owner(plot) == Some(viewer) && before.is_some() != after.is_some() {
+        // VisibleResource on the deposit itself.
+        affected[6] = plot;
+    }
+    for (slot, p) in affected.iter_mut().zip(b.geometry().neighbors_raw(plot)) {
+        if p.is_none() || b.owner(p) != Some(viewer) {
+            continue;
+        }
+        if let Some(d) = b.district(p).and_then(|id| s.districts().get(id)) {
+            let def = r.district(d.kind);
+            if resource_bonus(def, before) != resource_bonus(def, after) {
+                *slot = p;
+            }
+        }
+        if let Some(res) = changed
+            && let Some(k) = b.improvement(p)
+            && !b.is_improvement_pillaged(p)
+            && r.improvement(k).adjacency.iter().any(|row| {
+                super::yields::matches_resource(row.neighbor, res.class, b.terrain(plot).is_water())
+                    && super::yields::adjacency_active(owner, row)
+            })
+        {
+            *slot = p;
+        }
+    }
+    affected
 }

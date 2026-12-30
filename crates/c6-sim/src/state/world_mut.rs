@@ -325,21 +325,6 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            let discovered = p.discovered.insert(plot.index());
-            let old = p.remembered[plot.index()];
-            if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
-                p.trading_post_reports.retain(|&(_, site)| site != plot);
-            }
-            p.surveyed_without_resources.remove(plot.index());
-            p.remembered[plot.index()] = snapshot;
-            if discovered {
-                self.state.chart_plot(plot);
-            }
-        }
-    }
-
     // --- Cities & Districts ---
 
     pub fn insert_city(&mut self, mut city: City) -> CityId {

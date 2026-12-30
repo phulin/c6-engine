@@ -284,13 +284,7 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
                     .players()
                     .get(pid)
                     .is_some_and(|p| p.visible.contains(j));
-                if !was_visible {
-                    world.set_resource_survey(pid, plot, false);
-                }
-                world.set_plot_discovered(pid, plot, true);
-                let memory = report(rules, world.state(), pid, plot);
-                world.set_remembered_plot(pid, plot, memory);
-                world.set_plot_visible(pid, plot, true);
+                world.observe_plot(pid, plot, !was_visible);
             }
             world.reconcile_post_reports(pid, false);
         }
@@ -350,19 +344,17 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
                         order[src.owner.index()],
                         discovery,
                     );
-                    world.set_plot_discovered(pid, plot, true);
-                    if !matches!(ch.projection, Projection::Shared { .. }) {
-                        world.set_resource_survey(pid, plot, false);
-                    }
-                    let memory = report(rules, world.state(), pid, plot);
-                    world.set_plot_visible(pid, plot, true);
+                    world.observe_plot(
+                        pid,
+                        plot,
+                        !matches!(ch.projection, Projection::Shared { .. }),
+                    );
                     if src.kind.is_some()
                         && src.owner == pid
                         && let Some(d) = world.board().district(plot)
                     {
                         districts_seen.push(d);
                     }
-                    world.set_remembered_plot(pid, plot, memory);
                 }
             }
         }

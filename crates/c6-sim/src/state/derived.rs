@@ -795,15 +795,51 @@ impl GameState {
         d.economy = d.tick;
         d.floods.tile(self.board.geometry(), p);
     }
-    pub(super) fn chart_plot(&mut self, p: PlotId) {
-        if self.derived.warm() {
-            self.update_map_tile(p);
-            // Resource visibility also affects adjacent improvement yields.
-            if self.board.resource(p).is_some() {
-                self.refresh_nearby_yields(p);
+    pub(super) fn resource_knowledge_changed(
+        &mut self,
+        viewer: PlayerId,
+        plot: PlotId,
+        old: crate::visibility::PlotKnowledge,
+        new: crate::visibility::PlotKnowledge,
+    ) {
+        if !self.derived.warm() {
+            return;
+        }
+        let r = self.content.compiled();
+        let affected = economy::adjacency::resource_dependents(r, self, viewer, plot, old, new);
+        let mut cities = Vec::new();
+        for p in affected.into_iter().filter_map(PlotId::into_option) {
+            let tile = economy::TileDerived::build(r, self, p);
+            if tile == *self.tile(p) {
+                continue;
+            }
+            Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
+            let Some(id) = self.board().city_owner(p) else {
+                continue;
+            };
+            let Some(city) = self.cities().get(id) else {
+                continue;
+            };
+            let full = city.plot == p || self.board().district(p).is_some();
+            if full || city.worked_plots.contains(&p) {
+                if let Some((_, local)) = cities.iter_mut().find(|(other, _)| *other == id) {
+                    *local |= full;
+                } else {
+                    cities.push((id, full));
+                }
+            } else {
+                self.touch_city(id);
+            }
+        }
+        for (id, full) in cities {
+            if full {
+                self.local_income(id);
+            } else {
+                self.refresh_workers(id);
             }
         }
     }
+
     pub(super) fn touch_plot(&mut self, p: PlotId) {
         if self.derived.warm() && p.is_some() {
             self.derived_mut().touch_plot(p);
