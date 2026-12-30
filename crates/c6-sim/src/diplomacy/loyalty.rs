@@ -148,15 +148,15 @@ pub fn captured_identity_pressure_q8(
 
 pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
     let geom = state.board().geometry();
-
-    state
-        .cities()
-        .iter()
-        .filter_map(|(id, source)| {
-            let dist = geom.distance(city.plot, source.plot);
-            (dist <= LOYALTY_RADIUS + 1).then_some((id, dist))
+    let mut centers = state.centers_near(city.plot, (LOYALTY_RADIUS + 1) as u16);
+    centers.sort_unstable();
+    centers
+        .into_iter()
+        .map(|id| {
+            let source = state.cities().get(id).unwrap();
+            (id, geom.distance(city.plot, source.plot))
         })
-        .collect::<Vec<_>>()
+        .collect()
 }
 
 fn pressure_for_owner(

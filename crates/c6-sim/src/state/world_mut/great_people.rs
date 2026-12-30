@@ -43,8 +43,12 @@ impl WorldMut<'_> {
         self.state.great_people.extra_air_slot = district;
     }
     pub fn grant_holy_science(&mut self, district: DistrictId) {
-        self.state.great_people.holy_science = Some(district);
-        self.state.refresh_bonuses();
+        let old = self.state.great_people.holy_science.replace(district);
+        for site in old.into_iter().chain([district]) {
+            if let Some(d) = self.state.districts.get(site) {
+                self.state.power_changed(d.city);
+            }
+        }
     }
     pub fn remove_district_grants(&mut self, id: DistrictId) {
         let g = &mut self.state.great_people;
@@ -55,6 +59,8 @@ impl WorldMut<'_> {
         if g.extra_air_slot == Some(id) {
             g.extra_air_slot = None;
         }
-        self.state.refresh_bonuses();
+        if let Some(d) = self.state.districts.get(id) {
+            self.state.power_changed(d.city);
+        }
     }
 }

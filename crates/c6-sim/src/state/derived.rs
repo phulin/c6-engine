@@ -119,7 +119,7 @@ impl GameState {
             work.derived_mut()
                 .supply
                 .resize_with(self.players().slot_count(), Default::default);
-            work.refresh_cities();
+            work.init_cities();
             work.init_supplies();
             work.derived.values.take().unwrap()
         })
@@ -271,21 +271,41 @@ impl GameState {
     }
 
     pub(super) fn unlink_city(&mut self, id: CityId) {
-        if self.derived.warm() {
-            let d = self.derived_mut();
-            d.parts[id.index()] = None;
-            d.sites[id.index()] = None;
-            d.neighbors[id.index()].clear();
-            for nearby in &mut d.neighbors {
-                nearby.retain(|&(other, _)| other != id);
-            }
-        }
-    }
-
-    pub(super) fn refresh_cities(&mut self) {
         if !self.derived.warm() {
             return;
         }
+        self.regional_source(id);
+        let d = self.derived_mut();
+        d.floods = Default::default();
+        d.parts[id.index()] = None;
+        d.sites[id.index()] = None;
+        for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
+            d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
+        }
+        for source in std::mem::take(&mut d.providers[id.index()]) {
+            d.recipients[source.index()].retain(|&cid| cid != id);
+        }
+        self.city_tables(id);
+    }
+
+    pub(super) fn link_city(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.size_cities();
+        let city = self.cities().get(id).unwrap();
+        let mut nearby = crate::diplomacy::loyalty::nearby(self, city);
+        let d = self.derived_mut();
+        for &(other, distance) in &nearby {
+            d.neighbors[other.index()].push((id, distance));
+        }
+        // The new center has yet to be assigned on the board.
+        nearby.push((id, 0));
+        d.neighbors[id.index()] = nearby;
+        self.city_tables(id);
+    }
+
+    fn size_cities(&mut self) {
         let count = self.cities().slot_count();
         let d = self.derived_mut();
         d.advance();
@@ -297,6 +317,11 @@ impl GameState {
         d.regional.resize(count, c6_core::Yields::ZERO);
         d.sites.resize(count, None);
         d.neighbors.resize_with(count, Vec::new);
+    }
+
+    fn init_cities(&mut self) {
+        self.size_cities();
+        let count = self.cities().slot_count();
         self.refresh_all_effects();
         self.refresh_owned_tiles();
         self.refresh_income();
@@ -309,9 +334,6 @@ impl GameState {
                 .map(|c| crate::diplomacy::loyalty::nearby(self, c))
                 .unwrap_or_default();
             self.derived_mut().neighbors[i] = neighbors;
-        }
-        for i in 0..self.players().slot_count() {
-            self.refresh_privileges(PlayerId::from_index(i));
         }
     }
 
@@ -387,13 +409,17 @@ impl GameState {
         }
         self.touch_city(id);
         self.derived_mut().advance();
-        let mut effects = std::mem::take(&mut self.derived_mut().effects);
-        effects.refresh_city(self, id);
-        self.derived_mut().effects = effects;
+        self.city_tables(id);
         let mut plots = Vec::new();
         self.mark_territory(&mut plots, self.cities().get(id).unwrap());
         self.refresh_territory(plots, &[id]);
         self.refresh_sites(id, None);
+    }
+
+    fn city_tables(&mut self, id: CityId) {
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_city(self, id);
+        self.derived_mut().effects = effects;
     }
 
     pub(super) fn refresh_workers(&mut self, id: CityId) {
@@ -426,13 +452,12 @@ impl GameState {
             centers.push(id);
         }
         for id in centers {
-            self.refresh_city_trade(id);
             self.refresh_sites(id, Some(p));
         }
         self.refresh_deposit(p);
     }
 
-    fn centers_near(&self, p: PlotId, radius: u16) -> Vec<CityId> {
+    pub(crate) fn centers_near(&self, p: PlotId, radius: u16) -> Vec<CityId> {
         let mut centers = Vec::new();
         for q in self.board().geometry().neighborhood(p, radius) {
             if let Some((id, _)) = self.city_at_plot(q)

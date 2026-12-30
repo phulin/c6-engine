@@ -409,8 +409,7 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
-        // Founder beliefs can give a different player income from this district.
-        self.state.refresh_bonuses();
+        self.state.regional_source(city_id);
         self.state.refresh_city(city_id);
         preserve(self, Previous::District(plot, None));
         self.plot_changed(plot, true);
@@ -501,7 +500,7 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
-        self.state.refresh_bonuses();
+        self.state.regional_source(d.city);
         self.state.refresh_city(d.city);
         preserve(self, Previous::District(d.plot, Some((&d).into())));
         self.plot_changed(d.plot, true);

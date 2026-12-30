@@ -344,7 +344,7 @@ impl<'a> WorldMut<'a> {
         let plot = city.plot;
         let territory = city.territory.clone();
         let inserted = self.state.cities.insert(city);
-        self.state.refresh_cities();
+        self.state.link_city(id);
         debug_assert_eq!(id, inserted);
         for p in territory {
             let before = self.state.board.sight_owners(p);
@@ -581,7 +581,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.state.refresh_cities();
+        self.refresh_player_effects(new_owner);
         self.plot_changed(plot, true);
     }
 
@@ -648,7 +648,6 @@ impl<'a> WorldMut<'a> {
             self.clear_congress_holy_majority(city.plot);
         }
         self.plot_changed(city.plot, true);
-        self.state.refresh_cities();
         Some(city)
     }
 

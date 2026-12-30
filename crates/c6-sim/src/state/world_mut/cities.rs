@@ -1858,7 +1858,7 @@ impl WorldMut<'_> {
             self.pillage_incident(plot);
         }
         preserve(self, Previous::District(plot, Some(previous)));
-        self.state.refresh_bonuses();
+        self.state.regional_source(city);
         self.state.refresh_city(city);
         self.plot_changed(plot, true);
     }
