@@ -305,7 +305,8 @@ fn specialist_rows_follow_unique_buildings_across_ethiopia_indices() {
         let r = c6_rules::Content {
             ethiopia,
             ..Default::default()
-        }.compiled();
+        }
+        .compiled();
         assert!(r.districts.iter().all(|d| d.citizen_slots == 0));
         assert_eq!(
             r.buildings

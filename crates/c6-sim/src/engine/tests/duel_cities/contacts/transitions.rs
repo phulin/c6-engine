@@ -180,13 +180,7 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
                 .visible
                 .contains(target.index())
         );
-        let id = spawn_unit(
-            &mut game.world_mut(),
-            BOLOGNA,
-            UnitKind::Warrior,
-            at,
-            None,
-        );
+        let id = spawn_unit(&mut game.world_mut(), BOLOGNA, UnitKind::Warrior, at, None);
         assert!(exposed(game));
         game.world_mut().remove_unit(id);
         assert!(!exposed(game));

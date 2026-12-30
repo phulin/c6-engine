@@ -316,12 +316,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         for (viewer, amount, active) in [(CHINA, 3, false), (ROME, 1, true)] {
-            diplomacy::influence::grant(
-                &mut game.world_mut(),
-                viewer,
-                BOLOGNA,
-                amount,
-            );
+            diplomacy::influence::grant(&mut game.world_mut(), viewer, BOLOGNA, amount);
             assert_eq!(exposed(game, guard), active);
             let path = game.runtime.sight_paths[ROME.index()][target.index()];
             assert_eq!(
@@ -451,13 +446,7 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
             .detection_offsets
             .is_empty()
     );
-    spawn_unit(
-        &mut sim.world_mut(),
-        ROME,
-        UnitKind::Warrior,
-        at,
-        None,
-    );
+    spawn_unit(&mut sim.world_mut(), ROME, UnitKind::Warrior, at, None);
     assert_eq!(layer(&sim).detected, 1);
     oracle(&sim);
 }

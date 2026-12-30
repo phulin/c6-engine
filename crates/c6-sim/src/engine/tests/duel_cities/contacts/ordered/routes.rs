@@ -1260,10 +1260,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
                 .to_vec(),
         );
         let plan = crate::movement::prepare_step(sim.world(), MOHENJO, other, next).unwrap();
-        crate::movement::apply_step(
-            &mut sim.world_mut(),
-            plan,
-        );
+        crate::movement::apply_step(&mut sim.world_mut(), plan);
         sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(waiting).unwrap();
         assert_eq!(

@@ -181,10 +181,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         Command::City(CityOrder::CancelProduction { city, index: 0 }),
     )
     .unwrap();
-    disasters::pillage_district(
-        &mut sim.world_mut(),
-        id,
-    );
+    disasters::pillage_district(&mut sim.world_mut(), id);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(id))).unwrap();
     assert_eq!(front(&sim, city).cost, cost);
@@ -199,10 +196,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         credit(&mut sim, city, cost - q.progress),
         Some(RepairDistrict(id))
     );
-    disasters::pillage_district(
-        &mut sim.world_mut(),
-        id,
-    );
+    disasters::pillage_district(&mut sim.world_mut(), id);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(id))).unwrap();
     assert_eq!(front(&sim, city).cost, cost - cost / 100 * 75 / 100 * 100);
@@ -401,10 +395,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     assert_eq!(credit(&mut sim, city, full), Some(a));
     let dam = site(sim.state(), a);
     // A new construction order can spend existing repair progress.
-    disasters::pillage_district(
-        &mut sim.world_mut(),
-        dam,
-    );
+    disasters::pillage_district(&mut sim.world_mut(), dam);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, b)).unwrap();
     let unfinished = site(sim.state(), b);
@@ -419,10 +410,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     );
     // Submerging the unfinished sibling removes all orders of the type.
     // The first surviving instance is complete and keeps its repair work.
-    economy::district_loss::submerged(
-        &mut sim.world_mut(),
-        unfinished,
-    );
+    economy::district_loss::submerged(&mut sim.world_mut(), unfinished);
     let mut sim = checkpoint(sim.state());
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
     sim.execute(ROME, order(city, repair)).unwrap();

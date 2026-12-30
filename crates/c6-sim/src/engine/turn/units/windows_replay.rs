@@ -282,10 +282,7 @@ fn predict(
     let attacks = crate::combat::attacks_per_turn(r, sim.state(), current);
     match case {
         Case::RestoreMoves | Case::RestoreAttacks | Case::Upkeep => sim.restore_unit(unit),
-        Case::FinishMoves => movement::finish_unit_moves(
-            &mut sim.world_mut(),
-            unit,
-        ),
+        Case::FinishMoves => movement::finish_unit_moves(&mut sim.world_mut(), unit),
         Case::TacticalFinish => {
             sim.execute(
                 actor,

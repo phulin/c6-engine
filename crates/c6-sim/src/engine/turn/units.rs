@@ -332,16 +332,15 @@ impl Simulator {
             !movement::orders::can_alert(self.world(), u.owner, id)
         };
         let rules = self.rules;
-        self.world_mut()
-            .edit_unit(id, |u| {
-                // Update adds defense before CheckComplete sees a new enemy.
-                if !wake || u.standing_order == StandingOrder::Alert {
-                    movement::orders::alert(rules, u);
-                }
-                if wake {
-                    u.standing_order = StandingOrder::None;
-                }
-            });
+        self.world_mut().edit_unit(id, |u| {
+            // Update adds defense before CheckComplete sees a new enemy.
+            if !wake || u.standing_order == StandingOrder::Alert {
+                movement::orders::alert(rules, u);
+            }
+            if wake {
+                u.standing_order = StandingOrder::None;
+            }
+        });
     }
 
     fn automation_after_orders(&self, actor: PlayerId) -> bool {

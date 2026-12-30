@@ -614,13 +614,8 @@ fn gotm_222_clan_replacement_sight() {
     assert!(s.tribes()[first.index()].incite_targets.is_empty());
     // Another unit entering that visible plot is not a ViewUnit from
     // this camp. Entering an adjacent plot credits only the old record.
-    let trader = crate::world::spawn_unit(
-        &mut sim.world_mut(),
-        other,
-        UnitKind::Trader,
-        target,
-        None,
-    );
+    let trader =
+        crate::world::spawn_unit(&mut sim.world_mut(), other, UnitKind::Trader, target, None);
 
     assert_eq!(
         sim.state().tribes()[second.index()].incite_targets,

@@ -667,10 +667,7 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let mut sim = checkpoint(w.state());
     let mut replay = checkpoint(w.state());
     for game in [&mut sim, &mut replay] {
-        climate::coast::apply(
-            &mut game.world_mut(),
-            zone.submerge_phase(),
-        );
+        climate::coast::apply(&mut game.world_mut(), zone.submerge_phase());
 
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }

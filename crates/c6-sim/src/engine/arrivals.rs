@@ -196,13 +196,7 @@ mod tests {
     }
 
     fn spawn(sim: &mut Simulator, p: PlotId) -> UnitId {
-        crate::world::spawn_unit(
-            &mut sim.world_mut(),
-            A,
-            c6_core::UnitKind::Galley,
-            p,
-            None,
-        )
+        crate::world::spawn_unit(&mut sim.world_mut(), A, c6_core::UnitKind::Galley, p, None)
     }
 
     #[test]

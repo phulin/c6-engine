@@ -21,12 +21,7 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
         for game in [&mut sim, &mut cold] {
             game.world_mut().move_unit(donor, at);
 
-            diplomacy::influence::grant(
-                &mut game.world_mut(),
-                ROME,
-                BOLOGNA,
-                3,
-            );
+            diplomacy::influence::grant(&mut game.world_mut(), ROME, BOLOGNA, 3);
 
             if open_first {
                 game.world_mut().set_feature(blocker, Feature::None);
@@ -257,13 +252,7 @@ fn construction_after_departure_refreshes_only_the_improvement_report() {
     let mut cold = replay(&sim);
 
     for game in [&mut sim, &mut cold] {
-        let scout = spawn_unit(
-            &mut game.world_mut(),
-            ROME,
-            UnitKind::Scout,
-            at,
-            None,
-        );
+        let scout = spawn_unit(&mut game.world_mut(), ROME, UnitKind::Scout, at, None);
         game.world_mut().move_unit(scout, shift(at, 4));
         let mut w = game.world_mut();
         w.set_feature(at, Feature::Woods);

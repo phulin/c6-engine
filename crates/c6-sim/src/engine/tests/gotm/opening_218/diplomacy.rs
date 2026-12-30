@@ -611,11 +611,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
         )
     };
     assert_eq!(report(&sim, old), (false, false));
-    crate::diplomacy::influence::take_suzerainty(
-        &mut sim.world_mut(),
-        a,
-        z,
-    );
+    crate::diplomacy::influence::take_suzerainty(&mut sim.world_mut(), a, z);
     assert_eq!(report(&sim, old), (true, false));
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for g in [&mut sim, &mut cold] {

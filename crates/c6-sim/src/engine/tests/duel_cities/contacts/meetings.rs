@@ -104,12 +104,7 @@ fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
             assert!(sim.validate(actor, &respond(sender, stage, true)).is_err());
             assert_eq!(sim.state.active_player(), ROME);
             assert_eq!(pending(&sim.state, actor), None);
-            contact(
-                &mut sim.world_mut(),
-                actor,
-                sender,
-                at,
-            );
+            contact(&mut sim.world_mut(), actor, sender, at);
             assert!(sim.state.diplomacy().first_meetings().is_empty());
         }
     }
@@ -294,13 +289,7 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
             }
         }
         spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
-        spawn_unit(
-            &mut sim.world_mut(),
-            CHINA,
-            UnitKind::Warrior,
-            source,
-            None,
-        );
+        spawn_unit(&mut sim.world_mut(), CHINA, UnitKind::Warrior, source, None);
         assert_eq!(
             pending(&sim.state, ROME),
             Some((

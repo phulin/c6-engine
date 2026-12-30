@@ -170,7 +170,8 @@ mod tests {
             let rules = c6_rules::Content {
                 babylon,
                 ..Default::default()
-            }.compiled();
+            }
+            .compiled();
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
             let mut context = crate::SimRuntime::setup();

@@ -265,13 +265,8 @@ impl Simulator {
                 let done = forbidden.is_empty();
                 let paused = u.can_promote()
                     || u.escort.is_some()
-                    || movement::SpatialQueries::new(
-                        self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                    )
-                    .take_observed_influence()[from.index()]
+                    || movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor)
+                        .take_observed_influence()[from.index()]
                         > 0;
                 if done {
                     self.world_mut().complete_operation(unit);

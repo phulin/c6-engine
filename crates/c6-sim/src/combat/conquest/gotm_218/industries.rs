@@ -8,7 +8,8 @@ pub(super) fn enabled() -> &'static CompiledRules {
     Content {
         monopolies: true,
         ..Content::INSTALLED
-    }.compiled()
+    }
+    .compiled()
 }
 
 fn resource(r: &CompiledRules, key: &str) -> ResourceKind {
@@ -271,7 +272,8 @@ fn industry_mode_and_water_site() {
     let base = Content {
         monopolies: true,
         ..Default::default()
-    }.compiled();
+    }
+    .compiled();
     assert!(base.industry.as_ref().unwrap().effects[resource(&base, "honey").index()].is_none());
     let r = enabled();
     let industry = r.industry.as_ref().unwrap().kind;

@@ -173,7 +173,8 @@ fn ancient_district_quests_use_the_installed_district_pool() {
         let r = c6_rules::Content {
             vietnam_kublai_khan,
             ..Default::default()
-        }.compiled();
+        }
+        .compiled();
         let mut choices = selection::candidates(&r, &s, s.players().get(A).unwrap(), M);
         selection::order_targets(&r, &mut choices[4]);
         let mut expected = vec![

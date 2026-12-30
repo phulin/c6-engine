@@ -23,7 +23,8 @@ fn gotm_218_opening_through_foreign_trade() {
     let rules = c6_rules::Content {
         monopolies: true,
         ..c6_rules::Content::INSTALLED
-    }.compiled();
+    }
+    .compiled();
     let r = &rules;
     let mut state = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
