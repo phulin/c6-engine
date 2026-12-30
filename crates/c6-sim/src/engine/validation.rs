@@ -94,6 +94,14 @@ impl Dispatch<'_> {
         {
             return Err(CommandError::PendingObligation(Obligation::ChooseTech));
         }
+        if matches!(
+            sim.state.phase(),
+            Phase::Automation { .. } | Phase::OrdersComplete
+        ) && actor == sim.state.active_player()
+            && !matches!(command, Command::EndTurn | Command::ForceEndTurn)
+        {
+            return Err("seat is closing".into());
+        }
         let congress = sim.state.congress();
         if !congress.agenda.is_empty()
             && !matches!(command, Command::Vote(_) | Command::Congress(_))

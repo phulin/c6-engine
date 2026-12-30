@@ -156,23 +156,22 @@ impl Simulator {
         }
     }
 
-    // Windows can save after the outgoing player's intelligence update
-    // but before the next player activates (Standard seed 45, event 44426).
-    pub(super) fn finish_orders_and_contacts(&mut self, actor: PlayerId) {
-        self.finish_unit_orders(actor);
+    fn close_orders(&mut self, actor: PlayerId) {
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
+        self.world_mut().set_phase(Phase::OrdersComplete);
     }
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId) {
-        #[cfg(feature = "native-replay")]
-        let finished = self.finished_orders.take() == Some(actor);
-        #[cfg(not(feature = "native-replay"))]
-        let finished = false;
-        if !finished {
-            self.finish_orders_and_contacts(actor);
+        if self.state.phase() != Phase::OrdersComplete {
+            self.finish_unit_orders(actor);
+            if self.state.phase() == Phase::Finished {
+                return;
+            }
+            self.close_orders(actor);
         }
+        self.world_mut().set_phase(Phase::Decisions);
         self.finish_accessions(actor);
         let mut w = self.world_mut();
         economy::stockpile::trim(&mut w, actor);

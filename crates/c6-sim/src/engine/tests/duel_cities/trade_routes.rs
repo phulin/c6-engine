@@ -669,7 +669,6 @@ fn opinion_samples_a_route_in_both_directions_only_on_owner_activation() {
 }
 mod cultural_victory;
 
-#[cfg(feature = "native-replay")]
 #[test]
 fn recorded_trader_arrival_precedes_the_rest_of_deactivation() {
     use c6_core::MovementPoints;
@@ -687,21 +686,19 @@ fn recorded_trader_arrival_precedes_the_rest_of_deactivation() {
     w.edit_unit(trader, |u| u.movement = balance);
 
     let mut recorded = checkpoint(&state);
-    recorded.external_ai = true;
     let mut uninterrupted = checkpoint(&state);
-    uninterrupted.external_ai = true;
-    assert_eq!(recorded.next_recorded_trader(), Some((trader, balance)));
+    assert_eq!(recorded.step_orders(), Some((trader, balance)));
     let u = recorded.state().units().get(trader).unwrap();
     assert_eq!((u.plot, u.movement), (row(39), MovementPoints::ZERO));
-    recorded.finish_recorded_orders();
-    uninterrupted.finish_recorded_orders();
+    let mut recorded = checkpoint(recorded.state());
+    recorded.finish_orders();
+    uninterrupted.finish_orders();
     assert_eq!(recorded.state(), uninterrupted.state());
     recorded.finish_activation(ROME);
     uninterrupted.finish_activation(ROME);
     assert_eq!(recorded.state(), uninterrupted.state());
 }
 
-#[cfg(feature = "native-replay")]
 #[test]
 fn final_trader_arrival_keeps_the_route_until_finish_moves_returns() {
     use c6_core::MovementPoints;
@@ -724,10 +721,8 @@ fn final_trader_arrival_keeps_the_route_until_finish_moves_returns() {
     w.edit_unit(trader, |u| u.movement = balance);
 
     let mut recorded = checkpoint(&state);
-    recorded.external_ai = true;
     let mut uninterrupted = checkpoint(&state);
-    uninterrupted.external_ai = true;
-    assert_eq!(recorded.next_recorded_trader(), Some((trader, balance)));
+    assert_eq!(recorded.step_orders(), Some((trader, balance)));
     let s = recorded.state();
     let u = s.units().get(trader).unwrap();
     assert_eq!((u.plot, u.movement), (row(37), MovementPoints::ZERO));
@@ -739,8 +734,9 @@ fn final_trader_arrival_keeps_the_route_until_finish_moves_returns() {
             .trading_posts
             .contains(ROME.index())
     );
-    recorded.finish_recorded_orders();
-    uninterrupted.finish_recorded_orders();
+    let mut recorded = checkpoint(recorded.state());
+    recorded.finish_orders();
+    uninterrupted.finish_orders();
     assert_eq!(recorded.state(), uninterrupted.state());
     assert!(recorded.state().trade_routes().is_empty());
     assert!(

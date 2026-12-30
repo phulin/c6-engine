@@ -80,10 +80,6 @@ pub struct Simulator {
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
-    finished_orders: Option<PlayerId>,
-    #[cfg(feature = "native-replay")]
-    automation_cursor: (usize, Option<c6_core::TradeRouteId>),
-    #[cfg(feature = "native-replay")]
     initial_danger: Option<(PlayerId, crate::movement::CivilianDanger)>,
 }
 
@@ -135,18 +131,6 @@ impl Simulator {
         sim.external_ai = true;
         sim.initialize_match();
         Ok(sim)
-    }
-
-    /// Windows can save after DoAutomation and before the next seat
-    /// activates (Online 57798). Expose that point without re-running
-    /// the orders when EndTurn advances to the next player.
-    #[cfg(feature = "native-replay")]
-    pub fn finish_recorded_orders(&mut self) {
-        let actor = self.state.active_player();
-        assert!(self.external_ai && self.finished_orders.is_none());
-        self.finish_orders_and_contacts(actor);
-
-        self.finished_orders = Some(actor);
     }
 
     /// Replay the native AI’s random choices.
@@ -225,10 +209,6 @@ impl Simulator {
             reconciled: false,
             #[cfg(feature = "native-replay")]
             external_ai: false,
-            #[cfg(feature = "native-replay")]
-            finished_orders: None,
-            #[cfg(feature = "native-replay")]
-            automation_cursor: (0, None),
             #[cfg(feature = "native-replay")]
             initial_danger: None,
         }

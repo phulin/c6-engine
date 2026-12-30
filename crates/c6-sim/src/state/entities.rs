@@ -31,6 +31,14 @@ pub enum Phase {
     Finished = 1,
     /// Shared techs are known. Unit readiness and camp recruitment are still pending.
     BarbarianResearch = 2,
+    /// The live roster is traversed in slot order. A returning trade
+    /// route settles its rewards before the next order runs.
+    Automation {
+        next: usize,
+        returning: Option<c6_core::TradeRouteId>,
+        surveyed: bool,
+    },
+    OrdersComplete,
 }
 
 #[repr(u8)]

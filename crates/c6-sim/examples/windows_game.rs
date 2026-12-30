@@ -856,7 +856,7 @@ impl Game {
                     return Err("missing discovery for civic vote".into());
                 }
                 if self.ended {
-                    self.sim.finish_recorded_orders();
+                    self.sim.finish_orders();
                 }
                 return self.check(a);
             }
@@ -2177,10 +2177,18 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         // trader before checking either the call count or the result.
         let trader =
             if game.ended && row["name"] == "finish_moves" && row["unit_key"] == "UNIT_TRADER" {
-                let (unit, movement) = game
-                    .sim
-                    .next_recorded_trader()
-                    .ok_or("missing automatic trader")?;
+                let (unit, movement) = loop {
+                    let (id, moves) = game.sim.step_orders().ok_or("missing automatic trader")?;
+                    if game
+                        .sim
+                        .state()
+                        .units()
+                        .get(id)
+                        .is_some_and(|u| game.sim.rules().unit(u.kind).flags.is_trader)
+                    {
+                        break (id, moves);
+                    }
+                };
                 let before = &row["before"];
                 if game.last.is_some()
                     || game.unit(before, "UNIT_TRADER")? != unit

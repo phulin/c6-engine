@@ -316,7 +316,6 @@ mod meetings;
 mod ordered;
 mod transitions;
 
-#[cfg(feature = "native-replay")]
 #[test]
 fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
     let mut state = duel();
@@ -324,9 +323,7 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
         .world_mut(&mut crate::SimRuntime::setup())
         .set_met(ROME, CHINA);
     let mut uninterrupted = Simulator::from_snapshot(state.clone());
-    uninterrupted.external_ai = true;
     let mut recorded = Simulator::from_snapshot(state);
-    recorded.external_ai = true;
 
     let calls = recorded.state().rng().gameplay.call_count();
     assert!(
@@ -336,7 +333,7 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
             .contact(ROME, CHINA)
             .is_none()
     );
-    recorded.finish_recorded_orders();
+    recorded.finish_orders();
     assert_eq!(recorded.state().active_player(), ROME);
     assert!(
         recorded

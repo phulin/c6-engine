@@ -2,7 +2,7 @@
 //! readiness. Operation updates run separately once formations are ready.
 use super::{Simulator, StandingOrder, Unit};
 use crate::movement;
-use crate::state::UnitInstance;
+use crate::state::{Phase, UnitInstance};
 #[cfg(test)]
 use c6_core::UnitKind;
 use c6_core::{PlayerId, UnitId};
@@ -113,46 +113,45 @@ impl Simulator {
         self.advance_teleports(id);
     }
 
-    // DoTurnDeactivate runs automation before handing control to the next
-    // seat. Fortify leaves an operation pending after its first segment.
-    // Continue updates it again only while movement remains. A held request
-    // still waits for restored movement, and completed sentries have no queue.
+    /// Advance one pending field order, returning its unit and starting
+    /// movement. Once the roster is exhausted, update contacts exactly once.
+    /// EndTurn can resume from either point, including after a snapshot.
+    pub fn step_orders(&mut self) -> Option<(UnitId, c6_core::MovementPoints)> {
+        if !matches!(
+            self.state.phase(),
+            Phase::Decisions | Phase::Automation { .. }
+        ) {
+            return None;
+        }
+        let actor = self.state.active_player();
+        let step = self.advance_order(actor);
+        if step.is_none() {
+            self.close_orders(actor);
+        }
+        step
+    }
+
+    pub fn finish_orders(&mut self) {
+        while self.step_orders().is_some() {}
+    }
+
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
-        self.run_automation(actor, false);
+        while self.advance_order(actor).is_some() {}
     }
 
-    /// Windows records FinishMoves after the trader arrives and reveals
-    /// tiles, before later units act. Return its balance before the debit.
-    #[cfg(feature = "native-replay")]
-    pub fn next_recorded_trader(&mut self) -> Option<(UnitId, c6_core::MovementPoints)> {
-        assert!(self.external_ai && self.finished_orders.is_none());
-        self.run_automation(self.state.active_player(), true)
-    }
-
-    fn run_automation(
-        &mut self,
-        actor: PlayerId,
-        pause_at_trader: bool,
-    ) -> Option<(UnitId, c6_core::MovementPoints)> {
-        #[cfg(feature = "native-replay")]
-        let mut surveyed = false;
-        let human = self
-            .state
-            .players()
-            .get(actor)
-            .unwrap()
-            .human_difficulty
-            .is_some();
-        #[cfg(feature = "native-replay")]
-        let (mut cursor, returned) = std::mem::take(&mut self.automation_cursor);
-        // XP2 checks completion after FinishMoves (Standard seed 44,
-        // 179719). Resume this trader before visiting another roster slot.
-        #[cfg(feature = "native-replay")]
-        if let Some(route) = returned {
+    fn advance_order(&mut self, actor: PlayerId) -> Option<(UnitId, c6_core::MovementPoints)> {
+        let (mut cursor, returning, surveyed) = match self.state.phase() {
+            Phase::Automation {
+                next,
+                returning,
+                surveyed,
+            } => (next, returning, surveyed),
+            Phase::OrdersComplete | Phase::Finished => return None,
+            _ => (0, None, false),
+        };
+        if let Some(route) = returning {
             crate::economy::trade::complete_route(&mut self.world_mut(), route);
         }
-        #[cfg(not(feature = "native-replay"))]
-        let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
             // DoAutomation walks one live roster. A Trader's new road
@@ -182,11 +181,12 @@ impl Simulator {
                     let returned =
                         crate::economy::trade::advance_route(&mut self.world_mut(), key, can_move);
 
-                    if pause_at_trader && can_move {
-                        #[cfg(feature = "native-replay")]
-                        {
-                            self.automation_cursor = (cursor, returned.then_some(key));
-                        }
+                    if can_move {
+                        self.world_mut().set_phase(Phase::Automation {
+                            next: cursor,
+                            returning: returned.then_some(key),
+                            surveyed,
+                        });
                         return Some((id, movement));
                     }
                     if returned {
@@ -196,125 +196,144 @@ impl Simulator {
                 }
             }
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
-                if let StandingOrder::HeldRangeAttack { plot } = u.standing_order
-                    && self.state.players().get(actor).unwrap().kind
-                        == crate::state::PlayerKind::Barbarian
-                {
-                    self.continue_attack_order(actor, id, plot, u.standing_order);
-                    continue;
-                }
-                // AI players can replace unfinished routes before closing automation.
-                // Windows Standard events 9670 (minor) and 11799 (major).
-                // An unreplaced barbarian hold starts here after movement
-                // refresh (117750, then Start at 122757).
-                if self.automation_after_orders(actor)
-                    && matches!(
-                        u.standing_order,
-                        StandingOrder::MoveTo { .. }
-                            | StandingOrder::QueuedMoveTo { .. }
-                            | StandingOrder::HeldMoveTo { .. }
-                    )
-                {
-                    // Returning scouts reassess the approach to the occupied
-                    // camp after the other teams have moved. One point can be
-                    // enough for another step (Online 22186). Ordinary MoveTo
-                    // would discard the order because the guard is still there.
-                    let returning = u.tribe.is_some_and(|tribe| {
-                        let t = &self.state.tribes()[tribe.index()];
-                        t.alive
-                            && t.scout == id
-                            && matches!(
-                                u.standing_order,
-                                StandingOrder::MoveTo { destination, .. } if destination == t.camp
-                            )
+                let movement = u.movement;
+                let mut surveyed = surveyed;
+                self.continue_order(actor, id, &mut surveyed);
+                if self.state.phase() != Phase::Finished {
+                    self.world_mut().set_phase(Phase::Automation {
+                        next: cursor,
+                        returning: None,
+                        surveyed,
                     });
-                    // Another unit can vacate the next tile after the first
-                    // attempt (Standard 51953, 52419, 52873). Recheck known
-                    // terrain so the unit cannot detour into the fog.
-                    let retry = u.has_moved
-                        && !human
-                        && matches!(
-                            u.standing_order,
-                            StandingOrder::MoveTo {
-                                allow_attack: false,
-                                ..
-                            }
-                        );
-                    // Do not discard the settler's restriction when
-                    // checking again after military moves (Standard 59405).
-                    let avoid_capture = u.avoid_capture;
-                    // Standard 44, 284097. Closing automation sees the
-                    // route through the archer's vacated post. Keep the
-                    // activation threats as well (Standard 43, 143946).
-                    #[cfg(feature = "native-replay")]
-                    if avoid_capture
-                        && !surveyed
-                        && let Some((owner, initial)) = &mut self.initial_danger
-                        && *owner == actor
-                    {
-                        let mut q = movement::SpatialQueries::new(
-                            self.rules,
-                            &self.state,
-                            &self.runtime,
-                            actor,
-                        );
-                        initial.extend_capture(&mut q);
-                        surveyed = true;
-                    }
-                    let projection = if returning || retry || avoid_capture {
-                        // Plain MoveTo (Standard 40618) and a civilian's
-                        // projected move (seed 46, 98345) retain voluntary
-                        // stops. Known-only orders without capture avoidance
-                        // discard waypoints so they can retry after other units move.
-                        if returning {
-                            self.world_mut().take_waypoints(id);
-                        }
-                        Some(if returning {
-                            crate::movement::search::MovementPolicy::projected(false, false)
-                        } else {
-                            crate::movement::search::MovementPolicy::projected(true, avoid_capture)
-                        })
-                    } else {
-                        None
-                    };
-                    self.continue_move_order(actor, id, projection);
-                    continue;
                 }
-                if human && u.is_on_alert() {
-                    self.continue_alert(id);
-                    continue;
-                }
-                // A human Heal issued on zero movement is still unstarted.
-                // Only this pass checks the live stack before its first Update.
-                if human && u.standing_order == StandingOrder::HeldHeal {
-                    if movement::orders::can_heal(self.world(), actor, id) {
-                        movement::orders::fortify(&mut self.world_mut(), id, true);
-                    } else {
-                        self.finish_front_operation(id);
-                    }
-                    continue;
-                }
-                if !matches!(
-                    u.standing_order,
-                    StandingOrder::Fortify
-                        | StandingOrder::QueuedFortify
-                        | StandingOrder::FortifyUntilHealed
-                ) {
-                    continue;
-                }
-                // Heal remains an operation even at full fortification. Its
-                // turn-start check can wake the unit but never adds defense.
-                // Continue runs before CheckComplete in closing automation.
-                let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
-                let blocked =
-                    healing && movement::orders::healing_blocked(self.rules, &self.state, u);
-                movement::orders::fortify(&mut self.world_mut(), id, healing);
-                if blocked {
-                    self.finish_front_operation(id);
-                }
+                return Some((id, movement));
             }
         }
+        if matches!(self.state.phase(), Phase::Automation { .. }) {
+            self.world_mut().set_phase(Phase::Decisions);
+        }
         None
+    }
+
+    fn continue_order(&mut self, actor: PlayerId, id: UnitId, surveyed: &mut bool) {
+        let u = self.state.units().get(id).unwrap();
+        let human = self
+            .state
+            .players()
+            .get(actor)
+            .unwrap()
+            .human_difficulty
+            .is_some();
+        if let StandingOrder::HeldRangeAttack { plot } = u.standing_order
+            && self.state.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian
+        {
+            self.continue_attack_order(actor, id, plot, u.standing_order);
+            return;
+        }
+        // AI players can replace unfinished routes before closing automation.
+        // Windows Standard events 9670 (minor) and 11799 (major).
+        // An unreplaced barbarian hold starts here after movement
+        // refresh (117750, then Start at 122757).
+        if self.automation_after_orders(actor)
+            && matches!(
+                u.standing_order,
+                StandingOrder::MoveTo { .. }
+                    | StandingOrder::QueuedMoveTo { .. }
+                    | StandingOrder::HeldMoveTo { .. }
+            )
+        {
+            // Returning scouts reassess the approach to the occupied
+            // camp after the other teams have moved. One point can be
+            // enough for another step (Online 22186). Ordinary MoveTo
+            // would discard the order because the guard is still there.
+            let returning = u.tribe.is_some_and(|tribe| {
+                let t = &self.state.tribes()[tribe.index()];
+                t.alive
+                    && t.scout == id
+                    && matches!(
+                        u.standing_order,
+                        StandingOrder::MoveTo { destination, .. } if destination == t.camp
+                    )
+            });
+            // Another unit can vacate the next tile after the first
+            // attempt (Standard 51953, 52419, 52873). Recheck known
+            // terrain so the unit cannot detour into the fog.
+            let retry = u.has_moved
+                && !human
+                && matches!(
+                    u.standing_order,
+                    StandingOrder::MoveTo {
+                        allow_attack: false,
+                        ..
+                    }
+                );
+            // Do not discard the settler's restriction when
+            // checking again after military moves (Standard 59405).
+            let avoid_capture = u.avoid_capture;
+            // Standard 44, 284097. Closing automation sees the
+            // route through the archer's vacated post. Keep the
+            // activation threats as well (Standard 43, 143946).
+            #[cfg(feature = "native-replay")]
+            if avoid_capture
+                && !*surveyed
+                && let Some((owner, initial)) = &mut self.initial_danger
+                && *owner == actor
+            {
+                let mut q =
+                    movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
+                initial.extend_capture(&mut q);
+                *surveyed = true;
+            }
+            let projection = if returning || retry || avoid_capture {
+                // Plain MoveTo (Standard 40618) and a civilian's
+                // projected move (seed 46, 98345) retain voluntary
+                // stops. Known-only orders without capture avoidance
+                // discard waypoints so they can retry after other units move.
+                if returning {
+                    self.world_mut().take_waypoints(id);
+                }
+                Some(if returning {
+                    crate::movement::search::MovementPolicy::projected(false, false)
+                } else {
+                    crate::movement::search::MovementPolicy::projected(true, avoid_capture)
+                })
+            } else {
+                None
+            };
+            self.continue_move_order(actor, id, projection);
+            return;
+        }
+        if human && u.is_on_alert() {
+            self.continue_alert(id);
+            return;
+        }
+        // A human Heal issued on zero movement is still unstarted.
+        // Only this pass checks the live stack before its first Update.
+        if human && u.standing_order == StandingOrder::HeldHeal {
+            if movement::orders::can_heal(self.world(), actor, id) {
+                movement::orders::fortify(&mut self.world_mut(), id, true);
+            } else {
+                self.finish_front_operation(id);
+            }
+            return;
+        }
+        if !matches!(
+            u.standing_order,
+            StandingOrder::Fortify
+                | StandingOrder::QueuedFortify
+                | StandingOrder::FortifyUntilHealed
+        ) {
+            return;
+        }
+        // Heal remains an operation even at full fortification. Its
+        // turn-start check can wake the unit but never adds defense.
+        // Continue runs before CheckComplete in closing automation.
+        let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
+        let blocked = healing && movement::orders::healing_blocked(self.rules, &self.state, u);
+        movement::orders::fortify(&mut self.world_mut(), id, healing);
+        if blocked {
+            self.finish_front_operation(id);
+        }
     }
 
     // Activate continues an operation directly. A sentry or a prior HOLD
