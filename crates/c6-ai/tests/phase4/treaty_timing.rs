@@ -12,10 +12,10 @@ fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
                 w.grant_civic(id, CivicKind::EarlyEmpire);
                 w.grant_civic(id, CivicKind::CivilService);
             };
-            w.edit_player(id, |p| {
-                p.set_gold(10000);
-                p.diplomatic_favor = 10;
-            });
+            {
+                w.set_gold(id, 10000);
+                w.set_diplomatic_favor(id, 10);
+            };
         }
         w.set_met(A, B);
         setup(w)
@@ -41,7 +41,7 @@ fn reciprocal_gold_clamps_each_credit_in_the_selected_order() {
         (vec![GiveGold, RequestGold], 6400),
         (vec![RequestGold, GiveGold], 0),
     ] {
-        let (mut sim, ()) = partners(|w| w.edit_player(B, |player| player.set_gold_precise(cap)));
+        let (mut sim, ()) = partners(|w| w.set_gold_precise(B, cap));
         let payment = Payment {
             gold: 1,
             ..Default::default()
@@ -95,12 +95,12 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
         let (mut sim, (city, unit)) = partners(|w| {
             friends(w);
             let city = found(w, A, 10);
-            w.edit_player(A, |player| {
-                player.free_luxuries.push((ResourceKind::Silk, 1))
-            });
-            w.edit_player(B, |player| {
-                player.strategic_stock[ResourceKind::Iron.index()] = 6
-            });
+            {
+                w.add_free_luxury(A, ResourceKind::Silk, 1)
+            };
+            {
+                w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 6)
+            };
             (city, spawn(w, A, UnitKind::Warrior, 11))
         });
         let mut order = vec![
@@ -337,7 +337,7 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
     let (mut sim, ()) = scenario(&[major, major, city_state, city_state], |w| {
         for (id, x) in [(A, 2), (B, 9), (C, 15), (minor, 21)] {
             found(w, id, x);
-            w.edit_player(id, |player| player.set_gold(20000));
+            w.set_gold(id, 20000);
         }
         w.set_met(A, B);
         w.set_met(A, C);
@@ -347,12 +347,12 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         {
             w.grant_civic(A, CivicKind::EarlyEmpire)
         };
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 1))
-        });
-        w.edit_player(B, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 6
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Silk, 1)
+        };
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 6)
+        };
     });
     replay(
         &mut sim,
@@ -547,9 +547,9 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
 #[test]
 fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
     let (mut sim, ()) = partners(|w| {
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 1))
-        })
+        {
+            w.add_free_luxury(A, ResourceKind::Silk, 1)
+        }
     });
     let give = Payment {
         gold: 3,

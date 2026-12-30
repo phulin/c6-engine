@@ -46,9 +46,9 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
             {
                 w.grant_tech(A, TechKind::IronWorking);
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Iron.index()] = amount;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), amount);
+            };
             (city, other)
         });
         assert_eq!(legal(&sim, city, UnitKind::Warrior), amount < 20);
@@ -77,9 +77,9 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
             w.grant_tech(A, TechKind::Archery);
             w.grant_tech(A, TechKind::Machinery);
         };
-        w.edit_player(A, |p| {
-            p.set_gold(100000);
-        });
+        {
+            w.set_gold(A, 100000);
+        };
     }
     let mut sim = Simulator::from_snapshot(state);
     let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
@@ -103,11 +103,10 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
     set(&mut sim, city, Train(UnitKind::Warrior));
     credit(&mut sim, city, 514);
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 20
-        });
+    {
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20)
+        };
     let mut sim = Simulator::from_snapshot(state);
     for i in 1..=2 {
         credit(&mut sim, city, 100);

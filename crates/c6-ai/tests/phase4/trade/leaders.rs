@@ -8,19 +8,19 @@ fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     {
         w.set_leader(A, Some(leader));
     };
-    w.edit_player(A, |p| {
+    {
         for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
             match u {
                 Unlock::District(k, _) => {
-                    p.unique_districts.insert(k.index());
+                    w.set_unique_district_index(A, k.index(), true);
                 }
                 Unlock::Unit(k, _) => {
-                    p.unique_units.insert(k.index());
+                    w.grant_unique_unit_index(A, k.index());
                 }
                 _ => (),
             }
         }
-    })
+    }
 }
 
 fn unit(key: &str) -> UnitKind {
@@ -82,10 +82,10 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
                     }
                 };
                 for _ in 0..6 {
-                    w.edit_player(B, |p| {
-                        p.repeated_techs += 1;
-                        p.repeated_civics += 1;
-                    });
+                    {
+                        w.change_repeated_techs(B, 1);
+                        w.change_repeated_civics(B, 1);
+                    };
                 }
                 t
             },

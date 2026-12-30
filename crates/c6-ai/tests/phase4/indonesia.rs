@@ -20,9 +20,9 @@ fn indonesia(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(Leader::Gitarja));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(unit("indonesian_jong").index());
-    });
+    {
+        w.grant_unique_unit_index(A, unit("indonesian_jong").index());
+    };
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
     economy::complete_item(
@@ -220,9 +220,9 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
         w.claim_plot_for_city(home, plot(5));
         w.set_terrain(plot(5), Terrain::Coast, false);
         w.set_terrain(plot(17), Terrain::Coast, false);
-        w.edit_player(A, |p| {
-            p.set_faith(60000);
-        });
+        {
+            w.set_faith(A, 60000);
+        };
         {
             w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
             w.grant_tech(A, TechKind::Sailing);
@@ -583,9 +583,9 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
         indonesia(w);
         found(w, A, 3);
         found(w, B, 18);
-        w.edit_player(A, |player| {
-            player.set_human_difficulty(Some(c6_rules::Difficulty::Deity))
-        });
+        {
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity))
+        };
         let ships = [4, 5].map(|x| {
             w.set_terrain(plot(x), Terrain::Coast, false);
             let id = spawn(w, A, unit("indonesian_jong"), x);
@@ -626,10 +626,10 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         indonesia(w);
         found(w, A, 3);
         found(w, B, 18);
-        w.edit_player(A, |p| {
-            p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-            p.set_gold(100_000);
-        });
+        {
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity));
+            w.set_gold(A, 100_000);
+        };
         {
             w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
             w.grant_civic(A, r.civics

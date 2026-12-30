@@ -172,8 +172,8 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(B, |player| player.set_lifetime_culture(10_000));
-    w.edit_player(A, |player| player.cumulative_tourism[B.index()] = 400);
+    w.set_lifetime_culture(B, 10_000);
+    w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
     c6_sim::progression::culture::settle_tourism(&mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
@@ -196,17 +196,14 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
             .unwrap();
         let mut state = sim.snapshot();
         if unlimited {
-            state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .edit_player(A, |player| {
-                    player.active_policies_mut().push(
-                        r.policies
+            {
+                    state
+                .world_mut(&mut c6_sim::SimRuntime::setup()).add_active_policy(A, r.policies
                             .iter()
                             .find(|p| p.key == "future_counter_science")
                             .unwrap()
-                            .kind,
-                    )
-                });
+                            .kind)
+                };
         }
         let sim = (0..128)
             .find_map(|seed| {
@@ -667,7 +664,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     let capacity =
         |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
-    w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Castles)));
+    w.set_current_tech(A, Some(TechKind::Castles));
     assert_eq!(
         c6_sim::progression::credit_science(&mut w, A, 200000),
         Some(TechKind::Castles)
@@ -835,7 +832,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_gameplay_rng(roll_seed(roll));
-        w.edit_player(B, |player| player.diplomatic_favor = 30);
+        w.set_diplomatic_favor(B, 30);
         if war {
             w.set_war(A, B, true);
         }

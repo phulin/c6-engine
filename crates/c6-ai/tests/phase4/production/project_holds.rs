@@ -21,10 +21,10 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
                 },
             );
         }
-        w.edit_player(A, |p| {
-            p.space.space_stage = 4;
-            p.strategic_stock[ResourceKind::Aluminum.index()] = stock;
-        });
+        {
+            w.set_space_stage(A, 4);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), stock);
+        };
         for k in [ProjectKind::LagrangeLaser, ProjectKind::TerrestrialLaser] {
             {
                 w.grant_tech(A, r.project(k).prereq_tech.unwrap());
@@ -221,9 +221,9 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
                     w.grant_tech(A, t);
                 }
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Uranium.index()] = amount;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), amount);
+            };
             let mut game = Simulator::from_snapshot(state);
             set(&mut game, city, item);
             assert_eq!(
@@ -260,17 +260,17 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
                 plot: plot(9),
             },
         );
-        w.edit_player(B, |p| {
-            p.space.space_stage = 4;
-        });
+        {
+            w.set_space_stage(B, 4);
+        };
         {
             w.grant_tech(B, r.project(ProjectKind::LagrangeLaser)
                     .prereq_tech
                     .unwrap());
         };
-        w.edit_player(B, |p| {
-            p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
-        });
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+        };
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
         w.set_active_player(B);

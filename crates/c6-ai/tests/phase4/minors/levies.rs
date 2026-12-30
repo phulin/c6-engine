@@ -17,7 +17,7 @@ fn setup<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simulato
             let provider = found(w, C, 13);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            w.edit_player(A, |player| player.set_gold(300_000));
+            w.set_gold(A, 300_000);
             f(w, home, provider)
         },
     )
@@ -40,7 +40,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
         spawn(w, C, UnitKind::BatteringRam, 11);
         let import = spawn(w, C, UnitKind::Archer, 10);
         w.record_capture(import, B);
-        w.edit_player(A, |player| player.set_gold(2600));
+        w.set_gold(A, 2600);
         import
     });
     // One quarter of the two unranked prices after two half-price modifiers.
@@ -53,8 +53,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
     assert_eq!(sim.state(), &before);
     let mut state = before;
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(A, |player| player.set_gold(2601));
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, 2601);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, borrow()).unwrap();
     let s = sim.state();
@@ -310,9 +309,9 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
         {
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+        };
         let old = spawn(w, C, UnitKind::Warrior, 13);
         {
             w.set_unit_hp(old, 72);
@@ -413,7 +412,7 @@ fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
         w.set_met(A, B);
         w.set_met(B, C);
         w.add_envoys(B, C, 2);
-        w.edit_player(B, |player| player.set_envoys_available(1));
+        w.set_envoys_available(B, 1);
         spawn(w, C, UnitKind::Warrior, 12);
     });
     sim.execute(

@@ -25,11 +25,11 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
     w.set_met(A, B);
     w.set_turn(11);
     for (a, b) in [(A, B), (B, A)] {
-        w.edit_player(a, |p| {
-            p.set_human_difficulty(humans.contains(&a).then_some(Difficulty::Prince));
-            p.set_gold(10000);
-            p.diplomatic_favor = 60;
-        });
+        {
+            w.set_human_difficulty(a, humans.contains(&a).then_some(Difficulty::Prince));
+            w.set_gold(a, 10000);
+            w.set_diplomatic_favor(a, 60);
+        };
         for kind in [Settlement, Conversion] {
             w.set_promise(
                 a,
@@ -403,8 +403,7 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
             }),
         );
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_player(a, |player| player.set_gold(499));
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(a, 499);
         let mut sim = Simulator::from_snapshot(s);
         let accept = Accept { from: a };
         assert!(!c6_sim::diplomacy::deals::can_order(

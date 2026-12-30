@@ -18,11 +18,11 @@ fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     {
         w.set_leader(owner, Some(Leader::Alexander));
     };
-    w.edit_player(owner, |p| {
-        p.unique_units.insert(infantry.index());
-        p.unique_units.insert(cavalry.index());
-        p.unique_buildings.insert(barracks.index());
-    });
+    {
+        w.grant_unique_unit_index(owner, infantry.index());
+        w.grant_unique_unit_index(owner, cavalry.index());
+        w.set_unique_building_index(owner, barracks.index(), true);
+    };
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
     economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
@@ -187,11 +187,11 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
                 w.grant_tech(A, TechKind::IronWorking);
                 w.grant_tech(A, TechKind::HorsebackRiding);
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Horses.index()] = 20;
-                p.strategic_stock[ResourceKind::Iron.index()] = 20;
-                p.set_gold(100000);
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), 20);
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_gold(A, 100000);
+            };
             city
         });
         let item = ProductionItem::Unit(kind);

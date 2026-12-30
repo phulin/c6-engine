@@ -110,7 +110,7 @@ fn martial_law_and_propaganda_stack_with_the_fascist_overall_modifier() {
         let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.edit_player(A, |player| player.set_government(gov.kind));
+            w.set_government(A, gov.kind);
             slot(w, cards);
             w.set_war(A, B, true);
             w.set_world_era(c6_rules::Era::Medieval);

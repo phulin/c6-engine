@@ -87,11 +87,11 @@ fn session() -> Simulator {
             // recapture. This infantry also supplies the unit emissions under test.
             spawn_at(&mut w, A, UnitKind::Infantry, plot);
         }
-        w.edit_player(actor, |p| {
-            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            p.set_gold(1_000_000);
-        });
+        {
+            w.set_current_tech(actor, Some(c6_core::TechKind::Rocketry));
+            w.set_current_civic(actor, Some(r.civics.last().unwrap().kind));
+            w.set_gold(actor, 1_000_000);
+        };
         {
             w.grant_tech(actor, r.building(BuildingKind::OilPowerPlant)
                     .prereq_tech
@@ -103,10 +103,10 @@ fn session() -> Simulator {
                     .prereq_civic
                     .unwrap());
         };
-        w.edit_player(actor, |p| {
-            p.strategic_stock[ResourceKind::Coal.index()] = 50;
-            p.strategic_stock[ResourceKind::Oil.index()] = 50;
-        });
+        {
+            w.set_resource_stock(actor, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 50);
+            w.set_resource_stock(actor, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 50);
+        };
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.

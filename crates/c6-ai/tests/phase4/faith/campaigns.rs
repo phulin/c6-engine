@@ -63,7 +63,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     // Keep the staged five citizens through the first food settlement.
     w.edit_city(china, |c| c.food_stored = 1000);
     for actor in [A, B] {
-        w.edit_player(actor, |player| player.trade_capacity = 1);
+        w.set_trade_capacity(actor, 1);
     }
     let out = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     let back = spawn_at(&mut w, B, UnitKind::Trader, PlotId::new(494));

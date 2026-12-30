@@ -20,9 +20,9 @@ fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     {
         w.set_leader(A, Some(leader));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(unique(leader).index());
-    });
+    {
+        w.grant_unique_unit_index(A, unique(leader).index());
+    };
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {

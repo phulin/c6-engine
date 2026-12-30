@@ -163,7 +163,7 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
             w.set_dedication_choices(id, 0);
         }
         w.set_era_score(A, 9);
-        w.edit_player(A, |player| player.active_policies_mut().push(card));
+        w.add_active_policy(A, card);
         w.set_era(A, Era::Future);
         w.set_turn(89);
     });

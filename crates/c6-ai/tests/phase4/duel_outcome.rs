@@ -70,7 +70,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let c = w.state().congress();
     assert_eq!(c.next_session, 361);
     assert_eq!(c.agenda[2], Issue::DiplomaticVictory);
-    w.edit_player(B, |player| player.diplomatic_victory_points = 15);
+    w.set_diplomatic_victory_points(B, 15);
     let mut sim = restore(&s);
     for actor in [A, B] {
         let agenda = sim.state().congress().agenda.clone();
@@ -148,7 +148,7 @@ fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
     w.set_turn(331);
-    w.edit_player(A, |player| player.diplomatic_victory_points = 18);
+    w.set_diplomatic_victory_points(A, 18);
     let targets = [Target::Trade(A), Target::Borders(B), Target::Player(A)];
     w.edit_congress(|congress| congress.agenda = targets.map(Target::issue).to_vec());
     let mut sim = restore(&s);
@@ -186,9 +186,9 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
             {
                 w.set_era_score(id, 10);
             };
-            w.edit_player(id, |p| {
-                p.save_score(500, if id == A { 0 } else { 99 });
-            });
+            {
+                w.save_player_score(id, 500, if id == A { 0 } else { 99 });
+            };
         }
         w.set_era_score(C, 1000);
         if ahead {
@@ -197,7 +197,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
             };
         }
         if diplomacy {
-            w.edit_player(A, |player| player.diplomatic_victory_points = 20);
+            w.set_diplomatic_victory_points(A, 20);
         }
         let mut sim = restore(&s);
         assert!(!sim.state().reached_turn_limit());

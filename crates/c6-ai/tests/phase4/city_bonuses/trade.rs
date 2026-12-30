@@ -152,7 +152,7 @@ fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
             found(w, C, 22);
             w.set_war(A, B, true);
             w.set_met(B, C);
-            w.edit_player(C, |player| player.city_state = Some(CityState::Mogadishu));
+            w.set_city_state_identity(C, Some(CityState::Mogadishu));
             w.add_envoys(B, C, 3);
             if sea {
                 w.set_terrain(plot(10), Terrain::Coast, false);
@@ -192,7 +192,7 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
     scenario(&[Major, Major, Minor], |w| {
         let (from, to, trader) = setup(w, 5);
         w.set_met(B, C);
-        w.edit_player(C, |player| player.city_state = Some(CityState::Hunza));
+        w.set_city_state_identity(C, Some(CityState::Hunza));
         w.add_envoys(B, C, 3);
         super::super::pacts::agreement(w, A, B, Some(Alliance::Economic));
         w.set_met(A, C);

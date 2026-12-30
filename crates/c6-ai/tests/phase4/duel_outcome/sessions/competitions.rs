@@ -340,7 +340,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         .find(|g| g.key == "synthetic_technocracy")
         .unwrap()
         .kind;
-    w.edit_player(A, |player| player.set_government(gov));
+    w.set_government(A, gov);
     economy::complete_item(
         &mut w,
         city,

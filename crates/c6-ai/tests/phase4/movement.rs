@@ -495,15 +495,15 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             found(w, C, 19);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            w.edit_player(A, |p| {
-                p.set_gold(100000);
-            });
+            {
+                w.set_gold(A, 100000);
+            };
             {
                 w.grant_tech(A, TechKind::IronWorking);
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+            };
             {
                 w.grant_tech(C, TechKind::Shipbuilding)
             };

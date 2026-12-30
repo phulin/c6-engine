@@ -12,13 +12,13 @@ fn gaul(w: &mut WorldMut<'_>) -> CityId {
     {
         w.set_leader(A, Some(Leader::Ambiorix));
     };
-    w.edit_player(A, |p| {
+    {
         let kind = r
-            .leader(p.leader)
+            .leader(w.state().players().get(A).unwrap().leader)
             .unwrap()
             .district(DistrictKind::IndustrialZone);
-        p.unique_districts.insert(kind.index());
-    });
+        w.set_unique_district_index(A, kind.index(), true);
+    };
     let city = found(w, A, 3);
     found(w, B, 16);
     w.claim_plot_for_city(city, plot(5));

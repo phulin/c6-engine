@@ -37,9 +37,9 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             economy::complete_item(w, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
-            w.edit_player(A, |player| {
-                player.strategic_stock[ResourceKind::Uranium.index()] = device.cost()
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), device.cost())
+            };
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
             economy::complete_item(w, home, item);
             let p = w.state().players().get(A).unwrap();

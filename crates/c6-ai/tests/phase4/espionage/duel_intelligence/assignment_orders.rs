@@ -142,7 +142,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
         .find(|p| p.key == "machiavellianism")
         .unwrap()
         .kind;
-    w.edit_player(A, |player| player.active_policies_mut().push(policy));
+    w.add_active_policy(A, policy);
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     until(&mut sim, 7, A);

@@ -96,9 +96,9 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     let r = stock_rules();
     let (sim, (unit, worker, ship, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         let unit = spawn(w, A, kind("swordsman"), 4);
-        w.edit_player(A, |player| {
-            player.strategic_stock[c6_core::ResourceKind::Iron.index()] = 1
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 1)
+        };
         {
             w.set_unit_movement(unit, MovementPoints::ZERO);
             w.set_unit_hp(unit, 30);

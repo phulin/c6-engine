@@ -227,12 +227,12 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
 fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     let (s, _) = partners();
     let mut s = grant(&s, A, |w| {
-        w.edit_player(B, |player| {
-            player.strategic_stock[ResourceKind::Horses.index()] = 9
-        });
-        w.edit_player(B, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 2))
-        });
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), 9)
+        };
+        {
+            w.add_free_luxury(B, ResourceKind::Silk, 2)
+        };
         economy::reconcile_luxury_amenities(w);
     });
     for k in [ResourceKind::Horses, ResourceKind::Silk] {
@@ -258,13 +258,13 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     )
     .unwrap();
     let mut stale = grant(&s, B, |w| {
-        w.edit_player(B, |player| player.free_luxuries.clear())
+        w.set_free_luxuries(B, Vec::new())
     });
     reject(&mut stale, B, accept());
     let mut stale = grant(&s, B, |w| {
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 50
-        })
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 50)
+        }
     });
     reject(&mut stale, B, accept());
     let mut s = switch(&s, B);
@@ -358,7 +358,7 @@ fn unilateral_ordinary_request_is_not_tribute_and_favor_cannot_be_swapped() {
     let (s, _) = partners();
     let mut s = grant(&s, A, |w| {
         for id in [A, B] {
-            w.edit_player(id, |player| player.diplomatic_favor = 10);
+            w.set_diplomatic_favor(id, 10);
         }
     });
     let favor = Payment {

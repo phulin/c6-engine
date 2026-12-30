@@ -69,15 +69,15 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                         tunnel: false,
                     }],
                 );
-                w.edit_player(A, |p| {
-                    p.set_gold(50000);
-                });
+                {
+                    w.set_gold(A, 50000);
+                };
                 {
                     w.grant_tech(A, TechKind::IronWorking);
                 };
-                w.edit_player(A, |p| {
-                    p.strategic_stock[ResourceKind::Iron.index()] = 20;
-                });
+                {
+                    w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                };
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
                 if host == B {
@@ -132,15 +132,15 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         // Upgrade tests the deployed plot for friendly territory.
         w.patrol(plane, Some(plot(4)));
         let next = r.unit(UnitKind::Fighter);
-        w.edit_player(A, |p| {
-            p.set_gold(100000);
-        });
+        {
+            w.set_gold(A, 100000);
+        };
         {
             w.grant_tech(A, next.prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((next.prereq_resource.unwrap().index()) as u16), 5);
+        };
         (home, plane)
     });
     let new = upgrade(&mut sim, old);
@@ -169,15 +169,15 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
         let (mut game, old) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 17);
-            w.edit_player(A, |player| {
-                player.set_gold(50000);
-            });
+            {
+                w.set_gold(A, 50000);
+            };
             {
                 w.grant_tech(A, TechKind::IronWorking);
             };
-            w.edit_player(A, |player| {
-                player.strategic_stock[ResourceKind::Iron.index()] = 20;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+            };
             let unit = spawn(w, A, UnitKind::Warrior, 3);
             {
                 w.set_unit_standing_order(unit, order);

@@ -21,10 +21,10 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
                 fraction: 0,
             })
         });
-        w.edit_player(owner, |p| {
-            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-        });
+        {
+            w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
+            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
+        };
     }
     {
         w.edit_climate(|climate| {

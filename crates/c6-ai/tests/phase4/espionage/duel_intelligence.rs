@@ -60,13 +60,12 @@ fn setup() -> GameState {
             w.grant_civic(owner, CivicKind::CivilService);
             w.grant_civic(owner, CivicKind::CodeOfLaws);
         };
-        w.edit_player(owner, |p| {
-            p.active_policies_mut()
-                .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            p.set_gold(100000);
-        });
+        {
+            w.extend_active_policies(owner, [PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
+            w.set_current_tech(owner, Some(TechKind::Rocketry));
+            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
+            w.set_gold(owner, 100000);
+        };
         economy::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Spy));
     }
     c6_sim::visibility::refresh_all(&mut w);

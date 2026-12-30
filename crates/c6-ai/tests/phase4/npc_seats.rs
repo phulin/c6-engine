@@ -36,21 +36,21 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
             w.edit_city(city, |c| c.queue.clear());
             spawn(w, actor, UnitKind::Builder, x);
             spawn(w, A, UnitKind::Warrior, x + 1);
-            w.edit_player(actor, |p| {
-                p.city_state = c6_rules::CityState::ALL
+            {
+                w.set_city_state_identity(actor, c6_rules::CityState::ALL
                     .into_iter()
                     .filter(|s| s.category() == CityStateCategory::Scientific)
-                    .nth(usize::from(actor == D));
-            });
+                    .nth(usize::from(actor == D)));
+            };
             {
                 w.grant_tech(actor, TechKind::Pottery);
             };
-            w.edit_player(actor, |p| {
-                p.set_current_tech(Some(TechKind::Writing));
-                p.tech_progress[TechKind::Writing.index()] = 4900;
-                p.set_current_civic(Some(c6_core::CivicKind::ForeignTrade));
-                p.set_gold(treasury);
-            });
+            {
+                w.set_current_tech(actor, Some(TechKind::Writing));
+                w.set_tech_progress(actor, TechKind::Writing.index(), 4900);
+                w.set_current_civic(actor, Some(c6_core::CivicKind::ForeignTrade));
+                w.set_gold(actor, treasury);
+            };
         }
         w.set_active_player(C);
     });

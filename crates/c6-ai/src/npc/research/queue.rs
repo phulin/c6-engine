@@ -335,9 +335,9 @@ mod tests {
         ));
         lifecycle::apply_found_city(&mut w, me, UnitId::NONE, PlotId::new(78), "City".into());
         w.set_active_player(me);
-        w.edit_player(me, |player| {
-            player.complete_tech(c6_core::TechKind::Pottery)
-        });
+        {
+            w.complete_tech(me, c6_core::TechKind::Pottery)
+        };
         (Simulator::from_snapshot(s), me)
     }
 
@@ -350,12 +350,12 @@ mod tests {
         let mut context = c6_sim::SimRuntime::setup();
         {
             let mut w = state.world_mut(&mut context);
-            w.edit_player(me, |p| {
-                p.set_current_tech(Some(c6_core::TechKind::Writing));
-                p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
-                p.set_science_overflow(237);
-                p.set_culture_overflow(99);
-            });
+            {
+                w.set_current_tech(me, Some(c6_core::TechKind::Writing));
+                w.set_current_civic(me, Some(c6_core::CivicKind::CodeOfLaws));
+                w.set_science_overflow(me, 237);
+                w.set_culture_overflow(me, 99);
+            };
             w.set_world_era(c6_rules::Era::Medieval);
         }
         let sim = Simulator::from_snapshot(state);
@@ -397,9 +397,9 @@ mod tests {
         for (strength, expected) in [(0, 13895), (40, 84039)] {
             let mut state = sim.snapshot();
             let mut context = c6_sim::SimRuntime::setup();
-            state.world_mut(&mut context).edit_player(me, |player| {
-                player.military_strength_without_gold = strength
-            });
+            {
+                state.world_mut(&mut context).set_military_strength_without_gold(me, strength)
+            };
             let sim = Simulator::from_snapshot(state);
             let v = PlayerView::from_simulator(&sim, me).unwrap();
             let (research, cities) = Research::forecasts(&v);
@@ -552,10 +552,10 @@ mod tests {
         {
             let mut context = c6_sim::SimRuntime::setup();
             let mut world = s.world_mut(&mut context);
-            world.edit_player(me, |p| {
-                p.research_reports.clear();
-                p.complete_civic(c6_core::CivicKind::CodeOfLaws);
-            });
+            {
+                world.clear_research_reports(me);
+                world.complete_civic(me, c6_core::CivicKind::CodeOfLaws);
+            };
         }
         let mut sim = Simulator::from_snapshot(s);
         let v = PlayerView::from_simulator(&sim, me).unwrap();

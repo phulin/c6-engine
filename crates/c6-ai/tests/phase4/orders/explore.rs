@@ -2,9 +2,9 @@ use super::*;
 use c6_core::UnitKind;
 
 fn human(w: &mut WorldMut<'_>) {
-    w.edit_player(A, |player| {
-        player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
-    });
+    {
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
+    };
 }
 
 #[test]

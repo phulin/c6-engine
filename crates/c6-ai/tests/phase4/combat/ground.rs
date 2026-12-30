@@ -248,10 +248,10 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             });
             w.edit_district(site, |d| d.hp = 60);
             {
-                w.edit_player(A, |p| {
-                    p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-                    p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
-                });
+                {
+                    w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
+                    w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
+                };
                 if victor {
                     let g = GovernorKind::Victor;
                     {
@@ -335,8 +335,8 @@ fn city_and_district_strikes_use_live_outer_damage_and_only_trained_ranged_stren
                 d.strikes_remaining = 1;
                 d.outer_hp = if ranged == 0 { 100 } else { 50 };
             });
-            w.edit_player(A, |player| player.highest_melee_strength = 75);
-            w.edit_player(A, |player| player.highest_ranged_strength = ranged);
+            w.set_highest_melee_strength(A, 75);
+            w.set_highest_ranged_strength(A, ranged);
             (city, site, spawn(w, B, UnitKind::Warrior, 5))
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -449,15 +449,15 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
             w.set_war(A, B, true);
             let unit = spawn(w, A, UnitKind::Catapult, origin);
             if logistics {
-                w.edit_player(A, |player| {
-                    *player.active_policies_mut() = vec![
+                {
+                    w.set_active_policies(A, vec![
                         r.policies
                             .iter()
                             .find(|p| p.key == "logistics")
                             .unwrap()
                             .kind,
-                    ]
-                });
+                    ])
+                };
             }
             if expert {
                 let promotion = r

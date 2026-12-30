@@ -35,16 +35,16 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
                     fraction: 0,
                 })
             });
-            w.edit_player(owner, |p| {
-                p.set_current_tech(Some(TechKind::Rocketry));
-                p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            });
+            {
+                w.set_current_tech(owner, Some(TechKind::Rocketry));
+                w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
+            };
         }
         spawn(w, A, UnitKind::Infantry, 4);
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Oil.index()] = 2;
-            p.strategic_stock[ResourceKind::Coal.index()] = 1;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 2);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1);
+        };
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -110,9 +110,9 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                     .unwrap()
                     .kind);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Oil.index()] = 4;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 4);
+        };
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
             economy::power::settle(w, A);

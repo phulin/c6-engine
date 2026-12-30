@@ -19,10 +19,10 @@ fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u
 }
 
 fn ready(w: &mut WorldMut<'_>, city: CityId) {
-    w.edit_player(A, |p| {
-        p.set_current_tech(Some(TechKind::Pottery));
-        p.set_current_civic(Some(CivicKind::CodeOfLaws));
-    });
+    {
+        w.set_current_tech(A, Some(TechKind::Pottery));
+        w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
+    };
     w.edit_city(city, |c| {
         c.queue.push(c6_sim::state::ProductionOrder {
             item: ProductionItem::Unit(UnitKind::Warrior),
@@ -41,10 +41,10 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         found(w, C, 20);
         contact(w, B, A, 0);
         contact(w, C, A, 3);
-        w.edit_player(A, |p| {
-            p.set_faith(5000);
-            p.policy_unlocked_this_turn = true;
-        });
+        {
+            w.set_faith(A, 5000);
+            w.set_policy_unlocked(A, true);
+        };
         {
             w.grant_civic(A, CivicKind::PoliticalPhilosophy);
         };
@@ -139,9 +139,9 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
             w.grant_tech(A, TechKind::Rocketry);
             w.grant_tech(A, unlock.prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Uranium.index()] = 2 * device.cost();
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), 2 * device.cost());
+        };
         city
     });
     let item = ProductionItem::Project(unlock.kind);
@@ -278,7 +278,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         ] {
             economy::complete_item(w, city, ProductionItem::Unit(kind));
         }
-        w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Mining)));
+        w.set_current_tech(A, Some(TechKind::Mining));
         progression::credit_science(w, A, 100_000);
     });
     let s = sim.state();

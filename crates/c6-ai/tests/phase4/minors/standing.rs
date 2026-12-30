@@ -93,7 +93,7 @@ fn field_attack_beyond_home_ring_follows_suzerain_and_stops_on_allegiance_change
             w.set_met(B, C);
             w.add_envoys(B, C, 3);
             w.add_envoys(A, C, 2);
-            w.edit_player(A, |player| player.set_envoys_available(2));
+            w.set_envoys_available(A, 2);
             let visitor = spawn(w, A, UnitKind::Builder, 14);
             let defender = spawn(w, C, UnitKind::Warrior, 15);
             let archer = spawn(w, C, UnitKind::Archer, 9);

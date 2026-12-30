@@ -7,7 +7,7 @@ fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     let r = stock_rules();
     let (tech, hp) = r.urban_defenses.unwrap();
     assert_eq!(hp, 400);
-    w.edit_player(owner, |player| player.set_current_tech(Some(tech)));
+    w.set_current_tech(owner, Some(tech));
     assert_eq!(
         c6_sim::progression::credit_science(w, owner, 1_000_000),
         Some(tech)
@@ -264,9 +264,9 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
                 let city = found(w, B, 8);
                 steel(w, B);
                 w.set_war(A, B, true);
-                w.edit_player(C, |player| {
-                    player.city_state = Some(c6_rules::CityState::Akkad)
-                });
+                {
+                    w.set_city_state_identity(C, Some(c6_rules::CityState::Akkad))
+                };
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 (city, spawn(w, A, kind, 7))

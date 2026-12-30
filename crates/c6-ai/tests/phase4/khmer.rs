@@ -11,11 +11,10 @@ fn khmer(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(leader.leader));
     };
-    w.edit_player(A, |p| {
-        p.unique_buildings
-            .insert(leader.building(BuildingKind::Temple).index());
-        p.unique_units.insert(unit("khmer_domrey").index());
-    });
+    {
+        w.set_unique_building_index(A, leader.building(BuildingKind::Temple).index(), true);
+        w.grant_unique_unit_index(A, unit("khmer_domrey").index());
+    };
 }
 
 fn unit(key: &str) -> UnitKind {
@@ -42,9 +41,9 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
         {
             w.grant_tech(A, r.unit(domrey).prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_gold(100000);
-        });
+        {
+            w.set_gold(A, 100000);
+        };
         w.set_war(A, B, true);
         (
             city,
@@ -126,8 +125,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .unwrap()
         .kind;
     doubled
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(A, |player| player.active_policies_mut().push(scripture));
+        .world_mut(&mut c6_sim::SimRuntime::setup()).add_active_policy(A, scripture);
     let diff = economy::city_yields(r, &doubled, home) - economy::city_yields(r, sim.state(), home);
     assert_eq!((diff.faith, diff.food), (300, 300));
     assert_eq!(
@@ -219,9 +217,9 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         {
             w.grant_civic(A, r.building(prasat).prereq_civic.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_faith(100000);
-        });
+        {
+            w.set_faith(A, 100000);
+        };
         {
             w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
         };
@@ -369,12 +367,12 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
 fn unique_unit_mask_preserves_word_boundaries_and_sorted_iteration_in_snapshots() {
     let bits = [0, 63, 64, 127, 128, 191];
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_player(A, |p| {
+        {
             for i in bits.into_iter().rev() {
-                assert!(p.unique_units.insert(i));
-                assert!(!p.unique_units.insert(i));
+                assert!(w.grant_unique_unit_index(A, i));
+                assert!(!w.grant_unique_unit_index(A, i));
             }
-        })
+        }
     });
     let json = serde_json::to_vec(sim.state()).unwrap();
     let binary = bincode::serialize(sim.state()).unwrap();

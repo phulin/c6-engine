@@ -116,10 +116,10 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
         {
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 40;
-            p.set_gold(100_000);
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 40);
+            w.set_gold(A, 100_000);
+        };
         spawn(w, B, UnitKind::Warrior, 4);
         spawn(w, A, UnitKind::Warrior, 3)
     });

@@ -13,20 +13,16 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     {
         w.set_leader(seat, Some(leader));
     };
-    w.edit_player(seat, |p| {
-        p.unique_units.insert(
-            r.leader(Some(leader))
+    {
+        w.grant_unique_unit_index(seat, r.leader(Some(leader))
                 .unwrap()
                 .unit(UnitKind::Crossbowman)
-                .index(),
-        );
-        p.unique_districts.insert(
-            r.leader(Some(leader))
+                .index());
+        w.set_unique_district_index(seat, r.leader(Some(leader))
                 .unwrap()
                 .district(DistrictKind::Encampment)
-                .index(),
-        );
-    });
+                .index(), true);
+    };
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {

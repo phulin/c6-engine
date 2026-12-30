@@ -15,7 +15,7 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn minor(w: &mut WorldMut<'_>, pid: PlayerId, kind: CityState) {
-    w.edit_player(pid, |player| player.city_state = Some(kind));
+    w.set_city_state_identity(pid, Some(kind));
     w.set_met(A, pid);
 }
 
@@ -44,17 +44,15 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         {
             w.set_leader(A, Some(Leader::Tamar));
         };
-        w.edit_player(A, |p| {
-            p.set_envoys_available(3);
-            p.active_policies_mut().push(
-                rules
+        {
+            w.set_envoys_available(A, 3);
+            w.add_active_policy(A, rules
                     .policies
                     .iter()
                     .find(|b| b.key == "diplomatic_league")
                     .unwrap()
-                    .kind,
-            );
-        });
+                    .kind);
+        };
         other
     });
     let send = Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state: C });
@@ -349,11 +347,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
                 w.add_envoys(A, B, 3);
                 w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
             }
-            w.edit_player(A, |player| {
-                player
-                    .active_policies_mut()
-                    .push(c6_core::PolicyKind::Agoge)
-            });
+            w.add_active_policy(A, c6_core::PolicyKind::Agoge);
             w.edit_city(city, |c| {
                 c.queue = vec![ProductionOrder {
                     item: Item::Building(BuildingKind::Monument),
@@ -431,7 +425,7 @@ fn envoy_tiers_wait_for_contact_and_resume_after_a_city_state_declares_war() {
     let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         let home = found(w, A, 2);
-        w.edit_player(B, |player| player.city_state = Some(CityState::Yerevan));
+        w.set_city_state_identity(B, Some(CityState::Yerevan));
         for key in ["shrine", "temple", "consulate", "chancery"] {
             w.add_city_building(home, building(key));
         }

@@ -44,7 +44,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     unit.kind = UnitKind::Trader;
     unit.plot = w.state().cities().get(origin).unwrap().plot;
     let trader = w.spawn_unit(unit);
-    w.edit_player(rome, |player| player.trade_capacity = 1);
+    w.set_trade_capacity(rome, 1);
     let memory = visibility::snapshot_plot_for_player(r, w.state(), rome, center);
     for i in 0..w.board().plot_count() {
             w.set_plot_discovered(rome, c6_core::PlotId::new((i) as u32), true);

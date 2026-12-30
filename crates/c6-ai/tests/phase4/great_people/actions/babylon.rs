@@ -70,9 +70,9 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         {
             w.grant_tech(A, def.prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_gold(10150);
-        });
+        {
+            w.set_gold(A, 10150);
+        };
     });
     let item = ProductionItem::Wonder {
         kind: def.kind,

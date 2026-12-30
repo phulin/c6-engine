@@ -92,16 +92,16 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             found(w, B, 17);
             let unit = spawn(w, A, UnitKind::Swordsman, 3);
             w.set_unit_hp(unit, 50);
-            w.edit_player(A, |p| {
-                p.set_current_tech(Some(TechKind::Rocketry));
-                p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            });
+            {
+                w.set_current_tech(A, Some(TechKind::Rocketry));
+                w.set_current_civic(A, Some(r.civics.last().unwrap().kind));
+            };
             {
                 w.grant_tech(A, TechKind::IronWorking);
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Iron.index()] = stock;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), stock);
+            };
             (city, unit)
         });
         set(&mut sim, city, Train(UnitKind::Swordsman));
@@ -131,24 +131,23 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 let unit = spawn(w, C, UnitKind::Warrior, 3);
                 let own = spawn(w, A, UnitKind::Warrior, 1);
                 let line = spawn(w, C, r.unit(UnitKind::Musketman).upgrade_to.unwrap(), 2);
-                w.edit_player(A, |p| {
-                    p.set_gold(100_000);
-                });
+                {
+                    w.set_gold(A, 100_000);
+                };
                 {
                     w.grant_tech(A, r.unit(UnitKind::Infantry).prereq_tech.unwrap());
                     w.grant_tech(A, TechKind::IronWorking);
                 };
-                w.edit_player(A, |p| {
-                    p.strategic_stock[ResourceKind::Iron.index()] = 20;
-                });
+                {
+                    w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                };
                 {
                     w.set_leader(A, Some(c6_rules::Leader::Matthias));
                 };
                 if let Some(key) = key {
-                    w.edit_player(A, |p| {
-                        p.active_policies_mut()
-                            .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
-                    });
+                    {
+                        w.add_active_policy(A, r.policies.iter().find(|p| p.key == key).unwrap().kind);
+                    };
                 }
                 (unit, own, line)
             },

@@ -119,9 +119,9 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
         {
             w.grant_tech(A, c6_core::TechKind::BronzeWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Iron.index()] = rate + 1;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), rate + 1);
+        };
         (city, art)
     });
     let item = |amount| Payment {
@@ -185,9 +185,9 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
                 w.grant_civic(id, c6_core::CivicKind::EarlyEmpire)
             };
         }
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 1))
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Silk, 1)
+        };
     });
     let border = Payment {
         open_borders: true,
@@ -239,9 +239,9 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
     let (mut sim, city) = setup(|w, _, _, _| {
         let city = found(w, A, 9);
         w.set_resource(plot(9), ResourceKind::Wine);
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Wine, 1))
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Wine, 1)
+        };
         city
     });
     replay(
@@ -296,7 +296,7 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
             c.owner_before_occupation = Some(B)
         });
         captive(w, B, A);
-        w.edit_player(B, |player| player.set_gold(3000));
+        w.set_gold(B, 3000);
         city
     });
     let mut sim = reload(&sim, A, 12);

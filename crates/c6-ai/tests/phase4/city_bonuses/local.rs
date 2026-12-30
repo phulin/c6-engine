@@ -180,9 +180,9 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         // The receiving city is one amenity short, reducing the factory by 10%.
         assert_eq!(production(w), [p + 270, q]);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.edit_player(A, |player| {
-            player.strategic_stock[c6_core::ResourceKind::Coal.index()] = 10
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16), 10)
+        };
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)

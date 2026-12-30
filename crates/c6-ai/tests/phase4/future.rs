@@ -248,16 +248,16 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         w.state().civic_node(civic).prereqs,
     );
     w.set_world_era(Era::Future);
-    let (favor, titles) = w.edit_player(A, |p| {
-        p.set_techs(prereqs.0);
-        p.set_civics(prereqs.1);
-        (p.diplomatic_favor, p.governor_titles)
-    });
+    let (favor, titles) = {
+        w.set_techs(A, prereqs.0);
+        w.set_civics(A, prereqs.1);
+        (w.state().players().get(A).unwrap().diplomatic_favor, w.state().players().get(A).unwrap().governor_titles)
+    };
     for n in 1..=3 {
         assert!(progression::can_research_tech(r, w.state(), A, tech.kind));
         assert!(progression::can_research_civic(r, w.state(), A, civic.kind));
-        w.edit_player(A, |player| player.set_current_tech(Some(tech.kind)));
-        w.edit_player(A, |player| player.set_current_civic(Some(civic.kind)));
+        w.set_current_tech(A, Some(tech.kind));
+        w.set_current_civic(A, Some(civic.kind));
         assert_eq!(
             progression::credit_science(&mut w, A, 260007),
             Some(tech.kind)
@@ -302,8 +302,8 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
         .unwrap()
         .kind;
     let initial = w.state().players().get(A).unwrap().envoys_available;
-    w.edit_player(A, |player| player.set_current_tech(Some(t.kind)));
-    w.edit_player(A, |player| player.set_current_civic(Some(civic)));
+    w.set_current_tech(A, Some(t.kind));
+    w.set_current_civic(A, Some(civic));
     assert_eq!(progression::credit_science(&mut w, A, 300000), Some(t.kind));
     assert_eq!(progression::credit_culture(&mut w, A, 400000), Some(civic));
     let p = w.state().players().get(A).unwrap();

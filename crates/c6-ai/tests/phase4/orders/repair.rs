@@ -176,7 +176,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             w.base_aircraft(id, Base::Center(city));
             if access {
                 let resource = r.unit(UnitKind::Fighter).prereq_resource.unwrap();
-                w.edit_player(A, |player| player.strategic_stock[resource.index()] = 20);
+                w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 20);
             }
             id
         });
@@ -221,15 +221,15 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
             world.set_age(A, c6_rules::Age::Dark);
             world.grant_civic(A, c6_core::CivicKind::PoliticalPhilosophy);
         };
-        world.edit_player(A, |player| {
-            player.set_government(c6_core::GovernmentKind::Oligarchy);
+        {
+            world.set_government(A, c6_core::GovernmentKind::Oligarchy);
             let valor = r
                 .policies
                 .iter()
                 .find(|d| d.key == "twilight_valor")
                 .unwrap();
-            player.active_policies_mut().push(valor.kind);
-        });
+            world.add_active_policy(A, valor.kind);
+        };
     }
     let mut resumed = Simulator::from_snapshot(snapshot);
     next(&mut resumed);

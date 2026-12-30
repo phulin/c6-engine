@@ -107,7 +107,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
                 .find(|d| d.key == "inquisition")
                 .unwrap()
                 .kind;
-            w.edit_player(A, |player| player.active_policies_mut().push(card));
+            w.add_active_policy(A, card);
             (guru, foreign, civilian, missionary, inq, apostle, ours)
         });
     let heal =
@@ -279,17 +279,17 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
             .unwrap()
             .kind;
         w.complete_wonder(wonder, city, WEST);
-        w.edit_player(A, |player| {
+        {
             for p in r
                 .promotions
                 .iter()
                 .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
             {
                 if ![martyr, orator, debater].contains(&p.kind) {
-                    player.promotion_history.push((p.kind, 2));
+                    w.record_promotion(A, (p.kind, 2));
                 }
             }
-        });
+        };
         city
     });
     let before = sim.state().rng().gameplay.call_count();

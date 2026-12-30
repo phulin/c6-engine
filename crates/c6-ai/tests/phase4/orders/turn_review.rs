@@ -3,9 +3,9 @@ use c6_core::{BeliefId, UnitKind};
 use c6_rules::Difficulty;
 
 fn human(w: &mut WorldMut<'_>) {
-    w.edit_player(A, |player| {
-        player.set_human_difficulty(Some(Difficulty::Prince))
-    });
+    {
+        w.set_human_difficulty(A, Some(Difficulty::Prince))
+    };
 }
 
 #[test]

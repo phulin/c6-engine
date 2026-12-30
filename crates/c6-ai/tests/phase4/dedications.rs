@@ -201,7 +201,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player(A, |player| player.set_faith(30000));
+        w.set_faith(A, 30000);
         dedicate(w, Age::Golden, &[Monumentality]);
         assert!(
             economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler).is_err()
@@ -654,7 +654,7 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
             if let Some(resource) = r.unit(UnitKind::Bomber).prereq_resource {
-                w.edit_player(A, |player| player.strategic_stock[resource.index()] = 50);
+                w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 50);
             }
             complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
             spawn(w, B, UnitKind::Infantry, 6);

@@ -34,24 +34,24 @@ fn copied(
         w.set_active_player(QIN);
         if reverse {
             for (id, other) in [(A, B), (B, A)] {
-                w.edit_player(id, |player| {
-                    player.city_state = s.players().get(other).unwrap().city_state
-                });
+                {
+                    w.set_city_state_identity(id, s.players().get(other).unwrap().city_state)
+                };
             }
         }
-        w.edit_player(actor, |owner| {
-            owner.set_gold(100_000);
-        });
+        {
+            w.set_gold(actor, 100_000);
+        };
         {
             w.grant_tech(actor, TechKind::AnimalHusbandry);
             w.grant_civic(actor, CivicKind::CodeOfLaws);
         };
-        w.edit_player(actor, |owner| {
-            owner.set_tech_queue(&[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
-            owner.set_civic_queue(&[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
-            owner.set_science_overflow(100);
-            owner.set_culture_overflow(100);
-        });
+        {
+            w.set_tech_queue(actor, &[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
+            w.set_civic_queue(actor, &[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
+            w.set_science_overflow(actor, 100);
+            w.set_culture_overflow(actor, 100);
+        };
 
         w.edit_city(p.capital, |c| c.queue.clear());
         for (id, u) in s.units().iter().filter(|(_, u)| u.owner == actor) {
@@ -85,10 +85,10 @@ fn copied(
             w.grant_tech(QIN, TechKind::AnimalHusbandry);
             w.grant_civic(QIN, CivicKind::CodeOfLaws);
         };
-        w.edit_player(QIN, |q| {
-            q.set_current_tech(Some(TechKind::Archery));
-            q.set_current_civic(Some(CivicKind::Craftsmanship));
-        });
+        {
+            w.set_current_tech(QIN, Some(TechKind::Archery));
+            w.set_current_civic(QIN, Some(CivicKind::Craftsmanship));
+        };
 
         assert_eq!(
             progression::credit_science(w, QIN, 100_000),
@@ -242,10 +242,10 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
         let (sim, mut npc, _) = copied(&start, actor, false);
         let mut sim = edit(&sim, |w| {
             w.set_active_player(actor);
-            w.edit_player(actor, |p| {
-                p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery]);
-                p.set_current_civic(Some(CivicKind::ForeignTrade));
-            });
+            {
+                w.set_tech_queue(actor, &[TechKind::Mining, TechKind::Pottery]);
+                w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
+            };
 
             assert!(progression::boost_civic(w, actor, CivicKind::Craftsmanship));
             assert!(progression::boost_tech(w, actor, TechKind::Archery));

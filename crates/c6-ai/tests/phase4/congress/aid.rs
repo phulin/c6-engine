@@ -54,10 +54,10 @@ fn attack_at_speed(net: i32, known: bool, speed: c6_rules::GameSpeed) -> Simulat
     let (mut sim, ()) = scenario_at_speed(&[PlayerKind::Major; 4], speed, |w| {
         for (p, x) in [(A, 2), (B, 9), (C, 15)] {
             found(w, p, x);
-            w.edit_player(p, |player| {
-                player.set_gold(100000);
-                player.diplomatic_favor = 100;
-            });
+            {
+                w.set_gold(p, 100000);
+                w.set_diplomatic_favor(p, 100);
+            };
         }
         spawn(w, D, UnitKind::Settler, 21);
         w.set_met(A, B);
@@ -116,7 +116,7 @@ fn declaration_uses_existing_net_grievances_and_requires_two_other_contacts() {
     for (last, eligible) in [(14, true), (15, false), (30, true)] {
         let mut sim = branch(&sim, B, |w| {
             w.edit_congress(|congress| congress.last_special_session = Some(last));
-            w.edit_player(B, |player| player.diplomatic_favor = 12);
+            w.set_diplomatic_favor(B, 12);
         });
         assert_eq!(sim.execute(B, request()).is_ok(), eligible);
         if eligible {
@@ -652,7 +652,7 @@ fn only_the_first_surviving_item_signals_reneging_after_restore() {
     ] {
         let mut sim = branch(&base, C, |w| {
             w.set_turn(52);
-            w.edit_player(C, |player| player.free_luxuries.push((silk, 1)));
+            w.add_free_luxury(C, silk, 1);
         });
         let terms = Terms {
             give: Payment {

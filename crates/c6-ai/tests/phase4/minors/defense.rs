@@ -176,8 +176,8 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         w.set_met(B, actor);
         w.add_envoys(A, actor, 3);
         w.add_envoys(B, actor, 2);
-        w.edit_player(A, |player| player.set_gold(500000));
-        w.edit_player(B, |player| player.set_envoys_available(2));
+        w.set_gold(A, 500000);
+        w.set_envoys_available(B, 2);
         spawn_at(&mut w, barb, UnitKind::Catapult, plots[0].1);
         spawn_at(&mut w, barb, UnitKind::Musketman, plots[1].1);
         spawn_at(&mut w, actor, UnitKind::Archer, plots[2].1);

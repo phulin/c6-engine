@@ -51,12 +51,11 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
-        w.edit_player(A, |p| {
-            p.tech_progress[robotics.index()] =
-                progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1;
-            p.set_current_tech(Some(robotics));
-            p.set_current_civic(Some(globalization));
-        });
+        {
+            w.set_tech_progress(A, robotics.index(), progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1);
+            w.set_current_tech(A, Some(robotics));
+            w.set_current_civic(A, Some(globalization));
+        };
         assert_eq!(
             progression::credit_culture(w, A, 500000),
             Some(globalization)
@@ -69,7 +68,7 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         assert!(!progression::boost_tech(w, A, robotics));
         for &(tech, civic) in &r.boosts.as_ref().unwrap().technology {
             if tech != robotics {
-                w.edit_player(A, |player| player.set_current_tech(Some(tech)));
+                w.set_current_tech(A, Some(tech));
                 assert_eq!(progression::credit_science(w, A, 500000), Some(tech));
             }
             assert!(
@@ -95,9 +94,9 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
             {
                 w.grant_civic(A, gov.prereq_civic.unwrap());
             };
-            w.edit_player(A, |p| {
-                p.policy_unlocked_this_turn = true;
-            });
+            {
+                w.set_policy_unlocked(A, true);
+            };
         });
         sim.execute(
             A,
@@ -145,9 +144,9 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
                 plot: plot(10),
             },
         );
-        w.edit_player(A, |p| {
-            p.set_gold(500000);
-        });
+        {
+            w.set_gold(A, 500000);
+        };
         {
             w.grant_tech(A, r.building(BuildingKind::Market)
                     .prereq_tech
@@ -288,9 +287,9 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_improvement_pillaged(plot(4), pillaged);
-        w.edit_player(A, |player| {
-            player.set_current_tech(Some(TechKind::BronzeWorking))
-        });
+        {
+            w.set_current_tech(A, Some(TechKind::BronzeWorking))
+        };
         progression::credit_science(&mut w, A, 50000);
         assert_eq!(eureka(w.state(), "iron_working"), !pillaged);
         assert!(!eureka(w.state(), "wheel"));
@@ -350,7 +349,7 @@ fn upgrade_counts_existing_and_replacement_units_once() {
             for x in 0..existing {
                 spawn(w, A, UnitKind::Archer, 5 + x);
             }
-            w.edit_player(A, |player| player.set_gold(100000));
+            w.set_gold(A, 100000);
             w.grant_tech(A, TechKind::Archery);
             spawn(w, A, UnitKind::Slinger, 4)
         });
@@ -454,7 +453,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 w.set_war(A, C, true);
                 let hero = spawn(w, A, hoplite, 6);
                 let barb = spawn(w, C, UnitKind::Warrior, 7);
-                w.edit_player(A, |player| player.barbarians_killed = 2);
+                w.set_barbarians_killed(A, 2);
                 w.set_unit_hp(barb, 1);
                 if defense { barb } else { hero }
             },
@@ -565,7 +564,7 @@ fn retired_people_still_count_for_enlightenment_and_each_class_grants_its_own_bo
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
-        w.edit_player(A, |player| player.set_gold(20_000_000));
+        w.set_gold(A, 20_000_000);
         progression::great_people::initialize(w);
     });
     for class in [Scientist, Merchant, Artist] {
@@ -599,9 +598,9 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
             w.grant_tech(A, TechKind::Mining);
-            w.edit_player(A, |player| {
-                player.strategic_stock[ResourceKind::Coal.index()] = 100
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 100)
+            };
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));
             }

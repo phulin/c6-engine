@@ -19,7 +19,7 @@ fn rivals(w: &mut WorldMut<'_>) {
 }
 
 fn patron(w: &mut WorldMut<'_>, city: CityState, owner: PlayerId) {
-    w.edit_player(C, |player| player.city_state = Some(city));
+    w.set_city_state_identity(C, Some(city));
     w.set_met(owner, C);
     w.add_envoys(owner, C, 3);
 }

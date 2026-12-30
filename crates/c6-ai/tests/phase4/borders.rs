@@ -108,15 +108,15 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             found(w, A, 2);
             found(w, B, 12);
             w.set_met(A, B);
-            w.edit_player(B, |p| {
+            {
                 let c = CivicKind::EarlyEmpire;
-                p.set_current_civic(Some(c));
-                p.civic_progress[c.index()] = progression::scaled_research_cost(
+                w.set_current_civic(B, Some(c));
+                w.set_civic_progress(B, c.index(), progression::scaled_research_cost(
                     r.civic(c).cost,
                     r.civic(c).era,
                     c6_rules::Era::Ancient,
-                ) - 1;
-            });
+                ) - 1);
+            };
             let u = spawn(w, A, UnitKind::Warrior, 11);
             w.set_unit_fortified_turns(u, 2);
             (u, spawn(w, A, UnitKind::Missionary, 13))
@@ -346,9 +346,9 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
         for id in [A, C] {
             w.set_met(id, B);
             w.add_envoys(id, B, 2);
-            w.edit_player(id, |player| player.set_envoys_available(1));
+            w.set_envoys_available(id, 1);
         }
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         (
             spawn(w, A, UnitKind::Warrior, 10),
             spawn(w, B, UnitKind::Warrior, 13),
@@ -412,21 +412,19 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
             w.set_met(A, B);
             enforce(w, A);
             enforce(w, B);
-            w.edit_player(A, |p| {
-                p.set_government(
-                    r.governments
+            {
+                w.set_government(A, r.governments
                         .iter()
                         .find(|g| g.key == "democracy")
                         .unwrap()
-                        .kind,
-                );
-            });
+                        .kind);
+            };
             {
                 w.grant_civic(A, card.prereq_civic.unwrap());
             };
-            w.edit_player(A, |p| {
-                p.set_gold(1_000_000);
-            });
+            {
+                w.set_gold(A, 1_000_000);
+            };
             if ban {
                 spawn(
                     w,
@@ -584,9 +582,9 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
 fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
-        w.edit_player(A, |p| {
-            p.set_current_civic(Some(CivicKind::EarlyEmpire));
-        });
+        {
+            w.set_current_civic(A, Some(CivicKind::EarlyEmpire));
+        };
         spawn(w, B, UnitKind::Warrior, 3)
     });
     let mut state = sim.snapshot();

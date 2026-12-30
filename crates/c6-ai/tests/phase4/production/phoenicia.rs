@@ -10,11 +10,10 @@ fn dido(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(Leader::Dido));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(leader.unit(UnitKind::Galley).index());
-        p.unique_districts
-            .insert(leader.district(DistrictKind::Harbor).index());
-    });
+    {
+        w.grant_unique_unit_index(A, leader.unit(UnitKind::Galley).index());
+        w.set_unique_district_index(A, leader.district(DistrictKind::Harbor).index(), true);
+    };
 }
 
 fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
@@ -207,10 +206,10 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
     let (mut sim, ships) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
         found(w, B, 21);
-        w.edit_player(A, |player| {
-            player.set_current_tech(Some(TechKind::Sailing));
-            player.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
-        });
+        {
+            w.set_current_tech(A, Some(TechKind::Sailing));
+            w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
+        };
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
             w.edit_city(city, |c| {

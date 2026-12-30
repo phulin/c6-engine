@@ -110,10 +110,10 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
                 }
             })
         }
-        w.edit_player(A, |p| {
-            p.diplomatic_favor = 100;
-            p.set_government(GovernmentKind::Autocracy);
-        });
+        {
+            w.set_diplomatic_favor(A, 100);
+            w.set_government(A, GovernmentKind::Autocracy);
+        };
         {
             w.grant_civic(A, counter.prereq_civic.unwrap());
             w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
@@ -129,9 +129,9 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         if rebuild {
             cards.push(slot(1, PolicyKind::Discipline));
         }
-        w.edit_player(A, |p| {
-            p.set_policy_slots(&cards);
-        });
+        {
+            w.set_policy_slots(A, &cards);
+        };
         let mut sim = restore(&s);
         if rebuild {
             sim.execute(A, ballot(gov, support)).unwrap();

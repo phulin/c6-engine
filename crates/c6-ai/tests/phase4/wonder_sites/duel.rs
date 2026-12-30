@@ -428,12 +428,12 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     // Begin the next Chinese activation. Salvage joins carried production once,
     // but only the new turn yield can itself generate fresh overflow.
     stage(&mut sim, ROME, |w| {
-        w.edit_player(ROME, |player| {
-            player.set_current_tech(Some(TechKind::Pottery))
-        });
-        w.edit_player(ROME, |player| {
-            player.set_current_civic(Some(CivicKind::CodeOfLaws))
-        });
+        {
+            w.set_current_tech(ROME, Some(TechKind::Pottery))
+        };
+        {
+            w.set_current_civic(ROME, Some(CivicKind::CodeOfLaws))
+        };
     });
     set(&mut sim, rome, Train(UnitKind::Warrior));
     replay(&mut sim, Command::EndTurn);
@@ -534,9 +534,9 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
         {
             w.grant_tech(QIN, TechKind::Masonry);
         };
-        w.edit_player(QIN, |p| {
-            p.set_gold(100_000);
-        });
+        {
+            w.set_gold(QIN, 100_000);
+        };
         [a, b].map(|p| {
             terrain(w, p, Terrain::Grassland, false);
             spawn_at(w, QIN, UnitKind::Builder, p)
@@ -696,13 +696,13 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     stage(&mut sim, ROME, |w| {
         w.edit_city(rome, |c| c.queue[0].progress = 5799);
         w.set_fallout(home[1], 3);
-        w.edit_player(ROME, |player| {
-            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
-        });
-        w.edit_player(ROME, |p| {
-            p.set_current_tech(Some(TechKind::Pottery));
-            p.set_current_civic(Some(CivicKind::CodeOfLaws));
-        });
+        {
+            w.set_human_difficulty(ROME, Some(c6_rules::Difficulty::Prince))
+        };
+        {
+            w.set_current_tech(ROME, Some(TechKind::Pottery));
+            w.set_current_civic(ROME, Some(CivicKind::CodeOfLaws));
+        };
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert_eq!(view.production_turns(china, item), Some(1));

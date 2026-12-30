@@ -63,7 +63,7 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
     ] {
         let (mut sim, (city, scout, other)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
-            w.edit_player(A, |player| player.set_human_difficulty(Some(difficulty)));
+            w.set_human_difficulty(A, Some(difficulty));
             let city = found(w, A, 3);
             found(w, A, 15);
             found(w, B, 22);

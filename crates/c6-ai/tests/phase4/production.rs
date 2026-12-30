@@ -155,9 +155,9 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
 fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped() {
     for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
         let (mut sim, city) = setup(|w, city| {
-            w.edit_player(A, |player| {
-                player.active_policies_mut().push(PolicyKind::Agoge)
-            });
+            {
+                w.add_active_policy(A, PolicyKind::Agoge)
+            };
             w.edit_city(city, |c| c.production_overflow = stored);
         });
         let item = Train(UnitKind::Warrior);
@@ -169,9 +169,9 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         );
     }
     let (mut sim, city) = setup(|w, city| {
-        w.edit_player(A, |player| {
-            player.active_policies_mut().push(PolicyKind::Agoge)
-        });
+        {
+            w.add_active_policy(A, PolicyKind::Agoge)
+        };
         w.edit_city(city, |c| c.production_overflow = 200);
     });
     set(&mut sim, city, Train(UnitKind::Warrior));
@@ -268,9 +268,9 @@ mod natural;
 #[test]
 fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
     let (mut sim, city) = setup(|w, city| {
-        w.edit_player(A, |player| {
-            player.active_policies_mut().push(PolicyKind::Agoge)
-        });
+        {
+            w.add_active_policy(A, PolicyKind::Agoge)
+        };
         w.edit_city(city, |c| c.production_overflow = 500);
     });
     let unit = Train(UnitKind::Warrior);
@@ -358,9 +358,9 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
         (contract, UnitKind::Archer, 150),
     ] {
         let (mut sim, city) = setup(|w, _| {
-            w.edit_player(A, |p| {
-                p.active_policies_mut().push(policy);
-            });
+            {
+                w.add_active_policy(A, policy);
+            };
             if kind == UnitKind::Archer {
                 {
                     w.grant_tech(A, r.unit(UnitKind::Archer).prereq_tech.unwrap());

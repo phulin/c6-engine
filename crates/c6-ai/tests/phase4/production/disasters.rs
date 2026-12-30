@@ -22,10 +22,10 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
                     fraction: 0,
                 });
             });
-            w.edit_player(owner, |p| {
-                p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-                p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            });
+            {
+                w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
+                w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
+            };
         }
         configure(w, city)
     })

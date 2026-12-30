@@ -40,7 +40,7 @@ fn setup() -> (Simulator, CityId) {
         found(w, B, 12);
         found(w, C, 20);
         w.add_city_building(city, d.museum);
-        w.edit_player(A, |player| player.set_gold(1_000_000));
+        w.set_gold(A, 1_000_000);
         w.grant_civic(A, d.history);
         {
             w.set_dedication(A, Dedication::WishYouWereHere);
@@ -345,7 +345,7 @@ fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
     assert_eq!(record.plot, plot(8));
     assert_eq!(record.opponent, Some((B, Era::Ancient)));
     for (player, civic, n) in [(A, d.history, 12), (B, d.history, 12), (A, d.heritage, 16)] {
-        w.edit_player(player, |player| player.set_current_civic(Some(civic)));
+        w.set_current_civic(player, Some(civic));
         assert_eq!(
             progression::credit_culture(&mut w, player, 1_000_000),
             Some(civic)
@@ -422,10 +422,9 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
-        w.edit_player(A, |player| {
-            player.civic_progress[civic.index()] =
-                progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1
-        });
+        {
+            w.set_civic_progress(A, civic.index(), progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1)
+        };
         assert!(progression::boost_civic(&mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
     }
@@ -514,8 +513,8 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     let mut w = state.world_mut(&mut log);
     w.set_met(A, B);
     w.set_met(A, C);
-    w.edit_player(B, |player| player.diplomatic_favor = 30);
-    w.edit_player(C, |player| player.diplomatic_favor = 30);
+    w.set_diplomatic_favor(B, 30);
+    w.set_diplomatic_favor(C, 30);
     w.set_turn(10);
     w.archaeology_mut().sites.retain(|s| s.plot != plot(13));
     w.set_terrain(plot(13), Terrain::Grassland, false);

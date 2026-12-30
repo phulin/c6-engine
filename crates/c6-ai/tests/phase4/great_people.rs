@@ -37,10 +37,10 @@ fn claims(b_balance: i32) -> Simulator {
         found(w, B, 15);
         w.add_city_building(city, BuildingKind::Amphitheater);
         for (actor, balance) in [(A, 5900), (B, b_balance)] {
-            w.edit_player(actor, |p| {
-                p.set_human_difficulty(Some(Difficulty::Prince));
-                p.set_gold(150000);
-            });
+            {
+                w.set_human_difficulty(actor, Some(Difficulty::Prince));
+                w.set_gold(actor, 150000);
+            };
             w.change_person_points(actor, G::Writer, balance);
         }
         settle_great_people(w, A);
@@ -194,10 +194,10 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         {
             w.set_leader(A, Some(Leader::Pedro));
         };
-        w.edit_player(A, |p| {
-            p.set_faith(33800);
-            p.set_gold(64999);
-        });
+        {
+            w.set_faith(A, 33800);
+            w.set_gold(A, 64999);
+        };
         w.change_person_points(A, G::Scientist, 3099);
     });
     let c = choice(&sim, A, G::Scientist).unwrap();
@@ -268,7 +268,7 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
         found(w, B, 16);
         w.edit_climate(|climate| climate.map_size = Some(MapSize::Duel));
         w.set_leader(B, Some(Leader::Saladin));
-        w.edit_player(A, |player| player.set_gold(110000));
+        w.set_gold(A, 110000);
     });
     let first = choice(&sim, A, G::Prophet).unwrap().person;
     perform(&mut sim, A, Patronize(first, Gold));
@@ -316,7 +316,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             .unwrap()
             .kind;
         economy::complete_item(w, home, ProductionItem::Project(k));
-        w.edit_player(A, |player| player.set_gold(110000));
+        w.set_gold(A, 110000);
     });
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gp_points[G::Scientist as usize], 0);
@@ -591,16 +591,16 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
             found(w, B, 15);
             w.add_city_building(city, BuildingKind::Library);
             for actor in [A, B] {
-                w.edit_player(actor, |player| {
-                    player.set_human_difficulty(Some(Difficulty::Prince))
-                });
+                {
+                    w.set_human_difficulty(actor, Some(Difficulty::Prince))
+                };
             }
             {
                 w.set_leader(B, Some(Leader::Pedro));
             };
-            w.edit_player(B, |p| {
-                p.set_gold(150000);
-            });
+            {
+                w.set_gold(B, 150000);
+            };
             w.change_person_points(A, G::Scientist, 5900);
             w.change_person_points(B, G::Scientist, balance);
             settle_great_people(w, A);

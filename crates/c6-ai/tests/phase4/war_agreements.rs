@@ -218,7 +218,7 @@ fn an_intervening_declaration_invalidates_consent_without_transferring_money() {
     let (mut s, ()) = game(|w| {
         trade(w, A);
         denounced(w, A, C, 5);
-        w.edit_player(A, |player| player.set_gold(3000));
+        w.set_gold(A, 3000);
     });
     let mut t = joint(Formal);
     t.give.gold = 30;
@@ -240,7 +240,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
         trade(w, A);
         denounced(w, A, C, 1);
         denounced(w, A, D, 1);
-        w.edit_player(A, |player| player.set_gold(100_000));
+        w.set_gold(A, 100_000);
     });
     let mut t = joint(Formal);
     t.give.gold_per_turn = 1;

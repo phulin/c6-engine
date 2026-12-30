@@ -73,7 +73,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         ))
     });
     lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Home".into());
-    w.edit_player(me, |player| player.trade_capacity = 2);
+    w.set_trade_capacity(me, 2);
     w.set_war(me, rival, true);
     spawn(&mut w, me, UnitKind::Warrior, 7);
     let enemy = spawn(&mut w, rival, UnitKind::Scout, 8);
@@ -205,9 +205,9 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
             w.set_era(me, era);
             w.grant_tech(me, tech(unlock));
         };
-        w.edit_player(me, |p| {
-            p.highest_melee_strength = 1;
-        });
+        {
+            w.set_highest_melee_strength(me, 1);
+        };
         let sim = c6_sim::Simulator::from_snapshot(w.state().clone());
         let view = PlayerView::from_simulator(&sim, me).unwrap();
         let effects = Effects::new(&view, &[], &contracts, &view.income_and_production().1);

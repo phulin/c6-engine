@@ -259,18 +259,18 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         let old = spawn_at(&mut w, actor, UnitKind::Slinger, home);
         let reserve = spawn_at(&mut w, actor, UnitKind::Slinger, station);
         spawn_at(&mut w, barb, UnitKind::Catapult, enemy);
-        w.edit_player(actor, |p| {
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(CivicKind::ForeignTrade));
-        });
+        {
+            w.set_current_tech(actor, Some(TechKind::Rocketry));
+            w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
+        };
         {
             w.grant_tech(actor, TechKind::Archery);
         };
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
-        w.edit_player(actor, |p| {
-            p.set_gold(100_000);
-        });
+        {
+            w.set_gold(actor, 100_000);
+        };
 
         s.npc_ai.seat_mut(actor).operations = vec![
             Garrison {
@@ -326,11 +326,11 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(C, A, true);
-        w.edit_player(C, |p| {
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(CivicKind::ForeignTrade));
-            p.set_gold(0);
-        });
+        {
+            w.set_current_tech(C, Some(TechKind::Rocketry));
+            w.set_current_civic(C, Some(CivicKind::ForeignTrade));
+            w.set_gold(C, 0);
+        };
         (
             spawn(w, C, UnitKind::Warrior, 10),
             spawn(w, C, UnitKind::Slinger, 11),

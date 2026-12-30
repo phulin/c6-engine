@@ -137,7 +137,7 @@ fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
             let b = found(w, B, 18);
             // Pay for both aircraft and ships so opening bankruptcy cannot
             // disband the fighter holding the only district slot.
-            w.edit_player(B, |player| player.set_gold(50_000));
+            w.set_gold(B, 50_000);
             let parked = spawn(w, B, UnitKind::Fighter, 18);
             w.base_aircraft(parked, Base::Center(b));
             let fighter = disabled(w, 11);
@@ -189,7 +189,7 @@ fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
         {
             w.grant_civic(A, c6_core::CivicKind::EarlyEmpire)
         };
-        w.edit_player(A, |player| player.set_gold(50000));
+        w.set_gold(A, 50000);
         w.set_terrain(plot(3), Terrain::Coast, false);
         let carrier = spawn(w, B, UnitKind::AircraftCarrier, 3);
         let plane = spawn(w, B, UnitKind::Fighter, 3);

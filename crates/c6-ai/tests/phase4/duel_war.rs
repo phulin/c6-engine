@@ -135,7 +135,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.add_envoys(A, C, 1);
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
-        w.edit_player(A, |player| player.set_envoys_available(1));
+        w.set_envoys_available(A, 1);
         {
             w.grant_civic(B, CivicKind::DefensiveTactics)
         };
@@ -193,7 +193,7 @@ fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
         w.add_envoys(A, C, 2);
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
-        w.edit_player(A, |player| player.set_envoys_available(2));
+        w.set_envoys_available(A, 2);
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: B }))
         .unwrap();

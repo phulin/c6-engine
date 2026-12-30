@@ -32,16 +32,16 @@ fn duel() -> Simulator {
     .unwrap();
     change(&sim, A, |w| {
         w.set_met(A, B);
-        w.edit_player(A, |rome| {
-            rome.strategic_stock[ResourceKind::Iron.index()] = 12;
-            rome.change_reserved_resource(ResourceKind::Iron, 2);
-            rome.free_luxuries.push((ResourceKind::Silk, 2));
-        });
-        w.edit_player(B, |qin| {
-            qin.strategic_stock[ResourceKind::Iron.index()] = 50;
-            qin.change_reserved_resource(ResourceKind::Iron, 8);
-            qin.strategic_stock[ResourceKind::Horses.index()] = 54;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 12);
+            w.change_reserved_resource(A, ResourceKind::Iron, 2);
+            w.add_free_luxury(A, ResourceKind::Silk, 2);
+        };
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 50);
+            w.change_reserved_resource(B, ResourceKind::Iron, 8);
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), 54);
+        };
     })
 }
 
@@ -127,9 +127,9 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     }
     let first = pending(&s);
     let mut s = change(&s, B, |w| {
-        w.edit_player(A, |player| {
-            player.change_reserved_resource(ResourceKind::Iron, 5)
-        })
+        {
+            w.change_reserved_resource(A, ResourceKind::Iron, 5)
+        }
     });
     let counter = |n| Counter {
         proposal: first.clone(),
@@ -171,18 +171,18 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
         proposal: pending(&s),
     };
     let mut full = change(&s, B, |w| {
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 52
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 52)
+        };
     });
     check(&mut full, accept.clone(), false);
     let mut s = change(&full, B, |w| {
-        w.edit_player(A, |player| {
-            player.change_reserved_resource(ResourceKind::Iron, 1)
-        });
-        w.edit_player(B, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 3
-        });
+        {
+            w.change_reserved_resource(A, ResourceKind::Iron, 1)
+        };
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 3)
+        };
     });
     check(&mut s, accept, true);
     assert_eq!(
@@ -240,9 +240,9 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
             true,
         );
         let mut s = change(&s, B, |w| {
-            w.edit_player(A, |player| {
-                player.strategic_stock[ResourceKind::Iron.index()] = 1
-            })
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 1)
+            }
         });
         check(&mut s, Accept { from: A }, true);
         assert_eq!(
@@ -264,9 +264,9 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
         w.set_met(A, B);
         let city = found(w, A, 9);
         w.set_resource(plot(9), ResourceKind::Silk);
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 2))
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Silk, 2)
+        };
         economy::reconcile_luxury_amenities(w);
         city
     });

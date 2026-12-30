@@ -25,10 +25,10 @@ fn leaders(w: &mut WorldMut<'_>) {
         {
             w.set_leader(id, Some(leader));
         };
-        w.edit_player(id, |p| {
-            p.set_human_difficulty(Some(Difficulty::Prince));
-            p.set_gold(300000);
-        });
+        {
+            w.set_human_difficulty(id, Some(Difficulty::Prince));
+            w.set_gold(id, 300000);
+        };
     }
 }
 

@@ -53,7 +53,7 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         let city = found(w, A, 3);
         found(w, B, 15);
         found(w, C, 20);
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         w.edit_city(city, |c| {
             c.worked_plots.clear();
             c.queue.clear()
@@ -135,9 +135,9 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         let (mut sim, unit) = scenario_at_speed(&[CityState, Major, FreeCities], speed, |w| {
             for (owner, x) in [(A, 3), (B, 12), (C, 20)] {
                 found(w, owner, x);
-                w.edit_player(owner, |p| {
-                    p.set_gold(100000);
-                });
+                {
+                    w.set_gold(owner, 100000);
+                };
                 {
                     w.grant_tech(owner, c6_core::TechKind::Archery);
                 };
@@ -158,7 +158,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
             );
             w.transfer_unit(unit, A);
             w.move_unit(unit, plot(3));
-            w.edit_player(A, |player| player.set_gold(price - 1));
+            w.set_gold(A, price - 1);
             unit
         });
         let command = Command::Unit(UnitOrder::UpgradeUnit { unit });
@@ -168,8 +168,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         assert!(sim.validate(A, &command).is_err());
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_player(A, |player| player.set_gold(price));
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, price);
         sim = Simulator::from_snapshot(state);
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
@@ -202,14 +201,14 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             w.claim_plot_for_city(city, plot(5));
             w.set_terrain(plot(2), Terrain::Coast, false);
             w.edit_city(city, |c| c.queue.clear());
-            w.edit_player(A, |p| {
-                p.city_state = Some(
+            {
+                w.set_city_state_identity(A, Some(
                     c6_rules::CityState::ALL
                         .into_iter()
                         .find(|s| s.category() == category)
                         .unwrap(),
-                );
-            });
+                ));
+            };
             {
                 for kind in pairs
                     .map(|(_, k)| k)
@@ -320,9 +319,9 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             found(w, A, 3);
             let city = found(w, B, 12);
             found(w, C, 19);
-            w.edit_player(A, |player| {
-                player.city_state = Some(c6_rules::CityState::Jerusalem)
-            });
+            {
+                w.set_city_state_identity(A, Some(c6_rules::CityState::Jerusalem))
+            };
             economy::complete_item(
                 w,
                 city,
@@ -338,9 +337,9 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             };
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
-                w.edit_player(A, |p| {
-                    p.unique_districts.insert(kind.index());
-                });
+                {
+                    w.set_unique_district_index(A, kind.index(), true);
+                };
             }
             w.edit_district(d, |site| site.pillaged = true);
             city
@@ -370,9 +369,9 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
             if kind == DistrictKind::Harbor {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
-            w.edit_player(A, |p| {
-                p.city_state = Some(c6_rules::CityState::Cahokia);
-            });
+            {
+                w.set_city_state_identity(A, Some(c6_rules::CityState::Cahokia));
+            };
             {
                 w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
             };

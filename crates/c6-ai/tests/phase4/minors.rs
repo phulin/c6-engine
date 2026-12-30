@@ -13,7 +13,7 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
             }
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            w.edit_player(A, |player| player.set_gold(20000));
+            w.set_gold(A, 20000);
             (
                 spawn(w, C, UnitKind::Warrior, 18),
                 spawn(w, C, UnitKind::Archer, 17),

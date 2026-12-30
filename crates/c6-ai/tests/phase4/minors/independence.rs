@@ -24,10 +24,10 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         w.edit_city(city, |c| c.loyalty = 1);
         w.edit_city(rival, |c| c.population = 18);
         w.set_met(B, C);
-        w.edit_player(B, |p| {
-            p.set_current_tech(Some(TechKind::Mining));
-            p.set_current_civic(Some(CivicKind::CodeOfLaws));
-        });
+        {
+            w.set_current_tech(B, Some(TechKind::Mining));
+            w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
+        };
         {
             w.grant_tech(B, TechKind::IronWorking);
             w.grant_tech(B, TechKind::Masonry);
@@ -489,12 +489,12 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
             w.edit_city(pressure, |c| c.population = 25);
             w.set_met(B, C);
             w.edit_city(home, |c| c.loyalty = 1);
-            w.edit_player(B, |p| {
-                p.set_current_tech(Some(TechKind::Mining));
-                p.set_civic_queue(&[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
-                p.set_science_overflow(2500);
-                p.set_culture_overflow(2000);
-            });
+            {
+                w.set_current_tech(B, Some(TechKind::Mining));
+                w.set_civic_queue(B, &[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
+                w.set_science_overflow(B, 2500);
+                w.set_culture_overflow(B, 2000);
+            };
             Some(home)
         });
         sim.execute(A, Command::EndTurn).unwrap();
@@ -560,10 +560,10 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             w.grant_tech(C, TechKind::Castles);
             w.set_era(C, c6_rules::Era::Modern);
         };
-        w.edit_player(C, |player| {
-            player.highest_melee_strength = 30;
-            player.highest_ranged_strength = 40;
-        });
+        {
+            w.set_highest_melee_strength(C, 30);
+            w.set_highest_ranged_strength(C, 40);
+        };
 
         w.edit_congress(|edit_congress| {
             edit_congress

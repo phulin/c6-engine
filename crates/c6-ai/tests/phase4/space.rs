@@ -110,12 +110,12 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
     let ground = Project(ProjectKind::TerrestrialLaser);
     let orbital = Project(ProjectKind::LagrangeLaser);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
-    w.edit_player(A, |player| player.space.space_stage = 3);
+    w.set_space_stage(A, 3);
     economy::complete_item(&mut w, city, Project(ProjectKind::Exoplanet));
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
-    w.edit_player(A, |player| {
-        player.strategic_stock[ResourceKind::Aluminum.index()] = 50
-    });
+    {
+        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 50)
+    };
     economy::can_produce(r, w.state(), city, orbital).unwrap();
     economy::complete_item(&mut w, city, orbital);
     assert_eq!(
@@ -132,9 +132,9 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         economy::complete_item(&mut w, city, ground);
     }
     assert_eq!(speed(&w), 2);
-    w.edit_player(A, |player| {
-        player.strategic_stock[ResourceKind::Coal.index()] = 3
-    });
+    {
+        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 3)
+    };
     economy::power::settle(&mut w, A);
     assert_eq!(speed(&w), 4);
     let d = w.state().board().district(plot(4)).unwrap();
@@ -155,11 +155,11 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
             let port = spaceport(w, B, 10);
             w.edit_city(port, |c| c.orbital_speed = 3);
             found(w, C, 20);
-            w.edit_player(B, |p| {
-                p.space.space_stage = 4;
-                p.space.expedition_distance = 49;
-                p.space.lagrange_lasers = 2;
-            });
+            {
+                w.set_space_stage(B, 4);
+                w.set_expedition_distance(B, 49);
+                w.set_lagrange_lasers(B, 2);
+            };
         },
     );
     let saved = serde_json::to_vec(sim.state()).unwrap();
@@ -200,13 +200,13 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
         let other = spaceport(w, B, 18);
         let target = spaceport(w, B, 9);
         for (owner, city) in [(A, home), (B, target)] {
-            w.edit_player(owner, |player| player.space.space_stage = 3);
+            w.set_space_stage(owner, 3);
             economy::complete_item(w, city, Project(ProjectKind::Exoplanet));
         }
-        w.edit_player(B, |p| {
-            p.space.expedition_distance = 24;
-            p.strategic_stock[ResourceKind::Aluminum.index()] = 60;
-        });
+        {
+            w.set_expedition_distance(B, 24);
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 60);
+        };
         {
             w.grant_tech(B, r.project(ProjectKind::TerrestrialLaser)
                     .prereq_tech
@@ -275,8 +275,8 @@ fn moon_landing_multiplies_before_converting_science_to_whole_culture() {
         let city = spaceport(w, A, 2);
         found(w, B, 15);
         let before = w.state().players().get(A).unwrap().culture_overflow;
-        w.edit_player(A, |player| player.space.space_stage = 1);
-        w.edit_player(A, |player| player.set_science_overflow(11000));
+        w.set_space_stage(A, 1);
+        w.set_science_overflow(A, 11000);
         // 26 ticks is just over one tenth of a point.
         w.edit_city(city, |c| {
             c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 26
@@ -347,9 +347,9 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
             let id = spaceport(w, A, 3);
             found(w, B, 18);
             w.set_met(A, C);
-            w.edit_player(C, |player| {
-                player.city_state = Some(c6_rules::CityState::Ayutthaya)
-            });
+            {
+                w.set_city_state_identity(C, Some(c6_rules::CityState::Ayutthaya))
+            };
             w.add_envoys(A, C, 3);
             let title = c6_rules::GovernorPromotion::CitadelOfGod;
             let g = title.governor();
@@ -358,7 +358,7 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
                 w.set_governor_assignment(A, g, id);
                 w.add_governor_site(A, g, id, 5);
             };
-            w.edit_player(A, |player| player.space.space_stage = 4);
+            w.set_space_stage(A, 4);
             let p = w.state().players().get(A).unwrap();
             let before = (
                 p.buildings_constructed,

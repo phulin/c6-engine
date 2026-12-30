@@ -51,9 +51,9 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
                 w.grant_civic(owner, CivicKind::CivilService);
                 w.grant_civic(owner, CivicKind::EarlyEmpire);
             };
-            w.edit_player(owner, |p| {
-                p.set_gold(10000);
-            });
+            {
+                w.set_gold(owner, 10000);
+            };
         }
         {
             w.grant_civic(A, CivicKind::DiplomaticService)

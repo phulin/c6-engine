@@ -7,7 +7,7 @@ fn session(era: Era) -> (Simulator, UnitId) {
     scenario(&[PlayerKind::Major; 3], |w| {
         for (player, x) in [(A, 2), (B, 9), (C, 16)] {
             found(w, player, x);
-            w.edit_player(player, |player| player.diplomatic_favor = 100);
+            w.set_diplomatic_favor(player, 100);
         }
         let unit = spawn(w, A, c6_core::UnitKind::Warrior, 4);
         w.set_world_era(era);
@@ -130,7 +130,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
             diplomacy: enabled,
             ..Default::default()
         });
-        w.edit_player(A, |player| player.diplomatic_victory_points = 17);
+        w.set_diplomatic_victory_points(A, 17);
         let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
         let baseline = [A, B, C].map(|id| score(w.state(), id));
         let mut sim = Simulator::from_snapshot(state);

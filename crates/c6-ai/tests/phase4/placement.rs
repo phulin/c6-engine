@@ -173,9 +173,9 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
         }
     };
     if d.unique {
-        w.edit_player(owner, |p| {
-            p.unique_districts.insert(kind.index());
-        });
+        {
+            w.set_unique_district_index(owner, kind.index(), true);
+        };
     }
 }
 

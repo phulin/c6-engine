@@ -241,7 +241,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         let k = kind(unit);
         let (mut sim, c, gp) = recruit(name, |w, _| {
             if r.unit(k).flags.unique {
-                w.edit_player(A, |player| player.unique_units.insert(k.index()));
+                w.grant_unique_unit_index(A, k.index());
             }
         });
         let mut s = sim.snapshot();

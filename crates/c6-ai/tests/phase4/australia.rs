@@ -17,9 +17,9 @@ fn australia(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(Leader::JohnCurtin));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(unit("digger").index());
-    });
+    {
+        w.grant_unique_unit_index(A, unit("digger").index());
+    };
 }
 fn baseline(s: &GameState) -> GameState {
     let mut other = s.clone();
@@ -264,9 +264,9 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             {
                 w.grant_tech(A, r.unit(k).prereq_tech.unwrap());
             };
-            w.edit_player(A, |p| {
-                p.set_gold(100000);
-            });
+            {
+                w.set_gold(A, 100000);
+            };
             w.set_war(A, B, true);
             spawn(w, B, UnitKind::Warrior, 8);
             (

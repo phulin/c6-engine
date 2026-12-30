@@ -135,7 +135,7 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
             .unwrap()
             .kind;
         for id in [A, B] {
-            w.edit_player(id, |player| player.active_policies_mut().push(card));
+            w.add_active_policy(id, card);
         }
         assert_eq!(points(w), 12);
         deals::settle(w);
@@ -284,10 +284,10 @@ fn alliance_science_requires_same_or_already_known_research() {
                 .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
                 .science
         };
-        w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Writing)));
-        w.edit_player(B, |player| player.set_current_tech(Some(TechKind::Writing)));
+        w.set_current_tech(A, Some(TechKind::Writing));
+        w.set_current_tech(B, Some(TechKind::Writing));
         assert_eq!(extra(w, A), 10);
-        w.edit_player(B, |player| player.set_current_tech(Some(TechKind::Sailing)));
+        w.set_current_tech(B, Some(TechKind::Sailing));
         assert_eq!(extra(w, A), 0);
         w.grant_tech(A, TechKind::Sailing);
         assert_eq!(extra(w, A), 10);
@@ -319,14 +319,14 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
             .find(|p| p.restriction == c6_rules::PolicyRestriction::Legacy(democracy))
             .unwrap()
             .kind;
-        w.edit_player(A, |player| player.set_government(democracy));
+        w.set_government(A, democracy);
         for use_card in [false, true] {
             if use_card {
-                w.edit_player(A, |p| {
-                    p.set_government(c6_core::GovernmentKind::Chiefdom);
-                    p.government_legacies.insert(democracy.index());
-                    p.active_policies_mut().push(legacy);
-                });
+                {
+                    w.set_government(A, c6_core::GovernmentKind::Chiefdom);
+                    w.set_government_legacy_index(A, democracy.index(), true);
+                    w.add_active_policy(A, legacy);
+                };
             }
             assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);
             assert_eq!(read(w), before.map(|y| y + Yields::whole(4, 4, 0, 0, 0, 0)));

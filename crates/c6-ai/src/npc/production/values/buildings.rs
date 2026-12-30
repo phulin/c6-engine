@@ -169,9 +169,9 @@ mod tests {
         let r = stock_rules();
         with_city(
             |w, p, city| {
-                w.edit_player(p, |player| {
-                    player.city_state = Some(CityState::Geneva);
-                });
+                {
+                    w.set_city_state_identity(p, Some(CityState::Geneva));
+                };
                 {
                     w.grant_tech(p, c6_core::TechKind::Writing);
                     w.grant_tech(p, r.building(c6_core::BuildingKind::University)
@@ -245,9 +245,9 @@ mod tests {
                 {
                     w.grant_tech(p, c6_core::TechKind::Writing);
                 };
-                w.edit_player(p, |player| {
-                    player.city_state = Some(CityState::Geneva);
-                });
+                {
+                    w.set_city_state_identity(p, Some(CityState::Geneva));
+                };
 
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plot = w.state().board().geometry().neighbors_raw(center)[0];

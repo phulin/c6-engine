@@ -35,10 +35,10 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
                 if before == w.state().players().get(C).unwrap().techs { break; }
             }
         };
-        w.edit_player(C, |p| {
-            p.tech_progress[TechKind::Pottery.index()] = 2400;
-            p.tech_progress[TechKind::Writing.index()] = 4900;
-        });
+        {
+            w.set_tech_progress(C, TechKind::Pottery.index(), 2400);
+            w.set_tech_progress(C, TechKind::Writing.index(), 4900);
+        };
     });
     let mut driver = NpcDriver::new();
     let policy = sim.state().rng().policy;

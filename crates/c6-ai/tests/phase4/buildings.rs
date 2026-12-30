@@ -333,11 +333,7 @@ fn district_copies_include_policy_modifiers_and_only_operate_in_the_host() {
             let raw = economy::district_adjacency_yields(r, w.state(), district, plot(4));
             let source = raw.science + raw.gold + raw.production;
             assert!(source > 0);
-            w.edit_player(A, |player| {
-                player
-                    .active_policies_mut()
-                    .push(r.policies.iter().find(|p| p.key == policy).unwrap().kind)
-            });
+            w.add_active_policy(A, r.policies.iter().find(|p| p.key == policy).unwrap().kind);
             let before = output(w, city);
             let other = output(w, nearby);
             w.add_city_building(city, b);
@@ -555,9 +551,9 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
                 w.edit_city(city, |c| c.found_religion(faith));
             }
             if let Some(res) = def.prereq_resource {
-                w.edit_player(A, |player| {
-                    player.strategic_stock[res.index()] = i32::from(def.resource_cost)
-                });
+                {
+                    w.set_resource_stock(A, c6_core::ResourceKind::new((res.index()) as u16), i32::from(def.resource_cost))
+                };
             }
             let sites = if first == "hangar" {
                 vec![first, "airport"]
@@ -680,25 +676,21 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         // Coal under the center is extracted, but it has no improvement
         // and therefore is not one of the improved resource types.
         w.set_resource(plot(5), ResourceKind::Coal);
-        w.edit_player(A, |player| {
-            player.revealed_resources.insert(ResourceKind::Iron.index())
-        });
-        w.edit_player(A, |player| {
-            player.revealed_resources.insert(ResourceKind::Coal.index())
-        });
+        {
+            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+        };
+        {
+            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16))
+        };
         let collect = |w: &mut WorldMut<'_>| {
-            w.edit_player(A, |player| player.strategic_stock.fill(0));
+            w.clear_strategic_stock(A);
             economy::collect_strategic_resources(w, A);
             let p = w.state().players().get(A).unwrap();
             [ResourceKind::Iron, ResourceKind::Horses, ResourceKind::Coal]
                 .map(|k| p.strategic_amount(k))
         };
         assert_eq!(collect(w), [8, 0, 4]);
-        w.edit_player(A, |player| {
-            player
-                .revealed_resources
-                .insert(ResourceKind::Horses.index())
-        });
+        w.reveal_resource(A, c6_core::ResourceKind::new(ResourceKind::Horses.index() as u16));
         assert_eq!(collect(w), [10, 4, 5]);
         w.set_improvement_pillaged(plot(7), true);
         assert_eq!(collect(w), [8, 0, 4]);
@@ -713,9 +705,9 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
     };
     for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         if let c6_rules::Unlock::Building(kind, _) = u {
-            w.edit_player(owner, |p| {
-                p.unique_buildings.insert(kind.index());
-            });
+            {
+                w.set_unique_building_index(owner, kind.index(), true);
+            };
         }
     }
 }

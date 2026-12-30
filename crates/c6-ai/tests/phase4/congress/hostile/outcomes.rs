@@ -326,7 +326,7 @@ fn a_pending_or_locked_discussion_suppresses_the_counter_emergency() {
             spawn(w, D, UnitKind::Settler, 23);
             setup(w);
             w.set_war(A, B, true);
-            w.edit_player(A, |player| player.diplomatic_victory_points = 2);
+            w.set_diplomatic_victory_points(A, 2);
             w.edit_city(city, |c| c.hp = 1);
             let mut e = incident(Kind::Religious, Some(plot(13)));
             e.key.target = B;

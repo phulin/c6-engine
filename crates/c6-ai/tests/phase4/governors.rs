@@ -306,18 +306,16 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 if revealed {
                     spawn(w, A, UnitKind::Warrior, 12);
                 }
-                w.edit_player(A, |p| {
-                    p.set_governor_titles(1);
-                    p.set_envoys_available(1);
-                    p.active_policies_mut().push(
-                        rules
+                {
+                    w.set_governor_titles(A, 1);
+                    w.set_envoys_available(A, 1);
+                    w.add_active_policy(A, rules
                             .policies
                             .iter()
                             .find(|p| p.key == "diplomatic_league")
                             .unwrap()
-                            .kind,
-                    );
-                });
+                            .kind);
+                };
                 city
             },
         );
@@ -378,8 +376,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             w.add_envoys(A, C, 1);
             w.add_envoys(B, C, 4);
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
-            w.edit_player(A, |player| player.set_governor_titles(1));
-            w.edit_player(A, |player| player.set_gold(20000));
+            w.set_governor_titles(A, 1);
+            w.set_gold(A, 20000);
             spawn(w, C, UnitKind::Builder, 10);
             (home, spawn(w, C, UnitKind::Warrior, 14), city)
         },
@@ -481,7 +479,7 @@ fn puppeteer_alone_can_become_the_first_suzerain() {
             let city = found(w, C, 13);
             w.set_met(A, C);
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
-            w.edit_player(A, |player| player.set_governor_titles(1));
+            w.set_governor_titles(A, 1);
         },
     );
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -507,7 +505,7 @@ fn self_play_governors_fill_vacancies_without_displacing_each_other() {
         let first = found(w, A, 2);
         let second = found(w, A, 10);
         found(w, B, 18);
-        w.edit_player(A, |player| player.set_governor_titles(3));
+        w.set_governor_titles(A, 3);
         (first, second)
     });
     let mut policy = HeuristicPolicy::new();

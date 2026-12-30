@@ -26,10 +26,10 @@ fn partners() -> (Simulator, (CityId, CityId)) {
                 w.grant_civic(id, CivicKind::CivilService);
             };
         }
-        w.edit_player(A, |player| player.set_gold(10000));
-        w.edit_player(B, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 20
-        });
+        w.set_gold(A, 10000);
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20)
+        };
         (a, b)
     })
 }
@@ -72,7 +72,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = bad.world_mut(&mut context);
     w.set_active_player(B);
-    w.edit_player(A, |player| player.set_gold(0));
+    w.set_gold(A, 0);
     let mut stale = Simulator::from_snapshot(bad);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());

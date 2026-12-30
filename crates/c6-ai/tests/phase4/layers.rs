@@ -296,11 +296,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
             let origin = found(w, B, 7);
             let destination = found(w, C, 19);
             w.set_leader(C, Some(c6_rules::Leader::Wilhelmina));
-            w.edit_player(A, |player| {
-                player
-                    .active_policies_mut()
-                    .push(r.policies.iter().find(|d| d.key == card).unwrap().kind)
-            });
+            w.add_active_policy(A, r.policies.iter().find(|d| d.key == card).unwrap().kind);
             w.set_war(A, B, true);
             let trader = spawn(w, B, UnitKind::Trader, 10);
             w.add_trade_route(c6_sim::state::TradeRoute {

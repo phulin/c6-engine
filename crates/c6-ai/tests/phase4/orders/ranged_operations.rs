@@ -234,7 +234,7 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
 fn garrison_contributes_to_excess_strength_but_not_the_threat_baseline() {
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
-        w.edit_player(A, |player| player.highest_melee_strength = 35);
+        w.set_highest_melee_strength(A, 35);
         let guard = spawn(w, A, UnitKind::Swordsman, 5);
         w.set_unit_hp(guard, 50);
         city

@@ -510,10 +510,10 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
                 w.add_city_building(city, BuildingKind::Factory);
             }
             w.add_city_building(home, plant);
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Oil.index()] = 1;
-                p.strategic_stock[fuel.index()] += 1;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 1);
+                w.change_resource_stock(A, c6_core::ResourceKind::new((fuel.index()) as u16), 1);
+            };
             (home, near, far, spawn(w, A, UnitKind::Infantry, 2))
         });
         let mut state = sim.snapshot();
@@ -557,12 +557,12 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .map(|x| spawn(w, A, UnitKind::Infantry, x))
             .collect::<Vec<_>>();
         let minor = spawn(w, B, UnitKind::Infantry, 15);
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Oil.index()] = 4
-        });
-        w.edit_player(B, |player| {
-            player.strategic_stock[ResourceKind::Oil.index()] = 1
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 4)
+        };
+        {
+            w.set_resource_stock(B, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 1)
+        };
         (army, minor)
     });
     let mut s = sim.snapshot();
@@ -584,9 +584,9 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     }
     let fresh = spawn(&mut w, A, UnitKind::Infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
-    w.edit_player(A, |player| {
-        player.strategic_stock[ResourceKind::Oil.index()] = 6
-    });
+    {
+        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16), 6)
+    };
     economy::power::settle(&mut w, A);
     assert!(
         army.iter()
@@ -697,7 +697,7 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
     for unlocked in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             if unlocked {
-                w.edit_player(A, |player| player.unique_units.insert(unique.index()));
+                w.grant_unique_unit_index(A, unique.index());
             }
             found(w, A, 2)
         });
@@ -768,18 +768,18 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         {
             w.set_age(A, Age::Dark);
         };
-        w.edit_player(A, |p| {
-            p.set_government(gov("monarchy"));
-            p.influence_points = 14_500;
-        });
+        {
+            w.set_government(A, gov("monarchy"));
+            w.set_influence_points(A, 14_500);
+        };
         {
             w.grant_civic(A, CivicKind::PoliticalPhilosophy);
             w.grant_civic(A, civic("suffrage"));
         };
-        w.edit_player(A, |p| {
-            *p.active_policies_mut() = vec![leader, monasticism];
-            p.set_current_civic(Some(civic("ideology")));
-        });
+        {
+            w.set_active_policies(A, vec![leader, monasticism]);
+            w.set_current_civic(A, Some(civic("ideology")));
+        };
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let options = view.available_policies();
@@ -840,15 +840,15 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 20);
-        w.edit_player(A, |p| {
-            p.policy_unlocked_this_turn = true;
-        });
+        {
+            w.set_policy_unlocked(A, true);
+        };
         {
             w.grant_civic(A, CivicKind::PoliticalPhilosophy);
         };
-        w.edit_player(A, |p| {
-            p.set_government(GovernmentKind::Oligarchy);
-        });
+        {
+            w.set_government(A, GovernmentKind::Oligarchy);
+        };
         let plaza = r
             .buildings
             .iter()

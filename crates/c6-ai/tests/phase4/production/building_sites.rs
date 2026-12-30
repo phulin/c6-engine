@@ -182,10 +182,10 @@ fn government_plaza_buildings_are_production_only() {
     let hall = building("gov_wide");
     let (sim, city) = setup(|w, city| {
         district(w, city, r.building(hall).district, 3);
-        w.edit_player(A, |p| {
-            p.set_government(r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
-            p.set_gold(100000);
-        });
+        {
+            w.set_government(A, r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
+            w.set_gold(A, 100000);
+        };
     });
     let item = Building(hall);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -214,7 +214,7 @@ fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validatio
         let (mut sim, city) = setup(|w, city| {
             district(w, city, DistrictKind::Encampment, 3);
             trained(w, &[BuildingKind::Barracks, stable]);
-            w.edit_player(A, |player| player.set_gold(100000));
+            w.set_gold(A, 100000);
         });
         set(&mut sim, city, Building(BuildingKind::Barracks));
         credit(&mut sim, city, 100);
@@ -265,24 +265,22 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
             let city = found(w, A, 2);
             found(w, B, 10);
             found(w, C, 18);
-            w.edit_player(C, |player| {
-                player.city_state = CityState::ALL
+            {
+                w.set_city_state_identity(C, CityState::ALL
                     .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Industrial)
-            });
+                    .find(|s| s.category() == CityStateCategory::Industrial))
+            };
             w.set_met(A, C);
             w.add_envoys(A, C, 1);
             district(w, city, DistrictKind::Encampment, 3);
             trained(w, &[BuildingKind::Barracks]);
-            w.edit_player(A, |player| {
-                player.active_policies_mut().push(
-                    r.policies
+            {
+                w.add_active_policy(A, r.policies
                         .iter()
                         .find(|p| p.key == "veterancy")
                         .unwrap()
-                        .kind,
-                )
-            });
+                        .kind)
+            };
             city
         },
     );
@@ -361,7 +359,7 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
     for buy in [false, true] {
         let (mut sim, city) = setup(|w, city| {
             trained(w, &[k]);
-            w.edit_player(A, |player| player.set_gold(500000));
+            w.set_gold(A, 500000);
             district(w, city, d, 1);
             district(w, city, d, 3);
         });

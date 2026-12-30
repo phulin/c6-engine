@@ -14,7 +14,7 @@ fn setup(custom: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     scenario(&[MAJOR; 3], |w| {
         for (id, x) in [(A, 1), (B, 10), (C, 21)] {
             spawn(w, id, UnitKind::Settler, x);
-            w.edit_player(id, |player| player.set_gold(100000));
+            w.set_gold(id, 100000);
         }
         w.set_met(A, B);
         w.set_met(B, C);
@@ -210,10 +210,10 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
             fraction: 0,
         })
     });
-    w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Archery)));
-    w.edit_player(A, |player| {
-        player.set_current_civic(Some(CivicKind::Craftsmanship))
-    });
+    w.set_current_tech(A, Some(TechKind::Archery));
+    {
+        w.set_current_civic(A, Some(CivicKind::Craftsmanship))
+    };
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
     let saved = sim.world().intelligence().contact(A, B).unwrap();

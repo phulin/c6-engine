@@ -22,10 +22,10 @@ pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
             fraction: 0,
         })
     });
-    w.edit_player(A, |p| {
-        p.set_current_tech(Some(TechKind::Rocketry));
-        p.set_current_civic(Some(r.civics.last().unwrap().kind));
-    });
+    {
+        w.set_current_tech(A, Some(TechKind::Rocketry));
+        w.set_current_civic(A, Some(r.civics.last().unwrap().kind));
+    };
 }
 
 fn station(w: &mut WorldMut<'_>, actor: PlayerId, x: u32) -> UnitId {
@@ -173,10 +173,10 @@ fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
         open_turn(w, home);
         let away = found(w, B, 16);
         open_turn(w, away);
-        w.edit_player(B, |second| {
-            second.set_current_tech(Some(TechKind::Rocketry));
-            second.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
-        });
+        {
+            w.set_current_tech(B, Some(TechKind::Rocketry));
+            w.set_current_civic(B, Some(stock_rules().civics.last().unwrap().kind));
+        };
         let plane = station(w, A, 7);
         (spawn(w, A, UnitKind::Builder, 7), plane, home)
     });
@@ -224,7 +224,7 @@ fn annexing_an_airstrip_moves_foreign_aircraft_and_transfers_builder_sight() {
     let (mut sim, (city, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let home = found(w, B, 16);
-        w.edit_player(A, |player| player.set_gold(50000));
+        w.set_gold(A, 50000);
         let plane = station(w, B, 4);
         (city, plane, home)
     });
@@ -329,7 +329,7 @@ fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
     for patrol in [true, false] {
         let (mut sim, (city, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
-            w.edit_player(A, |player| player.set_gold(50000));
+            w.set_gold(A, 50000);
             {
                 w.grant_civic(A, CivicKind::EarlyEmpire)
             };
@@ -369,7 +369,7 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
         let (mut sim, (city, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 16);
-            w.edit_player(A, |player| player.set_gold(50000));
+            w.set_gold(A, 50000);
             {
                 w.grant_civic(A, CivicKind::EarlyEmpire)
             };
@@ -405,7 +405,7 @@ fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
     let (mut sim, (city, plane, carrier)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 10);
-        w.edit_player(A, |player| player.set_gold(50000));
+        w.set_gold(A, 50000);
         {
             w.grant_civic(A, CivicKind::EarlyEmpire)
         };

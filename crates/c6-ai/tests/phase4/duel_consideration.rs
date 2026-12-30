@@ -27,10 +27,10 @@ pub(super) fn duel() -> Simulator {
                 .0;
             let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
             lifecycle::apply_found_city(w, id, settler, plot, String::new());
-            w.edit_player(id, |p| {
-                p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
-                p.diplomatic_favor = 31;
-            });
+            {
+                w.set_gold_precise(id, 11 * 6400 - c6_sim::state::income::TICK);
+                w.set_diplomatic_favor(id, 31);
+            };
             {
                 w.grant_civic(id, CivicKind::EarlyEmpire);
                 w.grant_civic(id, CivicKind::CivilService);
@@ -75,7 +75,7 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
             .is_none()
     );
     let first = pending(&s);
-    let mut s = change(&s, B, |w| w.edit_player(A, |player| player.set_gold(999)));
+    let mut s = change(&s, B, |w| w.set_gold(A, 999));
     check(&mut s, Accept { from: A }, false);
     let counter = |request| Counter {
         proposal: first.clone(),
@@ -210,7 +210,7 @@ fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
         })
     });
     let mut short = change(&loaded, B, |w| {
-        w.edit_player(B, |player| player.set_gold(999))
+        w.set_gold(B, 999)
     });
     check(&mut short, Accept { from: A }, false);
     check(&mut loaded, Accept { from: A }, true);
@@ -232,7 +232,7 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
     check(&mut s, offer(terms), true);
     let mut s = change(&s, B, |_| {});
     let mut short = change(&s, B, |w| {
-        w.edit_player(B, |player| player.diplomatic_favor = 30)
+        w.set_diplomatic_favor(B, 30)
     });
     check(&mut short, Accept { from: A }, false);
     assert!(short.state().is_at_war(A, B));

@@ -45,7 +45,7 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
         w.set_resource(plot(10), iron);
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 0);
-        w.edit_player(A, |player| player.revealed_resources.insert(iron.index()));
+        w.reveal_resource(A, c6_core::ResourceKind::new((iron.index()) as u16));
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), deposit + 2);
         w.set_improvement(plot(10), ImprovementKind::Mine);
@@ -143,16 +143,16 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
         let host = found(w, C, 12);
         for id in [A, B] {
             w.set_met(id, C);
-            w.edit_player(id, |player| {
-                player.revealed_resources.insert(ResourceKind::Iron.index())
-            });
+            {
+                w.reveal_resource(id, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+            };
         }
         w.add_envoys(B, C, 3);
         w.set_resource(plot(12), ResourceKind::Diamonds);
         w.set_resource(plot(13), ResourceKind::Iron);
         w.set_improvement(plot(13), ImprovementKind::Mine);
         establish(w, host, Amani, &[], 5);
-        w.edit_player(A, |player| player.set_governor_titles(2));
+        w.set_governor_titles(A, 2);
         (home, host)
     });
     assert_eq!(imports(sim.state(), A, ResourceKind::Diamonds), 0);
@@ -203,14 +203,14 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
         for p in [A, B] {
             w.set_met(p, C);
             w.add_envoys(p, C, 2);
-            w.edit_player(p, |player| player.set_envoys_available(1));
+            w.set_envoys_available(p, 1);
         }
-        w.edit_player(A, |player| {
-            player.revealed_resources.insert(ResourceKind::Iron.index())
-        });
-        w.edit_player(C, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 7
-        });
+        {
+            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+        };
+        {
+            w.set_resource_stock(C, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 7)
+        };
         w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =
@@ -246,9 +246,9 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
     });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    s.world_mut(&mut context).edit_player(A, |player| {
-        player.revealed_resources.insert(ResourceKind::Iron.index())
-    });
+    {
+        s.world_mut(&mut context).reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+    };
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
         ResourceKind::Iron
@@ -271,11 +271,11 @@ fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
             w.set_met(p, C);
         }
         w.add_envoys(A, C, 2);
-        w.edit_player(A, |player| player.set_envoys_available(1));
+        w.set_envoys_available(A, 1);
         w.add_envoys(B, C, 3);
-        w.edit_player(B, |player| {
-            player.revealed_resources.insert(ResourceKind::Iron.index())
-        });
+        {
+            w.reveal_resource(B, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+        };
         w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =

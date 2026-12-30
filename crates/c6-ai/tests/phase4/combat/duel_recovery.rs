@@ -131,11 +131,11 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
             {
                 w.set_leader(A, Some(Leader::Trajan));
             };
-            w.edit_player(A, |p| {
-                p.unique_units.insert(legion.index());
-                p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-                p.set_gold(100000);
-            });
+            {
+                w.grant_unique_unit_index(A, legion.index());
+                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+                w.set_gold(A, 100000);
+            };
             found(w, A, 2);
             found(w, B, 19);
             let unit = spawn(w, A, legion, if moved { 2 } else { 3 });

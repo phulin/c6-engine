@@ -37,9 +37,9 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 1);
         assert!(!eligible(w, "gov_wide"));
         let tier = |w: &mut WorldMut<'_>, n| {
-            w.edit_player(A, |player| {
-                player.set_government(r.governments.iter().find(|g| g.tier == n).unwrap().kind)
-            })
+            {
+                w.set_government(A, r.governments.iter().find(|g| g.tier == n).unwrap().kind)
+            }
         };
         tier(w, 1);
         assert!(eligible(w, "gov_tall") && eligible(w, "gov_wide"));
@@ -55,7 +55,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 2);
         assert!(eligible(w, "gov_citystates"));
         let library = building("queens_bibliotheque");
-        w.edit_player(A, |player| player.unique_buildings.insert(library.index()));
+        w.set_unique_building_index(A, library.index(), true);
         assert!(eligible(w, "queens_bibliotheque"));
         complete(w, city, Building(library));
         assert!(!eligible(w, "gov_spies") && !eligible(w, "gov_science"));
@@ -223,7 +223,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
                 found(w, C, 19);
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                w.edit_player(A, |player| player.set_gold(20000));
+                w.set_gold(A, 20000);
                 let ministry = building("gov_citystates");
                 w.add_city_building(home, ministry);
                 if !active {
@@ -297,7 +297,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
                 );
             }
             w.add_city_building(home, building("gov_faith"));
-            w.edit_player(A, |player| player.active_policies_mut().push(raid));
+            w.add_active_policy(A, raid);
             spawn(w, A, UnitKind::Warrior, 9)
         });
         let before = sim.state().players().get(A).unwrap().faith;
@@ -366,7 +366,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
             .leader(leader)
             .map_or(DistrictKind::Campus, |l| l.district(DistrictKind::Campus));
         if district != DistrictKind::Campus {
-            w.edit_player(A, |player| player.unique_districts.insert(district.index()));
+            w.set_unique_district_index(A, district.index(), true);
         }
         complete(
             w,

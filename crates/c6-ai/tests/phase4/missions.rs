@@ -18,7 +18,7 @@ fn setup(embassy: bool) -> Simulator {
         w.set_met(A, B);
         w.set_met(B, C);
         for id in [A, B, C] {
-            w.edit_player(id, |player| player.set_gold(10000));
+            w.set_gold(id, 10000);
         }
         if embassy {
             {
@@ -93,8 +93,7 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     );
     let mut state = reload(&sim, B, 1).snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(A, |player| player.set_gold(2499));
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_gold(A, 2499);
     let mut broke = Simulator::from_snapshot(state);
     broke.execute(B, reply(A, true)).unwrap();
     assert_eq!(gold(&broke, B), 10000);
@@ -214,11 +213,11 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.edit_player(A, |player| {
-            player.set_current_civic(Some(civic));
-        });
+        {
+            w.set_current_civic(A, Some(civic));
+        };
         if boost {
-            w.edit_player(A, |player| player.civic_progress[civic.index()] = cost - 1);
+            w.set_civic_progress(A, civic.index(), cost - 1);
             assert!(progression::boost_civic(&mut w, A, civic));
         } else {
             assert_eq!(progression::credit_culture(&mut w, A, cost), Some(civic));

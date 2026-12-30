@@ -5,12 +5,12 @@ use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn policies(w: &mut WorldMut<'_>, owner: PlayerId, keys: &[&str]) {
     let rules = stock_rules();
-    w.edit_player(owner, |p| {
+    {
         for key in keys {
             let kind = rules.policies.iter().find(|c| c.key == *key).unwrap().kind;
-            p.active_policies_mut().push(kind);
+            w.add_active_policy(owner, kind);
         }
-    })
+    }
 }
 
 #[test]
@@ -136,16 +136,14 @@ fn alliance_bonuses_follow_the_sender_and_each_endpoint_scales_its_own_income() 
                 expires: 30,
             });
             policies(w, A, &["wisselbanken"]);
-            w.edit_player(A, |player| {
-                player.set_government(
-                    stock_rules()
+            {
+                w.set_government(A, stock_rules()
                         .governments
                         .iter()
                         .find(|g| g.key == "democracy")
                         .unwrap()
-                        .kind,
-                )
-            });
+                        .kind)
+            };
             if sender {
                 policies(w, A, &["letters_of_marque"]);
             }
@@ -259,8 +257,8 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(B, |player| player.set_lifetime_culture(10_000));
-    w.edit_player(A, |player| player.cumulative_tourism[B.index()] = 400);
+    w.set_lifetime_culture(B, 10_000);
+    w.set_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 400);
     // Before DoCulture the new visitor has not yet left B. At that
     // point one visitor would only tie B's domestic count.
     let view_sim = Simulator::from_snapshot(w.state().clone());

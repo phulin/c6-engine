@@ -26,19 +26,19 @@ fn building(key: &str) -> c6_core::BuildingKind {
 }
 fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
     let r = stock_rules();
-    w.edit_player(A, |p| {
-        p.set_government(if legacy { GovernmentKind::Chiefdom } else { g });
-        p.active_policies_mut().clear();
+    {
+        w.set_government(A, if legacy { GovernmentKind::Chiefdom } else { g });
+        w.clear_active_policies(A);
         if legacy {
-            p.government_legacies.insert(g.index());
+            w.set_government_legacy_index(A, g.index(), true);
             let policy = r
                 .policies
                 .iter()
                 .find(|p| p.restriction == PolicyRestriction::Legacy(g))
                 .unwrap();
-            p.active_policies_mut().push(policy.kind);
+            w.add_active_policy(A, policy.kind);
         }
-    })
+    }
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: u32) {
     economy::complete_item(
@@ -69,15 +69,15 @@ fn all_legacy_cards_unlock_only_outside_their_own_government() {
                 continue;
             };
             count += 1;
-            w.edit_player(A, |p| {
+            {
                 let allowed = |p: &Player| policy_available(p, c6_rules::Era::Atomic, def);
-                assert!(!allowed(&p));
-                p.government_legacies.insert(g.index());
-                assert!(allowed(&p));
-                p.set_government(g);
-                assert!(!allowed(&p));
-                p.set_government(GovernmentKind::Chiefdom);
-            });
+                assert!(!allowed(w.state().players().get(A).unwrap()));
+                w.set_government_legacy_index(A, g.index(), true);
+                assert!(allowed(w.state().players().get(A).unwrap()));
+                w.set_government(A, g);
+                assert!(!allowed(w.state().players().get(A).unwrap()));
+                w.set_government(A, GovernmentKind::Chiefdom);
+            };
             assert!(!def.modifiers.is_empty());
         }
         assert_eq!(count, 9);
@@ -399,9 +399,9 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                     w.grant_tech(A, TechKind::Masonry);
                     w.grant_tech(A, TechKind::Writing);
                 };
-                w.edit_player(A, |p| {
-                    p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
-                });
+                {
+                    w.add_active_policy(A, c6_core::PolicyKind::Agoge);
+                };
                 city
             });
             sim.execute(

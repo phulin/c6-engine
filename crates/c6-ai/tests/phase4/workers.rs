@@ -261,7 +261,7 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
         w.set_resource(plot(11), ResourceKind::Stone);
         // Research precedes city planning. Keep Mining in the
         // forecast even when another opening ballot would win.
-        w.edit_player(C, |player| player.set_current_tech(Some(TechKind::Mining)));
+        w.set_current_tech(C, Some(TechKind::Mining));
         w.grant_tech(C, TechKind::Masonry);
     });
     let mut deferred = NpcDriver::new();
@@ -287,9 +287,9 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
                     w.grant_tech(C, TechKind::Masonry);
                     // Move Mining outside the forecast to exercise the
                     // alternative harvest-and-farm order.
-                    w.edit_player(C, |player| {
-                        player.set_current_tech(Some(TechKind::Rocketry))
-                    });
+                    {
+                        w.set_current_tech(C, Some(TechKind::Rocketry))
+                    };
                 }
                 RemoveImprovement => {
                     // A farm predating the reveal needs replacement to
@@ -463,10 +463,10 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
         {
             w.grant_tech(C, TechKind::Pottery);
         };
-        w.edit_player(C, |p| {
-            p.set_current_tech(Some(TechKind::Irrigation));
-            p.tech_progress[TechKind::Irrigation.index()] = 4900;
-        });
+        {
+            w.set_current_tech(C, Some(TechKind::Irrigation));
+            w.set_tech_progress(C, TechKind::Irrigation.index(), 4900);
+        };
     });
     let mut ai = NpcDriver::new();
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
@@ -533,7 +533,7 @@ fn city_state_worker_travels_to_woods_while_waiting_for_mining() {
     let (mut sim, builder) = town(9, |w, city| {
         fill_town(w, city, plot(11));
         w.set_feature(plot(11), c6_rules::Feature::Woods);
-        w.edit_player(C, |player| player.set_current_tech(Some(TechKind::Pottery)));
+        w.set_current_tech(C, Some(TechKind::Pottery));
     });
     let mut ai = NpcDriver::new();
     // As in Ayutthaya's opening, a single point remains at the city.

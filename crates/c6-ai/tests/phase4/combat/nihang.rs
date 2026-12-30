@@ -27,7 +27,7 @@ fn cities(w: &mut WorldMut<'_>) -> CityId {
     let home = found(w, A, 2);
     found(w, B, 13);
     found(w, C, 21);
-    w.edit_player(C, |player| player.city_state = Some(CityState::Lahore));
+    w.set_city_state_identity(C, Some(CityState::Lahore));
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
     w.set_war(A, B, true);
@@ -70,13 +70,13 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
                     w.grant_civic(A, c6_core::CivicKind::new(n as u16));
                 }
             };
-            w.edit_player(A, |p| {
-                p.set_faith(expected);
-                p.set_gold(1_000_000);
+            {
+                w.set_faith(A, expected);
+                w.set_gold(A, 1_000_000);
                 for _ in 0..4 {
-                    p.record_training(kind());
+                    w.record_training(A, kind());
                 }
-            });
+            };
             home
         });
         let unit = kind();

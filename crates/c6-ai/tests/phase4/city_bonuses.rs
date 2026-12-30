@@ -6,7 +6,7 @@ use c6_sim::{modifiers::Evaluation, progression::great_people::settle_great_peop
 
 fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.set_met(A, pid);
-    w.edit_player(pid, |player| player.city_state = Some(identity));
+    w.set_city_state_identity(pid, Some(identity));
     w.add_envoys(A, pid, 3);
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
@@ -63,7 +63,7 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
         w.set_resource(plot(4), ResourceKind::Horses);
         assert_eq!(science(w, home), 0);
         for k in [ResourceKind::Iron, ResourceKind::Horses] {
-            w.edit_player(A, |player| player.revealed_resources.insert(k.index()));
+            w.reveal_resource(A, c6_core::ResourceKind::new((k.index()) as u16));
         }
         assert_eq!(science(w, home), 5);
         assert_eq!(science(w, other), 0);
@@ -215,7 +215,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             let card = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
-            w.edit_player(A, |player| player.active_policies_mut().push(card));
+            w.add_active_policy(A, card);
             economy::credit_production(&mut w, city, 100);
             let q = w.state().cities().get(city).unwrap().queue[0];
             // Brussels and Corvée each add 38 ticks to distinct factors.
@@ -255,9 +255,9 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         w.set_improvement(iron, ImprovementKind::Mine);
         effect(w, C, CityState::Johannesburg);
         assert_eq!(production(w, city) - before, 100);
-        w.edit_player(A, |player| {
-            player.revealed_resources.insert(ResourceKind::Iron.index())
-        });
+        {
+            w.reveal_resource(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16))
+        };
         assert_eq!(production(w, city) - before, 200);
         w.grant_tech(A, industrialization);
         assert_eq!(production(w, city) - before, 400);

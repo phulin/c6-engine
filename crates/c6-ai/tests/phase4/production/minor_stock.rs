@@ -15,10 +15,10 @@ fn minor(stock: i32) -> (Simulator, CityId) {
             {
                 w.grant_tech(A, c6_core::TechKind::IronWorking);
             };
-            w.edit_player(A, |p| {
-                p.set_gold(150000);
-                p.strategic_stock[ResourceKind::Iron.index()] = stock;
-            });
+            {
+                w.set_gold(A, 150000);
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), stock);
+            };
             city
         },
     )

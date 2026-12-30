@@ -146,9 +146,9 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         let strip = strip(w, B, p);
         let interceptor = plane(w, B, UnitKind::Fighter, strip);
         w.patrol(interceptor, Some(target));
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Aluminum.index()] = 0
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 0)
+        };
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
@@ -193,9 +193,9 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
         let reserve = fleet::offshore(w.state(), rome).0;
         spawn_at(w, B, UnitKind::Ironclad, reserve);
         // Two consumers and seven units of overreservation give a 450% deficit.
-        w.edit_player(B, |player| {
-            player.change_reserved_resource(ResourceKind::Coal, 7)
-        });
+        {
+            w.change_reserved_resource(B, ResourceKind::Coal, 7)
+        };
         economy::power::settle(w, B);
         (bomber, target, ship)
     });
@@ -294,9 +294,9 @@ fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consu
         let survivor = plane(w, A, UnitKind::Fighter, Base::Center(rome));
         w.set_unit_hp(ship, 50);
         w.set_fallout(port, 3);
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Aluminum.index()] = 1
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 1)
+        };
         (ship, deck, patrol, survivor)
     });
     pass_to(&mut sim, A);

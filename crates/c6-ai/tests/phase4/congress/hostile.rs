@@ -25,7 +25,7 @@ fn ballot(kind: Kind, support: bool) -> Command {
 }
 fn setup(w: &mut WorldMut<'_>) {
     for id in [A, B, C] {
-        w.edit_player(id, |player| player.diplomatic_favor = 100);
+        w.set_diplomatic_favor(id, 100);
     }
     w.set_met(A, B);
     w.set_met(A, C);
@@ -124,9 +124,9 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
             w.edit_city(city, |c| c.hp = 1);
             setup(w);
             w.set_war(A, B, true);
-            w.edit_player(C, |player| player.diplomatic_victory_points = 1);
+            w.set_diplomatic_victory_points(C, 1);
             if ahead {
-                w.edit_player(A, |player| player.diplomatic_victory_points = 2);
+                w.set_diplomatic_victory_points(A, 2);
             }
             spawn(w, A, UnitKind::Warrior, 7)
         });
@@ -290,7 +290,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);
     let sim = branch(&sim, B, |w| {
         w.set_turn(201);
-        w.edit_player(A, |player| player.save_score(201, initial));
+        w.save_player_score(A, 201, initial);
         w.edit_city(b, |c| c.population += 1);
     });
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);

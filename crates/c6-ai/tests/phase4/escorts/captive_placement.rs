@@ -140,9 +140,9 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
         let (mut sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 15);
-            w.edit_player(A, |player| {
-                player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
-            });
+            {
+                w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
+            };
             w.set_war(A, B, true);
             w.place_village(plot(8));
             spawn(w, B, UnitKind::Builder, 8);

@@ -600,9 +600,9 @@ pub(super) mod tests {
                 for p in w.state().board().geometry().neighbors_raw(center) {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
-                w.edit_player(actor, |player| {
-                    player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 20
-                });
+                {
+                    w.set_resource_stock(actor, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 20)
+                };
             },
             |eval| {
                 let v = eval.v;

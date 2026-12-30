@@ -79,11 +79,11 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
-        w.edit_player(A, |p| {
-            p.set_science_overflow(200);
-            p.set_culture_overflow(300);
-            p.set_lifetime_culture(123);
-        });
+        {
+            w.set_science_overflow(A, 200);
+            w.set_culture_overflow(A, 300);
+            w.set_lifetime_culture(A, 123);
+        };
         build(w, city, "oxford_university", 2);
         build(w, city, "bolshoi_theatre", 4);
     });
@@ -802,7 +802,7 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
             .map(|k| r.civics[k].era)
             .collect::<Vec<_>>();
         assert_eq!(new, [Era::Atomic]);
-        w.edit_player(A, |player| player.set_gold(1_000_000));
+        w.set_gold(A, 1_000_000);
         initialize(w);
     });
     let boosts = |sim: &Simulator| {

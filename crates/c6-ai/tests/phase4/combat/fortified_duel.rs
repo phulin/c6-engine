@@ -318,7 +318,7 @@ fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
         w.edit_city(f.city, |c| c.outer_hp -= 40);
         w.edit_district(f.fort, |d| d.outer_hp -= 125);
         let tech = r.urban_defenses.unwrap().0;
-        w.edit_player(B, |player| player.set_current_tech(Some(tech)));
+        w.set_current_tech(B, Some(tech));
         assert_eq!(
             c6_sim::progression::credit_science(w, B, 1_000_000),
             Some(tech)

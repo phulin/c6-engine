@@ -88,7 +88,7 @@ fn academy_formation_orders_require_both_the_civic_and_an_operating_discount() {
 fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, None);
-        w.edit_player(A, |player| player.set_gold(100_000));
+        w.set_gold(A, 100_000);
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         city
@@ -201,7 +201,7 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         w.add_city_building(city, building("military_academy"));
         civic(w, "mercantilism");
         w.grant_tech(A, TechKind::Sailing);
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         city
     });
     let item = Formation {
@@ -252,7 +252,7 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
             }
             w.add_city_building(city, building("military_academy"));
             civic(w, "mobilization");
-            w.edit_player(A, |player| player.set_faith(20000));
+            w.set_faith(A, 20000);
             city
         });
         let cmd = Command::City(CityOrder::Purchase {
@@ -299,9 +299,9 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         civic(w, "nationalism");
         civic(w, "mobilization");
         w.grant_tech(A, TechKind::IronWorking);
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] = 45
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 45)
+        };
         city
     });
     let army = Formation {
@@ -387,9 +387,9 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             {
                 w.grant_tech(A, TechKind::IronWorking);
             };
-            w.edit_player(A, |player| {
-                player.strategic_stock[ResourceKind::Iron.index()] = iron;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), iron);
+            };
             city
         });
         for kind in [UnitKind::Warrior, UnitKind::Swordsman] {

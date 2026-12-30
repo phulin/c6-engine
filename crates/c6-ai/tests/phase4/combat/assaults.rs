@@ -257,7 +257,7 @@ fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
                 },
             );
             let fort = w.state().board().district(plot(6)).unwrap();
-            w.edit_player(A, |player| player.highest_ranged_strength = 35);
+            w.set_highest_ranged_strength(A, 35);
             let guard = spawn(w, B, UnitKind::Warrior, 8);
             let ram = spawn(w, B, UnitKind::BatteringRam, 8);
             spawn(w, B, UnitKind::Scout, 4);

@@ -19,7 +19,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
                 c.queue.clear();
                 c.production_overflow = 3900;
             });
-            w.edit_player(actor, |player| player.set_gold(0));
+            w.set_gold(actor, 0);
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -242,7 +242,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
                 w.remove_unit(uid);
             }
             w.edit_city(city, |c| c.queue.clear());
-            w.edit_player(actor, |player| player.set_gold(100000));
+            w.set_gold(actor, 100000);
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -312,7 +312,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         let city = p.capital;
         let mut sim = edit(&sim, |w| {
             w.transfer_city(other, actor);
-            w.edit_player(actor, |player| player.set_gold(0));
+            w.set_gold(actor, 0);
             for id in [city, other] {
                 w.edit_city(id, |c| {
                     c.founded_turn = sim.state().turn() - 1;
@@ -427,7 +427,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
             c.queue.clear();
             c.production_overflow = 3900;
         });
-        w.edit_player(actor, |player| player.set_gold(0));
+        w.set_gold(actor, 0);
     });
     let seat = npc.state.seat_mut(actor);
     seat.activation = crate::npc::Activation::new(sim.state().turn());
@@ -513,9 +513,9 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
             {
                 w.grant_tech(actor, c6_core::TechKind::Archery);
             };
-            w.edit_player(actor, |p| {
-                p.set_gold(0);
-            });
+            {
+                w.set_gold(actor, 0);
+            };
 
             // The Move Unit node checks reach before deletion executes.
             // Start the free recruit at its goal to finish the tree now.

@@ -119,7 +119,7 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
             for (p, x) in [(A, 3), (B, 11), (C, 20)] {
                 spawn(w, p, UnitKind::Settler, x);
             }
-            w.edit_player(A, |player| player.diplomatic_victory_points = 20);
+            w.set_diplomatic_victory_points(A, 20);
         });
         sim.execute(A, Command::EndTurn).unwrap();
         assert!(sim.state().victory().is_none());
@@ -210,12 +210,12 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
     let mut w = state.world_mut(&mut context);
     w.set_turn(2000);
     w.set_met(A, B);
-    w.edit_player(A, |p| {
-        p.space.space_stage = 4;
-        p.space.expedition_distance = c6_rules::SpaceProject::DISTANCE;
-        p.tourism.from.resize(2, Default::default());
-        p.tourism.from[B.index()].visitors = 2;
-    });
+    {
+        w.set_space_stage(A, 4);
+        w.set_expedition_distance(A, c6_rules::SpaceProject::DISTANCE);
+        w.resize_tourism_flows(A, 2, Default::default());
+        w.set_tourism_flow_visitors(A, c6_core::PlayerId::new((B.index()) as u32), 2);
+    };
     assert!(!state.reached_turn_limit());
     assert!(lifecycle::evaluate_victory(&state).is_none());
     assert_eq!(progression::culture::visiting_tourists(&state, A), 2);
@@ -246,18 +246,17 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         for (id, x) in [(A, 2), (B, 7), (C, 20)] {
             spawn(w, id, UnitKind::Settler, x);
         }
-        w.edit_player(B, |player| player.set_lifetime_culture(20_000));
+        w.set_lifetime_culture(B, 20_000);
         for id in [A, C] {
-            w.edit_player(id, |player| {
-                player.tourism.from.resize(4, Default::default());
-                player.tourism.from[B.index()].visitors = 2;
-            });
+            {
+                w.resize_tourism_flows(id, 4, Default::default());
+                w.set_tourism_flow_visitors(id, c6_core::PlayerId::new((B.index()) as u32), 2);
+            };
         }
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(C, |player| player.tourism.from[B.index()].visitors = 3);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_tourism_flow_visitors(C, c6_core::PlayerId::new((B.index()) as u32), 3);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), d);
@@ -273,10 +272,10 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
 fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitors: i32) {
     w.set_met(host, source);
     let n = w.state().players().slot_count();
-    w.edit_player(host, |player| {
-        player.tourism.from.resize(n, Default::default());
-        player.tourism.from[source.index()].visitors = visitors;
-    });
+    {
+        w.resize_tourism_flows(host, n, Default::default());
+        w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((source.index()) as u32), visitors);
+    };
 }
 
 #[test]
@@ -300,7 +299,7 @@ fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
                 assert_eq!(lifecycle::reconcile_defeats(w), [A]);
                 w.transfer_city(a, A);
             }
-            w.edit_player(A, |player| player.diplomatic_victory_points = 20);
+            w.set_diplomatic_victory_points(A, 20);
             hand_visitors(w, host, if host == A { B } else { A }, 1);
         });
         for mut live in [restore(&sim), sim] {
@@ -322,7 +321,7 @@ fn removing_the_last_blocker_can_win_before_the_next_activation() {
             spawn(w, id, UnitKind::Settler, 2 + id.raw() * 8);
         }
         let unit = spawn(w, C, UnitKind::Settler, 18);
-        w.edit_player(C, |player| player.set_lifetime_culture(30_000));
+        w.set_lifetime_culture(C, 30_000);
         hand_visitors(w, A, B, 1);
         w.remove_unit(unit);
     });
@@ -357,10 +356,10 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             let f = faith(w, B, holy);
             w.edit_city(target, |c| c.add_religion_pressure(f, 46));
             w.edit_city(holy, |c| c.orbital_speed = 1);
-            w.edit_player(B, |actor| {
-                actor.space.space_stage = 4;
-                actor.space.expedition_distance = 49;
-            });
+            {
+                w.set_space_stage(B, 4);
+                w.set_expedition_distance(B, 49);
+            };
         });
         sim.execute(A, Command::EndTurn).unwrap();
         let victory = sim.state().victory().unwrap();

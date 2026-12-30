@@ -18,11 +18,11 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
 
             if owner == A {
                 w.set_leader(owner, Some(Leader::Trajan));
-                w.edit_player(owner, |p| {
-                    p.unique_units.insert(legion.index());
-                });
+                {
+                    w.grant_unique_unit_index(owner, legion.index());
+                };
             }
-            w.edit_player(owner, |player| player.strategic_stock.fill(100));
+            w.fill_strategic_stock(owner, 100);
             let melee = if owner == A {
                 legion
             } else {

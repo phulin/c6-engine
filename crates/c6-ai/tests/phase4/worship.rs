@@ -34,7 +34,7 @@ fn establish(w: &mut WorldMut<'_>, key: &str) -> (CityId, ReligionId) {
     let city = found(w, A, 2);
     found(w, B, 18);
     temple(w, city, 3);
-    w.edit_player(A, |player| player.set_faith(200_000));
+    w.set_faith(A, 200_000);
     let prophet = spawn(w, A, UnitKind::GreatProphet, 2);
     let id = c6_sim::progression::religion::apply_found_religion(
         w,
@@ -57,7 +57,7 @@ fn set_gov(w: &mut WorldMut<'_>, key: &str) {
         .find(|g| g.key == key)
         .unwrap()
         .kind;
-    w.edit_player(A, |player| player.set_government(kind));
+    w.set_government(A, kind);
 }
 fn buy(city: CityId, key: &str) -> Command {
     Command::City(CityOrder::Purchase {
@@ -198,7 +198,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
         w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));
         found(w, B, 8);
         found(w, B, 13);
-        w.edit_player(B, |player| player.set_faith(10_000));
+        w.set_faith(B, 10_000);
         (home, foreign)
     });
     let kind = worship("pagoda");
@@ -366,8 +366,8 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
             let city = found(w, A, 2);
             found(w, B, 18);
             w.grant_tech(A, TechKind::Writing);
-            w.edit_player(A, |player| player.set_gold(200000));
-            w.edit_player(A, |player| player.set_faith(200000));
+            w.set_gold(A, 200000);
+            w.set_faith(A, 200000);
             set_gov(w, gov);
             title(w, city, title_kind, 4);
             city
@@ -547,10 +547,10 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             {
                 w.grant_tech(A, TechKind::Pottery);
             };
-            w.edit_player(A, |p| {
-                p.set_gold(20_000);
-                p.set_faith(0);
-            });
+            {
+                w.set_gold(A, 20_000);
+                w.set_faith(A, 0);
+            };
             city
         });
     sim.execute(
@@ -579,9 +579,9 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
                     .prereq_tech
                     .unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_gold(200000);
-        });
+        {
+            w.set_gold(A, 200000);
+        };
         city
     });
     let item = District {

@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod scenarios_ops;
 mod unit_ops;
 mod sight_ops;
 mod facts_ops;

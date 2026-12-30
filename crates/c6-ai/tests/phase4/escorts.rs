@@ -167,15 +167,15 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut w = s.world_mut(&mut context);
     w.set_unit_movement(soldier, w.unit(soldier).movement_start);
     {
-        w.edit_player(A, |p| {
-            p.set_gold(50000);
-        });
+        {
+            w.set_gold(A, 50000);
+        };
         {
             w.grant_tech(A, TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+        };
     }
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))

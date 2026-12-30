@@ -538,10 +538,10 @@ mod tests {
                         w.grant_tech(actor, oil.reveal_tech.unwrap());
                         w.grant_tech(actor, tank.prereq_tech.unwrap());
                     };
-                    w.edit_player(actor, |p| {
-                        p.strategic_stock[c6_core::ResourceKind::Oil.index()] = stock;
-                        p.power_fuel.push((c6_core::ResourceKind::Oil, demand));
-                    });
+                    {
+                        w.set_resource_stock(actor, c6_core::ResourceKind::new((c6_core::ResourceKind::Oil.index()) as u16), stock);
+                        w.add_power_fuel(actor, (c6_core::ResourceKind::Oil, demand));
+                    };
                 },
                 |eval| {
                     let v = eval.v;

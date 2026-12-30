@@ -69,7 +69,7 @@ fn opening() -> GameState {
     w.set_world_era(Era::Medieval);
     w.set_met(A, B);
     for actor in [A, B] {
-        w.edit_player(actor, |player| player.diplomatic_favor = 100);
+        w.set_diplomatic_favor(actor, 100);
         for minor in [C, D] {
             if !w.state().diplomacy().has_met(actor, minor) {
                 w.set_met(actor, minor);

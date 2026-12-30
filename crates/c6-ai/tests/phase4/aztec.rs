@@ -15,15 +15,13 @@ fn aztec(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(Leader::Montezuma));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(eagle().index());
-        p.unique_buildings.insert(
-            r.leader(Some(Leader::Montezuma))
+    {
+        w.grant_unique_unit_index(A, eagle().index());
+        w.set_unique_building_index(A, r.leader(Some(Leader::Montezuma))
                 .unwrap()
                 .building(BuildingKind::Arena)
-                .index(),
-        );
-    });
+                .index(), true);
+    };
 }
 
 #[test]
@@ -230,7 +228,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
                     .find(|p| p.key == "serfdom")
                     .unwrap()
                     .kind;
-                w.edit_player(A, |player| player.active_policies_mut().push(card));
+                w.add_active_policy(A, card);
             }
             found(w, B, 18);
             w.set_war(A, B, true);
@@ -311,9 +309,9 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        w.edit_player(A, |p| {
-            p.free_luxuries = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
-        });
+        {
+            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)]);
+        };
 
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
@@ -383,12 +381,12 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        w.edit_player(A, |player| {
-            player.free_luxuries = vec![(ResourceKind::Silk, 1)]
-        });
-        w.edit_player(C, |player| {
-            player.free_luxuries = vec![(ResourceKind::Wine, 1)]
-        });
+        {
+            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 1)])
+        };
+        {
+            w.set_free_luxuries(C, vec![(ResourceKind::Wine, 1)])
+        };
         let payment = |k| Payment {
             resources: vec![(k, 1)],
             ..Default::default()
@@ -434,9 +432,9 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player(A, |player| {
-            player.free_luxuries = vec![(ResourceKind::Silk, 2)]
-        });
+        {
+            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2)])
+        };
         w.edit_congress(|congress| {
             congress.resolutions.push(Resolution {
                 target: Target::Luxury(ResourceKind::Silk),
@@ -456,7 +454,7 @@ fn self_play_purchase_uses_the_legal_starting_replacement() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player(A, |player| player.set_gold(30_000));
+        w.set_gold(A, 30_000);
         city
     });
     let mut policy = HeuristicPolicy::new();

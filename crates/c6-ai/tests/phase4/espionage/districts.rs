@@ -174,7 +174,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
     ] {
         let mut prepared = state.clone();
         let mut w = prepared.world_mut(&mut context);
-        w.edit_player(B, |player| player.tech_boosts.insert(expected.index()));
+        w.enable_tech_boost(B, expected.index());
         for k in available {
             if k != expected {
                 w.grant_tech(B, k);
@@ -213,7 +213,7 @@ fn siphon_mission() -> (Simulator, CityId) {
             plot: plot(17),
         },
     );
-    w.edit_player(B, |player| player.set_gold(0));
+    w.set_gold(B, 0);
     w.set_gameplay_rng(roll_seed(196..216));
     let mut sim = advance(state, 8);
     sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
@@ -252,7 +252,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     );
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(B, |player| player.set_gold(10000));
+    w.set_gold(B, 10000);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
         c.queue.push(c6_sim::state::ProductionOrder {
@@ -263,10 +263,10 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         })
     });
     {
-        w.edit_player(A, |p| {
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(rules.civics.last().unwrap().kind));
-        });
+        {
+            w.set_current_tech(A, Some(TechKind::Rocketry));
+            w.set_current_civic(A, Some(rules.civics.last().unwrap().kind));
+        };
     }
     let income = economy::city_yields(rules, &state, city).gold / 100;
     assert!(income > 1);

@@ -357,9 +357,9 @@ fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops(
         {
             w.grant_tech(A, r.unit(spec).prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_gold(200_000);
-        });
+        {
+            w.set_gold(A, 200_000);
+        };
         id
     });
     assert_eq!(sim.state().unit_grants(id).training.xp_bonus(), 100);

@@ -18,7 +18,7 @@ fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     found(w, C, 21);
-    w.edit_player(C, |player| player.city_state = Some(identity));
+    w.set_city_state_identity(C, Some(identity));
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
     city
@@ -38,13 +38,13 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = base(w, CityState::Ngazargamu);
         found(w, d, 9);
-        w.edit_player(d, |player| player.city_state = Some(CityState::Lahore));
+        w.set_city_state_identity(d, Some(CityState::Lahore));
         w.set_met(A, d);
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
         // Purchase quotes require a legal training site and unlocked units.
         w.set_terrain(plot(1), Terrain::Coast, false);
-        w.edit_player(A, |player| player.set_gold(6400));
+        w.set_gold(A, 6400);
         let kind = r
             .districts
             .iter()
@@ -60,7 +60,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             },
         );
         let resource = r.unit(UnitKind::Bomber).prereq_resource.unwrap();
-        w.edit_player(A, |player| player.strategic_stock[resource.index()] = 20);
+        w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 20);
         home
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -179,9 +179,9 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                 {
                     w.set_leader(A, Some(Leader::Tamar));
                 };
-                w.edit_player(A, |p| {
-                    p.unique_buildings.insert(kind.index());
-                });
+                {
+                    w.set_unique_building_index(A, kind.index(), true);
+                };
                 w.edit_city(city, |c| {
                     c.buildings.insert(BuildingKind::AncientWalls.index());
                     c.buildings.insert(building("medieval_walls").index());
@@ -189,9 +189,9 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                     c.outer_hp = 200;
                 });
             }
-            w.edit_player(A, |p| {
-                p.set_faith(cost);
-            });
+            {
+                w.set_faith(A, cost);
+            };
             if let Some(t) = r.building(kind).prereq_tech {
                 {
                     w.grant_tech(A, t);
@@ -251,9 +251,9 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
                     .prereq_tech
                     .unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_faith(20_000);
-        });
+        {
+            w.set_faith(A, 20_000);
+        };
         city
     });
     let barrier = building("flood_barrier");

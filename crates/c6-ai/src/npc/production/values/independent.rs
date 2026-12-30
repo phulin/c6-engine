@@ -58,7 +58,7 @@ fn independent(
     };
     w.grant_tech(actor, TechKind::Writing);
     w.add_city_building(second, BuildingKind::AncientWalls);
-    w.edit_player(major, |player| player.highest_melee_strength = 75);
+    w.set_highest_melee_strength(major, 75);
     w.set_era(actor, Era::Modern);
     w.grant_tech(actor, TechKind::Castles);
     if let Some(saved) = saved {

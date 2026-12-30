@@ -137,7 +137,7 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                         .iter()
                         .find(|p| p.key == "natural_philosophy")
                         .unwrap();
-                    w.edit_player(A, |player| player.active_policies_mut().push(policy.kind));
+                    w.add_active_policy(A, policy.kind);
                 } else if kind == DistrictKind::TheaterSquare {
                     w.complete_wonder(WonderKind::Pyramids, city, x);
                     if high {
@@ -228,9 +228,9 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
             {
                 w.set_leader(A, Some(Leader::Seondeok));
             };
-            w.edit_player(A, |p| {
-                p.unique_districts.insert(kind.index());
-            });
+            {
+                w.set_unique_district_index(A, kind.index(), true);
+            };
         }
         complete(
             w,

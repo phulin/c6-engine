@@ -48,7 +48,7 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
         c.outer_hp = 400;
         c.strikes_remaining = 1;
     });
-    w.edit_player(A, |player| player.highest_ranged_strength = 85);
+    w.set_highest_ranged_strength(A, 85);
     (city, reef, deck)
 }
 

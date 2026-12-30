@@ -797,7 +797,7 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
             },
         );
         w.add_city_building(city, BuildingKind::Library);
-        w.edit_player(A, |player| player.active_policies_mut().push(card));
+        w.add_active_policy(A, card);
         city
     });
     let science = |s: &GameState| {

@@ -153,10 +153,10 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             let home = found(w, A, 3);
             found(w, B, 20);
             arm(w);
-            w.edit_player(A, |p| {
-                p.set_gold(200_000);
-                p.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
-            });
+            {
+                w.set_gold(A, 200_000);
+                w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 40);
+            };
             w.set_met(A, B);
             w.add_deal(Deal {
                 from: A,

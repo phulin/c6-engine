@@ -124,9 +124,9 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
     let (mut sim, city, _) = project("industrial_zone_logistics", |w, city| {
         w.add_city_building(city, BuildingKind::Factory);
         w.add_city_building(city, BuildingKind::CoalPowerPlant);
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Coal.index()] = 1
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1)
+        };
     });
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

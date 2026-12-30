@@ -22,11 +22,10 @@ fn poland(w: &mut WorldMut<'_>) {
     {
         w.set_leader(A, Some(l.leader));
     };
-    w.edit_player(A, |p| {
-        p.unique_units.insert(l.unit(kind("cuirassier")).index());
-        p.unique_buildings
-            .insert(l.building(BuildingKind::Market).index());
-    });
+    {
+        w.grant_unique_unit_index(A, l.unit(kind("cuirassier")).index());
+        w.set_unique_building_index(A, l.building(BuildingKind::Market).index(), true);
+    };
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -255,15 +254,15 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
         poland(w);
         let city = found(w, A, 3);
         found(w, B, 18);
-        w.edit_player(A, |p| {
-            p.set_gold(100000);
-        });
+        {
+            w.set_gold(A, 100000);
+        };
         {
             w.grant_civic(A, r.unit(k).prereq_civic.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 10;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 10);
+        };
         (city, spawn(w, A, UnitKind::Knight, 3))
     });
     assert!(

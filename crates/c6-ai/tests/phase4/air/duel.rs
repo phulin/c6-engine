@@ -37,10 +37,10 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                     w.grant_tech(actor, t.kind);
                 }
             };
-            w.edit_player(actor, |player| {
-                player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
-                player.set_gold(200_000);
-            });
+            {
+                w.set_resource_stock(actor, c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16), 40);
+                w.set_gold(actor, 200_000);
+            };
         }
     }
     let rome = w.state().players().get(A).unwrap().capital;

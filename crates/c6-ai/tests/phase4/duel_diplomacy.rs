@@ -132,7 +132,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.move_unit(soldier, start);
-    w.edit_player(A, |player| player.set_gold(2500));
+    w.set_gold(A, 2500);
     c6_sim::visibility::refresh_all(&mut w);
     r = MatchRunner::from_snapshot(checkpoint, seats());
     for id in [A, B] {
@@ -346,7 +346,7 @@ fn reciprocal_requests_keep_private_incursions_and_a_single_signed_balance() {
         w.set_met(A, B);
         w.set_turn(12);
         for (a, b, turn) in [(A, B, 10), (B, A, 11)] {
-            w.edit_player(a, |player| player.diplomatic_favor = 30);
+            w.set_diplomatic_favor(a, 30);
             w.set_promise(
                 a,
                 b,
@@ -504,7 +504,7 @@ fn standalone_friendship_and_denouncement_end_after_the_inclusive_deadline() {
             found(w, B, 13);
             found(w, C, 20);
             w.set_met(A, B);
-            w.edit_player(A, |player| player.set_gold(10000));
+            w.set_gold(A, 10000);
         },
     );
     let advance = |sim: &Simulator, turn: u32| {

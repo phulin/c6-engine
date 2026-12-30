@@ -21,11 +21,11 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
                 fraction: 0,
             })
         });
-        w.edit_player(owner, |p| {
-            p.trade_capacity = 2;
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(rules.civics.last().unwrap().kind));
-        });
+        {
+            w.set_trade_capacity(owner, 2);
+            w.set_current_tech(owner, Some(TechKind::Rocketry));
+            w.set_current_civic(owner, Some(rules.civics.last().unwrap().kind));
+        };
     }
     (start, dest, spawn(w, A, UnitKind::Trader, 2))
 }
@@ -408,7 +408,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_leader(A, Some(c6_rules::Leader::Poundmaker));
             let first = capital_first.then(|| found(w, A, 2));
-            w.edit_player(A, |player| player.set_current_tech(Some(TechKind::Pottery)));
+            w.set_current_tech(A, Some(TechKind::Pottery));
             assert_eq!(
                 c6_sim::progression::credit_science(w, A, 10000),
                 Some(TechKind::Pottery)
@@ -451,7 +451,7 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
         w.edit_city(targets[1], |c| {
             c.trading_posts.insert(A.index());
         });
-        w.edit_player(A, |player| player.trade_capacity = 4);
+        w.set_trade_capacity(A, 4);
         let traders: [_; 5] = std::array::from_fn(|i| {
             if i == 0 {
                 first
@@ -709,7 +709,7 @@ mod recall;
 fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() {
     let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let setup = setup(w, 8);
-        w.edit_player(A, |player| player.trade_capacity = 1);
+        w.set_trade_capacity(A, 1);
         setup
     });
     send(&mut sim, trader, dest);
@@ -721,8 +721,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let mut state: GameState = serde_json::from_slice(&saved).unwrap();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player(A, |player| player.trade_capacity = 0);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_trade_capacity(A, 0);
     let mut sim = Simulator::from_snapshot(state);
     advance(&mut sim, A);
     advance(&mut sim, B);

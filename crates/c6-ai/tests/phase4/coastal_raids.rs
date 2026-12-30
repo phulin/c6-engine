@@ -52,7 +52,7 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
         w.place_village(plot(3));
         w.place_village(plot(4));
         w.place_camp(plot(1), 1);
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         spawn(w, A, UnitKind::Settler, 2)
     });
     sim.execute(
@@ -437,7 +437,7 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         w.set_improvement_by(plot(4), ImprovementKind::Mine, Some(B));
         w.set_improvement_pillaged(plot(4), true);
         city

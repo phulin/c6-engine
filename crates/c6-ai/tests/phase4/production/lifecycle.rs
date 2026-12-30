@@ -71,7 +71,7 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
         let city = found(w, A, 2);
         let other = found(w, A, 9);
         found(w, B, 17);
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         (city, other)
     });
     let item = Train(UnitKind::Builder);
@@ -107,7 +107,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
     let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_player(B, |player| player.city_state = Some(CityState::Brussels));
+        w.set_city_state_identity(B, Some(CityState::Brussels));
         w.set_met(A, B);
         w.add_envoys(A, B, 1);
         w.edit_city(city, |c| {
@@ -147,7 +147,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
             let city = found(w, A, 2);
             found(w, B, 17);
             found(w, C, 10);
-            w.edit_player(B, |player| player.city_state = Some(CityState::Kabul));
+            w.set_city_state_identity(B, Some(CityState::Kabul));
             w.set_met(A, B);
             w.add_envoys(A, B, 1);
             economy::complete_item(
@@ -197,11 +197,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
                 w.grant_civic(owner, oracle.prereq_civic.unwrap());
             };
         }
-        w.edit_player(A, |player| {
-            player
-                .active_policies_mut()
-                .push(c6_core::PolicyKind::Agoge)
-        });
+        w.add_active_policy(A, c6_core::PolicyKind::Agoge);
         (city, rival)
     });
     let oracle_at = |x| ProductionItem::Wonder {
@@ -276,10 +272,10 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
             .iter()
             .find(|p| p.key == "serfdom")
             .unwrap();
-        w.edit_player(A, |p| {
-            p.active_policies_mut().push(serfdom.kind);
-            p.set_faith(7000);
-        });
+        {
+            w.add_active_policy(A, serfdom.kind);
+            w.set_faith(A, 7000);
+        };
         (city, other)
     });
     let item = Train(UnitKind::Builder);

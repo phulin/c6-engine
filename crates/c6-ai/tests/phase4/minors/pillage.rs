@@ -401,9 +401,9 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
                 w.grant_tech(C, TechKind::AnimalHusbandry);
                 w.grant_tech(C, TechKind::Mining);
             };
-            w.edit_player(C, |p| {
-                p.set_current_tech(Some(TechKind::Pottery));
-            });
+            {
+                w.set_current_tech(C, Some(TechKind::Pottery));
+            };
         }
         [4, 13].map(|x| {
             let city = found(w, A, x);

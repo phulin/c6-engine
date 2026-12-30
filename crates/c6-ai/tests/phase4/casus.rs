@@ -205,10 +205,10 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
         (Era::Medieval, "monarchy", true, false),
     ] {
         let mut sim = pair(|w| {
-            w.edit_player(B, |player| player.set_government(gov(other)));
-            w.edit_player(A, |p| {
-                p.set_government(gov("democracy"));
-            });
+            w.set_government(B, gov(other));
+            {
+                w.set_government(A, gov("democracy"));
+            };
             {
                 w.set_era(A, era);
                 w.grant_civic(A, CivicKind::Nationalism);
@@ -333,9 +333,9 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         w.set_turn(10);
         w.set_active_player(B);
         {
-            w.edit_player(A, |p| {
-                p.diplomatic_favor = 30;
-            });
+            {
+                w.set_diplomatic_favor(A, 30);
+            };
             {
                 w.grant_civic(A, CivicKind::DiplomaticService);
                 w.grant_civic(A, CivicKind::EarlyEmpire);

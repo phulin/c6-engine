@@ -185,12 +185,12 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             w.grant_tech(p0, c6_core::TechKind::IronWorking)
         };
         {
-            w.try_edit_player(p0, |p| {
-                p.set_faith(3000);
-                p.set_gold(30_000);
-                p.strategic_stock[ResourceKind::Iron.index()] = 20;
-                p.set_governor_titles(1);
-            });
+            {
+                w.set_faith(p0, 3000);
+                w.set_gold(p0, 30_000);
+                w.set_resource_stock(p0, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 20);
+                w.set_governor_titles(p0, 1);
+            };
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(8, 3).unwrap();
@@ -361,10 +361,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             GovernmentKind::Chiefdom,
         ));
         {
-            w.try_edit_player(p0, |p| {
-                p.trade_capacity = 1;
-                p.set_faith(30_000);
-            });
+            {
+                w.set_trade_capacity(p0, 1);
+                w.set_faith(p0, 30_000);
+            };
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(6, 3).unwrap();
@@ -542,7 +542,7 @@ fn nonspatial_writes_preserve_the_position_index() {
     let mut w = state.world_mut(&mut runtime);
     w.move_unit(unit, to);
     assert!(w.state().units_at(to).any(|u| u == unit));
-    w.edit_player(actor, |player| player.gold += 100);
+    w.set_gold(actor, 100);
     w.set_turn(10);
     w.draw_gameplay(10);
     assert_eq!(state.turn(), 10);

@@ -195,7 +195,7 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
     let (mut sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, _, _) = super::super::trade::setup(w, 18);
         // The round wraps through taxation before this fixture reads HP.
-        w.edit_player(A, |player| player.set_gold(100000));
+        w.set_gold(A, 100000);
         let mut units = vec![];
         for (kind, x, key, acted, hp) in [
             (UnitKind::Galley, 3, "auxiliary_ships", false, 70),
@@ -213,9 +213,9 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             let u = spawn(w, A, kind, x);
             if kind == UnitKind::Fighter {
                 w.base_aircraft(u, Base::Center(home));
-                w.edit_player(A, |player| {
-                    player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 20
-                });
+                {
+                    w.set_resource_stock(A, c6_core::ResourceKind::new((r.unit(kind).prereq_resource.unwrap().index()) as u16), 20)
+                };
             }
             learn(w, u, key);
             if x == 8 {

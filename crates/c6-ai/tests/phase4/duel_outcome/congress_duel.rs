@@ -22,7 +22,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
         lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
-    w.edit_player(A, |player| player.diplomatic_favor = 30);
+    w.set_diplomatic_favor(A, 30);
     w.add_grievances(A, C, 800);
     w.add_grievances(A, B, 300);
     w.add_grievances(B, A, 51);
@@ -91,8 +91,8 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
         })
         .collect();
     assert_eq!(indexes, [33, 115, 116]);
-    w.edit_player(A, |player| player.diplomatic_favor = 55);
-    w.edit_player(B, |player| player.diplomatic_favor = 30);
+    w.set_diplomatic_favor(A, 55);
+    w.set_diplomatic_favor(B, 30);
     let mut sim = restore(&s);
     sim.execute(A, ballot(plants[1], false)).unwrap();
     sim.execute(A, votes(Target::Grievances(A), true, 3))
@@ -220,9 +220,9 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         w.set_met(A, B);
         w.edit_congress(|congress| congress.next_session = 501);
         w.set_era_score(score_leader, 100);
-        w.edit_player(supported, |player| player.diplomatic_victory_points = 15);
+        w.set_diplomatic_victory_points(supported, 15);
         for actor in [A, B] {
-            w.edit_player(actor, |player| player.save_score(500, 0));
+            w.save_player_score(actor, 500, 0);
         }
         let mut sim = restore(&s);
         sim.execute(last, Command::EndTurn).unwrap();
@@ -295,7 +295,7 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             .find_map(|(id, u)| (u.owner == lost && u.kind == UnitKind::Settler).then_some(id))
             .unwrap();
         w.remove_unit(settler);
-        w.edit_player(lost, |player| player.diplomatic_victory_points = 19);
+        w.set_diplomatic_victory_points(lost, 19);
         {
             w.edit_congress(|session| {
                 session.agenda = vec![Issue::DiplomaticVictory];

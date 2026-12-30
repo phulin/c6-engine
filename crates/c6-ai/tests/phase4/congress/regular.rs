@@ -130,8 +130,8 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
 #[test]
 fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (sim, ()) = pair(|w, _, _| {
-        w.edit_player(A, |player| player.diplomatic_favor = 100);
-        w.edit_player(B, |player| player.diplomatic_favor = 20);
+        w.set_diplomatic_favor(A, 100);
+        w.set_diplomatic_favor(B, 20);
     });
     let mut s = reopened(&sim, &[Issue::TradeTreaty, Issue::MigrationTreaty]);
     s.execute(A, vote(Trade(A), true, 2)).unwrap();
@@ -146,7 +146,7 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         for (id, x) in [(A, 2), (B, 10), (C, 18)] {
             found(w, id, x);
-            w.edit_player(id, |player| player.diplomatic_favor = 10);
+            w.set_diplomatic_favor(id, 10);
         }
         w.edit_congress(|congress| congress.agenda.push(Issue::TradeTreaty));
     });
@@ -186,9 +186,9 @@ fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric()
 fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
     let (sim, city) = pair(|w, home, _| {
         w.set_resource(plot(2), ResourceKind::Silk);
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Silk, 1))
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Silk, 1)
+        };
         home
     });
     let s = reopened(&sim, &[Issue::Luxury]);
@@ -303,11 +303,11 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
                 movable_on: 0,
             })
         });
-        w.edit_player(A, |p| {
-            p.set_government(GovernmentKind::Autocracy);
-            p.active_policies_mut().push(PolicyKind::Discipline);
-            p.policy_unlocked_this_turn = false;
-        });
+        {
+            w.set_government(A, GovernmentKind::Autocracy);
+            w.add_active_policy(A, PolicyKind::Discipline);
+            w.set_policy_unlocked(A, false);
+        };
         {
             w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
         };
@@ -440,7 +440,7 @@ fn sovereignty_changes_flat_yields_or_suppresses_the_bonus_without_dislodging_th
             let (home, _, _) = crate::trade::setup(w, 13);
             let minor = found(w, C, 7);
             w.set_met(A, C);
-            w.edit_player(C, |player| player.city_state = Some(CityState::Anshan));
+            w.set_city_state_identity(C, Some(CityState::Anshan));
             w.add_envoys(A, C, 3);
             (home, minor)
         },
@@ -637,7 +637,7 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
     let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         for (id, x, amount) in [(A, 2, 10), (B, 10, 10), (C, 18, 80)] {
             found(w, id, x);
-            w.edit_player(id, |player| player.diplomatic_favor = amount);
+            w.set_diplomatic_favor(id, amount);
         }
         w.set_met(A, B);
         w.edit_congress(|congress| {

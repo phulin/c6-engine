@@ -143,11 +143,11 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     {
         w.grant_tech(A, TechKind::IronWorking);
     };
-    let warrior = w.edit_player(A, |p| {
-        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
-        p.set_gold(100000);
-        p.units[0]
-    });
+    let warrior = {
+        w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 20);
+        w.set_gold(A, 100000);
+        w.state().players().get(A).unwrap().units[0]
+    };
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     let sim = Simulator::from_snapshot(state);
     let items = PlayerView::from_simulator(&sim, A)
@@ -293,17 +293,16 @@ fn scoped_player_edits_serialize_nested_subsystems() {
         {
             w.grant_tech(A, TechKind::new(72));
         };
-        w.edit_player(A, |p| {
-            p.active_policies_mut()
-                .push(c6_core::PolicyKind::Discipline);
-        });
+        {
+            w.add_active_policy(A, c6_core::PolicyKind::Discipline);
+        };
         {
             w.set_era_score(A, 25);
         };
-        w.edit_player(A, |p| {
-            p.space.space_stage = 2;
-            p.arsenal.weapons[0] = 1;
-        });
+        {
+            w.set_space_stage(A, 2);
+            w.set_arsenal_weapon(A, 0, 1);
+        };
     }
     let player = state.players().get(A).unwrap();
     let bytes = serde_json::to_vec(player).unwrap();

@@ -207,15 +207,15 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         (true, Deity, 0, 0, 0),
     ] {
         for id in [A, B] {
-            w.edit_player(id, |p| {
+            {
                 if human {
-                    p.set_human_difficulty(Some(difficulty));
+                    w.set_human_difficulty(id, Some(difficulty));
                 } else {
-                    p.set_computer_difficulty(Some(difficulty));
+                    w.set_computer_difficulty(id, Some(difficulty));
                 }
-                assert_eq!(p.human_difficulty, human.then_some(difficulty));
-                assert_eq!(p.computer_difficulty(), (!human).then_some(difficulty));
-            });
+                assert_eq!(w.state().players().get(id).unwrap().human_difficulty, human.then_some(difficulty));
+                assert_eq!(w.state().players().get(id).unwrap().computer_difficulty(), (!human).then_some(difficulty));
+            };
         }
         let s = w.state();
         let bonus = Evaluation::for_city(r, w.state(), A, city)
@@ -291,12 +291,12 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
         (Emperor, -3),
         (Deity, -3),
     ] {
-        w.edit_player(A, |player| player.set_human_difficulty(Some(difficulty)));
+        w.set_human_difficulty(A, Some(difficulty));
         assert_eq!(
             loyalty_per_turn_q8(c6_sim::World::from_parts(r, w.state(), sim.runtime()), city),
             (28 + bonus) * 256
         );
-        w.edit_player(A, |player| player.set_computer_difficulty(Some(difficulty)));
+        w.set_computer_difficulty(A, Some(difficulty));
         assert_eq!(
             loyalty_per_turn_q8(c6_sim::World::from_parts(r, w.state(), sim.runtime()), city),
             28 * 256
@@ -344,8 +344,8 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player(A, |player| player.set_human_difficulty(Some(Chieftain)));
-    w.edit_player(B, |player| player.set_computer_difficulty(Some(Deity)));
+    w.set_human_difficulty(A, Some(Chieftain));
+    w.set_computer_difficulty(B, Some(Deity));
     let (c, d) = forecasts(w.state());
     assert_eq!(
         (c.attacker_strength, c.defender_strength),

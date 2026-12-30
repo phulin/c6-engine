@@ -26,19 +26,19 @@ fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
     {
         w.set_leader(owner, Some(leader));
     };
-    w.edit_player(owner, |p| {
+    {
         for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
             match unlock {
                 c6_rules::Unlock::District(d, _) => {
-                    p.unique_districts.insert(d.index());
+                    w.set_unique_district_index(owner, d.index(), true);
                 }
                 c6_rules::Unlock::Building(b, _) => {
-                    p.unique_buildings.insert(b.index());
+                    w.set_unique_building_index(owner, b.index(), true);
                 }
                 _ => {}
             }
         }
-    })
+    }
 }
 
 fn conquer(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
@@ -121,13 +121,12 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
         insert(w, id, DistrictKind::HolySite, plot(9), false);
         insert(w, id, district("government"), PlotId::new(2 * 24 + 8), true);
         w.add_city_building(id, gov);
-        w.edit_player(B, |p| {
-            p.government_legacies
-                .insert(GovernmentKind::Oligarchy.index());
-            p.set_government(GovernmentKind::Autocracy);
-            p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
-            p.last_policy_change = Some(1);
-        });
+        {
+            w.set_government_legacy_index(B, GovernmentKind::Oligarchy.index(), true);
+            w.set_government(B, GovernmentKind::Autocracy);
+            w.add_active_policy(B, PolicyKind::OligarchicLegacy);
+            w.set_last_policy_change(B, Some(1));
+        };
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();

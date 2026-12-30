@@ -57,7 +57,7 @@ fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
         w.set_turn(30);
         w.set_world_era(Era::Modern);
         for id in [A, B] {
-            w.edit_player(id, |player| player.diplomatic_favor = 100);
+            w.set_diplomatic_favor(id, 100);
         }
         {
             w.edit_congress(|c| {
@@ -459,7 +459,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
             .score(A),
         Some(36)
     );
-    w.edit_player(A, |player| player.space.space_stage = 4);
+    w.set_space_stage(A, 4);
     w.edit_city(city, |c| c.orbital_speed = 1);
     let sim = step(&restored(state), 60);
     assert_eq!(c6_sim::progression::space::speed(r, sim.state(), A), 4);
@@ -488,7 +488,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
                     .push(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
             });
         };
-        w.edit_player(A, |player| player.change_diplomatic_favor(31));
+        w.change_diplomatic_favor(A, 31);
     });
     let score = |sim: &Simulator| {
         sim.state()
@@ -503,10 +503,10 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        world.edit_player(A, |p| {
-            p.change_diplomatic_favor(-21);
-            p.change_diplomatic_favor(10);
-        });
+        {
+            world.change_diplomatic_favor(A, -21);
+            world.change_diplomatic_favor(A, 10);
+        };
     }
     let sim = step(&restored(state), 32);
     assert_eq!(score(&sim), Some(31));

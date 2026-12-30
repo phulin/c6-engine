@@ -22,7 +22,7 @@ fn partners(w: &mut WorldMut<'_>) {
     found(w, A, 2);
     found(w, B, 12);
     w.set_met(A, B);
-    w.edit_player(A, |player| player.set_gold(100000));
+    w.set_gold(A, 100000);
 }
 #[test]
 fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
@@ -38,9 +38,9 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             {
                 w.grant_civic(A, CivicKind::EarlyEmpire);
             };
-            w.edit_player(A, |p| {
-                p.free_luxuries.push((ResourceKind::Jeans, 1));
-            });
+            {
+                w.add_free_luxury(A, ResourceKind::Jeans, 1);
+            };
         });
         let terms = Terms {
             give: Payment {
@@ -223,11 +223,11 @@ fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
             w.set_war(A, B, true);
             w.change_weariness(A, B, 450);
             let gov = rules.government(c6_core::GovernmentKind::Chiefdom);
-            w.edit_player(A, |player| {
-                player.influence_points = (speed.adjust(i32::from(gov.influence_threshold))
+            {
+                w.set_influence_points(A, (speed.adjust(i32::from(gov.influence_threshold))
                     - i32::from(gov.influence))
-                    * 100
-            });
+                    * 100)
+            };
         });
         sim.execute(A, Command::Diplomacy(Action::Levy { city_state: C }))
             .unwrap();
@@ -315,7 +315,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
             w.set_world_era(Era::Modern);
             w.set_turn(period);
             for p in [A, B] {
-                w.edit_player(p, |player| player.diplomatic_favor = 100);
+                w.set_diplomatic_favor(p, 100);
             }
             {
                 w.edit_congress(|c| {
@@ -360,9 +360,9 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             partners(w);
             let city = w.state().players().get(A).unwrap().capital;
             w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
-            w.edit_player(A, |p| {
-                p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-            });
+            {
+                w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
+            };
             {
                 w.set_leader(A, Some(Leader::Kristina));
             };

@@ -280,9 +280,9 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             w.set_unit_hp(carrier, 1);
             let def = r.unit(UnitKind::Fighter);
             if let Some(k) = def.prereq_resource {
-                w.edit_player(A, |player| {
-                    player.strategic_stock[k.index()] += i32::from(def.resource_cost)
-                });
+                {
+                    w.change_resource_stock(A, c6_core::ResourceKind::new((k.index()) as u16), i32::from(def.resource_cost))
+                };
             }
             economy::complete_item(
                 w,

@@ -15,10 +15,10 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         {
             w.grant_tech(A, TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Iron.index()] = amount;
-            p.set_gold(100_000);
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), amount);
+            w.set_gold(A, 100_000);
+        };
         (city, other, unit)
     })
 }
@@ -196,9 +196,9 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                     w.grant_tech(A, t);
                 }
             };
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Uranium.index()] = d.cost() + 1;
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16), d.cost() + 1);
+            };
         });
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
@@ -243,10 +243,10 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
                 },
             );
         }
-        w.edit_player(A, |p| {
-            p.space.space_stage = stage;
-            p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
-        });
+        {
+            w.set_space_stage(A, stage);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+        };
         for k in [
             ProjectKind::EarthSatellite,
             ProjectKind::LagrangeLaser,
@@ -340,17 +340,17 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
     let (mut sim, city) = setup(|w, city| {
         w.add_city_building(city, BuildingKind::Barracks);
         w.set_resource(plot(2), ResourceKind::Iron);
-        w.edit_player(A, |p| {
-            p.set_current_tech(Some(TechKind::Pottery));
-            p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
-        });
+        {
+            w.set_current_tech(A, Some(TechKind::Pottery));
+            w.set_current_civic(A, Some(c6_core::CivicKind::CodeOfLaws));
+        };
         {
             w.grant_tech(A, TechKind::IronWorking);
             w.grant_tech(A, TechKind::BronzeWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Iron.index()] = 80;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 80);
+        };
         economy::collect_strategic_resources(w, A);
     });
     assert_eq!(balance(&sim, ResourceKind::Iron), (82, 82));
@@ -447,10 +447,9 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
                 w.set_leader(A, Some(c6_rules::Leader::Victoria));
             };
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
-                w.edit_player(A, |p| {
-                    p.active_policies_mut()
-                        .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
-                });
+                {
+                    w.add_active_policy(A, r.policies.iter().find(|p| p.key == key).unwrap().kind);
+                };
             }
             economy::collect_strategic_resources(w, A);
         });
@@ -474,9 +473,9 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
         s.world_mut(&mut context).set_unit_formation(warrior, formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ResourceKind::Iron, amount)));
-        s.world_mut(&mut context).edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Iron.index()] -= 1
-        });
+        {
+            s.world_mut(&mut context).change_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), -(1))
+        };
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
 }
@@ -503,19 +502,19 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
         let (mut sim, city) = setup(|w, _| {
             if own {
                 w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
-                w.edit_player(A, |p| {
-                    p.unique_units.insert(k.index());
-                });
+                {
+                    w.grant_unique_unit_index(A, k.index());
+                };
             }
             if tech {
                 {
                     w.grant_tech(A, TechKind::Stirrups);
                 };
             }
-            w.edit_player(A, |p| {
-                p.strategic_stock[ResourceKind::Horses.index()] = horses;
-                p.set_gold(100_000);
-            });
+            {
+                w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16), horses);
+                w.set_gold(A, 100_000);
+            };
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(

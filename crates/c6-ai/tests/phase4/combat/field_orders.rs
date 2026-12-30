@@ -169,7 +169,7 @@ fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery()
                 .unit(UnitKind::Horseman)
                 .prereq_resource
                 .unwrap();
-            w.edit_player(A, |player| player.strategic_stock[resource.index()] = 1);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 1);
             horse
         });
         if moved {

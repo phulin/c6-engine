@@ -102,10 +102,10 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
                     .kind);
             w.grant_tech(A, c6_core::TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 40;
-            p.set_gold(100_000);
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 40);
+            w.set_gold(A, 100_000);
+        };
         (primary, reinforcement)
     });
     sim.execute(

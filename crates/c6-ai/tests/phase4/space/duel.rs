@@ -48,7 +48,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     w.set_turn(340);
     w.set_world_era(Era::Future);
     for id in [A, B] {
-        w.edit_player(id, |player| player.set_lifetime_culture(3_000_000));
+        w.set_lifetime_culture(id, 3_000_000);
     }
     w.edit_congress(|congress| congress.next_session = 370);
     {
@@ -63,11 +63,11 @@ fn setup() -> (Simulator, CityId, PlotId) {
             }
         }
     };
-    w.edit_player(A, |p| {
-        p.set_current_civic(None);
-        p.set_gold(3_000_000);
-        p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
-    });
+    {
+        w.set_current_civic(A, None);
+        w.set_gold(A, 3_000_000);
+        w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 30);
+    };
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
     {

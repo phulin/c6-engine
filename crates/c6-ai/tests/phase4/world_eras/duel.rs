@@ -189,16 +189,16 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(61);
     w.set_era_score(A, 10);
     w.set_era_score(B, 31);
-    w.edit_player(A, |p| {
-        p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
-    });
+    {
+        w.set_civics(A, r.civic(CivicKind::PoliticalPhilosophy).prereqs);
+    };
     {
         w.grant_civic(A, CivicKind::CodeOfLaws);
     };
-    w.edit_player(A, |p| {
-        p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
-        p.set_culture_overflow(100_000);
-    });
+    {
+        w.set_current_civic(A, Some(CivicKind::PoliticalPhilosophy));
+        w.set_culture_overflow(A, 100_000);
+    };
     let mut sim = reload(&state);
     sim.execute(seat, Command::EndTurn).unwrap();
 

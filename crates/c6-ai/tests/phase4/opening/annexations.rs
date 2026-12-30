@@ -19,9 +19,9 @@ fn frontier(w: &mut WorldMut<'_>) -> CityId {
     {
         w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
     };
-    w.edit_player(A, |p| {
-        p.set_gold(100000);
-    });
+    {
+        w.set_gold(A, 100000);
+    };
     city
 }
 

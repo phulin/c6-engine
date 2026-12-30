@@ -188,10 +188,9 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
                         },
                     });
                 }
-                w.edit_player(A, |player| {
-                    *player.active_policies_mut() =
-                        vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind]
-                });
+                {
+                    w.set_active_policies(A, vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind])
+                };
                 let id = spawn(w, A, UnitKind::Catapult, 8);
                 w.set_unit_movement(id, MovementPoints::ZERO);
                 id
@@ -293,15 +292,15 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
             &["charge", "marauding", "armor_piercing", "breakthrough"],
         );
         w.set_unit_formation(id, MilitaryFormation::Corps);
-        w.edit_player(A, |p| {
-            p.set_gold(200_000);
-        });
+        {
+            w.set_gold(A, 200_000);
+        };
         {
             w.grant_tech(A, r.unit(UnitKind::Knight).prereq_tech.unwrap());
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 60;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16), 60);
+        };
         id
     });
     assert_eq!(

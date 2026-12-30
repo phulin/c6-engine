@@ -87,9 +87,9 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let mut control = sim.snapshot();
         let mut control_log = c6_sim::SimRuntime::setup();
         let mut neutral = control.world_mut(&mut control_log);
-        neutral.edit_player(actor, |player| {
-            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
-        });
+        {
+            neutral.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince))
+        };
         let factory = |s: &GameState| {
             economy::building_output(r, s, city, BuildingKind::Factory)
                 .unwrap()
@@ -155,11 +155,11 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         let flight = spawn(w, A, UnitKind::Fighter, 2);
         w.base_aircraft(flight, Base::Center(city));
         w.set_unit_hp(flight, 70);
-        w.edit_player(A, |p| {
-            p.change_reserved_resource(ResourceKind::Aluminum, 30);
-            p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
-            p.set_gold(100000);
-        });
+        {
+            w.change_reserved_resource(A, ResourceKind::Aluminum, 30);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16), 10);
+            w.set_gold(A, 100000);
+        };
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
         {
             w.grant_tech(A, r.unit(next).prereq_tech.unwrap());
@@ -187,9 +187,9 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         None
     );
     let mut w = s.world_mut(&mut context);
-    w.edit_player(A, |player| {
-        player.change_reserved_resource(ResourceKind::Aluminum, -30)
-    });
+    {
+        w.change_reserved_resource(A, ResourceKind::Aluminum, -30)
+    };
     economy::power::settle(&mut w, A);
     let restored = resume(w.state());
     let view = PlayerView::from_simulator(&restored, A).unwrap();
@@ -226,7 +226,7 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
                     w.grant_unit_promotion(carrier, 0);
                 };
             }
-            w.edit_player(A, |player| player.set_gold(0));
+            w.set_gold(A, 0);
             (carrier, air, army)
         });
         let mut state = resume(sim.state()).snapshot();
@@ -264,12 +264,12 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
         w.add_city_building(home, BuildingKind::Factory);
         // The fuel debit redistributes actual copies before delivery.
-        w.edit_player(A, |player| {
-            player.free_luxuries.push((ResourceKind::Toys, 1))
-        });
-        w.edit_player(A, |player| {
-            player.strategic_stock[ResourceKind::Coal.index()] = 1
-        });
+        {
+            w.add_free_luxury(A, ResourceKind::Toys, 1)
+        };
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 1)
+        };
         economy::power::settle(w, A);
         (home, near)
     });
@@ -313,15 +313,15 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player(A, |player| {
-        player.change_reserved_resource(ResourceKind::Oil, 2)
-    });
+    {
+        w.change_reserved_resource(A, ResourceKind::Oil, 2)
+    };
     economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
     w.remove_unit(regular);
-    w.edit_player(A, |player| {
-        player.change_reserved_resource(ResourceKind::Oil, -2)
-    });
+    {
+        w.change_reserved_resource(A, ResourceKind::Oil, -2)
+    };
     economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
     spawn(&mut w, A, UnitKind::Infantry, 3);

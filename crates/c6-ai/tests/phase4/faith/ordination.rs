@@ -128,7 +128,7 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
                 economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(k));
             }
         }
-        w.edit_player(A, |player| player.launched_inquisition = true);
+        w.set_launched_inquisition(A, true);
         let mut repaired = Simulator::from_snapshot(s);
         for k in [UnitKind::Apostle, guru, inquisitor, UnitKind::Missionary] {
             assert_eq!(
@@ -314,7 +314,7 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                 let home = found(w, A, 2);
                 found(w, B, 19);
                 found(w, C, 10);
-                w.edit_player(C, |player| player.city_state = Some(minor));
+                w.set_city_state_identity(C, Some(minor));
                 w.set_met(A, C);
                 w.add_envoys(A, C, 2);
                 let faith = w.insert_religion(c6_sim::state::Religion {
@@ -336,7 +336,7 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                 );
                 w.add_city_building(home, BuildingKind::Shrine);
                 w.add_city_building(home, BuildingKind::Temple);
-                w.edit_player(A, |player| player.set_faith(100000));
+                w.set_faith(A, 100000);
                 let missionary = religious(w, A, UnitKind::Missionary, plot(9), faith, 100);
                 let inq = religious(
                     w,

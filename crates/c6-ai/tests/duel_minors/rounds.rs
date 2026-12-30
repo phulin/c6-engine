@@ -92,9 +92,9 @@ fn passed_claim() -> Simulator {
     let mut w = s.world_mut(&mut context);
     classical(&mut w);
     for actor in [ROME, QIN] {
-        w.edit_player(actor, |player| {
-            player.set_human_difficulty(Some(Difficulty::Prince))
-        });
+        {
+            w.set_human_difficulty(actor, Some(Difficulty::Prince))
+        };
     }
     // The rival keeps an unfulfilled objective through the rollover.
     assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
@@ -270,8 +270,8 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
         },
     });
     w.set_pantheon_founder(Some(QIN));
-    w.edit_player(ROME, |player| player.set_faith_precise(2500 * CENT + TICK));
-    w.edit_player(QIN, |player| player.set_faith(5000));
+    w.set_faith_precise(ROME, 2500 * CENT + TICK);
+    w.set_faith(QIN, 5000);
     let mut sim = restore(&state);
     rollover(&mut sim);
 

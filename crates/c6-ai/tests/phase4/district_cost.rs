@@ -28,7 +28,7 @@ fn build(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 }
 
 fn research(w: &mut WorldMut<'_>, tech: c6_core::TechKind) {
-    w.edit_player(A, |player| player.set_current_tech(Some(tech)));
+    w.set_current_tech(A, Some(tech));
     assert_eq!(progression::credit_science(w, A, 1_000_000), Some(tech));
 }
 
@@ -135,9 +135,9 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     research(&mut w, TechKind::Mining);
     assert_eq!(cost(w.state(), plaza), 3500);
     assert_eq!(economy::credit_production(&mut w, two, 10000), Some(campus));
-    w.edit_player(A, |player| {
-        player.set_current_civic(Some(CivicKind::CodeOfLaws))
-    });
+    {
+        w.set_current_civic(A, Some(CivicKind::CodeOfLaws))
+    };
     assert_eq!(
         progression::credit_culture(&mut w, A, 100000),
         Some(CivicKind::CodeOfLaws)
@@ -242,9 +242,9 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
             {
                 w.set_leader(A, Some(c6_rules::Leader::Seondeok));
             };
-            w.edit_player(A, |p| {
-                p.unique_districts.insert(seowon.index());
-            });
+            {
+                w.set_unique_district_index(A, seowon.index(), true);
+            };
             {
                 w.grant_tech(A, TechKind::Writing);
                 w.grant_tech(A, TechKind::Astrology);
@@ -267,9 +267,9 @@ fn thanh_receives_but_does_not_raise_the_specialty_discount() {
         {
             w.set_leader(A, Some(c6_rules::Leader::LadyTrieu));
         };
-        w.edit_player(A, |p| {
-            p.unique_districts.insert(thanh.index());
-        });
+        {
+            w.set_unique_district_index(A, thanh.index(), true);
+        };
         {
             w.grant_tech(A, TechKind::Writing);
         };

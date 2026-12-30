@@ -76,9 +76,9 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 {
                     w.grant_tech(A, TechKind::Mining);
                 };
-                w.edit_player(A, |p| {
-                    p.active_policies_mut().push(policy);
-                });
+                {
+                    w.add_active_policy(A, policy);
+                };
                 id
             });
             let plan = prepare_pillage(r, sim.state(), A, id).unwrap();
@@ -172,10 +172,10 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         });
         w.set_war(A, B, true);
         let unit = spawn(w, A, UnitKind::Warrior, 9);
-        w.edit_player(A, |p| {
-            p.active_policies_mut().push(raid);
-            p.set_current_tech(Some(TechKind::Writing));
-        });
+        {
+            w.add_active_policy(A, raid);
+            w.set_current_tech(A, Some(TechKind::Writing));
+        };
         (unit, city, district)
     });
     let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
@@ -213,9 +213,9 @@ fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
             {
                 w.grant_tech(A, TechKind::Mining);
             };
-            w.edit_player(A, |p| {
-                p.active_policies_mut().push(policy);
-            });
+            {
+                w.add_active_policy(A, policy);
+            };
             (raider, guard)
         });
         assert_eq!(

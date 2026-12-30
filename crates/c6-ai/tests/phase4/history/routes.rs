@@ -73,10 +73,10 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         {
             w.grant_tech(A, TechKind::SteamPower);
         };
-        w.edit_player(A, |p| {
-            p.strategic_stock[ResourceKind::Iron.index()] = iron;
-            p.strategic_stock[ResourceKind::Coal.index()] = coal;
-        });
+        {
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), iron);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), coal);
+        };
         {
             w.grant_tech(A, TechKind::IronWorking);
         };
@@ -130,10 +130,10 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             {
                 w.grant_tech(owner, TechKind::SteamPower);
             };
-            w.edit_player(owner, |p| {
-                p.strategic_stock[ResourceKind::Iron.index()] = 3;
-                p.strategic_stock[ResourceKind::Coal.index()] = 3;
-            });
+            {
+                w.set_resource_stock(owner, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 3);
+                w.set_resource_stock(owner, c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16), 3);
+            };
             for dx in [1, 3, 5, 7] {
                 w.set_route(plot(x + dx), Railroad);
             }
@@ -191,13 +191,13 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
         w.set_route_pillaged(plot(3), true);
         w.set_route(plot(4), AncientRoad);
         let tech = r.techs.iter().find(|t| t.era == Classical).unwrap();
-        w.edit_player(A, |player| player.set_current_tech(Some(tech.kind)));
+        w.set_current_tech(A, Some(tech.kind));
         assert!(progression::credit_science(w, A, 999999).is_some());
         progression::activate_era(w, A);
         assert_eq!(w.state().board().route(plot(2)), ClassicalRoad);
         assert!(w.state().board().is_route_pillaged(plot(3)));
         let civic = r.civics.iter().find(|c| c.era == Modern).unwrap();
-        w.edit_player(A, |player| player.set_current_civic(Some(civic.kind)));
+        w.set_current_civic(A, Some(civic.kind));
         assert!(progression::credit_culture(w, A, 999999).is_some());
         progression::activate_era(w, A);
         let b = w.state().board();
@@ -235,7 +235,7 @@ fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.edit_player(B, |player| player.active_policies_mut().push(policy));
+        w.add_active_policy(B, policy);
         let home = spawn(w, A, UnitKind::MilitaryEngineer, 3);
         let foreign = spawn(w, A, UnitKind::MilitaryEngineer, 17);
         let tier = |w: &WorldMut<'_>, unit| {

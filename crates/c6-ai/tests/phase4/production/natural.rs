@@ -230,10 +230,10 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
                     .prereq_tech
                     .unwrap());
         };
-        w.edit_player(A, |p| {
-            p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-        });
+        {
+            w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
+            w.set_current_civic(A, Some(r.civics.last().unwrap().kind));
+        };
         (city, unit)
     });
     set(

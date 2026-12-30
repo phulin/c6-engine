@@ -142,7 +142,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
         w.set_met(A, C);
         w.set_met(B, C);
         w.add_envoys(A, C, 3);
-        w.edit_player(A, |player| player.set_gold(20000));
+        w.set_gold(A, 20000);
         spawn(w, C, UnitKind::Archer, 11)
     });
     sim.execute(

@@ -13,10 +13,10 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
         {
             w.set_leader(actor, Some(leader));
         };
-        w.edit_player(actor, |p| {
-            p.set_human_difficulty(Some(Difficulty::Prince));
-            p.set_government(GovernmentKind::ClassicalRepublic);
-        });
+        {
+            w.set_human_difficulty(actor, Some(Difficulty::Prince));
+            w.set_government(actor, GovernmentKind::ClassicalRepublic);
+        };
     }
     w.add_city_building(city, BuildingKind::Library);
     city
@@ -28,7 +28,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         w.change_person_points(A, G::Scientist, 3700);
-        w.edit_player(A, |player| player.set_gold(21500));
+        w.set_gold(A, 21500);
         for _ in 0..20 {
             settle_great_people(w, A);
         }
@@ -94,7 +94,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
         |w| {
             let city = republic(w);
             w.set_met(A, C);
-            w.edit_player(C, |player| player.city_state = Some(CityState::Bologna));
+            w.set_city_state_identity(C, Some(CityState::Bologna));
             w.add_envoys(A, C, 3);
             economy::complete_item(
                 w,
@@ -123,12 +123,12 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .kind;
             economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
-            w.edit_player(A, |p| {
-                p.set_government(GovernmentKind::Chiefdom);
-                *p.active_policies_mut() = ["collectivism", "inspiration"]
+            {
+                w.set_government(A, GovernmentKind::Chiefdom);
+                w.set_active_policies(A, ["collectivism", "inspiration"]
                     .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
-                    .to_vec();
-            });
+                    .to_vec());
+            };
             settle_great_people(w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 600);

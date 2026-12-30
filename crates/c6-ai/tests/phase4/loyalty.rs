@@ -87,7 +87,7 @@ fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
                     .find(|p| p.key == key)
                     .unwrap()
                     .kind;
-                w.edit_player(A, |player| player.active_policies_mut().push(kind));
+                w.add_active_policy(A, kind);
             }
             city
         });
@@ -124,10 +124,10 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             found(w, A, 21);
             let city = found(w, B, 10);
             // Neither tree needs a decision after the last city leaves.
-            w.edit_player(B, |p| {
-                p.set_current_tech(Some(c6_core::TechKind::Mining));
-                p.set_current_civic(Some(CivicKind::CodeOfLaws));
-            });
+            {
+                w.set_current_tech(B, Some(c6_core::TechKind::Mining));
+                w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
+            };
 
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);

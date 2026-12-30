@@ -52,9 +52,9 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             {
                 w.grant_tech(actor, TechKind::Archery);
             };
-            w.edit_player(actor, |p| {
-                p.set_gold(0);
-            });
+            {
+                w.set_gold(actor, 0);
+            };
 
             {
                 w.replace_unit_kind(unit, UnitKind::Slinger);
@@ -91,7 +91,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         let mut sim = edit(&sim, |w| {
             w.set_active_player(QIN);
             w.add_envoys(QIN, actor, 5);
-            w.edit_player(QIN, |player| player.set_gold(500_000));
+            w.set_gold(QIN, 500_000);
             c6_sim::visibility::refresh_all(w);
         });
         sim.execute(
@@ -130,9 +130,9 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
                 w.grant_tech(actor, TechKind::Archery);
                 w.grant_tech(actor, TechKind::Machinery);
             };
-            w.edit_player(actor, |p| {
-                p.set_gold(0);
-            });
+            {
+                w.set_gold(actor, 0);
+            };
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
@@ -222,9 +222,9 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             {
                 w.grant_tech(actor, TechKind::Archery);
             };
-            w.edit_player(actor, |p| {
-                p.set_gold(50000);
-            });
+            {
+                w.set_gold(actor, 50000);
+            };
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);

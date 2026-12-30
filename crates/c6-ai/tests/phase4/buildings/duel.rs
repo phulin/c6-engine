@@ -5,12 +5,12 @@ use c6_rules::{CityState, Leader, great_people::actions::Legacy};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    w.edit_player(A, |player| {
-        *player.active_policies_mut() = keys
+    {
+        w.set_active_policies(A, keys
             .iter()
             .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
-            .collect()
-    });
+            .collect())
+    };
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             let city = found(w, A, 4);
             found(w, B, 17);
             w.set_met(A, C);
-            w.edit_player(C, |player| player.city_state = Some(CityState::Bologna));
+            w.set_city_state_identity(C, Some(CityState::Bologna));
             w.add_envoys(A, C, 6);
             let site = plot(5);
             complete(
@@ -222,7 +222,7 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         let city = found(w, A, 4);
         found(w, B, 17);
         w.set_met(A, C);
-        w.edit_player(C, |player| player.city_state = Some(CityState::MohenjoDaro));
+        w.set_city_state_identity(C, Some(CityState::MohenjoDaro));
         w.add_envoys(A, C, 1);
         let site = plot(5);
         complete(
@@ -320,7 +320,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
             (PlayerId::new(3), CityState::Brussels),
         ] {
             w.set_met(A, minor);
-            w.edit_player(minor, |player| player.city_state = Some(kind));
+            w.set_city_state_identity(minor, Some(kind));
             w.add_envoys(A, minor, 6);
         }
         complete(
@@ -446,12 +446,12 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     ] {
         w.add_city_building(home, k);
     }
-    w.edit_player(B, |player| {
-        player.set_current_tech(Some(TechKind::Rocketry))
-    });
-    w.edit_player(B, |player| {
-        player.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws))
-    });
+    {
+        w.set_current_tech(B, Some(TechKind::Rocketry))
+    };
+    {
+        w.set_current_civic(B, Some(c6_core::CivicKind::CodeOfLaws))
+    };
     w.edit_city(home, |c| {
         c.queue = vec![c6_sim::state::ProductionOrder {
             item: Unit(UnitKind::Builder),

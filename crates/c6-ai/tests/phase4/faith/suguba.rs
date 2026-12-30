@@ -12,15 +12,15 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
     {
         w.set_leader(A, leader);
     };
-    w.edit_player(A, |p| {
-        p.unique_districts.insert(kind.index());
-    });
+    {
+        w.set_unique_district_index(A, kind.index(), true);
+    };
     {
         w.grant_tech(A, TechKind::Currency);
     };
-    w.edit_player(A, |p| {
-        p.set_faith(19_000);
-    });
+    {
+        w.set_faith(A, 19_000);
+    };
     let city = found(w, A, 2);
     found(w, B, 18);
     economy::complete_item(

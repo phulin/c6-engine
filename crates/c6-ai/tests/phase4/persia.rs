@@ -9,9 +9,9 @@ fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
     {
         w.set_leader(owner, Some(Leader::Cyrus));
     };
-    w.edit_player(owner, |p| {
-        p.unique_units.insert(immortal().index());
-    });
+    {
+        w.grant_unique_unit_index(owner, immortal().index());
+    };
 }
 fn immortal() -> UnitKind {
     let r = stock_rules();
@@ -181,10 +181,10 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         {
             w.grant_tech(A, TechKind::IronWorking);
         };
-        w.edit_player(A, |p| {
-            p.set_gold(100000);
-            p.strategic_stock[ResourceKind::Iron.index()] = 10;
-        });
+        {
+            w.set_gold(A, 100000);
+            w.set_resource_stock(A, c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16), 10);
+        };
         w.set_war(A, B, true);
         spawn(w, B, UnitKind::Warrior, 8);
         spawn(w, B, UnitKind::Warrior, 9);

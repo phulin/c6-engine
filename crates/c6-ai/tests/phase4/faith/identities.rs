@@ -192,9 +192,9 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     use Obligation::{ChooseBelief, ChooseReligion};
     let (sim, [(city, prophet), _]) = start();
     let mut sim = checkpoint(&sim, |w| {
-        w.edit_player(A, |player| {
-            player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
-        });
+        {
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
+        };
     });
     let define = Command::Religion(ReligionOrder::DefineReligion {
         kind: Custom2,
@@ -299,10 +299,10 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
 fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for actor in [A, B] {
-            w.edit_player(actor, |p| {
-                p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-                p.set_faith(2500);
-            });
+            {
+                w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
+                w.set_faith(actor, 2500);
+            };
         }
     });
     assert!(sim.obligations(A).is_empty());

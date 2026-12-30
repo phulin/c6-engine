@@ -86,7 +86,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     w.set_turn(499);
     ages::record(&mut w, A, ages::Moment::First(MomentKey::FirstShip));
     w.set_active_player(last);
-    w.edit_player(B, |player| player.set_faith(100000));
+    w.set_faith(B, 100000);
     w.set_era_score(C, 1000);
     let mut sim = restore(&s);
     sim.execute(last, Command::EndTurn).unwrap();
@@ -212,7 +212,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let holy = capital(&mut w, A);
     let foreign = capital(&mut w, B);
     let minor = capital(&mut w, C);
-    w.edit_player(A, |player| player.set_faith(100000));
+    w.set_faith(A, 100000);
     let mut sim = restore(&s);
     patronize(&mut sim, A);
     let mut s = sim.snapshot();
@@ -281,10 +281,10 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let techs = w.state().technology_node(tech).prereqs;
     let civics = w.state().civic_node(civic).prereqs;
-    w.edit_player(B, |p| {
-        p.set_techs(techs);
-        p.set_civics(civics);
-    });
+    {
+        w.set_techs(B, techs);
+        w.set_civics(B, civics);
+    };
 
     let base = lifecycle::live_score(r, w.state(), B);
     let first = ages::Moment::First(MomentKey::FirstShip);
@@ -297,8 +297,8 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     );
     w.set_world_era(Era::Future);
     for n in 1..=3 {
-        w.edit_player(B, |player| player.set_current_tech(Some(tech.kind)));
-        w.edit_player(B, |player| player.set_current_civic(Some(civic.kind)));
+        w.set_current_tech(B, Some(tech.kind));
+        w.set_current_civic(B, Some(civic.kind));
         assert_eq!(
             progression::credit_science(&mut w, B, 260000),
             Some(tech.kind)
@@ -348,12 +348,12 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
             ages::record(&mut w, B, ages::Moment::Village);
         }
         let rival = if host == A { B } else { A };
-        w.edit_player(rival, |player| player.set_lifetime_culture(10_000));
-        w.edit_player(rival, |player| player.tourism.departed = 1);
-        w.edit_player(host, |p| {
-            p.tourism.from.resize(2, Default::default());
-            p.tourism.from[rival.index()].visitors = 1;
-        });
+        w.set_lifetime_culture(rival, 10_000);
+        w.set_tourism_departed(rival, 1);
+        {
+            w.resize_tourism_flows(host, 2, Default::default());
+            w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((rival.index()) as u32), 1);
+        };
         let mut sim = restore(&s);
         assert_eq!(
             c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),

@@ -399,13 +399,13 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
     let r = stock_rules();
     let (sim, city, unit, _) = wonder("pyramids", UnitKind::Builder);
     let mut sim = edit(&sim, |w| {
-        w.edit_player(A, |p| {
+        {
             for d in &r.techs {
                 if d.era == Era::Ancient && d.has_boost {
-                    p.tech_boosts.insert(d.kind.index());
+                    w.enable_tech_boost(A, d.kind.index());
                 }
             }
-        });
+        };
         for d in &r.civics {
             if d.era == Era::Ancient {
                 {
@@ -453,15 +453,15 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         w.set_leader(B, Some(Leader::Trajan));
         let home = found(w, A, 2);
         let rome = found(w, B, 17);
-        w.edit_player(A, |player| player.unique_units.insert(tiger.kind.index()));
+        w.grant_unique_unit_index(A, tiger.kind.index());
         assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {
             {
                 w.grant_tech(actor, TechKind::Machinery);
             };
-            w.edit_player(actor, |p| {
-                p.set_gold(100000);
-            });
+            {
+                w.set_gold(actor, 100000);
+            };
         }
         let archer = spawn(w, A, UnitKind::Archer, 1);
         let unit = spawn(w, A, tiger.kind, 3);

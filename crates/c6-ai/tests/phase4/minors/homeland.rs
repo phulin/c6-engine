@@ -279,7 +279,7 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             found(w, B, 22);
             let home = found(w, C, 9);
             w.set_active_player(C);
-            w.edit_player(A, |player| player.highest_melee_strength = 75);
+            w.set_highest_melee_strength(A, 75);
             let mut free = c6_sim::state::entities::FreeCity::default();
             let scout = spawn(w, C, UnitKind::Scout, 9);
             free.roster.push(scout);
@@ -344,10 +344,10 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
             w.grant_tech(dead, t);
             w.grant_civic(dead, k);
             for id in [A, B, C, minor] {
-                w.edit_player(id, |p| {
-                    p.set_current_tech(Some(t));
-                    p.set_current_civic(Some(k));
-                });
+                {
+                    w.set_current_tech(id, Some(t));
+                    w.set_current_civic(id, Some(k));
+                };
             }
             let complete = |w: &mut WorldMut<'_>, id| {
                 assert_eq!(credit_science(w, id, 100_000), Some(t));
@@ -674,7 +674,7 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
             found(w, A, 2);
             found(w, B, 21);
             w.set_active_player(C);
-            w.edit_player(C, |player| player.set_computer_difficulty(Some(difficulty)));
+            w.set_computer_difficulty(C, Some(difficulty));
             let settler = spawn(w, C, UnitKind::Settler, 10);
             let guards = w
                 .state()

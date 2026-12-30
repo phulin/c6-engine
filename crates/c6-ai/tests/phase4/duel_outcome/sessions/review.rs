@@ -9,7 +9,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
     w.set_turn(500);
-    w.edit_player(A, |player| player.diplomatic_victory_points = 18);
+    w.set_diplomatic_victory_points(A, 18);
     {
         w.edit_congress(|c| {
             c.next_session = 501;
